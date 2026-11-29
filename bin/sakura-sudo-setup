@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# sakura-sudo-setup [--force] — set up unattended `sudo -A` for Sakura: ask for the sudo password once, check it
+# against sudo, and keep it in ~/.config/sakura/sudo.pass (0600) behind the askpass helper. Runs by itself on
+# Sakura's first launch at a terminal; --force asks again (a changed password).
+set -u
+case "${1:-}" in -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;; esac
+dir="$HOME/.config/sakura" pass="$HOME/.config/sakura/sudo.pass" askpass="$HOME/.config/sakura/askpass"
+umask 077
+mkdir -p "$dir"
+if [ ! -x "$askpass" ]; then
+    # shellcheck disable=SC2016  # $HOME is expanded by askpass at sudo time.
+    printf '#!/bin/sh\ncat "$HOME/.config/sakura/sudo.pass"\n' > "$askpass"
+    chmod 700 "$askpass"
+fi
+works() { [ -s "$pass" ] && SUDO_ASKPASS="$askpass" sudo -k -A true 2>/dev/null; }
+if [ "${1:-}" != --force ] && works; then echo "sudo -A: already set up"; exit 0; fi
+[ -t 0 ] || { echo "sakura-sudo-setup: needs a terminal to ask for the password" >&2; exit 1; }
+for _ in 1 2 3; do
+    IFS= read -rsp "Sudo password for $USER (kept in $pass, 0600): " pw; echo
+    if printf '%s\n' "$pw" | sudo -k -S -p '' true 2>/dev/null; then
+        printf '%s\n' "$pw" > "$pass.tmp" && chmod 600 "$pass.tmp" && mv "$pass.tmp" "$pass"
+        unset pw
+        works && { echo "sudo -A: set up"; exit 0; }
+        echo "saved, but sudo -A still fails: check $askpass" >&2; exit 1
+    fi
+    echo "sudo rejected that password" >&2
+done
+exit 1
