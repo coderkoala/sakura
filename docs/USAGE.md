@@ -345,6 +345,9 @@ sakura models service uninstall --dry-run
 sakura models service uninstall                    # disable --now, remove unit, daemon-reload
 ```
 
+The server unloads the model after 20 idle minutes and reloads it on the next request, which then takes a couple of
+seconds longer. `sakura health` does not wake it.
+
 - **Strict local paths:** the configured binary (absolute/tilde path or a bare name
   resolved from `PATH`) must resolve to an absolute executable; the model path
   (`--model-path`, catalog `model_path`, or provider `model_path`) must exist as a file

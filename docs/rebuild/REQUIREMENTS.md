@@ -460,6 +460,15 @@ Implemented:
   3 declared files (17,214,963,808 + 11,520,258,240 + 902,822,144 bytes) and recorded
   `verified`; the real user DB/model config was untouched.
 
+- **R3 — Zero-egress test: done 2026-12-22.** `tests/test_zero_egress.py` runs the real CLI (status, models, dispatch,
+  file search, memory, jobs, audit, data verify, ask, health) under `strace` in a `bwrap` network namespace with a fake
+  loopback model server, and fails on any connect/send past loopback or to a DNS resolver. Four planted attempts prove the
+  detector works. It needs `bwrap` and `strace` and is skipped without them. Not covered: document indexing with
+  embeddings, media tools, and approved commands, which may use the network on purpose.
+- **Idle unload: done 2026-12-22.** Every profile passes `--sleep-idle-seconds 1200`. Measured on the real IQ3_XXS model
+  with a 12 s limit: 6984 MiB loaded, 152 MiB asleep, health checks do not wake it, first answer after sleep 6.2 s
+  against 4.2 s when loaded (one run each). Full suite 136 tests.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -468,7 +477,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | --- | --- | --- | --- |
 | `R1` | Trust/privacy | Model package digest/size/license verification fail-closed; digest in audit/health | **Done** |
 | `R2` | Trust/privacy | 0600 file permissions for DB/config/exports; redacted local diagnostics bundle | Partly done in R11 (permissions/verify); diagnostics bundle pending |
-| `R3` | Trust/privacy | Zero-egress automated test (no non-loopback network for local ops) | Proposed |
+| `R3` | Trust/privacy | Zero-egress automated test (no non-loopback network for local ops) | **Done** |
 | `R4` | Trust/privacy | Session capability ceiling/allowlist + per-task call budgets/rate limits | **Done** |
 | `R6` | Inference/UX | Streaming provider output + cancellation/deadline; visible TTFT | **Done** |
 | `R7` | Inference | `sakura models service` user systemd unit management for llama.cpp | **Done** |

@@ -32,6 +32,9 @@ class InferenceProfile:
     flash_attn: str = "on"
     cache_type_k: str = "q8_0"
     cache_type_v: str = "q8_0"
+    # Unload the model after this many idle seconds, so an idle server does not hold ~7 GiB of VRAM.
+    # The next request reloads it. 0 keeps the model loaded.
+    sleep_idle_seconds: int = 1200
     extra_flags: tuple[str, ...] = ()
 
     def flags(self) -> list[str]:
@@ -76,6 +79,8 @@ class InferenceProfile:
         if self.cache_reuse:
             args.extend(["--cache-reuse", str(int(self.cache_reuse))])
         args.extend(["--threads", str(int(self.threads)), "--threads-batch", str(int(self.threads_batch))])
+        if self.sleep_idle_seconds > 0:
+            args.extend(["--sleep-idle-seconds", str(int(self.sleep_idle_seconds))])
         args.extend(self.extra_flags)
         return args
 
@@ -101,6 +106,7 @@ class InferenceProfile:
             "flash_attn": self.flash_attn,
             "cache_type_k": self.cache_type_k,
             "cache_type_v": self.cache_type_v,
+            "sleep_idle_seconds": self.sleep_idle_seconds,
             "extra_flags": list(self.extra_flags),
         }
 

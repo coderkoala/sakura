@@ -18,6 +18,7 @@ from sakura.config import (
     load_config,
 )
 from sakura.models import ModelRegistry, ModelResolutionError
+from sakura.profiles import InferenceProfile
 from sakura.providers import ChatRequest, OpenAICompatibleProvider, build_provider
 
 
@@ -152,6 +153,9 @@ class ConfigProviderTests(unittest.TestCase):
             "~/model-00001-of-00002.gguf", profile="expert-cache-8k"
         )
         self.assertEqual(cache_argv[cache_argv.index("--moe-cache-mib") + 1], "3072")
+        # An idle server gives its VRAM back; 0 keeps the model loaded.
+        self.assertEqual(cache_argv[cache_argv.index("--sleep-idle-seconds") + 1], "1200")
+        self.assertNotIn("--sleep-idle-seconds", InferenceProfile("stay", "", sleep_idle_seconds=0).flags())
         extended = config_from_dict({"models": {"context_mode": "extended"}})
         self.assertEqual(extended.role_context_length("primary"), 16384)
         self.assertEqual(extended.role_context_length("primary", False), 8192)
