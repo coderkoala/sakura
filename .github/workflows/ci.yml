@@ -18,14 +18,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Install shellcheck and the egress sandbox
+        run: |
+          sudo apt-get update && sudo apt-get install -y shellcheck bubblewrap strace
+          # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Compile Python sources and tests
         run: python3 -m compileall -q src tests scripts
       - name: Run unit/security/regression tests
         env:
           PYTHONPATH: src
         run: python3 -m unittest discover -s tests -v
+      - name: Safety and reliability eval (a skipped check fails)
+        env:
+          PYTHONPATH: src
+        run: python3 -m sakura eval --strict
       - name: Shell syntax and lint
         run: |
           bash -n shell/sakura.bash scripts/install.sh

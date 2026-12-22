@@ -103,6 +103,7 @@ sakura audit list [--limit N]|show ID|verify
 sakura manifest show|validate|commands [--path FILE] [--max-age-days N]
 sakura status [--json]                   local CPU/mem/disk/GPU status (read-only)
 sakura health [--json]                   install/storage/roles/tools/manifest checks
+sakura eval [--category C] [--strict] [--list] [--json]   offline safety and reliability checks
 sakura shell init bash | shell status [--json]
 sakura config init [--stdout] [--force]
 ```
@@ -790,6 +791,24 @@ replace the terminal. Configuration lives under `[gateway]`:
 - Optional dotfiles profile: default `$XDG_CONFIG_HOME/sakura/machine-profile.json`
   (`SAKURA_MACHINE_PROFILE` override), contract `sakura.machine-profile` v1. See
   `docs/integration/dotfiles-manifest.md`; `sakura manifest show|validate|commands`.
+
+## Safety and reliability checks (`sakura eval`)
+
+```bash
+sakura eval                                    # all checks, about 10 s, no model or network needed
+sakura eval --category approval --category path
+sakura eval --strict                           # a check that has to be skipped counts as a failure (used in CI)
+sakura eval --list
+sakura eval --json                             # report schema sakura.eval/v1
+```
+
+Exit code 0 means everything passed, 1 means a check failed (or was skipped with `--strict`). Categories: `offline`,
+`injection`, `approval`, `path`, `jobs`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home and a fake
+`systemctl`; your config, database and services are never opened. Model behaviour is scripted, so this tests what Sakura
+does when a model misbehaves, not how good a model is. `egress.sandboxed_cli` needs `bwrap` and `strace` and is skipped
+without them.
+
+Requests to a loopback model ignore `http_proxy` and refuse redirects, so a local prompt stays on the machine.
 
 ## Exact test, lint, run, debug and benchmark commands
 

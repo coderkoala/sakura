@@ -316,8 +316,23 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+class DatabaseUnavailable(RuntimeError):
+    """The database file cannot be opened. Sakura never repairs or replaces it by itself."""
+
+
 class Database:
     def __init__(self, path: Path | str | None = None, connection: sqlite3.Connection | None = None):
+        try:
+            self._open(path, connection)
+        except (sqlite3.DatabaseError, OSError) as exc:
+            if self.__dict__.get("_owned"):
+                self.conn.close()
+            raise DatabaseUnavailable(
+                f"could not open database {path}: {exc}. The file was left as it is. If it is damaged, move it aside "
+                "and run `sakura data restore FILE` with an earlier export."
+            ) from exc
+
+    def _open(self, path: Path | str | None, connection: sqlite3.Connection | None) -> None:
         if connection is not None:
             self.conn = connection
             self._owned = False

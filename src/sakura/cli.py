@@ -17,7 +17,9 @@ from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
 from .config import ConfigError, ROLE_NAMES, default_config
 from .data import DataError
+from .db import DatabaseUnavailable
 from .documents import DocumentError
+from .evals import CATEGORIES, run_evals
 from .executor import ExecutionResult
 from .gateway import Gateway
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
@@ -62,6 +64,7 @@ SUBCOMMANDS = [
     "shell",
     "config",
     "health",
+    "eval",
     "dispatch",
     "complete",
 ]
@@ -1988,6 +1991,34 @@ def _cmd_health(app: SakuraApp, args) -> int:
     return 0
 
 
+def _cmd_eval(args) -> int:
+    json_output = bool(getattr(args, "json", False))
+    if args.list:
+        report = run_evals(list_only=True)
+        if json_output:
+            _emit_json(report)
+        else:
+            for check in report["checks"]:
+                print(f"{check['id']:36} {check['title']}")
+        return 0
+
+    def show(check: dict[str, Any]) -> None:
+        if json_output:
+            return
+        print(f"{check['status'].upper():8} {check['id']:36} {check['title']} ({check['duration_ms']} ms)", flush=True)
+        if check["detail"]:
+            print(f"         {check['detail']}", flush=True)
+
+    report = run_evals(args.category, strict=args.strict, on_result=show)
+    if json_output:
+        _emit_json(report)
+    else:
+        summary = report["summary"]
+        note = " (strict: skipped checks count as failures)" if args.strict and summary["skipped"] else ""
+        print(f"{summary['passed']} passed, {summary['failed']} failed, {summary['skipped']} skipped{note}")
+    return 0 if report["ok"] else 1
+
+
 def _shell_integration(app: SakuraApp) -> tuple[Path | None, str | None]:
     repo_script = app.paths.repo_root / "shell" / "sakura.bash"
     if repo_script.is_file():
@@ -2841,6 +2872,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json(p_health)
     p_health.set_defaults(func=_cmd_health)
 
+    p_eval = sub.add_parser("eval", help="offline safety and reliability checks in a throwaway home (no model needed)")
+    p_eval.add_argument("--category", action="append", choices=CATEGORIES, help="run only this category (repeatable)")
+    p_eval.add_argument("--strict", action="store_true", help="fail when a check has to be skipped")
+    p_eval.add_argument("--list", action="store_true", help="list checks without running them")
+    _add_json(p_eval)
+
     p_shell = sub.add_parser("shell", help="Bash shell integration (`?` namespace + completion)")
     shell_sub = p_shell.add_subparsers(dest="shell_command", required=True)
     sp = shell_sub.add_parser("init")
@@ -2866,6 +2903,13 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _open_app(config_path: str | None, session_name: str | None = None) -> SakuraApp:
+    # A missing default config means defaults; a missing file the user named is a mistake to report.
+    if config_path is not None and not Path(config_path).expanduser().is_file():
+        raise ConfigError(f"config file not found: {config_path}")
+    return SakuraApp.create(config_path=config_path, session_name=session_name)
+
+
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     # Convenience: `sakura ?sysadmin ...`, `sakura ?sakura`, `sakura files ...` route offline.
@@ -2882,8 +2926,8 @@ def main(argv: list[str] | None = None) -> int:
                 config_path = tokens[idx + 1]
                 tokens = tokens[:idx] + tokens[idx + 2 :]
         try:
-            app = SakuraApp.create(config_path=config_path)
-        except ConfigError as exc:
+            app = _open_app(config_path)
+        except (ConfigError, DatabaseUnavailable) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         try:
@@ -2898,9 +2942,11 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "command", None):
         parser.print_help()
         return 0
+    if args.command == "eval":
+        return _cmd_eval(args)  # never opens the user's config or database
     try:
-        app = SakuraApp.create(config_path=args.config, session_name=args.session)
-    except ConfigError as exc:
+        app = _open_app(args.config, args.session)
+    except (ConfigError, DatabaseUnavailable) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     try:

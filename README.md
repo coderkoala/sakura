@@ -44,6 +44,7 @@ Requirements: Linux/macOS with Python >= 3.11 (stdlib only; SQLite with FTS5).
 ./scripts/install.sh               # link ~/.local/bin/sakura and install bash integration
 source ~/.config/sakura/sakura.bash
 sakura health                      # installation, storage, roles, tools, optional manifest
+sakura eval                        # offline safety and reliability checks
 sakura                             # interactive gateway (offline-capable)
 ```
 

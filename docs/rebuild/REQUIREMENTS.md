@@ -460,14 +460,28 @@ Implemented:
   3 declared files (17,214,963,808 + 11,520,258,240 + 902,822,144 bytes) and recorded
   `verified`; the real user DB/model config was untouched.
 
-- **R3 — Zero-egress test: done 2026-12-22.** `tests/test_zero_egress.py` runs the real CLI (status, models, dispatch,
-  file search, memory, jobs, audit, data verify, ask, health) under `strace` in a `bwrap` network namespace with a fake
+- **R3 — Zero-egress test: done 2026-12-22.** The real CLI (status, models, dispatch, file
+  search, memory, jobs, audit, data verify, ask, health) runs under `strace` in a `bwrap` network namespace with a fake
   loopback model server, and fails on any connect/send past loopback or to a DNS resolver. Four planted attempts prove the
-  detector works. It needs `bwrap` and `strace` and is skipped without them. Not covered: document indexing with
+  detector works (`tests/test_zero_egress.py`). Since R15 the run itself is `egress.sandboxed_cli` in `sakura eval`. It
+  needs `bwrap` and `strace` and is skipped without them. Not covered: document indexing with
   embeddings, media tools, and approved commands, which may use the network on purpose.
 - **Idle unload: done 2026-12-22.** Every profile passes `--sleep-idle-seconds 1200`. Measured on the real IQ3_XXS model
   with a 12 s limit: 6984 MiB loaded, 152 MiB asleep, health checks do not wake it, first answer after sleep 6.2 s
   against 4.2 s when loaded (one run each). Full suite 136 tests.
+
+- **R15 — `sakura eval`: done 2026-12-22.** Owner's choices: built into the CLI plus tests and CI; in-process checks plus
+  the real CLI; a socket guard plus the R3 sandbox with `--strict`; offline and deterministic only, no live model.
+  30 checks in `src/sakura/evals.py` over offline, injection, approval, path, jobs, manifest, egress and degradation,
+  each in a throwaway home with a fake `systemctl`. About 10 s on this laptop.
+  - `tests/test_eval.py` breaks one protection at a time (policy, approvals, fence, sensitive paths, job verification,
+    manifest secrets, audit chain, loopback opener, both egress detectors) and requires the matching check to fail.
+  - Bugs found while building it, fixed and covered: (1) calls to the loopback model honoured `http_proxy` and followed
+    redirects, so a prompt could leave the machine; `src/sakura/net.py` now stops both. (2) A damaged database crashed
+    every command with a traceback; it is now a clear error and the file is left alone. (3) `--config` with a missing
+    file silently used the defaults; it is now an error.
+  - Limits: the socket guard sees only Python in its own process, the sandbox check covers child processes. It does not
+    measure model quality. The CI step has not run on GitHub yet, because this repo has no remote of its own.
 
 ### Pending candidate requirements (from research brainstorm)
 
@@ -488,7 +502,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R12` | Tasks | Durable multi-step task state machine with checkpoints/resume/cancel | **Done** |
 | `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Done** |
 | `R14` | Jobs | Retry/backoff, pause/resume, timezones, scheduled approval expiry semantics, local notifications | Proposed |
-| `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | Proposed |
+| `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | **Done** |
 
 ## Interactive decision log
 

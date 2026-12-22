@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from .config import ProviderConfig, is_loopback_url
+from .net import open_url
 from .proc import CancelToken
 from .profiles import InferenceProfile, get_profile
 
@@ -130,7 +131,7 @@ def _http_json(
         req_headers.update(headers)
     request = urllib.request.Request(url, data=data, headers=req_headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout_s) as response:
+        with open_url(request, timeout=timeout_s) as response:
             raw = response.read(4 * 1024 * 1024)
             if not raw:
                 return {}
@@ -213,7 +214,7 @@ def _stream_worker(
     """Blocking HTTP/SSE reader; the consumer owns cancellation/deadline checks."""
     try:
         request = urllib.request.Request(url, data=body_bytes, headers=headers, method="POST")
-        response = urllib.request.urlopen(request, timeout=max(0.001, timeout_s))
+        response = open_url(request, timeout=max(0.001, timeout_s))
         with holder["lock"]:
             holder["response"] = response
         if holder["stop"].is_set():

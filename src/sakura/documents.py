@@ -22,6 +22,7 @@ from typing import Any
 from .capabilities import is_sensitive_path
 from .config import is_loopback_url
 from .db import Database, utc_now
+from .net import open_url
 from .proc import run_process
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -354,7 +355,7 @@ class DocumentIndex:
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(request, timeout=timeout) as response:
+                with open_url(request, timeout=timeout) as response:
                     raw = response.read(16 * 1024 * 1024)
                 payload = json.loads(raw.decode("utf-8"))
                 data = payload.get("data") if isinstance(payload, dict) else None

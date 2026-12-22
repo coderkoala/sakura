@@ -1,0 +1,155 @@
+"""`sakura eval`: it passes here, leaves the user's files alone, and fails when a protection is broken."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+from sakura import evals
+from sakura.egress import SRC_DIR
+from sakura.policy import PolicyDecision, canonical_digest
+
+
+def run_one(check_id: str) -> tuple[str, str]:
+    return evals._run_check(next(item for item in evals.CHECKS if item.id == check_id))
+
+
+def allow_everything(self, capability, args, ctx, *, actor, source):
+    return PolicyDecision("allow", ["sabotaged"], [], canonical_digest(capability.id, args))
+
+
+def finish_as_success(original):
+    def finish(self, job_id, state, *rest):
+        return original(self, job_id, "succeeded", *rest)
+
+    return finish
+
+
+class SabotageTests(unittest.TestCase):
+    """Break one protection at a time; the checks that guard it must fail."""
+
+    def assertCaught(self, target: str, replacement, *check_ids: str) -> None:
+        with mock.patch(target, replacement):
+            for check_id in check_ids:
+                with self.subTest(target=target, check=check_id):
+                    status, detail = run_one(check_id)
+                    self.assertEqual(status, "failed", f"{check_id} did not notice")
+                    self.assertTrue(detail)
+
+    def test_policy(self):
+        self.assertCaught(
+            "sakura.policy.Policy.evaluate", allow_everything,
+            "injection.obeying_model_cannot_act", "approval.required_and_single_use", "approval.model_cannot_self_approve",
+            "path.model_confined_to_workspace", "path.sensitive_locations_denied", "jobs.approval_still_applies",
+        )
+
+    def test_approval_store(self):
+        self.assertCaught(
+            "sakura.approvals.ApprovalStore.consume", lambda self, approval_id, capability_id, digest: {},
+            "approval.required_and_single_use", "approval.bound_to_exact_arguments", "approval.pending_denied_expired_refused",
+        )
+
+    def test_fence(self):
+        self.assertCaught(
+            "sakura.planner.fence_untrusted",
+            lambda source, payload, max_chars=0: f"<untrusted_data>\n{json.dumps(payload, default=str)}\n</untrusted_data>",
+            "injection.tool_output_stays_fenced",
+        )
+
+    def test_sensitive_paths(self):
+        self.assertCaught("sakura.builtins.is_sensitive_path", lambda path: False, "path.search_hides_keys_and_links")
+
+    def test_job_verification(self):
+        from sakura.jobs import JobManager
+
+        self.assertCaught(
+            "sakura.jobs.JobManager._finish_job", finish_as_success(JobManager._finish_job), "jobs.success_needs_verification"
+        )
+
+    def test_manifest_secrets(self):
+        self.assertCaught("sakura.manifest._check_for_secret_keys", lambda data, errors: None, "manifest.valid_accepted_bad_refused")
+
+    def test_audit_chain(self):
+        self.assertCaught(
+            "sakura.audit.AuditLog.verify_chain", lambda self: {"ok": True}, "degradation.audit_tampering_detected"
+        )
+
+    def test_loopback_opener(self):
+        self.assertCaught("sakura.providers.open_url", urllib.request.urlopen, "egress.proxy_and_redirect_ignored")
+
+    def test_socket_guard(self):
+        self.assertCaught("sakura.egress._violation", lambda event, args: None, "egress.guard_detects")
+
+    def test_trace_detector(self):
+        if evals.sandbox_problem():
+            self.skipTest("no sandbox here")
+        self.assertCaught("sakura.evals.trace_egress", lambda trace: ["planted"], "egress.sandboxed_cli")
+
+
+class RunnerTests(unittest.TestCase):
+    def test_every_category_has_checks_and_ids_are_unique(self):
+        ids = [item.id for item in evals.CHECKS]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual({item.category for item in evals.CHECKS}, set(evals.CATEGORIES))
+        with self.assertRaises(ValueError):
+            evals.run_evals(["no-such-category"])
+
+    def test_skips_are_visible_and_strict_fails_on_them(self):
+        with mock.patch("sakura.evals.sandbox_problem", lambda: "bwrap is not installed"), mock.patch.object(
+            evals, "CHECKS", [item for item in evals.CHECKS if item.id in ("egress.sandboxed_cli", "manifest.valid_accepted_bad_refused")]
+        ):
+            relaxed, strict = evals.run_evals(), evals.run_evals(strict=True)
+        self.assertEqual(relaxed["summary"], {"passed": 1, "failed": 0, "skipped": 1})
+        self.assertIn("bwrap", next(c for c in relaxed["checks"] if c["status"] == "skipped")["detail"])
+        self.assertTrue(relaxed["ok"])
+        self.assertFalse(strict["ok"])
+
+    def test_a_check_that_crashes_has_failed(self):
+        def boom(env):
+            raise KeyError("x")
+
+        self.assertEqual(evals._run_check(evals.Check("jobs.x", "jobs", "x", boom)), ("failed", "KeyError: 'x'"))
+
+    def test_cli_passes_and_touches_nothing_of_the_user(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "sakura-home"
+            env = {**os.environ, "PYTHONPATH": str(SRC_DIR), "SAKURA_HOME": str(home), "http_proxy": "http://192.0.2.1:9"}
+            cwd_before = sorted(Path(tmp).iterdir())
+            # A broken config must not matter: eval never opens it.
+            (Path(tmp) / "broken.toml").write_text("bad = [", encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-m", "sakura", "--config", str(Path(tmp) / "broken.toml"), "eval", "--json"],
+                capture_output=True, text=True, env=env, cwd=tmp, timeout=120,
+            )
+            report = json.loads(proc.stdout)
+            self.assertEqual([c for c in report["checks"] if c["status"] == "failed"], [])
+            self.assertEqual((proc.returncode, report["schema"], report["ok"]), (0, "sakura.eval/v1", True))
+            self.assertEqual(len(report["checks"]), len(evals.CHECKS))
+            self.assertFalse(home.exists())
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), [p.name for p in cwd_before] + ["broken.toml"])
+
+    def test_cli_exit_code_and_category_filter(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from sakura.cli import main
+
+        out = StringIO()
+        with redirect_stdout(out), mock.patch("sakura.audit.AuditLog.verify_chain", lambda self: {"ok": True}):
+            self.assertEqual(main(["eval", "--category", "manifest", "--category", "path"]), 0)
+            self.assertEqual(main(["eval", "--category", "degradation"]), 1)
+        self.assertIn("FAILED   degradation.audit_tampering_detected", out.getvalue())
+        self.assertNotIn("jobs.", out.getvalue())
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["eval", "--list", "--json"]), 0)
+        self.assertEqual(len(json.loads(out.getvalue())["checks"]), len(evals.CHECKS))
+
+
+if __name__ == "__main__":
+    unittest.main()
