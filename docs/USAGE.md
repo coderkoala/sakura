@@ -1,0 +1,824 @@
+# Sakura usage and interface reference
+
+Sakura runs from a source checkout (`./bin/sakura` / `PYTHONPATH=src python3 -m sakura`)
+or after `./scripts/install.sh` as `sakura`. Runtime requires Python >= 3.11 and the
+standard library only (SQLite with FTS5). No model server is required for deterministic
+capabilities, discovery, gateway, memory, jobs or audit.
+
+## Shell integration (`?` namespace)
+
+```bash
+./scripts/install.sh                 # links ~/.local/bin/sakura, installs ~/.config/sakura/sakura.bash
+source ~/.config/sakura/sakura.bash  # add to your Bash config (installer never edits it)
+```
+
+`?` is the single assistant namespace. `?sysadmin`, `?music`, `?files`, `?git` tokens are
+routed by a `command_not_found_handle` wrapper that only intercepts `?*` commands and
+delegates every other unknown command to the previous handler (or standard shell 127).
+Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
+
+| Form | Capability / action | Approval |
+| --- | --- | --- |
+| `?` or `?sakura` | interactive discoverable gateway | n/a |
+| `?sysadmin status` | `system.status` | none (read-only) |
+| `?sysadmin status nginx` | `service.status` | none (read-only) |
+| `?sysadmin restart nginx` | `service.restart` | required (privileged) |
+| `?music convert podcast.mp3 to opus` | `media.convert` | none for new output; overwrite/`--force` requires approval |
+| `?files find large PDFs` | `files.search` (`pdf`, >=10 MiB) | none (read-only) |
+| `?files find pdf in ~/Documents` | `files.search` | none (read-only) |
+| `?git status` | `git.status` | none (read-only) |
+| `? ask a question` | optional local model planner | risky capabilities still need approval |
+
+Completion is installed for `sakura`, `?`, and the `?` namespaces via `sakura complete`.
+Sakura never writes its own shell history file, sets shell history/prompt/preexec variables,
+or binds line-editor keys: Bash history and Atuin remain the sole source of truth
+(`SAKURA_HISTORY_BACKEND=atuin|shell` is exported for visibility). `?` command lines are
+recorded like normal commands by default; use a leading space or an Atuin `history_filter`
+such as `'^\?'` to opt out.
+
+Atuin and ble.sh are optional, user-managed integrations with no Sakura runtime dependency
+(neither is bundled or downloaded). Completion works with bash-completion and ble.sh.
+Recommended Atuin + ble.sh order: source ble.sh with `--attach=none` early, initialize
+Atuin after ble.sh is loaded (pass `--disable-ai --disable-up-arrow` to keep `?`/Ctrl-R/
+Up-arrow ownership as chosen), source `sakura.bash`, then `ble-attach`. Keep fzf/ble.sh
+bindings in user config; if a ble.sh fzf plugin overrides Ctrl-R, defer Atuin init with
+`ble-import -C '...' integration/fzf-key-bindings`.
+
+```bash
+# ~/.bashrc (conceptual; install.sh/sakura never edits shell config)
+[[ $- == *i* ]] && source -- ~/.local/share/blesh/ble.sh --attach=none
+eval "$(atuin init bash --disable-ai --disable-up-arrow)"  # after ble.sh is loaded
+source ~/.config/sakura/sakura.bash
+[[ ! ${BLE_VERSION-} ]] || ble-attach
+```
+
+`sakura shell status [--json]` reports read-only diagnostics for the current session:
+line editor, history backend, Atuin installed/active/config local-only posture, ble.sh
+installed/active/version, owned keybindings (none for Sakura) and actionable warnings such
+as `atuin_blesh_source_order` when Atuin was initialized before ble.sh. See
+[`docs/integration/atuin-blesh.md`](integration/atuin-blesh.md) for the full ownership
+contract, warnings, history opt-out and verification notes.
+
+## CLI reference
+
+```text
+sakura                                   open line-oriented interactive gateway
+sakura --version | --help
+sakura gateway
+sakura capabilities [ID] [--json]        capability discovery + schemas/risks
+sakura permissions [--json]              policy/approval rules
+sakura preview ID [--args JSON | --arg key=value]
+sakura do ID [--args JSON | --arg key=value] [--approval-id ID] [--dry-run]
+sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
+sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--no-stream] TEXT...
+sakura approvals list|show ID|approve ID --digest DIGEST|deny ID --digest DIGEST
+sakura models [status|roles|show ROLE|endpoint [ROLE]|profiles|launch-command [ROLE]] [--no-probe]
+sakura models verify [ROLE] [--all] [--json]  # hash/size/license package check + cache proof
+sakura models service render|install [ROLE] [--profile P] [--model-path P] [--alias A] [--port N] [--extended-context] [--allow-missing-model] [--dir DIR on install] [--dry-run on install] [--force on install]
+sakura models service status [ROLE] [--profile P] [--model-path P] [--alias A] [--port N] [--extended-context] [--no-probe]
+sakura models service start|stop|restart|enable|disable|uninstall [--dry-run]
+sakura memory add --scope user|project [--project PATH] [--sensitive] [--source S] [--expires-in D|--expires-at WHEN] TEXT
+sakura memory list|search QUERY [--include-expired]|show ID [--reveal]|edit ID [--sensitive|--normal] [--expires-in D|--expires-at WHEN|--clear-expiry] TEXT|delete ID
+sakura memory export [--out F] [--include-sensitive]|import F
+sakura conversations list|show ID|delete ID|export [ID] [--out F]
+sakura conversations prune --older-than DUR [--apply|--dry-run]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--approval-id ID]
+sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR]
+sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
+sakura jobs list|status ID|logs ID [--tail N]|cancel ID|retry ID
+sakura jobs worker [--once|--daemon] [--poll S] [--max-jobs N]
+sakura jobs systemd render|install [--dir DIR] [--dry-run]
+sakura tasks create --plan FILE [--json]
+sakura tasks list [--state S] [--limit N] [--json] | show ID [--json]
+sakura tasks run|resume ID [--max-steps N] | pause ID | cancel ID
+sakura tasks retry ID [--step STEP_ID|INDEX] [--max-steps N] | delete ID
+sakura docs add ROOT [--embeddings] | list | status | verify
+sakura docs search QUERY... [--limit N] [--root ROOT] [--no-embeddings] [--json]
+sakura docs refresh|rebuild [ROOT] [--embeddings|--no-embeddings] | remove ROOT | clear
+sakura session start NAME [--allow-capability ID ...] [--max-model-calls N] [--max-tool-calls N] [--max-mutating-calls N] [--max-task-calls N] [--rate-window-seconds N] [--rate-model-calls N] [--rate-tool-calls N] [--rate-mutating-calls N] [--no-use]
+sakura session use NAME | stop | status [NAME] | list | reset [NAME] | delete NAME
+sakura [--session NAME] ...              attach invocation to a persistent named session (or SAKURA_SESSION env)
+sakura audit list [--limit N]|show ID|verify
+sakura manifest show|validate|commands [--path FILE] [--max-age-days N]
+sakura status [--json]                   local CPU/mem/disk/GPU status (read-only)
+sakura health [--json]                   install/storage/roles/tools/manifest checks
+sakura shell init bash | shell status [--json]
+sakura config init [--stdout] [--force]
+```
+
+Global `--config FILE` selects the config file; `--json` works before or after most
+subcommands. Exit codes: 0 success/preview/help, 2 approval required/denied, 3 model
+unavailable, 124 ask deadline exceeded, 130 ask cancelled (Ctrl-C), 1 failure/validation
+error.
+
+## Capabilities
+
+| ID | Risk | Preview/execution | Independent verification | Idempotency / rollback |
+| --- | --- | --- | --- | --- |
+| `service.status` | read | fixed `systemctl show --property=ActiveState,SubState,LoadState,UnitFileState --value UNIT` | separately cross-checks `systemctl is-active UNIT` | read-only |
+| `service.restart` | privileged, modify | fixed `systemctl [--user] restart UNIT` (validated unit pattern) | separately queries `systemctl is-active UNIT` == `active` | converges when repeated; no rollback; approval bound to exact args |
+| `media.convert` | modify (+destructive/irreversible with `force`) | fixed `ffmpeg` argv, whitelisted formats, temp output then atomic rename; refuses overwrite unless `force` | `ffprobe` format check (magic-byte fallback); non-empty regular file | temp removed on failure; overwrite has no automatic rollback |
+| `files.search` | read | bounded Python `os.walk` (no symlink following, skips sensitive paths) | re-checks files/sizes/root containment | read-only |
+| `system.status` | read | local `/proc`, `os`, `shutil`, optional `nvidia-smi` | structure/invariant checks | read-only |
+| `git.status` | read | fixed `git -C path status --porcelain=v1 --branch` | `git rev-parse --is-inside-work-tree` + parse check | read-only |
+| `memory.search` | read | SQLite FTS5 over explicit memory (excludes expired and sensitive records) | result schema invariant | read-only |
+| `docs.search` | read | SQLite FTS5 over the explicit opt-in document index (+ optional local hybrid rerank); local planner only | result citation/line-range/snippet/score schema and returned count | read-only |
+
+Every capability declares typed arguments (`str`, `int`, `bool`, `list[str]`, choices,
+ranges, patterns), risk flags, permission, preview, timeout/cancellation, verifier,
+idempotency and rollback metadata. Unknown capability/arguments are rejected. There is
+no shell/exec/SQL/network capability for models.
+
+## Policy and approval flow
+
+Policy runs in `src/sakura/policy.py` independently of any model:
+
+1. `destructive`, `privileged`, `external` and `irreversible` risks always require
+   approval bound to `SHA-256(capability_id + "\n" + canonical_json(args))`.
+2. Model-proposed `modify` actions also require approval. Models cannot approve their own
+   requests; `actor=model` never calls an interactive approver.
+3. Sensitive paths and model path arguments outside the current workspace are denied.
+4. For non-interactive risky actions, Sakura creates a pending approval and returns its ID
+   and digest (exit 2). The user approves the exact digest:
+
+```bash
+sakura approvals approve apr_... --digest <exact-digest>
+sakura do service.restart --args '{"scope":"system","service":"nginx"}' --approval-id apr_...
+```
+
+Approvals are single-use and expire after `[policy].approval_ttl_seconds` (default 600).
+Digest mismatch, expired, reused, wrong-capability or tampered approvals fail. On an
+interactive terminal (`stdin` TTY) Sakura displays the exact preview/digest and prompts
+`Approve these exact arguments? [y/N]`.
+
+## Configuration reference
+
+Single authoritative config: `~/.config/sakura/config.toml` (or `--config` /
+`SAKURA_CONFIG`). `sakura config init --stdout` prints the default. The dotfiles repo and
+server environment files do **not** configure Sakura models; only a model server's own
+startup flags set hardware/runtime properties.
+
+```toml
+[models]
+default_role = "primary"
+context_mode = "default"                # "extended" for explicit 16K mode (16384)
+inference_profile = "expert-cache-8k"    # see `sakura models profiles`
+
+[models.providers.llama-cpp-local]
+type = "llama_cpp"                    # llama_cpp | openai_compatible | cloud_openai_compatible
+base_url = "http://127.0.0.1:8080/v1" # local providers MUST be loopback
+locality = "local"
+binary = "llama-server"
+timeout_s = 120.0
+
+[models.providers.openai-local]
+type = "openai_compatible"            # auxiliary local server (embeddings/speech/other)
+base_url = "http://127.0.0.1:8081/v1"
+locality = "local"
+timeout_s = 120.0
+
+[models.catalog.qwen4-35b-a3b]
+provider = "llama-cpp-local"           # direct pinned CUDA llama.cpp preferred (see PROFILE-SWEEP.md)
+model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS"
+revision = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530"
+model_path = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf"
+context_length = 8192
+context_extended = 16384
+quantization = "UD-IQ3_XXS"
+license = "Apache-2.0"                # required non-empty metadata for package-backed entries
+package_files = [                      # all declared package shards/files (relative to model_path dir)
+  { path = "qwen4-iq3-xxs-00001-of-00002.gguf", sha256 = "3a85f7f0f05de65cd2fded85d732eddeba26f4a8c5039ecc1ccc8911f3963834", size_bytes = 17214963808, role = "model" },
+  { path = "qwen4-iq3-xxs-00002-of-00002.gguf", sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", size_bytes = 11520258240, role = "model" },
+  { path = "qwen4-iq3-xxs-mmproj.gguf", sha256 = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", size_bytes = 902822144, role = "projector" },
+]
+
+[models.roles]
+primary = "qwen4-35b-a3b"
+coding = "qwen4-35b-a3b"
+fast = "qwen4-35b-a3b"
+heavy = "qwen4-35b-a3b"
+embeddings = "qwen3-embedding-local"
+vision = "qwen4-35b-a3b"
+speech = "whisper-local"
+
+[policy]
+approval_ttl_seconds = 600
+
+[planner]
+max_steps = 4
+max_tool_output_chars = 12000
+ask_timeout_s = 300.0              # overall ask deadline across steps (provider timeout_s caps each call)
+
+[jobs]
+poll_interval = 1.0
+default_timeout_s = 300.0
+
+[privacy]
+memory_default_ttl_days = 0       # 0 = no default expiry; per-memory expiry is opt-in
+conversation_retention_days = 0   # 0 = no retention cutoff; only explicit prune deletes
+
+[gateway]
+page_lines = 20                    # interactive TTY pager page size
+width = 88                         # ASCII card/output wrap width (40..200)
+
+[session]                          # defaults for `session start`; 0 / [] = unlimited
+allow_capabilities = []
+max_model_calls_per_ask = 0
+max_tool_calls_per_ask = 0
+max_mutating_calls_per_ask = 0
+max_task_calls = 0
+rate_window_seconds = 60
+max_model_calls_per_window = 0
+max_tool_calls_per_window = 0
+max_mutating_calls_per_window = 0
+```
+
+- **Preferred candidate:** `huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS` is the
+  default primary/coding/fast/heavy/vision candidate through direct `llama-cpp-local`,
+  with default profile `expert-cache-8k` (fit-auto + 3 GiB MoE cache). On the target
+  laptop its 28.74 GB footprint fits in 30.65 GiB usable RAM and measured ~55 tok/s
+  warm decode / ~549 tok/s long-prompt processing with a 45-run capability gate at 100%;
+  Q4_K_M (`qwen4-35b-a3b-q4-k-m`) and IQ4_XS (`qwen4-35b-a3b-iq4-xs`) remain selectable
+  catalog alternatives. Missing model/quantisation is reported unavailable and Sakura
+  never silently substitutes another model. See `docs/rebuild/PROFILE-SWEEP.md`,
+  `docs/rebuild/INFERENCE-BENCHMARK.md` and
+  `examples/sakura-llama-server.service.example`.
+- **Context:** 8192 tokens default (`context_length`), explicit 16384 mode
+  (`context_extended`). Start `llama-server` with `--ctx-size 8192` (or `16384` for
+  explicit 16K mode). Never allocate a million-token window by default.
+- **Local-only enforcement:** local provider URLs that are not `127.0.0.1`/`localhost`/
+  `::1`/other loopback are rejected at config load. Configured cloud providers are not
+  probed by `models status` and are never selected implicitly or after a local failure.
+  Explicit cloud use requires a configured provider with `locality = "cloud"` and
+  `sakura ask --provider <cloud-id>`.
+- **Direct llama.cpp:** configure a `type = "llama_cpp"` provider and point a catalog
+  entry at it (`model` is the request name, optional `model_path` is the GGUF path for
+  launch previews). Canonical local backend: direct pinned `llama.cpp` `llama-server`.
+  Example server command (tune from benchmark results, do not assume it fits):
+
+```bash
+llama-server --model ~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf \
+  --alias huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS \
+  --host 127.0.0.1 --port 8080 --ctx-size 8192 \
+  --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --jinja \
+  --fit on --fit-target 768 --moe-cache-mib 3072 --parallel 1 --cache-reuse 256 \
+  --threads 8 --threads-batch 16
+
+# Or print the configured command (includes alias/context/profile/binary):
+sakura models profiles
+sakura models launch-command [ROLE] [--profile NAME] [--model-path PATH] [--extended-context]
+```
+
+#### Model package verification (R1)
+
+Local package-backed catalog entries (those with `model_path`) must declare non-empty
+`license` metadata and `package_files` (relative path, exact SHA-256 hex, exact byte
+size, optional role such as `model`/`projector`). Built-in defaults already contain the
+Qwen4 IQ3_XXS/Q4_K_M/IQ4_XS split shard + projector metadata (Apache-2.0); custom
+package entries without complete metadata fail closed. Paths are relative to the
+primary `model_path` directory and may traverse symlinks (shared shards are verified
+through their links); absolute paths, `..` and duplicates are rejected at config load.
+
+```bash
+sakura models verify                    # hash + size + license check for default role (primary)
+sakura models verify coding --json
+sakura models verify --all --json       # all configured role packages (not unused catalog entries)
+```
+
+- **Explicit verify + cached proof:** `models verify` streams every declared file through
+  SHA-256, checks exact size and license metadata, computes the canonical aggregate
+  `package_digest`, and stores the proof in owner-only SQLite
+  (`model_package_verifications`). It never modifies/downloads model files or config and
+  makes no network requests. Re-running verify always hashes again. `--json` reports
+  per-file expected/actual digests/sizes and errors; failure exits non-zero and records a
+  `failed` result.
+- **Cached fail-closed use checks:** before a local model provider call, `sakura ask`
+  / gateway asks require a `verified` cache row whose package metadata digest matches the
+  current catalog entry and whose per-file stat fingerprints (`size`, `mtime_ns`,
+  `ctime_ns`, inode/device) still match the verified bytes. Runtime checks never hash
+  model files. Missing/stale/failed/metadata-incomplete packages are rejected with
+  status `model_verification_failed` (exit 1, no provider request, no conversation turn
+  saved) and an instruction to run `sakura models verify ROLE`; there is no bypass and
+  no model/provider/cloud substitution. Changing bytes, replacing a symlink shard, or
+  touching a declared file invalidates the cache until re-verified.
+- **Status/health/audit digest:** `sakura health` (JSON + human) includes
+  `model_packages` with status, license, aggregate digest, expected files and any
+  stale/missing/failed reason; it checks cache/stat only and does not hash by default.
+  `models status`/`models show`/`models endpoint`/`models launch-command` include
+  `package_verification`; `models service render/status` includes it too. `model_calls`
+  rows store the verified `package_digest`; model-origin capability execution audit
+  details (`sakura audit show`, and shortened `model_pkg=` on `audit list`) include the
+  package digest/license. `PlanResult`/`ask --json` includes `model_package`.
+- **Service gating:** `models service install`, `start` and `restart` fail closed unless
+  the relevant role/installed unit package is verified (`render`/`status` remain
+  read-only previews/reporting; `stop`/`disable`/`uninstall` remain available).
+- **Existing/older configs:** if your `config.toml` predates R1, package entries may lack
+  `license`/`package_files` and will report `metadata_incomplete` until updated from
+  `sakura config init --stdout` (or `examples/config*.toml`); Sakura never edits config
+  or downloads metadata/models automatically.
+- **Status names:** `not_applicable` (no local package), `metadata_incomplete`,
+  `unverified`, `verified`, `stale` (file fingerprint changed), `metadata_changed`,
+  `missing`, `failed` (last explicit verify mismatch), `cache_invalid`.
+
+#### User systemd service for direct llama.cpp (R7)
+
+`sakura models service` manages one canonical user unit,
+`sakura-llama-server.service`, under the user systemd directory
+(`~/.config/systemd/user`, or `SAKURA_SYSTEMD_DIR`; `install --dir DIR` overrides the
+target directory). It only operates on a configured local `type = "llama_cpp"` role
+(default `primary`), derives the default port from that provider's loopback `base_url`,
+uses the configured profile/context and alias, and never writes `/etc`, never invokes
+root, never downloads models/binaries, and never edits Sakura config or gates a cloud
+provider.
+
+```bash
+sakura models service render                       # print generated unit (read-only)
+sakura models service render --profile cpu-moe-8k --port 8090 --json
+sakura models service install --dry-run            # validate paths, show target, write nothing
+sakura models service install                      # write 0644 unit; no daemon-reload/start/enable
+sakura models service start                        # systemctl --user daemon-reload + start
+sakura models service status                       # unit metadata/state + local endpoint probe
+sakura models service status --no-probe --json
+sakura models service restart | enable | disable | stop
+sakura models service uninstall --dry-run
+sakura models service uninstall                    # disable --now, remove unit, daemon-reload
+```
+
+- **Strict local paths:** the configured binary (absolute/tilde path or a bare name
+  resolved from `PATH`) must resolve to an absolute executable; the model path
+  (`--model-path`, catalog `model_path`, or provider `model_path`) must exist as a file
+  unless `--allow-missing-model` is passed to `render`/`install`. Missing/non-executable
+  binaries and missing/non-file models fail clearly without writing anything. The unit
+  contains the resolved absolute paths, `--host 127.0.0.1`, `--offline`, and no cloud
+  environment variables; paths containing spaces or `%` are systemd-quoted/escaped.
+- **Profiles/context/port:** `--profile` selects a named profile from
+  `sakura models profiles` (default: config `models.inference_profile`); default context
+  follows config `context_mode`/role context and `--extended-context` selects
+  `context_extended`. `--port` defaults to the port in provider `base_url` (fallback
+  8080). `--alias` defaults to the catalog model id.
+- **Install semantics:** dry-run writes nothing. An existing identical unit is
+  idempotent (`written=false`, `changed=false`); an existing different unit is refused
+  unless `--force` is given. Install atomically writes the unit with mode `0644` only;
+  it does not run `systemctl`, start/enable anything, or auto-download. `install`,
+  `start` and `restart` require the model package to be verified first
+  (`sakura models verify ROLE`, R1); `render`/`status` report package verification state
+  without blocking. Next steps are printed; `start`/`enable` remain explicit commands.
+- **Lifecycle semantics:** all commands use fixed argv `systemctl --user` with
+  `shell=False` and require the unit file to be installed. `start`/`restart`/`enable`
+  run `daemon-reload` first; `stop`/`disable` invoke the corresponding action; `uninstall`
+  runs `disable --now`, removes the unit file, then `daemon-reload` (and refuses before
+  removal if `disable` fails). Every lifecycle verb supports `--dry-run` to print planned
+  commands without writing or executing; failures return a clear non-zero status/JSON
+  error. Missing `systemctl` is reported clearly.
+- **Status/probe:** `status` reports unit path/installed state, actual vs expected unit
+  digest (`unit_matches_config`), role/provider/model/alias/profile/context/port,
+  resolved binary/model path and model existence, `systemctl --user show` state
+  (`load_state`, `active_state`, `sub_state`, `unit_file_state`, active/enabled), and a
+  loopback-only OpenAI-compatible health probe (`GET <endpoint>/models`) confirming
+  reachability and model presence (`--no-probe` skips it). Pass the same `--profile` /
+  `--port` / `--model-path` / `--alias` / `--extended-context` overrides used at install
+  so digest comparison and health target match the installed unit. Missing binary paths
+  fail status clearly; a missing model path is shown as `model_exists=false` and the
+  endpoint probe still reports availability.
+
+- **Local auxiliary roles:** embeddings/speech can be served by any local
+  OpenAI-compatible server at `127.0.0.1:8081/v1`; keep one large main model resident
+  unless measurements justify otherwise.
+- **Aider and other OpenAI-compatible clients:** `sakura models endpoint [ROLE]` prints
+  the configured local `base_url` and exact model, for example
+  `aider --openai-api-base http://127.0.0.1:8080/v1 --openai-api-key local --model <model>`.
+  Pi is optional and not forked, vendored or required.
+
+## Streaming, cancellation and deadlines
+
+- **Streaming (default):** `sakura ask` and the gateway request SSE from the configured
+  loopback OpenAI-compatible/llama.cpp provider and print answer text deltas as they
+  arrive. Streamed tool-call argument fragments are reassembled and still go through the
+  same strict JSON parsing, typed executor, policy/approval and independent verification.
+  If a server ignores `stream: true` and returns a normal JSON completion, Sakura accepts
+  it (`streamed=false`, `ttft_ms=null`); `--no-stream` forces the blocking request.
+- **Visible TTFT:** human `sakura ask` writes one metrics line to stderr after completion:
+  `[sakura ask] ttft=123ms total=456ms streamed=yes tokens=12`. `ttft` is measured from
+  ask start to the first streamed delta of the answer-producing call (or first delta seen
+  before cancel/timeout); `tokens` is the server-reported completion token count or `n/a`.
+  The gateway writes chunks live and prints the same metrics line after each model ask.
+- **JSON:** `sakura ask --json` emits exactly one valid JSON document (no partial chunks
+  on stdout) with `status`, `answer` (partial answer for cancelled/timed_out if tokens
+  arrived), `ttft_ms`, `elapsed_ms`, `streamed`, `usage`, `steps` (including per-step
+  `ttft_ms`, `streamed`, `model_call_ms`), provider/model/locality and conversation ID.
+- **Deadlines:** each model call is bounded by provider `timeout_s` (default 120s) and the
+  overall ask is bounded by `[planner] ask_timeout_s` (default 300s) across all steps;
+  the remaining ask deadline caps every call. `sakura ask --timeout SECONDS` overrides the
+  overall deadline for that ask. A deadline returns status `timed_out`, exit code 124 in
+  CLI, and records `timeout` in `model_calls`.
+- **Cancellation:** Ctrl-C while an ask is streaming cancels only that ask, closes the
+  HTTP stream promptly and returns status `cancelled` (CLI exit 130; gateway stays at the
+  prompt). Streaming partial output already shown is never persisted: the conversation
+  keeps the user message only (no partial assistant message) and `model_calls` records
+  `cancelled` (or `timeout`); `--json` still returns the partial `answer` in the cancelled
+  result. Ctrl-C at the gateway input prompt retains its previous behavior.
+
+```bash
+sakura ask "summarize this workspace"                 # streams live + stderr metrics
+sakura ask --timeout 30 --json "list local ports"     # one JSON payload, overall deadline 30s
+sakura ask --no-stream "blocking request"             # non-streaming (streamed=false)
+```
+
+## Memory, conversations and private data lifecycle
+
+- Explicit memory scopes: `user` and `project` (`--project PATH`; stored resolved).
+  `add`, `list`, `search`, `show`, `edit`, `delete`, `export`, `import`.
+- **Provenance & metadata:** each memory records `created_at`, `updated_at`, `source`
+  (`--source`, default `cli`; preserved on import/export/restore), `sensitivity`
+  (`normal|sensitive`) and optional `expires_at` (UTC ISO).
+- **Sensitivity:** `--sensitive` marks a memory private. `memory list` shows a
+  `[sensitive memory hidden]` placeholder; `memory search` returns only the placeholder;
+  `memory show ID` hides content until `--reveal`; `memory export` / `data export` omit
+  sensitive memories unless `--include-sensitive` is passed; the model `memory.search`
+  capability excludes sensitive (and expired) records entirely.
+- **Expiry / opt-in retention:** add with `--expires-in 7d` or `--expires-at '+2h'` /
+  ISO time; edit with `--sensitive`, `--normal`, `--expires-in`, `--expires-at` or
+  `--clear-expiry`. Expired memories are excluded from list/search/model capability and
+  default exports immediately, but are physically removed only by explicit
+  `sakura data prune --apply` (or `memory delete`). Defaults are no automatic deletion:
+  `[privacy] memory_default_ttl_days = 0`, `conversation_retention_days = 0`; set a
+  positive TTL to give new memories a default expiry. `data prune` uses expired memories
+  and, when configured, `conversation_retention_days` as the conversation cutoff.
+- **Conversations:** stored separately (`conversations` + FTS) for local `ask` turns;
+  `conversations list|show|delete|export`, `conversations prune --older-than 30d
+  [--apply]`, and `sakura ask --no-save`. Prune deletes messages older than the cutoff;
+  conversations are never auto-promoted to memory. All prune/delete commands preview by
+  default and require `--apply` to delete.
+- **Exports/restores/verification:**
+  - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
+    --out` uses atomic owner-only `0600` writes.
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v1` JSON
+    bundle of active memories + all conversations with a canonical SHA-256 integrity
+    digest.
+  - `data restore F` is a dry-run preview by default; `--apply` merges missing records
+    (identical memories/conversation IDs skipped); `--replace --apply` requires
+    `--confirm-replace`. Validation is atomic and tampered checksums/invalid entries
+    change nothing. Bundle restore preserves provenance, sensitivity, expiry, message
+    timestamps and metadata.
+  - `data delete --scope memories|conversations|all` previews by default and requires
+    `--apply`; `data prune` does the same for expired/retained data.
+  - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
+    DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
+    consistency, audit hash chain and bundle schema/checksum/counts. Verification exits
+    non-zero on failure.
+- **Permissions & deletion:** Sakura tightens its config/data dirs to `0700` and existing
+  config/DB/WAL/SHM files to `0600` on startup; new config, DB, exports and backups are
+  atomic owner-only (`0600`). Explicit delete/prune uses SQLite `secure_delete = ON`,
+  `VACUUM` and WAL truncation to reduce recoverable remnants.
+- No command ingests shell history or arbitrary files into memory. Private key blocks and
+  empty/oversized memory are refused; `.age`/secret files are not read.
+
+```bash
+sakura memory add --scope user --sensitive --expires-in 30d "private note"
+sakura memory list                              # placeholder only
+sakura memory show 1 --reveal                   # explicit reveal
+sakura data export --out ~/sakura-backup.json
+sakura data verify ~/sakura-backup.json
+sakura data restore ~/sakura-backup.json        # dry-run preview
+sakura data restore ~/sakura-backup.json --apply
+sakura data prune --apply                       # expired memories + configured retention
+sakura conversations prune --older-than 30d --apply
+sakura data verify
+```
+
+## Local document index (opt-in)
+
+Document indexing is off until you explicitly grant a root with `sakura docs add ROOT`.
+There is no background watcher, implicit indexing, network fetch or source modification;
+the index is a snapshot stored in the owner-only (`0600`) SQLite DB and is separate from
+the R11 memory/conversation data bundle.
+
+```bash
+sakura docs add ~/notes                    # grant + index recursively (FTS5)
+sakura docs add ~/papers --embeddings      # also store local embedding vectors
+sakura docs list
+sakura docs status
+sakura docs search "deployment checklist"  # citations + snippets
+sakura docs refresh                        # explicit update (changed/removed files)
+sakura docs rebuild ~/notes --embeddings   # clear and re-index one root
+sakura docs remove ~/notes                 # revoke grant + delete its index rows
+sakura docs clear                          # delete all grants/index/vectors
+sakura docs verify                         # roots/docs/chunks/FTS/vectors integrity
+```
+
+- **Grants and exclusions:** roots are resolved absolute directories; duplicate,
+  nested/overlapping, symlink, nonexistent and sensitive roots (for example `~/.ssh`,
+  `~/.aws`, `~/.gnupg`, `.config/sakura`, `.age`) are rejected. Traversal never follows
+  symlinks and always skips hidden files/dirs, VCS/build/cache dirs (`.git`,
+  `node_modules`, `venv`, `dist`, `build`, `target`, `__pycache__`, etc.), sensitive
+  paths/names, secret-like files (`.env*`, `*.pem`, `*.key`, `*.age`, `*.gpg`,
+  `credentials*`, `secrets.*`, `id_rsa*`, `authorized_keys`, ...), binaries (NUL/non-UTF-8),
+  unsupported extensions and oversized files. Skips are counted/reported by reason.
+- **Supported types:** UTF-8 text/markdown/docs/source/config/data files (≤2 MiB each;
+  whitelist in `src/sakura/documents.py`, plus names `Dockerfile`, `Makefile`, `README`,
+  `LICENSE`, `CHANGELOG`) and, only when the local tools are installed, PDF via
+  `pdftotext -layout` and DOCX/EPUB via `pandoc -t plain` (fixed argv, `shell=False`,
+  20 s timeout, 20 MiB input cap, no downloads/network; missing/failing extractors are
+  skipped with `extractor_missing`/`extractor_failed`). Extracted text is capped at
+  200k chars; at most 2000 files are scanned per root per run (truncation reported and
+  stale removal skipped when truncated).
+- **Chunking and citations:** text is split into ≤1200-char chunks with original
+  line ranges; PDF/DOCX/EPUB line numbers refer to extracted text lines. Search is over
+  the stored snapshot (no filesystem reads on query) and returns bounded snippets with
+  `path:start-end` citations, source kind, document hash/index timestamp and score.
+- **Refresh/rebuild/delete:** `docs refresh [ROOT]` compares content SHA-256 to update
+  changed files and remove deleted/now-excluded ones (unchanged files keep their chunks);
+  if a granted directory is missing, refresh/rebuild reports `root_missing` and leaves
+  the snapshot intact. `docs rebuild [ROOT]` deletes and re-indexes selected roots (or all);
+  `remove` revokes one root and deletes its documents/chunks/vectors; `clear` removes all
+  grants/index content. Delete operations use secure VACUUM. `docs verify` checks FTS row
+  counts, chunk line ranges/char counts, embedding vector dimensions and orphan documents.
+- **Optional local embeddings:** `--embeddings` on `add`/`refresh`/`rebuild` stores
+  vectors from the configured local loopback `[models.roles] embeddings` provider
+  (`POST <base_url>/embeddings`, 32-text batches). Hybrid search combines FTS5 lexical
+  ranks with cosine similarity over stored vectors of the configured embedding model;
+  `--no-embeddings` on search disables query embedding, `--no-embeddings` on
+  refresh/rebuild clears a root's vectors. If the configured embeddings provider is
+  missing, non-loopback/cloud, or unavailable at index/search time, text is still indexed
+  and search returns FTS5-only with a clear warning/status; there is **no cloud or
+  network fallback**.
+- **Planner exposure:** the typed read-only `docs.search` capability (`query`, `limit`,
+  optional granted `root`, `embeddings`) is offered to the **local** planner only;
+  explicitly selected cloud providers never receive it in their tool list and any
+  hallucinated call is rejected without executing. Results are fenced as
+  `<untrusted_data>`, verified for citation/line-range/score invariants and audited.
+  `sakura docs search`/gateway also work without a model server.
+- **Gateway:** `docs`, `docs list`, `docs status`, `docs search QUERY`, `docs verify`.
+- `sakura health` reports root/document/chunk/vector counts; `docs verify` and existing
+  `data verify` cover index integrity and owner-only storage respectively.
+
+## Persistent jobs and reminders
+
+Jobs and logs live in SQLite and survive terminal closure/restarts.
+
+```bash
+sakura jobs submit --reminder "stretch" --at '+10m'
+sakura jobs submit --reminder "standup" --at '2026-12-22T09:00:00+05:45' --every 1d
+sakura jobs submit --capability files.search --args '{"root":"~/Documents","extensions":["pdf"]}'
+sakura jobs submit --exec --verify-argv '["test","-s","/tmp/done"]' -- touch /tmp/done
+sakura jobs worker --once          # process due jobs now
+sakura jobs worker --daemon        # long-lived local worker
+sakura jobs list
+sakura jobs status JOB_ID
+sakura jobs logs JOB_ID --tail 50
+sakura jobs cancel JOB_ID
+sakura jobs retry JOB_ID
+```
+
+Every command job requires a separate `--verify-argv`; exit code 0 alone is never
+success. Capability jobs use the capability's independent verifier and approval policy
+(privileged jobs require an approval id matching exact args). Reminder success is verified
+by checking the persisted job log contains the message.
+
+Optional systemd user integration (written only by explicit install, no root):
+
+```bash
+sakura jobs systemd render
+sakura jobs systemd install --dry-run
+sakura jobs systemd install
+systemctl --user daemon-reload
+systemctl --user enable --now sakura-jobs.timer
+systemctl --user list-timers sakura-jobs.timer
+```
+
+Installed units are `~/.config/systemd/user/sakura-jobs.service` (oneshot worker) and
+`sakura-jobs.timer` (`OnCalendar=*:*:00`, `Persistent=true`).
+
+## Durable multi-step tasks
+
+Tasks are ordered, check-pointed sequences of statically validated **typed capability
+steps** in separate SQLite tables (`tasks`, `task_steps`), distinct from one-shot jobs.
+They are user CLI/gateway only (models cannot create, approve or run tasks), use
+`actor="user", source="task"` through the existing executor (`validate → policy →
+approval → run → independent verify → audit`), and store no shell/templating/command
+strings.
+
+```json
+{
+  "name": "weekly PDF check",
+  "steps": [
+    {"id": "pdfs", "capability_id": "files.search", "args": {"root": "~/Documents", "extensions": ["pdf"]}},
+    {"id": "repo", "capability_id": "git.status", "args": {"path": "."}}
+  ]
+}
+```
+
+```bash
+sakura tasks create --plan task.json          # validate/normalize all steps atomically
+sakura tasks run TASK_ID                      # advance until done/paused/approval/failure
+sakura tasks run TASK_ID --max-steps 1        # stop between steps, state stays queued
+sakura tasks show TASK_ID                     # per-step checkpoints, attempts, audit IDs
+sakura tasks list
+```
+
+- **Plan validation:** top-level `name`/`steps`; each step accepts `id` (optional,
+  default `step-N`), `capability_id`, and `args` (JSON object). Unknown fields, duplicate/
+  invalid step IDs, >50 steps, unknown capabilities, invalid typed args and policy-denied
+  paths reject the whole plan before any row is written. Relative path args are resolved
+  against the create cwd and stored normalized with the canonical args digest.
+- **States:** task `queued | running | paused | waiting_approval | interrupted | succeeded
+  | failed | cancelled`; step `pending | running | succeeded | failed | waiting_approval
+  | cancelled | interrupted`. `show`/`list` report progress counts (`completed/total`),
+  per-step status/attempts/errors, approval id/digest, audit id, result and verification.
+- **Approvals:** a step requiring approval pauses the task in `waiting_approval` with
+  the pending approval ID/digest. Approve with
+  `sakura approvals approve APPROVAL_ID --digest DIGEST`, then run
+  `sakura tasks run TASK_ID` (or `resume`) to consume the exact approval and continue.
+  Pending approvals keep waiting without creating duplicates; denied/expired approvals
+  fail the step; retry requests a fresh approval.
+- **Checkpoints & restart:** step state/result/verification/audit ID are persisted in
+  SQLite after each step; completed steps are never re-executed on resume/restart.
+  A step left `running` by a crash/restart becomes `interrupted` on the next run/resume
+  (task `interrupted`); recover explicitly with `sakura tasks retry TASK_ID --step STEP`.
+- **Failure/retry:** the first failed or verification-failed step stops the task as
+  `failed`; later steps stay `pending`. `sakura tasks retry TASK_ID [--step STEP_ID|1-based
+  INDEX]` resets only the failed/interrupted/cancelled target step (earlier steps must be
+  succeeded), clears its approval/audit checkpoint, and immediately runs from that
+  checkpoint; completed steps are never re-run. Retrying an already-succeeded step is
+  refused.
+- **Pause/resume/cancel:** `tasks pause` moves queued tasks to `paused`, or asks a running
+  task to pause after its in-flight step; `tasks run` refuses paused/failed/interrupted/
+  cancelled tasks (use `resume`/`retry`). `tasks resume` continues paused/waiting tasks.
+  `tasks cancel` cancels queued/paused/waiting tasks immediately; for a running step it
+  sets the cooperative cancel token observed by capability subprocesses and marks the
+  task/step cancelled. Cancelled queued/running tasks can be retried from the first
+  incomplete step. `tasks delete` removes terminal tasks (cascade + secure VACUUM).
+- **Exit codes:** `tasks run|resume|retry` return `0` on success/queued/paused, `2` while
+  waiting for approval, `1` on failure/interruption/cancellation/validation error.
+- **Gateway:** `tasks`, `tasks show ID`, `tasks run ID [--max-steps N]`,
+  `tasks resume ID [--max-steps N]`, `tasks pause ID`, `tasks cancel ID`,
+  `tasks retry ID [--step STEP] [--max-steps N]`. Plans are created via CLI.
+- Task rows/results stay in the owner-only SQLite DB (`0600`) and are not included in the
+  R11 memory/conversation data bundle; `sakura health` reports the task count.
+
+## Persistent sessions, capability ceilings, budgets and rate limits
+
+Limits are **opt-in and unlimited by default**. Named sessions live in SQLite and persist
+across CLI invocations/restarts; `sakura session start` creates one from flags or config
+`[session]` defaults, `session use NAME` selects the current session, and normal
+invocations automatically attach to the selected session (`--session NAME` or
+`SAKURA_SESSION` override; `session stop` clears the current pointer). Models cannot
+create/select/modify sessions or reset counters/budgets.
+
+```bash
+sakura session start work --allow-capability files.search --allow-capability docs.search \
+  --max-model-calls 4 --max-tool-calls 6 --max-mutating-calls 1 --max-task-calls 20 \
+  --rate-window-seconds 60 --rate-model-calls 20 --rate-tool-calls 30 --rate-mutating-calls 5
+sakura session status
+sakura --session spectator do system.status --args '{}'
+SAKURA_SESSION=work sakura ask "find the release notes"
+sakura session reset work          # clear usage counters + rate-window events (limits unchanged)
+sakura session list
+sakura session delete work
+```
+
+- **Capability ceiling for all session actions:** `allowed_capabilities` (CLI
+  `--allow-capability`, repeatable; config `allow_capabilities`; empty = unrestricted)
+  narrows capability executions for direct CLI/gateway `do`/`preview`, deterministic
+  capability routes, model planner tool calls, durable task steps and job executions.
+  The ceiling intersects with global policy/approval/verification (never expands it);
+  disallowed capabilities are denied before preview/approval/execution with status
+  `capability_not_allowed` and an audited denial. Planner model tools are filtered to
+  allowed capabilities; hallucinated/disallowed tool calls are still denied/audited.
+- **Per-ask budgets:** `[session]`/CLI `max_model_calls_per_ask`,
+  `max_tool_calls_per_ask`, `max_mutating_calls_per_ask` (0 = unlimited) bound each
+  `sakura ask` / gateway ask: model calls (bounded also by `planner.max_steps`),
+  capability/tool calls, and mutating/risky capability calls (dynamic `modify`,
+  `destructive`, `privileged`, `external`, `irreversible` risks). Exceeding a cap stops
+  the plan with status `budget_exceeded`; no further model/provider call or capability
+  execution occurs. Pending approval requests do not consume a budget; actual execution
+  (including after approval resume) consumes it once. Per-ask budgets reset for each new
+  gateway/CLI `ask` or direct capability invocation; use session sliding-window rate
+  limits below for limits that persist across invocations/restarts.
+- **Per-durable-task call budget:** `max_task_calls` (session option, 0 = unlimited) is
+  snapshotted into `tasks.session_snapshot_json` at task creation and counted in
+  `tasks.calls_used` across resumes, approval resumes, failures and retries. Exceeding
+  it marks the step/task failed with `budget_exceeded` and an audit denial; retrying or
+  `session reset` cannot erase task call usage. Task creation rejects capabilities not
+  allowed by the current session ceiling, and the snapshot keeps enforcing that ceiling
+  even after the session is switched/stopped/deleted.
+- **Jobs inheritance:** capability jobs created under a session snapshot its ceiling
+  (`payload._session_snapshot`), reject disallowed capabilities at submit, and enforce
+  the snapshot when later executed (intersected with any current session ceiling);
+  execution counts usage/rate events against the source session when it still exists.
+  Command (`--exec`) jobs are rejected while a restricted session is active (they are
+  not typed capabilities); reminders remain local entries. Model-created jobs do not
+  exist (only user CLI may schedule jobs).
+- **Session sliding-window rate limits:** `rate_window_seconds` (default 60) with
+  `max_model_calls_per_window`, `max_tool_calls_per_window`,
+  `max_mutating_calls_per_window` (0 = unlimited) enforced using persistent
+  `session_rate_events` timestamps; a mutating call counts as both tool and mutating.
+  Exceeding returns `rate_limited` before provider/capability execution and is audited.
+  Events age out of the window automatically; `session reset` clears them and usage.
+- **Persistence/diagnostics:** named sessions (`sessions`), cumulative usage
+  (`session_usage`), rate events (`session_rate_events`) and current pointer
+  (`session_state`) live in the owner-only SQLite DB (not in the memory/conversation data
+  bundle). `session status [NAME] --json`, `session list`, and gateway
+  `session [status|list]` show ceiling, budgets, rate limits, cumulative usage and
+  current-window usage. `session reset [NAME]` clears usage/events while preserving
+  limits; `session delete NAME` removes the session (task/job snapshots remain).
+  Invalid/unknown explicit session selection fails cleanly; task completion/job status
+  shows budget denials in outputs, audit records (`policy_decision: deny`,
+  `details.stage: session`) and `execution_records`.
+
+## Interactive gateway UX: cards, paging, provenance
+
+`./bin/sakura gateway` (or bare `sakura`) is a plain line-oriented REPL; it does not
+replace the terminal. Configuration lives under `[gateway]`:
+
+- `page_lines` (default 20): lines per pager page for interactive TTY sessions.
+- `width` (default 88, 40..200): ASCII card/output wrap width.
+
+```bash
+./bin/sakura gateway
+```
+
+- **ASCII cards (no ANSI/color):** preview, approval-required, execution-result and
+  planner-approval cards use plain `+---+` / `| ... |` borders wrapped to `gateway.width`.
+  Cards include capability, risk flags, permission/reasons, provenance, pretty-printed
+  args/preview/policy JSON, full args digest and approval ID, plus exact next commands:
+  `sakura approvals approve APPROVAL_ID --digest DIGEST` and
+  `sakura do CAPABILITY --args '...' --approval-id APPROVAL_ID`.
+  Preview cards state `nothing executed (dry-run preview)`. Approval cards state
+  `nothing is executed unless you explicitly confirm below [y/N].` and never auto-approve.
+  Interactive `do`/`?` asks `Approve these exact arguments? [y/N]`; only explicit
+  `y`/`yes` approves; `n` denies; interactive paging `q` while viewing an approval card
+  aborts confirmation with no approval. Non-interactive/JSON invocation never prompts and
+  reports pending approvals explicitly.
+- **Paging:** when `interactive` (TTY) is true, long gateway outputs (cards, capability/
+  policy/models views, docs/memory/conversation/audit/job/task/manifest outputs, etc.)
+  paginate at `[gateway] page_lines` with
+  `-- more (lines 1-N of M) [Enter=next, q=quit] --`. `q` stops that output and prints
+  `-- output stopped at line N of M --`; the gateway stays usable. Non-interactive /
+  non-TTY gateway runs print the complete output without blocking or prompts, so scripts
+  and tests are unaffected. Streaming answer chunks are emitted live and not paged.
+- **Provenance labels:** gateway cards/results and human CLI outputs identify source and
+  trust state:
+  - deterministic/CLI/task/job capability: `provenance: user -> deterministic capability
+    (files.search); executed; verified` (or `dry-run preview; not executed (preview)`,
+    `approval pending; not executed`, `verification failed`);
+  - model answer: `provenance: local model role=primary provider=... model=...; no tool
+    calls` (plus `+ tool steps: docs.search, ...`, `streamed`, or cancelled/timed-out);
+  - explicit cloud model: `provenance: EXPLICIT CLOUD MODEL ... (request content leaves
+    this machine)`;
+  - unavailable model: `provenance: model unavailable (...); no response generated`;
+  - documents: `provenance: local document index snapshot (FTS5 [only | + local
+    embeddings model=...]); citations path:start-end`; memory: `provenance: explicit local
+    memory (...)`; tasks/jobs/audit/conversations/manifest each label their local store.
+  Human `sakura ask` prints its provenance line to stderr alongside the streaming metrics
+  line; `sakura do`/`preview` and `docs search`/`memory list|search|show` print provenance
+  on stdout. `--json` payload fields are unchanged (no extra human provenance keys).
+- **No authority change:** cards/paging only present existing executor results; policy,
+  exact-argument approval, verification, audit, task/tool fencing and model local/cloud
+  restrictions are unchanged.
+
+## Audit and manifest
+
+- `sakura audit list|show ID|verify`; every execution/preview? (executions, denials,
+  invalid arguments, approval-required) appends a hash-chained record with capability,
+  args digest, actor, policy decision, approval id, timings, status, verification evidence
+  and output summary. `verify` detects tampering/linkage breaks.
+- Optional dotfiles profile: default `$XDG_CONFIG_HOME/sakura/machine-profile.json`
+  (`SAKURA_MACHINE_PROFILE` override), contract `sakura.machine-profile` v1. See
+  `docs/integration/dotfiles-manifest.md`; `sakura manifest show|validate|commands`.
+
+## Exact test, lint, run, debug and benchmark commands
+
+```bash
+# Tests (stdlib unittest; fully offline)
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+# Syntax/compile check
+python3 -m compileall -q src tests
+
+# Shell syntax and lint
+bash -n shell/sakura.bash scripts/install.sh
+shellcheck shell/sakura.bash scripts/install.sh
+
+# Run from checkout / installed
+./bin/sakura --version
+./bin/sakura capabilities
+./bin/sakura status
+./bin/sakura gateway
+./bin/sakura dispatch --dry-run -- ?files find large PDFs
+./scripts/install.sh --dry-run
+
+# Debug
+PYTHONPATH=src python3 -m pdb -m sakura capabilities
+PYTHONPATH=src python3 -m sakura health --json
+kv=$(mktemp -d); SAKURA_HOME="$kv" PYTHONPATH=src python3 -m sakura gateway
+
+# Inference benchmark (direct llama.cpp matrix; raw results in docs/rebuild/bench-results/)
+python3 scripts/run_llama_benchmarks.py \
+  --binary ~/.local/opt/llama.cpp/v1.2.0/bin/llama-server \
+  --model ~/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf \
+  --out-dir docs/rebuild/bench-results
+python3 scripts/benchmark_capabilities.py --help
+python3 scripts/benchmark_inference.py --help
+```

@@ -1,0 +1,59 @@
+# Example: direct llama.cpp provider using the preferred Qwen4 candidate.
+# Merge semantics: this file overrides only the listed values; unlisted roles/models
+# keep the Sakura defaults. For a complete file use `sakura config init --stdout`.
+# Keep the server bound to loopback with an 8K default context (explicit 16K mode
+# below changes context_mode and requires --ctx-size 16384 on the server).
+
+[models]
+context_mode = "default" # "extended" for explicit 16K mode
+inference_profile = "expert-cache-8k"
+
+[models.providers.llama-cpp-local]
+type = "llama_cpp"
+base_url = "http://127.0.0.1:8080/v1"
+locality = "local"
+binary = "~/.local/opt/llama.cpp/v1.2.0/bin/llama-server"
+model_path = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf"
+timeout_s = 120.0
+
+[models.catalog.qwen4-35b-a3b]
+provider = "llama-cpp-local"
+model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS"
+revision = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530"
+context_length = 8192
+context_extended = 16384
+quantization = "UD-IQ3_XXS"
+license = "Apache-2.0"
+package_files = [
+  { path = "qwen4-iq3-xxs-00001-of-00002.gguf", sha256 = "3a85f7f0f05de65cd2fded85d732eddeba26f4a8c5039ecc1ccc8911f3963834", size_bytes = 17214963808, role = "model" },
+  { path = "qwen4-iq3-xxs-00002-of-00002.gguf", sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", size_bytes = 11520258240, role = "model" },
+  { path = "qwen4-iq3-xxs-mmproj.gguf", sha256 = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", size_bytes = 902822144, role = "projector" },
+]
+
+[models.roles]
+primary = "qwen4-35b-a3b"
+coding = "qwen4-35b-a3b"
+fast = "qwen4-35b-a3b"
+heavy = "qwen4-35b-a3b"
+
+[privacy]
+memory_default_ttl_days = 0        # opt-in only; 0 disables default expiry
+conversation_retention_days = 0    # explicit `conversations prune` / `data prune` only
+
+[planner]
+ask_timeout_s = 300.0               # overall ask deadline; provider timeout_s caps each call
+
+[gateway]
+page_lines = 20
+width = 88
+
+[session]
+allow_capabilities = []
+max_model_calls_per_ask = 0
+max_tool_calls_per_ask = 0
+max_mutating_calls_per_ask = 0
+max_task_calls = 0
+rate_window_seconds = 60
+max_model_calls_per_window = 0
+max_tool_calls_per_window = 0
+max_mutating_calls_per_window = 0

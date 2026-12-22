@@ -1,0 +1,92 @@
+"""Private local-storage and export helpers (owner-only permissions, atomic writes)."""
+
+import json
+import os
+import stat
+import tempfile
+from pathlib import Path
+from typing import Any
+
+PRIVATE_DIR_MODE = 0o700
+PRIVATE_FILE_MODE = 0o600
+
+
+def ensure_private_dir(path: str | Path) -> Path:
+    target = Path(path).expanduser()
+    target.mkdir(parents=True, exist_ok=True)
+    os.chmod(target, PRIVATE_DIR_MODE)
+    return target
+
+
+def tighten_private_file(path: str | Path) -> Path:
+    target = Path(path).expanduser()
+    if target.exists():
+        os.chmod(target, PRIVATE_FILE_MODE)
+    return target
+
+
+def tighten_database_files(db_path: str | Path) -> None:
+    base = Path(db_path).expanduser()
+    for candidate in (base, Path(str(base) + "-wal"), Path(str(base) + "-shm")):
+        tighten_private_file(candidate)
+
+
+def atomic_write_text(
+    path: str | Path,
+    text: str,
+    *,
+    mode: int = PRIVATE_FILE_MODE,
+    encoding: str = "utf-8",
+) -> Path:
+    """Write text via fsync + atomic replace without ever exposing a wider temp mode."""
+    target = Path(path).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        os.chmod(tmp_path, mode)
+        with os.fdopen(fd, "w", encoding=encoding) as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, target)
+        try:
+            os.chmod(target, mode)
+        except OSError:
+            pass
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+    return target
+
+
+def write_private_text(path: str | Path, text: str) -> Path:
+    return atomic_write_text(path, text, mode=PRIVATE_FILE_MODE)
+
+
+def write_private_json(path: str | Path, payload: Any) -> Path:
+    return write_private_text(
+        path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    )
+
+
+def file_mode(path: str | Path) -> int:
+    return stat.S_IMODE(Path(path).expanduser().stat().st_mode)
+
+
+def mode_string(mode: int) -> str:
+    return f"{mode:04o}"
+
+
+def is_owner_only(mode: int) -> bool:
+    return (mode & 0o077) == 0

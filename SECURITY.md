@@ -1,26 +1,34 @@
-# Security Policy
+# Sakura security model
 
-Thank you for helping us keep Open Interpreter secure.
+Sakura is local-first and treats all model output, file metadata, external documents and
+command output as untrusted data.
 
-## Reporting Security Issues
+## Boundaries
 
-Please do not open a public issue for a suspected vulnerability.
+- Models never receive arbitrary shell, SQL, filesystem or network execution authority.
+  They may only call registered typed capabilities with validated JSON arguments.
+- Capabilities run fixed argv lists (`shell=False`) or Python APIs; no argument is
+  concatenated into a shell string.
+- Policy is evaluated outside the model process. Destructive, privilege-escalation,
+  external-communication and irreversible actions require approval bound to the exact
+  canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve
+  their own requests.
+- Model-proposed path arguments are restricted to the current workspace; secret/sensitive
+  locations (`.ssh`, `.aws`, `.gnupg`, password stores, `.age`, `.pass`, etc.) are denied
+  and skipped by searches.
+- Local provider base URLs must be loopback. Cloud providers are never resolved implicitly
+  or used as fallback; they require explicit configuration and explicit invocation.
+- Success requires independent verification after execution. A zero exit code alone is
+  never reported as success.
+- Memory is explicit and separated from conversations, jobs and hash-chained audit
+  records. There is no shell-history or arbitrary-file ingestion.
+- The optional dotfiles machine profile is untrusted JSON data (never sourced/executed),
+  rejects secret-like keys, refuses `.age` paths, and degrades gracefully when absent,
+  malformed, outdated or incompatible.
 
-For a vulnerability in an Open Interpreter-owned surface—such as harness
-emulation, provider compatibility, Open Interpreter packaging and updates,
-branding endpoints, ACP support, or compatibility/import behavior—email
-[killian@openinterpreter.com](mailto:killian@openinterpreter.com) with the
-subject `Open Interpreter security report`.
+## Reporting
 
-Open Interpreter is built on OpenAI Codex. If the vulnerability also exists in
-unmodified Codex, follow the
-[OpenAI vulnerability disclosure program](https://bugcrowd.com/engagements/openai)
-instead. This lets the upstream security team fix the source and allows Open
-Interpreter to receive the correction through an upstream release.
-
-When uncertain, report privately through the Open Interpreter address above. We
-will route inherited issues upstream without publishing sensitive details.
-
-## Operating the inherited Codex runtime safely
-
-For details on Codex security boundaries, including sandboxing, approvals, and network controls, see [Agent approvals & security](https://developers.openai.com/codex/agent-approvals-security).
+Please report security issues privately to the repository owner rather than opening a
+public issue with exploit details. Include the Sakura version (`sakura --version`), the
+capability/flow involved, and a minimal reproduction using temporary directories where
+possible.

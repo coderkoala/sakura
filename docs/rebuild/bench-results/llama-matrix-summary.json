@@ -1,0 +1,848 @@
+{
+  "started_at": "2026-12-21T16:37:56+00:00",
+  "binary": "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+  "model": "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+  "profiles": {
+    "fit-auto-8k": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "context": 8192,
+      "log": "docs/rebuild/bench-results/llama-qwen4-fit-auto-8k.log",
+      "output": "docs/rebuild/bench-results/llama-qwen4-fit-auto-8k.json",
+      "ready": true,
+      "load_seconds": 46.09,
+      "benchmark_returncode": 0,
+      "benchmark_stdout": [
+        "wrote docs/rebuild/bench-results/llama-qwen4-fit-auto-8k.json",
+        "short: wall=3.148s ttft=3.105s gen=4.13 tok/s prompt=9.34 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 0}} error=None",
+        "short_warm_cache: wall=0.528s ttft=0.497s gen=24.62 tok/s prompt=58.4 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 25}} error=None",
+        "code: wall=9.207s ttft=7.736s gen=22.37 tok/s prompt=6.33 tok/s usage={'completion_tokens': 206, 'prompt_tokens': 49, 'total_tokens': 255, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "long_prompt: wall=6.614s ttft=5.387s gen=8.47 tok/s prompt=178.03 tok/s usage={'completion_tokens': 56, 'prompt_tokens': 959, 'total_tokens': 1015, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "tool_summary: {\"total\": 6, \"tool_selection_and_args_valid\": 6, \"verification_or_policy_success\": 6}"
+      ],
+      "metrics": {
+        "short": {
+          "wall_seconds": 3.148,
+          "ttft_seconds": 3.105,
+          "derived_generation_tok_s": 4.13,
+          "derived_prompt_tok_s": 9.34,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6877.0,
+            "vram_min_free_mib": 931.0,
+            "gpu_temp_max_c": 46.0,
+            "gpu_power_max_w": 22.7,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 74.4,
+            "min_mem_available_bytes": 28324589568,
+            "min_mem_available_gib": 26.38,
+            "min_swap_free_bytes": 62749712384,
+            "swap_used_peak_bytes": 5969756160,
+            "swap_used_peak_gib": 5.56
+          },
+          "error": null
+        },
+        "short_warm_cache": {
+          "wall_seconds": 0.528,
+          "ttft_seconds": 0.497,
+          "derived_generation_tok_s": 24.62,
+          "derived_prompt_tok_s": 58.4,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6877.0,
+            "vram_min_free_mib": 931.0,
+            "gpu_temp_max_c": 48.0,
+            "gpu_power_max_w": 21.17,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 61.8,
+            "min_mem_available_bytes": 28209160192,
+            "min_mem_available_gib": 26.27,
+            "min_swap_free_bytes": 62750650368,
+            "swap_used_peak_bytes": 5968818176,
+            "swap_used_peak_gib": 5.56
+          },
+          "error": null
+        },
+        "code": {
+          "wall_seconds": 9.207,
+          "ttft_seconds": 7.736,
+          "derived_generation_tok_s": 22.37,
+          "derived_prompt_tok_s": 6.33,
+          "usage": {
+            "completion_tokens": 206,
+            "prompt_tokens": 49,
+            "total_tokens": 255,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6881.0,
+            "vram_min_free_mib": 927.0,
+            "gpu_temp_max_c": 51.0,
+            "gpu_power_max_w": 44.64,
+            "gpu_util_max_pct": 41.0,
+            "cpu_max_pct": 72.3,
+            "min_mem_available_bytes": 27673579520,
+            "min_mem_available_gib": 25.77,
+            "min_swap_free_bytes": 62757187584,
+            "swap_used_peak_bytes": 5962280960,
+            "swap_used_peak_gib": 5.55
+          },
+          "error": null
+        },
+        "long_prompt": {
+          "wall_seconds": 6.614,
+          "ttft_seconds": 5.387,
+          "derived_generation_tok_s": 8.47,
+          "derived_prompt_tok_s": 178.03,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6887.0,
+            "vram_min_free_mib": 921.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 43.1,
+            "gpu_util_max_pct": 51.0,
+            "cpu_max_pct": 91.4,
+            "min_mem_available_bytes": 27146420224,
+            "min_mem_available_gib": 25.28,
+            "min_swap_free_bytes": 62798643200,
+            "swap_used_peak_bytes": 5920825344,
+            "swap_used_peak_gib": 5.51
+          },
+          "error": null
+        }
+      },
+      "tool_summary": {
+        "total": 6,
+        "tool_selection_and_args_valid": 6,
+        "verification_or_policy_success": 6
+      }
+    },
+    "fit-auto-t6-8k": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "6",
+        "--threads-batch",
+        "16"
+      ],
+      "context": 8192,
+      "log": "docs/rebuild/bench-results/llama-qwen4-fit-auto-t6-8k.log",
+      "output": "docs/rebuild/bench-results/llama-qwen4-fit-auto-t6-8k.json",
+      "ready": true,
+      "load_seconds": 16.58,
+      "benchmark_returncode": 0,
+      "benchmark_stdout": [
+        "wrote docs/rebuild/bench-results/llama-qwen4-fit-auto-t6-8k.json",
+        "short: wall=6.838s ttft=6.726s gen=1.9 tok/s prompt=4.31 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 0}} error=None",
+        "short_warm_cache: wall=0.527s ttft=0.495s gen=24.65 tok/s prompt=58.61 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 25}} error=None",
+        "code: wall=25.546s ttft=24.025s gen=7.71 tok/s prompt=2.04 tok/s usage={'completion_tokens': 197, 'prompt_tokens': 49, 'total_tokens': 246, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "long_prompt: wall=7.338s ttft=6.143s gen=7.63 tok/s prompt=156.12 tok/s usage={'completion_tokens': 56, 'prompt_tokens': 959, 'total_tokens': 1015, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "tool_summary: {\"total\": 6, \"tool_selection_and_args_valid\": 6, \"verification_or_policy_success\": 6}"
+      ],
+      "metrics": {
+        "short": {
+          "wall_seconds": 6.838,
+          "ttft_seconds": 6.726,
+          "derived_generation_tok_s": 1.9,
+          "derived_prompt_tok_s": 4.31,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7087.0,
+            "vram_min_free_mib": 722.0,
+            "gpu_temp_max_c": 46.0,
+            "gpu_power_max_w": 19.62,
+            "gpu_util_max_pct": 1.0,
+            "cpu_max_pct": 73.4,
+            "min_mem_available_bytes": 27901194240,
+            "min_mem_available_gib": 25.99,
+            "min_swap_free_bytes": 62814572544,
+            "swap_used_peak_bytes": 5904896000,
+            "swap_used_peak_gib": 5.5
+          },
+          "error": null
+        },
+        "short_warm_cache": {
+          "wall_seconds": 0.527,
+          "ttft_seconds": 0.495,
+          "derived_generation_tok_s": 24.65,
+          "derived_prompt_tok_s": 58.61,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7087.0,
+            "vram_min_free_mib": 722.0,
+            "gpu_temp_max_c": 49.0,
+            "gpu_power_max_w": 30.43,
+            "gpu_util_max_pct": 1.0,
+            "cpu_max_pct": 46.8,
+            "min_mem_available_bytes": 27859812352,
+            "min_mem_available_gib": 25.95,
+            "min_swap_free_bytes": 62814875648,
+            "swap_used_peak_bytes": 5904592896,
+            "swap_used_peak_gib": 5.5
+          },
+          "error": null
+        },
+        "code": {
+          "wall_seconds": 25.546,
+          "ttft_seconds": 24.025,
+          "derived_generation_tok_s": 7.71,
+          "derived_prompt_tok_s": 2.04,
+          "usage": {
+            "completion_tokens": 197,
+            "prompt_tokens": 49,
+            "total_tokens": 246,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7091.0,
+            "vram_min_free_mib": 718.0,
+            "gpu_temp_max_c": 51.0,
+            "gpu_power_max_w": 44.29,
+            "gpu_util_max_pct": 40.0,
+            "cpu_max_pct": 72.7,
+            "min_mem_available_bytes": 27144409088,
+            "min_mem_available_gib": 25.28,
+            "min_swap_free_bytes": 62559584256,
+            "swap_used_peak_bytes": 6159884288,
+            "swap_used_peak_gib": 5.74
+          },
+          "error": null
+        },
+        "long_prompt": {
+          "wall_seconds": 7.338,
+          "ttft_seconds": 6.143,
+          "derived_generation_tok_s": 7.63,
+          "derived_prompt_tok_s": 156.12,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7097.0,
+            "vram_min_free_mib": 712.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 47.37,
+            "gpu_util_max_pct": 40.0,
+            "cpu_max_pct": 93.8,
+            "min_mem_available_bytes": 27560656896,
+            "min_mem_available_gib": 25.67,
+            "min_swap_free_bytes": 62164140032,
+            "swap_used_peak_bytes": 6555328512,
+            "swap_used_peak_gib": 6.11
+          },
+          "error": null
+        }
+      },
+      "tool_summary": {
+        "total": 6,
+        "tool_selection_and_args_valid": 6,
+        "verification_or_policy_success": 6
+      }
+    },
+    "ctx16k": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "16384",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "context": 16384,
+      "log": "docs/rebuild/bench-results/llama-qwen4-ctx16k.log",
+      "output": "docs/rebuild/bench-results/llama-qwen4-ctx16k.json",
+      "ready": true,
+      "load_seconds": 16.06,
+      "benchmark_returncode": 0,
+      "benchmark_stdout": [
+        "wrote docs/rebuild/bench-results/llama-qwen4-ctx16k.json",
+        "short: wall=3.067s ttft=3.031s gen=4.24 tok/s prompt=9.57 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 0}} error=None",
+        "short_warm_cache: wall=0.833s ttft=0.8s gen=15.61 tok/s prompt=36.24 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 25}} error=None",
+        "code: wall=9.458s ttft=7.86s gen=21.78 tok/s prompt=6.23 tok/s usage={'completion_tokens': 206, 'prompt_tokens': 49, 'total_tokens': 255, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "long_prompt: wall=6.264s ttft=5.039s gen=8.94 tok/s prompt=190.32 tok/s usage={'completion_tokens': 56, 'prompt_tokens': 959, 'total_tokens': 1015, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "tool_summary: {\"total\": 6, \"tool_selection_and_args_valid\": 6, \"verification_or_policy_success\": 6}"
+      ],
+      "metrics": {
+        "short": {
+          "wall_seconds": 3.067,
+          "ttft_seconds": 3.031,
+          "derived_generation_tok_s": 4.24,
+          "derived_prompt_tok_s": 9.57,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6977.0,
+            "vram_min_free_mib": 832.0,
+            "gpu_temp_max_c": 48.0,
+            "gpu_power_max_w": 20.5,
+            "gpu_util_max_pct": 4.0,
+            "cpu_max_pct": 92.4,
+            "min_mem_available_bytes": 28014972928,
+            "min_mem_available_gib": 26.09,
+            "min_swap_free_bytes": 62727614464,
+            "swap_used_peak_bytes": 5991854080,
+            "swap_used_peak_gib": 5.58
+          },
+          "error": null
+        },
+        "short_warm_cache": {
+          "wall_seconds": 0.833,
+          "ttft_seconds": 0.8,
+          "derived_generation_tok_s": 15.61,
+          "derived_prompt_tok_s": 36.24,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6977.0,
+            "vram_min_free_mib": 832.0,
+            "gpu_temp_max_c": 48.0,
+            "gpu_power_max_w": 20.29,
+            "gpu_util_max_pct": 4.0,
+            "cpu_max_pct": 85.2,
+            "min_mem_available_bytes": 27961577472,
+            "min_mem_available_gib": 26.04,
+            "min_swap_free_bytes": 62754902016,
+            "swap_used_peak_bytes": 5964566528,
+            "swap_used_peak_gib": 5.55
+          },
+          "error": null
+        },
+        "code": {
+          "wall_seconds": 9.458,
+          "ttft_seconds": 7.86,
+          "derived_generation_tok_s": 21.78,
+          "derived_prompt_tok_s": 6.23,
+          "usage": {
+            "completion_tokens": 206,
+            "prompt_tokens": 49,
+            "total_tokens": 255,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6981.0,
+            "vram_min_free_mib": 828.0,
+            "gpu_temp_max_c": 53.0,
+            "gpu_power_max_w": 43.43,
+            "gpu_util_max_pct": 37.0,
+            "cpu_max_pct": 94.4,
+            "min_mem_available_bytes": 27402465280,
+            "min_mem_available_gib": 25.52,
+            "min_swap_free_bytes": 62350376960,
+            "swap_used_peak_bytes": 6369091584,
+            "swap_used_peak_gib": 5.93
+          },
+          "error": null
+        },
+        "long_prompt": {
+          "wall_seconds": 6.264,
+          "ttft_seconds": 5.039,
+          "derived_generation_tok_s": 8.94,
+          "derived_prompt_tok_s": 190.32,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6987.0,
+            "vram_min_free_mib": 822.0,
+            "gpu_temp_max_c": 53.0,
+            "gpu_power_max_w": 44.88,
+            "gpu_util_max_pct": 37.0,
+            "cpu_max_pct": 66.8,
+            "min_mem_available_bytes": 27705323520,
+            "min_mem_available_gib": 25.8,
+            "min_swap_free_bytes": 62311243776,
+            "swap_used_peak_bytes": 6408224768,
+            "swap_used_peak_gib": 5.97
+          },
+          "error": null
+        }
+      },
+      "tool_summary": {
+        "total": 6,
+        "tool_selection_and_args_valid": 6,
+        "verification_or_policy_success": 6
+      }
+    },
+    "cpu-moe-8k": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--cpu-moe",
+        "-ngl",
+        "99",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "context": 8192,
+      "log": "docs/rebuild/bench-results/llama-qwen4-cpu-moe-8k.log",
+      "output": "docs/rebuild/bench-results/llama-qwen4-cpu-moe-8k.json",
+      "ready": true,
+      "load_seconds": 9.65,
+      "benchmark_returncode": 0,
+      "benchmark_stdout": [
+        "wrote docs/rebuild/bench-results/llama-qwen4-cpu-moe-8k.json",
+        "short: wall=3.263s ttft=3.214s gen=3.98 tok/s prompt=9.02 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 0}} error=None",
+        "short_warm_cache: wall=0.661s ttft=0.627s gen=19.67 tok/s prompt=46.23 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 25}} error=None",
+        "code: wall=15.939s ttft=14.411s gen=12.17 tok/s prompt=3.4 tok/s usage={'completion_tokens': 194, 'prompt_tokens': 49, 'total_tokens': 243, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "long_prompt: wall=6.863s ttft=5.601s gen=8.16 tok/s prompt=171.23 tok/s usage={'completion_tokens': 56, 'prompt_tokens': 959, 'total_tokens': 1015, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "tool_summary: {\"total\": 6, \"tool_selection_and_args_valid\": 6, \"verification_or_policy_success\": 6}"
+      ],
+      "metrics": {
+        "short": {
+          "wall_seconds": 3.263,
+          "ttft_seconds": 3.214,
+          "derived_generation_tok_s": 3.98,
+          "derived_prompt_tok_s": 9.02,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 3271.0,
+            "vram_min_free_mib": 4538.0,
+            "gpu_temp_max_c": 49.0,
+            "gpu_power_max_w": 20.26,
+            "gpu_util_max_pct": 23.0,
+            "cpu_max_pct": 90.8,
+            "min_mem_available_bytes": 28303269888,
+            "min_mem_available_gib": 26.36,
+            "min_swap_free_bytes": 62591229952,
+            "swap_used_peak_bytes": 6128238592,
+            "swap_used_peak_gib": 5.71
+          },
+          "error": null
+        },
+        "short_warm_cache": {
+          "wall_seconds": 0.661,
+          "ttft_seconds": 0.627,
+          "derived_generation_tok_s": 19.67,
+          "derived_prompt_tok_s": 46.23,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 3271.0,
+            "vram_min_free_mib": 4538.0,
+            "gpu_temp_max_c": 50.0,
+            "gpu_power_max_w": 24.75,
+            "gpu_util_max_pct": 23.0,
+            "cpu_max_pct": 70.3,
+            "min_mem_available_bytes": 28279754752,
+            "min_mem_available_gib": 26.34,
+            "min_swap_free_bytes": 62620880896,
+            "swap_used_peak_bytes": 6098587648,
+            "swap_used_peak_gib": 5.68
+          },
+          "error": null
+        },
+        "code": {
+          "wall_seconds": 15.939,
+          "ttft_seconds": 14.411,
+          "derived_generation_tok_s": 12.17,
+          "derived_prompt_tok_s": 3.4,
+          "usage": {
+            "completion_tokens": 194,
+            "prompt_tokens": 49,
+            "total_tokens": 243,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 3374.0,
+            "vram_min_free_mib": 4435.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 36.46,
+            "gpu_util_max_pct": 34.0,
+            "cpu_max_pct": 95.3,
+            "min_mem_available_bytes": 27651981312,
+            "min_mem_available_gib": 25.75,
+            "min_swap_free_bytes": 62620827648,
+            "swap_used_peak_bytes": 6098640896,
+            "swap_used_peak_gib": 5.68
+          },
+          "error": null
+        },
+        "long_prompt": {
+          "wall_seconds": 6.863,
+          "ttft_seconds": 5.601,
+          "derived_generation_tok_s": 8.16,
+          "derived_prompt_tok_s": 171.23,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 3281.0,
+            "vram_min_free_mib": 4528.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 42.78,
+            "gpu_util_max_pct": 50.0,
+            "cpu_max_pct": 75.2,
+            "min_mem_available_bytes": 27321819136,
+            "min_mem_available_gib": 25.45,
+            "min_swap_free_bytes": 62639562752,
+            "swap_used_peak_bytes": 6079905792,
+            "swap_used_peak_gib": 5.66
+          },
+          "error": null
+        }
+      },
+      "tool_summary": {
+        "total": 6,
+        "tool_selection_and_args_valid": 6,
+        "verification_or_policy_success": 6
+      }
+    },
+    "mtp-8k": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16",
+        "--spec-type",
+        "draft-mtp"
+      ],
+      "context": 8192,
+      "log": "docs/rebuild/bench-results/llama-qwen4-mtp-8k.log",
+      "output": "docs/rebuild/bench-results/llama-qwen4-mtp-8k.json",
+      "ready": true,
+      "load_seconds": 16.04,
+      "benchmark_returncode": 0,
+      "benchmark_stdout": [
+        "wrote docs/rebuild/bench-results/llama-qwen4-mtp-8k.json",
+        "short: wall=4.032s ttft=4.029s gen=3.22 tok/s prompt=7.2 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 0}} error=None",
+        "short_warm_cache: wall=0.633s ttft=0.633s gen=20.54 tok/s prompt=45.85 tok/s usage={'completion_tokens': 13, 'prompt_tokens': 29, 'total_tokens': 42, 'prompt_tokens_details': {'cached_tokens': 25}} error=None",
+        "code: wall=16.37s ttft=10.333s gen=5.31 tok/s prompt=4.74 tok/s usage={'completion_tokens': 87, 'prompt_tokens': 49, 'total_tokens': 136, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "long_prompt: wall=33.037s ttft=27.178s gen=1.7 tok/s prompt=35.29 tok/s usage={'completion_tokens': 56, 'prompt_tokens': 959, 'total_tokens': 1015, 'prompt_tokens_details': {'cached_tokens': 13}} error=None",
+        "tool_summary: {\"total\": 6, \"tool_selection_and_args_valid\": 6, \"verification_or_policy_success\": 6}"
+      ],
+      "metrics": {
+        "short": {
+          "wall_seconds": 4.032,
+          "ttft_seconds": 4.029,
+          "derived_generation_tok_s": 3.22,
+          "derived_prompt_tok_s": 7.2,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7019.0,
+            "vram_min_free_mib": 790.0,
+            "gpu_temp_max_c": 47.0,
+            "gpu_power_max_w": 16.55,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 88.5,
+            "min_mem_available_bytes": 27843538944,
+            "min_mem_available_gib": 25.93,
+            "min_swap_free_bytes": 62732599296,
+            "swap_used_peak_bytes": 5986869248,
+            "swap_used_peak_gib": 5.58
+          },
+          "error": null
+        },
+        "short_warm_cache": {
+          "wall_seconds": 0.633,
+          "ttft_seconds": 0.633,
+          "derived_generation_tok_s": 20.54,
+          "derived_prompt_tok_s": 45.85,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7019.0,
+            "vram_min_free_mib": 790.0,
+            "gpu_temp_max_c": 48.0,
+            "gpu_power_max_w": 17.27,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 85.0,
+            "min_mem_available_bytes": 27885555712,
+            "min_mem_available_gib": 25.97,
+            "min_swap_free_bytes": 62740283392,
+            "swap_used_peak_bytes": 5979185152,
+            "swap_used_peak_gib": 5.57
+          },
+          "error": null
+        },
+        "code": {
+          "wall_seconds": 16.37,
+          "ttft_seconds": 10.333,
+          "derived_generation_tok_s": 5.31,
+          "derived_prompt_tok_s": 4.74,
+          "usage": {
+            "completion_tokens": 87,
+            "prompt_tokens": 49,
+            "total_tokens": 136,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7021.0,
+            "vram_min_free_mib": 788.0,
+            "gpu_temp_max_c": 47.0,
+            "gpu_power_max_w": 19.61,
+            "gpu_util_max_pct": 12.0,
+            "cpu_max_pct": 100.0,
+            "min_mem_available_bytes": 27480358912,
+            "min_mem_available_gib": 25.59,
+            "min_swap_free_bytes": 62740275200,
+            "swap_used_peak_bytes": 5979193344,
+            "swap_used_peak_gib": 5.57
+          },
+          "error": null
+        },
+        "long_prompt": {
+          "wall_seconds": 33.037,
+          "ttft_seconds": 27.178,
+          "derived_generation_tok_s": 1.7,
+          "derived_prompt_tok_s": 35.29,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7035.0,
+            "vram_min_free_mib": 774.0,
+            "gpu_temp_max_c": 49.0,
+            "gpu_power_max_w": 29.87,
+            "gpu_util_max_pct": 6.0,
+            "cpu_max_pct": 97.5,
+            "min_mem_available_bytes": 26849488896,
+            "min_mem_available_gib": 25.01,
+            "min_swap_free_bytes": 62745669632,
+            "swap_used_peak_bytes": 5973798912,
+            "swap_used_peak_gib": 5.56
+          },
+          "error": null
+        }
+      },
+      "tool_summary": {
+        "total": 6,
+        "tool_selection_and_args_valid": 6,
+        "verification_or_policy_success": 6
+      }
+    }
+  },
+  "finished_at": "2026-12-21T16:45:04+00:00"
+}

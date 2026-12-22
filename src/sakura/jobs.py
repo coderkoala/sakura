@@ -1,0 +1,816 @@
+"""Persistent local jobs and reminders stored in SQLite with optional systemd user units.
+
+Jobs survive terminal closure/restarts. Capability jobs go through the typed executor and
+independent verification; command jobs require a separate verify argv and are never
+considered successful from exit code zero alone.
+"""
+
+import json
+import os
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from .approvals import ApprovalError
+from .capabilities import CapabilityContext, resolve_path_arguments
+from .db import Database, utc_now
+from .executor import Executor
+from .policy import canonical_args_json, canonical_digest
+from .proc import CancelToken, run_process
+from .session import SessionError
+
+TERMINAL_STATES = ("succeeded", "failed", "verification_failed", "cancelled", "denied")
+ACTIVE_STATES = ("queued", "scheduled", "running", "approval_required")
+
+
+class JobError(RuntimeError):
+    pass
+
+
+class JobApprovalRequired(JobError):
+    def __init__(self, approval_id: str, digest: str, preview: dict[str, Any] | None = None):
+        super().__init__(
+            f"approval required before scheduling; approve {approval_id} with digest {digest} then resubmit with --approval-id {approval_id}"
+        )
+        self.approval_id = approval_id
+        self.digest = digest
+        self.preview = preview or {}
+
+
+def _now_dt(now: datetime | None = None) -> datetime:
+    return now or datetime.now(timezone.utc)
+
+
+def parse_duration_seconds(value: str | int | float) -> int:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        seconds = int(value)
+    elif isinstance(value, str):
+        text = value.strip().lower()
+        match = re.fullmatch(r"(\d+)\s*(s|sec|secs|seconds|m|min|mins|minutes|h|hour|hours|d|day|days)?", text)
+        if not match:
+            raise JobError(f"invalid duration: {value!r} (use e.g. 60, 30s, 5m, 2h, 1d)")
+        mult = {
+            None: 1,
+            "s": 1,
+            "sec": 1,
+            "secs": 1,
+            "seconds": 1,
+            "m": 60,
+            "min": 60,
+            "mins": 60,
+            "minutes": 60,
+            "h": 3600,
+            "hour": 3600,
+            "hours": 3600,
+            "d": 86400,
+            "day": 86400,
+            "days": 86400,
+        }[match.group(2)]
+        seconds = int(match.group(1)) * mult
+    else:
+        raise JobError("invalid duration")
+    if seconds <= 0:
+        raise JobError("duration must be positive")
+    return seconds
+
+
+def parse_when(value: str | None, now: datetime | None = None) -> str:
+    current = _now_dt(now)
+    if value is None or not str(value).strip():
+        return current.isoformat(timespec="seconds")
+    text = str(value).strip()
+    lowered = text.lower()
+    if lowered.startswith("+"):
+        seconds = parse_duration_seconds(lowered[1:])
+        return (current + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+    match = re.fullmatch(r"in\s+(.+)", lowered)
+    if match:
+        seconds = parse_duration_seconds(match.group(1))
+        return (current + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+    candidate = text[:-1] + "+00:00" if text.endswith("Z") else text
+    try:
+        parsed = datetime.fromisoformat(candidate)
+    except ValueError as exc:
+        raise JobError(
+            f"invalid time {value!r}; use ISO-8601 or relative forms such as '+10m' or 'in 2 hours'"
+        ) from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=current.tzinfo or timezone.utc)
+    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _is_due(due_at: str | None, now: datetime) -> bool:
+    if not due_at:
+        return True
+    try:
+        parsed = datetime.fromisoformat(due_at)
+    except ValueError:
+        return True
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed <= now
+
+
+def _systemd_quote(value: str) -> str:
+    if re.fullmatch(r"[A-Za-z0-9_@%+=:,./-]+", value):
+        return value
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+class JobManager:
+    def __init__(
+        self,
+        db: Database,
+        executor: Executor,
+        *,
+        systemd_dir: Path | None = None,
+        default_timeout_s: float = 300.0,
+        repo_root: Path | None = None,
+        session_manager=None,
+    ):
+        self.db = db
+        self.executor = executor
+        self.systemd_dir = systemd_dir
+        self.default_timeout_s = default_timeout_s
+        self.repo_root = repo_root
+        self.session_manager = session_manager
+
+    # ---- row helpers -----------------------------------------------------
+
+    def _decode(self, row) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        item = dict(row)
+        for key in ("payload_json", "result_json", "verification_json"):
+            raw = item.get(key)
+            target = key.replace("_json", "")
+            try:
+                item[target] = json.loads(raw) if raw else None
+            except (TypeError, json.JSONDecodeError):
+                item[target] = None
+        item["cancel_requested"] = bool(item.get("cancel_requested"))
+        return item
+
+    def get(self, job_id: str) -> dict[str, Any]:
+        row = self.db.conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        item = self._decode(row)
+        if item is None:
+            raise JobError(f"job not found: {job_id}")
+        return item
+
+    def list(self, state: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        if state:
+            rows = self.db.conn.execute(
+                "SELECT * FROM jobs WHERE state = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+                (state, int(limit)),
+            ).fetchall()
+        else:
+            rows = self.db.conn.execute(
+                "SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ?", (int(limit),)
+            ).fetchall()
+        return [self._decode(row) for row in rows]
+
+    def logs(self, job_id: str, tail: int | None = None) -> list[dict[str, Any]]:
+        self.get(job_id)
+        if tail is not None:
+            rows = self.db.conn.execute(
+                """SELECT id, job_id, ts, stream, line FROM (
+                       SELECT * FROM job_logs WHERE job_id = ? ORDER BY id DESC LIMIT ?
+                   ) ORDER BY id ASC""",
+                (job_id, int(tail)),
+            ).fetchall()
+        else:
+            rows = self.db.conn.execute(
+                "SELECT id, job_id, ts, stream, line FROM job_logs WHERE job_id = ? ORDER BY id",
+                (job_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def _append_log(self, job_id: str, stream: str, line: str) -> None:
+        if len(line) > 4000:
+            line = line[:4000] + "...[truncated]"
+        self.db.conn.execute(
+            "INSERT INTO job_logs(job_id, ts, stream, line) VALUES(?,?,?,?)",
+            (job_id, utc_now(), stream, line),
+        )
+
+    def _commit_logs(self) -> None:
+        self.db.conn.commit()
+
+    # ---- submission ------------------------------------------------------
+
+    def _insert_job(
+        self,
+        kind: str,
+        payload: dict[str, Any],
+        *,
+        due_at: str | None,
+        interval_seconds: int | None,
+    ) -> dict[str, Any]:
+        job_id = "job_" + uuid.uuid4().hex[:16]
+        now_dt = datetime.now(timezone.utc)
+        due = parse_when(due_at, now_dt)
+        state = "scheduled" if not _is_due(due, now_dt) else "queued"
+        now = utc_now()
+        self.db.conn.execute(
+            """INSERT INTO jobs(id, kind, payload_json, state, due_at, interval_seconds,
+                   created_at, updated_at, attempts, cancel_requested)
+               VALUES(?,?,?,?,?,?,?,?,0,0)""",
+            (
+                job_id,
+                kind,
+                json.dumps(payload, sort_keys=True, ensure_ascii=False),
+                state,
+                due,
+                interval_seconds,
+                now,
+                now,
+            ),
+        )
+        self.db.conn.commit()
+        return self.get(job_id)
+
+    def submit_capability(
+        self,
+        capability_id: str,
+        args: dict[str, Any],
+        *,
+        due_at: str | None = None,
+        interval_seconds: int | None = None,
+        actor: str = "user",
+        source: str = "cli",
+        approval_id: str | None = None,
+    ) -> dict[str, Any]:
+        if actor != "user":
+            raise JobError("only user CLI may schedule jobs; model-proposed actions need explicit approval")
+        capability = self.executor.registry.get(capability_id)
+        normalized = resolve_path_arguments(capability.validate(args), os.getcwd())
+        ctx = CapabilityContext(cwd=os.getcwd(), memory=self.executor.memory_store)
+        decision = self.executor.policy.evaluate(
+            capability, normalized, ctx, actor="user", source="job"
+        )
+        if decision.decision == "deny":
+            raise JobError("; ".join(decision.reasons))
+        digest = canonical_digest(capability_id, normalized)
+        actual_approval = approval_id
+        if decision.requires_approval:
+            if approval_id:
+                try:
+                    record = self.executor.approvals.get(approval_id)
+                except ApprovalError as exc:
+                    raise JobError(str(exc)) from exc
+                if record["status"] != "approved":
+                    raise JobError(f"approval {approval_id} is not approved (status={record['status']})")
+                if record["capability_id"] != capability_id or record["args_digest"] != digest:
+                    raise JobError("approval does not match capability and exact arguments")
+            else:
+                preview = capability.preview(normalized, ctx)
+                pending = self.executor.approvals.create_request(
+                    capability_id=capability_id,
+                    args=normalized,
+                    digest=digest,
+                    actor="user",
+                    source="job",
+                    preview=preview,
+                    ttl_seconds=self.executor.approval_ttl_seconds,
+                )
+                raise JobApprovalRequired(pending["id"], digest, preview)
+        session_snapshot = None
+        if self.session_manager is not None:
+            try:
+                record = self.session_manager.current()
+            except SessionError as exc:
+                raise JobError(str(exc)) from exc
+            if record is not None:
+                snapshot = self.session_manager.snapshot_for_current()
+                allowed = record.get("allowed_capabilities")
+                if allowed is not None and capability_id not in set(allowed):
+                    raise JobError(
+                        f"capability {capability_id!r} is not allowed by session ceiling"
+                    )
+                session_snapshot = snapshot
+        payload = {
+            "capability_id": capability_id,
+            "args": normalized,
+            "approval_id": actual_approval,
+            "actor": "user",
+            "source": "job",
+            "args_digest": digest,
+        }
+        if session_snapshot is not None:
+            payload["_session_snapshot"] = session_snapshot
+        return self._insert_job(
+            "capability", payload, due_at=due_at, interval_seconds=interval_seconds
+        )
+
+    def submit_command(
+        self,
+        argv: list[str],
+        verify_argv: list[str],
+        *,
+        cwd: str | None = None,
+        due_at: str | None = None,
+        interval_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and "\x00" not in a for a in argv):
+            raise JobError("command job requires non-empty argv list")
+        if not isinstance(verify_argv, list) or not verify_argv or not all(
+            isinstance(a, str) and "\x00" not in a for a in verify_argv
+        ):
+            raise JobError("command jobs require a separate --verify command for independent verification")
+        if self.session_manager is not None:
+            try:
+                record = self.session_manager.current()
+            except SessionError as exc:
+                raise JobError(str(exc)) from exc
+            if record is not None and self.session_manager.has_restrictions(record):
+                raise JobError(
+                    "command jobs are not allowed under a restricted session ceiling/budget"
+                )
+        workdir = str(Path(cwd or os.getcwd()).expanduser().resolve(strict=False))
+        payload = {"argv": argv, "verify_argv": verify_argv, "cwd": workdir}
+        return self._insert_job(
+            "command", payload, due_at=due_at, interval_seconds=interval_seconds
+        )
+
+    def submit_reminder(
+        self,
+        message: str,
+        *,
+        due_at: str | None = None,
+        interval_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        if not isinstance(message, str) or not message.strip():
+            raise JobError("reminder message must be non-empty")
+        if len(message) > 2000:
+            raise JobError("reminder message too long")
+        return self._insert_job(
+            "reminder",
+            {"message": message.strip()},
+            due_at=due_at,
+            interval_seconds=interval_seconds,
+        )
+
+    # ---- cancellation / retry -------------------------------------------
+
+    def cancel(self, job_id: str) -> dict[str, Any]:
+        job = self.get(job_id)
+        now = utc_now()
+        if job["state"] in ("queued", "scheduled", "approval_required"):
+            self.db.conn.execute(
+                "UPDATE jobs SET state='cancelled', cancel_requested=1, updated_at=?, finished_at=? WHERE id=?",
+                (now, now, job_id),
+            )
+            self.db.conn.commit()
+        elif job["state"] == "running":
+            self.db.conn.execute(
+                "UPDATE jobs SET cancel_requested=1, updated_at=? WHERE id=?",
+                (now, job_id),
+            )
+            self.db.conn.commit()
+            pid = job.get("pid")
+            if isinstance(pid, int) and pid > 0:
+                try:
+                    os.killpg(pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError, OSError):
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except (ProcessLookupError, PermissionError, OSError):
+                        pass
+        elif job["state"] != "cancelled":
+            raise JobError(f"job {job_id} is already {job['state']}")
+        return self.get(job_id)
+
+    def retry(self, job_id: str) -> dict[str, Any]:
+        job = self.get(job_id)
+        if job["state"] not in ("failed", "verification_failed", "cancelled", "denied"):
+            raise JobError(f"job {job_id} with state {job['state']} cannot be retried")
+        now = utc_now()
+        self.db.conn.execute(
+            """UPDATE jobs SET state='queued', due_at=?, cancel_requested=0, pid=NULL,
+                   exit_code=NULL, result_json=NULL, error=NULL, verification_json=NULL,
+                   started_at=NULL, finished_at=NULL, updated_at=? WHERE id=?""",
+            (now, now, job_id),
+        )
+        self.db.conn.commit()
+        return self.get(job_id)
+
+    # ---- execution -------------------------------------------------------
+
+    def _claim_next(self) -> dict[str, Any] | None:
+        conn = self.db.new_connection()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            now_dt = datetime.now(timezone.utc)
+            rows = conn.execute(
+                """SELECT * FROM jobs WHERE state IN ('queued','scheduled')
+                   ORDER BY due_at ASC, created_at ASC"""
+            ).fetchall()
+            candidate = None
+            for row in rows:
+                if _is_due(row["due_at"], now_dt):
+                    candidate = row
+                    break
+            if candidate is None:
+                conn.commit()
+                return None
+            now = utc_now()
+            conn.execute(
+                """UPDATE jobs SET state='running', started_at=?, updated_at=?, attempts=attempts+1
+                   WHERE id=? AND state IN ('queued','scheduled')""",
+                (now, now, candidate["id"]),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM jobs WHERE id = ?", (candidate["id"],)).fetchone()
+            return self._decode(row)
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            if conn is not self.db.conn:
+                conn.close()
+
+    def _cancel_requested(self, job_id: str) -> bool:
+        conn = self.db.new_connection()
+        try:
+            row = conn.execute("SELECT cancel_requested FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            return bool(row and row["cancel_requested"])
+        finally:
+            if conn is not self.db.conn:
+                conn.close()
+
+    def run_once(self) -> dict[str, Any] | None:
+        job = self._claim_next()
+        if job is None:
+            return None
+        return self._execute_job(job)
+
+    def run_pending(self, max_jobs: int | None = None) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        while max_jobs is None or len(results) < max_jobs:
+            result = self.run_once()
+            if result is None:
+                break
+            results.append(result)
+        return results
+
+    def worker(self, *, once: bool = True, poll_interval: float = 1.0, max_jobs: int | None = None) -> int:
+        if once:
+            return len(self.run_pending(max_jobs=max_jobs))
+        try:
+            while True:
+                did = self.run_once()
+                if did is None:
+                    time.sleep(max(0.05, poll_interval))
+        except KeyboardInterrupt:
+            return 0
+
+    def _execute_job(self, job: dict[str, Any]) -> dict[str, Any]:
+        kind = job["kind"]
+        payload = job["payload"] or {}
+        if kind == "capability":
+            return self._execute_capability_job(job, payload)
+        if kind == "command":
+            return self._execute_command_job(job, payload)
+        if kind == "reminder":
+            return self._execute_reminder_job(job, payload)
+        return self._finish_job(
+            job["id"], "failed", None, None, f"unknown job kind: {kind}", None
+        )
+
+    def _execute_capability_job(self, job: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+        job_id = job["id"]
+        cancel_token = CancelToken(external_check=lambda: self._cancel_requested(job_id))
+        ctx = CapabilityContext(
+            cwd=os.getcwd(),
+            cancel_token=cancel_token,
+            default_timeout_s=self.default_timeout_s,
+            memory=self.executor.memory_store,
+        )
+        session_runtime = None
+        if self.session_manager is not None:
+            try:
+                session_runtime = self.session_manager.runtime_for_job(
+                    payload.get("_session_snapshot")
+                )
+            except SessionError as exc:
+                return self._finish_job(
+                    job_id, "failed", None, None, str(exc), None
+                )
+        result = self.executor.execute(
+            payload["capability_id"],
+            payload.get("args", {}),
+            actor="user",
+            source="job",
+            ctx=ctx,
+            approval_id=payload.get("approval_id"),
+            session=session_runtime,
+        )
+        status = result.status if result.status == "succeeded" else result.status
+        return self._finish_job(
+            job_id,
+            status,
+            result.exit_code,
+            result.output,
+            result.error,
+            result.verification,
+        )
+
+    def _execute_command_job(self, job: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+        job_id = job["id"]
+        argv = payload["argv"]
+        verify_argv = payload["verify_argv"]
+        cwd = payload.get("cwd") or os.getcwd()
+        started = time.monotonic()
+        try:
+            proc = subprocess.Popen(
+                argv,
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                cwd=cwd,
+                env=dict(os.environ),
+                start_new_session=True,
+            )
+        except OSError as exc:
+            return self._finish_job(job_id, "failed", 127, None, f"failed to start command: {exc}", None)
+        self.db.conn.execute(
+            "UPDATE jobs SET pid=?, updated_at=? WHERE id=?", (proc.pid, utc_now(), job_id)
+        )
+        self.db.conn.commit()
+        lines: "queue.Queue[tuple[str, str]]" = queue.Queue()
+
+        def reader(stream_name: str, pipe) -> None:
+            try:
+                for line in iter(pipe.readline, ""):
+                    if line:
+                        lines.put((stream_name, line.rstrip("\n")))
+            finally:
+                try:
+                    pipe.close()
+                except Exception:
+                    pass
+
+        threads = [
+            threading.Thread(target=reader, args=("stdout", proc.stdout), daemon=True),
+            threading.Thread(target=reader, args=("stderr", proc.stderr), daemon=True),
+        ]
+        for thread in threads:
+            thread.start()
+        timed_out = False
+        cancelled = False
+        while proc.poll() is None:
+            while True:
+                try:
+                    stream, line = lines.get_nowait()
+                except queue.Empty:
+                    break
+                self._append_log(job_id, stream, line)
+            if self._cancel_requested(job_id):
+                cancelled = True
+                self._kill_group(proc)
+                break
+            if time.monotonic() - started >= self.default_timeout_s:
+                timed_out = True
+                self._kill_group(proc)
+                break
+            time.sleep(0.05)
+        for thread in threads:
+            thread.join(timeout=2.0)
+        while True:
+            try:
+                stream, line = lines.get_nowait()
+            except queue.Empty:
+                break
+            self._append_log(job_id, stream, line)
+        self._commit_logs()
+        returncode = proc.returncode
+        if cancelled:
+            return self._finish_job(job_id, "cancelled", returncode, None, "cancelled", None)
+        if timed_out:
+            return self._finish_job(job_id, "failed", returncode, None, "command timed out", None)
+        if returncode != 0:
+            return self._finish_job(
+                job_id, "failed", returncode, None, f"command exited {returncode}", None
+            )
+        # Independent verification in a separate process.
+        verify = run_process(
+            verify_argv,
+            timeout_s=self.default_timeout_s,
+            cwd=cwd,
+            cancel_token=CancelToken(external_check=lambda: self._cancel_requested(job_id)),
+        )
+        for line in verify.stdout.splitlines():
+            self._append_log(job_id, "verify-stdout", line)
+        for line in verify.stderr.splitlines():
+            self._append_log(job_id, "verify-stderr", line)
+        self._commit_logs()
+        if verify.cancelled:
+            return self._finish_job(job_id, "cancelled", returncode, None, "verification cancelled", None)
+        if verify.timed_out:
+            return self._finish_job(job_id, "verification_failed", returncode, None, "verification timed out", None)
+        if verify.returncode == 0 and verify.error is None:
+            result = {
+                "argv": argv,
+                "verify_argv": verify_argv,
+                "returncode": returncode,
+                "verify_returncode": verify.returncode,
+            }
+            return self._finish_job(
+                job_id,
+                "succeeded",
+                returncode,
+                result,
+                None,
+                {"passed": True, "message": "verification command passed", "details": {"returncode": 0}},
+            )
+        verification = {
+            "passed": False,
+            "message": f"verification command failed (exit {verify.returncode})",
+            "details": {"returncode": verify.returncode, "stderr": verify.stderr.strip()[:400]},
+        }
+        return self._finish_job(
+            job_id, "verification_failed", returncode, None, verification["message"], verification
+        )
+
+    @staticmethod
+    def _kill_group(proc: subprocess.Popen) -> None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError, OSError):
+            try:
+                proc.terminate()
+            except OSError:
+                return
+        try:
+            proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+
+    def _execute_reminder_job(self, job: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+        job_id = job["id"]
+        message = payload.get("message", "")
+        self._append_log(job_id, "reminder", message)
+        self._commit_logs()
+        result = {"message": message, "reminded_at": utc_now()}
+        rows = self.db.conn.execute(
+            "SELECT line FROM job_logs WHERE job_id = ? AND stream = 'reminder'", (job_id,)
+        ).fetchall()
+        logged = any(row["line"] == message for row in rows)
+        verification = {
+            "passed": bool(message) and logged,
+            "message": "reminder recorded in job log" if bool(message) and logged else "reminder log missing",
+            "details": {"logged": logged},
+        }
+        if verification["passed"]:
+            return self._finish_job(job_id, "succeeded", 0, result, None, verification)
+        return self._finish_job(
+            job_id, "verification_failed", 0, result, verification["message"], verification
+        )
+
+    def _finish_job(
+        self,
+        job_id: str,
+        status: str,
+        exit_code: int | None,
+        result: dict[str, Any] | None,
+        error: str | None,
+        verification: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        now_dt = datetime.now(timezone.utc)
+        now = utc_now()
+        row = self.db.conn.execute(
+            "SELECT interval_seconds, due_at, cancel_requested FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+        interval = row["interval_seconds"] if row else None
+        cancel_requested = bool(row and row["cancel_requested"])
+        if status == "cancelled" or cancel_requested:
+            status = "cancelled"
+        next_state = status
+        next_due = None
+        if status == "succeeded" and interval:
+            try:
+                base_due = datetime.fromisoformat(row["due_at"]) if row and row["due_at"] else now_dt
+            except ValueError:
+                base_due = now_dt
+            if base_due.tzinfo is None:
+                base_due = base_due.replace(tzinfo=timezone.utc)
+            next_due = base_due
+            while next_due <= now_dt:
+                next_due += timedelta(seconds=int(interval))
+            next_state = "scheduled"
+        self.db.conn.execute(
+            """UPDATE jobs SET state=?, finished_at=?, updated_at=?, exit_code=?, result_json=?,
+                   error=?, verification_json=?, cancel_requested=?, pid=NULL WHERE id=?""",
+            (
+                next_state,
+                now,
+                now,
+                exit_code,
+                json.dumps(result, ensure_ascii=False, default=str) if result is not None else None,
+                error,
+                json.dumps(verification, ensure_ascii=False, default=str) if verification is not None else None,
+                1 if status == "cancelled" else 0,
+                job_id,
+            ),
+        )
+        if next_due is not None:
+            self.db.conn.execute(
+                "UPDATE jobs SET due_at=?, error=NULL WHERE id=?",
+                (next_due.isoformat(timespec="seconds"), job_id),
+            )
+            self._append_log(job_id, "worker", f"rescheduled for {next_due.isoformat(timespec='seconds')}")
+        self.db.conn.commit()
+        return self.get(job_id)
+
+    # ---- systemd user integration ---------------------------------------
+
+    def render_systemd_units(
+        self,
+        *,
+        executable: list[str] | None = None,
+    ) -> dict[str, str]:
+        if executable is None:
+            repo_launcher = self.repo_root / "bin" / "sakura" if self.repo_root else None
+            installed = shutil.which("sakura")
+            if repo_launcher is not None and repo_launcher.exists():
+                executable = [str(repo_launcher)]
+            elif installed:
+                executable = [installed]
+            else:
+                executable = [sys.executable, "-m", "sakura"]
+        exec_start = " ".join(_systemd_quote(part) for part in [*executable, "jobs", "worker", "--once"])
+        service = (
+            "[Unit]\n"
+            "Description=Sakura persistent jobs worker\n"
+            "After=default.target\n\n"
+            "[Service]\n"
+            "Type=oneshot\n"
+            f"ExecStart={exec_start}\n"
+            "Environment=SAKURA_SYSTEMD_RUN=1\n"
+        )
+        timer = (
+            "[Unit]\n"
+            "Description=Run Sakura persistent jobs and reminders every minute\n\n"
+            "[Timer]\n"
+            "OnCalendar=*:*:00\n"
+            "Persistent=true\n"
+            "AccuracySec=5s\n"
+            "Unit=sakura-jobs.service\n\n"
+            "[Install]\n"
+            "WantedBy=timers.target\n"
+        )
+        return {"sakura-jobs.service": service, "sakura-jobs.timer": timer}
+
+    def install_systemd(
+        self,
+        *,
+        directory: Path | None = None,
+        dry_run: bool = False,
+        executable: list[str] | None = None,
+    ) -> dict[str, Any]:
+        units = self.render_systemd_units(executable=executable)
+        target = Path(directory) if directory else (self.systemd_dir or Path.home() / ".config" / "systemd" / "user")
+        paths = {}
+        if not dry_run:
+            target.mkdir(parents=True, exist_ok=True)
+            for name, content in units.items():
+                path = target / name
+                path.write_text(content, encoding="utf-8")
+                path.chmod(0o644)
+                paths[name] = str(path)
+        else:
+            paths = {name: str(target / name) for name in units}
+        return {
+            "dry_run": dry_run,
+            "directory": str(target),
+            "files": paths,
+            "units": units,
+            "next_steps": [
+                "systemctl --user daemon-reload",
+                "systemctl --user enable --now sakura-jobs.timer",
+                "systemctl --user list-timers sakura-jobs.timer",
+            ],
+        }

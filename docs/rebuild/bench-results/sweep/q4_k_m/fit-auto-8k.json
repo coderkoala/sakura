@@ -1,0 +1,1144 @@
+{
+  "label": "q4_k_m/fit-auto-8k",
+  "started_at": "2026-12-21T17:58:58+00:00",
+  "base_url": "http://127.0.0.1:8080/v1",
+  "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+  "models": [
+    "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+  ],
+  "server_props": {
+    "model_path": "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+    "model_alias": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+    "model_ftype": "Q4_K - Medium",
+    "total_slots": 1,
+    "default_generation_settings": {
+      "params": {
+        "seed": 4294967295,
+        "temperature": 1.0,
+        "dynatemp_range": 0.0,
+        "dynatemp_exponent": 1.0,
+        "top_k": 20,
+        "top_p": 0.949999988079071,
+        "min_p": 0.05000000074505806,
+        "top_n_sigma": -1.0,
+        "xtc_probability": 0.0,
+        "xtc_threshold": 0.10000000149011612,
+        "typical_p": 1.0,
+        "repeat_last_n": 64,
+        "repeat_penalty": 1.0,
+        "presence_penalty": 0.0,
+        "frequency_penalty": 0.0,
+        "dry_multiplier": 0.0,
+        "dry_base": 1.75,
+        "dry_allowed_length": 2,
+        "dry_penalty_last_n": 64,
+        "mirostat": 0,
+        "mirostat_tau": 5.0,
+        "mirostat_eta": 0.10000000149011612,
+        "adaptive_target": -1.0,
+        "adaptive_decay": 0.8999999761581421,
+        "max_tokens": -1,
+        "n_predict": -1,
+        "n_keep": 0,
+        "n_discard": 0,
+        "ignore_eos": false,
+        "stream": false,
+        "n_probs": 0,
+        "min_keep": 0,
+        "chat_format": "Content-only",
+        "reasoning_format": "none",
+        "reasoning_in_content": false,
+        "generation_prompt": "",
+        "samplers": [
+          "penalties",
+          "dry",
+          "top_n_sigma",
+          "top_k",
+          "typ_p",
+          "top_p",
+          "min_p",
+          "xtc",
+          "temperature"
+        ],
+        "speculative.types": "none",
+        "timings_per_token": false,
+        "post_sampling_probs": false,
+        "backend_sampling": false,
+        "lora": []
+      },
+      "n_ctx": 8192
+    },
+    "modalities": {
+      "vision": false,
+      "video": false,
+      "audio": false
+    }
+  },
+  "tasks": {
+    "short": {
+      "result": {
+        "wall_seconds": 1.123,
+        "ttft_seconds": 1.093,
+        "first_content_seconds": 1.093,
+        "first_tool_seconds": null,
+        "content": "READY",
+        "tool_calls": [],
+        "usage": {
+          "completion_tokens": 13,
+          "prompt_tokens": 29,
+          "total_tokens": 42,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "finish_reason": "stop",
+        "stream_events": 14,
+        "derived_generation_tok_s": 11.58,
+        "derived_prompt_tok_s": 26.54
+      },
+      "peaks": {
+        "vram_peak_mib": 6880.0,
+        "vram_min_free_mib": 928.0,
+        "gpu_temp_max_c": 49.0,
+        "gpu_power_max_w": 29.01,
+        "gpu_util_max_pct": 18.0,
+        "cpu_max_pct": 71.2,
+        "min_mem_available_bytes": 29540638720,
+        "min_mem_available_gib": 27.51,
+        "min_swap_free_bytes": 65399181312,
+        "swap_used_peak_bytes": 3320287232,
+        "swap_used_peak_gib": 3.09
+      },
+      "timings": [
+        "0.11.681.738 I slot print_timing: id  0 | task 0 | prompt eval time =     672.80 ms /    29 tokens (   23.20 ms per token,    43.10 tokens per second)",
+        "0.11.681.741 I slot print_timing: id  0 | task 0 |        eval time =     448.53 ms /    13 tokens (   37.38 ms per token,    26.75 tokens per second)",
+        "0.11.681.742 I slot print_timing: id  0 | task 0 |       total time =    1121.34 ms /    42 tokens",
+        "0.11.681.755 I slot print_timing: id  0 | task 0 |    graphs reused =         12",
+        "0.11.681.758 I slot print_timing: id  0 | task 0 |   graph reallocs =          2    /     0        (same size) / (changed size)"
+      ],
+      "samples": [
+        {
+          "t": 0.0,
+          "gpu": {
+            "mem_used_mib": 6864.0,
+            "mem_free_mib": 944.0,
+            "temp_c": 45.0,
+            "power_w": 22.22,
+            "util_gpu_pct": 18.0,
+            "clocks_sm_mhz": 2640.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29774815232,
+            "Cached": 29311950848,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399181312
+          },
+          "cpu_pct": null
+        },
+        {
+          "t": 0.53,
+          "gpu": {
+            "mem_used_mib": 6866.0,
+            "mem_free_mib": 942.0,
+            "temp_c": 46.0,
+            "power_w": 22.22,
+            "util_gpu_pct": 18.0,
+            "clocks_sm_mhz": 2640.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29658497024,
+            "Cached": 29399859200,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399181312
+          },
+          "cpu_pct": 71.2
+        },
+        {
+          "t": 1.05,
+          "gpu": {
+            "mem_used_mib": 6880.0,
+            "mem_free_mib": 928.0,
+            "temp_c": 49.0,
+            "power_w": 29.01,
+            "util_gpu_pct": 18.0,
+            "clocks_sm_mhz": 2640.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29540638720,
+            "Cached": 29301719040,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399181312
+          },
+          "cpu_pct": 48.4
+        }
+      ]
+    },
+    "short_warm_cache": {
+      "result": {
+        "wall_seconds": 0.491,
+        "ttft_seconds": 0.46,
+        "first_content_seconds": 0.46,
+        "first_tool_seconds": null,
+        "content": "READY",
+        "tool_calls": [],
+        "usage": {
+          "completion_tokens": 13,
+          "prompt_tokens": 29,
+          "total_tokens": 42,
+          "prompt_tokens_details": {
+            "cached_tokens": 25
+          }
+        },
+        "finish_reason": "stop",
+        "stream_events": 14,
+        "derived_generation_tok_s": 26.49,
+        "derived_prompt_tok_s": 62.99
+      },
+      "peaks": {
+        "vram_peak_mib": 6880.0,
+        "vram_min_free_mib": 928.0,
+        "gpu_temp_max_c": 48.0,
+        "gpu_power_max_w": 29.04,
+        "gpu_util_max_pct": 18.0,
+        "cpu_max_pct": 51.1,
+        "min_mem_available_bytes": 29562216448,
+        "min_mem_available_gib": 27.53,
+        "min_swap_free_bytes": 65399181312,
+        "swap_used_peak_bytes": 3320287232,
+        "swap_used_peak_gib": 3.09
+      },
+      "timings": [
+        "0.12.631.906 I slot print_timing: id  0 | task 16 | prompt eval time =     117.89 ms /     4 tokens (   29.47 ms per token,    33.93 tokens per second)",
+        "0.12.631.910 I slot print_timing: id  0 | task 16 |        eval time =     371.43 ms /    13 tokens (   30.95 ms per token,    32.31 tokens per second)",
+        "0.12.631.911 I slot print_timing: id  0 | task 16 |       total time =     489.32 ms /    17 tokens",
+        "0.12.631.912 I slot print_timing: id  0 | task 16 |    graphs reused =         23",
+        "0.12.631.913 I slot print_timing: id  0 | task 16 |   graph reallocs =          2    /     0        (same size) / (changed size)"
+      ],
+      "samples": [
+        {
+          "t": 0.0,
+          "gpu": {
+            "mem_used_mib": 6880.0,
+            "mem_free_mib": 928.0,
+            "temp_c": 45.0,
+            "power_w": 29.04,
+            "util_gpu_pct": 18.0,
+            "clocks_sm_mhz": 2250.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29576908800,
+            "Cached": 29351477248,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399181312
+          },
+          "cpu_pct": null
+        },
+        {
+          "t": 0.52,
+          "gpu": {
+            "mem_used_mib": 6880.0,
+            "mem_free_mib": 928.0,
+            "temp_c": 48.0,
+            "power_w": 28.58,
+            "util_gpu_pct": 18.0,
+            "clocks_sm_mhz": 2640.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29562216448,
+            "Cached": 29408665600,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399181312
+          },
+          "cpu_pct": 51.1
+        }
+      ]
+    },
+    "long_prompt": {
+      "result": {
+        "wall_seconds": 22.389,
+        "ttft_seconds": 20.853,
+        "first_content_seconds": 20.853,
+        "first_tool_seconds": null,
+        "content": "Sakura is a carefully engineered assistant that uses typed local capabilities, exact-argument approval for risky actions, independent outcome verification, separate explicit memory storage, and SQLite-backed persistent jobs.",
+        "tool_calls": [],
+        "usage": {
+          "completion_tokens": 56,
+          "prompt_tokens": 959,
+          "total_tokens": 1015,
+          "prompt_tokens_details": {
+            "cached_tokens": 13
+          }
+        },
+        "finish_reason": "stop",
+        "stream_events": 57,
+        "derived_generation_tok_s": 2.5,
+        "derived_prompt_tok_s": 45.99
+      },
+      "peaks": {
+        "vram_peak_mib": 6890.0,
+        "vram_min_free_mib": 918.0,
+        "gpu_temp_max_c": 47.0,
+        "gpu_power_max_w": 29.01,
+        "gpu_util_max_pct": 37.0,
+        "cpu_max_pct": 58.4,
+        "min_mem_available_bytes": 29106905088,
+        "min_mem_available_gib": 27.11,
+        "min_swap_free_bytes": 65396953088,
+        "swap_used_peak_bytes": 3322515456,
+        "swap_used_peak_gib": 3.09
+      },
+      "timings": [
+        "0.26.262.366 I slot print_timing: id  0 | task 30 | prompt processing, n_tokens =    430, progress = 0.46, t =  13.04 s / 32.97 tokens per second",
+        "0.32.680.138 I slot print_timing: id  0 | task 30 | prompt processing, n_tokens =    942, progress = 1.00, t =  19.46 s / 48.40 tokens per second",
+        "0.35.577.513 I slot print_timing: id  0 | task 30 | prompt eval time =   19784.61 ms /   946 tokens (   20.91 ms per token,    47.81 tokens per second)",
+        "0.35.577.519 I slot print_timing: id  0 | task 30 |        eval time =    2574.23 ms /    56 tokens (   46.80 ms per token,    21.37 tokens per second)",
+        "0.35.577.520 I slot print_timing: id  0 | task 30 |       total time =   22358.84 ms /  1002 tokens",
+        "0.35.577.521 I slot print_timing: id  0 | task 30 |    graphs reused =         77",
+        "0.35.577.521 I slot print_timing: id  0 | task 30 |   graph reallocs =          3    /     0        (same size) / (changed size)"
+      ],
+      "samples": [
+        {
+          "t": 0.0,
+          "gpu": {
+            "mem_used_mib": 6880.0,
+            "mem_free_mib": 928.0,
+            "temp_c": 46.0,
+            "power_w": 20.01,
+            "util_gpu_pct": 18.0,
+            "clocks_sm_mhz": 2640.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29337473024,
+            "Cached": 29329641472,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399160832
+          },
+          "cpu_pct": null
+        },
+        {
+          "t": 0.52,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 47.0,
+            "power_w": 25.94,
+            "util_gpu_pct": 12.0,
+            "clocks_sm_mhz": 2640.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29106905088,
+            "Cached": 28954988544,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399152640
+          },
+          "cpu_pct": 11.1
+        },
+        {
+          "t": 1.05,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 46.0,
+            "power_w": 26.34,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 2640.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29355732992,
+            "Cached": 28674043904,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399234560
+          },
+          "cpu_pct": 7.2
+        },
+        {
+          "t": 1.58,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 45.0,
+            "power_w": 22.02,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1920.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29322977280,
+            "Cached": 28455878656,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399136256
+          },
+          "cpu_pct": 4.9
+        },
+        {
+          "t": 2.1,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 45.0,
+            "power_w": 15.63,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29351276544,
+            "Cached": 28406681600,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399099392
+          },
+          "cpu_pct": 5.2
+        },
+        {
+          "t": 2.63,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 45.0,
+            "power_w": 15.2,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29367332864,
+            "Cached": 28223238144,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398902784
+          },
+          "cpu_pct": 4.2
+        },
+        {
+          "t": 3.16,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 45.0,
+            "power_w": 15.49,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29321285632,
+            "Cached": 28097302528,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398902784
+          },
+          "cpu_pct": 5.4
+        },
+        {
+          "t": 3.68,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 46.0,
+            "power_w": 17.28,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 2355.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29349531648,
+            "Cached": 28071657472,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398898688
+          },
+          "cpu_pct": 5.3
+        },
+        {
+          "t": 4.21,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 45.0,
+            "power_w": 19.02,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 2355.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29344960512,
+            "Cached": 28171984896,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398898688
+          },
+          "cpu_pct": 3.2
+        },
+        {
+          "t": 4.73,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 46.0,
+            "power_w": 18.48,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 2355.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29336309760,
+            "Cached": 28229423104,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398898688
+          },
+          "cpu_pct": 2.7
+        },
+        {
+          "t": 5.25,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 45.0,
+            "power_w": 17.4,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29315190784,
+            "Cached": 28301426688,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398898688
+          },
+          "cpu_pct": 2.9
+        },
+        {
+          "t": 5.78,
+          "gpu": {
+            "mem_used_mib": 6889.0,
+            "mem_free_mib": 919.0,
+            "temp_c": 45.0,
+            "power_w": 15.91,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29343494144,
+            "Cached": 28392136704,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398898688
+          },
+          "cpu_pct": 3.5
+        },
+        {
+          "t": 6.3,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 45.0,
+            "power_w": 14.64,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29315694592,
+            "Cached": 28336558080,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398890496
+          },
+          "cpu_pct": 3.1
+        },
+        {
+          "t": 6.83,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 45.0,
+            "power_w": 14.39,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29297524736,
+            "Cached": 28442394624,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398902784
+          },
+          "cpu_pct": 2.7
+        },
+        {
+          "t": 7.35,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 13.93,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29296926720,
+            "Cached": 28525596672,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398902784
+          },
+          "cpu_pct": 3.9
+        },
+        {
+          "t": 7.87,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 14.09,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29290446848,
+            "Cached": 28601614336,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398902784
+          },
+          "cpu_pct": 2.4
+        },
+        {
+          "t": 8.4,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 13.95,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29302415360,
+            "Cached": 28666613760,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398902784
+          },
+          "cpu_pct": 2.4
+        },
+        {
+          "t": 8.92,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 14.08,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29275803648,
+            "Cached": 28736499712,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398902784
+          },
+          "cpu_pct": 3.4
+        },
+        {
+          "t": 9.45,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 13.95,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29270601728,
+            "Cached": 28803334144,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398906880
+          },
+          "cpu_pct": 2.8
+        },
+        {
+          "t": 9.98,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 13.88,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29281009664,
+            "Cached": 28865290240,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399136256
+          },
+          "cpu_pct": 3.5
+        },
+        {
+          "t": 10.5,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 14.06,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29283549184,
+            "Cached": 28934144000,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399140352
+          },
+          "cpu_pct": 3.7
+        },
+        {
+          "t": 11.02,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 13.88,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29261852672,
+            "Cached": 29024649216,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399140352
+          },
+          "cpu_pct": 3.6
+        },
+        {
+          "t": 11.55,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 14.31,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29285072896,
+            "Cached": 29128429568,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399140352
+          },
+          "cpu_pct": 3.5
+        },
+        {
+          "t": 12.07,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 15.07,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29297696768,
+            "Cached": 29107138560,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399115776
+          },
+          "cpu_pct": 4.2
+        },
+        {
+          "t": 12.59,
+          "gpu": {
+            "mem_used_mib": 6888.0,
+            "mem_free_mib": 920.0,
+            "temp_c": 44.0,
+            "power_w": 14.51,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29318369280,
+            "Cached": 29093572608,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65399001088
+          },
+          "cpu_pct": 4.6
+        },
+        {
+          "t": 13.12,
+          "gpu": {
+            "mem_used_mib": 6890.0,
+            "mem_free_mib": 918.0,
+            "temp_c": 46.0,
+            "power_w": 13.53,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29233385472,
+            "Cached": 29089431552,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398288384
+          },
+          "cpu_pct": 6.6
+        },
+        {
+          "t": 13.65,
+          "gpu": {
+            "mem_used_mib": 6890.0,
+            "mem_free_mib": 918.0,
+            "temp_c": 45.0,
+            "power_w": 18.6,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 2115.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29281370112,
+            "Cached": 29020020736,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65398759424
+          },
+          "cpu_pct": 7.4
+        },
+        {
+          "t": 14.18,
+          "gpu": {
+            "mem_used_mib": 6890.0,
+            "mem_free_mib": 918.0,
+            "temp_c": 45.0,
+            "power_w": 20.77,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 2115.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29262639104,
+            "Cached": 28989345792,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397874688
+          },
+          "cpu_pct": 5.6
+        },
+        {
+          "t": 14.7,
+          "gpu": {
+            "mem_used_mib": 6890.0,
+            "mem_free_mib": 918.0,
+            "temp_c": 45.0,
+            "power_w": 17.13,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 2115.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29206798336,
+            "Cached": 28927213568,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397219328
+          },
+          "cpu_pct": 4.5
+        },
+        {
+          "t": 15.22,
+          "gpu": {
+            "mem_used_mib": 6890.0,
+            "mem_free_mib": 918.0,
+            "temp_c": 45.0,
+            "power_w": 16.78,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29295185920,
+            "Cached": 28885598208,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397108736
+          },
+          "cpu_pct": 5.4
+        },
+        {
+          "t": 15.75,
+          "gpu": {
+            "mem_used_mib": 6890.0,
+            "mem_free_mib": 918.0,
+            "temp_c": 44.0,
+            "power_w": 15.66,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29268611072,
+            "Cached": 28757540864,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65396953088
+          },
+          "cpu_pct": 5.2
+        },
+        {
+          "t": 16.27,
+          "gpu": {
+            "mem_used_mib": 6890.0,
+            "mem_free_mib": 918.0,
+            "temp_c": 44.0,
+            "power_w": 14.07,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29221412864,
+            "Cached": 28627390464,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 6.3
+        },
+        {
+          "t": 16.79,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 44.0,
+            "power_w": 13.7,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29270843392,
+            "Cached": 28593860608,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 4.5
+        },
+        {
+          "t": 17.32,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 44.0,
+            "power_w": 13.83,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29283344384,
+            "Cached": 28459094016,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 4.7
+        },
+        {
+          "t": 17.84,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 44.0,
+            "power_w": 14.44,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29269086208,
+            "Cached": 28443328512,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 3.6
+        },
+        {
+          "t": 18.37,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 44.0,
+            "power_w": 14.78,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29255581696,
+            "Cached": 28273188864,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 4.7
+        },
+        {
+          "t": 18.89,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 44.0,
+            "power_w": 14.37,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29267402752,
+            "Cached": 28361207808,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 3.4
+        },
+        {
+          "t": 19.42,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 44.0,
+            "power_w": 15.13,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29258878976,
+            "Cached": 28433702912,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 3.2
+        },
+        {
+          "t": 19.95,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 45.0,
+            "power_w": 17.09,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29219651584,
+            "Cached": 28507521024,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397448704
+          },
+          "cpu_pct": 58.4
+        },
+        {
+          "t": 20.48,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 45.0,
+            "power_w": 20.26,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29168250880,
+            "Cached": 28505714688,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397452800
+          },
+          "cpu_pct": 35.7
+        },
+        {
+          "t": 21.01,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 45.0,
+            "power_w": 25.72,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29156483072,
+            "Cached": 28586160128,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397452800
+          },
+          "cpu_pct": 35.7
+        },
+        {
+          "t": 21.54,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 46.0,
+            "power_w": 27.75,
+            "util_gpu_pct": 3.0,
+            "clocks_sm_mhz": 1890.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29131210752,
+            "Cached": 28642123776,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397452800
+          },
+          "cpu_pct": 42.5
+        },
+        {
+          "t": 22.06,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 47.0,
+            "power_w": 28.48,
+            "util_gpu_pct": 37.0,
+            "clocks_sm_mhz": 2040.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29121904640,
+            "Cached": 28682342400,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397452800
+          },
+          "cpu_pct": 43.4
+        },
+        {
+          "t": 22.59,
+          "gpu": {
+            "mem_used_mib": 6887.0,
+            "mem_free_mib": 921.0,
+            "temp_c": 45.0,
+            "power_w": 29.01,
+            "util_gpu_pct": 37.0,
+            "clocks_sm_mhz": 2160.0
+          },
+          "mem": {
+            "MemTotal": 32910602240,
+            "MemAvailable": 29108662272,
+            "Cached": 28708745216,
+            "SwapTotal": 68719468544,
+            "SwapFree": 65397452800
+          },
+          "cpu_pct": 28.8
+        }
+      ]
+    }
+  }
+}

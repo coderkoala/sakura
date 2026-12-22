@@ -1,0 +1,631 @@
+"""Single authoritative Sakura configuration.
+
+Model roles and provider definitions live only here. No competing env/systemd/dotfiles
+model authority is read. Local providers are constrained to loopback URLs; cloud
+providers require explicit configuration and explicit invocation.
+"""
+
+import copy
+import ipaddress
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from .profiles import DEFAULT_PROFILE, PROFILES
+
+
+class ConfigError(ValueError):
+    pass
+
+
+ROLE_NAMES = ("primary", "coding", "fast", "heavy", "embeddings", "vision", "speech")
+Q4_K_M_MODEL = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+Q4_K_M_REVISION = "sha256:7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2"
+IQ4_XS_MODEL = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ4_XS"
+IQ4_XS_REVISION = "sha256:e8f0534dd2d1f6332151ff8f03c724034f57182370bb2ec99695073878c38d03"
+PREFERRED_MODEL = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS"
+PREFERRED_REVISION = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530"
+PREFERRED_MODEL_PATH = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf"
+PROVIDER_TYPES = ("llama_cpp", "openai_compatible", "cloud_openai_compatible")
+LOCALITIES = ("local", "cloud")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+# Verified package metadata for the default Qwen4 catalog entries (from the neutral
+# model store manifests; shared second shard/projector files are symlinked per quant).
+_QWEN4_LICENSE = "Apache-2.0"
+_QWEN4_SHARED_FILES = (
+    {
+        "path": "{prefix}-00002-of-00002.gguf",
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "size_bytes": 11520258240,
+        "role": "model",
+    },
+    {
+        "path": "{prefix}-mmproj.gguf",
+        "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+        "size_bytes": 902822144,
+        "role": "projector",
+    },
+)
+
+
+def _qwen4_package_files(prefix: str, first_sha256: str, first_size: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "path": f"{prefix}-00001-of-00002.gguf",
+            "sha256": first_sha256,
+            "size_bytes": first_size,
+            "role": "model",
+        },
+        *[
+            {**item, "path": item["path"].format(prefix=prefix)}
+            for item in _QWEN4_SHARED_FILES
+        ],
+    ]
+
+
+_QWEN4_PACKAGES = {
+    "qwen4-iq3-xxs": _qwen4_package_files(
+        "qwen4-iq3-xxs",
+        "3a85f7f0f05de65cd2fded85d732eddeba26f4a8c5039ecc1ccc8911f3963834",
+        17214963808,
+    ),
+    "qwen4": _qwen4_package_files(
+        "qwen4",
+        "b565fa2e0fab71d01e987948ac17048089072b2dbbf97dfa4d137088141997e0",
+        23664328800,
+    ),
+    "qwen4-iq4-xs": _qwen4_package_files(
+        "qwen4-iq4-xs",
+        "4870d37aadc34474bbe00b3013c33a3b43cb5cfb61201227da5ba8a64060a0df",
+        20516282464,
+    ),
+}
+
+
+def _default_dict() -> dict[str, Any]:
+    return {
+        "models": {
+            "default_role": "primary",
+            "context_mode": "default",
+            "inference_profile": DEFAULT_PROFILE,
+            "providers": {
+                "llama-cpp-local": {
+                    "type": "llama_cpp",
+                    "base_url": "http://127.0.0.1:8080/v1",
+                    "locality": "local",
+                    "binary": "llama-server",
+                    "timeout_s": 120.0,
+                },
+                "openai-local": {
+                    "type": "openai_compatible",
+                    "base_url": "http://127.0.0.1:8081/v1",
+                    "locality": "local",
+                    "timeout_s": 120.0,
+                },
+            },
+            "catalog": {
+                "qwen4-35b-a3b": {
+                    "provider": "llama-cpp-local",
+                    "model": PREFERRED_MODEL,
+                    "revision": PREFERRED_REVISION,
+                    "model_path": PREFERRED_MODEL_PATH,
+                    "context_length": 8192,
+                    "context_extended": 16384,
+                    "quantization": "UD-IQ3_XXS",
+                    "license": _QWEN4_LICENSE,
+                    "package_files": _QWEN4_PACKAGES["qwen4-iq3-xxs"],
+                },
+                "qwen4-35b-a3b-q4-k-m": {
+                    "provider": "llama-cpp-local",
+                    "model": Q4_K_M_MODEL,
+                    "revision": Q4_K_M_REVISION,
+                    "model_path": "~/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+                    "context_length": 8192,
+                    "context_extended": 16384,
+                    "quantization": "UD-Q4_K_M",
+                    "license": _QWEN4_LICENSE,
+                    "package_files": _QWEN4_PACKAGES["qwen4"],
+                },
+                "qwen4-35b-a3b-iq4-xs": {
+                    "provider": "llama-cpp-local",
+                    "model": IQ4_XS_MODEL,
+                    "revision": IQ4_XS_REVISION,
+                    "model_path": "~/.local/share/sakura/models/qwen4-iq4-xs/qwen4-iq4-xs-00001-of-00002.gguf",
+                    "context_length": 8192,
+                    "context_extended": 16384,
+                    "quantization": "UD-IQ4_XS",
+                    "license": _QWEN4_LICENSE,
+                    "package_files": _QWEN4_PACKAGES["qwen4-iq4-xs"],
+                },
+                "qwen3-embedding-local": {
+                    "provider": "openai-local",
+                    "model": "qwen3-embedding",
+                    "context_length": 8192,
+                },
+                "whisper-local": {
+                    "provider": "openai-local",
+                    "model": "whisper.cpp",
+                    "context_length": 8192,
+                },
+            },
+            "roles": {
+                "primary": "qwen4-35b-a3b",
+                "coding": "qwen4-35b-a3b",
+                "fast": "qwen4-35b-a3b",
+                "heavy": "qwen4-35b-a3b",
+                "embeddings": "qwen3-embedding-local",
+                "vision": "qwen4-35b-a3b",
+                "speech": "whisper-local",
+            },
+        },
+        "policy": {"approval_ttl_seconds": 600},
+        "planner": {"max_steps": 4, "max_tool_output_chars": 12000, "ask_timeout_s": 300.0},
+        "jobs": {"poll_interval": 1.0, "default_timeout_s": 300.0},
+        "privacy": {"memory_default_ttl_days": 0, "conversation_retention_days": 0},
+        "gateway": {"page_lines": 20, "width": 88},
+        "session": {
+            "allow_capabilities": [],
+            "max_model_calls_per_ask": 0,
+            "max_tool_calls_per_ask": 0,
+            "max_mutating_calls_per_ask": 0,
+            "max_task_calls": 0,
+            "rate_window_seconds": 60,
+            "max_model_calls_per_window": 0,
+            "max_tool_calls_per_window": 0,
+            "max_mutating_calls_per_window": 0,
+        },
+    }
+
+
+def is_loopback_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    id: str
+    type: str
+    base_url: str
+    locality: str = "local"
+    timeout_s: float = 120.0
+    binary: str | None = None
+    model_path: str | None = None
+    api_key_env: str | None = None
+    extra_body: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_local(self) -> bool:
+        return self.locality == "local"
+
+
+@dataclass(frozen=True)
+class ModelPackageFile:
+    path: str
+    sha256: str
+    size_bytes: int
+    role: str = "model"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "path": self.path,
+            "sha256": self.sha256,
+            "size_bytes": self.size_bytes,
+            "role": self.role,
+        }
+
+
+@dataclass(frozen=True)
+class ModelEntry:
+    name: str
+    provider: str
+    model: str
+    revision: str | None = None
+    model_path: str | None = None
+    context_length: int = 8192
+    context_extended: int = 16384
+    quantization: str | None = None
+    license: str | None = None
+    package_files: tuple[ModelPackageFile, ...] = ()
+
+
+@dataclass(frozen=True)
+class Config:
+    providers: dict[str, ProviderConfig]
+    catalog: dict[str, ModelEntry]
+    roles: dict[str, str]
+    default_role: str = "primary"
+    context_mode: str = "default"
+    inference_profile: str = DEFAULT_PROFILE
+    approval_ttl_seconds: int = 600
+    planner_max_steps: int = 4
+    max_tool_output_chars: int = 12000
+    ask_timeout_s: float = 300.0
+    job_poll_interval: float = 1.0
+    job_default_timeout_s: float = 300.0
+    memory_default_ttl_days: int = 0
+    conversation_retention_days: int = 0
+    gateway_page_lines: int = 20
+    gateway_width: int = 88
+    session_defaults: dict[str, Any] = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict, compare=False, hash=False)
+
+    def provider_for_model(self, model_name: str) -> ProviderConfig:
+        entry = self.catalog[model_name]
+        return self.providers[entry.provider]
+
+    def role_model(self, role: str) -> ModelEntry:
+        if role not in self.roles:
+            raise ConfigError(f"unknown model role: {role} (known: {', '.join(ROLE_NAMES)})")
+        category = self.roles[role]
+        if not category:
+            raise ConfigError(f"model role {role!r} is not configured")
+        if category not in self.catalog:
+            raise ConfigError(f"role {role!r} references unknown catalog entry {category!r}")
+        return self.catalog[category]
+
+    def role_context_length(self, role: str, extended_context: bool | None = None) -> int:
+        entry = self.role_model(role)
+        use_extended = (extended_context is True) or (
+            extended_context is None and self.context_mode == "extended"
+        )
+        return entry.context_extended if use_extended else entry.context_length
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "models": {
+                "default_role": self.default_role,
+                "context_mode": self.context_mode,
+                "inference_profile": self.inference_profile,
+                "providers": {
+                    pid: {
+                        "type": p.type,
+                        "base_url": p.base_url,
+                        "locality": p.locality,
+                        "timeout_s": p.timeout_s,
+                        **({"binary": p.binary} if p.binary else {}),
+                        **({"model_path": p.model_path} if p.model_path else {}),
+                        **({"api_key_env": p.api_key_env} if p.api_key_env else {}),
+                        **({"extra_body": p.extra_body} if p.extra_body else {}),
+                    }
+                    for pid, p in self.providers.items()
+                },
+                "catalog": {
+                    name: {
+                        "provider": m.provider,
+                        "model": m.model,
+                        **({"revision": m.revision} if m.revision else {}),
+                        **({"model_path": m.model_path} if m.model_path else {}),
+                        "context_length": m.context_length,
+                        "context_extended": m.context_extended,
+                        **({"quantization": m.quantization} if m.quantization else {}),
+                        **({"license": m.license} if m.license else {}),
+                        **(
+                            {"package_files": [item.to_dict() for item in m.package_files]}
+                            if m.package_files
+                            else {}
+                        ),
+                    }
+                    for name, m in self.catalog.items()
+                },
+                "roles": dict(self.roles),
+            },
+            "policy": {"approval_ttl_seconds": self.approval_ttl_seconds},
+            "planner": {
+                "max_steps": self.planner_max_steps,
+                "max_tool_output_chars": self.max_tool_output_chars,
+                "ask_timeout_s": self.ask_timeout_s,
+            },
+            "jobs": {
+                "poll_interval": self.job_poll_interval,
+                "default_timeout_s": self.job_default_timeout_s,
+            },
+            "privacy": {
+                "memory_default_ttl_days": self.memory_default_ttl_days,
+                "conversation_retention_days": self.conversation_retention_days,
+            },
+            "gateway": {
+                "page_lines": self.gateway_page_lines,
+                "width": self.gateway_width,
+            },
+            "session": dict(self.session_defaults),
+        }
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    result = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+def _require_dict(value: Any, name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ConfigError(f"{name} must be a table/object")
+    return value
+
+
+def _parse_provider(pid: str, data: Any) -> ProviderConfig:
+    item = _require_dict(data, f"models.providers.{pid}")
+    ptype = item.get("type")
+    if ptype not in PROVIDER_TYPES:
+        raise ConfigError(f"provider {pid!r} has unsupported type {ptype!r} (supported: {', '.join(PROVIDER_TYPES)})")
+    base_url = str(item.get("base_url", "")).strip().rstrip("/")
+    if not base_url:
+        raise ConfigError(f"provider {pid!r} requires base_url")
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ConfigError(f"provider {pid!r} base_url must be an http(s) URL")
+    locality = str(item.get("locality", "local"))
+    if locality not in LOCALITIES:
+        raise ConfigError(f"provider {pid!r} locality must be one of {LOCALITIES}")
+    if ptype == "cloud_openai_compatible" and locality != "cloud":
+        raise ConfigError(f"provider {pid!r} cloud type requires locality='cloud'")
+    if locality == "local" and not is_loopback_url(base_url):
+        raise ConfigError(
+            f"local provider {pid!r} base_url must be loopback (127.0.0.1/localhost/::1); got {base_url!r}"
+        )
+    if locality == "cloud" and ptype == "cloud_openai_compatible":
+        if not item.get("api_key_env"):
+            # Key is optional for local auth-free gateways, but cloud must be deliberate.
+            pass
+    timeout_s = float(item.get("timeout_s", 120.0))
+    if timeout_s <= 0:
+        raise ConfigError(f"provider {pid!r} timeout_s must be positive")
+    extra_body = item.get("extra_body", {})
+    if not isinstance(extra_body, dict):
+        raise ConfigError(f"provider {pid!r} extra_body must be a table/object")
+    return ProviderConfig(
+        id=pid,
+        type=ptype,
+        base_url=base_url,
+        locality=locality,
+        timeout_s=timeout_s,
+        binary=item.get("binary"),
+        model_path=item.get("model_path"),
+        api_key_env=item.get("api_key_env"),
+        extra_body=extra_body,
+    )
+
+
+def _parse_sha256(value: Any, context: str) -> str:
+    if not isinstance(value, str):
+        raise ConfigError(f"{context} sha256 must be a string")
+    text = value.strip().lower()
+    if text.startswith("sha256:"):
+        text = text[7:]
+    if not SHA256_RE.fullmatch(text):
+        raise ConfigError(f"{context} sha256 must be 64 hex characters (optional sha256: prefix)")
+    return text
+
+
+def _parse_package_files(name: str, raw: Any) -> tuple[ModelPackageFile, ...]:
+    if not isinstance(raw, list) or not raw:
+        raise ConfigError(f"catalog entry {name!r} package_files must be a non-empty array")
+    files: list[ModelPackageFile] = []
+    seen: set[str] = set()
+    for index, item in enumerate(raw):
+        context = f"catalog entry {name!r} package_files[{index}]"
+        if not isinstance(item, dict):
+            raise ConfigError(f"{context} must be a table/object")
+        path_raw = item.get("path")
+        if not isinstance(path_raw, str) or not path_raw.strip():
+            raise ConfigError(f"{context}.path must be a non-empty relative path")
+        path_text = path_raw.strip()
+        rel = Path(path_text)
+        if rel.is_absolute() or path_text.startswith("~") or ".." in rel.parts:
+            raise ConfigError(
+                f"{context}.path must be relative to the primary model_path directory without '..': {path_text!r}"
+            )
+        normalized_path = rel.as_posix()
+        if normalized_path in ("", ".") or normalized_path.startswith("../"):
+            raise ConfigError(f"{context}.path must name a package file: {path_text!r}")
+        if normalized_path in seen:
+            raise ConfigError(f"{context}.path duplicates another package file: {normalized_path!r}")
+        seen.add(normalized_path)
+        sha256 = _parse_sha256(item.get("sha256"), context)
+        size_raw = item.get("size_bytes")
+        if isinstance(size_raw, bool) or not isinstance(size_raw, int) or size_raw <= 0:
+            raise ConfigError(f"{context}.size_bytes must be a positive integer")
+        role_raw = item.get("role", "model")
+        if not isinstance(role_raw, str) or not role_raw.strip():
+            raise ConfigError(f"{context}.role must be a non-empty string")
+        files.append(
+            ModelPackageFile(
+                path=normalized_path,
+                sha256=sha256,
+                size_bytes=size_raw,
+                role=role_raw.strip(),
+            )
+        )
+    return tuple(files)
+
+
+def _parse_model_entry(name: str, data: Any, providers: dict[str, ProviderConfig]) -> ModelEntry:
+    item = _require_dict(data, f"models.catalog.{name}")
+    provider = item.get("provider")
+    if provider not in providers:
+        raise ConfigError(f"catalog entry {name!r} references unknown provider {provider!r}")
+    model = item.get("model")
+    if not isinstance(model, str) or not model.strip():
+        raise ConfigError(f"catalog entry {name!r} requires non-empty model")
+    context_length = int(item.get("context_length", 8192))
+    context_extended = int(item.get("context_extended", 16384))
+    if context_length < 512 or context_extended < context_length:
+        raise ConfigError(f"catalog entry {name!r} has invalid context lengths")
+    revision = item.get("revision")
+    if revision is not None and not isinstance(revision, str):
+        raise ConfigError(f"catalog entry {name!r} revision must be a string")
+    model_path = item.get("model_path")
+    if model_path is not None and (not isinstance(model_path, str) or not model_path.strip()):
+        raise ConfigError(f"catalog entry {name!r} model_path must be a non-empty string")
+    license_raw = item.get("license")
+    if license_raw is not None and (
+        not isinstance(license_raw, str) or not license_raw.strip()
+    ):
+        raise ConfigError(f"catalog entry {name!r} license must be a non-empty string")
+    license_value = license_raw.strip() if isinstance(license_raw, str) else None
+    package_files: tuple[ModelPackageFile, ...] = ()
+    if "package_files" in item:
+        package_files = _parse_package_files(name, item.get("package_files"))
+        if not model_path:
+            raise ConfigError(
+                f"catalog entry {name!r} package_files requires model_path"
+            )
+    return ModelEntry(
+        name=name,
+        provider=provider,
+        model=model.strip(),
+        revision=revision,
+        model_path=model_path,
+        context_length=context_length,
+        context_extended=context_extended,
+        quantization=item.get("quantization"),
+        license=license_value,
+        package_files=package_files,
+    )
+
+
+def config_from_dict(data: dict[str, Any]) -> Config:
+    merged = _deep_merge(_default_dict(), data)
+    models = _require_dict(merged.get("models"), "models")
+    providers_raw = _require_dict(models.get("providers"), "models.providers")
+    providers = {pid: _parse_provider(pid, pdata) for pid, pdata in providers_raw.items()}
+    catalog_raw = _require_dict(models.get("catalog"), "models.catalog")
+    catalog = {
+        name: _parse_model_entry(name, mdata, providers)
+        for name, mdata in catalog_raw.items()
+    }
+    roles_raw = _require_dict(models.get("roles"), "models.roles")
+    unknown_roles = sorted(set(roles_raw) - set(ROLE_NAMES))
+    if unknown_roles:
+        raise ConfigError(f"unknown model role(s): {', '.join(unknown_roles)}")
+    roles: dict[str, str] = {}
+    for role in ROLE_NAMES:
+        value = roles_raw.get(role, "")
+        if not isinstance(value, str):
+            raise ConfigError(f"model role {role!r} must be a catalog entry name string")
+        if value and value not in catalog:
+            raise ConfigError(f"model role {role!r} references unknown catalog entry {value!r}")
+        roles[role] = value
+    default_role = str(models.get("default_role", "primary"))
+    if default_role not in ROLE_NAMES:
+        raise ConfigError(f"default_role must be one of {ROLE_NAMES}")
+    context_mode = str(models.get("context_mode", "default"))
+    if context_mode not in ("default", "extended"):
+        raise ConfigError("models.context_mode must be 'default' (8192) or 'extended' (16384)")
+    inference_profile = str(models.get("inference_profile", DEFAULT_PROFILE))
+    if inference_profile not in PROFILES:
+        raise ConfigError(
+            f"models.inference_profile must be one of: {', '.join(sorted(PROFILES))}"
+        )
+    policy = _require_dict(merged.get("policy", {}), "policy")
+    planner = _require_dict(merged.get("planner", {}), "planner")
+    jobs = _require_dict(merged.get("jobs", {}), "jobs")
+    privacy = _require_dict(merged.get("privacy", {}), "privacy")
+    gateway = _require_dict(merged.get("gateway", {}), "gateway")
+    session_raw = _require_dict(merged.get("session", {}), "session")
+    ttl = int(policy.get("approval_ttl_seconds", 600))
+    if ttl <= 0:
+        raise ConfigError("policy.approval_ttl_seconds must be positive")
+    max_steps = int(planner.get("max_steps", 4))
+    if max_steps < 1:
+        raise ConfigError("planner.max_steps must be >= 1")
+    ask_timeout_s = float(planner.get("ask_timeout_s", 300.0))
+    if ask_timeout_s <= 0:
+        raise ConfigError("planner.ask_timeout_s must be positive")
+    memory_default_ttl_days = int(privacy.get("memory_default_ttl_days", 0))
+    conversation_retention_days = int(privacy.get("conversation_retention_days", 0))
+    if memory_default_ttl_days < 0 or conversation_retention_days < 0:
+        raise ConfigError("privacy retention values must be >= 0 (0 means opt-in only)")
+    gateway_page_lines = int(gateway.get("page_lines", 20))
+    gateway_width = int(gateway.get("width", 88))
+    if gateway_page_lines < 1:
+        raise ConfigError("gateway.page_lines must be >= 1")
+    if gateway_width < 40 or gateway_width > 200:
+        raise ConfigError("gateway.width must be between 40 and 200")
+    allow_caps_raw = session_raw.get("allow_capabilities", [])
+    if not isinstance(allow_caps_raw, list) or not all(
+        isinstance(item, str) and item.strip() for item in allow_caps_raw
+    ):
+        raise ConfigError("session.allow_capabilities must be a list of non-empty capability ids")
+    session_numeric = {}
+    for key in (
+        "max_model_calls_per_ask",
+        "max_tool_calls_per_ask",
+        "max_mutating_calls_per_ask",
+        "max_task_calls",
+        "max_model_calls_per_window",
+        "max_tool_calls_per_window",
+        "max_mutating_calls_per_window",
+        "rate_window_seconds",
+    ):
+        value = session_raw.get(key, _default_dict()["session"][key])
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ConfigError(f"session.{key} must be an integer")
+        minimum = 1 if key == "rate_window_seconds" else 0
+        if value < minimum:
+            raise ConfigError(f"session.{key} must be >= {minimum}")
+        session_numeric[key] = value
+    session_defaults = {
+        "allow_capabilities": [item.strip() for item in allow_caps_raw],
+        **session_numeric,
+    }
+    return Config(
+        providers=providers,
+        catalog=catalog,
+        roles=roles,
+        default_role=default_role,
+        context_mode=context_mode,
+        inference_profile=inference_profile,
+        approval_ttl_seconds=ttl,
+        planner_max_steps=max_steps,
+        max_tool_output_chars=int(planner.get("max_tool_output_chars", 12000)),
+        ask_timeout_s=ask_timeout_s,
+        job_poll_interval=float(jobs.get("poll_interval", 1.0)),
+        job_default_timeout_s=float(jobs.get("default_timeout_s", 300.0)),
+        memory_default_ttl_days=memory_default_ttl_days,
+        conversation_retention_days=conversation_retention_days,
+        gateway_page_lines=gateway_page_lines,
+        gateway_width=gateway_width,
+        session_defaults=session_defaults,
+        raw=merged,
+    )
+
+
+def default_config() -> Config:
+    return config_from_dict({})
+
+
+def load_config(path: Path | str | None = None) -> Config:
+    if path is None:
+        return default_config()
+    p = Path(path)
+    if not p.exists():
+        return default_config()
+    try:
+        with p.open("rb") as fh:
+            data = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f"could not read config {p}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"config {p} must be a TOML table")
+    return config_from_dict(data)

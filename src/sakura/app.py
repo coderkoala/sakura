@@ -1,0 +1,146 @@
+"""Composition root wiring the bounded Sakura subsystems."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from .approvals import ApprovalStore
+from .audit import AuditLog
+from .builtins import default_registry
+from .capabilities import CapabilityContext, CapabilityRegistry
+from .config import Config, load_config
+from .conversations import ConversationStore
+from .data import DataManager
+from .db import Database
+from .documents import DocumentIndex
+from .executor import Executor
+from .jobs import JobManager
+from .manifest import ManifestLoad, load_manifest
+from .memory import MemoryStore
+from .model_packages import ModelPackages
+from .models import ModelRegistry
+from .planner import Planner
+from .policy import Policy
+from .runtime import RuntimePaths
+from .service import ModelServiceManager
+from .session import SessionManager
+from .tasks import TaskManager
+
+
+@dataclass
+class SakuraApp:
+    paths: RuntimePaths
+    config: Config
+    db: Database
+    registry: CapabilityRegistry
+    policy: Policy
+    approvals: ApprovalStore
+    audit: AuditLog
+    memory: MemoryStore
+    conversations: ConversationStore
+    data: DataManager
+    executor: Executor
+    models: ModelRegistry
+    model_packages: ModelPackages
+    model_service: ModelServiceManager
+    planner: Planner
+    jobs: JobManager
+    tasks: TaskManager
+    documents: DocumentIndex
+    sessions: SessionManager
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        paths: RuntimePaths | None = None,
+        config: Config | None = None,
+        config_path: Path | str | None = None,
+        session_name: str | None = None,
+    ) -> "SakuraApp":
+        paths = paths or RuntimePaths.from_env()
+        if config is None:
+            config = load_config(config_path if config_path is not None else paths.config_file)
+        paths.ensure_dirs()
+        db = Database(paths.db_path)
+        sessions = SessionManager(db, override_name=session_name)
+        registry = default_registry()
+        policy = Policy()
+        approvals = ApprovalStore(db)
+        audit = AuditLog(db)
+        memory = MemoryStore(db, default_ttl_days=config.memory_default_ttl_days)
+        conversations = ConversationStore(db)
+        documents = DocumentIndex(db, config)
+        data = DataManager(
+            db,
+            paths,
+            memory,
+            conversations,
+            audit,
+            conversation_retention_days=config.conversation_retention_days,
+        )
+        executor = Executor(
+            registry,
+            policy,
+            approvals,
+            audit,
+            approval_ttl_seconds=config.approval_ttl_seconds,
+            memory_store=memory,
+            document_store=documents,
+            session_manager=sessions,
+        )
+        models = ModelRegistry(config)
+        model_packages = ModelPackages(config, db)
+        model_service = ModelServiceManager(
+            config, models, paths.systemd_user_dir, package_manager=model_packages
+        )
+        planner = Planner(
+            config=config,
+            models=models,
+            registry=registry,
+            executor=executor,
+            conversations=conversations,
+            db=db,
+            session_manager=sessions,
+            package_manager=model_packages,
+        )
+        jobs = JobManager(
+            db,
+            executor,
+            systemd_dir=paths.systemd_user_dir,
+            default_timeout_s=config.job_default_timeout_s,
+            repo_root=paths.repo_root,
+            session_manager=sessions,
+        )
+        tasks = TaskManager(db, executor, session_manager=sessions)
+        return cls(
+            paths=paths,
+            config=config,
+            db=db,
+            registry=registry,
+            policy=policy,
+            approvals=approvals,
+            audit=audit,
+            memory=memory,
+            conversations=conversations,
+            data=data,
+            executor=executor,
+            models=models,
+            model_packages=model_packages,
+            model_service=model_service,
+            planner=planner,
+            jobs=jobs,
+            tasks=tasks,
+            documents=documents,
+            sessions=sessions,
+        )
+
+    def context(self) -> CapabilityContext:
+        return CapabilityContext(
+            cwd=str(Path.cwd()), memory=self.memory, documents=self.documents
+        )
+
+    def manifest(self, max_age_days: int = 30) -> ManifestLoad:
+        return load_manifest(self.paths.manifest_path, max_age_days=max_age_days)
+
+    def close(self) -> None:
+        self.db.close()

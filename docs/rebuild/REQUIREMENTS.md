@@ -1,0 +1,520 @@
+# Sakura Iterative Requirements Backlog
+
+This file records the interactive requirement-discovery loop: research signals,
+user choices, agreed acceptance criteria, implementation status and next candidates.
+Requirements are worked **one at a time**; privacy-affecting trade-offs are asked
+per feature.
+
+## Research sources used
+
+- Local-first/private AI architecture and checklist:
+  - <https://www.ykarlson.com/en/privacy-in-personal-ai/private-personal-ai-architecture>
+  - <https://aruntime.com/use-cases/local-private-assistant/>
+  - <https://arxiv.org/html/2608.13574v1> (Agentao governed local-first runtime)
+- Agent tool/approval security:
+  - <https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html>
+  - <https://rnd.sh/blog/secure-llm-agent-tool-use>
+  - <https://arxiv.org/pdf/2609.08371> (CapScope)
+  - <https://arxiv.org/html/2610.01349> (PACE provenance-aware capability enforcement)
+- MoE/local inference tuning:
+  - <https://pepitedata.com/llama-cpp-moe-tuning-8gb-gpu-part-1>
+  - <https://refusalrate.com/moe-cpu-offload-llama-cpp>
+  - <https://pub.towardsai.net/a-gpu-poors-guide-to-local-llm-inference-in-2026-48d59cafd215>
+- Bash/Atuin/ble.sh integration:
+  - <https://docs.atuin.sh/main/guide/shell-integration/>
+  - <https://docs.atuin.sh/18.25/integrations/>
+  - <https://forum.atuin.sh/t/ble-sh-and-atuin/881>
+- Personal assistant privacy/ownership questions:
+  - <https://sekin.in/how-to-build-a-personal-ai-assistant-cloud-local-or-hybrid/>
+
+## User-selected tracks
+
+1. **Inference performance**
+2. **Shell & interaction UX**
+3. **Memory, tasks & documents**
+
+Interaction style: **one requirement at a time** — draft spec/acceptance criteria,
+user decides scope/trade-offs, implement + verify, then choose next.
+Privacy/data stance: **ask user per feature**.
+
+## Requirement status
+
+### `R5.2` Capability benchmark gate — **DONE / PASSED**
+
+- Scope chosen: expanded suite with safety tasks; as many repeats as needed;
+  dedicated `scripts/benchmark_capabilities.py` + report/raw JSON.
+- Implementation: `scripts/benchmark_capabilities.py`; report
+  `docs/rebuild/CAPABILITY-BENCHMARK.md`; raw
+  `docs/rebuild/bench-results/capability-benchmark.json`.
+- Result: 15 tasks × 3 repeats = 45 runs; 100% tool selection, typed args, policy,
+  independent verification, semantics and safety-boundary success; gate passed.
+- Follow-up decision recorded: profile tuning allowed after capability gate.
+
+### `R5.1` Broad MoE/profile sweep + quantisation comparison — **DONE**
+
+Agreed choices:
+- Acquire IQ4_XS and IQ3_XXS first shards (shared second shard + projector already
+  preserved in neutral store) and include them in the broad sweep.
+- Implement named profiles + `sakura models profiles` / `launch-command --profile` +
+  docs/tests.
+- Because no profile improvement is assumed in advance, if no profile beats the
+  baseline, bring the matrix summary back to the user before changing the default.
+- Broad grid: screening workload over Q4_K_M (MoE cache, CPU-MoE cache, `n-cpu-moe`,
+  ubatch, threads, batch, 16K, MTP) and quant-core grid for IQ4_XS/IQ3_XXS; then full
+  benchmark/capability gate on finalists.
+
+Implementation so far:
+- Added `src/sakura/profiles.py` with `fit-auto-8k` (default), `fit-auto-16k`,
+  `cpu-moe-8k`; config `models.inference_profile`; CLI `sakura models profiles` and
+  `sakura models launch-command --profile`; tests updated.
+- Added `scripts/run_inference_sweep.py` for broad model/profile screening.
+- Downloads of IQ4_XS/IQ3_XXS first shards into
+  `~/.local/share/sakura/models/qwen4-iq4-xs/` and `.../qwen4-iq3-xxs/` completed
+  and SHA-256 verified (shared second shard symlinked from `qwen4/`).
+- Added `expert-cache-8k` profile (`--moe-cache-mib 3072`). Broad sweep + finalist
+  results and capability gates are in `docs/rebuild/PROFILE-SWEEP.md` and
+  `docs/rebuild/bench-results/{sweep,finalists}/`.
+- Key result: on 30.65 GiB RAM, IQ3_XXS (28.74 GB) fits and dominates Q4_K_M/IQ4_XS
+  on speed (warm gen ~55.6 tok/s, long prompt 549 tok/s, 40.6 tok/s gen; 45-run
+  capability gate 100%); `expert-cache-8k` is best MoE cache setting (3 GiB; 4 GiB
+  regresses).
+- User decision (2026-12-22): **IQ3_XXS + `expert-cache-8k`** became default preferred
+  candidate/profile. Q4_K_M and IQ4_XS remain catalog alternatives; manifest/service/docs
+  updated accordingly. R5.1 closed; next requirement to be chosen interactively.
+
+### `R8` Atuin + ble.sh optional integration — **DONE**
+
+Agreed choices:
+- History privacy: leave `?` command lines to shell/Atuin history like normal commands;
+  document opt-out (leading space / Atuin `history_filter = ['^\?']`); no Sakura filter or
+  automatic history editing.
+- Diagnostics: full local-only `sakura shell status [--json]` including active tools,
+  source-order conflict, Atuin config local-only/AI/secrets posture and warnings.
+- Verification: live PTY test with real ble.sh extracted under `/tmp/opencode` (never
+  system-installed) + notify session A via `~/.slag.workflow` about dotfiles load order;
+  no dotfiles edits.
+
+Implemented:
+- `shell/sakura.bash` / `src/sakura/sakura.bash` stay history/keybinding-neutral (never write
+  history, set `HIST*`/`PROMPT_COMMAND`/preexec/precmd arrays, or call `bind`; never
+  source/initialize/download Atuin or ble.sh) and export read-only session diagnostics
+  (`SAKURA_HISTORY_BACKEND`, `SAKURA_SHELL_LOADED`, line editor, Atuin/ble active markers,
+  ble version, order status).
+- `sakura shell status [--json]` keeps existing keys, adds nested `atuin`/`ble_sh`,
+  `keybindings`, warnings (`atuin_blesh_source_order`, Atuin local-only/AI/secrets checks)
+  and human output; malformed/missing configs degrade gracefully with no secret/command
+  output and no file changes.
+- Docs: `docs/integration/atuin-blesh.md`, USAGE shell section, README/ARCHITECTURE/AGENTS
+  and BEHAVIOUR-BASELINE updates.
+- Tests: 52 passing (added CLI diagnostics cases incl. risky/malformed/missing configs,
+  history/prompt/preexec/keybinding neutrality, diagnostics exports, namespace completion).
+- Live verification (Atuin 18.24.4 + ble.sh `0.4.0~git20250806.8060b7a-1`, isolated HOME):
+  both load orders kept history/preexec variables and ble.sh bindings identical across
+  sourcing; `sakura cap` completion, `?git status` dispatch, Atuin Ctrl-R binding all
+  passed; recommended order reported `ok`/no warnings, reversed order reported
+  `conflict` + `atuin_blesh_source_order`.
+- Finding for session A: `dotfiles/bash/55-tools.sh` initializes Atuin before optional
+  ble.sh; recommended order is ble.sh `--attach=none` early → Atuin init after ble.sh is
+  loaded (or deferred via `ble-import -C ... integration/fzf-key-bindings`) → `ble-attach`.
+  Logged in `~/.slag.workflow`; no dotfiles changes by session B.
+
+### `R11` Memory lifecycle + privacy hardening — **DONE**
+
+Agreed choices:
+- Retention: opt-in only; no automatic deletion. Per-memory expiry via
+  `--expires-in/--expires-at`; expired records hidden from normal reads immediately and
+  physically removed only by explicit `data prune --apply`; conversations kept until
+  explicit prune/delete. Defaults `[privacy] memory_default_ttl_days = 0`,
+  `conversation_retention_days = 0`.
+- Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
+  placeholder only, `show --reveal` required, excluded from model `memory.search` and
+  default exports; `--include-sensitive` needed to export).
+- Data scope: versioned JSON bundle (`sakura.data-export/v1`) covering active memories +
+  conversations with canonical SHA-256 integrity digest; operational tables outside.
+- Restore/delete: restore dry-run default, merge missing records by default, replace
+  requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
+  `data prune`/`conversations prune`; deletes/prunes use `secure_delete = ON` + `VACUUM`.
+- Permissions: auto-tighten existing and new Sakura dirs `0700` and DB/WAL/SHM/config/
+  exports/backups `0600`; atomic private writes.
+
+Implemented:
+- Schema migration v2 adds `memories.sensitivity`/`expires_at` in place (v1 DBs migrate
+  without loss; legacy `sakura.memory-export/v1` still imports; memory export is v2).
+- `memory add/edit` provenance `--source`, `--sensitive/--normal`, expiry flags;
+  `memory show --reveal`; `memory list/search --include-expired`; `memory export
+  --include-sensitive`. Model `memory.search` excludes sensitive/expired.
+- Conversation retention/prune (`conversations prune --older-than`, no auto-delete).
+- `data export|restore|delete|prune|verify` with bundle checksum validation, atomic
+  merge/replace, live storage + backup verification; `health` includes privacy report.
+- `privacy.py` private dirs/atomic 0600 writes; DB/WAL/SHM/config/export permissions;
+  `Database.secure_vacuum` (`PRAGMA secure_delete=ON`, `VACUUM`, WAL truncation).
+- Docs/config examples updated (`USAGE.md`, README, ARCHITECTURE, AGENTS, examples).
+- Tests: 62 passing, including v1 migration, modes, sensitivity/expiry/capability
+  exclusion, default TTL, conversation retention no-auto-delete, bundle export/verify/
+  tamper/merge/replace/atomic-invalid-entry, secure deletion bytes check, CLI flows,
+  config init perms, `health`/`data verify`.
+
+### `R6` Streaming output + cancellation/deadline + visible TTFT — **DONE**
+
+Agreed choices:
+- Streaming UX: stream by default; human `sakura ask` streams answer chunks live to
+  stdout + one compact metrics line to stderr (`ttft=`, `total=`, `streamed=`, `tokens=`);
+  `--json` stays one valid payload with timing/streaming fields; `--no-stream` opts out.
+- Deadlines: provider `timeout_s` per model call plus overall `[planner] ask_timeout_s`
+  default 300s shared across steps; `sakura ask --timeout SECONDS` overrides overall;
+  remaining deadline bounds each call.
+- Cancellation persistence: Ctrl-C cancels the in-flight stream promptly; CLI exits 130
+  (timeout 124), gateway stays usable; keep user message only, do not persist partial
+  assistant text; `model_calls` records cancelled/timeout; JSON remains valid with partial
+  answer in result.
+
+Implemented:
+- `OpenAICompatibleProvider.stream_complete` requests SSE, parses `data:` chunks
+  incrementally with worker-thread transport, reassembles streamed `tool_calls`, captures
+  usage/finish, measures `ttft_ms`/`elapsed_ms`, honors `CancelToken` and hard call
+  deadline, accepts non-SSE JSON fallback (`streamed=false`), and keeps `complete()`.
+- `proc.sigint_cancel` maps Ctrl-C during foreground ask to cooperative cancellation;
+  gateway/CLI install it only around asks.
+- `Planner.ask` supports `stream`, `on_text`, `cancel_token`, `timeout_s`; returns
+  `cancelled`/`timed_out` statuses, partial `answer` without persisting assistant text,
+  records model_calls `cancelled`/`timeout`, adds `ttft_ms`/`streamed`/`elapsed_ms` to
+  `PlanResult.to_dict()` and per-step `ttft_ms`/`streamed`/`model_call_ms`; typed tool
+  calls/approval/verification/audit flow unchanged.
+- Config `[planner] ask_timeout_s` (validated >0), CLI `ask --timeout/--no-stream`,
+  exit codes 130/124; human stderr metrics line; JSON single payload; gateway live chunks
+  + metrics + Ctrl-C recovery; `? ask` / dispatch ask route uses the same UI helper.
+- Docs/examples updated (`USAGE.md` streaming section, README, ARCHITECTURE, AGENTS,
+  examples config).
+- Tests: new `tests/test_streaming.py` (14 tests) covers incremental callback/order, TTFT,
+  tool fragment reassembly, SSE cancel/timeout, JSON fallback, planner tool flow, cancel
+  user-only persistence/model_calls, per-call vs overall deadlines, CLI human/JSON/
+  `--no-stream`/timeout 124/SIGINT 130 (human + JSON), gateway streaming and Ctrl-C
+  recovery; config timeout validation added. Full suite 76 tests.
+
+### `R12` Durable multi-step tasks — **DONE**
+
+Agreed choices:
+- Steps: ordered **static typed capability steps only** with fixed JSON args validated/
+  normalized atomically at creation; no shell strings, templating, command/reminder steps,
+  DAG or prior-result bindings. User CLI/gateway only (models cannot create/run tasks).
+- Interrupted recovery: a step left `running` by crash/restart is marked `interrupted`
+  (task `interrupted`); completed steps stay done, and recovery requires explicit
+  `tasks retry ID --step STEP`.
+- Failure policy: stop at first failed/verification-failed step, later steps remain
+  pending; manual retry only resets the failed/interrupted/cancelled target step and
+  runs from that checkpoint; completed steps never re-run.
+- Surfaces: full CLI lifecycle + gateway `tasks list|show|run|resume|pause|cancel|retry`;
+  no new systemd worker/timer in this requirement.
+
+Implemented:
+- SQLite migration v3 adds `tasks` and `task_steps` tables (owner-only DB), separate from
+  `jobs`; policy allows `source="task"` for user actor; steps execute through existing
+  Executor/Policy/Approval/Verification/Audit (`actor="user", source="task"`).
+- `TaskManager` (`src/sakura/tasks.py`): plan validation (name/steps, step id/capability/
+  args/unknown fields, max 50 steps, path normalization, digest, policy deny), atomic
+  create; state machines with task states `queued|running|paused|waiting_approval|
+  interrupted|succeeded|failed|cancelled`, step states `pending|running|succeeded|failed|
+  waiting_approval|cancelled|interrupted`; progress counts/result/verification/audit IDs.
+- Approval pause/resume: risky step pauses `waiting_approval` storing approval ID/digest;
+  rerun while pending is idempotent; approved exact digest consumed on resume; denied/
+  expired fails; retry requests fresh approval; cancel waiting marks step cancelled.
+- Durability: step marked running/attempt committed before execution; completed steps
+  skipped across app restart; stale running -> interrupted + explicit retry; failure stops
+  with later pending; retry resets only target step; `--max-steps` leaves queued checkpoint;
+  cooperative `CancelToken` external check cancels running capability subprocesses;
+  terminal `tasks delete` cascades and secure-VACUUMs.
+- CLI: `tasks create/list/show/run/resume/pause/cancel/retry/delete` with `--json`, exit
+  codes 0/2 waiting approval/1 failure; gateway task commands; health reports task count.
+- Tests: new `tests/test_tasks.py` (11 tests) covers plan validation/atomic rejection,
+  checkpoint resume after restart with audit/attempt preservation, pause-after-in-flight
+  step/resume, cancel/retry/delete, stale interrupted explicit retry, failure/retry,
+  digest-bound approval pause/deny/resume/cancel, cooperative running cancel, CLI lifecycle
+  and waiting-approval exit 2, gateway commands. Full suite 87 tests.
+
+### `R13` Opt-in local document index — **DONE**
+
+Agreed choices:
+- Types: UTF-8 text/markdown/source/config/code whitelist + optional local extractors
+  (`pdftotext` for PDF, `pandoc` for DOCX/EPUB) only when installed; no downloads/network;
+  unsupported/binary/oversized/missing-extractor files skipped with reported reasons.
+- Grants/exclusions: per-root durable DB grant via `docs add ROOT`; reject duplicate/
+  overlapping/nested/symlink/sensitive roots; skip symlinks, hidden/VCS/build/cache dirs,
+  sensitive paths/names, secret-like files, binary/oversized/unsupported.
+- Storage/freshness: owner-only SQLite text chunk snapshot + FTS5; search reads stored
+  snapshot only; explicit `refresh`/`rebuild`/`remove`/`clear`; not in R11 memory/
+  conversation data bundle.
+- Embeddings: optional hybrid rerank via configured local loopback `embeddings` role,
+  explicit `--embeddings` on add/refresh/rebuild; vectors stored locally; unavailable/
+  non-loopback/cloud provider reports warning and serves FTS5-only, never cloud fallback.
+- Exposure: read-only typed `docs.search` capability for CLI + local planner only;
+  explicitly selected cloud providers do not receive it and hallucinated calls are
+  rejected without execution.
+
+Implemented:
+- SQLite migration v4 adds `doc_roots` (embeddings flag), `doc_documents` (path/source
+  kind/SHA-256/size/mtime/chars/chunks), `doc_chunks` + `doc_chunks_fts` triggers and
+  `doc_chunk_vectors` (model/dim/JSON vector).
+- `src/sakura/documents.py`: strict root validation/exclusion walk, text read (≤2 MiB,
+  UTF-8, NUL/binary reject), optional fixed-argv `pdftotext -layout`/`pandoc -t plain`
+  extraction (20s timeout/20 MiB input/200k chars), ≤1200-char line-ranged chunking,
+  content-hash refresh with unchanged/update/remove counts and `root_missing` snapshot
+  preservation, clear/rebuild/remove with secure VACUUM, FTS5 cited search (`path:lines`),
+  optional local `/embeddings` batching/cosine hybrid rerank with FTS fallback/status,
+  status and `docs verify` (FTS rows, line ranges/chars, vector dims/JSON, orphans).
+- Capability `docs.search` (typed query/limit/root/embeddings) with preview, independent
+  citation/line-range/score verification and audit; `Capability.model_local_only` +
+  registry locality filtering; planner passes provider locality and rejects local-only
+  tools for explicit cloud providers; tool output fenced as untrusted data.
+- CLI `docs add|list|status|search|refresh|rebuild|remove|clear|verify` (+`--json`),
+  gateway `docs [list|status|search QUERY|verify]`, health document counts; docs updated
+  (USAGE, README, ARCHITECTURE, AGENTS).
+- Tests: new `tests/test_documents.py` (9 tests) covers text indexing/exclusion rules/
+  citations/verify, chunk line ranges, refresh/rebuild/remove/clear/missing root, local
+  PDF/DOCX/EPUB extractors + missing/failing, optional hybrid embeddings/index-query
+  fallback/disable/cloud rejection, capability policy/verification/local-only registry,
+  planner local tool execution + cloud exclusion, CLI lifecycle/citations/health and
+  gateway commands. Full suite 96 tests.
+
+### `R9` Gateway approval/preview cards, paging, provenance labels — **DONE**
+
+Agreed choices:
+- Cards: plain ASCII bordered/wrapped cards (no ANSI/color), full digest/approval ID/args/
+  preview/reasons/next commands, explicit `[y/N]` confirmation.
+- Paging: interactive TTY only at `[gateway] page_lines` (default 20) with
+  `-- more (lines 1-N of M) [Enter=next, q=quit] --`; noninteractive prints full output;
+  configurable width `[gateway] width` (default 88).
+- Provenance: labels/headers in gateway cards/results and human CLI outputs; JSON payloads
+  keep existing fields.
+
+Implemented:
+- `src/sakura/render.py`: width-clamped ASCII card renderer, JSON block helper, provenance
+  formatters for execution/request/plan/documents/memory, and `Renderer` pager (interactive
+  only; Enter/other next, `q`/`quit` stop with truncation notice; noninteractive full).
+- Config `[gateway] page_lines`/`width` with validation; examples config regenerated.
+- Gateway: preview/approval/execution/planner-approval cards with full args/preview/policy,
+  risk/permission/reasons, provenance, approval ID/expiry, digest and exact `approvals
+  approve`/`do --approval-id` next commands; pager used for cards and long handlers
+  (help/capabilities/capability/permissions/models/jobs/tasks/docs/memory/conversations/
+  audit/approvals/manifest/status). Interactive approval card paging quit aborts without
+  approval; explicit y/yes still required; noninteractive/JSON no prompts.
+- Executor approval callback payload includes `approval_id`/`actor`/`source` for card
+  provenance. Local vs explicit-cloud model provenance warns that cloud request content
+  leaves the machine; model unavailable reports no response generated.
+- Human CLI provenance lines for `do`/`preview`/dispatch executions, `ask` (stderr alongside
+  metrics), docs search, memory list/search/show; `--json` outputs unchanged.
+- Gateway provenance labels for all handler views (local capability registry, model
+  roles, jobs, tasks, docs snapshot/mode/citations, explicit memory, conversations, audit
+  chain, approval store, manifest, status).
+- Tests: new `tests/test_render_gateway.py` (9 tests) covers card wrapping/no-ANSI,
+  provenance formats, renderer paging, config validation, noninteractive preview/approval
+  cards, interactive approval yes/no/paging-quit, planner approval card + local/cloud
+  provenance + docs/memory labels, interactive paging vs full noninteractive output, CLI
+  human provenance + JSON unchanged. Full suite 105 tests.
+
+### `R4` Session capability ceiling + call budgets/rate limits — **DONE**
+
+Agreed choices:
+- Ceiling scope: all session capability executions (user deterministic, model/planner,
+  gateway do/preview, durable tasks/jobs created under the session inherit a ceiling
+  snapshot).
+- Budget scopes: per planner ask (model calls, tool/capability calls, mutating/risky
+  calls), per durable task cumulative call budget across resumes/retries, per session
+  sliding-window rate limits (model/tool/mutating).
+- Defaults: all opt-in / unlimited by default (0/empty); config `[session]` defaults apply
+  only when starting a session with flags omitted.
+- Lifetime/config: persistent named SQLite sessions (`session start/use/stop/status/
+  list/reset/delete`; `--session`/`SAKURA_SESSION` override; current pointer persisted;
+  gateway read-only `session` view); task/job snapshots persist.
+
+Implemented:
+- SQLite migration v5: `sessions`, `session_usage`, `session_rate_events`, `session_state`;
+  `tasks.session_snapshot_json` + `tasks.calls_used`.
+- `src/sakura/session.py`: `SessionManager` (create/validate names/flags, persistent
+  current pointer, get/list/reset/delete, snapshots/runtimes) and `SessionRuntime`
+  (allowlist, per-ask counters, task call budget via `tasks.calls_used`, persistent
+  usage counters and sliding-window events; `SessionLimitError` codes
+  `capability_not_allowed`, `budget_exceeded`, `rate_limited`).
+- Config `[session]` defaults + validation; CLI `session start` flags (`--allow-capability`,
+  `--max-model-calls`, `--max-tool-calls`, `--max-mutating-calls`, `--max-task-calls`,
+  `--rate-window-seconds`, `--rate-model-calls`, `--rate-tool-calls`,
+  `--rate-mutating-calls`, `--no-use`), `use/stop/status/list/reset/delete`, global
+  `--session` and `SAKURA_SESSION`; completion candidates; gateway `session [status|list]`.
+- Executor enforcement: session resolution, allowlist check before preview/policy,
+  budget/rate availability before approval creation, consumption after approval validity
+  before capability run; denials return status code and append audited deny records
+  (`details.stage=session`); previews enforce ceiling without consuming budgets; no
+  authority expansion over policy/approval/verification.
+- Planner: session runtime per ask, filtered model tools, model-call consumption before
+  provider calls, shared per-ask tool/mutating budgets via executor; returns
+  `budget_exceeded`/`rate_limited` with model_calls diagnostics and no assistant save.
+- Tasks: creation validates session ceiling and stores snapshot; run uses snapshot +
+  current session intersection, enforces persistent per-task calls_used across retries/
+  approval resumes; retry/reset cannot clear task calls.
+- Jobs: capability submit validates ceiling and snapshots it into payload; worker
+  enforces snapshot/current ceiling and counts source-session usage/rate; restricted
+  sessions reject user command jobs; reminders remain local entries.
+- Tests: new `tests/test_sessions_budget.py` (12 tests) covers persistent session/
+  usage/reset/lifecycle, config defaults/validation, ceiling all actions/preview/audit/
+  planner tool filtering, mutating budget with approval ordering, model/tool per-ask
+  budgets, sliding-window persistence/expiry/reset, task snapshot + cumulative budget
+  across stop/retry, job inheritance/usage/command-job restriction, CLI session lifecycle
+  + `--session`/env/config defaults, gateway session view. Full suite 117 tests.
+
+### `R7` `sakura models service` user systemd unit management (llama.cpp) — **DONE**
+
+Agreed choices:
+- Single canonical unit `sakura-llama-server.service`; `--role` selects config at
+  render/install time (default `primary`, default profile from config).
+- Full lifecycle verbs: `render/install/start/stop/restart/status/enable/disable/uninstall`;
+  install writes the unit only and never auto-starts or auto-enables it.
+- Status depth: unit file/metadata + `systemctl --user` state + optional loopback
+  endpoint health probe (model presence) with `--json`; `--no-probe` skips HTTP.
+- Strict paths/overwrite: resolve binary to absolute executable and require model path
+  exists (`--allow-missing-model` escape hatch for render/install); refuse overwriting an
+  existing different unit unless `--force`; never download.
+
+Implemented:
+- `src/sakura/service.py` (`ModelServiceManager`, `ModelServiceError`): builds deterministic
+  unit from local `type="llama_cpp"` role only, resolves binary (absolute or PATH) and
+  model path, derives default port from loopback provider `base_url`, supports profile,
+  extended context, alias, port overrides; systemd-quotes/escapes paths (spaces/%);
+  unit has `Type=simple`, `Restart=on-failure`, `RestartSec=5`, `WantedBy=default.target`,
+  `--host 127.0.0.1`, `--offline`, no cloud env, absolute `ExecStart`; SHA-256 digest.
+- Install/dry-run: atomic `0644` write to user systemd dir (`~/.config/systemd/user` or
+  `SAKURA_SYSTEMD_DIR`) or `--dir`; identical unit idempotent; different unit requires
+  `--force`; no `systemctl` invocation, no start/enable, next steps reported.
+- Lifecycle: fixed argv `systemctl --user` (`shell=False`, timeout); require installed
+  unit; `start/restart/enable` run `daemon-reload` first; `stop`/`disable` direct;
+  `uninstall` runs `disable --now`, removes unit, then `daemon-reload` (aborts before
+  removal if disable fails); `--dry-run` prints planned commands/removals and touches
+  nothing; clear non-zero/JSON failures for missing binary, unit, or `systemctl`.
+- Status: unit path/installed/digest match vs current config/options, role/provider/model/
+  alias/profile/context/port/binary/model path/model_exists/endpoint; parsed
+  `systemctl --user show` `LoadState/ActiveState/SubState/UnitFileState/FragmentPath`
+  (available/active/enabled booleans + errors); loopback OpenAI-compatible `/models`
+  probe checks reachability and model presence; missing model shown as `model_exists=false`.
+- CLI `models service` subcommands with JSON/human output and completion candidates;
+  `app.model_service` wiring; `examples/sakura-llama-server.service.example`,
+  `docs/USAGE.md`, `docs/rebuild/ARCHITECTURE.md`, `docs/rebuild/INFERENCE-BENCHMARK.md`,
+  `README.md`, `AGENTS.md` updated.
+- Tests: new `tests/test_model_service.py` (7 tests) covers unit/profile/context/port
+  render, strict binary/model validation and systemd quoting (`--allow-missing-model`),
+  install dry-run/idempotency/conflict/force/0644/no systemctl, full lifecycle dry-run and
+  actual command ordering/uninstall, systemctl failure + missing executable, status
+  health probe/match/mismatch/override digests, CLI commands/JSON/human/errors.
+  Full suite 124 tests. No real user systemd unit installed/started; fake `systemctl` and
+  temp dirs only.
+
+### `R1` Model package digest/size/license verification — **DONE**
+
+Agreed choices:
+- Verification timing: explicit `sakura models verify` hashes declared files and stores a
+  cached proof; runtime use fails closed unless the cache matches current metadata and
+  file fingerprints (no multi-GB hashing during ask).
+- Package scope: verify all declared package files (primary shard + sibling shards +
+  optional projector); built-in Qwen4 entries include metadata from `model-quants.json`,
+  custom local package entries without complete metadata fail closed.
+- License policy: metadata presence only — non-empty catalog `license` string required;
+  no allowlist or license sidecar verification.
+- Enforcement surfaces: `ask` before provider calls + model service
+  `install`/`start`/`restart` fail closed; read-only/preview commands (`status`,
+  `render`, `launch-command`, `models verify`) report state and still work; no bypass.
+
+Implemented:
+- Config `ModelEntry` gains `license` + `ModelPackageFile` tuple (`path` relative,
+  normalized 64-hex `sha256`, positive `size_bytes`, `role`), structural validation
+  (reject absolute/`..`/`~`/duplicates/invalid digest/size; `package_files` requires
+  `model_path`); default catalog metadata for Qwen4 IQ3_XXS/Q4_K_M/IQ4_XS (3 files each,
+  Apache-2.0) and generated `examples/config.toml` / `examples/config-llama-cpp.toml`.
+- SQLite migration v6: `model_package_verifications` cache (status verified/failed,
+  package_digest, license, expected metadata, observed per-file sha/size/stat
+  fingerprints, error, verified/checked timestamps) and `model_calls.package_digest`.
+- `src/sakura/model_packages.py` (`ModelPackages`, `ModelPackageError`,
+  `ModelPackageVerificationError`): canonical aggregate package digest, explicit SHA-256
+  streaming over every declared file with fstat before/after change detection, exact
+  size/digest/license/primary-file checks, symlink-safe reads, cached inspect/require
+  without hashing (metadata/stat fingerprint validation), verify-all configured role
+  packages, status reporting (`not_applicable`, `metadata_incomplete`, `unverified`,
+  `verified`, `stale`, `metadata_changed`, `missing`, `failed`, `cache_invalid`).
+- Planner gate before provider health/call: refuses unverified/stale/failed/metadata-
+  incomplete packages with `model_verification_failed`, records `verification_failed`
+  in `model_calls` with digest, returns no answer and never contacts provider/falls back;
+  verified calls carry `package_digest` in `model_calls`, `PlanResult.model_package`, and
+  model-origin executor audit `details.model_package` (digest/license/catalog entry).
+- Service gate: `install` (explicit role), `start`/`restart` (installed unit role/model
+  resolved from unit metadata/argv) require valid package proof; previews/reporting
+  include `package_verification`; stop/disable/uninstall remain available.
+- CLI `models verify [ROLE] [--all] [--json]` (human/JSON per-file results, exit non-zero
+  on failure; `--all` verifies unique configured role packages), `models show/status/
+  endpoint/launch-command` and service status/render include verification state;
+  `health` JSON/human `model_packages` reports status/license/digest/files/errors;
+  `audit show` details include model package, `audit list` shows shortened `model_pkg=`;
+  completion updated; examples/docs/INFERENCE-BENCHMARK/ARCHITECTURE/AGENTS/README updated.
+- Tests: new `tests/test_model_packages.py` (8 tests) covers config defaults/validation/
+  examples, explicit verify/cache persistence/no-hash inspect/require, stale/tampered/
+  failed/missing/re-verify cycle, metadata-incomplete variants, symlinked shard retarget,
+  planner fail-closed + model_calls/audit/health digest, CLI verify/health/show/status/
+  launch-command/error paths. Updated service/session/offline/provenance fixtures and
+  `test_model_service.py` fail-closed service coverage. Full suite 133 tests.
+  Smoke check against the real local Qwen4 IQ3_XXS package in a temp DB verified all
+  3 declared files (17,214,963,808 + 11,520,258,240 + 902,822,144 bytes) and recorded
+  `verified`; the real user DB/model config was untouched.
+
+### Pending candidate requirements (from research brainstorm)
+
+Prioritized only after R5.1 finishes and we choose interactively:
+
+| ID | Track | Idea | Status |
+| --- | --- | --- | --- |
+| `R1` | Trust/privacy | Model package digest/size/license verification fail-closed; digest in audit/health | **Done** |
+| `R2` | Trust/privacy | 0600 file permissions for DB/config/exports; redacted local diagnostics bundle | Partly done in R11 (permissions/verify); diagnostics bundle pending |
+| `R3` | Trust/privacy | Zero-egress automated test (no non-loopback network for local ops) | Proposed |
+| `R4` | Trust/privacy | Session capability ceiling/allowlist + per-task call budgets/rate limits | **Done** |
+| `R6` | Inference/UX | Streaming provider output + cancellation/deadline; visible TTFT | **Done** |
+| `R7` | Inference | `sakura models service` user systemd unit management for llama.cpp | **Done** |
+| `R8` | Shell/UX | Atuin + ble.sh optional integration without overriding history/keybindings | **Done** |
+| `R9` | Shell/UX | Gateway approval/preview cards, paging, provenance labels | **Done** |
+| `R10` | Shell/UX | Versioned manifest command/gateway namespace bridge (typed, no auto-exec) | Proposed |
+| `R11` | Memory | Provenance/sensitivity/expiry/retention, conversations retention, data export/restore/delete, 0600/backup verification | **Done** |
+| `R12` | Tasks | Durable multi-step task state machine with checkpoints/resume/cancel | **Done** |
+| `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Done** |
+| `R14` | Jobs | Retry/backoff, pause/resume, timezones, scheduled approval expiry semantics, local notifications | Proposed |
+| `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | Proposed |
+
+## Interactive decision log
+
+- Track selection: Inference performance, Shell & interaction UX, Memory/tasks/documents.
+- Work style: one requirement at a time.
+- Privacy defaults: ask per feature.
+- R5.2: expanded suite + safety tasks; repeats as needed; dedicated script + report/raw JSON.
+- R5.1: acquire IQ4_XS/IQ3_XXS now; broad grid; profiles + launch-command + docs/tests;
+  bring matrix results back before changing default if no profile wins.
+- R8: leave `?` history recording to shell/Atuin + document opt-out; full local-only
+  shell status diagnostics; live temp ble.sh PTY verification + notify session A of the
+  dotfiles Atuin-before-ble.sh load-order finding (no dotfiles edits).
+- R11: opt-in retention/no auto-delete; sensitive hidden by default; memory+conversation
+  JSON bundle; merge default + explicit replace + secure delete/VACUUM; auto-tighten
+  existing/new dirs/files to 0700/0600.
+- R6: stream by default + stderr metrics + JSON timing fields; per-call provider timeout
+  plus overall `planner.ask_timeout_s` / `--timeout`; Ctrl-C cancels promptly, CLI 130 /
+  timeout 124, gateway stays usable, user turn only saved (no partial assistant text).
+- R12: static typed capability steps only; explicit retry for crash-interrupted steps;
+  stop-on-failure + manual retry; CLI + gateway task commands (no systemd task worker).
+- R13: text/code + optional local pdftotext/pandoc extractors; per-root DB grants with
+  strict exclusions; owner-only SQLite chunk/FTS snapshot with explicit refresh; optional
+  loopback hybrid embeddings with FTS fallback; `docs.search` CLI + local planner only
+  (excluded for explicit cloud).
+- R9: ASCII cards/no color; interactive TTY paging only (full noninteractive); provenance
+  labels in gateway + human CLI, JSON unchanged.
+- R4: all session actions + inherited task/job ceiling snapshots; per-ask + durable task
+  call budgets + session rate limits; all opt-in/unlimited; persistent named SQLite
+  sessions (`session start/use/stop/status/list/reset/delete`, `--session`/env/config).
+- R7: single canonical `sakura-llama-server.service` user unit for local llama.cpp;
+  full render/install/start/stop/restart/status/enable/disable/uninstall lifecycle;
+  install writes unit only (no auto start/enable); status includes systemctl state +
+  loopback endpoint health probe; strict executable/existing-model paths with
+  `--allow-missing-model` escape hatch, `--force` for conflicting overwrite, no downloads.
+- R1: explicit `models verify` hash + cached proof bound to metadata digest/file stat
+  fingerprints; all declared shard/projector files; non-empty license metadata only;
+  fail closed on `ask` before provider calls and service install/start/restart (previews
+  report state, no bypass); digest in model_calls, model-origin audit details and health.

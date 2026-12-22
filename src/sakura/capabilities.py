@@ -1,0 +1,336 @@
+"""Typed capability contract and registry.
+
+A capability is the only action surface available to deterministic routing and model
+planning. It declares typed arguments, risk flags, preview/dry-run behavior, timeout,
+structured execution, independent verification and idempotency/rollback metadata.
+"""
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from .proc import CancelToken
+from .verify import VerificationResult
+
+
+class CapabilityError(RuntimeError):
+    """Capability execution failed."""
+
+
+class VerificationError(CapabilityError):
+    """Independent verification failed inside a capability run step."""
+
+    def __init__(self, message: str, result: VerificationResult | None = None):
+        super().__init__(message)
+        self.result = result
+
+
+class ArgValidationError(CapabilityError):
+    """Capability arguments failed typed validation."""
+
+
+RISK_FLAGS = frozenset({"read", "modify", "destructive", "privileged", "external", "irreversible"})
+SENSITIVE_PARTS = frozenset(
+    {
+        ".ssh",
+        ".aws",
+        ".gnupg",
+        ".password-store",
+        ".kube",
+        ".docker",
+        ".secrets.local",
+        ".age",
+    }
+)
+SENSITIVE_NAMES = frozenset({"sudo.pass", "askpass", "id_rsa", "id_ed25519", "authorized_keys"})
+SENSITIVE_CONFIG_DIRS = (".config/sakura", ".config/himalaya", ".config/gh")
+
+
+def check_sensitive_path(path: Path) -> None:
+    if is_sensitive_path(path):
+        raise ArgValidationError(f"refusing sensitive path: {path}")
+
+
+def is_sensitive_path(path: Path | str) -> bool:
+    p = Path(path).expanduser()
+    parts = set(p.parts)
+    if parts & SENSITIVE_PARTS:
+        return True
+    if p.name in SENSITIVE_NAMES or p.name.endswith(".age") or p.name.endswith(".pass"):
+        return True
+    text = str(p)
+    for rel in SENSITIVE_CONFIG_DIRS:
+        if rel in text.replace("\\", "/"):
+            return True
+    return False
+
+
+def resolve_path(raw: str, cwd: str) -> Path:
+    if not isinstance(raw, str) or not raw.strip() or "\x00" in raw or "\n" in raw or "\r" in raw:
+        raise ArgValidationError("path must be a non-empty single-line string")
+    p = Path(raw).expanduser()
+    if not p.is_absolute():
+        p = Path(cwd) / p
+    return p.resolve(strict=False)
+
+
+PATH_ARGUMENT_KEYS = ("input", "output", "root", "path")
+
+
+def resolve_path_arguments(args: dict[str, Any], cwd: str) -> dict[str, Any]:
+    """Resolve relative path arguments against cwd before digest/approval binding.
+
+    Approval digests must bind to the effective target, not a relative string that can
+    mean a different file under another working directory.
+    """
+    normalized = dict(args)
+    for key in PATH_ARGUMENT_KEYS:
+        value = normalized.get(key)
+        if isinstance(value, str):
+            normalized[key] = str(resolve_path(value, cwd))
+    return normalized
+
+
+@dataclass(frozen=True)
+class ArgSpec:
+    type: str
+    description: str = ""
+    required: bool = False
+    default: Any = None
+    choices: tuple[str, ...] | None = None
+    min_value: int | float | None = None
+    max_value: int | float | None = None
+    pattern: str | None = None
+    max_items: int | None = None
+
+    def validate(self, name: str, value: Any) -> Any:
+        if self.type == "str":
+            if not isinstance(value, str):
+                raise ArgValidationError(f"argument {name!r} must be a string")
+            if "\x00" in value or "\n" in value or "\r" in value:
+                raise ArgValidationError(f"argument {name!r} contains control characters")
+            if self.pattern is not None and re.fullmatch(self.pattern, value) is None:
+                raise ArgValidationError(f"argument {name!r} has invalid format")
+            if self.choices is not None and value not in self.choices:
+                raise ArgValidationError(
+                    f"argument {name!r} must be one of: {', '.join(self.choices)}"
+                )
+            return value
+        if self.type == "int":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ArgValidationError(f"argument {name!r} must be an integer")
+            if self.min_value is not None and value < self.min_value:
+                raise ArgValidationError(f"argument {name!r} must be >= {self.min_value}")
+            if self.max_value is not None and value > self.max_value:
+                raise ArgValidationError(f"argument {name!r} must be <= {self.max_value}")
+            return value
+        if self.type == "bool":
+            if not isinstance(value, bool):
+                raise ArgValidationError(f"argument {name!r} must be a boolean")
+            return value
+        if self.type == "list[str]":
+            if not isinstance(value, (list, tuple)):
+                raise ArgValidationError(f"argument {name!r} must be a list of strings")
+            if self.max_items is not None and len(value) > self.max_items:
+                raise ArgValidationError(f"argument {name!r} allows at most {self.max_items} items")
+            items = []
+            for item in value:
+                if not isinstance(item, str):
+                    raise ArgValidationError(f"argument {name!r} items must be strings")
+                if "\x00" in item or "\n" in item or "\r" in item:
+                    raise ArgValidationError(f"argument {name!r} contains control characters")
+                if self.pattern is not None and re.fullmatch(self.pattern, item) is None:
+                    raise ArgValidationError(f"argument {name!r} items have invalid format")
+                if self.choices is not None and item not in self.choices:
+                    raise ArgValidationError(
+                        f"argument {name!r} items must be one of: {', '.join(self.choices)}"
+                    )
+                items.append(item)
+            return items
+        raise ArgValidationError(f"unsupported argument type {self.type!r}")
+
+    def json_schema(self) -> dict[str, Any]:
+        schema: dict[str, Any] = {"description": self.description}
+        if self.type == "str":
+            schema["type"] = "string"
+            if self.choices:
+                schema["enum"] = list(self.choices)
+            if self.pattern:
+                schema["pattern"] = self.pattern
+        elif self.type == "int":
+            schema["type"] = "integer"
+            if self.min_value is not None:
+                schema["minimum"] = self.min_value
+            if self.max_value is not None:
+                schema["maximum"] = self.max_value
+        elif self.type == "bool":
+            schema["type"] = "boolean"
+        elif self.type == "list[str]":
+            schema["type"] = "array"
+            schema["items"] = {"type": "string"}
+            if self.choices:
+                schema["items"]["enum"] = list(self.choices)
+            if self.max_items is not None:
+                schema["maxItems"] = self.max_items
+        return schema
+
+
+@dataclass
+class CapabilityContext:
+    env: dict[str, str] = field(default_factory=lambda: dict(os.environ))
+    cwd: str = field(default_factory=os.getcwd)
+    cancel_token: CancelToken = field(default_factory=CancelToken)
+    default_timeout_s: float = 30.0
+    memory: Any = None
+    documents: Any = None
+    max_output_chars: int = 12000
+
+
+@dataclass
+class Capability:
+    id: str
+    description: str
+    args: dict[str, ArgSpec]
+    risk: frozenset[str]
+    permission: str
+    idempotency: str
+    rollback: str
+    preview_fn: Callable[[dict[str, Any], CapabilityContext], dict[str, Any]]
+    run_fn: Callable[[CapabilityContext, dict[str, Any]], dict[str, Any]]
+    verify_fn: Callable[[CapabilityContext, dict[str, Any], dict[str, Any]], VerificationResult]
+    timeout_s: float = 30.0
+    model_local_only: bool = False
+    dynamic_risk_fn: Callable[[dict[str, Any], CapabilityContext], frozenset[str]] | None = None
+
+    def __post_init__(self) -> None:
+        if not self.id or not re.fullmatch(r"[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+", self.id):
+            raise ValueError(f"capability id must be dotted lowercase: {self.id!r}")
+        unknown = set(self.risk) - RISK_FLAGS
+        if unknown:
+            raise ValueError(f"capability {self.id} has unknown risks: {sorted(unknown)}")
+
+    def validate(self, args: Any) -> dict[str, Any]:
+        if args is None:
+            args = {}
+        if not isinstance(args, dict):
+            raise ArgValidationError("capability arguments must be a JSON object")
+        unknown = sorted(set(args) - set(self.args))
+        if unknown:
+            raise ArgValidationError(f"unknown argument(s) for {self.id}: {', '.join(unknown)}")
+        normalized: dict[str, Any] = {}
+        for name, spec in self.args.items():
+            if name in args:
+                normalized[name] = spec.validate(name, args[name])
+            elif spec.required:
+                raise ArgValidationError(f"missing required argument {name!r} for {self.id}")
+            elif spec.default is not None:
+                normalized[name] = spec.default
+        return normalized
+
+    def dynamic_risk(self, args: dict[str, Any], ctx: CapabilityContext) -> frozenset[str]:
+        if self.dynamic_risk_fn is None:
+            return self.risk
+        return self.risk | self.dynamic_risk_fn(args, ctx)
+
+    def preview(self, args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+        payload = self.preview_fn(args, ctx)
+        payload.setdefault("capability", self.id)
+        payload["risk"] = sorted(self.risk)
+        payload["permission"] = self.permission
+        payload["idempotency"] = self.idempotency
+        payload["rollback"] = self.rollback
+        return payload
+
+    def run(self, ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+        return self.run_fn(ctx, args)
+
+    def verify(
+        self, ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+    ) -> VerificationResult:
+        return self.verify_fn(ctx, args, output)
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "description": self.description,
+            "risk": sorted(self.risk),
+            "permission": self.permission,
+            "idempotency": self.idempotency,
+            "rollback": self.rollback,
+            "timeout_s": self.timeout_s,
+            "model_local_only": self.model_local_only,
+            "args": {
+                name: {
+                    "type": spec.type,
+                    "required": spec.required,
+                    "default": spec.default,
+                    "choices": list(spec.choices) if spec.choices else None,
+                    "min_value": spec.min_value,
+                    "max_value": spec.max_value,
+                    "description": spec.description,
+                }
+                for name, spec in self.args.items()
+            },
+        }
+
+    def model_tool_name(self) -> str:
+        return "cap_" + self.id.replace(".", "__")
+
+    def model_tool(self) -> dict[str, Any]:
+        properties = {name: spec.json_schema() for name, spec in self.args.items()}
+        required = [name for name, spec in self.args.items() if spec.required]
+        return {
+            "type": "function",
+            "function": {
+                "name": self.model_tool_name(),
+                "description": f"[{self.id}] {self.description} (risk: {', '.join(sorted(self.risk))})",
+                "parameters": {
+                    "type": "object",
+                    "properties": properties,
+                    "required": required,
+                    "additionalProperties": False,
+                },
+            },
+        }
+
+
+class CapabilityRegistry:
+    def __init__(self) -> None:
+        self._capabilities: dict[str, Capability] = {}
+        self._tool_names: dict[str, str] = {}
+
+    def register(self, capability: Capability) -> None:
+        if capability.id in self._capabilities:
+            raise ValueError(f"duplicate capability id: {capability.id}")
+        self._capabilities[capability.id] = capability
+        self._tool_names[capability.model_tool_name()] = capability.id
+
+    def get(self, capability_id: str) -> Capability:
+        if capability_id not in self._capabilities:
+            raise CapabilityError(
+                f"unknown capability {capability_id!r}; available: {', '.join(sorted(self._capabilities))}"
+            )
+        return self._capabilities[capability_id]
+
+    def list(self) -> list[Capability]:
+        return [self._capabilities[key] for key in sorted(self._capabilities)]
+
+    def model_tools(self, *, locality: str | None = None) -> list[dict[str, Any]]:
+        return [
+            cap.model_tool()
+            for cap in self.list()
+            if not (cap.model_local_only and locality not in (None, "local"))
+        ]
+
+    def capability_for_tool_name(
+        self, tool_name: str, *, locality: str | None = None
+    ) -> str | None:
+        capability_id = self._tool_names.get(tool_name)
+        if capability_id is None:
+            return None
+        capability = self._capabilities[capability_id]
+        if capability.model_local_only and locality not in (None, "local"):
+            return None
+        return capability_id

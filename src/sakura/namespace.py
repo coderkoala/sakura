@@ -1,0 +1,256 @@
+"""Deterministic offline routing for the `?` assistant namespace and friendly CLI forms.
+
+Parsing never evaluates shell code. Tokens are already shell-split (or split with
+shlex for text) and mapped onto registered typed capabilities.
+"""
+
+import re
+import shlex
+from dataclasses import dataclass, field
+from typing import Any
+
+from .builtins import MEDIA_FORMATS, SERVICE_PATTERN
+
+NAMESPACES = ("sakura", "sysadmin", "music", "files", "git")
+KNOWN_EXTENSIONS = {
+    "pdf",
+    "doc",
+    "docx",
+    "txt",
+    "md",
+    "png",
+    "jpg",
+    "jpeg",
+    "webp",
+    "gif",
+    "bmp",
+    "svg",
+    "mp4",
+    "mkv",
+    "webm",
+    "mov",
+    "mp3",
+    "wav",
+    "flac",
+    "ogg",
+    "opus",
+    "aac",
+    "m4a",
+    "zip",
+    "tar",
+    "gz",
+    "bz2",
+    "xz",
+    "json",
+    "csv",
+    "yaml",
+    "yml",
+    "xml",
+    "html",
+    "epub",
+    "log",
+    "py",
+    "rs",
+    "js",
+    "ts",
+    "toml",
+    "db",
+    "sqlite",
+    "iso",
+    "img",
+}
+
+
+@dataclass
+class RouteResult:
+    kind: str  # gateway | capability | ask | unknown
+    capability_id: str | None = None
+    args: dict[str, Any] = field(default_factory=dict)
+    text: str | None = None
+    message: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "capability_id": self.capability_id,
+            "args": self.args,
+            "text": self.text,
+            "message": self.message,
+        }
+
+
+def _help_unknown(message: str) -> RouteResult:
+    return RouteResult(kind="unknown", message=message)
+
+
+def _route_sysadmin(tokens: list[str], cwd: str) -> RouteResult:
+    if not tokens:
+        return _help_unknown("usage: ?sysadmin status | ?sysadmin restart <service>")
+    verb = tokens[0].lower()
+    if verb in ("status", "state", "show"):
+        if len(tokens) == 1:
+            return RouteResult("capability", "system.status", {})
+        if len(tokens) == 2:
+            return RouteResult("capability", "service.status", {"service": tokens[1], "scope": "system"})
+        return _help_unknown("usage: ?sysadmin status [service]")
+    if verb == "restart":
+        if len(tokens) != 2:
+            return _help_unknown("usage: ?sysadmin restart <service>")
+        service = tokens[1]
+        if not re.fullmatch(SERVICE_PATTERN, service):
+            return _help_unknown(f"invalid service name: {service!r}")
+        return RouteResult("capability", "service.restart", {"service": service, "scope": "system"})
+    return _help_unknown(
+        "offline sysadmin requests: ?sysadmin status | ?sysadmin restart <service>"
+    )
+
+
+def _route_music(tokens: list[str], cwd: str) -> RouteResult:
+    if not tokens or tokens[0].lower() not in ("convert", "conv"):
+        return _help_unknown("usage: ?music convert <input-file> to <format> [--force]")
+    args_tokens = tokens[1:]
+    force = False
+    if "--force" in args_tokens:
+        force = True
+        args_tokens = [token for token in args_tokens if token != "--force"]
+    if "to" in [token.lower() for token in args_tokens]:
+        index = [token.lower() for token in args_tokens].index("to")
+        if index != 1 or len(args_tokens) != 3:
+            return _help_unknown("usage: ?music convert <input-file> to <format> [--force]")
+        input_name = args_tokens[0]
+        fmt = args_tokens[2].lower()
+    elif len(args_tokens) == 2:
+        input_name = args_tokens[0]
+        fmt = args_tokens[1].lower()
+    else:
+        return _help_unknown("usage: ?music convert <input-file> to <format> [--force]")
+    if fmt not in MEDIA_FORMATS:
+        return _help_unknown(
+            f"supported formats: {', '.join(sorted(MEDIA_FORMATS))}"
+        )
+    return RouteResult(
+        "capability",
+        "media.convert",
+        {
+            "input": input_name,
+            "format": fmt,
+            **({"force": True} if force else {}),
+        },
+    )
+
+
+def _route_files(tokens: list[str], cwd: str) -> RouteResult:
+    if not tokens or tokens[0].lower() not in ("find", "search"):
+        return _help_unknown(
+            "usage: ?files find [large] [EXTENSIONS] [in DIR] | ?files find *.pdf [in DIR]"
+        )
+    rest = list(tokens[1:])
+    extensions: list[str] = []
+    min_size = 0
+    root = "."
+    name_contains = None
+    i = 0
+    while i < len(rest):
+        token = rest[i]
+        low = token.lower()
+        if low == "large":
+            min_size = max(min_size, 10 * 1024 * 1024)
+            i += 1
+            continue
+        if low == "in":
+            if i + 1 >= len(rest):
+                return _help_unknown("missing directory after 'in'")
+            root = rest[i + 1]
+            i += 2
+            continue
+        ext_candidate = low
+        if ext_candidate.startswith("*."):
+            ext_candidate = ext_candidate[2:]
+        if ext_candidate.endswith("s") and ext_candidate[:-1] in KNOWN_EXTENSIONS:
+            ext_candidate = ext_candidate[:-1]
+        if ext_candidate in KNOWN_EXTENSIONS:
+            extensions.append(ext_candidate)
+            i += 1
+            continue
+        if low.startswith("name:"):
+            name_contains = token.split(":", 1)[1]
+            i += 1
+            continue
+        return _help_unknown(
+            f"unrecognized files search token {token!r}; use ?files find [large] [pdf|docx|...] [in DIR]"
+        )
+    args: dict[str, Any] = {"root": root}
+    if extensions:
+        args["extensions"] = sorted(set(extensions))
+    if min_size:
+        args["min_size"] = min_size
+    if name_contains:
+        args["name_contains"] = name_contains
+    return RouteResult("capability", "files.search", args)
+
+
+def _route_git(tokens: list[str], cwd: str) -> RouteResult:
+    if not tokens or tokens[0].lower() == "status":
+        if len(tokens) <= 2:
+            args = {"path": tokens[1]} if len(tokens) == 2 else {"path": "."}
+            return RouteResult("capability", "git.status", args)
+        return _help_unknown("usage: ?git status [path]")
+    return _help_unknown("usage: ?git status [path]")
+
+
+def route_argv(argv: list[str], cwd: str = ".") -> RouteResult:
+    tokens = [str(token) for token in argv]
+    if not tokens:
+        return RouteResult("gateway")
+    first = tokens[0]
+    if first == "?":
+        if len(tokens) == 1:
+            return RouteResult("gateway")
+        rest = tokens[1:]
+        if rest and rest[0].lower() in NAMESPACES:
+            if rest[0].lower() == "sakura":
+                return RouteResult("gateway")
+            first = rest[0]
+            tokens = rest
+        else:
+            return RouteResult("ask", text=" ".join(rest))
+    if first.startswith("?"):
+        name = first[1:]
+        tokens = tokens[1:]
+    elif first in NAMESPACES:
+        name = first
+        tokens = tokens[1:]
+    else:
+        return _help_unknown(
+            "not a Sakura namespace; use ?sakura, ?sysadmin, ?music, ?files, ?git, or sakura do <capability>"
+        )
+    name = name.lower()
+    if name == "sakura":
+        return RouteResult("gateway")
+    if name == "sysadmin":
+        return _route_sysadmin(tokens, cwd)
+    if name == "music":
+        return _route_music(tokens, cwd)
+    if name == "files":
+        return _route_files(tokens, cwd)
+    if name == "git":
+        return _route_git(tokens, cwd)
+    return _help_unknown(
+        f"unknown Sakura namespace ?{name}; available: ?sakura, ?sysadmin, ?music, ?files, ?git"
+    )
+
+
+def route_text(text: str, cwd: str = ".") -> RouteResult:
+    stripped = text.strip()
+    if stripped.startswith("?"):
+        try:
+            tokens = shlex.split(stripped, posix=True)
+        except ValueError as exc:
+            return _help_unknown(f"could not parse command: {exc}")
+        return route_argv(tokens, cwd=cwd)
+    if not stripped:
+        return RouteResult("gateway")
+    tokens = stripped.split()
+    if tokens[0] in NAMESPACES:
+        return route_argv(tokens, cwd=cwd)
+    return RouteResult("ask", text=stripped)

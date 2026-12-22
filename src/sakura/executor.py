@@ -1,0 +1,718 @@
+"""Deterministic capability executor: validate -> policy -> approval -> run -> verify -> audit."""
+
+import json
+import os
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from .approvals import ApprovalError, ApprovalStore
+from .audit import AuditLog
+from .capabilities import (
+    ArgValidationError,
+    CapabilityContext,
+    CapabilityError,
+    CapabilityRegistry,
+    VerificationError,
+    resolve_path_arguments,
+)
+from .db import utc_now
+from .policy import Policy, canonical_args_json, canonical_digest
+from .session import MUTATING_RISKS, SessionError, SessionLimitError
+from .verify import VerificationResult
+
+
+@dataclass
+class ExecutionResult:
+    request_id: str
+    capability_id: str
+    status: str
+    actor: str
+    source: str
+    args: dict[str, Any] = field(default_factory=dict)
+    args_digest: str = ""
+    output: dict[str, Any] | None = None
+    verification: dict[str, Any] | None = None
+    policy: dict[str, Any] | None = None
+    approval_id: str | None = None
+    preview: dict[str, Any] | None = None
+    error: str | None = None
+    exit_code: int | None = None
+    audit_id: int | None = None
+    started_at: str = ""
+    finished_at: str | None = None
+    duration_ms: int = 0
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "succeeded"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "request_id": self.request_id,
+            "capability_id": self.capability_id,
+            "status": self.status,
+            "ok": self.ok,
+            "actor": self.actor,
+            "source": self.source,
+            "args": self.args,
+            "args_digest": self.args_digest,
+            "output": self.output,
+            "verification": self.verification,
+            "policy": self.policy,
+            "approval_id": self.approval_id,
+            "preview": self.preview,
+            "error": self.error,
+            "exit_code": self.exit_code,
+            "audit_id": self.audit_id,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "duration_ms": self.duration_ms,
+        }
+
+
+class Executor:
+    def __init__(
+        self,
+        registry: CapabilityRegistry,
+        policy: Policy,
+        approvals: ApprovalStore,
+        audit: AuditLog,
+        *,
+        approval_ttl_seconds: int = 600,
+        memory_store: Any = None,
+        document_store: Any = None,
+        session_manager: Any = None,
+    ):
+        self.registry = registry
+        self.policy = policy
+        self.approvals = approvals
+        self.audit = audit
+        self.approval_ttl_seconds = approval_ttl_seconds
+        self.memory_store = memory_store
+        self.document_store = document_store
+        self.session_manager = session_manager
+
+    def _context(self, ctx: CapabilityContext | None) -> CapabilityContext:
+        if ctx is not None:
+            return ctx
+        return CapabilityContext(
+            cwd=os.getcwd(), memory=self.memory_store, documents=self.document_store
+        )
+
+    def _record(
+        self,
+        *,
+        request_id: str,
+        capability_id: str,
+        args: dict[str, Any] | None,
+        args_digest: str,
+        actor: str,
+        source: str,
+        policy_decision: str,
+        approval_id: str | None,
+        started_at: str,
+        status: str,
+        error: str | None = None,
+        output: dict[str, Any] | None = None,
+        verification: VerificationResult | None = None,
+        details: dict[str, Any] | None = None,
+        exit_code: int | None = None,
+        audit_context: dict[str, Any] | None = None,
+    ) -> int:
+        finished = utc_now()
+        output_summary = None
+        if output is not None:
+            try:
+                text = json.dumps(output, ensure_ascii=False, default=str)
+            except TypeError:
+                text = str(output)
+            output_summary = text[:8000]
+        details_payload = dict(details or {})
+        if audit_context:
+            details_payload.setdefault("model_package", dict(audit_context))
+        if error:
+            details_payload["error"] = error
+        record_id, _ = self.audit.append(
+            audit_context=audit_context,
+            request_id=request_id,
+            capability_id=capability_id,
+            args_digest=args_digest,
+            args_json=canonical_args_json(args) if args is not None else None,
+            actor=actor,
+            source=source,
+            policy_decision=policy_decision,
+            approval_id=approval_id,
+            started_at=started_at,
+            finished_at=finished,
+            status=status,
+            exit_code=exit_code,
+            verification_json=json.dumps(verification.to_dict()) if verification else None,
+            output_summary=output_summary,
+            details_json=json.dumps(details_payload, ensure_ascii=False, default=str),
+        )
+        return record_id
+
+    def _session_denied(
+        self,
+        *,
+        base: dict[str, Any],
+        request_id: str,
+        capability_id: str,
+        normalized: dict[str, Any] | None,
+        digest: str,
+        actor: str,
+        source: str,
+        started_at: str,
+        started_mono: float,
+        decision: Any,
+        preview: Any,
+        approval_id: str | None,
+        runtime: Any,
+        code: str,
+        message: str,
+        mutating: bool = False,
+        audit_context: dict[str, Any] | None = None,
+    ) -> ExecutionResult:
+        audit_id = self._record(
+            audit_context=audit_context,
+            request_id=request_id,
+            capability_id=capability_id,
+            args=normalized,
+            args_digest=digest,
+            actor=actor,
+            source=source,
+            policy_decision="deny",
+            approval_id=approval_id,
+            started_at=started_at,
+            status=code,
+            error=message,
+            details={
+                "stage": "session",
+                "code": code,
+                "session": getattr(runtime, "session_name", None),
+                "mutating": mutating,
+            },
+        )
+        return ExecutionResult(
+            **base,
+            status=code,
+            args=normalized or {},
+            args_digest=digest,
+            policy=decision.to_dict() if decision is not None else None,
+            preview=preview,
+            approval_id=approval_id,
+            error=message,
+            audit_id=audit_id,
+            finished_at=utc_now(),
+            duration_ms=int((time.monotonic() - started_mono) * 1000),
+        )
+
+    def execute(
+        self,
+        capability_id: str,
+        args: Any = None,
+        *,
+        actor: str = "user",
+        source: str = "cli",
+        ctx: CapabilityContext | None = None,
+        dry_run: bool = False,
+        approval_id: str | None = None,
+        interactive_approver: Callable[[dict[str, Any]], bool] | None = None,
+        session: Any = None,
+        audit_context: dict[str, Any] | None = None,
+    ) -> ExecutionResult:
+        ctx = self._context(ctx)
+        started_at = utc_now()
+        started_mono = time.monotonic()
+        request_id = "req_" + uuid.uuid4().hex[:16]
+        base = dict(
+            request_id=request_id,
+            capability_id=str(capability_id),
+            actor=actor,
+            source=source,
+            started_at=started_at,
+        )
+
+        try:
+            capability = self.registry.get(capability_id)
+        except CapabilityError as exc:
+            audit_id = self._record(
+                audit_context=audit_context,
+                request_id=request_id,
+                capability_id=str(capability_id),
+                args=args if isinstance(args, dict) else None,
+                args_digest="",
+                actor=actor,
+                source=source,
+                policy_decision="deny",
+                approval_id=None,
+                started_at=started_at,
+                status="unknown_capability",
+                error=str(exc),
+                details={"stage": "registry"},
+            )
+            return ExecutionResult(
+                **base,
+                status="unknown_capability",
+                error=str(exc),
+                audit_id=audit_id,
+                finished_at=utc_now(),
+                duration_ms=int((time.monotonic() - started_mono) * 1000),
+            )
+
+        runtime = session
+        if runtime is None and self.session_manager is not None:
+            try:
+                runtime = self.session_manager.runtime_for_single()
+            except SessionError as exc:
+                audit_id = self._record(
+                    audit_context=audit_context,
+                    request_id=request_id,
+                    capability_id=str(capability_id),
+                    args=args if isinstance(args, dict) else None,
+                    args_digest="",
+                    actor=actor,
+                    source=source,
+                    policy_decision="deny",
+                    approval_id=None,
+                    started_at=started_at,
+                    status="session_invalid",
+                    error=str(exc),
+                    details={"stage": "session"},
+                )
+                return ExecutionResult(
+                    **base,
+                    status="session_invalid",
+                    error=str(exc),
+                    audit_id=audit_id,
+                    finished_at=utc_now(),
+                    duration_ms=int((time.monotonic() - started_mono) * 1000),
+                )
+
+        try:
+            normalized = capability.validate(args)
+        except (ArgValidationError, CapabilityError) as exc:
+            audit_id = self._record(
+                audit_context=audit_context,
+                request_id=request_id,
+                capability_id=capability_id,
+                args=args if isinstance(args, dict) else None,
+                args_digest="",
+                actor=actor,
+                source=source,
+                policy_decision="deny",
+                approval_id=None,
+                started_at=started_at,
+                status="invalid_arguments",
+                error=str(exc),
+                details={"stage": "validation"},
+            )
+            return ExecutionResult(
+                **base,
+                status="invalid_arguments",
+                args=args if isinstance(args, dict) else {},
+                error=str(exc),
+                audit_id=audit_id,
+                finished_at=utc_now(),
+                duration_ms=int((time.monotonic() - started_mono) * 1000),
+            )
+
+        normalized = resolve_path_arguments(normalized, ctx.cwd)
+        digest = canonical_digest(capability_id, normalized)
+        mutating = bool(set(capability.dynamic_risk(normalized, ctx)) & MUTATING_RISKS)
+        if runtime is not None:
+            try:
+                runtime.check_capability_allowed(capability_id)
+            except SessionLimitError as exc:
+                return self._session_denied(
+                    base=base,
+                    audit_context=audit_context,
+                    request_id=request_id,
+                    capability_id=capability_id,
+                    normalized=normalized,
+                    digest=digest,
+                    actor=actor,
+                    source=source,
+                    started_at=started_at,
+                    started_mono=started_mono,
+                    decision=None,
+                    preview=None,
+                    approval_id=approval_id,
+                    runtime=runtime,
+                    code=exc.code,
+                    message=str(exc),
+                    mutating=mutating,
+                )
+        decision = self.policy.evaluate(capability, normalized, ctx, actor=actor, source=source)
+        try:
+            preview = capability.preview(normalized, ctx)
+        except Exception as exc:
+            preview = None
+            if decision.decision != "deny":
+                decision.decision = "deny"
+                decision.reasons.append(f"preview failed: {exc}")
+
+        if dry_run:
+            return ExecutionResult(
+                **base,
+                status="preview",
+                args=normalized,
+                args_digest=digest,
+                policy=decision.to_dict(),
+                preview=preview,
+                finished_at=utc_now(),
+                duration_ms=int((time.monotonic() - started_mono) * 1000),
+            )
+
+        if decision.decision == "deny":
+            audit_id = self._record(
+                audit_context=audit_context,
+                request_id=request_id,
+                capability_id=capability_id,
+                args=normalized,
+                args_digest=digest,
+                actor=actor,
+                source=source,
+                policy_decision="deny",
+                approval_id=approval_id,
+                started_at=started_at,
+                status="denied",
+                error="; ".join(decision.reasons),
+                details={"stage": "policy", "reasons": decision.reasons},
+            )
+            return ExecutionResult(
+                **base,
+                status="denied",
+                args=normalized,
+                args_digest=digest,
+                policy=decision.to_dict(),
+                preview=preview,
+                error="; ".join(decision.reasons),
+                audit_id=audit_id,
+                finished_at=utc_now(),
+                duration_ms=int((time.monotonic() - started_mono) * 1000),
+            )
+
+        if runtime is not None:
+            try:
+                runtime.check_capability_available(capability_id, mutating=mutating)
+            except SessionLimitError as exc:
+                return self._session_denied(
+                    base=base,
+                    audit_context=audit_context,
+                    request_id=request_id,
+                    capability_id=capability_id,
+                    normalized=normalized,
+                    digest=digest,
+                    actor=actor,
+                    source=source,
+                    started_at=started_at,
+                    started_mono=started_mono,
+                    decision=decision,
+                    preview=preview,
+                    approval_id=approval_id,
+                    runtime=runtime,
+                    code=exc.code,
+                    message=str(exc),
+                    mutating=mutating,
+                )
+
+        approval_record = None
+        if decision.requires_approval:
+            approval_payload = {
+                "capability_id": capability_id,
+                "args": normalized,
+                "args_digest": digest,
+                "preview": preview,
+                "risk": decision.risks,
+                "reasons": decision.reasons,
+                "policy": decision.to_dict(),
+            }
+            if approval_id is not None:
+                try:
+                    approval_record = self.approvals.consume(
+                        approval_id, capability_id, digest
+                    )
+                except ApprovalError as exc:
+                    audit_id = self._record(
+                        audit_context=audit_context,
+                        request_id=request_id,
+                        capability_id=capability_id,
+                        args=normalized,
+                        args_digest=digest,
+                        actor=actor,
+                        source=source,
+                        policy_decision="approval_required",
+                        approval_id=approval_id,
+                        started_at=started_at,
+                        status="approval_invalid",
+                        error=str(exc),
+                        details={"stage": "approval", "reasons": decision.reasons},
+                    )
+                    return ExecutionResult(
+                        **base,
+                        status="approval_invalid",
+                        args=normalized,
+                        args_digest=digest,
+                        policy=decision.to_dict(),
+                        preview=preview,
+                        approval_id=approval_id,
+                        error=str(exc),
+                        audit_id=audit_id,
+                        finished_at=utc_now(),
+                        duration_ms=int((time.monotonic() - started_mono) * 1000),
+                    )
+            elif actor == "user" and interactive_approver is not None:
+                pending = self.approvals.create_request(
+                    capability_id=capability_id,
+                    args=normalized,
+                    digest=digest,
+                    actor=actor,
+                    source=source,
+                    preview=preview,
+                    ttl_seconds=self.approval_ttl_seconds,
+                )
+                approval_payload["approval_id"] = pending["id"]
+                approval_payload["actor"] = actor
+                approval_payload["source"] = source
+                try:
+                    approved = bool(interactive_approver(approval_payload))
+                except Exception as exc:
+                    approved = False
+                    approval_payload["approver_error"] = str(exc)
+                if approved:
+                    try:
+                        self.approvals.approve(pending["id"], digest)
+                        approval_record = self.approvals.consume(
+                            pending["id"], capability_id, digest
+                        )
+                    except ApprovalError as exc:
+                        audit_id = self._record(
+                            audit_context=audit_context,
+                            request_id=request_id,
+                            capability_id=capability_id,
+                            args=normalized,
+                            args_digest=digest,
+                            actor=actor,
+                            source=source,
+                            policy_decision="approval_required",
+                            approval_id=pending["id"],
+                            started_at=started_at,
+                            status="approval_invalid",
+                            error=str(exc),
+                            details={"stage": "approval", "reasons": decision.reasons},
+                        )
+                        return ExecutionResult(
+                            **base,
+                            status="approval_invalid",
+                            args=normalized,
+                            args_digest=digest,
+                            policy=decision.to_dict(),
+                            preview=preview,
+                            approval_id=pending["id"],
+                            error=str(exc),
+                            audit_id=audit_id,
+                            finished_at=utc_now(),
+                            duration_ms=int((time.monotonic() - started_mono) * 1000),
+                        )
+                else:
+                    try:
+                        self.approvals.deny(pending["id"], digest)
+                    except ApprovalError:
+                        pass
+                    audit_id = self._record(
+                        audit_context=audit_context,
+                        request_id=request_id,
+                        capability_id=capability_id,
+                        args=normalized,
+                        args_digest=digest,
+                        actor=actor,
+                        source=source,
+                        policy_decision="approval_required",
+                        approval_id=pending["id"],
+                        started_at=started_at,
+                        status="denied",
+                        error="approval declined by user",
+                        details={"stage": "approval", "reasons": decision.reasons},
+                    )
+                    return ExecutionResult(
+                        **base,
+                        status="denied",
+                        args=normalized,
+                        args_digest=digest,
+                        policy=decision.to_dict(),
+                        preview=preview,
+                        approval_id=pending["id"],
+                        error="approval declined by user",
+                        audit_id=audit_id,
+                        finished_at=utc_now(),
+                        duration_ms=int((time.monotonic() - started_mono) * 1000),
+                    )
+            else:
+                pending = self.approvals.create_request(
+                    capability_id=capability_id,
+                    args=normalized,
+                    digest=digest,
+                    actor=actor,
+                    source=source,
+                    preview=preview,
+                    ttl_seconds=self.approval_ttl_seconds,
+                )
+                audit_id = self._record(
+                    audit_context=audit_context,
+                    request_id=request_id,
+                    capability_id=capability_id,
+                    args=normalized,
+                    args_digest=digest,
+                    actor=actor,
+                    source=source,
+                    policy_decision="approval_required",
+                    approval_id=pending["id"],
+                    started_at=started_at,
+                    status="approval_required",
+                    error="approval required; approve with exact digest",
+                    details={
+                        "stage": "approval",
+                        "reasons": decision.reasons,
+                        "approval_id": pending["id"],
+                        "args_digest": digest,
+                    },
+                )
+                return ExecutionResult(
+                    **base,
+                    status="approval_required",
+                    args=normalized,
+                    args_digest=digest,
+                    policy=decision.to_dict(),
+                    preview=preview,
+                    approval_id=pending["id"],
+                    error="approval required; approve with exact digest",
+                    audit_id=audit_id,
+                    finished_at=utc_now(),
+                    duration_ms=int((time.monotonic() - started_mono) * 1000),
+                )
+
+        if runtime is not None:
+            try:
+                runtime.consume_capability_call(capability_id, mutating=mutating)
+            except SessionLimitError as exc:
+                return self._session_denied(
+                    base=base,
+                    audit_context=audit_context,
+                    request_id=request_id,
+                    capability_id=capability_id,
+                    normalized=normalized,
+                    digest=digest,
+                    actor=actor,
+                    source=source,
+                    started_at=started_at,
+                    started_mono=started_mono,
+                    decision=decision,
+                    preview=preview,
+                    approval_id=(
+                        approval_record["id"]
+                        if isinstance(approval_record, dict) and approval_record.get("id")
+                        else approval_id
+                    ),
+                    runtime=runtime,
+                    code=exc.code,
+                    message=str(exc),
+                    mutating=mutating,
+                )
+
+        run_ctx = CapabilityContext(
+            env=ctx.env,
+            cwd=ctx.cwd,
+            cancel_token=ctx.cancel_token,
+            default_timeout_s=capability.timeout_s,
+            memory=ctx.memory,
+            documents=ctx.documents,
+            max_output_chars=ctx.max_output_chars,
+        )
+        output: dict[str, Any] | None = None
+        verification: VerificationResult | None = None
+        error: str | None = None
+        status = "failed"
+        try:
+            output = capability.run(run_ctx, normalized)
+            if not isinstance(output, dict):
+                raise CapabilityError("capability returned non-object output")
+        except VerificationError as exc:
+            status = "verification_failed"
+            error = str(exc)
+            verification = exc.result
+        except CapabilityError as exc:
+            status = "cancelled" if run_ctx.cancel_token.is_cancelled() else "failed"
+            error = str(exc)
+        except Exception as exc:
+            status = "failed"
+            error = f"{type(exc).__name__}: {exc}"
+        else:
+            if run_ctx.cancel_token.is_cancelled():
+                status = "cancelled"
+                error = "cancelled"
+            else:
+                try:
+                    verification = capability.verify(run_ctx, normalized, output)
+                    if not isinstance(verification, VerificationResult):
+                        verification = VerificationResult(
+                            False, "capability verifier returned invalid result"
+                        )
+                except Exception as exc:
+                    verification = VerificationResult(
+                        False, f"verification error: {type(exc).__name__}: {exc}"
+                    )
+                if run_ctx.cancel_token.is_cancelled():
+                    status = "cancelled"
+                    error = "cancelled"
+                elif verification.passed:
+                    status = "succeeded"
+                else:
+                    status = "verification_failed"
+                    error = verification.message
+
+        exit_code = None
+        if isinstance(output, dict):
+            raw_exit = output.get("returncode", output.get("restart_returncode"))
+            if isinstance(raw_exit, int) and not isinstance(raw_exit, bool):
+                exit_code = raw_exit
+        audit_id = self._record(
+            audit_context=audit_context,
+            request_id=request_id,
+            capability_id=capability_id,
+            args=normalized,
+            args_digest=digest,
+            actor=actor,
+            source=source,
+            policy_decision=decision.decision,
+            approval_id=approval_record["id"] if approval_record else None,
+            started_at=started_at,
+            status=status,
+            error=error,
+            output=output,
+            verification=verification,
+            details={
+                "stage": "execution",
+                "reasons": decision.reasons,
+                "preview": preview,
+            },
+            exit_code=exit_code,
+        )
+        return ExecutionResult(
+            **base,
+            status=status,
+            args=normalized,
+            args_digest=digest,
+            output=output,
+            verification=verification.to_dict() if verification else None,
+            policy=decision.to_dict(),
+            approval_id=approval_record["id"] if approval_record else None,
+            preview=preview,
+            error=error,
+            exit_code=exit_code,
+            audit_id=audit_id,
+            finished_at=utc_now(),
+            duration_ms=int((time.monotonic() - started_mono) * 1000),
+        )

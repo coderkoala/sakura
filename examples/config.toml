@@ -1,0 +1,102 @@
+[models]
+default_role = "primary"
+context_mode = "default"
+inference_profile = "expert-cache-8k"
+
+[models.providers.llama-cpp-local]
+type = "llama_cpp"
+base_url = "http://127.0.0.1:8080/v1"
+locality = "local"
+timeout_s = 120.0
+binary = "llama-server"
+
+[models.providers.openai-local]
+type = "openai_compatible"
+base_url = "http://127.0.0.1:8081/v1"
+locality = "local"
+timeout_s = 120.0
+
+[models.catalog.qwen4-35b-a3b]
+provider = "llama-cpp-local"
+model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS"
+revision = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530"
+model_path = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf"
+context_length = 8192
+context_extended = 16384
+quantization = "UD-IQ3_XXS"
+license = "Apache-2.0"
+package_files = [{ path = "qwen4-iq3-xxs-00001-of-00002.gguf", sha256 = "3a85f7f0f05de65cd2fded85d732eddeba26f4a8c5039ecc1ccc8911f3963834", size_bytes = 17214963808, role = "model" }, { path = "qwen4-iq3-xxs-00002-of-00002.gguf", sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", size_bytes = 11520258240, role = "model" }, { path = "qwen4-iq3-xxs-mmproj.gguf", sha256 = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", size_bytes = 902822144, role = "projector" }]
+
+[models.catalog.qwen4-35b-a3b-q4-k-m]
+provider = "llama-cpp-local"
+model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+revision = "sha256:7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2"
+model_path = "~/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf"
+context_length = 8192
+context_extended = 16384
+quantization = "UD-Q4_K_M"
+license = "Apache-2.0"
+package_files = [{ path = "qwen4-00001-of-00002.gguf", sha256 = "b565fa2e0fab71d01e987948ac17048089072b2dbbf97dfa4d137088141997e0", size_bytes = 23664328800, role = "model" }, { path = "qwen4-00002-of-00002.gguf", sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", size_bytes = 11520258240, role = "model" }, { path = "qwen4-mmproj.gguf", sha256 = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", size_bytes = 902822144, role = "projector" }]
+
+[models.catalog.qwen4-35b-a3b-iq4-xs]
+provider = "llama-cpp-local"
+model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ4_XS"
+revision = "sha256:e8f0534dd2d1f6332151ff8f03c724034f57182370bb2ec99695073878c38d03"
+model_path = "~/.local/share/sakura/models/qwen4-iq4-xs/qwen4-iq4-xs-00001-of-00002.gguf"
+context_length = 8192
+context_extended = 16384
+quantization = "UD-IQ4_XS"
+license = "Apache-2.0"
+package_files = [{ path = "qwen4-iq4-xs-00001-of-00002.gguf", sha256 = "4870d37aadc34474bbe00b3013c33a3b43cb5cfb61201227da5ba8a64060a0df", size_bytes = 20516282464, role = "model" }, { path = "qwen4-iq4-xs-00002-of-00002.gguf", sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", size_bytes = 11520258240, role = "model" }, { path = "qwen4-iq4-xs-mmproj.gguf", sha256 = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", size_bytes = 902822144, role = "projector" }]
+
+[models.catalog.qwen3-embedding-local]
+provider = "openai-local"
+model = "qwen3-embedding"
+context_length = 8192
+context_extended = 16384
+
+[models.catalog.whisper-local]
+provider = "openai-local"
+model = "whisper.cpp"
+context_length = 8192
+context_extended = 16384
+
+[models.roles]
+primary = "qwen4-35b-a3b"
+coding = "qwen4-35b-a3b"
+fast = "qwen4-35b-a3b"
+heavy = "qwen4-35b-a3b"
+embeddings = "qwen3-embedding-local"
+vision = "qwen4-35b-a3b"
+speech = "whisper-local"
+
+[policy]
+approval_ttl_seconds = 600
+
+[planner]
+max_steps = 4
+max_tool_output_chars = 12000
+ask_timeout_s = 300.0
+
+[jobs]
+poll_interval = 1.0
+default_timeout_s = 300.0
+
+[privacy]
+memory_default_ttl_days = 0
+conversation_retention_days = 0
+
+[gateway]
+page_lines = 20
+width = 88
+
+[session]
+allow_capabilities = []
+max_model_calls_per_ask = 0
+max_tool_calls_per_ask = 0
+max_mutating_calls_per_ask = 0
+max_task_calls = 0
+max_model_calls_per_window = 0
+max_tool_calls_per_window = 0
+max_mutating_calls_per_window = 0
+rate_window_seconds = 60

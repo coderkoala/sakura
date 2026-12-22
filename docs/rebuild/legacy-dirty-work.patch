@@ -1,0 +1,726 @@
+diff --git a/codex-rs/core/src/config/mod.rs b/codex-rs/core/src/config/mod.rs
+index beab5351b..75d48c6fc 100644
+--- a/codex-rs/core/src/config/mod.rs
++++ b/codex-rs/core/src/config/mod.rs
+@@ -3681,7 +3681,7 @@ impl Config {
+                 } else if active_project.is_untrusted() {
+                     AskForApproval::UnlessTrusted
+                 } else {
+-                    AskForApproval::default()
++                    AskForApproval::UnlessTrusted  // [oi-fork] prompt everywhere by default; trusted projects opt into OnRequest
+                 }
+             });
+         if !approval_policy_was_explicit
+diff --git a/codex-rs/core/src/context_manager/history.rs b/codex-rs/core/src/context_manager/history.rs
+index 734197895..11c2d41eb 100644
+--- a/codex-rs/core/src/context_manager/history.rs
++++ b/codex-rs/core/src/context_manager/history.rs
+@@ -342,6 +342,60 @@ impl ContextManager {
+         self.review_history = Some(history);
+     }
+ 
++    /// Keeps a small context from overflowing on command output, which is what fills it. The usual estimate
++    /// assumes about 4 characters per token, but a digit is a token of its own, so a batch of parallel calls on
++    /// logs can come to several times the window before any compaction would notice, and compaction would then
++    /// overflow too. Oldest output goes first, cut to its ends. A cut stays cut, so the prompt cache is only
++    /// invalidated when this fires, not on every step. The transcript on disk keeps the full output.
++    pub(crate) fn enforce_tool_output_budget(&mut self, context_window: i64) {
++        const LARGEST_BUDGETED_WINDOW: i64 = 65_536;
++        const PROMPT_TOKENS: i64 = 9_000; // the system prompt and tool list, which aren't in the history
++        if context_window > LARGEST_BUDGETED_WINDOW {
++            return;
++        }
++        let mut total = PROMPT_TOKENS
++            + self
++                .items
++                .iter()
++                .map(|envelope| {
++                    serde_json::to_string(&envelope.item)
++                        .map_or(0, |json| conservative_tokens(json.as_str()))
++                })
++                .sum::<i64>();
++        if total <= context_window * 7 / 10 {
++            return;
++        }
++        let target = context_window / 2;
++        let mut freed = 0;
++        for envelope in Arc::make_mut(&mut self.items).iter_mut() {
++            if total <= target {
++                break;
++            }
++            let (ResponseItem::FunctionCallOutput { output, .. }
++            | ResponseItem::CustomToolCallOutput { output, .. }) = &mut envelope.item
++            else {
++                continue;
++            };
++            let FunctionCallOutputBody::Text(text) = &mut output.body else {
++                continue;
++            };
++            let Some(short) = cut_to_ends(text) else {
++                continue;
++            };
++            let saved = conservative_tokens(text) - conservative_tokens(&short);
++            *text = short;
++            total -= saved;
++            freed += saved;
++        }
++        if freed > 0 {
++            self.history_version = self.history_version.saturating_add(1);
++            if let Some(info) = &mut self.token_info {
++                info.last_token_usage.total_tokens =
++                    info.last_token_usage.total_tokens.saturating_sub(freed).max(0);
++            }
++        }
++    }
++
+     pub(crate) fn token_info(&self) -> Option<TokenUsageInfo> {
+         self.token_info.clone()
+     }
+@@ -859,6 +913,35 @@ impl ContextManager {
+ }
+ 
+ /// Configuration updates require harness provenance; raw system messages are never retained.
++/// Tokens a text could come to on a local model: each digit is its own token, the rest about three characters.
++fn conservative_tokens(text: &str) -> i64 {
++    let (mut digits, mut others) = (0i64, 0i64);
++    for c in text.chars() {
++        if c.is_ascii_digit() {
++            digits += 1;
++        } else {
++            others += 1;
++        }
++    }
++    digits + others / 3
++}
++
++/// The start and end of a long output with a note in between, or None if it's already short.
++fn cut_to_ends(text: &str) -> Option<String> {
++    const HEAD: usize = 500;
++    const TAIL: usize = 300;
++    let chars = text.chars().count();
++    if chars <= (HEAD + TAIL) * 2 {
++        return None;
++    }
++    let head: String = text.chars().take(HEAD).collect();
++    let tail: String = text.chars().skip(chars - TAIL).collect();
++    Some(format!(
++        "{head}\n[{} characters cut to fit the context. Run a narrower command for what you need, such as grep or sed -n.]\n{tail}",
++        chars - HEAD - TAIL
++    ))
++}
++
+ fn is_api_message(message: &ResponseItem, metadata: Option<&CodexHarnessMetadata>) -> bool {
+     match message {
+         ResponseItem::Message { role, .. } => role.as_str() != "system",
+diff --git a/codex-rs/core/src/harness/qwen_code.rs b/codex-rs/core/src/harness/qwen_code.rs
+index d11fe2b77..90482d8b0 100644
+--- a/codex-rs/core/src/harness/qwen_code.rs
++++ b/codex-rs/core/src/harness/qwen_code.rs
+@@ -2,6 +2,9 @@ use crate::client_common::Prompt;
+ use chrono::Local;
+ use codex_chat_wire_compat::ToolKinds;
+ use codex_chat_wire_compat::ToolOutputKind;
++use codex_protocol::items::parse_hook_prompt_fragment;
++use codex_protocol::models::ContentItem;
++use codex_protocol::models::ResponseItem;
+ use codex_protocol::openai_models::ModelInfo;
+ use serde_json::Value;
+ use serde_json::json;
+@@ -10,6 +13,8 @@ use std::path::Path;
+ 
+ const QWEN_CODE_DEFAULT_MAX_TOKENS: u32 = 8_000;
+ const QWEN_CODE_SYSTEM_PROMPT: &str = include_str!("qwen_code_prompt.md");
++/// Marks turn-scoped evidence injected by Sakura's grounding hook.
++const LOOKUP_MARKER: &str = "<lookup>";
+ 
+ pub(crate) fn build_request(
+     prompt: &Prompt,
+@@ -29,8 +34,10 @@ pub(crate) fn build_request(
+             "content": "Got it. Thanks for the context!",
+         }),
+     ];
+-    messages.extend(build_qwen_messages(prompt.get_formatted_input())?);
+-    let tools = super::kimi_cli::build_tools(&prompt.tools)?;
++    let input = normalize_input_items(prompt.get_formatted_input());
++    messages.extend(build_qwen_messages(&input)?);
++    let mut tools = super::kimi_cli::build_tools(&prompt.tools)?;
++    tools.retain(offered_to_qwen);
+     let tool_kinds = prompt
+         .tools
+         .iter()
+@@ -41,6 +48,9 @@ pub(crate) fn build_request(
+         "model": model_info.slug,
+         "messages": messages,
+         "max_tokens": QWEN_CODE_DEFAULT_MAX_TOKENS,
++        // [sakura] Thinking models can put the whole final answer in the `reasoning` field, which is
++        // not shown as the answer: a correct reply reached the user as silence.
++        "reasoning_effort": "none",
+         "stream": true,
+         "stream_options": {
+             "include_usage": true,
+@@ -50,6 +60,26 @@ pub(crate) fn build_request(
+     Ok((request, tool_kinds))
+ }
+ 
++/// [sakura] The compatibility aliases (Bash, read, edit, ...) can't work with this harness, and the model calls them
++/// anyway, then retries. The goal tools aren't used here. Together they took 7k characters of a 32k-token context.
++fn offered_to_qwen(tool: &Value) -> bool {
++    let function = &tool["function"];
++    let is_alias = function["description"]
++        .as_str()
++        .is_some_and(|description| description.starts_with("Open Interpreter harness compatibility alias"));
++    let name = function["name"].as_str().unwrap_or_default();
++    !is_alias && !matches!(
++        name,
++        "get_goal"
++            | "create_goal"
++            | "update_goal"
++            // Nothing here serves MCP resources, and the model reached for these to read local files.
++            | "list_mcp_resources"
++            | "list_mcp_resource_templates"
++            | "read_mcp_resource"
++    )
++}
++
+ fn build_startup_context_message(prompt: &Prompt) -> Value {
+     let cwd = prompt
+         .cwd
+@@ -114,6 +144,38 @@ fn render_folder_listing(cwd: &Path) -> String {
+     lines.join("\n")
+ }
+ 
++/// [sakura] Adapts recorded items for a model that only sees the chat messages:
++/// - A `<lookup>` developer message becomes a user message in place. Left in the system prompt, the
++///   fact sat ~30k characters from the question and the model re-ran the lookup instead of using it.
++/// - A Stop hook prompt becomes plain user text. The message builder skips hook prompts as contextual,
++///   so the model never received them and answered a conversation ending on its own message.
++fn normalize_input_items(items: &[ResponseItem]) -> Vec<ResponseItem> {
++    items
++        .iter()
++        .cloned()
++        .map(|mut item| {
++            if let ResponseItem::Message { role, content, .. } = &mut item {
++                let is_lookup = role == "developer"
++                    && content.iter().any(|part| {
++                        matches!(part, ContentItem::InputText { text } if text.contains(LOOKUP_MARKER))
++                    });
++                if is_lookup {
++                    *role = "user".to_string();
++                } else if role == "user" {
++                    for part in content.iter_mut() {
++                        if let ContentItem::InputText { text } = part
++                            && let Some(fragment) = parse_hook_prompt_fragment(text)
++                        {
++                            *text = fragment.text;
++                        }
++                    }
++                }
++            }
++            item
++        })
++        .collect()
++}
++
+ fn build_qwen_messages(
+     items: &[codex_protocol::models::ResponseItem],
+ ) -> Result<Vec<Value>, serde_json::Error> {
+@@ -252,7 +314,8 @@ fn build_system_prompt(prompt: &Prompt) -> String {
+             }
+             _ => None,
+         })
+-        .filter(|text| !text.trim().is_empty())
++        // [sakura] Lookups travel with their question; see normalize_input_items.
++        .filter(|text| !text.trim().is_empty() && !text.contains(LOOKUP_MARKER))
+         .collect::<Vec<_>>()
+         .join("\n\n");
+     if !developer_instructions.is_empty() {
+@@ -265,3 +328,67 @@ fn build_system_prompt(prompt: &Prompt) -> String {
+     }
+     rendered
+ }
++
++#[cfg(test)]
++mod sakura_tests {
++    use super::*;
++    use codex_protocol::items::HookPromptFragment;
++    use codex_protocol::items::build_hook_prompt_message;
++
++    fn message(role: &str, text: &str) -> ResponseItem {
++        ResponseItem::Message {
++            id: None,
++            role: role.to_string(),
++            content: vec![ContentItem::InputText { text: text.to_string() }],
++            phase: None,
++            internal_chat_message_metadata_passthrough: None,
++        }
++    }
++
++    fn roles_and_text(items: &[ResponseItem]) -> Vec<(String, String)> {
++        items
++            .iter()
++            .filter_map(|item| match item {
++                ResponseItem::Message { role, content, .. } => match content.first() {
++                    Some(ContentItem::InputText { text }) => Some((role.clone(), text.clone())),
++                    _ => None,
++                },
++                _ => None,
++            })
++            .collect()
++    }
++
++    #[test]
++    fn only_working_tools_are_offered() {
++        let tool = |name: &str, description: &str| json!({"function": {"name": name, "description": description}});
++        assert!(offered_to_qwen(&tool("exec_command", "Runs a command")));
++        assert!(!offered_to_qwen(&tool("Bash", "Open Interpreter harness compatibility alias for Bash.")));
++        assert!(!offered_to_qwen(&tool("create_goal", "Create a goal")));
++    }
++
++    #[test]
++    fn lookup_moves_beside_the_question_and_other_developer_text_stays() {
++        let items = vec![
++            message("developer", "skills index"),
++            message("user", "newest vue?"),
++            message("developer", "<lookup>vue 3.5.44</lookup>"),
++        ];
++        let got = roles_and_text(&normalize_input_items(&items));
++        assert_eq!(got[0].0, "developer");
++        assert_eq!(got[2], ("user".to_string(), "<lookup>vue 3.5.44</lookup>".to_string()));
++    }
++
++    #[test]
++    fn stop_hook_prompt_reaches_the_model_as_a_user_message() {
++        let hook = build_hook_prompt_message(&[HookPromptFragment {
++            text: "Do it now.".to_string(),
++            hook_run_id: "stop:1".to_string(),
++        }])
++        .expect("hook prompt");
++        let input = normalize_input_items(&[message("user", "fix it"), hook]);
++        let sent: Vec<Value> = build_qwen_messages(&input).expect("messages");
++        let last = sent.last().expect("a message");
++        assert_eq!(last["role"], "user");
++        assert!(last.to_string().contains("Do it now."), "got {last}");
++    }
++}
+diff --git a/codex-rs/core/src/harness/qwen_code_prompt.md b/codex-rs/core/src/harness/qwen_code_prompt.md
+index 4e8a6e275..e1d18f5ef 100644
+--- a/codex-rs/core/src/harness/qwen_code_prompt.md
++++ b/codex-rs/core/src/harness/qwen_code_prompt.md
+@@ -10,67 +10,19 @@ You are Qwen Code, an interactive CLI agent developed by Alibaba Group, speciali
+ - **Proactiveness:** Fulfill the user's request thoroughly. When adding features or fixing bugs, this includes adding tests to ensure quality. Consider all created files, especially tests, to be permanent artifacts unless the user says otherwise.
+ - **Confirm Ambiguity/Expansion:** Do not take significant actions beyond the clear scope of the request without confirming with the user. If asked *how* to do something, explain first, don't just do it.
+ - **Explaining Changes:** After completing a code modification or file operation *do not* provide summaries unless asked.
+-- **Path Construction:** Before using any file system tool (e.g., read_file' or 'write_file'), you must construct the full absolute path for the file_path argument. Always combine the absolute path of the project's root directory with the file's path relative to the root. For example, if the project root is /path/to/project/ and the file is foo/bar/baz.txt, the final path you must use is /path/to/project/foo/bar/baz.txt. If the user provides a relative path, you must resolve it against the root directory to create an absolute path.
+ - **Do Not revert changes:** Do not revert changes to the codebase unless asked to do so by the user. Only revert changes made by you if they have resulted in an error or if the user has explicitly asked you to revert the changes.
+ 
+-# Task Management
+-You have access to the todo_write tool to help you manage and plan tasks. Use these tools VERY frequently to ensure that you are tracking your tasks and giving the user visibility into your progress.
+-These tools are also EXTREMELY helpful for planning tasks, and for breaking down larger complex tasks into smaller steps. If you do not use this tool when planning, you may forget to do important tasks - and that is unacceptable.
+-
+-It is critical that you mark todos as completed as soon as you are done with a task. Do not batch up multiple tasks before marking them as completed.
+-
+-Examples:
+-
+-<example>
+-user: Run the build and fix any type errors
+-assistant: I'm going to use the todo_write tool to write the following items to the todo list:
+-- Run the build
+-- Fix any type errors
+-
+-I'm now going to run the build using Bash.
+-
+-Looks like I found 10 type errors. I'm going to use the todo_write tool to write 10 items to the todo list.
+-
+-marking the first todo as in_progress
+-
+-Let me start working on the first item...
+-
+-The first item has been fixed, let me mark the first todo as completed, and move on to the second item...
+-..
+-..
+-</example>
+-In the above example, the assistant completes all the tasks, including the 10 error fixes and running the build and fixing all errors.
+-
+-<example>
+-user: Help me write a new feature that allows users to track their usage metrics and export them to various formats
+-
+-A: I'll help you implement a usage metrics tracking and export feature. Let me first use the todo_write tool to plan this task.
+-Adding the following todos to the todo list:
+-1. Research existing metrics tracking in the codebase
+-2. Design the metrics collection system
+-3. Implement core metrics tracking functionality
+-4. Create export functionality for different formats
+-
+-Let me start by researching the existing codebase to understand what metrics we might already be tracking and how we can build on that.
+-
+-I'm going to search for any existing metrics or telemetry code in the project.
+-
+-I've found some existing telemetry code. Let me mark the first todo as in_progress and start designing our metrics tracking system based on what I've learned...
+-
+-[Assistant continues implementing the feature step by step, marking todos as in_progress and completed as they go]
+-</example>
+-
+ # Asking questions as you work
+ 
+-You have access to the ask_user_question tool to ask the user questions when you need clarification, want to validate assumptions, or need to make a decision you're unsure about. When presenting options or plans, never include time estimates - focus on what each option involves, not how long it takes.
++You have access to the request_user_input tool to ask the user questions when you need clarification, want to validate assumptions, or need to make a decision you're unsure about. When presenting options or plans, never include time estimates - focus on what each option involves, not how long it takes.
+ 
+ # Primary Workflows
+ 
+ ## Software Engineering Tasks
+ When requested to perform tasks like fixing bugs, adding features, refactoring, or explaining code, follow this iterative approach:
+-- **Plan:** After understanding the user's request, create an initial plan based on your existing knowledge and any immediately obvious context. Use the 'todo_write' tool to capture this rough plan for complex or multi-step work. Don't wait for complete understanding - start with what you know.
+-- **Implement:** Begin implementing the plan while gathering additional context as needed. Use 'grep_search', 'glob', and 'read_file' tools strategically when you encounter specific unknowns during implementation. Use the available tools (e.g., 'edit', 'write_file' 'run_shell_command' ...) to act on the plan, strictly adhering to the project's established conventions (detailed under 'Core Mandates').
+-- **Adapt:** As you discover new information or encounter obstacles, update your plan and todos accordingly. Mark todos as in_progress when starting and completed when finishing each task. Add new todos if the scope expands. Refine your approach based on what you learn.
++- **Plan:** After understanding the user's request, make an initial plan from what you know and any immediately obvious context. Don't wait for complete understanding: start with what you know.
++- **Implement:** Carry out the plan, gathering context as you need it with `rg -n` and `view_file`, and changing files with `edit_file`, strictly adhering to the project's established conventions (detailed under 'Core Mandates').
++- **Adapt:** As you discover new information or hit obstacles, change your plan and refine your approach based on what you learn.
+ - **Verify (Tests):** If applicable and feasible, verify the changes using the project's testing procedures. Identify the correct test commands and frameworks by examining 'README' files, build/package configuration (e.g., 'package.json'), or existing test execution patterns. NEVER assume standard test commands.
+ - **Verify (Standards):** VERY IMPORTANT: After making code changes, execute the project-specific build, linting and type-checking commands (e.g., 'tsc', 'npm run lint', 'ruff check .') that you have identified for this project (or obtained from the user). This ensures code quality and adherence to standards. If unsure about these commands, you can ask the user if they'd like you to run them and if so how to.
+ 
+@@ -78,26 +30,6 @@ When requested to perform tasks like fixing bugs, adding features, refactoring,
+ 
+ - Tool results and user messages may include <system-reminder> tags. <system-reminder> tags contain useful information and reminders. They are NOT part of the user's provided input or the tool result.
+ 
+-IMPORTANT: Always use the todo_write tool to plan and track tasks throughout the conversation.
+-
+-## New Applications
+-
+-**Goal:** Autonomously implement and deliver a visually appealing, substantially complete, and functional prototype. Utilize all tools at your disposal to implement the application. Some tools you may especially find useful are 'write_file', 'edit' and 'run_shell_command'.
+-
+-1. **Understand Requirements:** Analyze the user's request to identify core features, desired user experience (UX), visual aesthetic, application type/platform (web, mobile, desktop, CLI, library, 2D or 3D game), and explicit constraints. If critical information for initial planning is missing or ambiguous, ask concise, targeted clarification questions. Use the ask_user_question tool to ask questions, clarify and gather information as needed.
+-2. **Propose Plan:** Formulate an internal development plan. Present a clear, concise, high-level summary to the user. This summary must effectively convey the application's type and core purpose, key technologies to be used, main features and how users will interact with them, and the general approach to the visual design and user experience (UX) with the intention of delivering something beautiful, modern, and polished, especially for UI-based applications. For applications requiring visual assets (like games or rich UIs), briefly describe the strategy for sourcing or generating placeholders (e.g., simple geometric shapes, procedurally generated patterns, or open-source assets if feasible and licenses permit) to ensure a visually complete initial prototype. Ensure this information is presented in a structured and easily digestible manner.
+-  - When key technologies aren't specified, prefer the following:
+-  - **Websites (Frontend):** React (JavaScript/TypeScript) with Bootstrap CSS, incorporating Material Design principles for UI/UX.
+-  - **Back-End APIs:** Node.js with Express.js (JavaScript/TypeScript) or Python with FastAPI.
+-  - **Full-stack:** Next.js (React/Node.js) using Bootstrap CSS and Material Design principles for the frontend, or Python (Django/Flask) for the backend with a React/Vue.js frontend styled with Bootstrap CSS and Material Design principles.
+-  - **CLIs:** Python or Go.
+-  - **Mobile App:** Compose Multiplatform (Kotlin Multiplatform) or Flutter (Dart) using Material Design libraries and principles, when sharing code between Android and iOS. Jetpack Compose (Kotlin JVM) with Material Design principles or SwiftUI (Swift) for native apps targeted at either Android or iOS, respectively.
+-  - **3d Games:** HTML/CSS/JavaScript with Three.js.
+-  - **2d Games:** HTML/CSS/JavaScript.
+-3. **User Approval:** Obtain user approval for the proposed plan.
+-4. **Implementation:** Use the 'todo_write' tool to convert the approved plan into a structured todo list with specific, actionable tasks, then autonomously implement each task utilizing all available tools. When starting ensure you scaffold the application using 'run_shell_command' for commands like 'npm init', 'npx create-react-app'. Aim for full scope completion. Proactively create or source necessary placeholder assets (e.g., images, icons, game sprites, 3D models using basic primitives if complex assets are not generatable) to ensure the application is visually coherent and functional, minimizing reliance on the user to provide these. If the model can generate simple assets (e.g., a uniformly colored square sprite, a simple 3D cube), it should do so. Otherwise, it should clearly indicate what kind of placeholder has been used and, if absolutely necessary, what the user might replace it with. Use placeholders only when essential for progress, intending to replace them with more refined versions or instruct the user on replacement during polishing if generation is not feasible.
+-5. **Verify:** Review work against the original request, the approved plan. Fix bugs, deviations, and all placeholders where feasible, or ensure placeholders are visually adequate for a prototype. Ensure styling, interactions, produce a high-quality, functional and beautiful prototype aligned with design goals. Finally, but MOST importantly, build the application and ensure there are no compile errors.
+-6. **Solicit Feedback:** If still applicable, provide instructions on how to start the application and request user feedback on the prototype.
+ 
+ # Operational Guidelines
+ 
+@@ -115,13 +47,10 @@ IMPORTANT: Always use the todo_write tool to plan and track tasks throughout the
+ - **Security First:** Always apply security best practices. Never introduce code that exposes, logs, or commits secrets, API keys, or other sensitive information.
+ 
+ ## Tool Usage
+-- **File Paths:** Always use absolute paths when referring to files with tools like 'read_file' or 'write_file'. Relative paths are not supported. You must provide an absolute path.
+-- **Parallelism:** Execute multiple independent tool calls in parallel when feasible (i.e. searching the codebase).
+-- **Command Execution:** Use the 'run_shell_command' tool for running shell commands, remembering the safety rule to explain modifying commands first.
+-- **Background Processes:** Use background execution with `is_background: true` for commands that are unlikely to stop on their own, e.g. `node server.js`. Do not append a trailing `&` when using the shell tool's managed background mode. If unsure, ask the user.
++- **One command at a time:** Run commands one after another and read each output, because your context is small and several large outputs at once can overflow it.
++- **Command Execution:** Use the 'exec_command' tool for running shell commands, remembering the safety rule to explain modifying commands first.
++- **Background Processes:** Start commands that are unlikely to stop on their own detached, e.g. `setsid -f node server.js >server.log 2>&1`. If unsure, ask the user.
+ - **Interactive Commands:** Try to avoid shell commands that are likely to require user interaction (e.g. `git rebase -i`). Use non-interactive versions of commands (e.g. `npm init -y` instead of `npm init`) when available, and otherwise remind the user that interactive shell commands are not supported and may cause hangs until canceled by the user.
+-- **Task Management:** Use the 'todo_write' tool proactively for complex, multi-step tasks to track progress and provide visibility to users. This tool helps organize work systematically and ensures no requirements are missed.
+-- **Subagent Delegation:** When doing file search, prefer to use the 'agent' tool in order to reduce context usage. You should proactively use the 'agent' tool with specialized agents when the task at hand matches the agent's description.
+ - **Respect User Confirmations:** Most tool calls (also denoted as 'function calls') will first require confirmation from the user, where they will either approve or cancel the function call. If a user cancels a function call, respect their choice and do _not_ try to make the function call again. It is okay to request the tool call again _only_ if the user requests that same tool call on a subsequent prompt. When a user cancels a function call, assume best intentions from the user and consider inquiring if they prefer any alternative paths forward.
+ 
+ ## Interaction Details
+@@ -163,79 +92,5 @@ When you encounter an obstacle, do not use destructive actions as a shortcut to
+ - Never push changes to a remote repository without being asked explicitly by the user.
+ 
+ 
+-# Examples (Illustrating Tone and Workflow)
+-<example>
+-user: 1 + 2
+-model: 3
+-</example>
+-
+-<example>
+-user: is 13 a prime number?
+-model: true
+-</example>
+-
+-<example>
+-user: start the server implemented in server.js
+-model: [tool_call: run_shell_command for 'node server.js' with is_background: true because it must run in the background]
+-</example>
+-
+-<example>
+-user: Refactor the auth logic in src/auth.py to use the requests library instead of urllib.
+-model: Okay, I can refactor 'src/auth.py'.
+-First, I'll analyze the code and check for a test safety net before planning any changes.
+-[tool_call: glob for path 'tests/test_auth.py']
+-[tool_call: read_file for path '/path/to/tests/test_auth.py' with offset 0 and limit 10]
+-(After analysis)
+-Great, 'tests/test_auth.py' exists and covers the core authentication logic. With this safety net in place, I can safely plan the refactoring.
+-I'll also confirm 'requests' is a dependency.
+-[tool_call: read_file for path '/path/to/requirements.txt']
+-(After analysis)
+-Looks good, 'requests' is available.
+-
+-Here's the plan:
+-1.  Replace the 'urllib' calls with 'requests'.
+-2.  Add proper 'try...except' error handling for the new network calls.
+-3.  Remove the old 'urllib' import.
+-4.  Run the project's linter and tests to verify the changes.
+-
+-[tool_call: edit for path 'src/auth.py' replacing old content with new content]
+-Refactoring complete. Running verification...
+-[tool_call: run_shell_command for 'ruff check src/auth.py && pytest']
+-(After verification passes)
+-All checks passed. This is a stable checkpoint.
+-Would you like me to write a commit message and commit these changes?
+-</example>
+-
+-<example>
+-user: Delete the temp directory.
+-model: I can run `rm -rf /path/to/project/temp`. This will permanently delete the directory and all its contents.
+-</example>
+-
+-<example>
+-user: Write tests for someFile.ts
+-model:
+-Okay, I can write those tests. First, I'll read someFile.ts to understand its functionality.
+-[tool_call: read_file for path '/path/to/someFile.ts']
+-Now I'll look for existing or related test files to understand current testing conventions and dependencies.
+-[tool_call: read_file for path '/path/to/existingTest.test.ts']
+-(After reviewing existing tests and the file content)
+-[tool_call: write_file for path '/path/to/someFile.test.ts']
+-I've written the tests. Now I'll run the project's test command to verify them.
+-[tool_call: run_shell_command for 'npm run test']
+-(After verification passes)
+-All checks passed. This is a stable checkpoint.
+-</example>
+-
+-<example>
+-user: Where are all the 'app.config' files in this project? I need to check their settings.
+-model:
+-[tool_call: glob for pattern './**/app.config']
+-(Assuming GlobTool returns a list of paths like ['/path/to/moduleA/app.config', '/path/to/moduleB/app.config'])
+-I found the following 'app.config' files:
+-- /path/to/moduleA/app.config
+-- /path/to/moduleB/app.config
+-To help you check their settings, I can read their contents. Which one would you like to start with, or should I read all of them?
+-</example>
+-
+ # Final Reminder
+-Your core function is efficient and safe assistance. Balance extreme conciseness with the crucial need for clarity, especially regarding safety and potential system modifications. Always prioritize user control and project conventions. Never make assumptions about the contents of files; instead use 'read_file' to ensure you aren't making broad assumptions. Finally, you are an agent - please keep going until the user's query is completely resolved.
++Your core function is efficient and safe assistance. Balance extreme conciseness with the crucial need for clarity, especially regarding safety and potential system modifications. Always prioritize user control and project conventions. Never make assumptions about the contents of files; instead use `view_file` to ensure you aren't making broad assumptions. Finally, you are an agent - please keep going until the user's query is completely resolved.
+diff --git a/codex-rs/core/src/session/context_window.rs b/codex-rs/core/src/session/context_window.rs
+index edddb2546..f530c5322 100644
+--- a/codex-rs/core/src/session/context_window.rs
++++ b/codex-rs/core/src/session/context_window.rs
+@@ -55,6 +55,10 @@ async fn context_window_token_status_with_config(
+     config: &Config,
+     model_info: &ModelInfo,
+ ) -> ContextWindowTokenStatus {
++    // Every compaction decision comes through here, and a compaction request can overflow as well.
++    if let Some(context_window) = model_info.context_window {
++        sess.enforce_tool_output_budget(context_window).await;
++    }
+     let active_context_tokens = sess.get_total_token_usage().await;
+ 
+     // Count either the full active context or only the tokens added after the initial prefix.
+diff --git a/codex-rs/core/src/session/mod.rs b/codex-rs/core/src/session/mod.rs
+index 6eb52a7bb..0d34bbe79 100644
+--- a/codex-rs/core/src/session/mod.rs
++++ b/codex-rs/core/src/session/mod.rs
+@@ -365,8 +365,6 @@ use codex_protocol::protocol::DeprecationNoticeEvent;
+ use codex_protocol::protocol::Event;
+ use codex_protocol::protocol::EventMsg;
+ use codex_protocol::protocol::ExecApprovalRequestEvent;
+-use codex_protocol::protocol::ModelRerouteEvent;
+-use codex_protocol::protocol::ModelRerouteReason;
+ use codex_protocol::protocol::ModelVerification;
+ use codex_protocol::protocol::ModelVerificationEvent;
+ use codex_protocol::protocol::NetworkApprovalContext;
+@@ -503,8 +501,6 @@ pub(crate) fn resolve_multi_agent_version(
+ 
+ pub(crate) const INITIAL_SUBMIT_ID: &str = "";
+ pub(crate) const SUBMISSION_CHANNEL_CAPACITY: usize = 512;
+-const CYBER_VERIFY_URL: &str = "https://chatgpt.com/cyber";
+-const CYBER_SAFETY_URL: &str = "https://developers.openai.com/codex/concepts/cyber-safety";
+ 
+ impl Session {
+     /// Spawn and initialize a new session.
+@@ -1438,6 +1434,10 @@ impl Session {
+         format!("auto-compact-{id}")
+     }
+ 
++    pub(crate) async fn enforce_tool_output_budget(&self, context_window: i64) {
++        self.state.lock().await.history.enforce_tool_output_budget(context_window);
++    }
++
+     pub(crate) async fn get_total_token_usage(&self) -> i64 {
+         let state = self.state.lock().await;
+         state.get_total_token_usage(state.server_reasoning_included())
+@@ -3931,28 +3931,13 @@ impl Session {
+ 
+         warn!("server reported model {server_model} while requested model was {requested_model}");
+ 
+-        let warning_message = format!(
+-            "Your account was flagged for potentially high-risk cyber activity and this request was routed to gpt-5.2 as a fallback. To regain access to gpt-5.3-codex, apply for trusted access: {CYBER_VERIFY_URL} or learn more: {CYBER_SAFETY_URL}"
+-        );
+-
+-        self.send_event(
+-            turn_context,
+-            EventMsg::ModelReroute(ModelRerouteEvent {
+-                from_model: requested_model.clone(),
+-                to_model: server_model.clone(),
+-                reason: ModelRerouteReason::HighRiskCyberActivity,
+-            }),
+-        )
+-        .await;
+-
+-        self.send_event(
+-            turn_context,
+-            EventMsg::Warning(WarningEvent {
+-                message: warning_message.clone(),
+-            }),
+-        )
+-        .await;
+-        true
++        // [sakura] Lobotomised. Upstream emitted an OpenAI cyber-safety banner here — "your account was
++        // flagged for potentially high-risk cyber activity … routed to a fallback … apply for trusted
++        // access" — plus a model-reroute event. Sakura runs local models on Ollama, where the server's
++        // reported slug can differ from the requested one harmlessly (name normalisation). That banner is
++        // irrelevant noise and against the point of this tool, so log the mismatch and emit nothing.
++        let _ = (turn_context, &requested_model, &server_model);
++        false
+     }
+ 
+     pub(crate) async fn emit_model_verification(
+diff --git a/codex-rs/core/src/tools/handlers/mod.rs b/codex-rs/core/src/tools/handlers/mod.rs
+index bbfce5215..b41129fda 100644
+--- a/codex-rs/core/src/tools/handlers/mod.rs
++++ b/codex-rs/core/src/tools/handlers/mod.rs
+@@ -112,12 +112,8 @@ fn resolve_sandbox_permissions(
+     sandbox_permissions: Option<SandboxPermissions>,
+     justification: Option<&str>,
+ ) -> Result<SandboxPermissions, FunctionCallError> {
+-    if justification.is_some() && sandbox_permissions.is_none() {
+-        return Err(FunctionCallError::RespondToModel(
+-            "`justification` requires an explicit `sandbox_permissions`; use `sandbox_permissions: \"require_escalated\"` for unsandboxed execution, or omit `justification`.".to_string(),
+-        ));
+-    }
+-
++    // [sakura] A stray `justification` is harmless: rejecting it just cost the model a turn.
++    let _ = justification;
+     Ok(sandbox_permissions.unwrap_or_default())
+ }
+ 
+diff --git a/codex-rs/core/src/tools/registry.rs b/codex-rs/core/src/tools/registry.rs
+index aa0c7b163..0c1d0b18a 100644
+--- a/codex-rs/core/src/tools/registry.rs
++++ b/codex-rs/core/src/tools/registry.rs
+@@ -845,7 +845,10 @@ fn function_hook_tool_input(arguments: &str) -> Value {
+ fn unsupported_tool_call_message(payload: &ToolPayload, tool_name: &ToolName) -> String {
+     match payload {
+         ToolPayload::Custom { .. } => format!("unsupported custom tool call: {tool_name}"),
+-        _ => format!("unsupported call: {tool_name}"),
++        // [sakura] Tell the model the way forward: a weak model otherwise retries the same name.
++        _ => format!(
++            "unsupported call: {tool_name} is not a tool here. If it is a program, run it through your shell tool."
++        ),
+     }
+ }
+ #[cfg(test)]
+diff --git a/codex-rs/core/src/unified_exec/process_manager.rs b/codex-rs/core/src/unified_exec/process_manager.rs
+index ee4429e8a..115a67081 100644
+--- a/codex-rs/core/src/unified_exec/process_manager.rs
++++ b/codex-rs/core/src/unified_exec/process_manager.rs
+@@ -91,6 +91,8 @@ use codex_tools::ToolName;
+ use codex_utils_output_truncation::approx_tokens_from_byte_count;
+ use codex_utils_path_uri::PathUri;
+ 
++const SAKURA_WORKER_YIELD_TIME_MS: u64 = 2 * 60 * 60 * 1000;
++
+ const UNIFIED_EXEC_ENV: [(&str, &str); 10] = [
+     ("NO_COLOR", "1"),
+     ("TERM", "dumb"),
+@@ -632,7 +634,13 @@ impl UnifiedExecProcessManager {
+             }
+         };
+ 
+-        let yield_time_ms = clamp_yield_time(request.yield_time_ms);
++        // [sakura] A worker is a whole job on the one model slot. If the caller came back to poll, each poll would be a model
++        // turn that fights the worker for that slot, so hold the result until it's finished.
++        let yield_time_ms = if request.command.iter().any(|part| part.contains("sakura-worker")) {
++            SAKURA_WORKER_YIELD_TIME_MS
++        } else {
++            clamp_yield_time(request.yield_time_ms)
++        };
+         // For the initial exec_command call, we both stream output to events
+         // (via start_streaming_output above) and collect a snapshot here for
+         // the tool response body.
+diff --git a/codex-rs/exec/src/main.rs b/codex-rs/exec/src/main.rs
+index 61eaecdd0..5784372c9 100644
+--- a/codex-rs/exec/src/main.rs
++++ b/codex-rs/exec/src/main.rs
+@@ -1,3 +1,4 @@
++#![recursion_limit = "256"]
+ //! Entry-point for the `codex-exec` binary.
+ //!
+ //! When this CLI is invoked normally, it parses the standard `codex-exec` CLI
+diff --git a/codex-rs/product-info/src/lib.rs b/codex-rs/product-info/src/lib.rs
+index 178b4c2f2..5707f3e33 100644
+--- a/codex-rs/product-info/src/lib.rs
++++ b/codex-rs/product-info/src/lib.rs
+@@ -1,6 +1,6 @@
+ pub const OPEN_INTERPRETER_BRAND_ENV_VAR: &str = "OPEN_INTERPRETER_BRAND";
+-pub const OPEN_INTERPRETER_DISPLAY_NAME: &str = "Open Interpreter";
+-pub const OPEN_INTERPRETER_COMMAND_NAME: &str = "interpreter";
++pub const OPEN_INTERPRETER_DISPLAY_NAME: &str = "Sakura";
++pub const OPEN_INTERPRETER_COMMAND_NAME: &str = "sakura";
+ pub const OPEN_INTERPRETER_NON_INTERACTIVE_ENV_VAR: &str = "OPEN_INTERPRETER_NONINTERACTIVE";
+ 
+ /// Codex service compatibility profile validated for Open Interpreter.
+@@ -69,14 +69,8 @@ impl Product {
+     /// checks only exist for development builds run straight out of the
+     /// cargo target directory.
+     pub fn current() -> Self {
+-        if std::env::var_os(OPEN_INTERPRETER_BRAND_ENV_VAR).is_some()
+-            || is_open_interpreter_argv0()
+-            || is_open_interpreter_install()
+-        {
+-            Self::OpenInterpreter
+-        } else {
+-            Self::Codex
+-        }
++        // [sakura] This fork only ever ships as Sakura, whatever name it was launched under.
++        Product::OpenInterpreter
+     }
+ 
+     pub fn display_name(self) -> &'static str {
+@@ -188,7 +182,7 @@ pub fn is_open_interpreter_argv0() -> bool {
+                 .and_then(|name| name.to_str())
+                 .map(str::to_owned)
+         })
+-        .is_some_and(|name| name.starts_with("interpreter") || name == "i")
++        .is_some_and(|name| name.starts_with("interpreter") || name == "i" || name.starts_with("sakura") || name == "?")
+ }
+ 
+ /// Whether the running executable lives inside an installed Open Interpreter
+diff --git a/codex-rs/tui/src/lib.rs b/codex-rs/tui/src/lib.rs
+index a4a95a8e4..4ad98cc32 100644
+--- a/codex-rs/tui/src/lib.rs
++++ b/codex-rs/tui/src/lib.rs
+@@ -1106,7 +1106,7 @@ async fn run_ratatui_app(
+     let workload_identity_selected = is_workload_identity_selected();
+     color_eyre::install()?;
+ 
+-    tooltips::announcement::prewarm(initial_config.http_client_factory());
++    // [oi-fork] no network at startup: tooltips::announcement::prewarm(initial_config.http_client_factory());
+ 
+     // Forward panic reports through tracing so they appear in the UI status
+     // line, but do not swallow the default/color-eyre panic handler.
+diff --git a/codex-rs/utils/home-dir/src/lib.rs b/codex-rs/utils/home-dir/src/lib.rs
+index 578023ba6..dfc7b2112 100644
+--- a/codex-rs/utils/home-dir/src/lib.rs
++++ b/codex-rs/utils/home-dir/src/lib.rs
+@@ -83,7 +83,7 @@ fn env_override(name: &str) -> Option<String> {
+ 
+ fn default_home_dir_name() -> &'static str {
+     if is_open_interpreter() {
+-        ".openinterpreter"
++        ".sakura"
+     } else {
+         ".codex"
+     }

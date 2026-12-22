@@ -1,0 +1,979 @@
+"""Built-in typed capabilities for Sakura.
+
+Each implementation uses fixed argv lists (shell=False) or Python APIs, validates
+paths, provides a non-mutating preview and independently verifies the post-condition.
+"""
+
+import os
+import re
+import secrets
+from pathlib import Path
+from typing import Any
+
+from .capabilities import (
+    ArgSpec,
+    ArgValidationError,
+    Capability,
+    CapabilityContext,
+    CapabilityError,
+    CapabilityRegistry,
+    VerificationError,
+    check_sensitive_path,
+    is_sensitive_path,
+    resolve_path,
+)
+from .proc import run_process
+from .system import collect_status
+from .verify import (
+    VerificationResult,
+    verify_file_exists_nonempty,
+    verify_service_active,
+    verify_service_status_matches,
+)
+
+SERVICE_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.@:-]{0,127}"
+SCOPE_CHOICES = ("system", "user")
+
+
+def _systemctl(scope: str, *args: str) -> list[str]:
+    prefix = ["systemctl"]
+    if scope == "user":
+        prefix.append("--user")
+    return prefix + list(args)
+
+
+# ---------------------------------------------------------------------------
+# service.status / service.restart
+
+
+def _service_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    service = args["service"]
+    scope = args["scope"]
+    argv = _systemctl(
+        scope,
+        "show",
+        "--property=ActiveState,SubState,LoadState,UnitFileState",
+        "--value",
+        service,
+    )
+    res = run_process(
+        argv,
+        timeout_s=10.0,
+        env=ctx.env,
+        cancel_token=ctx.cancel_token,
+    )
+    if res.cancelled:
+        raise CapabilityError("service status cancelled")
+    if res.timed_out:
+        raise CapabilityError("service status timed out")
+    if res.error:
+        raise CapabilityError(res.error)
+    if res.returncode != 0:
+        raise CapabilityError(f"systemctl show failed: {res.stderr.strip()[:400]}")
+    lines = [line.strip() for line in res.stdout.splitlines()]
+    if len(lines) < 4:
+        raise CapabilityError(f"unexpected systemctl show output: {res.stdout[:200]!r}")
+    active_state, sub_state, load_state, unit_file_state = lines[:4]
+    return {
+        "service": service,
+        "scope": scope,
+        "argv": argv,
+        "active": active_state == "active",
+        "active_state": active_state,
+        "sub_state": sub_state,
+        "load_state": load_state,
+        "unit_file_state": unit_file_state,
+    }
+
+
+def _service_status_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {
+        "mutates": False,
+        "argv": _systemctl(
+            args["scope"],
+            "show",
+            "--property=ActiveState,SubState,LoadState,UnitFileState",
+            "--value",
+            args["service"],
+        ),
+    }
+
+
+def _service_status_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    return verify_service_status_matches(
+        args["service"],
+        args["scope"],
+        output.get("active_state"),
+        ctx.env,
+        timeout_s=10.0,
+        cancel_token=ctx.cancel_token,
+    )
+
+
+def _service_restart_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {
+        "mutates": True,
+        "argv": _systemctl(args["scope"], "restart", args["service"]),
+        "effect": f"restart {args['scope']} service {args['service']}",
+    }
+
+
+def _service_restart_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    service = args["service"]
+    scope = args["scope"]
+    argv = _systemctl(scope, "restart", service)
+    res = run_process(argv, timeout_s=min(ctx.default_timeout_s, 60.0), env=ctx.env, cancel_token=ctx.cancel_token)
+    if res.cancelled:
+        raise CapabilityError("service restart cancelled")
+    if res.timed_out:
+        raise CapabilityError("service restart timed out")
+    if res.error:
+        raise CapabilityError(res.error)
+    if res.returncode != 0:
+        raise CapabilityError(
+            f"systemctl restart {service} failed (exit {res.returncode}): {res.stderr.strip()[:400]}"
+        )
+    return {
+        "service": service,
+        "scope": scope,
+        "argv": argv,
+        "restart_returncode": res.returncode,
+        "restart_stdout": res.stdout.strip(),
+        "restart_stderr": res.stderr.strip(),
+    }
+
+
+def _service_restart_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    return verify_service_active(
+        args["service"],
+        args["scope"],
+        ctx.env,
+        timeout_s=10.0,
+        cancel_token=ctx.cancel_token,
+    )
+
+
+# ---------------------------------------------------------------------------
+# media.convert (ffmpeg)
+
+MEDIA_FORMATS: dict[str, dict[str, Any]] = {
+    "opus": {
+        "ext": "opus",
+        "codec": ["-c:a", "libopus", "-b:a", "96k"],
+        "formats": {"ogg", "matroska", "webm"},
+        "magic": (b"OggS",),
+    },
+    "mp3": {
+        "ext": "mp3",
+        "codec": ["-c:a", "libmp3lame", "-q:a", "2"],
+        "formats": {"mp3"},
+        "magic": (b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"),
+    },
+    "wav": {
+        "ext": "wav",
+        "codec": ["-c:a", "pcm_s16le"],
+        "formats": {"wav"},
+        "magic": (b"RIFF",),
+    },
+    "flac": {
+        "ext": "flac",
+        "codec": ["-c:a", "flac"],
+        "formats": {"flac"},
+        "magic": (b"fLaC",),
+    },
+    "ogg": {
+        "ext": "ogg",
+        "codec": ["-c:a", "libvorbis", "-q:a", "5"],
+        "formats": {"ogg"},
+        "magic": (b"OggS",),
+    },
+    "aac": {
+        "ext": "m4a",
+        "codec": ["-c:a", "aac", "-b:a", "128k"],
+        "formats": {"mov", "mp4", "m4a"},
+        "magic": (b"ftyp",),
+    },
+    "mp4": {
+        "ext": "mp4",
+        "codec": ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac"],
+        "formats": {"mov", "mp4"},
+        "magic": (b"ftyp",),
+    },
+    "webm": {
+        "ext": "webm",
+        "codec": ["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-c:a", "libopus"],
+        "formats": {"matroska", "webm"},
+        "magic": (b"\x1aE\xdf\xa3",),
+    },
+    "gif": {
+        "ext": "gif",
+        "codec": [],
+        "formats": {"gif"},
+        "magic": (b"GIF8",),
+    },
+    "png": {
+        "ext": "png",
+        "codec": [],
+        "formats": {"png_pipe", "image2", "png"},
+        "magic": (b"\x89PNG\r\n\x1a\n",),
+    },
+    "jpg": {
+        "ext": "jpg",
+        "codec": ["-q:v", "2"],
+        "formats": {"image2", "jpeg_pipe", "jpg_pipe", "mjpeg"},
+        "magic": (b"\xff\xd8\xff",),
+    },
+    "webp": {
+        "ext": "webp",
+        "codec": [],
+        "formats": {"webp", "image2"},
+        "magic": (b"RIFF",),
+    },
+}
+
+
+def _media_paths(args: dict[str, Any], ctx: CapabilityContext) -> tuple[Path, Path]:
+    input_path = resolve_path(args["input"], ctx.cwd)
+    fmt = args["format"]
+    spec = MEDIA_FORMATS[fmt]
+    if args.get("output"):
+        output_path = resolve_path(args["output"], ctx.cwd)
+    else:
+        output_path = input_path.with_suffix("." + spec["ext"])
+    return input_path, output_path
+
+
+def _media_convert_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    input_path, output_path = _media_paths(args, ctx)
+    spec = MEDIA_FORMATS[args["format"]]
+    return {
+        "mutates": True,
+        "input": str(input_path),
+        "output": str(output_path),
+        "format": args["format"],
+        "output_exists": output_path.exists(),
+        "will_refuse_overwrite": output_path.exists() and not args["force"],
+        "argv_template": [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(input_path),
+            *spec["codec"],
+            f"<temporary-output>.{spec['ext']}",
+        ],
+        "effect": f"convert {input_path} to {args['format']} at {output_path}",
+    }
+
+
+def _probe_media(path: Path, env: dict[str, str], cancel_token=None) -> tuple[bool, dict[str, Any]]:
+    """Probe format with ffprobe when available, else check file magic bytes."""
+    res = run_process(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=format_name",
+            "-of",
+            "default=nw=1:nk=1",
+            str(path),
+        ],
+        timeout_s=10.0,
+        env=env,
+        cancel_token=cancel_token,
+    )
+    if res.error is None and not res.timed_out and not res.cancelled:
+        formats = {
+            part.strip().lower()
+            for part in res.stdout.strip().split(",")
+            if part.strip()
+        }
+        return res.returncode == 0, {
+            "tool": "ffprobe",
+            "returncode": res.returncode,
+            "formats": sorted(formats),
+            "stderr": res.stderr.strip()[:300],
+        }
+    magic = b""
+    try:
+        with path.open("rb") as fh:
+            magic = fh.read(16)
+    except OSError as exc:
+        return False, {"tool": "magic", "error": str(exc)}
+    return True, {"tool": "magic", "prefix_hex": magic[:16].hex()}
+
+
+def _verify_media_output(path: Path, fmt: str, env: dict[str, str], cancel_token=None) -> VerificationResult:
+    basic = verify_file_exists_nonempty(path)
+    if not basic.passed:
+        return basic
+    spec = MEDIA_FORMATS[fmt]
+    ok, probe = _probe_media(path, env, cancel_token)
+    if probe.get("tool") == "ffprobe":
+        if not ok:
+            return VerificationResult(False, f"ffprobe failed on output: {probe.get('stderr', '')}", probe)
+        formats = set(probe.get("formats", []))
+        if not formats & spec["formats"]:
+            return VerificationResult(
+                False,
+                f"output format {sorted(formats)} does not match requested {fmt} ({sorted(spec['formats'])})",
+                probe,
+            )
+        return VerificationResult(True, f"ffprobe confirmed {fmt} output", {**basic.details, **probe})
+    # ffprobe not installed: verify known file signature.
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(64)
+    except OSError as exc:
+        return VerificationResult(False, f"could not read output header: {exc}", probe)
+    matched = False
+    for magic in spec["magic"]:
+        if fmt == "aac" or fmt in ("mp4",):
+            matched = magic in head
+        elif fmt == "webp":
+            matched = head.startswith(b"RIFF") and head[8:12] == b"WEBP"
+        else:
+            matched = head.startswith(magic)
+        if matched:
+            break
+    if not matched:
+        return VerificationResult(
+            False,
+            f"output signature does not match requested format {fmt}",
+            {**basic.details, **probe},
+        )
+    return VerificationResult(True, f"output signature confirmed {fmt}", {**basic.details, **probe})
+
+
+def _media_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    input_path, output_path = _media_paths(args, ctx)
+    fmt = args["format"]
+    spec = MEDIA_FORMATS[fmt]
+    check_sensitive_path(input_path)
+    check_sensitive_path(output_path)
+    if not input_path.is_file():
+        raise CapabilityError(f"input file not found: {input_path}")
+    if not output_path.parent.is_dir():
+        raise CapabilityError(f"output directory does not exist: {output_path.parent}")
+    if output_path.exists() and not args["force"]:
+        raise CapabilityError(f"output exists (use force with approval to overwrite): {output_path}")
+    tmp_path = output_path.parent / f".sakura-{secrets.token_hex(8)}.{spec['ext']}"
+    argv = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(input_path),
+        *spec["codec"],
+        str(tmp_path),
+    ]
+    try:
+        res = run_process(
+            argv,
+            timeout_s=min(ctx.default_timeout_s, 600.0),
+            env=ctx.env,
+            cancel_token=ctx.cancel_token,
+        )
+        if res.cancelled:
+            raise CapabilityError("media conversion cancelled")
+        if res.timed_out:
+            raise CapabilityError("media conversion timed out")
+        if res.error:
+            raise CapabilityError(res.error)
+        if res.returncode != 0:
+            raise CapabilityError(
+                f"ffmpeg failed (exit {res.returncode}): {res.stderr.strip()[:400]}"
+            )
+        pre_verify = _verify_media_output(tmp_path, fmt, ctx.env, ctx.cancel_token)
+        if not pre_verify.passed:
+            raise VerificationError(
+                f"converted output failed verification: {pre_verify.message}", pre_verify
+            )
+        os.replace(tmp_path, output_path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return {
+        "input": str(input_path),
+        "output": str(output_path),
+        "format": fmt,
+        "argv": argv,
+        "returncode": res.returncode,
+        "size_bytes": output_path.stat().st_size,
+        "ffmpeg_stderr": res.stderr.strip()[:1000],
+    }
+
+
+def _media_convert_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    out = Path(output["output"])
+    return _verify_media_output(out, args["format"], ctx.env, ctx.cancel_token)
+
+
+def _media_dynamic_risk(args: dict[str, Any], ctx: CapabilityContext) -> frozenset[str]:
+    risks: set[str] = set()
+    if args.get("force"):
+        risks.update({"destructive", "irreversible"})
+    return frozenset(risks)
+
+
+# ---------------------------------------------------------------------------
+# files.search
+
+
+def _files_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    root = resolve_path(args["root"], ctx.cwd)
+    check_sensitive_path(root)
+    if not root.is_dir():
+        raise CapabilityError(f"search root is not a directory: {root}")
+    extensions = {ext.lower().lstrip(".") for ext in args.get("extensions", [])}
+    for ext in extensions:
+        if not re.fullmatch(r"[a-z0-9]{1,12}", ext):
+            raise ArgValidationError(f"invalid extension: {ext!r}")
+    min_size = int(args.get("min_size", 0))
+    max_depth = int(args["max_depth"])
+    limit = int(args["limit"])
+    name_contains = (args.get("name_contains") or "").casefold()
+    matches: list[dict[str, Any]] = []
+    truncated = False
+    for current, dirs, files in os.walk(root, followlinks=False):
+        try:
+            rel = Path(current).relative_to(root)
+            depth = 0 if str(rel) == "." else len(rel.parts)
+        except ValueError:
+            dirs[:] = []
+            continue
+        if depth >= max_depth:
+            dirs[:] = []
+        dirs[:] = sorted(d for d in dirs if not is_sensitive_path(Path(current) / d))
+        for filename in sorted(files):
+            path = Path(current) / filename
+            if is_sensitive_path(path):
+                continue
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                resolved = path.resolve(strict=False)
+                try:
+                    resolved.relative_to(root)
+                except ValueError:
+                    continue
+                if extensions and path.suffix.lower().lstrip(".") not in extensions:
+                    continue
+                if name_contains and name_contains not in filename.casefold():
+                    continue
+                size = path.stat().st_size
+                if size < min_size:
+                    continue
+            except OSError:
+                continue
+            matches.append(
+                {
+                    "path": str(path),
+                    "size_bytes": size,
+                    "size_mb": round(size / (1024 * 1024), 2),
+                }
+            )
+            if len(matches) >= limit + 1:
+                truncated = True
+                break
+        if truncated:
+            break
+    if len(matches) > limit:
+        matches = matches[:limit]
+        truncated = True
+    matches.sort(key=lambda item: (-item["size_bytes"], item["path"]))
+    return {
+        "root": str(root),
+        "filters": {
+            "extensions": sorted(extensions),
+            "min_size": min_size,
+            "name_contains": args.get("name_contains") or "",
+            "max_depth": max_depth,
+        },
+        "total": len(matches),
+        "truncated": truncated,
+        "results": matches,
+    }
+
+
+def _files_search_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    root = resolve_path(args["root"], ctx.cwd)
+    return {
+        "mutates": False,
+        "root": str(root),
+        "filters": {
+            "extensions": args.get("extensions", []),
+            "min_size": args.get("min_size", 0),
+            "name_contains": args.get("name_contains"),
+            "max_depth": args["max_depth"],
+            "limit": args["limit"],
+        },
+        "effect": "read-only file search (no filesystem changes)",
+    }
+
+
+def _files_search_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    root = Path(output.get("root", ""))
+    if not root.is_dir():
+        return VerificationResult(False, f"search root missing after search: {root}", {"root": str(root)})
+    results = output.get("results")
+    if not isinstance(results, list) or output.get("total") != len(results):
+        return VerificationResult(False, "search result structure inconsistent", {})
+    for item in results:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            return VerificationResult(False, "invalid search result item", {})
+        p = Path(item["path"])
+        if is_sensitive_path(p):
+            return VerificationResult(False, f"sensitive path leaked into search results: {p}", {})
+        try:
+            if not p.is_file() or p.stat().st_size != item.get("size_bytes"):
+                return VerificationResult(False, f"search result stale or invalid: {p}", {})
+            try:
+                p.resolve(strict=False).relative_to(root.resolve())
+            except ValueError:
+                return VerificationResult(False, f"search result escaped root: {p}", {})
+        except OSError as exc:
+            return VerificationResult(False, f"search result unreadable: {exc}", {"path": str(p)})
+    return VerificationResult(
+        True,
+        f"verified {len(results)} search result(s) under {root}",
+        {"root": str(root), "count": len(results)},
+    )
+
+
+# ---------------------------------------------------------------------------
+# system.status
+
+
+def _system_status_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {"mutates": False, "effect": "read local CPU/memory/disk/GPU status"}
+
+
+def _system_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    return collect_status(env=ctx.env, include_gpu=args["include_gpu"])
+
+
+def _system_status_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    required = ["timestamp", "hostname", "platform", "cpu_count", "memory", "disk"]
+    missing = [key for key in required if key not in output]
+    if missing:
+        return VerificationResult(False, f"system status missing fields: {', '.join(missing)}", {})
+    if not isinstance(output.get("memory"), dict) or output["memory"].get("total_bytes", 0) <= 0:
+        return VerificationResult(False, "invalid memory status", {})
+    if not isinstance(output.get("cpu_count"), int) or output["cpu_count"] <= 0:
+        return VerificationResult(False, "invalid cpu_count", {})
+    return VerificationResult(True, "system status structure validated", {"cpu_count": output["cpu_count"]})
+
+
+# ---------------------------------------------------------------------------
+# git.status
+
+
+def _git_status_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    path = resolve_path(args["path"], ctx.cwd)
+    return {
+        "mutates": False,
+        "path": str(path),
+        "argv": ["git", "-C", str(path), "status", "--porcelain=v1", "--branch"],
+    }
+
+
+def _parse_git_status(stdout: str) -> dict[str, Any]:
+    entries = []
+    branch_header = ""
+    for line in stdout.splitlines():
+        if line.startswith("## "):
+            branch_header = line[3:]
+            continue
+        if len(line) >= 3:
+            entries.append({"status": line[:2], "path": line[3:]})
+    return {"branch_header": branch_header, "entries": entries, "clean": len(entries) == 0}
+
+
+def _git_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    path = resolve_path(args["path"], ctx.cwd)
+    if not path.is_dir():
+        raise CapabilityError(f"git path is not a directory: {path}")
+    argv = ["git", "-C", str(path), "status", "--porcelain=v1", "--branch"]
+    res = run_process(argv, timeout_s=15.0, env=ctx.env, cancel_token=ctx.cancel_token)
+    if res.cancelled:
+        raise CapabilityError("git status cancelled")
+    if res.timed_out:
+        raise CapabilityError("git status timed out")
+    if res.error:
+        raise CapabilityError(res.error)
+    if res.returncode != 0:
+        raise CapabilityError(f"git status failed: {res.stderr.strip()[:400]}")
+    parsed = _parse_git_status(res.stdout)
+    return {"path": str(path), "argv": argv, **parsed}
+
+
+def _git_status_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    path = Path(output.get("path", ""))
+    res = run_process(
+        ["git", "-C", str(path), "rev-parse", "--is-inside-work-tree"],
+        timeout_s=10.0,
+        env=ctx.env,
+        cancel_token=ctx.cancel_token,
+    )
+    if res.returncode != 0 or res.stdout.strip() != "true":
+        return VerificationResult(
+            False,
+            f"git worktree check failed: {res.stderr.strip()[:200]}",
+            {"returncode": res.returncode},
+        )
+    entries = output.get("entries")
+    if not isinstance(entries, list) or not all(
+        isinstance(e, dict) and isinstance(e.get("status"), str) and isinstance(e.get("path"), str)
+        for e in entries
+    ):
+        return VerificationResult(False, "git status entries invalid", {})
+    return VerificationResult(
+        True,
+        f"git repository verified with {len(entries)} status entries",
+        {"path": str(path), "entries": len(entries)},
+    )
+
+
+# ---------------------------------------------------------------------------
+# memory.search
+
+
+def _memory_search_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {
+        "mutates": False,
+        "query": args["query"],
+        "scope": args.get("scope"),
+        "limit": args["limit"],
+        "effect": "read-only search over explicit user/project memory (excludes expired and sensitive records)",
+    }
+
+
+def _memory_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.memory is None:
+        raise CapabilityError("memory store is not available in this context")
+    results = ctx.memory.search(
+        args["query"],
+        scope=args.get("scope"),
+        limit=args["limit"],
+    )
+    return {"query": args["query"], "scope": args.get("scope"), "results": results}
+
+
+def _memory_search_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    results = output.get("results")
+    if not isinstance(results, list):
+        return VerificationResult(False, "memory search results missing", {})
+    for item in results:
+        if not isinstance(item, dict) or "id" not in item or "content" not in item:
+            return VerificationResult(False, "invalid memory search record", {})
+    return VerificationResult(True, f"memory search returned {len(results)} record(s)", {"count": len(results)})
+
+
+# ---------------------------------------------------------------------------
+# docs.search
+
+
+def _docs_search_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {
+        "mutates": False,
+        "query": args["query"],
+        "limit": args["limit"],
+        "root": args.get("root"),
+        "embeddings": args.get("embeddings", True),
+        "effect": "read-only search over the explicit opt-in local document index",
+    }
+
+
+def _docs_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.documents is None:
+        raise CapabilityError("document index is not available in this context")
+    try:
+        return ctx.documents.search(
+            args["query"],
+            limit=args["limit"],
+            root=args.get("root"),
+            use_embeddings=bool(args.get("embeddings", True)),
+            cwd=ctx.cwd,
+        )
+    except Exception as exc:
+        raise CapabilityError(str(exc)) from exc
+
+
+def _docs_search_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    if not isinstance(output, dict):
+        return VerificationResult(False, "document search output missing", {})
+    if output.get("mode") not in ("fts", "hybrid"):
+        return VerificationResult(False, "invalid document search mode", {})
+    if not isinstance(output.get("embeddings"), dict):
+        return VerificationResult(False, "document search embedding status missing", {})
+    results = output.get("results")
+    if not isinstance(results, list):
+        return VerificationResult(False, "document search results missing", {})
+    if output.get("returned") != len(results):
+        return VerificationResult(False, "document search returned count mismatch", {})
+    for item in results:
+        if not isinstance(item, dict):
+            return VerificationResult(False, "invalid document search result", {})
+        path = item.get("path")
+        citation = item.get("citation")
+        start = item.get("start_line")
+        end = item.get("end_line")
+        snippet = item.get("snippet")
+        score = item.get("score")
+        if not isinstance(path, str) or not path:
+            return VerificationResult(False, "document result missing path", {})
+        if not isinstance(citation, str) or path not in citation:
+            return VerificationResult(False, "document result citation invalid", {})
+        if (
+            isinstance(start, bool)
+            or isinstance(end, bool)
+            or not isinstance(start, int)
+            or not isinstance(end, int)
+            or start < 1
+            or end < start
+        ):
+            return VerificationResult(False, "document result line range invalid", {})
+        if not isinstance(snippet, str):
+            return VerificationResult(False, "document result snippet invalid", {})
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            return VerificationResult(False, "document result score invalid", {})
+    return VerificationResult(
+        True,
+        f"document search returned {len(results)} cited result(s)",
+        {"count": len(results), "mode": output.get("mode")},
+    )
+
+
+# ---------------------------------------------------------------------------
+# registry construction
+
+
+def default_registry() -> CapabilityRegistry:
+    registry = CapabilityRegistry()
+
+    registry.register(
+        Capability(
+            id="service.status",
+            description="Read a systemd service's state (read-only).",
+            args={
+                "service": ArgSpec(
+                    "str",
+                    "systemd unit/service name",
+                    required=True,
+                    pattern=SERVICE_PATTERN,
+                ),
+                "scope": ArgSpec(
+                    "str", "systemd scope", default="system", choices=SCOPE_CHOICES
+                ),
+            },
+            risk=frozenset({"read"}),
+            permission="read service state",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_service_status_preview,
+            run_fn=_service_status_run,
+            verify_fn=_service_status_verify,
+            timeout_s=15.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="service.restart",
+            description="Restart a systemd service and verify it is active.",
+            args={
+                "service": ArgSpec(
+                    "str",
+                    "systemd unit/service name",
+                    required=True,
+                    pattern=SERVICE_PATTERN,
+                ),
+                "scope": ArgSpec(
+                    "str", "systemd scope", default="system", choices=SCOPE_CHOICES
+                ),
+            },
+            risk=frozenset({"privileged", "modify"}),
+            permission="restart systemd service (approval required)",
+            idempotency="converges to active state when repeated; no rollback",
+            rollback="none (restart is not reversible; approval bound to exact args)",
+            preview_fn=_service_restart_preview,
+            run_fn=_service_restart_run,
+            verify_fn=_service_restart_verify,
+            timeout_s=60.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="media.convert",
+            description="Convert audio/video/image files locally with ffmpeg and verify the output format.",
+            args={
+                "input": ArgSpec("str", "input media path", required=True),
+                "format": ArgSpec(
+                    "str",
+                    "target format",
+                    required=True,
+                    choices=tuple(sorted(MEDIA_FORMATS)),
+                ),
+                "output": ArgSpec("str", "optional output path (default: input stem + target extension)"),
+                "force": ArgSpec(
+                    "bool",
+                    "overwrite an existing output file (destructive, approval required)",
+                    default=False,
+                ),
+            },
+            risk=frozenset({"modify"}),
+            permission="write converted file (overwrite requires approval)",
+            idempotency="refuses overwrite by default; safe for new output path",
+            rollback="temporary output removed on failure; overwrite has no automatic rollback",
+            preview_fn=_media_convert_preview,
+            run_fn=_media_convert_run,
+            verify_fn=_media_convert_verify,
+            timeout_s=600.0,
+            dynamic_risk_fn=_media_dynamic_risk,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="files.search",
+            description="Search files by extension, size, name and depth using bounded local traversal.",
+            args={
+                "root": ArgSpec("str", "search root directory", default="."),
+                "extensions": ArgSpec(
+                    "list[str]",
+                    "file extensions without dot (e.g. pdf)",
+                    default=[],
+                    max_items=16,
+                    pattern=r"\.?[A-Za-z0-9]{1,12}",
+                ),
+                "min_size": ArgSpec(
+                    "int", "minimum file size in bytes", default=0, min_value=0
+                ),
+                "name_contains": ArgSpec("str", "substring matched case-insensitively in file name"),
+                "max_depth": ArgSpec("int", "maximum directory depth", default=4, min_value=1, max_value=20),
+                "limit": ArgSpec("int", "maximum results", default=100, min_value=1, max_value=1000),
+            },
+            risk=frozenset({"read"}),
+            permission="read-only file metadata search",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_files_search_preview,
+            run_fn=_files_search_run,
+            verify_fn=_files_search_verify,
+            timeout_s=30.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="system.status",
+            description="Collect local system status: CPU, memory, disk and optional GPU facts.",
+            args={
+                "include_gpu": ArgSpec(
+                    "bool", "query nvidia-smi if available", default=True
+                )
+            },
+            risk=frozenset({"read"}),
+            permission="read-only local system status",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_system_status_preview,
+            run_fn=_system_status_run,
+            verify_fn=_system_status_verify,
+            timeout_s=15.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="git.status",
+            description="Read git working tree status for a validated directory.",
+            args={"path": ArgSpec("str", "git repository directory", default=".")},
+            risk=frozenset({"read"}),
+            permission="read-only git status",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_git_status_preview,
+            run_fn=_git_status_run,
+            verify_fn=_git_status_verify,
+            timeout_s=20.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="docs.search",
+            description="Search the explicit opt-in local document index with citations.",
+            args={
+                "query": ArgSpec("str", "search words", required=True),
+                "limit": ArgSpec(
+                    "int", "maximum results", default=10, min_value=1, max_value=50
+                ),
+                "root": ArgSpec(
+                    "str", "optional granted root path filter"
+                ),
+                "embeddings": ArgSpec(
+                    "bool",
+                    "use local embeddings reranking when available",
+                    default=True,
+                ),
+            },
+            risk=frozenset({"read"}),
+            permission="read-only opt-in local document index search",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_docs_search_preview,
+            run_fn=_docs_search_run,
+            verify_fn=_docs_search_verify,
+            timeout_s=15.0,
+            model_local_only=True,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="memory.search",
+            description="Search explicit local user/project memory with SQLite FTS5.",
+            args={
+                "query": ArgSpec("str", "search words", required=True),
+                "scope": ArgSpec("str", "memory scope filter", choices=("user", "project")),
+                "limit": ArgSpec("int", "maximum results", default=10, min_value=1, max_value=50),
+            },
+            risk=frozenset({"read"}),
+            permission="read-only explicit memory search",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_memory_search_preview,
+            run_fn=_memory_search_run,
+            verify_fn=_memory_search_verify,
+            timeout_s=10.0,
+        )
+    )
+
+    return registry

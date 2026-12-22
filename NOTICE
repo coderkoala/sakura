@@ -1,6 +1,9 @@
-OpenAI Codex
-Copyright 2025 OpenAI
+Sakura — local-first personal assistant
+Copyright 2026 Sakura contributors
 
-This project includes code derived from [Ratatui](https://github.com/ratatui/ratatui), licensed under the MIT license.
-Copyright (c) 2016-2022 Florian Dehau
-Copyright (c) 2023-2025 The Ratatui Developers
+This repository contains a new standard-library Python implementation after removal of
+the former Open Interpreter/Codex Rust engine. No OpenAI Codex, Open Interpreter,
+Ratatui, V8, Voice or other removed engine source files are included.
+
+The project is licensed under the Apache License, Version 2.0 (see LICENSE).
+Third-party runtime dependencies: none beyond the Python standard library and SQLite.

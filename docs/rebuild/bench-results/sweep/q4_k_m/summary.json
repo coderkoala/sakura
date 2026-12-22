@@ -1,0 +1,1666 @@
+{
+  "started_at": "2026-12-21T17:58:48+00:00",
+  "model_label": "q4_k_m",
+  "model_path": "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+  "grid": "q4-tune",
+  "profiles": {
+    "fit-auto-8k": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "fit-auto-8k",
+        "description": "Default: automatic fit on 8 GiB VRAM, 8K context, 8/16 threads, 1 slot, prompt cache reuse.",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/fit-auto-8k.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/fit-auto-8k.json",
+      "ready": true,
+      "load_seconds": 10.52,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 1.123,
+          "ttft": 1.093,
+          "prompt_tok_s": 43.1,
+          "eval_tok_s": 26.75,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6880.0,
+            "vram_min_free_mib": 928.0,
+            "gpu_temp_max_c": 49.0,
+            "gpu_power_max_w": 29.01,
+            "gpu_util_max_pct": 18.0,
+            "cpu_max_pct": 71.2,
+            "min_mem_available_bytes": 29540638720,
+            "min_mem_available_gib": 27.51,
+            "min_swap_free_bytes": 65399181312,
+            "swap_used_peak_bytes": 3320287232,
+            "swap_used_peak_gib": 3.09
+          }
+        },
+        "warm": {
+          "wall": 0.491,
+          "ttft": 0.46,
+          "prompt_tok_s": 33.93,
+          "eval_tok_s": 32.31,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 22.389,
+          "ttft": 20.853,
+          "prompt_tok_s": 47.81,
+          "eval_tok_s": 21.37,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6890.0,
+            "vram_min_free_mib": 918.0,
+            "gpu_temp_max_c": 47.0,
+            "gpu_power_max_w": 29.01,
+            "gpu_util_max_pct": 37.0,
+            "cpu_max_pct": 58.4,
+            "min_mem_available_bytes": 29106905088,
+            "min_mem_available_gib": 27.11,
+            "min_swap_free_bytes": 65396953088,
+            "swap_used_peak_bytes": 3322515456,
+            "swap_used_peak_gib": 3.09
+          }
+        }
+      }
+    },
+    "n-cpu-moe-16": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--n-cpu-moe",
+        "16",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "n-cpu-moe-16",
+        "description": "fit-auto + --n-cpu-moe 16",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": 16,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-16.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-16.json",
+      "ready": false,
+      "load_seconds": 25.54,
+      "error": "load failed",
+      "log_tail": [
+        "0.00.715.096 W model has unused tensor blk.40.ffn_gate_exps.weight (size = 184549376 bytes) -- ignoring",
+        "0.00.715.108 W model has unused tensor blk.40.ffn_up_exps.weight (size = 184549376 bytes) -- ignoring",
+        "0.00.715.120 W model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring",
+        "0.00.715.132 W model has unused tensor blk.40.ffn_gate_shexp.weight (size = 720896 bytes) -- ignoring",
+        "0.00.715.144 W model has unused tensor blk.40.ffn_up_shexp.weight (size = 720896 bytes) -- ignoring",
+        "0.00.715.155 W model has unused tensor blk.40.ffn_down_shexp.weight (size = 720896 bytes) -- ignoring",
+        "0.00.715.169 W model has unused tensor blk.40.nextn.eh_proj.weight (size = 5767168 bytes) -- ignoring",
+        "0.00.715.182 W model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring",
+        "0.00.715.184 W model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring",
+        "0.00.715.187 W model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring",
+        "0.00.715.189 W model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1441792 bytes) -- ignoring",
+        "0.00.715.201 W model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1441792 bytes) -- ignoring",
+        "0.24.370.167 E ggml_backend_cuda_buffer_type_alloc_buffer: allocating 14361.78 MiB on device 0: cudaMalloc failed: out of memory",
+        "0.24.370.171 E ggml_backend_buft_alloc_buffer_n_default: failed to allocate CUDA0 buffer of size 15059422080",
+        "0.24.851.738 E llama_model_load: error loading model: unable to allocate CUDA0 buffer",
+        "0.24.851.745 E llama_model_load_from_file_impl: failed to load model",
+        "0.24.851.753 E cmn  common_init_: failed to load model '/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf'",
+        "0.24.851.759 E srv    load_model: failed to load model, '/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf'",
+        "0.24.851.778 I srv    operator(): operator(): cleaning up before exit...",
+        "0.24.852.253 E srv  server_run_i: exiting due to model loading error"
+      ]
+    },
+    "n-cpu-moe-24": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--n-cpu-moe",
+        "24",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "n-cpu-moe-24",
+        "description": "fit-auto + --n-cpu-moe 24",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": 24,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-24.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-24.json",
+      "ready": false,
+      "load_seconds": 3.03,
+      "error": "load failed",
+      "log_tail": [
+        "0.00.803.907 W model has unused tensor blk.40.ffn_gate_exps.weight (size = 184549376 bytes) -- ignoring",
+        "0.00.803.920 W model has unused tensor blk.40.ffn_up_exps.weight (size = 184549376 bytes) -- ignoring",
+        "0.00.803.934 W model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring",
+        "0.00.803.947 W model has unused tensor blk.40.ffn_gate_shexp.weight (size = 720896 bytes) -- ignoring",
+        "0.00.803.961 W model has unused tensor blk.40.ffn_up_shexp.weight (size = 720896 bytes) -- ignoring",
+        "0.00.803.973 W model has unused tensor blk.40.ffn_down_shexp.weight (size = 720896 bytes) -- ignoring",
+        "0.00.803.988 W model has unused tensor blk.40.nextn.eh_proj.weight (size = 5767168 bytes) -- ignoring",
+        "0.00.804.001 W model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring",
+        "0.00.804.005 W model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring",
+        "0.00.804.009 W model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring",
+        "0.00.804.011 W model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1441792 bytes) -- ignoring",
+        "0.00.804.023 W model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1441792 bytes) -- ignoring",
+        "0.02.020.708 E ggml_backend_cuda_buffer_type_alloc_buffer: allocating 10649.78 MiB on device 0: cudaMalloc failed: out of memory",
+        "0.02.020.712 E ggml_backend_buft_alloc_buffer_n_default: failed to allocate CUDA0 buffer of size 11167107968",
+        "0.02.493.110 E llama_model_load: error loading model: unable to allocate CUDA0 buffer",
+        "0.02.493.116 E llama_model_load_from_file_impl: failed to load model",
+        "0.02.493.124 E cmn  common_init_: failed to load model '/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf'",
+        "0.02.493.128 E srv    load_model: failed to load model, '/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf'",
+        "0.02.493.147 I srv    operator(): operator(): cleaning up before exit...",
+        "0.02.493.814 E srv  server_run_i: exiting due to model loading error"
+      ]
+    },
+    "n-cpu-moe-32": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--n-cpu-moe",
+        "32",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "n-cpu-moe-32",
+        "description": "fit-auto + --n-cpu-moe 32",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": 32,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-32.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-32.json",
+      "ready": true,
+      "load_seconds": 2.99,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 1.526,
+          "ttft": 1.492,
+          "prompt_tok_s": 25.78,
+          "eval_tok_s": 30.34,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7762.0,
+            "vram_min_free_mib": 46.0,
+            "gpu_temp_max_c": 45.0,
+            "gpu_power_max_w": 36.89,
+            "gpu_util_max_pct": 66.0,
+            "cpu_max_pct": 69.2,
+            "min_mem_available_bytes": 29539794944,
+            "min_mem_available_gib": 27.51,
+            "min_swap_free_bytes": 65207250944,
+            "swap_used_peak_bytes": 3512217600,
+            "swap_used_peak_gib": 3.27
+          }
+        },
+        "warm": {
+          "wall": 0.504,
+          "ttft": 0.475,
+          "prompt_tok_s": 30.57,
+          "eval_tok_s": 34.06,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 7.829,
+          "ttft": null,
+          "prompt_tok_s": null,
+          "eval_tok_s": null,
+          "usage": null,
+          "peaks": {
+            "vram_peak_mib": 7762.0,
+            "vram_min_free_mib": 46.0,
+            "gpu_temp_max_c": 45.0,
+            "gpu_power_max_w": 29.59,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 16.7,
+            "min_mem_available_bytes": 29651591168,
+            "min_mem_available_gib": 27.62,
+            "min_swap_free_bytes": 64848707584,
+            "swap_used_peak_bytes": 3870760960,
+            "swap_used_peak_gib": 3.6
+          }
+        }
+      }
+    },
+    "n-cpu-moe-40": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--n-cpu-moe",
+        "40",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "n-cpu-moe-40",
+        "description": "fit-auto + --n-cpu-moe 40",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": 40,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-40.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/n-cpu-moe-40.json",
+      "ready": true,
+      "load_seconds": 3.05,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 1.269,
+          "ttft": 1.237,
+          "prompt_tok_s": 34.0,
+          "eval_tok_s": 28.95,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 3282.0,
+            "vram_min_free_mib": 4526.0,
+            "gpu_temp_max_c": 48.0,
+            "gpu_power_max_w": 30.08,
+            "gpu_util_max_pct": 3.0,
+            "cpu_max_pct": 83.9,
+            "min_mem_available_bytes": 29381431296,
+            "min_mem_available_gib": 27.36,
+            "min_swap_free_bytes": 65378041856,
+            "swap_used_peak_bytes": 3341426688,
+            "swap_used_peak_gib": 3.11
+          }
+        },
+        "warm": {
+          "wall": 0.58,
+          "ttft": 0.549,
+          "prompt_tok_s": 21.83,
+          "eval_tok_s": 30.43,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 5.207,
+          "ttft": 4.006,
+          "prompt_tok_s": 280.37,
+          "eval_tok_s": 30.49,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 3293.0,
+            "vram_min_free_mib": 4515.0,
+            "gpu_temp_max_c": 50.0,
+            "gpu_power_max_w": 43.3,
+            "gpu_util_max_pct": 80.0,
+            "cpu_max_pct": 59.4,
+            "min_mem_available_bytes": 29039616000,
+            "min_mem_available_gib": 27.05,
+            "min_swap_free_bytes": 65364754432,
+            "swap_used_peak_bytes": 3354714112,
+            "swap_used_peak_gib": 3.12
+          }
+        }
+      }
+    },
+    "ubatch-128": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--ubatch-size",
+        "128",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "ubatch-128",
+        "description": "fit-auto + --ubatch-size 128",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": 128,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/ubatch-128.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/ubatch-128.json",
+      "ready": true,
+      "load_seconds": 8.52,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 0.948,
+          "ttft": 0.918,
+          "prompt_tok_s": 50.58,
+          "eval_tok_s": 32.19,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7056.0,
+            "vram_min_free_mib": 752.0,
+            "gpu_temp_max_c": 47.0,
+            "gpu_power_max_w": 40.94,
+            "gpu_util_max_pct": 3.0,
+            "cpu_max_pct": 74.0,
+            "min_mem_available_bytes": 29607870464,
+            "min_mem_available_gib": 27.57,
+            "min_swap_free_bytes": 65350598656,
+            "swap_used_peak_bytes": 3368869888,
+            "swap_used_peak_gib": 3.14
+          }
+        },
+        "warm": {
+          "wall": 0.639,
+          "ttft": 0.609,
+          "prompt_tok_s": 14.63,
+          "eval_tok_s": 33.01,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 9.851,
+          "ttft": 8.618,
+          "prompt_tok_s": 123.12,
+          "eval_tok_s": 29.41,
+          "usage": {
+            "completion_tokens": 58,
+            "prompt_tokens": 959,
+            "total_tokens": 1017,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7100.0,
+            "vram_min_free_mib": 708.0,
+            "gpu_temp_max_c": 51.0,
+            "gpu_power_max_w": 45.69,
+            "gpu_util_max_pct": 91.0,
+            "cpu_max_pct": 73.9,
+            "min_mem_available_bytes": 29154787328,
+            "min_mem_available_gib": 27.15,
+            "min_swap_free_bytes": 64828350464,
+            "swap_used_peak_bytes": 3891118080,
+            "swap_used_peak_gib": 3.62
+          }
+        }
+      }
+    },
+    "ubatch-256": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--ubatch-size",
+        "256",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "ubatch-256",
+        "description": "fit-auto + --ubatch-size 256",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": 256,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/ubatch-256.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/ubatch-256.json",
+      "ready": true,
+      "load_seconds": 5.72,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 1.913,
+          "ttft": 1.881,
+          "prompt_tok_s": 19.24,
+          "eval_tok_s": 29.65,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7077.0,
+            "vram_min_free_mib": 732.0,
+            "gpu_temp_max_c": 47.0,
+            "gpu_power_max_w": 22.29,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 96.5,
+            "min_mem_available_bytes": 29552345088,
+            "min_mem_available_gib": 27.52,
+            "min_swap_free_bytes": 65311031296,
+            "swap_used_peak_bytes": 3408437248,
+            "swap_used_peak_gib": 3.17
+          }
+        },
+        "warm": {
+          "wall": 1.144,
+          "ttft": 1.112,
+          "prompt_tok_s": 5.28,
+          "eval_tok_s": 31.17,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 7.672,
+          "ttft": 6.53,
+          "prompt_tok_s": 159.13,
+          "eval_tok_s": 32.95,
+          "usage": {
+            "completion_tokens": 57,
+            "prompt_tokens": 959,
+            "total_tokens": 1016,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7093.0,
+            "vram_min_free_mib": 715.0,
+            "gpu_temp_max_c": 51.0,
+            "gpu_power_max_w": 46.8,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 52.6,
+            "min_mem_available_bytes": 29278695424,
+            "min_mem_available_gib": 27.27,
+            "min_swap_free_bytes": 65196822528,
+            "swap_used_peak_bytes": 3522646016,
+            "swap_used_peak_gib": 3.28
+          }
+        }
+      }
+    },
+    "ubatch-1024": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--ubatch-size",
+        "1024",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "ubatch-1024",
+        "description": "fit-auto + --ubatch-size 1024",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": 1024,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/ubatch-1024.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/ubatch-1024.json",
+      "ready": true,
+      "load_seconds": 6.03,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 0.992,
+          "ttft": 0.962,
+          "prompt_tok_s": 46.83,
+          "eval_tok_s": 32.33,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6988.0,
+            "vram_min_free_mib": 820.0,
+            "gpu_temp_max_c": 48.0,
+            "gpu_power_max_w": 31.4,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 76.6,
+            "min_mem_available_bytes": 29701521408,
+            "min_mem_available_gib": 27.66,
+            "min_swap_free_bytes": 65260101632,
+            "swap_used_peak_bytes": 3459366912,
+            "swap_used_peak_gib": 3.22
+          }
+        },
+        "warm": {
+          "wall": 0.532,
+          "ttft": 0.501,
+          "prompt_tok_s": 28.06,
+          "eval_tok_s": 30.93,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 5.687,
+          "ttft": 4.547,
+          "prompt_tok_s": 276.64,
+          "eval_tok_s": 32.29,
+          "usage": {
+            "completion_tokens": 57,
+            "prompt_tokens": 959,
+            "total_tokens": 1016,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7006.0,
+            "vram_min_free_mib": 802.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 46.89,
+            "gpu_util_max_pct": 70.0,
+            "cpu_max_pct": 50.4,
+            "min_mem_available_bytes": 29307297792,
+            "min_mem_available_gib": 27.29,
+            "min_swap_free_bytes": 65238478848,
+            "swap_used_peak_bytes": 3480989696,
+            "swap_used_peak_gib": 3.24
+          }
+        }
+      }
+    },
+    "threads-12": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "12",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "threads-12",
+        "description": "fit-auto + --threads 12",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 12,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/threads-12.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/threads-12.json",
+      "ready": true,
+      "load_seconds": 5.52,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 0.842,
+          "ttft": 0.813,
+          "prompt_tok_s": 65.23,
+          "eval_tok_s": 30.29,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6896.0,
+            "vram_min_free_mib": 912.0,
+            "gpu_temp_max_c": 49.0,
+            "gpu_power_max_w": 23.54,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 69.0,
+            "min_mem_available_bytes": 29735616512,
+            "min_mem_available_gib": 27.69,
+            "min_swap_free_bytes": 65255903232,
+            "swap_used_peak_bytes": 3463565312,
+            "swap_used_peak_gib": 3.23
+          }
+        },
+        "warm": {
+          "wall": 0.545,
+          "ttft": 0.516,
+          "prompt_tok_s": 22.89,
+          "eval_tok_s": 32.54,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 4.382,
+          "ttft": 3.248,
+          "prompt_tok_s": 356.82,
+          "eval_tok_s": 32.44,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6906.0,
+            "vram_min_free_mib": 902.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 46.25,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 74.9,
+            "min_mem_available_bytes": 29494915072,
+            "min_mem_available_gib": 27.47,
+            "min_swap_free_bytes": 65144205312,
+            "swap_used_peak_bytes": 3575263232,
+            "swap_used_peak_gib": 3.33
+          }
+        }
+      }
+    },
+    "threads-16": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "16",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "threads-16",
+        "description": "fit-auto + --threads 16",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 16,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/threads-16.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/threads-16.json",
+      "ready": true,
+      "load_seconds": 5.39,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 1.468,
+          "ttft": 1.403,
+          "prompt_tok_s": 48.98,
+          "eval_tok_s": 13.72,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6896.0,
+            "vram_min_free_mib": 912.0,
+            "gpu_temp_max_c": 49.0,
+            "gpu_power_max_w": 28.06,
+            "gpu_util_max_pct": 5.0,
+            "cpu_max_pct": 93.9,
+            "min_mem_available_bytes": 29310013440,
+            "min_mem_available_gib": 27.3,
+            "min_swap_free_bytes": 65263456256,
+            "swap_used_peak_bytes": 3456012288,
+            "swap_used_peak_gib": 3.22
+          }
+        },
+        "warm": {
+          "wall": 0.84,
+          "ttft": 0.759,
+          "prompt_tok_s": 33.99,
+          "eval_tok_s": 16.67,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 5.826,
+          "ttft": 3.583,
+          "prompt_tok_s": 369.66,
+          "eval_tok_s": 17.02,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6906.0,
+            "vram_min_free_mib": 902.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 37.89,
+            "gpu_util_max_pct": 0.0,
+            "cpu_max_pct": 94.9,
+            "min_mem_available_bytes": 28917821440,
+            "min_mem_available_gib": 26.93,
+            "min_swap_free_bytes": 65266647040,
+            "swap_used_peak_bytes": 3452821504,
+            "swap_used_peak_gib": 3.22
+          }
+        }
+      }
+    },
+    "batch-4096": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--batch-size",
+        "4096",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "batch-4096",
+        "description": "fit-auto + --batch-size 4096",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": 4096,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/batch-4096.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/batch-4096.json",
+      "ready": true,
+      "load_seconds": 5.01,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 0.855,
+          "ttft": 0.824,
+          "prompt_tok_s": 63.16,
+          "eval_tok_s": 30.39,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6897.0,
+            "vram_min_free_mib": 911.0,
+            "gpu_temp_max_c": 50.0,
+            "gpu_power_max_w": 24.07,
+            "gpu_util_max_pct": 16.0,
+            "cpu_max_pct": 68.6,
+            "min_mem_available_bytes": 29299064832,
+            "min_mem_available_gib": 27.29,
+            "min_swap_free_bytes": 65268740096,
+            "swap_used_peak_bytes": 3450728448,
+            "swap_used_peak_gib": 3.21
+          }
+        },
+        "warm": {
+          "wall": 0.483,
+          "ttft": 0.453,
+          "prompt_tok_s": 35.03,
+          "eval_tok_s": 32.69,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 4.202,
+          "ttft": 3.098,
+          "prompt_tok_s": 377.29,
+          "eval_tok_s": 33.14,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6897.0,
+            "vram_min_free_mib": 912.0,
+            "gpu_temp_max_c": 53.0,
+            "gpu_power_max_w": 46.65,
+            "gpu_util_max_pct": 49.0,
+            "cpu_max_pct": 49.6,
+            "min_mem_available_bytes": 28931870720,
+            "min_mem_available_gib": 26.94,
+            "min_swap_free_bytes": 65311793152,
+            "swap_used_peak_bytes": 3407675392,
+            "swap_used_peak_gib": 3.17
+          }
+        }
+      }
+    },
+    "ctx16k": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "16384",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "ctx16k",
+        "description": "explicit 16K context",
+        "context_length": 16384,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": null,
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/ctx16k.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/ctx16k.json",
+      "ready": true,
+      "load_seconds": 5.29,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 0.775,
+          "ttft": 0.745,
+          "prompt_tok_s": 74.79,
+          "eval_tok_s": 31.08,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 6994.0,
+            "vram_min_free_mib": 815.0,
+            "gpu_temp_max_c": 50.0,
+            "gpu_power_max_w": 25.77,
+            "gpu_util_max_pct": 7.0,
+            "cpu_max_pct": 63.5,
+            "min_mem_available_bytes": 29185978368,
+            "min_mem_available_gib": 27.18,
+            "min_swap_free_bytes": 65312251904,
+            "swap_used_peak_bytes": 3407216640,
+            "swap_used_peak_gib": 3.17
+          }
+        },
+        "warm": {
+          "wall": 0.475,
+          "ttft": 0.446,
+          "prompt_tok_s": 35.9,
+          "eval_tok_s": 33.11,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 4.13,
+          "ttft": 3.029,
+          "prompt_tok_s": 385.76,
+          "eval_tok_s": 33.33,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7004.0,
+            "vram_min_free_mib": 805.0,
+            "gpu_temp_max_c": 52.0,
+            "gpu_power_max_w": 46.82,
+            "gpu_util_max_pct": 7.0,
+            "cpu_max_pct": 50.4,
+            "min_mem_available_bytes": 28774121472,
+            "min_mem_available_gib": 26.8,
+            "min_swap_free_bytes": 65312247808,
+            "swap_used_peak_bytes": 3407220736,
+            "swap_used_peak_gib": 3.17
+          }
+        }
+      }
+    },
+    "mtp": {
+      "command": [
+        "/home/user/.local/opt/llama.cpp/v1.2.0/bin/llama-server",
+        "--model",
+        "/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf",
+        "--alias",
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+        "--port",
+        "8080",
+        "--host",
+        "127.0.0.1",
+        "--no-webui",
+        "--offline",
+        "--jinja",
+        "--ctx-size",
+        "8192",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "768",
+        "--spec-type",
+        "draft-mtp",
+        "--parallel",
+        "1",
+        "--cache-reuse",
+        "256",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "16"
+      ],
+      "profile": {
+        "name": "mtp",
+        "description": "fit-auto + --spec-type draft-mtp",
+        "context_length": 8192,
+        "fit": true,
+        "fit_target_mib": 768,
+        "parallel": 1,
+        "cache_reuse": 256,
+        "threads": 8,
+        "threads_batch": 16,
+        "cpu_moe": false,
+        "n_gpu_layers": null,
+        "n_cpu_moe": null,
+        "moe_cache_mib": null,
+        "moe_cache_cpu_share": null,
+        "spec_type": "draft-mtp",
+        "batch_size": null,
+        "ubatch_size": null,
+        "flash_attn": "on",
+        "cache_type_k": "q8_0",
+        "cache_type_v": "q8_0",
+        "extra_flags": []
+      },
+      "log": "docs/rebuild/bench-results/sweep/q4_k_m/mtp.log",
+      "output": "docs/rebuild/bench-results/sweep/q4_k_m/mtp.json",
+      "ready": true,
+      "load_seconds": 5.51,
+      "screening_returncode": 0,
+      "metrics": {
+        "short": {
+          "wall": 0.864,
+          "ttft": 0.864,
+          "prompt_tok_s": 57.19,
+          "eval_tok_s": 33.79,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7036.0,
+            "vram_min_free_mib": 773.0,
+            "gpu_temp_max_c": 48.0,
+            "gpu_power_max_w": 28.16,
+            "gpu_util_max_pct": 6.0,
+            "cpu_max_pct": 65.6,
+            "min_mem_available_bytes": 29059018752,
+            "min_mem_available_gib": 27.06,
+            "min_swap_free_bytes": 65312436224,
+            "swap_used_peak_bytes": 3407032320,
+            "swap_used_peak_gib": 3.17
+          }
+        },
+        "warm": {
+          "wall": 0.41,
+          "ttft": 0.41,
+          "prompt_tok_s": 35.3,
+          "eval_tok_s": 40.66,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 29,
+            "total_tokens": 42,
+            "prompt_tokens_details": {
+              "cached_tokens": 25
+            }
+          }
+        },
+        "long": {
+          "wall": 5.078,
+          "ttft": 3.509,
+          "prompt_tok_s": 355.92,
+          "eval_tok_s": 23.01,
+          "usage": {
+            "completion_tokens": 56,
+            "prompt_tokens": 959,
+            "total_tokens": 1015,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "peaks": {
+            "vram_peak_mib": 7051.0,
+            "vram_min_free_mib": 758.0,
+            "gpu_temp_max_c": 51.0,
+            "gpu_power_max_w": 38.01,
+            "gpu_util_max_pct": 65.0,
+            "cpu_max_pct": 91.9,
+            "min_mem_available_bytes": 28645777408,
+            "min_mem_available_gib": 26.68,
+            "min_swap_free_bytes": 65312485376,
+            "swap_used_peak_bytes": 3406983168,
+            "swap_used_peak_gib": 3.17
+          }
+        }
+      }
+    }
+  },
+  "finished_at": "2026-12-21T18:02:40+00:00"
+}

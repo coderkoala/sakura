@@ -1,0 +1,65 @@
+"""Shared test helpers. All state lives in temporary directories."""
+
+import os
+from pathlib import Path
+
+from sakura.app import SakuraApp
+from sakura.config import Config, config_from_dict, default_config
+from sakura.runtime import RuntimePaths
+
+
+def make_paths(tmp: Path) -> RuntimePaths:
+    home = tmp / "home"
+    sakura_home = tmp / "sakura-home"
+    return RuntimePaths.from_env(
+        {
+            "HOME": str(home),
+            "SAKURA_HOME": str(sakura_home),
+        }
+    )
+
+
+def make_config(server_url: str, *, model: str = "model-a", provider_id: str = "fake") -> Config:
+    roles = {
+        role: "test-model"
+        for role in ("primary", "coding", "fast", "heavy", "embeddings", "vision", "speech")
+    }
+    return config_from_dict(
+        {
+            "models": {
+                "providers": {
+                    provider_id: {
+                        "type": "openai_compatible",
+                        "base_url": server_url,
+                        "locality": "local",
+                        "timeout_s": 5.0,
+                    }
+                },
+                "catalog": {
+                    "test-model": {
+                        "provider": provider_id,
+                        "model": model,
+                        "context_length": 4096,
+                        "context_extended": 8192,
+                    }
+                },
+                "roles": roles,
+            }
+        }
+    )
+
+
+def make_app(tmp: Path, *, config: Config | None = None) -> SakuraApp:
+    return SakuraApp.create(paths=make_paths(tmp), config=config or default_config())
+
+
+def write_executable(path: Path, content: str) -> Path:
+    path.write_text(content, encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def env_with_fake_bin(fake_bin: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
+    return env

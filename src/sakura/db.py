@@ -1,0 +1,408 @@
+"""SQLite + FTS5 storage for Sakura.
+
+Separate tables own conversations, explicit memories, jobs/logs, execution audit
+records, approvals, and model call metadata. There is no implicit ingestion path for
+shell history or arbitrary files.
+"""
+
+import os
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .privacy import tighten_database_files, tighten_private_file
+
+SCHEMA_VERSION = 6
+
+MIGRATION_1 = """
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  applied_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  metadata_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_conversations_cid ON conversations(conversation_id, id);
+CREATE VIRTUAL TABLE IF NOT EXISTS conversations_fts USING fts5(content);
+CREATE TRIGGER IF NOT EXISTS conversations_ai AFTER INSERT ON conversations BEGIN
+  INSERT INTO conversations_fts(rowid, content) VALUES (new.id, new.content);
+END;
+CREATE TRIGGER IF NOT EXISTS conversations_ad AFTER DELETE ON conversations BEGIN
+  DELETE FROM conversations_fts WHERE rowid = old.id;
+END;
+
+CREATE TABLE IF NOT EXISTS memories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL CHECK(scope IN ('user','project')),
+  project_path TEXT,
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'cli'
+);
+CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories(scope, project_path);
+CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(content);
+CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memories BEGIN
+  INSERT INTO memories_fts(rowid, content) VALUES (new.id, new.content);
+END;
+CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memories BEGIN
+  DELETE FROM memories_fts WHERE rowid = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memories BEGIN
+  DELETE FROM memories_fts WHERE rowid = old.id;
+  INSERT INTO memories_fts(rowid, content) VALUES (new.id, new.content);
+END;
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('capability','command','reminder')),
+  payload_json TEXT NOT NULL,
+  state TEXT NOT NULL,
+  due_at TEXT,
+  interval_seconds INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  pid INTEGER,
+  cancel_requested INTEGER NOT NULL DEFAULT 0,
+  exit_code INTEGER,
+  result_json TEXT,
+  error TEXT,
+  verification_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_due ON jobs(state, due_at);
+CREATE TABLE IF NOT EXISTS job_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  ts TEXT NOT NULL,
+  stream TEXT NOT NULL,
+  line TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_job_logs_job ON job_logs(job_id, id);
+
+CREATE TABLE IF NOT EXISTS execution_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id TEXT,
+  capability_id TEXT NOT NULL,
+  args_digest TEXT,
+  args_json TEXT,
+  actor TEXT NOT NULL,
+  source TEXT NOT NULL,
+  policy_decision TEXT NOT NULL,
+  approval_id TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  status TEXT NOT NULL,
+  exit_code INTEGER,
+  verification_json TEXT,
+  output_summary TEXT,
+  details_json TEXT,
+  prev_hash TEXT NOT NULL,
+  record_hash TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY,
+  capability_id TEXT NOT NULL,
+  args_json TEXT NOT NULL,
+  args_digest TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  source TEXT NOT NULL,
+  preview_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','approved','denied','used','expired')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  decided_at TEXT,
+  used_at TEXT,
+  reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_approvals_digest ON approvals(args_digest, status);
+
+CREATE TABLE IF NOT EXISTS model_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL,
+  conversation_id TEXT,
+  provider_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  locality TEXT NOT NULL,
+  status TEXT NOT NULL,
+  duration_ms INTEGER,
+  usage_json TEXT,
+  error TEXT
+);
+"""
+
+MIGRATION_2 = """
+ALTER TABLE memories ADD COLUMN sensitivity TEXT NOT NULL DEFAULT 'normal';
+ALTER TABLE memories ADD COLUMN expires_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_memories_expires ON memories(expires_at);
+"""
+
+MIGRATION_3 = """
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  cwd TEXT NOT NULL,
+  state TEXT NOT NULL,
+  pause_requested INTEGER NOT NULL DEFAULT 0,
+  cancel_requested INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT,
+  error TEXT,
+  result_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_state ON tasks(state);
+
+CREATE TABLE IF NOT EXISTS task_steps (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  step_index INTEGER NOT NULL,
+  step_id TEXT NOT NULL,
+  capability_id TEXT NOT NULL,
+  args_json TEXT NOT NULL,
+  args_digest TEXT,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  approval_id TEXT,
+  audit_id INTEGER,
+  result_json TEXT,
+  verification_json TEXT,
+  error TEXT,
+  started_at TEXT,
+  updated_at TEXT NOT NULL,
+  finished_at TEXT,
+  PRIMARY KEY (task_id, step_index),
+  UNIQUE (task_id, step_id)
+);
+CREATE INDEX IF NOT EXISTS idx_task_steps_task ON task_steps(task_id, step_index);
+"""
+
+MIGRATION_4 = """
+CREATE TABLE IF NOT EXISTS doc_roots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  root_path TEXT NOT NULL UNIQUE,
+  embeddings_enabled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  last_indexed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS doc_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  root_id INTEGER NOT NULL REFERENCES doc_roots(id) ON DELETE CASCADE,
+  path TEXT NOT NULL UNIQUE,
+  source_kind TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  mtime_ns INTEGER,
+  extracted_chars INTEGER NOT NULL DEFAULT 0,
+  chunk_count INTEGER NOT NULL DEFAULT 0,
+  indexed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_doc_documents_root ON doc_documents(root_id);
+
+CREATE TABLE IF NOT EXISTS doc_chunks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  document_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL,
+  start_line INTEGER NOT NULL,
+  end_line INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  char_count INTEGER NOT NULL,
+  UNIQUE(document_id, chunk_index)
+);
+CREATE INDEX IF NOT EXISTS idx_doc_chunks_document ON doc_chunks(document_id);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS doc_chunks_fts USING fts5(content);
+CREATE TRIGGER IF NOT EXISTS doc_chunks_ai AFTER INSERT ON doc_chunks BEGIN
+  INSERT INTO doc_chunks_fts(rowid, content) VALUES (new.id, new.content);
+END;
+CREATE TRIGGER IF NOT EXISTS doc_chunks_ad AFTER DELETE ON doc_chunks BEGIN
+  DELETE FROM doc_chunks_fts WHERE rowid = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS doc_chunks_au AFTER UPDATE ON doc_chunks BEGIN
+  DELETE FROM doc_chunks_fts WHERE rowid = old.id;
+  INSERT INTO doc_chunks_fts(rowid, content) VALUES (new.id, new.content);
+END;
+
+CREATE TABLE IF NOT EXISTS doc_chunk_vectors (
+  chunk_id INTEGER PRIMARY KEY REFERENCES doc_chunks(id) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  vector_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_doc_chunk_vectors_model ON doc_chunk_vectors(model);
+"""
+
+MIGRATION_5 = """
+CREATE TABLE IF NOT EXISTS sessions (
+  name TEXT PRIMARY KEY,
+  allowed_capabilities_json TEXT,
+  max_model_calls_per_ask INTEGER NOT NULL DEFAULT 0,
+  max_tool_calls_per_ask INTEGER NOT NULL DEFAULT 0,
+  max_mutating_calls_per_ask INTEGER NOT NULL DEFAULT 0,
+  max_task_calls INTEGER NOT NULL DEFAULT 0,
+  rate_window_seconds INTEGER NOT NULL DEFAULT 60,
+  max_model_calls_per_window INTEGER NOT NULL DEFAULT 0,
+  max_tool_calls_per_window INTEGER NOT NULL DEFAULT 0,
+  max_mutating_calls_per_window INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_usage (
+  name TEXT PRIMARY KEY REFERENCES sessions(name) ON DELETE CASCADE,
+  model_calls INTEGER NOT NULL DEFAULT 0,
+  tool_calls INTEGER NOT NULL DEFAULT 0,
+  mutating_calls INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_rate_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_name TEXT NOT NULL REFERENCES sessions(name) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('model','tool','mutating')),
+  ts REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_session_rate_events
+  ON session_rate_events(session_name, kind, ts);
+
+CREATE TABLE IF NOT EXISTS session_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+ALTER TABLE tasks ADD COLUMN session_snapshot_json TEXT;
+ALTER TABLE tasks ADD COLUMN calls_used INTEGER NOT NULL DEFAULT 0;
+"""
+
+MIGRATION_6 = """
+CREATE TABLE IF NOT EXISTS model_package_verifications (
+  catalog_entry TEXT PRIMARY KEY,
+  status TEXT NOT NULL CHECK(status IN ('verified','failed')),
+  package_digest TEXT,
+  license TEXT,
+  expected_json TEXT NOT NULL,
+  files_json TEXT NOT NULL,
+  error TEXT,
+  verified_at TEXT,
+  checked_at TEXT NOT NULL
+);
+
+ALTER TABLE model_calls ADD COLUMN package_digest TEXT;
+"""
+
+MIGRATIONS = [
+    (1, MIGRATION_1),
+    (2, MIGRATION_2),
+    (3, MIGRATION_3),
+    (4, MIGRATION_4),
+    (5, MIGRATION_5),
+    (6, MIGRATION_6),
+]
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Database:
+    def __init__(self, path: Path | str | None = None, connection: sqlite3.Connection | None = None):
+        if connection is not None:
+            self.conn = connection
+            self._owned = False
+        else:
+            if path is None:
+                raise ValueError("Database requires a path or connection")
+            self.path = Path(path).expanduser()
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            # Pre-create the DB with owner-only mode so it is never briefly world-readable.
+            if not self.path.exists():
+                fd = os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600)
+                os.close(fd)
+            tighten_private_file(self.path)
+            self.conn = sqlite3.connect(str(self.path), timeout=10.0)
+            self._owned = True
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA foreign_keys = ON")
+            self.conn.execute("PRAGMA secure_delete = ON")
+            try:
+                self.conn.execute("PRAGMA journal_mode = WAL")
+            except sqlite3.DatabaseError:
+                pass
+            self.conn.execute("PRAGMA busy_timeout = 5000")
+        if self.conn.row_factory is None:
+            self.conn.row_factory = sqlite3.Row
+        try:
+            self.conn.execute("PRAGMA secure_delete = ON")
+        except sqlite3.DatabaseError:
+            pass
+        self.migrate()
+        if self._owned and hasattr(self, "path"):
+            tighten_database_files(self.path)
+
+    def migrate(self) -> None:
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+        )
+        applied = {
+            row[0]
+            for row in self.conn.execute("SELECT version FROM schema_migrations").fetchall()
+        }
+        for version, sql in MIGRATIONS:
+            if version in applied:
+                continue
+            self.conn.executescript(sql)
+            self.conn.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(?, ?)",
+                (version, utc_now()),
+            )
+            self.conn.commit()
+
+    def new_connection(self) -> sqlite3.Connection:
+        """Open a second connection to the same database for background threads/workers."""
+        if self._owned and hasattr(self, "path"):
+            conn = sqlite3.connect(str(self.path), timeout=10.0)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA secure_delete = ON")
+            conn.execute("PRAGMA busy_timeout = 5000")
+            tighten_database_files(self.path)
+            return conn
+        return self.conn
+
+    def secure_vacuum(self) -> None:
+        """Overwrite free pages and truncate WAL after explicit deletes/prunes."""
+        if self.conn.in_transaction:
+            self.conn.commit()
+        try:
+            self.conn.execute("PRAGMA secure_delete = ON")
+            self.conn.execute("VACUUM")
+            try:
+                self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.DatabaseError:
+                pass
+        except sqlite3.DatabaseError:
+            pass
+        if self._owned and hasattr(self, "path"):
+            tighten_database_files(self.path)
+
+    def close(self) -> None:
+        if self._owned:
+            self.conn.close()
+
+    def __enter__(self) -> "Database":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()

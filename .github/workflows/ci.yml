@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Compile Python sources and tests
+        run: python3 -m compileall -q src tests scripts
+      - name: Run unit/security/regression tests
+        env:
+          PYTHONPATH: src
+        run: python3 -m unittest discover -s tests -v
+      - name: Shell syntax and lint
+        run: |
+          bash -n shell/sakura.bash scripts/install.sh
+          shellcheck shell/sakura.bash scripts/install.sh
+      - name: Offline CLI smoke tests (no model required)
+        env:
+          PYTHONPATH: src
+          HOME: ${{ github.workspace }}/.ci-home
+          SAKURA_HOME: ${{ github.workspace }}/.ci-home/sakura
+        run: |
+          mkdir -p "$HOME"
+          python3 -m sakura --version
+          python3 -m sakura capabilities --json >/dev/null
+          python3 -m sakura status --json >/dev/null
+          python3 -m sakura dispatch --json --dry-run -- '?files' find large PDFs >/dev/null
+          python3 -m sakura models launch-command --model-path /tmp/model.gguf --json >/dev/null
+          python3 -m sakura models profiles --json >/dev/null
+          python3 -m sakura health --json >/dev/null
+          python3 scripts/benchmark_inference.py --help >/dev/null
+          python3 scripts/run_llama_benchmarks.py --help >/dev/null
+          python3 scripts/benchmark_capabilities.py --help >/dev/null
+          python3 scripts/run_inference_sweep.py --help >/dev/null
+          bash scripts/install.sh --dry-run
+      - name: Verify old engine paths are absent
+        run: |
+          test ! -e codex-rs
+          test ! -e codex-cli
+          test ! -e sdk
+          test ! -e third_party
+          test ! -e bazel
+          test ! -e patches
+          test ! -e .rebuild-staging

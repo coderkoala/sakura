@@ -1,0 +1,69 @@
+0.00.076.315 I srv  llama_server: initializing ...
+0.00.076.328 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.076.569 I srv  init_listene: The UI is disabled
+0.00.076.571 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable
+0.00.076.738 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.079.310 I srv    load_model: loading model '/home/user/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf'
+0.00.594.044 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance
+0.00.604.533 W model has unused tensor blk.40.hc_attn_norm.weight (size = 32768 bytes) -- ignoring
+0.00.604.537 W model has unused tensor blk.40.hc_attn_up.weight (size = 1441792 bytes) -- ignoring
+0.00.604.549 W model has unused tensor blk.40.hc_attn_down_inject.weight (size = 1464320 bytes) -- ignoring
+0.00.604.583 W model has unused tensor blk.40.hc_ffn_norm.weight (size = 32768 bytes) -- ignoring
+0.00.604.585 W model has unused tensor blk.40.hc_ffn_up.weight (size = 1441792 bytes) -- ignoring
+0.00.604.597 W model has unused tensor blk.40.hc_ffn_down_inject.weight (size = 1464320 bytes) -- ignoring
+0.00.604.643 W model has unused tensor blk.40.attn_q.weight (size = 11534336 bytes) -- ignoring
+0.00.604.656 W model has unused tensor blk.40.attn_k.weight (size = 720896 bytes) -- ignoring
+0.00.604.667 W model has unused tensor blk.40.attn_v.weight (size = 720896 bytes) -- ignoring
+0.00.604.683 W model has unused tensor blk.40.attn_output.weight (size = 5767168 bytes) -- ignoring
+0.00.604.694 W model has unused tensor blk.40.attn_q_norm.weight (size = 1024 bytes) -- ignoring
+0.00.604.696 W model has unused tensor blk.40.attn_k_norm.weight (size = 1024 bytes) -- ignoring
+0.00.604.698 W model has unused tensor blk.40.indexer.q_proj.weight (size = 2097152 bytes) -- ignoring
+0.00.604.710 W model has unused tensor blk.40.indexer.k_proj.weight (size = 524288 bytes) -- ignoring
+0.00.604.722 W model has unused tensor blk.40.indexer.q_norm.weight (size = 512 bytes) -- ignoring
+0.00.604.723 W model has unused tensor blk.40.indexer.k_norm.weight (size = 512 bytes) -- ignoring
+0.00.604.725 W model has unused tensor blk.40.ffn_gate_inp.weight (size = 2097152 bytes) -- ignoring
+0.00.604.737 W model has unused tensor blk.40.ffn_down_exps.weight (size = 184549376 bytes) -- ignoring
+0.00.604.759 W model has unused tensor blk.40.ffn_gate_exps.weight (size = 184549376 bytes) -- ignoring
+0.00.604.772 W model has unused tensor blk.40.ffn_up_exps.weight (size = 184549376 bytes) -- ignoring
+0.00.604.784 W model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring
+0.00.604.796 W model has unused tensor blk.40.ffn_gate_shexp.weight (size = 720896 bytes) -- ignoring
+0.00.604.808 W model has unused tensor blk.40.ffn_up_shexp.weight (size = 720896 bytes) -- ignoring
+0.00.604.820 W model has unused tensor blk.40.ffn_down_shexp.weight (size = 720896 bytes) -- ignoring
+0.00.604.832 W model has unused tensor blk.40.nextn.eh_proj.weight (size = 5767168 bytes) -- ignoring
+0.00.604.845 W model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring
+0.00.604.848 W model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring
+0.00.604.850 W model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring
+0.00.604.852 W model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1441792 bytes) -- ignoring
+0.00.604.864 W model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1441792 bytes) -- ignoring
+0.02.592.626 I cmn          init: llama threadpool init, n_threads = 8
+0.02.800.200 W srv    load_model: cache_reuse is not supported by this context, it will be disabled
+0.02.876.607 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 8192, kv_unified = 'false'
+0.02.881.440 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.02.881.503 I srv  server_run_i: model loaded
+0.02.882.938 I srv  server_on_li: listening on http://127.0.0.1:8080
+0.02.985.807 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.02.985.840 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.04.347.895 I slot print_timing: id  0 | task 0 | prompt eval time =     813.82 ms /    29 tokens (   28.06 ms per token,    35.63 tokens per second)
+0.04.347.899 I slot print_timing: id  0 | task 0 |        eval time =     548.21 ms /    13 tokens (   45.68 ms per token,    21.89 tokens per second)
+0.04.347.899 I slot print_timing: id  0 | task 0 |       total time =    1362.02 ms /    42 tokens
+0.04.347.904 I slot print_timing: id  0 | task 0 |    graphs reused =         12
+0.04.347.904 I slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.04.347.923 I slot      release: id  0 | task 0 | stop processing: n_tokens = 41, truncated = 0
+0.04.568.746 I slot       select: id  0 | task -1 | selected slot by LCP similarity, f_sim_best = 1.000 (> 0.100 thold), f_keep = 0.707
+0.04.568.799 I slot launch_slot_: id  0 | task 16 | processing task, is_child = 0
+0.05.210.427 I slot print_timing: id  0 | task 16 | prompt eval time =     136.67 ms /     4 tokens (   34.17 ms per token,    29.27 tokens per second)
+0.05.210.430 I slot print_timing: id  0 | task 16 |        eval time =     504.94 ms /    13 tokens (   42.08 ms per token,    23.77 tokens per second)
+0.05.210.431 I slot print_timing: id  0 | task 16 |       total time =     641.60 ms /    17 tokens
+0.05.210.431 I slot print_timing: id  0 | task 16 |    graphs reused =         23
+0.05.210.432 I slot print_timing: id  0 | task 16 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.05.210.442 I slot      release: id  0 | task 16 | stop processing: n_tokens = 41, truncated = 0
+0.05.620.041 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 41, t_last = 17041734494
+0.05.859.344 I slot launch_slot_: id  0 | task 30 | processing task, is_child = 0
+0.09.997.535 I slot print_timing: id  0 | task 30 | prompt processing, n_tokens =    942, progress = 1.00, t =   4.14 s / 227.64 tokens per second
+0.12.989.211 I slot print_timing: id  0 | task 30 | prompt eval time =    4538.48 ms /   946 tokens (    4.80 ms per token,   208.44 tokens per second)
+0.12.989.214 I slot print_timing: id  0 | task 30 |        eval time =    2591.35 ms /    55 tokens (   47.99 ms per token,    20.84 tokens per second)
+0.12.989.215 I slot print_timing: id  0 | task 30 |       total time =    7129.83 ms /  1001 tokens
+0.12.989.215 I slot print_timing: id  0 | task 30 |    graphs reused =         76
+0.12.989.216 I slot print_timing: id  0 | task 30 |   graph reallocs =          1    /     0        (same size) / (changed size)
+0.12.989.373 I slot      release: id  0 | task 30 | stop processing: n_tokens = 1013, truncated = 0
+0.13.697.887 I srv    operator(): operator(): cleaning up before exit...

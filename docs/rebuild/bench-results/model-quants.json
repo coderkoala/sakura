@@ -1,0 +1,60 @@
+{
+  "preferred_tag": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+  "checked_at": "2026-12-21",
+  "source": "model registry manifest metadata observed on 2026-12-21",
+  "neutral_model_store": "~/.local/share/sakura/models/qwen4/qwen4-{00001-of-00002.gguf,00002-of-00002.gguf,mmproj.gguf}",
+  "tags": {
+    "35b-a3b-UD-Q4_K_M": {
+      "manifest_sha256": "7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2",
+      "model_layers": [
+        {
+          "digest": "sha256:b565fa2e0fab71d01e987948ac17048089072b2dbbf97dfa4d137088141997e0",
+          "size_bytes": 23664328800,
+          "split_no": 0,
+          "split_count": 2
+        },
+        {
+          "digest": "sha256:419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+          "size_bytes": 11520258240,
+          "split_no": 1,
+          "split_count": 2
+        }
+      ],
+      "projector_digest": "sha256:db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+      "projector_size_bytes": 902822144,
+      "state": "copied to neutral Sakura model store; benchmarked with direct llama.cpp v1.2.0 (5 profiles)"
+    },
+    "35b-a3b-UD-IQ4_XS": {
+      "manifest_sha256": "e8f0534dd2d1f6332151ff8f03c724034f57182370bb2ec99695073878c38d03",
+      "model_layers": [
+        {
+          "digest": "sha256:4870d37aadc34474bbe00b3013c33a3b43cb5cfb61201227da5ba8a64060a0df",
+          "size_bytes": 20516282464
+        },
+        {
+          "digest": "sha256:419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+          "size_bytes": 11520258240
+        }
+      ],
+      "state": "tag available in registry metadata (HTTP 200); not downloaded/benchmarked; no silent substitution"
+    },
+    "35b-a3b-UD-IQ3_XXS": {
+      "manifest_sha256": "bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530",
+      "model_layers": [
+        {
+          "digest": "sha256:3a85f7f0f05de65cd2fded85d732eddeba26f4a8c5039ecc1ccc8911f3963834",
+          "size_bytes": 17214963808
+        },
+        {
+          "digest": "sha256:419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+          "size_bytes": 11520258240
+        }
+      ],
+      "state": "tag available in registry metadata (HTTP 200); not downloaded/benchmarked; no silent substitution"
+    }
+  },
+  "other_checked_tags": {
+    "35b-a3b-UD-Q3_K_S": "HTTP 404 (tag not found)",
+    "35b-a3b-UD-Q5_K_M": "HTTP 200 (layers 27017822816 + 15360344256); not downloaded"
+  }
+}

@@ -1,0 +1,643 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://sakura.local/schemas/machine-profile.v1.schema.json",
+  "title": "Sakura optional machine profile contract v1 (producer: optional dotfiles integration)",
+  "description": "Versioned local machine profile optionally exported by dotfiles. Sakura consumes it as untrusted JSON data only, never sources it, and works when absent, malformed, outdated or incompatible. Must not contain secrets, keys or age-encrypted material.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schema_version",
+    "producer",
+    "machine",
+    "hardware",
+    "runtimes",
+    "tooling",
+    "commands",
+    "gateway_namespaces",
+    "inference",
+    "policy"
+  ],
+  "properties": {
+    "schema": {
+      "const": "sakura.machine-profile"
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "version"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hostname",
+        "os"
+      ],
+      "properties": {
+        "hostname": {
+          "type": "string"
+        },
+        "os": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version",
+            "kernel",
+            "arch"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "kernel": {
+              "type": "string"
+            },
+            "arch": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpu",
+        "memory",
+        "gpus",
+        "storage",
+        "container_runtimes"
+      ],
+      "properties": {
+        "cpu": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "arch",
+            "logical_cpus",
+            "physical_cores"
+          ],
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "arch": {
+              "type": "string"
+            },
+            "logical_cpus": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "physical_cores": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "features": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "memory": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total_mib",
+            "available_mib",
+            "swap_mib"
+          ],
+          "properties": {
+            "total_mib": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "available_mib": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "swap_mib": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "gpus": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "vendor",
+              "name",
+              "vram_mib"
+            ],
+            "properties": {
+              "vendor": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "vram_mib": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "vram_free_mib": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "driver": {
+                "type": "string"
+              },
+              "cuda_version": {
+                "type": "string"
+              },
+              "power_limit_w": {
+                "type": "number"
+              },
+              "power_max_limit_w": {
+                "type": "number"
+              },
+              "power_draw_w": {
+                "type": "number"
+              },
+              "temperature_c": {
+                "type": "number"
+              },
+              "compute": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "storage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "path",
+              "total_gib",
+              "available_gib"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "total_gib": {
+                "type": "number"
+              },
+              "available_gib": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "container_runtimes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "available"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "string"
+              },
+              "rootless": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "runtimes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tooling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language_servers",
+        "formatters",
+        "linters",
+        "tests",
+        "project_tools"
+      ],
+      "properties": {
+        "language_servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "available"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "formatters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "available"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "linters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "available"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "available"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "project_tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "available"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "namespace",
+          "path",
+          "available",
+          "operations",
+          "dependencies",
+          "invocation"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "invocation": {
+            "type": "string"
+          },
+          "deprecated": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "gateway_namespaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "alias",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "skill": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "inference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoints",
+        "models",
+        "roles",
+        "resource_budget",
+        "cloud_fallback",
+        "auto_download_on_shell_start"
+      ],
+      "properties": {
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "runtime",
+              "url",
+              "loopback_only"
+            ],
+            "properties": {
+              "runtime": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "loopback_only": {
+                "type": "boolean"
+              },
+              "available": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "runtime"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "runtime": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "revision": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "roles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "model",
+              "runtime",
+              "revision"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "resource_budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "vram_total_mib",
+            "vram_free_mib",
+            "ram_total_mib",
+            "ram_available_mib"
+          ],
+          "properties": {
+            "vram_total_mib": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "vram_free_mib": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ram_total_mib": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ram_available_mib": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "recommended_context": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_loaded_models": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "num_parallel": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kv_cache_type": {
+              "type": "string"
+            },
+            "flash_attention": {
+              "type": "boolean"
+            }
+          }
+        },
+        "cloud_fallback": {
+          "type": "boolean"
+        },
+        "auto_download_on_shell_start": {
+          "type": "boolean"
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secrets_omitted",
+        "encrypted_files_indexed"
+      ],
+      "properties": {
+        "secrets_omitted": {
+          "const": true
+        },
+        "encrypted_files_indexed": {
+          "const": false
+        },
+        "no_shell_sourcing": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

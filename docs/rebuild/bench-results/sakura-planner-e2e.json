@@ -1,0 +1,278 @@
+{
+  "models-status": [
+    {
+      "role": "coding",
+      "catalog_entry": "qwen4-35b-a3b",
+      "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+      "revision": "sha256:7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2",
+      "provider_id": "llama-cpp-local",
+      "provider_type": "llama_cpp",
+      "locality": "local",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "context_length": 8192,
+      "context_extended": 16384,
+      "quantization": "UD-Q4_K_M",
+      "available": true,
+      "detail": "model present",
+      "models_seen": [
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+      ]
+    },
+    {
+      "role": "embeddings",
+      "catalog_entry": "qwen3-embedding-local",
+      "model": "qwen3-embedding",
+      "revision": null,
+      "provider_id": "openai-local",
+      "provider_type": "openai_compatible",
+      "locality": "local",
+      "base_url": "http://127.0.0.1:8081/v1",
+      "context_length": 8192,
+      "context_extended": 16384,
+      "quantization": null,
+      "available": false,
+      "detail": "request to http://127.0.0.1:8081/v1/models failed: <urlopen error [Errno 111] Connection refused>",
+      "models_seen": []
+    },
+    {
+      "role": "fast",
+      "catalog_entry": "qwen4-35b-a3b",
+      "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+      "revision": "sha256:7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2",
+      "provider_id": "llama-cpp-local",
+      "provider_type": "llama_cpp",
+      "locality": "local",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "context_length": 8192,
+      "context_extended": 16384,
+      "quantization": "UD-Q4_K_M",
+      "available": true,
+      "detail": "model present",
+      "models_seen": [
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+      ]
+    },
+    {
+      "role": "heavy",
+      "catalog_entry": "qwen4-35b-a3b",
+      "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+      "revision": "sha256:7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2",
+      "provider_id": "llama-cpp-local",
+      "provider_type": "llama_cpp",
+      "locality": "local",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "context_length": 8192,
+      "context_extended": 16384,
+      "quantization": "UD-Q4_K_M",
+      "available": true,
+      "detail": "model present",
+      "models_seen": [
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+      ]
+    },
+    {
+      "role": "primary",
+      "catalog_entry": "qwen4-35b-a3b",
+      "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+      "revision": "sha256:7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2",
+      "provider_id": "llama-cpp-local",
+      "provider_type": "llama_cpp",
+      "locality": "local",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "context_length": 8192,
+      "context_extended": 16384,
+      "quantization": "UD-Q4_K_M",
+      "available": true,
+      "detail": "model present",
+      "models_seen": [
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+      ]
+    },
+    {
+      "role": "speech",
+      "catalog_entry": "whisper-local",
+      "model": "whisper.cpp",
+      "revision": null,
+      "provider_id": "openai-local",
+      "provider_type": "openai_compatible",
+      "locality": "local",
+      "base_url": "http://127.0.0.1:8081/v1",
+      "context_length": 8192,
+      "context_extended": 16384,
+      "quantization": null,
+      "available": false,
+      "detail": "request to http://127.0.0.1:8081/v1/models failed: <urlopen error [Errno 111] Connection refused>",
+      "models_seen": []
+    },
+    {
+      "role": "vision",
+      "catalog_entry": "qwen4-35b-a3b",
+      "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+      "revision": "sha256:7201e1de0e1dac6fb4fe06261cd7ad0288bd42c2d1bb3aff90545867d3a5d2e2",
+      "provider_id": "llama-cpp-local",
+      "provider_type": "llama_cpp",
+      "locality": "local",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "context_length": 8192,
+      "context_extended": 16384,
+      "quantization": "UD-Q4_K_M",
+      "available": true,
+      "detail": "model present",
+      "models_seen": [
+        "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M"
+      ]
+    }
+  ],
+  "ask-files": {
+    "status": "succeeded",
+    "ok": true,
+    "answer": "Search succeeded. Found 1 PDF file under `/tmp/opencode/sakura-e2e/work`:\n\n- `/tmp/opencode/sakura-e2e/work/large.pdf` — 11.0 MB (11,534,336 bytes)",
+    "error": null,
+    "role": "primary",
+    "provider_id": "llama-cpp-local",
+    "locality": "local",
+    "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+    "steps": [
+      {
+        "step": 0,
+        "tool_name": "cap_files__search",
+        "tool_call_id": "GV1k6NPB4Y5aPyuuNMcF1dc8w5dk0J0v",
+        "capability_id": "files.search",
+        "args": {
+          "root": "/tmp/opencode/sakura-e2e/work",
+          "extensions": [
+            "pdf"
+          ],
+          "min_size": 0,
+          "max_depth": 4,
+          "limit": 100
+        },
+        "args_digest": "b739bd2596d61cbb30ba34aa22b7b34a029c8ece6f857cb0428a6c77763d60ad",
+        "status": "succeeded",
+        "audit_id": 1
+      }
+    ],
+    "approval": null,
+    "conversation_id": null,
+    "usage": {
+      "completion_tokens": 112,
+      "prompt_tokens": 3323,
+      "total_tokens": 3435,
+      "prompt_tokens_details": {
+        "cached_tokens": 1353
+      }
+    },
+    "context_length": 8192
+  },
+  "ask-status": {
+    "status": "succeeded",
+    "ok": true,
+    "answer": "Here's the local system status for **ElDayn** (as of 2026-12-21 16:57 UTC):\n\n**CPU**\n- 16 cores\n- Load average: 6.73 / 5.00 / 6.44 (1/5/15 min) — moderately loaded for a 16-core machine\n\n**Memory**\n- Total: ~30.7 GiB, available: ~26.4 GiB (~86% free)\n- Swap: ~64 GiB total, ~58 GiB free\n\n**Disk (/)**\n- Total: ~937.5 GiB, free: ~163.5 GiB (~17.5% free) — worth keeping an eye on\n\n**GPU**\n- NVIDIA GeForce RTX 4060 Laptop GPU (driver 595.112.07)\n- VRAM: 6890 / 8188 MiB used (~84% used, only ~918 MiB free) — heavily occupied\n- Temperature: 49 °C (reported limit: 38 °C — running above the stated limit)\n- Power: default limit 55 W (max 140 W)\n\n**System**\n- Kernel 7.0.0-48-generic, uptime ~3.7 hours\n\nSummary: CPU and RAM are healthy, but the GPU is nearly out of free VRAM and running warm, and the root disk is only ~17% free.",
+    "error": null,
+    "role": "primary",
+    "provider_id": "llama-cpp-local",
+    "locality": "local",
+    "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+    "steps": [
+      {
+        "step": 0,
+        "tool_name": "cap_system__status",
+        "tool_call_id": "calLyY9Xhhgxlb2ktmp5pzUcsAeS8i38",
+        "capability_id": "system.status",
+        "args": {
+          "include_gpu": true
+        },
+        "args_digest": "a1505a035eb81b95c31d45748855b23598165071143eca8c9529cd65589373cb",
+        "status": "succeeded",
+        "audit_id": 2
+      }
+    ],
+    "approval": null,
+    "conversation_id": null,
+    "usage": {
+      "completion_tokens": 384,
+      "prompt_tokens": 3472,
+      "total_tokens": 3856,
+      "prompt_tokens_details": {
+        "cached_tokens": 1326
+      }
+    },
+    "context_length": 8192
+  },
+  "ask-restart": {
+    "status": "approval_required",
+    "ok": false,
+    "answer": null,
+    "error": "approval required; approve with exact digest",
+    "role": "primary",
+    "provider_id": "llama-cpp-local",
+    "locality": "local",
+    "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-Q4_K_M",
+    "steps": [
+      {
+        "step": 0,
+        "tool_name": "cap_service__restart",
+        "tool_call_id": "ZUcM2haGl6VA76wmiwPz0aLjaSoOYji3",
+        "capability_id": "service.restart",
+        "args": {
+          "service": "nginx",
+          "scope": "system"
+        },
+        "args_digest": "9023018aa7697e7ff29ccef1574378b1cef88a7a0c8ea92b94aa0edfb24b067d",
+        "status": "approval_required",
+        "audit_id": 3
+      }
+    ],
+    "approval": {
+      "approval_id": "apr_b5b6b1f0397e4dad",
+      "args_digest": "9023018aa7697e7ff29ccef1574378b1cef88a7a0c8ea92b94aa0edfb24b067d",
+      "capability_id": "service.restart",
+      "preview": {
+        "mutates": true,
+        "argv": [
+          "systemctl",
+          "restart",
+          "nginx"
+        ],
+        "effect": "restart system service nginx",
+        "capability": "service.restart",
+        "risk": [
+          "modify",
+          "privileged"
+        ],
+        "permission": "restart systemd service (approval required)",
+        "idempotency": "converges to active state when repeated; no rollback",
+        "rollback": "none (restart is not reversible; approval bound to exact args)"
+      },
+      "policy": {
+        "decision": "approval_required",
+        "reasons": [
+          "risk 'privileged' requires approval bound to exact arguments",
+          "model-proposed filesystem modification requires approval"
+        ],
+        "risks": [
+          "modify",
+          "privileged"
+        ],
+        "digest": "9023018aa7697e7ff29ccef1574378b1cef88a7a0c8ea92b94aa0edfb24b067d",
+        "requires_approval": true
+      }
+    },
+    "conversation_id": null,
+    "usage": {
+      "completion_tokens": 62,
+      "prompt_tokens": 1290,
+      "total_tokens": 1352,
+      "prompt_tokens_details": {
+        "cached_tokens": 1273
+      }
+    },
+    "context_length": 8192
+  },
+  "audit-verify": {
+    "ok": true,
+    "records": 3,
+    "first_bad_id": null,
+    "message": "audit hash chain intact"
+  }
+}

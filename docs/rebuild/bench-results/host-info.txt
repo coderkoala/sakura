@@ -1,0 +1,11 @@
+Host: ElDayn
+Kernel: Linux 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC x86_64
+CPU: AMD Ryzen 7 8845HS with Radeon 780M Graphics, 16 logical CPUs (8 cores), 16 MiB L3
+RAM: MemTotal 32139260 kB (~30.65 GiB usable); SwapTotal 67108856 kB (~64 GiB)
+Storage: /dev/nvme0n1p2 938G total, ~164G available at model-copy time
+GPU: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB VRAM, driver 595.112.07, CUDA 13.2
+GPU power (nvidia-smi -q -d POWER): current limit 115.00 W, default 55.00 W, max 140.00 W, min 5.00 W
+CUDA toolkit: nvcc 12.4.131 (Cuda compilation tools, release 12.4, V12.4.131)
+Backend: direct llama.cpp v1.2.0-dev (build 1, commit 7b923e60af99239b876f33c192b736623ab573cf), CUDA build
+Binary: ~/.local/opt/llama.cpp/v1.2.0/bin/llama-server
+Neutral model store: ~/.local/share/sakura/models/qwen4/qwen4-00001-of-00002.gguf, qwen4-00002-of-00002.gguf, qwen4-mmproj.gguf
