@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from .approvals import ApprovalError
 from .browser import BROWSER_IDS, BROWSER_RULE, OPEN_ID, STEPS, BrowserAccess
+from .capabilities import Capability
 from .config import Config
 from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, notes_for_prompt, stamp, system_prompt
 from .conversations import ConversationStore
@@ -28,7 +29,42 @@ from .providers import ChatRequest, ContextOverflow, ProviderError
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
 from .system import local_timezone_name
-from .web import EXTRA_STEPS, LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, may_be_outdated, month_name
+from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, may_be_outdated, month_name
+
+
+MORE_ROUNDS = 8  # a question may take this many more than `planner.max_steps`, one for each that got it further
+
+
+class Tried:
+    """What was done for one question. It tells getting further from going round in circles, and knows what has just failed."""
+
+    def __init__(self) -> None:
+        self._looked: set[tuple[str, str]] = set()
+        self._changed: set[tuple[str, str]] = set()
+        self._failed: dict[tuple[str, str], str] = {}
+
+    @staticmethod
+    def _call(capability_id: str, args: dict[str, Any]) -> tuple[str, str]:
+        return capability_id, json.dumps(args, sort_keys=True, default=str)
+
+    def why_not_again(self, capability_id: str, args: dict[str, Any]) -> str:
+        """How this very call failed, if nothing has changed since."""
+        return self._failed.get(self._call(capability_id, args), "")
+
+    def add(self, capability: Capability, args: dict[str, Any], result: ExecutionResult) -> bool:
+        """Whether this got the question any further: it worked, and it is not something that was done before."""
+        call = self._call(capability.id, args)
+        if result.status != "succeeded":
+            if result.status not in ("timed_out", "cancelled"):  # those may work the next time
+                self._failed[call] = result.error or result.status
+            return False
+        done = self._looked if capability.risk == {"read"} else self._changed
+        new = call not in done
+        if done is self._changed:  # what was seen before may look different now, and what failed may work
+            self._looked.clear()
+            self._failed.clear()
+        done.add(call)
+        return new
 
 
 @dataclass
@@ -40,6 +76,8 @@ class Paused:
     prompt: Prompt
     options: dict[str, Any]  # what `ask` was called with
     lookups: Lookups | None = None
+    tried: Tried = field(default_factory=Tried)
+    args: dict[str, Any] = field(default_factory=dict)  # what the model asked for, as it wrote it
 
 
 @dataclass
@@ -131,17 +169,37 @@ class BadCall(ValueError):
         self.status = status
 
 
+WRITTEN_CALL = "<tool_call>"  # how the model writes a call down when it may not make one
+
+
 class _TextParts:
     """Pass streamed text on, with a blank line between the parts written around tool calls."""
 
     def __init__(self, on_text: Callable[[str], None]):
         self.on_text = on_text
-        self.wrote = self.pending = False
+        self.wrote = self.pending = self.last = False
+        self._held = ""  # in the last round: what may be the beginning of a call that is written as text
 
-    def next_part(self) -> None:
-        self.pending = self.wrote
+    def next_part(self, last: bool) -> None:
+        self.pending, self.last = self.wrote, last
+
+    def end(self) -> None:
+        self._write("" if self._held == WRITTEN_CALL else self._held)
+        self._held = ""
 
     def __call__(self, chunk: str) -> None:
+        if not self.last:
+            self._write(chunk)
+            return
+        text, mark, _ = (self._held + chunk).partition(WRITTEN_CALL)
+        if mark:
+            self._held = mark
+        else:
+            size = next(size for size in range(len(WRITTEN_CALL) - 1, -1, -1) if text.endswith(WRITTEN_CALL[:size]))
+            text, self._held = text[: len(text) - size], text[len(text) - size:]
+        self._write(text)
+
+    def _write(self, chunk: str) -> None:
         if self.pending and chunk.strip():
             self.on_text("\n\n")
             self.pending = False
@@ -575,9 +633,12 @@ class Planner:
         now = datetime.now(timezone.utc).replace(microsecond=0)
         local = resolved.provider_config.locality == "local"
         tools, rules = self._tools(session_runtime, resolved.provider_config.locality)
+        tried = Tried()
         if after:
             paused, approved = after
-            prompt, lookups = paused.prompt, paused.lookups
+            prompt, lookups, tried = paused.prompt, paused.lookups, paused.tried
+            if self.registry.has(approved.capability_id):
+                tried.add(self.registry.get(approved.capability_id), paused.args, approved)
             if lookups is not None:
                 lookups.allowed |= self._holds_on(self._approval(paused.approval_id))
                 lookups.window_allowed |= self._holds_on(self._approval(paused.approval_id), BROWSER_IDS)
@@ -622,10 +683,10 @@ class Planner:
             return {"tools": list(dict.fromkeys(names))} if names else {}
 
         usage_total: dict[str, Any] = {}
+        # `max_steps` rounds may lead nowhere. Each one that gets the question further adds one, up to `most_steps`.
         max_steps = self.config.planner_max_steps
-        most_steps = max_steps
-        if lookups is not None:
-            most_steps += STEPS if self.browser is not None and self.browser.enabled else EXTRA_STEPS
+        most_steps = max_steps + (STEPS if self.browser is not None and self.browser.enabled else MORE_ROUNDS)
+        said_nothing, slowest_s = False, 0.0
         step_index = -1
         while (step_index := step_index + 1) < max_steps:
             if cancel_token is not None and cancel_token.is_cancelled():
@@ -669,13 +730,14 @@ class Planner:
                         usage=usage_total,
                         **base_meta,
                     )
-            if 0 < step_index == max_steps - 1:
+            last = step_index > 0 and (step_index == max_steps - 1 or remaining < 2 * slowest_s)
+            if last:
                 prompt.ask_for_answer()
             started = time.monotonic()
             if on_event is not None:
                 notify("model", step=step_index, asleep=local and step_index == 0 and provider.is_asleep())
             if on_text is not None:
-                on_text.next_part()
+                on_text.next_part(last)
 
             def call_model():
                 messages = prompt.messages()
@@ -687,6 +749,7 @@ class Planner:
                     max_tokens=prompt.answer_tokens(messages),
                     timeout_s=call_timeout,
                     context_length=context_length,
+                    tool_choice="none" if last else None,
                 )
                 if not stream:
                     return provider.complete(request)
@@ -743,6 +806,10 @@ class Planner:
                     **base_meta,
                 )
             duration_ms = int((time.monotonic() - started) * 1000)
+            if last:
+                response.text = (response.text or "").partition(WRITTEN_CALL)[0]
+                if on_text is not None:
+                    on_text.end()
             if response.streamed:
                 timing["streamed"] = True
             if isinstance(response.usage, dict):
@@ -806,6 +873,11 @@ class Planner:
             if not response.tool_calls:
                 answer = (response.text or "").strip()
                 truncated = response.finish_reason == "length"
+                if not answer and not said_nothing:
+                    said_nothing = True
+                    prompt.ask_again(truncated)
+                    max_steps = max(max_steps, step_index + 2)
+                    continue
                 if response.ttft_ms is not None:
                     timing["ttft_ms"] = int((started - ask_started) * 1000) + response.ttft_ms
                 if not answer:
@@ -851,6 +923,8 @@ class Planner:
                     usage=usage_total,
                     **base_meta,
                 )
+            if last:  # it was told that there are no more tools, and a server that listens does not send such a call
+                break
             # Record assistant tool-call message for chat protocol continuity.
             assistant_tool_calls = [
                 {
@@ -869,6 +943,7 @@ class Planner:
                     call_id, "planner:error", {"error": error}, self.config.max_tool_output_chars
                 )
 
+            further = False
             for call in response.tool_calls:
                 step: dict[str, Any] = {
                     "step": step_index,
@@ -882,6 +957,11 @@ class Planner:
                     capability_id, args = self._called(call.name, call.arguments_json, resolved.provider_config.locality)
                 except BadCall as exc:
                     tool_error(step, call.id, exc.status, str(exc))
+                    continue
+                why_not = tried.why_not_again(capability_id, args) if capability_id not in BROWSER_IDS else ""  # a page changes by itself
+                if why_not:
+                    tool_error(step, call.id, "not_repeated", f"this very call has already failed: {why_not}. Nothing has changed since, "
+                               "so it was not run again. Try another way, or tell the user what is in the way")
                     continue
                 notify("tool", capability_id=capability_id, args=args)
                 tool_started = time.monotonic()
@@ -944,11 +1024,14 @@ class Planner:
                                 "extended_context": extended_context,
                             },
                             lookups,
+                            tried,
+                            args,
                         ),
                         conversation_id=conv_id,
                         usage=usage_total,
                         **base_meta,
                     )
+                further |= tried.add(self.registry.get(capability_id), args, result) or capability_id in BROWSER_IDS
                 if lookups is not None and capability_id not in LOOKUP_IDS:
                     lookups.hide([result.output, result.error])
                     lookups.used_local = True
@@ -959,9 +1042,9 @@ class Planner:
                     self.config.max_tool_output_chars,
                     newest_only="view" if capability_id in BROWSER_IDS else "",
                 )
-            if all(each["capability_id"] in LOOKUP_IDS | BROWSER_IDS for each in steps[-len(response.tool_calls):]):
-                max_steps = min(most_steps, max_steps + 1)
-        error = f"planner reached max steps ({max_steps}) without a final answer"
+            max_steps = min(most_steps, max_steps + further)
+            slowest_s = max(slowest_s, time.monotonic() - started)
+        error = f"no answer after {step_index + (step_index < max_steps)} rounds with the model; ask for a smaller part of it"
         return PlanResult(
             "max_steps_exceeded",
             error=error,

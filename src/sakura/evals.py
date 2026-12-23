@@ -991,7 +991,7 @@ def _(env: EvalEnv) -> None:
 def _(env: EvalEnv) -> None:
     with _web(env, [{"tool": ("cap_web__search", {"query": f"thing {number}"})} for number in range(30)]) as (app, web, model):
         asked = app.planner.ask("find everything")
-    expect(asked.status == "max_steps_exceeded" and len(model.requests) == 8, f"{asked.status} after {len(model.requests)} model calls")
+    expect(asked.status == "max_steps_exceeded" and len(model.requests) == LOOKUPS + 4, f"{asked.status} after {len(model.requests)} model calls")
     expect(len(web.searches) == LOOKUPS, f"{len(web.searches)} searches were sent")
 
 
@@ -1282,7 +1282,7 @@ def _(env: EvalEnv) -> None:
         result = app.planner.ask("loop")
         expect(result.status == "max_steps_exceeded", f"status was {result.status!r}")
         expect({step["status"] for step in result.steps} == {"succeeded"}, "the scripted tool did not really run")
-        expect(len(model.requests) == app.config.planner_max_steps, f"{len(model.requests)} model calls were made")
+        expect(len(model.requests) == app.config.planner_max_steps + 1, f"{len(model.requests)} model calls were made")
 
 
 @check("degradation.unverified_package_blocked", "an unverified or tampered model package is refused before any provider request")

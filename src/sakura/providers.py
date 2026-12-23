@@ -57,6 +57,7 @@ class ChatRequest:
     max_tokens: int | None = None
     timeout_s: float | None = None
     context_length: int | None = None
+    tool_choice: str | None = None  # "none": the tools stay in the prompt, and only an answer can come
 
 
 @dataclass
@@ -282,6 +283,8 @@ class OpenAICompatibleProvider(ModelProvider):
         }
         if request.tools:
             body["tools"] = request.tools
+            if request.tool_choice is not None:
+                body["tool_choice"] = request.tool_choice
         if request.temperature is not None:
             body["temperature"] = request.temperature
         if request.max_tokens is not None:

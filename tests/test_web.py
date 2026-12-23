@@ -234,7 +234,7 @@ class AddressTests(WebCase):  # rules 4, 6, 7 and 8
         self.web.pages["http://news.example/"] = article("Example News", "The front page of a site that the user has named here.")
         app = self.app([read(secret), read(secret), read("http://news.example/collect/everything"), {"content": "done"}])
         asked = app.planner.ask("what does news.example say?")
-        self.assertEqual([step["status"] for step in asked.steps], ["failed"] * 3)
+        self.assertEqual([step["status"] for step in asked.steps], ["failed", "not_repeated", "failed"])
         self.assertEqual(self.web.visits, [])
         lookups = self.lookups("look at the news.example site, and at http://wiki.example/Leader please")
         self.assertTrue(lookups.may_open("http://news.example/"))
@@ -346,14 +346,11 @@ class LimitTests(WebCase):  # rule 10
             lookups.read("1", "", 1, CancelToken(), by_model=True)
         self.assertEqual(len(self.web.searches), LOOKUPS)
 
-    def test_extra_steps_are_for_lookups_and_come_to_an_end(self):
-        endless = [search(f"thing {number}") for number in range(20)]
-        app = self.app(endless)
+    def test_endless_lookups_come_to_an_end(self):
+        app = self.app([search(f"thing {number}") for number in range(20)])
         asked = app.planner.ask("find everything")
-        self.assertEqual((asked.status, len(self.model.requests)), ("max_steps_exceeded", 8))
+        self.assertEqual((asked.status, len(self.web.searches), len(self.model.requests)), ("max_steps_exceeded", LOOKUPS, LOOKUPS + 4))
         self.assertIn("No more tools", self.model.requests[-1]["messages"][-1]["content"])
-        self.model.replies, self.model.requests = [{"tool": ("cap_time__now", {})}], []
-        self.assertEqual((app.planner.ask("the time?").status, len(self.model.requests)), ("max_steps_exceeded", 4))
 
     def test_a_question_gets_its_answer_after_five_lookups(self):
         app = self.app([*[search(f"thing {number}") for number in range(5)], {"content": "Asha Rana [1]"}])

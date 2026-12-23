@@ -26,6 +26,8 @@ NOTES_TOKENS = 500
 NO_ANSWER = "(no answer: this request was stopped or failed)"
 SHORTENED = "\n...[shortened]...\n"
 LAST_RESULT = "\nNo more tools can be used for this request. Answer the user now with what you have, and say what is missing."
+WAS_EMPTY = "[Sakura, not the user: your last reply was empty. Go on with what the user asked for.]"
+WAS_CUT = "[Sakura, not the user: your last reply ran out of room before it said anything. Think less, and answer the user now in a few sentences.]"
 # Notes the user typed. Anything else in memory stays reachable through memory.search, as untrusted data.
 TYPED_SOURCES = ("cli", "gateway")
 
@@ -284,8 +286,13 @@ class Prompt:
 
     def ask_for_answer(self) -> None:
         """Say after the newest result that it was the last one, so that the user gets an answer and not a limit."""
-        self._results[-1]["note"] = LAST_RESULT
-        self._write(self._results[-1])
+        if self._results:
+            self._results[-1]["note"] = LAST_RESULT
+            self._write(self._results[-1])
+
+    def ask_again(self, cut: bool) -> None:
+        """The model said nothing. The same request would bring the same reply, so it hears about it."""
+        self.current.append({"role": "user", "content": WAS_CUT if cut else WAS_EMPTY})
 
     @staticmethod
     def _write(result: dict[str, Any]) -> None:

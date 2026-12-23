@@ -46,7 +46,6 @@ from .webpage import (
 SEARCH_ID, READ_ID = "web.search", "web.read"
 LOOKUP_IDS = frozenset({SEARCH_ID, READ_ID})
 LOOKUPS = 6  # for one question
-EXTRA_STEPS = 4  # a question may take this many more steps when they only look things up
 SEARCH_TIMEOUT_S = 15.0
 WAIT_FOR_PAGES_S = 5.0  # a search does not wait longer than this for the pages it found
 LISTED = 5  # pages one search shows
