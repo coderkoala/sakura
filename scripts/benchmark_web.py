@@ -10,6 +10,7 @@ says what has to be in it. Read the answers yourself; what is right today is wro
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -74,7 +75,7 @@ def main() -> int:
     args = parser.parse_args()
     questions = json.loads(args.questions.read_text())["questions"]
     app = SakuraApp.create()
-    if app.memory.list() or app.conversations.list():
+    if app.memory.list() or app.conversations.list_conversations():
         print("error: this home has notes or conversations. Use a throwaway SAKURA_HOME with a verified model", file=sys.stderr)
         return 1
     app.set_web(args.mode)
@@ -91,9 +92,11 @@ def main() -> int:
         return lookups
 
     app.planner._lookups = remember
+    started = time.monotonic()
+    (app.planner.preload() or (lambda: None))()  # the first question should not pay for a model that was asleep
+    wake = round(time.monotonic() - started, 1)
     results = []
     with tempfile.TemporaryDirectory(prefix="sakura-web-") as folder:
-        import os
         os.chdir(folder)
         for question in questions:
             result = ask(app, question, seen)
@@ -113,6 +116,7 @@ def main() -> int:
         "seconds_median_with_a_search": median([r["seconds"] for r in results if r["looked_up"]] or [0]),
         "seconds_median_without": median([r["seconds"] for r in results if not r["looked_up"]] or [0]),
         "seconds_longest": max(r["seconds"] for r in results),
+        "seconds_to_wake_the_model_first": wake,
     }
     commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     entry = app.models.resolve(app.config.default_role).entry

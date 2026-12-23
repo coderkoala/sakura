@@ -668,7 +668,7 @@ Tests are in `tests/test_contract.py` unless another place is named, and each fa
 | 1.7 `ssh to staging, then git.status` ran here | Accepted | Refused, with what can run there. `RemoteChainTests`, eval `remote.chain_stays_there` |
 | 1.8 `do` and `preview` changed spaces inside JSON | Accepted | Used as typed. `GatewayArgumentTests` |
 | 1.9 Misspelt or mistyped settings were ignored | Accepted | Errors that name the right setting, also for a named file that is missing. `ConfigTests` |
-| 1.10 Checks were shallower than the documents said | Accepted | Citations are looked up in the index. `IMPLEMENTED` no longer reads as accepted by the owner |
+| 1.10 Checks were shallower than the documents said | Accepted | A citation's text and lines are looked up in the index: `test_docs_search_capability_citations_policy_and_local_only_registry`. The first fix came without this test, and compared the lines but not the text. `IMPLEMENTED` no longer reads as accepted by the owner |
 | 1.11 Contract drift; `cli.py` and `gateway.py` too long | Accepted, partly open | Rules and code agree again. Splitting the two files is still to be done |
 | 1.12 Cards with wide characters; the unit file is `0644` | First accepted, second declined | `CardTests`. A unit file holds paths, no secrets, and systemd expects it to be readable |
 

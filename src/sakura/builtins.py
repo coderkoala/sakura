@@ -24,6 +24,7 @@ from .capabilities import (
     is_sensitive_path,
     resolve_path,
 )
+from .documents import citation_text
 from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .verify import (
@@ -801,7 +802,7 @@ def _docs_search_verify(
         score = item.get("score")
         if not isinstance(path, str) or not path:
             return VerificationResult(False, "document result missing path", {})
-        if not isinstance(citation, str) or path not in citation:
+        if not isinstance(citation, str):
             return VerificationResult(False, "document result citation invalid", {})
         if (
             isinstance(start, bool)
@@ -812,7 +813,7 @@ def _docs_search_verify(
             or end < start
         ):
             return VerificationResult(False, "document result line range invalid", {})
-        if not ctx.documents.holds(path, start, end):
+        if citation != citation_text(path, start, end) or not ctx.documents.holds(path, start, end):
             return VerificationResult(False, f"the index does not hold {citation}", {})
         if not isinstance(snippet, str):
             return VerificationResult(False, "document result snippet invalid", {})

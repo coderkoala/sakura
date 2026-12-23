@@ -568,6 +568,14 @@ class DocumentCapabilityPlannerTests(DocumentTestCase):
         self.assertIn("sub/release.md:1-2", item["citation"])
         self.assertIn("specialword", item["snippet"])
         self.assertIsNotNone(result.audit_id)
+        check = app.registry.get("docs.search").verify_fn
+        self.assertTrue(check(app.context(), {}, result.output).passed)
+        for made_up in (
+            {"citation": item["citation"].replace(":1-2", ":7-9")},  # the text names other lines than the result
+            {"citation": item["citation"].replace(":1-2", ":7-9"), "start_line": 7, "end_line": 9},  # lines nobody indexed
+            {"citation": item["citation"].replace("release.md", "other.md"), "path": item["path"].replace("release.md", "other.md")},
+        ):
+            self.assertFalse(check(app.context(), {}, {**result.output, "results": [{**item, **made_up}]}).passed, made_up)
         row = app.db.conn.execute(
             "SELECT capability_id, source, status FROM execution_records WHERE id=?",
             (result.audit_id,),

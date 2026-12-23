@@ -262,7 +262,7 @@ def _excerpt(content: str) -> str:
     return text[:MAX_SNIPPET_CHARS]
 
 
-def _citation(path: str, start_line: int, end_line: int) -> str:
+def citation_text(path: str, start_line: int, end_line: int) -> str:
     if start_line == end_line:
         return f"{path}:{start_line}"
     return f"{path}:{start_line}-{end_line}"
@@ -1055,7 +1055,7 @@ class DocumentIndex:
                     "source_kind": item["source_kind"],
                     "start_line": int(item["start_line"]),
                     "end_line": int(item["end_line"]),
-                    "citation": _citation(
+                    "citation": citation_text(
                         item["path"], int(item["start_line"]), int(item["end_line"])
                     ),
                     "snippet": str(item["snippet"] or item["content"])[:MAX_SNIPPET_CHARS],
@@ -1086,7 +1086,7 @@ class DocumentIndex:
                     "source_kind": item["source_kind"],
                     "start_line": int(item["start_line"]),
                     "end_line": int(item["end_line"]),
-                    "citation": _citation(
+                    "citation": citation_text(
                         item["path"], int(item["start_line"]), int(item["end_line"])
                     ),
                     "snippet": _excerpt(item["content"]),
@@ -1164,7 +1164,7 @@ class DocumentIndex:
                                     "source_kind": row["source_kind"],
                                     "start_line": int(row["start_line"]),
                                     "end_line": int(row["end_line"]),
-                                    "citation": _citation(
+                                    "citation": citation_text(
                                         row["path"],
                                         int(row["start_line"]),
                                         int(row["end_line"]),
