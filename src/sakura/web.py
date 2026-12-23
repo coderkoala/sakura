@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -169,6 +170,7 @@ class Lookups:
         self._heard = ""  # what the user typed in this conversation
         self._typed: set[str] = set()  # the addresses in it
         self._private: dict[str, set[str]] = {}  # words from notes, files and this computer, and where each was seen
+        self._exchanged: dict[str, set[str]] = {}  # words that an MCP server said or was sent
         self._documents: dict[str, Document] = {}
         self._snippets: dict[str, str] = {}  # what the search service said about a page, squashed
         self.came_from: set[str] = set()  # what else than the web was used to answer: the name of an MCP server, or "" for this computer
@@ -192,8 +194,22 @@ class Lookups:
     def took(self, data: Any, origin: str, args: dict[str, Any]) -> None:
         """A result that the answer is made from, and that is not from the web. Many repeat what they were asked, and those words tell nothing about here.
         If the model had them from here, they were hidden when it read them."""
-        self.hide(data, origin, {term for text in _values(args) for term in terms(text)})
+        sent = {term for text in _values(args) for term in terms(text)}
+        self.hide(data, origin, sent)
         self.came_from.add(origin)
+        if origin:
+            for word in sent.union(*(terms(text) for text in _values(data))):
+                self._exchanged.setdefault(word, set()).add(origin)
+
+    def known_to(self, answer: str) -> dict[str, list[str]]:
+        """The words of an answer that are known from one server and from nowhere else, by server. An answer may come from several places, and what is in it
+        is not to leave later in the conversation. But these are no secret to that server."""
+        found: dict[str, list[str]] = {}
+        for word in dict.fromkeys(terms(answer)):
+            servers = self._exchanged.get(word, set())
+            if len(servers) == 1 and self._private.get(word, servers) <= servers:
+                found.setdefault(min(servers), []).append(word)
+        return found
 
     def private_words(self, query: str, to: str = "") -> list[str]:
         """The words of a request that are from here and that the user did not type."""
@@ -405,6 +421,32 @@ class Lookups:
                                       + (f". Of the other {unread} only the search service's words are shown, which nobody has checked" if unread else ""))
         return VerificationResult(bool(output["text"]), f"read {site_of(output['url'])}")
 
+    def not_on_page(self, answer: str) -> list[str]:
+        """The numbers in an answer that do not stand on the page which their sentence names. The model converted, worked out or remembered them.
+
+        Left out are small ones, which a page may write as words, those of the user, of this computer and of today, and sentences that name a page which
+        was not opened: that is said next to its address.
+        """
+        today, plain, found = datetime.now(), {}, []
+        known = {in_digits(number) for number in NUMBER.findall(self._heard)} | {str(today.year), str(today.day)}
+        for sentence in re.split(r"(?<=[.!?।])\s+|\n", re.sub(r"https?://\S+", " ", _prose(answer))):
+            pages = [int(number) for group in REFERENCE.findall(sentence) for number in group.split(",")]
+            texts = [self.text_of(number) if 0 < number <= len(self.pages) else "" for number in pages]
+            if not texts or not all(texts):
+                continue
+            for number in NUMBER.findall(REFERENCE.sub(" ", sentence)):
+                digits = in_digits(number)
+                if len(digits) < 2 or int(digits) <= 12 or digits in known or all(part in self._private for part in terms(number)):
+                    continue
+                for page, text in zip(pages, texts):
+                    if page not in plain:
+                        plain[page] = text.translate(DIGITS)
+                    if digits in plain[page]:
+                        break
+                else:
+                    found.append(number)
+        return list(dict.fromkeys(found))
+
     def text_of(self, number: int) -> str:
         """The letters and digits of a page as it arrived, for measuring whether an answer can be found there."""
         url = self.pages[number - 1].url
@@ -412,11 +454,41 @@ class Lookups:
         return original.letters if original else ""
 
 
+class _Digits(dict):
+    """The digits of every script as 0 to 9, for `str.translate`: a Nepali page may write २०० for 200."""
+
+    def __missing__(self, code: int) -> int | str:
+        value = unicodedata.decimal(chr(code), None)
+        self[code] = code if value is None else str(value)
+        return self[code]
+
+
+DIGITS = _Digits()
+NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+REFERENCE = re.compile(r"(?<!\w)\[(\d+(?:\s*,\s*\d+)*)\]")
+
+
+def in_digits(number: str) -> str:
+    """1,899.50 and १८९९.५० as 189950, which is how a page is compared."""
+    return re.sub(r"[.,]", "", number).translate(DIGITS).lstrip("0")
+
+
+def _prose(answer: str) -> str:
+    return re.sub(r"```.*?(?:```|$)|`[^`\n]*`", "", answer, flags=re.S)  # a[1] in code is not a reference
+
+
+def doubts(numbers: list[str]) -> str:
+    """What the user is told about the numbers that `not_on_page` found."""
+    if not numbers:
+        return ""
+    more = f" and {len(numbers) - 12} more" if len(numbers) > 12 else ""
+    return f"Not on the page that is named next to it: {', '.join(numbers[:12])}{more}. The model converted, worked out or remembered this."
+
+
 def cited(answer: str, pages: Iterable[Found], shown: Iterable[int]) -> list[dict[str, Any]]:
     """The pages an answer refers to, as [1]. When it names none, those it was given."""
     known = {page.number: page for page in pages if page.url}
-    prose = re.sub(r"```.*?(?:```|$)|`[^`\n]*`", "", answer, flags=re.S)  # a[1] in code is not a reference
-    numbers = [int(number) for group in re.findall(r"(?<!\w)\[(\d+(?:\s*,\s*\d+)*)\]", prose) for number in group.split(",")]
+    numbers = [int(number) for group in REFERENCE.findall(_prose(answer)) for number in group.split(",")]
     wanted = [number for number in numbers if number in known] or list(shown)
     return [known[number].to_dict() for number in dict.fromkeys(wanted) if number in known]
 

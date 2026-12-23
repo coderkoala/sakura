@@ -33,13 +33,15 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
     the parser that made the text. A line may lack whole elements of the page, such as a footnote, and nothing else. Lines that
     cannot be confirmed are left out, and a page where that is more than 3 in 10 is not used. The log keeps address, time, size
     and SHA-256 of every page. What the search service says about a page is not checked by anybody. It is shown as a `preview`, only for pages that
-    were not opened, and an answer that cites such a page says "not opened" next to it.
+    were not opened, and an answer that cites such a page says "not opened" next to it. (added) The numbers in a sentence that names an opened page are looked
+    up there. Those that are not on it are listed below the answer: the model converted, worked out or remembered them.
 12. **Each conversation has its own pages.** `[1]` means the same page for the whole conversation, and questions that run at the
     same time cannot see each other's.
 
 ## What the user sees
 
 - Sources under the answer, each with its address.
+- When a number is not on the page that the answer names for it: which one.
 - When something that may have changed was answered without looking: "Not checked: this is from the model's own memory,
   which ends around October 2025." Sakura says so, not the model. This works in mode `off` too.
 - `sakura web` shows the mode, whether the search service answers, and what was looked up last.
@@ -56,8 +58,8 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
 ## Known limits
 
 - Rule 5 compares words. It stops accidents and simple tricks, not a model that would encode text on purpose.
-- That a page supports a claim cannot be proven by code. The benchmark counts how often the numbers in a cited sentence
-  stand on the cited page.
+- That a page supports a claim cannot be proven by code. Only its numbers are compared, and that a number is on the page does not say that it means the same
+  there. Numbers up to 12 are left out, since a page may write them as words.
 - Whether a question needs a search is decided by the model. Sakura's own warning is a list of English patterns.
 
 ## Accepted when

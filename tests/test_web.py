@@ -446,6 +446,31 @@ class EvidenceTests(WebCase):  # rule 11
         self.assertTrue(asked.sources[0]["unopened"])
         self.assertIn("not opened", "\n".join(sources_and_doubts(asked)))
 
+    def test_a_number_that_is_not_on_the_page_it_names_is_pointed_out(self):
+        """An answer gave prices in dollars and named a page that has them in ringgit."""
+        shop = "http://shop.example/phone"
+        self.web.pages = {shop: article("The Lhotse phone", "The phone costs 1,899.50 ringgit and has a battery of 7000 mAh.", "यसको मूल्य रु ५६७८९ छ, and it is sold in all of 26 towns since 14 August 2021."), NEWS: PAGES[NEWS]}
+        lookups = self.lookups("is a phone for 900 dollars too much?")
+        lookups.search("price of the Lhotse phone", "", CancelToken())
+        lookups.took({"model": "24.21.0"}, "", {})
+        phone, news, day = lookups.number(shop).number, lookups.number(NEWS).number, web.datetime.now()
+        gone = lookups.number("http://gone.example/").number
+        for answer, wrong in (
+            (f"It costs 1899.50 ringgit [{phone}]. The battery has 7,000 mAh [{phone}].", []),
+            (f"That is about $404 [{phone}]. In 2020 it was 57% more [{phone}], or 404 dollars [{phone}].", ["404", "2020", "57"]),
+            (f"रु ५६,७८९ or रु 56789 or ५६७८० [{phone}]", ["५६७८०"]),
+            (f"She has 151 of 275 seats [{phone}][{news}], not 152 [{phone}, {news}].", ["152"]),
+            (f"Eleven, 11 or 12, but not 13 [{phone}]; 900 is yours, {day.year} is now, `404` is code [{phone}].", ["13"]),
+            ("That is about $404.", []),
+            (f"That is about $404 [{gone}] [{phone}].", []),
+            (f"See https://x.example/404/ [{phone}]. You have 24.21 [{phone}]. The 14th [{phone}] [99].", []),
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(lookups.not_on_page(answer), wrong)
+        app = self.app([search("price of the Lhotse phone"), {"content": "It costs $404 [1]."}])
+        asked = app.planner.ask("what does the Lhotse phone cost?")
+        self.assertEqual("\n".join(sources_and_doubts(asked)).count("Not on the page that is named next to it: 404. The model converted"), 1)
+
     def test_a_preview_cannot_pass_as_the_page(self):
         self.web.found = lambda query: [{"url": url, "title": "x", "content": "Bo Lama is the leader"} for url in [*self.web.pages, "http://gone.example/"]]
         lookups = self.lookups()

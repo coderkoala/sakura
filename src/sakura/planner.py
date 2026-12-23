@@ -30,7 +30,7 @@ from .providers import ChatRequest, ContextOverflow, ProviderError
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
 from .system import local_timezone_name
-from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, may_be_outdated, month_name
+from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, doubts, may_be_outdated, month_name
 
 
 MORE_ROUNDS = 8  # a question may take this many more than `planner.max_steps`, one for each that got it further
@@ -101,7 +101,7 @@ class PlanResult:
     elapsed_ms: int | None = None
     truncated: bool = False  # the answer stopped at the length limit
     sources: list[dict[str, Any]] = field(default_factory=list)  # the web pages behind the answer
-    unchecked: str = ""  # why the answer may be out of date, when nothing current was looked at
+    unchecked: str = ""  # why the answer may be out of date, when nothing current was looked at, or which numbers are not on the pages it names
     paused: "Paused | None" = field(default=None, repr=False)  # with approval_required: where to go on. Never stored.
 
     @property
@@ -345,6 +345,8 @@ class Planner:
             return None
         lookups = Lookups(self.web, saved=saved)
         lookups.hide([socket.gethostname(), os.getcwd(), local_timezone_name(), notes])
+        for server, about in self.shelf.about.items():
+            lookups.hide(about, f"mcp.{server}")
         for message in messages:
             facts = message.get("metadata") or {}
             if message["role"] == "user":
@@ -356,7 +358,10 @@ class Planner:
                 lookups.allowed |= self._holds_on(approval)
                 lookups.window_allowed |= self._holds_on(approval, BROWSER_IDS)
             elif not facts.get("public"):
-                lookups.hide(message["content"], facts.get("origin", ""))
+                known = facts.get("known_to") or {}
+                lookups.hide(message["content"], facts.get("origin", ""), {word for its_words in known.values() for word in its_words})
+                for server, its_words in known.items():
+                    lookups.hide(its_words, server)
             lookups.restore(facts.get("pages") or [])
         lookups.hear(text)
         return lookups
@@ -895,9 +900,11 @@ class Planner:
                     )
                 answer = "\n\n".join([*prompt.said(), answer])
                 sources = cited(answer, lookups.pages, lookups.shown) if lookups is not None else []
+                only = min(lookups.came_from) if lookups is not None and len(lookups.came_from) == 1 else ""
+                known = lookups.known_to(answer) if lookups is not None and not only else {}
                 about_web = {
                     **({"public": True} if not lookups.came_from else {}),
-                    **({"origin": min(lookups.came_from)} if len(lookups.came_from) == 1 and lookups.came_from != {""} else {}),
+                    **({"origin": only} if only else {"known_to": known} if known else {}),
                     **({"pages": lookups.new_pages} if lookups.new_pages else {}),
                 } if lookups is not None else {}
                 if save and self.conversations and conv_id:
@@ -920,7 +927,7 @@ class Planner:
                     answer=answer,
                     truncated=truncated,
                     sources=sources,
-                    unchecked="" if sources else self._unchecked(text, answer, steps, resolved.entry, lookups),
+                    unchecked=doubts(lookups.not_on_page(answer)) if sources else self._unchecked(text, answer, steps, resolved.entry, lookups),
                     steps=steps,
                     conversation_id=conv_id,
                     usage=usage_total,
