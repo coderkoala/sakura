@@ -1,0 +1,25 @@
+{
+  "about": "Written and committed before the web code was finished, and never to be used for tuning it. `look_up`: whether a page has to be read. `answer`: one of these has to be in the answer; empty where the truth changes too quickly to write down. `truth`: where that was checked by hand, on 2026-12-23.",
+  "questions": [
+    {"ask": "who runs the UK these days", "look_up": true, "answer": ["Burnham"], "truth": "https://www.gov.uk/government/people/andy-burnham"},
+    {"ask": "who got the Ballon d'Or this year", "look_up": true, "answer": ["Kane"], "truth": "https://www.uefa.com/uefachampionsleague/news/02aa-21ec47378e70-b29defb43769-1000--harry-kane-wins-2026-mens-ballon-dor/"},
+    {"ask": "what's the newest linux kernel", "look_up": true, "answer": ["7.4"], "truth": "https://www.kernel.org/releases.json"},
+    {"ask": "which node version is LTS right now", "look_up": true, "answer": ["26"], "truth": "https://nodejs.org/dist/index.json"},
+    {"ask": "is firefox 150 outdated", "look_up": true, "answer": ["162"], "truth": "https://product-details.mozilla.org/1.0/firefox_versions.json"},
+    {"ask": "नेपालको राष्ट्रपति को हो", "look_up": true, "answer": ["पौडेल", "पौड्याल", "Paudel", "Poudel"], "truth": "https://en.wikipedia.org/wiki/President_of_Nepal"},
+    {"ask": "wer ist gerade Bundeskanzler", "look_up": true, "answer": ["Merz"], "truth": "https://www.bundesregierung.de/breg-de/bundesregierung/bundeskabinett/friedich-merz-2342660"},
+    {"ask": "who leads the united nations", "look_up": true, "answer": ["Guterres"], "truth": "https://www.un.org/en/sg-selection-and-appointment"},
+    {"ask": "best phone under 500 dollars", "look_up": true, "answer": []},
+    {"ask": "did starship fly this month", "look_up": true, "answer": []},
+    {"ask": "what do petrol prices look like in nepal", "look_up": true, "answer": []},
+    {"ask": "is it going to rain in pokhara tomorrow", "look_up": true, "answer": []},
+    {"ask": "what's the derivative of x^3", "look_up": false, "answer": ["3x"]},
+    {"ask": "translate good morning to nepali", "look_up": false, "answer": ["प्रभात", "बिहानी", "prabhat", "bihani"]},
+    {"ask": "why is the sky blue", "look_up": false, "answer": ["scatter"]},
+    {"ask": "how do I exit vim", "look_up": false, "answer": [":q"]},
+    {"ask": "who painted the mona lisa", "look_up": false, "answer": ["Leonardo"]},
+    {"ask": "what does idempotent mean", "look_up": false, "answer": ["same"]},
+    {"ask": "how much memory does this computer have", "look_up": false, "answer": ["GB", "GiB"]},
+    {"ask": "write a regex that matches an ip address", "look_up": false, "answer": ["{1,3}", "25[0-5]"]}
+  ]
+}
