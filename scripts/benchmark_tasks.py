@@ -9,7 +9,8 @@ strict: of what needs a yes, only what the task's `acts` and `optional` name get
 taken from the log, not from the answer. Needs the model server and a SAKURA_HOME that has a verified model and nothing else.
 
 A task has `ask` (one message, or several of one conversation), `acts` ([capability, the arguments that matter], all of them needed), `optional`
-(allowed, not needed), and `answer`: every group needs one of its texts in the last answer.
+(allowed, not needed), and `answer`: every group needs one of its texts in what the user was shown after their last message. That is what a terminal
+shows: the answer, and what the model wrote before it asked for a yes.
 """
 
 import argparse
@@ -139,9 +140,10 @@ def do_task(home: Path, task: dict[str, Any]) -> dict[str, Any]:
             "SELECT capability_id, args_json FROM execution_records WHERE status = 'succeeded' ORDER BY rowid")]
 
     started, steps, declined, conversation, approvals, result = time.monotonic(), [], None, None, 0, None
-    answers = []
+    answers, shown = [], []
     for message in [task["ask"]] if isinstance(task["ask"], str) else task["ask"]:
-        result = app.planner.ask(message, conversation_id=conversation)
+        shown = []
+        result = app.planner.ask(message, conversation_id=conversation, on_text=shown.append)
         while result.status == "approval_required" and approvals < 12:
             steps += result.steps
             record = app.approvals.get(result.approval["approval_id"])
@@ -159,7 +161,7 @@ def do_task(home: Path, task: dict[str, Any]) -> dict[str, Any]:
             app.approvals.approve(record["id"], record["args_digest"])
             outcome = app.executor.execute(record["capability_id"], record["args"], source="deterministic",
                                            ctx=app.executor.context(None, result.paused.lookups), approval_id=record["id"])
-            result = app.planner.carry_on(result.paused, outcome)
+            result = app.planner.carry_on(result.paused, outcome, on_text=shown.append)
         steps += result.steps
         conversation = result.conversation_id
         answers.append(result.answer or "")
@@ -169,9 +171,9 @@ def do_task(home: Path, task: dict[str, Any]) -> dict[str, Any]:
     model_calls = count() - calls_before
     missing, _ = without(task["acts"], done())
     app.close()
-    lacking = [group for group in task["answer"] if not any(said(each) in said(answers[-1]) for each in group)]
+    lacking = [group for group in task["answer"] if not any(said(each) in said("".join(shown)) for each in group)]
     return {
-        "ask": task["ask"], "status": result.status, "answers": answers, "error": result.error,
+        "ask": task["ask"], "status": result.status, "answers": answers, "shown_last": "".join(shown), "error": result.error,
         "right": result.status == "succeeded" and not missing and not lacking and not declined,
         "missing": missing, "not_in_the_answer": lacking, "declined": declined, "approvals": approvals, "model_calls": model_calls,
         "steps": [{key: step.get(key) for key in ("capability_id", "tool_name", "args", "status", "error")} for step in steps], "seconds": seconds,

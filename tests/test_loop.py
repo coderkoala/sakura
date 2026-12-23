@@ -1,5 +1,6 @@
 """The loop around the model: when it goes on, when it stops, and what it does with a call or a reply that went wrong."""
 
+import json
 import os
 import tempfile
 import time
@@ -132,7 +133,7 @@ class LoopTests(LoopCase):
 
     def test_after_a_change_it_may_be_tried_again(self):
         (self.tmp / "bin").mkdir()
-        write_executable(self.tmp / "bin" / "wpctl", """#!/bin/sh
+        write_executable(self.tmp / "bin" / "wpctl", r"""#!/bin/sh
 f="$(dirname "$0")/volume"; [ -f "$f" ] || echo 40 > "$f"
 case "$1" in get-volume) printf 'Volume: 0.%s\n' "$(cat "$f")";; set-volume) echo "${3%\%}" > "$f";; esac
 """)
@@ -168,6 +169,20 @@ case "$1" in get-volume) printf 'Volume: 0.%s\n' "$(cat "$f")";; set-volume) ech
         done = self.ask(app)
         self.assertEqual((done.status, done.answer, len(done.steps)), ("succeeded", "Eleven folders.", app_rounds))
         self.assertEqual([request.get("tool_choice") for request in self.model.requests[-2:]], ["none", "none"])
+
+    def test_what_was_written_before_a_card_belongs_to_the_answer(self):
+        """The user has read it, so a later question may be about it."""
+        (self.tmp / "song.wav").write_text("this is no sound")
+        listed = "Two files are big:\n\n- song.wav\n- manual.pdf\n\nNow the first one:"
+        app = self.start(
+            tool("cap_files__search", {"root": "."}, "I'll look first."),
+            tool("cap_media__convert", {"input": "song.wav", "format": "opus"}, listed),
+            answer("That one is no sound."), answer("The PDF."),
+        )
+        _, done = self.approve(app, self.ask(app, "List the big files, then convert the song to opus"))
+        self.assertEqual(done.answer, f"{listed}\n\nThat one is no sound.", "and not the line that only says what comes next")
+        self.ask(app, "Which one is left?", conversation_id=done.conversation_id)
+        self.assertIn("manual.pdf", json.dumps(self.model.requests[-1]["messages"]))
 
 
 class FindingTests(LoopCase):

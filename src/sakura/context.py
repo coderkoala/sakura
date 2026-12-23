@@ -247,6 +247,10 @@ class Prompt:
     def add_calls(self, text: str, calls: list[dict[str, Any]]) -> None:
         self.current.append({"role": "assistant", "content": text, "tool_calls": calls})
 
+    def said(self) -> list[str]:
+        """What the model wrote along with its calls, if it is more than a line such as "I'll look". The user has read it: it belongs to the answer."""
+        return [text for message in self.current if message.get("tool_calls") and "\n" in (text := (message["content"] or "").strip())]
+
     def end_calls_at(self, call_id: str) -> None:
         """Forget what the last reply asked for after `call_id`. It was not run, and every call needs a result."""
         reply = next(message for message in reversed(self.current) if message.get("tool_calls"))

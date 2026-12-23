@@ -892,6 +892,7 @@ class Planner:
                         truncated=truncated,
                         **base_meta,
                     )
+                answer = "\n\n".join([*prompt.said(), answer])
                 sources = cited(answer, lookups.pages, lookups.shown) if lookups is not None else []
                 about_web = {
                     **({"public": True} if not lookups.used_local else {}),
