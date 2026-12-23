@@ -146,10 +146,11 @@ class Shelf:
         order = {name: (not looks(capability), number) for number, (name, capability) in enumerate(self.capabilities.items())}
         return [self.capabilities[name] for name in sorted(near, key=lambda name: (-round(scores[name], 6), order[name]))]
 
-    def other_ways(self, capability_id: str, used: Iterable[str]) -> str:
+    def other_ways(self, capability_id: str, used: Iterable[str], allows: Callable[[str], bool]) -> str:
         """After a tool that found nothing: the others of its subject that only look and were not used yet, or nothing."""
         used = {capability_id, *used}
-        ways = [signature(each) for name, each in self.capabilities.items() if subject(name) == subject(capability_id) and looks(each) and name not in used][:FOUND]
+        same = [name for name in self.capabilities if subject(name) == subject(capability_id) and name not in used and allows(name)]
+        ways = [signature(self.capabilities[name]) for name in same if looks(self.capabilities[name])][:FOUND]
         return f"Sakura: that this tool found nothing does not mean that there is nothing. Look in another way before you answer. {USE_NAME} runs: {', '.join(ways)}" if ways else ""
 
     def elsewhere(self, allows: Callable[[str], bool]) -> str:

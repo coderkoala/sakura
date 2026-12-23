@@ -47,11 +47,11 @@ The rules were written before the code. What was added while building is marked 
 
 | Check | Bar | Result |
 | --- | --- | --- |
-| Every rule above has a test with a made-up server, for both ways of starting where that matters | all | yes, `tests/test_mcp.py`, 54 tests |
-| Each rule, taken out of the code, breaks a test | all | 74 of 74, `scripts/break_rules.py mcp` |
+| Every rule above has a test with a made-up server, for both ways of starting where that matters | all | yes, `tests/test_mcp.py`, 55 tests |
+| Each rule, taken out of the code, breaks a test | all | 77 of 77, `scripts/break_rules.py mcp` |
 | A real server from the reference project does its work in a throwaway folder: trusted, asked, run by the local model | yes | yes: 14 of 14, see below |
-| Two servers with ten tools each make the fixed part of the prompt longer by | at most 40 tokens | 40 by Sakura's estimate, 32 as the model counts. What the owner writes in `about` comes on top |
-| Starting Sakura with a server declared and trusted takes longer by | at most 20 ms | RESULT5 |
+| Two servers with ten tools each make the fixed part of the prompt longer by | at most 40 tokens | 38 by Sakura's estimate, 32 as the model counts. What the owner writes in `about` comes on top, about 5 tokens for each server |
+| Starting Sakura with a server declared and trusted takes longer by | at most 20 ms | 0.5 ms, and 0.8 ms with two (5.4 ms without; middle of 7 rounds that took turns) |
 
 The live run: `scripts/live_mcp.py` with the file server of the reference project (`@modelcontextprotocol/server-filesystem` 2.5.0, which spoke version 2026-07-28 and
 offered 18 tools) on a made-up folder, and `scripts/questions/mcp-heldout.json`. Those 14 tasks were written before the last changes and run once, from `fb244bd50`. Six ask

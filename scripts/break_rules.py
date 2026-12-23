@@ -87,6 +87,7 @@ MCP = {
  "nobody says what was left out": ("mcp_cli.py", "        if connection.unusable:", "        if False:"),
  "nobody says that text is hidden": ("mcp_cli.py", "for text in strings(tool)", "for text in [description]"),
  "nothing found is taken as proof": ("planner.py", 'found_nothing(result.output["text"]):', "False:"),
+ "hints name what a session forbids": ("shelf.py", "and name not in used and allows(name)]", "and name not in used]"),
  "those that change come first": ("shelf.py", "(not looks(capability), number) for number,", "(name, number) for number,"),
  "an empty search keeps quiet": ("planner.py", "note = self.shelf.elsewhere(self._allows(session_runtime))", "pass"),
  "the hint is among the data": ("planner.py", "result.for_model(),\n                    self.config.max_tool_output_chars,\n                    newest_only=\"view\" if capability_id in BROWSER_IDS else \"\",\n                    note=note,", "{**result.for_model(), \"note\": note},\n                    self.config.max_tool_output_chars,\n                    newest_only=\"view\" if capability_id in BROWSER_IDS else \"\","),

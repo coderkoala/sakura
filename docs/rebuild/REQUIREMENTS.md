@@ -725,7 +725,7 @@ tasks were written before the loop was changed, not looked at while it was, and 
 | Changes asked for that nobody wanted | 0 | 0 |
 | Calls to the model | 47 | 39 |
 | Middle and longest time | 14.6 s, 26.4 s | 10.4 s, 23.4 s |
-| Practice tasks, which the loop was improved on | 8 of 14 | 12 of 14 |
+| Practice tasks, which the loop was improved on | 8 of 14 | 12 of 14, and 13 of 14 with what was added for `R22` (`fb244bd50`) |
 
 Records: `bench-results/tasks-heldout-old-loop.json` and `tasks-heldout-new-loop.json`. What to know about them:
 

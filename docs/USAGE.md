@@ -194,7 +194,8 @@ search that has something like a key or a password in it is not sent. Very commo
 as yours. This compares words: it stops accidents and simple tricks, not a model that hides text on purpose.
 
 Limits: 6 lookups for a question, 2.5 MB and 8 seconds for a page. Pages that need scripts or an account cannot be read, and a site that
-refuses is left alone. `sakura audit show ID` has the address, time, size and SHA-256 of every page.
+refuses is left alone. `sakura audit show ID` has the address, time, size and SHA-256 of every page. When an answer names a page for a number that is
+not on it, the line below the answer says which number. The model converted it, worked it out or remembered it, so check that one yourself.
 
 The search service is a container. To start one on another computer:
 

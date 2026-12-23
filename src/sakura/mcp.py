@@ -614,7 +614,7 @@ def as_text(result: dict[str, Any]) -> tuple[str, list[str]]:
 
 def found_nothing(text: str) -> bool:
     """Whether a result reads like an empty one: `[]`, `0 results`, `No matches found for ...`. When this is wrong, the model only gets a hint too many."""
-    return len(text) < 800 and re.match(r"\W*(?:(?:no|0|zero|nothing|none|not)\b|$)", text, re.I) is not None
+    return len(text) < 800 and re.match(r"\W*(?:(?:no|0(?![.,]\d)|zero|nothing|none|not)\b|$)", text, re.I) is not None
 
 
 def _capability(access: McpAccess, server: McpServer, tool: dict[str, Any], name: str) -> Capability:

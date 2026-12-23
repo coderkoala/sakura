@@ -1049,7 +1049,7 @@ class Planner:
                 if capability_id in SEARCHES_HERE and result.status == "succeeded" and not result.output.get("results"):
                     note = self.shelf.elsewhere(self._allows(session_runtime))
                 elif origin(capability_id) and result.status == "succeeded" and found_nothing(result.output["text"]):
-                    note = self.shelf.other_ways(capability_id, [step.get("capability_id") for step in steps])
+                    note = self.shelf.other_ways(capability_id, [step.get("capability_id") for step in steps], self._allows(session_runtime))
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",

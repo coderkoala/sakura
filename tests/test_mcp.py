@@ -654,7 +654,7 @@ class UseTests(McpCase):
             tool("cap_memory__search", {"query": "key"}), use("look", word="moth"), answer("Bimal has the key. The hinge is in repairs.md, and the moth is gone."),
             use("look", word="repairs.md hinge moth"), answer("done"), use("look", word="bimal"),
         )
-        app.memory.add("user", "Bimal has the key", source="cli")
+        app.memory.add("user", "Bimal has the key", source="import")  # not typed, so it does not stand in the prompt of every question
         first = self.ask(app, "what is left to do?")
         self.assertEqual(first.status, "succeeded", first.error)
         second = self.ask(app, "look again", conversation_id=first.conversation_id)
@@ -749,8 +749,15 @@ class UseTests(McpCase):
         self.assertTrue(said[0].endswith("cap_use runs: mcp.notes.picture {kind}, mcp.notes.numbers {}"), said[0][-90:])
         self.assertTrue(said[1].endswith("</untrusted_data>"))
         self.assertTrue(said[2].endswith("cap_use runs: mcp.notes.picture {kind}"))
-        for text, nothing in (("", True), ("[]", True), ("{}", True), ("0 results", True), ("No such note.", True), ("Not found", True), ("Notes: 3", False), ("[1]", False), ("nothing " * 200, False), ("The boiler", False)):
+        for text, nothing in (("", True), ("[]", True), ("{}", True), ("0 results", True), ("No such note.", True), ("Not found", True), ("Notes: 3", False), ("[1]", False), ("0.5 bar", False), ("0,5", False), ("nothing " * 200, False), ("The boiler", False)):
             self.assertEqual(mcp.found_nothing(text), nothing, text[:20])
+
+    def test_the_hint_names_no_tool_that_the_session_does_not_allow(self):
+        self.trust(more='looks = ["look", "numbers", "picture"]', says="[]")
+        app = self.start(use("look", word="boiler"), answer("done"))
+        app.sessions.create("limited", allowed_capabilities=["mcp.notes.look", "mcp.notes.numbers"], use=True)
+        self.ask(app, "what pressure does the boiler need?")
+        self.assertTrue(self.told().endswith("cap_use runs: mcp.notes.numbers {}"), self.told()[-160:])
 
     def test_a_search_for_tools_knows_what_a_server_is_for(self):
         """The model looked for "gardening notes", found nothing and gave up. Tools that only look come first."""
