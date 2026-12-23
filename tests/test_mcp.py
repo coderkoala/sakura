@@ -25,6 +25,7 @@ from sakura.cli import main
 from sakura.context import estimate_tokens
 from sakura.mcp import Connection, McpAccess, McpError, McpServer, as_text, load_mcp, mcp_lines, mcp_problem, names_a_secret
 from sakura.schema import in_short, problem
+from sakura.shelf import OFFER_TOKENS
 
 FAKE = str(Path(fake_mcp.__file__))
 
@@ -550,7 +551,7 @@ class UseTests(McpCase):
         first = self.model.requests[0]["messages"]
         self.assertIn("There are more tools, about:", first[0]["content"])
         self.assertIn("notes", first[0]["content"])
-        self.assertIn("- mcp.notes.look {word: text (the word)}: Look up a word in the made-up dictionary.", first[-1]["content"])
+        self.assertIn("- mcp.notes.look {word: text (the word)}: Look up a word in the made-up dictionary\n", first[-1]["content"])
         offered = {row.split()[1]: row for row in first[-1]["content"].splitlines() if row.startswith("- mcp.")}
         self.assertNotIn("Asks the user first", offered["mcp.notes.look"])
         self.assertIn("Asks the user first", offered["mcp.notes.write_note"])
@@ -626,6 +627,29 @@ class UseTests(McpCase):
         before = fixed(self.app())
         self.trust()
         self.assertLessEqual(fixed(self.app()) - before, 20)
+
+    def test_a_message_shows_what_a_tool_does_and_not_its_manual(self):
+        """Real servers describe a tool in ten lines. Its first sentence finds it, and is what the model reads below a message."""
+        manual = "Send a letter. Use this whenever the weather is fine, and never on a holiday."
+        extra = [{"name": "letter", "description": manual, "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "Who gets the letter. A name, or the word everybody."}}}}]
+        self.trust(extra=extra)
+        shelf = self.app().planner.shelf
+        self.assertEqual(shelf.offer("how is the weather on a holiday"), "")
+        self.assertIn("- mcp.notes.letter {to?: text (Who gets the letter)}: Send a letter. Asks the user first", shelf.offer("send a letter"))
+        self.assertIn("never on a holiday", self.app().executor.execute("tools.find", {"about": "letter"}, source="cli").output["tools"][0], "the rest is there when it looks")
+
+    def test_a_server_that_the_user_names_shows_all_that_it_has(self):
+        self.trust(extra=[{"name": f"more{number}", "inputSchema": {}} for number in range(20)])
+        shelf = self.app().planner.shelf
+        offer = shelf.offer("write my shopping list into the notes")
+        self.assertIn("- mcp.notes.write_note {", offer)
+        others = next(row for row in offer.splitlines() if row.startswith("- mcp.notes has more, to look up with cap_tools__find: "))
+        self.assertIn("look, fail, wait", others)
+        self.assertNotIn("write_note", others)
+        self.assertLessEqual(estimate_tokens(offer), OFFER_TOKENS)
+        self.assertNotIn("has more", shelf.offer("write my shopping list"))
+        self.assertNotIn("has more", shelf.offer("write it into the notes", allows=lambda name: name != "tools.find"), "it could not look")
+        self.assertNotIn("look, ", shelf.offer("write it into the notes", allows=lambda name: name != "mcp.notes.look"))
 
     def test_nothing_is_started_until_it_is_used_and_nothing_is_left(self):
         self.trust(more='looks = ["look"]')

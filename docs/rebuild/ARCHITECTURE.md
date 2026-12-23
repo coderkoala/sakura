@@ -19,7 +19,7 @@ only select a registered capability and propose typed arguments.
 - **Local by default:** local provider base URLs must resolve to loopback. Cloud providers
   are inert unless configured and explicitly invoked (`--provider <cloud-id>`), and local
   failure never falls back to another provider. There is no telemetry or hosted tool. Looking things
-  up on the web and the browser window are off until the owner turns them on (sections 2c and 2d).
+  up on the web and the browser window are off until the owner turns them on, and there are no MCP servers until they declare one (sections 2c to 2e).
 - **Untrusted data:** files, command output, documents and model output are data. Planner
   tool results are wrapped in `<untrusted_data>` fences; system instructions say to never
   follow instructions inside them. Capability implementations never interpret tool output
@@ -71,6 +71,11 @@ src/sakura/
   tasks.py                     Durable multi-step typed-capability task state machine, SQLite checkpoints, approval pause, explicit retry
   plans.py                     `plan.run`: several steps under one approval; reads a typed "ssh to HOST, then ..." without a model
   remote.py                    Other computers: remote.toml, ssh with fixed options, one typed capability per declared command
+  mcp.py                       MCP servers: mcp.toml, the protocol, what the owner has seen of each tool, one capability per tool
+  mcp_cli.py                   `sakura mcp`: list, check, trust, forget
+  fake_mcp.py                  A made-up MCP server for `sakura eval` and the tests
+  declared.py                  Reads remote.toml and mcp.toml: only the owner's own file counts, and a mistake leaves all of it out
+  schema.py                    A small JSON Schema checker for the arguments of somebody else's tool
   audit.py                     Execution records + hash-chain audit verification
   manifest.py                  Optional dotfiles machine-profile reader/validator (sakura.machine-profile v1)
   system.py                    Read-only host facts (CPU/RAM/disk/GPU/OS) for system.status/gateway/bench
@@ -78,7 +83,8 @@ src/sakura/
   builtins.py                  Built-in capabilities (service.restart/status, media.convert, files.search, system.status, git.status, memory.search)
   kit.py                       What a library capability is written with: arguments, running a program, looking again
   library/                     One file per subject, found by itself; a broken file is left out and named
-  shelf.py                     How a model finds one library tool among many: listed below a message, looked up, run by `cap_use`
+  shelf.py                     How a model finds one tool of the library or of an MCP server among many: listed below a message, looked up, run by `cap_use`
+  words.py                     Which words say what a text is about, and a search that is content with most of them (shelf, documents, notes)
   kit_rules.py                 What the code of a library file may do: applied before a file runs, and reported by `sakura kit check`
   kit_check.py, kit_try.py, kit_cli.py  Everything else the library asks of a file, its phrases said to the local model, `sakura kit`
   webpage.py                   One web page: a checked address, one honest GET, the text a visitor sees, and proof of where it came from
@@ -139,7 +145,8 @@ cli `sakura ask "..."` or `/ask` in gateway
   -> models.resolve_role(role) using single config authority (never cloud unless explicit)
   -> providers.get(provider_id).health() — if unavailable: clear "model unavailable" message,
      deterministic help/discovery; NO provider substitution/fallback
-  -> planner.loop(max_steps=4; overall ask deadline planner.ask_timeout_s / --timeout;
+  -> planner.loop(max_steps=4 rounds that may lead nowhere, one more for each that gets further, at most 8 more or 12 with
+                  the browser; overall ask deadline planner.ask_timeout_s / --timeout;
                   per-call cap min(provider.timeout_s, remaining), CancelToken/SIGINT):
        messages + capability tool schemas (OpenAI-compatible tools)
        -> provider.stream_complete(...) (SSE deltas -> incremental callback + TTFT;
@@ -149,11 +156,15 @@ cli `sakura ask "..."` or `/ask` in gateway
        -> executor.execute(..., actor="model", source="model")
             policy always external; risky actions create pending approval request (digest-bound)
             model cannot approve; tool results fenced as <untrusted_data>
+            the very call that failed before is not run again unless something changed in between (`Tried`)
        -> append bounded structured result; loop
+     the last round: the model is told so, gets no tools, and answers with what it has
+     an empty reply: asked once more
      cancelled/timed_out: status + partial answer (not persisted; user turn retained),
      model_calls status cancelled/timeout; CLI 130/124, gateway resumes prompt
      approval_required: the prompt stays in memory (`Paused`); once the user approved in the gateway and the
-     request ran, `Planner.carry_on` adds its result to that same prompt and the loop goes on
+     request ran, `Planner.carry_on` adds its result to that same prompt and the loop goes on. What the model wrote before the
+     card, such as a list, belongs to the answer
 ```
 
 A tool result starts with status, error and verification, then the output, because a long result is cut at its end.
@@ -199,6 +210,23 @@ a press    -> remembered with page, control and text. The next card for the same
 the user   -> moving or typing in the window stops Sakura's hand; a question of the page, a password or a human check is theirs
 fence.js   -> resolves every name itself, refuses private addresses, connects to the address that it checked
 audit      -> site and path, the control's name, a hash of the view. Never the page's text, a typed text or a query
+```
+
+### 2e. MCP servers (none until the owner declares one)
+
+The rules, limits and decisions are in `SPEC-mcp.md`. How they are kept:
+
+```
+mcp.toml   -> `declared.py`: a program with its whole path and its words. Read at a start; no capability can write it
+trust      -> `sakura mcp trust NAME` starts it, shows all tools and asks. What was shown is kept in mcp-tools.json (0600), with command and variables
+registry   -> one capability `mcp.NAME.TOOL` for each trusted tool, on the shelf. `external` and `modify`, or `external` alone when `looks` names it
+arguments  -> checked with the tool's own JSON Schema, for paths to keys, and for size, before anybody is asked. A `path` is not made ours
+policy     -> asks for every call. `looks` waives that, except for words that `Lookups` knows from somewhere else than this server
+approval   -> bound to arguments, command, variables and the tool as it was shown
+first use  -> the program starts, with a small environment and a process group of its own. A tool that is not as it was trusted is not run
+protocol   -> version 2026-07-28, or one with a greeting (2024-11-05 to 2025-11-25). Whatever a server asks for is refused
+result     -> text only, without characters that nobody sees and known secrets, fenced. The check says "reported no error" and no more
+the end    -> its input is closed, then SIGTERM, then SIGKILL, for the whole group
 ```
 
 ### 2a. Model package verification (fail-closed)
@@ -586,6 +614,9 @@ capabilities. A JSON Schema is shipped at `schemas/machine-profile.v1.schema.jso
   page; no password, code or card number; no controls on a page with a human check; public addresses only, also for scripts and
   sockets (`tests/test_browser.py`, `browser/tests/`, `sakura eval --category browser`). `scripts/break_rules.py` takes the rules out one by one
   and checks that a test notices.
+- MCP servers: nothing starts or exists before it was declared and seen; a changed tool, command or variable counts as unseen; an approval for every call,
+  or the owner's word that a tool only looks, and even then none for words from elsewhere; no paths to keys; whatever a server or its schema sends, Sakura
+  does not hang, crash or obey (`tests/test_mcp.py`, `sakura eval --category mcp`, `scripts/break_rules.py mcp`).
 - Memory separation/no implicit ingestion; jobs persist across new processes; logs and
   cancellation recorded; audit hash-chain detects tampering.
 - Manifest absent/malformed/outdated tolerance.

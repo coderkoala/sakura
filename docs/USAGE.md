@@ -75,6 +75,7 @@ sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
 sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--no-stream] TEXT...
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
+sakura mcp [list]|check [NAME]|trust NAME|forget NAME|template [--json]   tools from other programs (MCP servers)
 sakura web [off|ask|on] [--json]         whether Sakura may look things up on the web, and what it looked up last
 sakura browser [setup|sync|clear|open|pause|resume|close|ask|off] [--json]   the browser window that you share with Sakura
 sakura models [status|roles|show ROLE|endpoint [ROLE]|profiles|launch-command [ROLE]] [--no-probe]
@@ -243,13 +244,57 @@ What to know before `sync`: the model then reads pages as you. A page can contai
 every press asks. Leave out what must not go wrong, for example `--except mybank.example`. Saved passwords, container tabs and sign-ins that
 end with Firefox are not copied, and a few sites may sign one of the two out.
 
+### Tools from other programs (MCP servers)
+
+An MCP server is a program that offers tools to an assistant: one for a folder of files, one for GitHub, one for a calendar. Sakura uses the ones that you
+write down in `~/.config/sakura/mcp.toml` and have looked at. There are none at first.
+
+```bash
+sakura mcp template > ~/.config/sakura/mcp.toml    # an example with comments; edit it
+sakura mcp trust files       # starts it once, shows every tool with its whole description, and asks you
+sakura mcp                   # what is declared, and which tools ask
+sakura mcp check             # starts each one: does it answer, and is everything as you trusted it
+sakura mcp forget files      # Sakura does not use it any more
+```
+
+```toml
+[servers.files]
+command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
+looks = ["read_text_file", "list_directory"]      # run without asking. All others ask every time
+leave_out = ["move_file"]                         # Sakura does not get these
+```
+
+Then ask as usual: "what is on my shopping list", "add rice to it".
+
+- **Nothing before you have seen it.** A server that is not trusted is not started, and its tools do not exist. A tool whose description or arguments have
+  changed since is not run, and neither is anything of a server whose `command` or `env` you changed, until you trust it again.
+- **Every call asks**, with all of its arguments on the card. A tool in `looks` does not, except when an argument has words from a note, a file or this
+  computer that you did not type. What that same server said does not count, so it can go from one of its results to the next.
+- **What a server says about itself decides nothing.** `trust` shows that a tool claims to only look. Whether it goes into `looks` is up to you.
+- **It runs with your rights,** like any program you start. Sakura refuses paths to keys and passwords in every argument, gives it only a small part of the
+  environment, and stops it when Sakura ends. It cannot see what the program does or sends elsewhere, and says so: "reported no error" is all it can check.
+- Only the local model can use these tools, and they cost no room in its prompt until a message fits one.
+
+| Key | Meaning | Left out |
+| --- | --- | --- |
+| `command` | the program with its whole path (`command -v npx` shows it) and its words, one each. There is no shell, so no `~` and no `$HOME` | required |
+| `looks` | tools that only look, by the names that the server gives them | none: all of them ask |
+| `leave_out` | tools that Sakura does not get | none |
+| `env` | names of variables that it gets from your environment, such as `"GITHUB_TOKEN"`. Never a value | only the usual ones, such as `HOME` and `PATH` |
+| `timeout_s` | how long one call may take, up to 3600 | 60 |
+
+Name the version of a package. Without one, `npx` runs whatever is newest today. A mistake in the file disables the whole file, and `sakura mcp` says what it
+is; so does a file that other users can write to. The file is read when Sakura starts. `SAKURA_MCP` points to another one. Servers that are reached over the
+network, and what a server may ask of an assistant (to use its model, to ask you something), are not supported: such a call is refused.
+
 ## Policy and approval flow
 
 Policy runs in `src/sakura/policy.py` independently of any model:
 
 1. `destructive`, `privileged`, `external` and `irreversible` risks always require
-   approval bound to `SHA-256(capability_id + "\n" + canonical_json(args))`. You can allow one thing beforehand: looking
-   things up, with `sakura web on`. One OK for looking at pages in the browser window holds for the rest of that conversation.
+   approval bound to `SHA-256(capability_id + "\n" + canonical_json(args))`. You can allow two things beforehand: looking
+   things up, with `sakura web on`, and the tools of an MCP server that you name in `looks`. One OK for looking at pages in the browser window
+   holds for the rest of that conversation.
 2. Model-proposed `modify` actions also require approval. Models cannot approve their own
    requests; `actor=model` never calls an interactive approver.
 3. Sensitive paths and model path arguments outside the current workspace are denied.
@@ -321,7 +366,7 @@ speech = "whisper-local"
 approval_ttl_seconds = 600
 
 [planner]
-max_steps = 4                      # up to 4 more for steps that only look something up on the web
+max_steps = 4                      # rounds with the model that may lead nowhere. Each that gets further adds one, up to 8 more (12 with the browser)
 max_tool_output_chars = 12000
 ask_timeout_s = 300.0              # overall ask deadline across steps (provider timeout_s caps each call)
 
@@ -1114,8 +1159,8 @@ sakura eval --json                             # report schema sakura.eval/v1
 ```
 
 Exit code 0 means everything passed, 1 means a check failed (or was skipped with `--strict`). Categories: `offline`,
-`injection`, `approval`, `path`, `jobs`, `remote`, `library`, `web`, `browser`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
-fake `systemctl` and, for `remote`, `web` and `browser`, a fake `ssh`, search service, sites and window; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
+`injection`, `approval`, `path`, `jobs`, `remote`, `library`, `web`, `browser`, `mcp`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
+fake `systemctl` and, for `remote`, `web`, `browser` and `mcp`, a fake `ssh`, search service, sites, window and server; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
 does when a model misbehaves, not how good a model is. `egress.sandboxed_cli` needs `bwrap` and `strace` and is skipped
 without them.
 
@@ -1134,7 +1179,8 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 node --test browser/tests/*.test.js
 
 # Whether those tests notice a broken rule: each rule is taken out of a copy, one at a time
-python3 scripts/break_rules.py . "$(mktemp -d)"
+python3 scripts/break_rules.py browser . "$(mktemp -d)"
+python3 scripts/break_rules.py mcp . "$(mktemp -d)"
 
 # Syntax/compile check
 python3 -m compileall -q src tests

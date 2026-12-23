@@ -27,7 +27,7 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
    goes to the address that was checked. This computer and its networks are refused, and so is every address that is a number.
 8. **A site's refusal is final.** No retries under another name, no solving of human checks.
 9. **Pages are data.** Their text is fenced, and nothing in it can approve, search or open anything.
-10. **Limits for one question:** 6 lookups, no search twice, 4 extra steps for steps that only look something up, 2.5 MB and 8 seconds for a page, about 1,500
+10. **Limits for one question:** 6 lookups, no search twice, 2.5 MB and 8 seconds for a page, about 1,500
     tokens for a search and 1,800 for a page. The time limit of the question stays as it is.
 11. **Checked by a second way of reading.** What the model is shown has to stand in the page as it arrived, compared without
     the parser that made the text. A line may lack whole elements of the page, such as a footnote, and nothing else. Lines that

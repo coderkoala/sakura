@@ -6,6 +6,7 @@ looks up others. Which one to run is the model's choice; whether it may run is d
 """
 
 import math
+import re
 from collections import Counter
 from typing import Any, Callable, Iterable
 
@@ -35,14 +36,21 @@ USE_TOOL = {
     },
 }
 OFFERED = 6  # tools listed below a message, at most
+MORE_NAMES = 14  # of one subject, by name only
 OFFER_TOKENS = 350  # and what they may cost
 OFFER_TITLE = "[Tools that may fit, listed by Sakura and not by the user:]"
 CLOSE_ENOUGH = 0.35  # of the best match's score
 
 
-def argument(name: str, spec: ArgSpec) -> str:
+def first_sentence(text: str) -> str:
+    """What a tool does. All that follows in the description of somebody else's tool is its manual."""
+    found = re.match(r".{12,}?[.!?](?=\s)", text)
+    return found.group() if found else text
+
+
+def argument(name: str, spec: ArgSpec, brief: bool = False) -> str:
     if spec.type == "json":
-        about = spec.description[:80]
+        about = (first_sentence(spec.description) if brief else spec.description)[:80].rstrip(".")
         return f"{name}{'' if spec.required else '?'}: {in_short(spec.schema, spec.root)}" + (f" ({about})" if about else "")
     if spec.choices:
         kind = "|".join(spec.choices)
@@ -53,11 +61,12 @@ def argument(name: str, spec: ArgSpec) -> str:
     return f"{name}{'' if spec.required else '?'}: {kind} ({spec.description})"
 
 
-def line(capability: Capability) -> str:
+def line(capability: Capability, brief: bool = False) -> str:
     """One tool on one line, short enough to list several."""
-    args = ", ".join(argument(name, spec) for name, spec in capability.args.items())
+    args = ", ".join(argument(name, spec, brief) for name, spec in capability.args.items())
+    about = (first_sentence(capability.description) if brief else capability.description).rstrip(".")
     asks = "" if capability.risk == {"read"} or capability.only_looks else ". Asks the user first"
-    return f"- {capability.id} {{{args}}}: {capability.description}{asks}"
+    return f"- {capability.id} {{{args}}}: {about}{asks}"
 
 
 def subject(capability_id: str) -> str:
@@ -71,12 +80,13 @@ class Shelf:
         self.capabilities = {capability.id: capability for capability in capabilities if capability.on_shelf}
         self._words = {
             capability.id: Counter(words(" ".join([
-                *[capability.id.replace(".", " ").replace("_", " ")] * 2, capability.description, *capability.phrases,
-                *(f"{name} {spec.description} {' '.join(spec.choices or ())}" for name, spec in capability.args.items()),
+                *[re.sub(r"[._-]", " ", capability.id.removeprefix("mcp."))] * 2, first_sentence(capability.description), *capability.phrases,
+                *(f"{name.replace('_', ' ')} {'' if spec.type == 'json' else spec.description} {' '.join(spec.choices or ())}" for name, spec in capability.args.items()),
             ])))
             for capability in self.capabilities.values()
         }
         self._common = Counter(word for counted in self._words.values() for word in counted)
+        self._subjects = {word: name for name in self.subjects() for word in words(name.replace("-", " "))}
 
     def subjects(self, allows: Callable[[str], bool] = lambda capability_id: True) -> list[str]:
         return sorted({subject(capability_id) for capability_id in self.capabilities if allows(capability_id)})
@@ -107,22 +117,38 @@ class Shelf:
             )
             for capability_id, counted in self._words.items() if allows(capability_id)
         }
-        best = max(scores.values(), default=0)
-        near = [name for name, score in scores.items() if score > 0 and score >= best * CLOSE_ENOUGH]
+        best, named = max(scores.values(), default=0), self.named(text)
+        near = [name for name, score in scores.items() if score > 0 and (score >= best * CLOSE_ENOUGH or subject(name) in named)]
         return [self.capabilities[name] for name in sorted(near, key=lambda name: (-scores[name], name))]
+
+    def named(self, text: str) -> list[str]:
+        """The subjects that a text names, such as `files` in "it is in my files"."""
+        return list(dict.fromkeys(self._subjects[word] for word in words(text) if word in self._subjects))
 
     def offer(self, text: str, used: Iterable[str] = (), allows: Callable[[str], bool] = lambda capability_id: True) -> str:
         """What to add below the user's message: the tools that may fit, and those used earlier in the conversation."""
         earlier = [name for name in dict.fromkeys(reversed(list(used))) if name in self.capabilities and allows(name)][:2]
         fitting = [capability.id for capability in self.find(text, allows)[: OFFERED - len(earlier)]]
-        lines, room = [], OFFER_TOKENS - estimate_tokens(OFFER_TITLE)
+        lines, listed = [], []
+        room = OFFER_TOKENS - estimate_tokens("\n".join([OFFER_TITLE, *self._others(text, (), allows)]))
         for name in dict.fromkeys([*fitting, *earlier]):
-            text_line = line(self.capabilities[name])
+            text_line = line(self.capabilities[name], brief=True)
             room -= estimate_tokens(text_line) + 1
             if room < 0:
                 break
             lines.append(text_line)
+            listed.append(name)
+        lines += self._others(text, listed, allows)
         return "\n".join([OFFER_TITLE, *lines]) if lines else ""
+
+    def _others(self, text: str, listed: Iterable[str], allows: Callable[[str], bool]) -> list[str]:
+        """A server may have more tools than fit below a message. When the user names it, the model hears what else there is."""
+        lines = []
+        for about in self.named(text) if allows(FIND_ID) else ():
+            names = [name for name in self.capabilities if subject(name) == about and name not in listed and allows(name)][:MORE_NAMES]
+            if names:
+                lines.append(f"- {names[0].rpartition('.')[0]} has more, to look up with cap_tools__find: {', '.join(name.rpartition('.')[2] for name in names)}")
+        return lines
 
 
 def find_capability(shelf: Shelf) -> Capability:

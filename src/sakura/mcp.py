@@ -53,8 +53,9 @@ TEMPLATE = """\
 # After a change: `sakura mcp trust NAME` starts one, shows its tools and asks you. Until then Sakura does not use it.
 
 [servers.files]
-# One word each, there is no shell. Name the version of a package: without one, npx runs whatever is newest today.
-command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@VERSION", "/home/you/Documents"]
+# The whole path of the program (`command -v npx`), then one word each, there is no shell. npx downloads a package at its first start. Name the version:
+# without one, it runs whatever is newest today.
+command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
 looks = ["read_text_file", "list_directory", "search_files"]   # tools that only look. They run without asking, all others ask every time.
 leave_out = ["move_file"]                                      # tools that Sakura does not get
 env = []                                                       # names of variables to pass on, such as "GITHUB_TOKEN". Their values stay in your environment.
