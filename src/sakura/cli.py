@@ -57,7 +57,7 @@ from .session import SessionError
 from .profiles import PROFILES, get_profile
 from .providers import LlamaCppProvider
 from .tasks import TaskError
-from .terminal import Theme, is_screen
+from .terminal import Theme, is_screen, safe_output, styled_output
 
 SUBCOMMANDS = [
     "gateway",
@@ -256,7 +256,8 @@ def _run_planner_command(
             extended_context=extended_context,
             timeout_s=timeout_s,
         )
-        result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="open ?sakura and type approve")
+        with styled_output():
+            result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="open ?sakura and type approve")
         return _plan_exit_code(result)
     token = CancelToken()
     printed_chunks = False
@@ -343,13 +344,18 @@ def _toml_dumps(data: dict[str, Any], prefix: str = "") -> str:
 # dispatch / ask / do
 
 
+def _open_gateway(app: SakuraApp, *, interactive: bool) -> int:
+    with styled_output():
+        return Gateway(app, interactive=interactive).run()
+
+
 def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_id: str | None, json_output: bool) -> int:
     if tokens and tokens[0] == "--":
         tokens = tokens[1:]
     bridge = app.manifest_bridge()
     route = route_argv(tokens, cwd=os.getcwd(), manifest_bridge=bridge)
     if route.kind == "gateway":
-        return Gateway(app, interactive=sys.stdin.isatty() if not json_output else False).run()
+        return _open_gateway(app, interactive=sys.stdin.isatty() and not json_output)
     if route.kind == "ask":
         route = route_remote(route.text or "", app.registry, app.remote) or route
     if route.kind == "message":
@@ -2641,7 +2647,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_gateway = sub.add_parser("gateway", help="open the discoverable interactive gateway")
     _add_json(p_gateway)
-    p_gateway.set_defaults(func=lambda app, args: Gateway(app, interactive=True).run())
+    p_gateway.set_defaults(func=lambda app, args: _open_gateway(app, interactive=True))
 
     p_dispatch = sub.add_parser("dispatch", help="route ?namespace tokens or free-form request offline")
     p_dispatch.add_argument("--dry-run", action="store_true")
@@ -3114,9 +3120,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         try:
-            return _run_dispatch(
-                app, tokens, dry_run=dry_run, approval_id=None, json_output=json_output
-            )
+            with safe_output():
+                return _run_dispatch(
+                    app, tokens, dry_run=dry_run, approval_id=None, json_output=json_output
+                )
         finally:
             app.close()
 
@@ -3138,7 +3145,8 @@ def main(argv: list[str] | None = None) -> int:
         except SessionError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
-        return int(args.func(app, args) or 0)
+        with safe_output():
+            return int(args.func(app, args) or 0)
     finally:
         app.close()
 

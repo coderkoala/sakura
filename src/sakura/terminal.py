@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 import unicodedata
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 from itertools import groupby
 from typing import Any, Callable, Iterable, Iterator
 
@@ -36,6 +36,40 @@ _UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud8
 def clean(text: str) -> str:
     """Replace everything a terminal would act on instead of showing."""
     return _UNSAFE.sub("\ufffd", str(text).replace("\r\n", "\n"))
+
+
+class SafeStream:
+    """A terminal stream that shows text and obeys nothing in it."""
+
+    def __init__(self, raw: Any):
+        self.raw = raw
+
+    def write(self, text: str) -> int:
+        return self.raw.write(clean(text))
+
+    def writelines(self, lines: Iterable[str]) -> None:
+        for line in lines:
+            self.write(line)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.raw, name)
+
+
+@contextmanager
+def safe_output() -> Iterator[None]:
+    """For commands that print what files, jobs and models wrote. A pipe or a file still gets the text as it is."""
+    with ExitStack() as stack:
+        for stream, redirect in ((sys.stdout, redirect_stdout), (sys.stderr, redirect_stderr)):
+            if stream.isatty():
+                stack.enter_context(redirect(SafeStream(stream)))
+        yield
+
+
+@contextmanager
+def styled_output() -> Iterator[None]:
+    """For code that adds colour itself and cleans everything it did not write."""
+    with redirect_stdout(getattr(sys.stdout, "raw", sys.stdout)):
+        yield
 
 
 def char_width(char: str) -> int:

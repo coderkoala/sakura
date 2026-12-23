@@ -586,6 +586,14 @@ seconds, showed raw `**bold**` and ended each answer with two long technical lin
 - **Speed:** `reasoning_effort = "low"` for the local model, the model is loaded when the gateway opens, and the prompt is
   ordered so the server can reuse what it has read. Numbers are in `CAPABILITY-BENCHMARK.md`.
 
+Added later the same day:
+
+- **An answer at the step limit.** With its last tool result the model is told to answer from what it has and to say what
+  is missing. With limits of 2 and 3 steps, 4 of 6 long requests had ended in "reached max steps" and no answer; with the
+  note all 5 that were tried got one.
+- **Commands at a terminal** (`sakura conversations show`, `docs search`, `jobs logs`, ...) replace control characters too.
+  In a pipe the text stays as it is.
+
 ### `R16` Other computers and plans — **DONE**
 
 The bar: "ssh to X, then Y, then deploy" runs end to end, and the result is checked. Two questions were put to the owner
@@ -654,10 +662,8 @@ Smaller ideas, not scheduled:
 | `on_failure` for a declared command | A deploy that fails its check could go back by itself, inside the same approval |
 | A plan on a schedule | "deploy at 22:00" needs R14's rules for approvals that wait |
 | Continue a conversation from the shell (`sakura ask --conversation ID`, or the last one) | `? and tomorrow?` starts from nothing today |
-| Let the model answer without tools on its last step | A long search now ends in "reached max steps" with no answer |
 | Show the model the results of commands the user ran | "why did that fail?" after `?git status` needs a repeat today |
 | Notes proposed by the model, saved only after `approve` | Less typing, and still nothing is saved without the user |
-| `clean` for all human CLI output at a terminal | `sakura docs search` and others still print file text as it is |
 | Convert any time between zones, not only now | "what is 15:00 Berlin here?" is left to the model's arithmetic |
 | A private git remote for `~/sakura` | CI, a second device and backup all wait for it |
 

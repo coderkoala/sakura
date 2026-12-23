@@ -291,6 +291,15 @@ class AnswerTests(ConversationTestCase):
             self.assertEqual(result.status, "no_answer")
             self.assertIn(words, result.error)
 
+    def test_the_last_step_is_for_answering(self):
+        app, model = self.start(lambda body, n: tool("cap_time__now", {}) if n < 4 else answer("It is noon. I did not look further."))
+        self.assertEqual(self.ask(app, "look around").answer, "It is noon. I did not look further.")
+        last = [request["messages"][-1]["content"] for request in model.requests]
+        self.assertEqual([text.endswith(context.LAST_RESULT) for text in last], [False, False, False, True])
+        # A model that goes on regardless is still stopped.
+        app, model = self.start(lambda body, n: tool("cap_time__now", {}))
+        self.assertEqual((self.ask(app, "look around").status, len(model.requests)), ("max_steps_exceeded", 4))
+
     def test_streams_ask_for_token_counts(self):
         app, model = self.start(lambda body, n: text_events(["hi"], usage={"completion_tokens": 7}))
         self.assertEqual(self.ask(app, "hello").usage["completion_tokens"], 7)

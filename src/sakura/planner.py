@@ -531,6 +531,8 @@ class Planner:
                         usage=usage_total,
                         **base_meta,
                     )
+            if 0 < step_index == max_steps - 1:
+                prompt.ask_for_answer()
             started = time.monotonic()
             if on_event is not None:
                 notify("model", step=step_index, asleep=local and step_index == 0 and provider.is_asleep())

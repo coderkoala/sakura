@@ -25,11 +25,14 @@ from test_streaming import text_events
 
 from sakura.config import ConfigError, config_from_dict
 from sakura.context import approval_outcome
+from sakura.conversations import ConversationStore
+from sakura.db import Database
 from sakura.egress import SRC_DIR
 from sakura.evals import fake_remote
 from sakura.gateway import Gateway
 from sakura.namespace import note_to_remember, route_argv
 from sakura.planner import PlanResult
+from sakura.runtime import RuntimePaths
 from sakura.terminal import (
     Markdown,
     Status,
@@ -522,6 +525,28 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("name.txt", shown)
         for sequence in ("\x1b]52", "\x1b[2J", "\x1b[1A", "\u202e"):
             self.assertNotIn(sequence, terminal.raw)
+
+    def test_commands_show_text_and_obey_nothing_in_it(self):
+        evil = "safe\x1b]52;c;ZXZpbA==\x07\x1b[2J\u202e end"
+        home = self.tmp / "sakura-home"
+        home.mkdir()
+        paths = RuntimePaths.from_env({"HOME": str(self.tmp), "SAKURA_HOME": str(home)})
+        db = Database(paths.db_path)
+        ConversationStore(db).append("c1", "assistant", evil)
+        db.close()
+        terminal, _ = self.open(lambda body, n: answer("ok"), "conversations", "show", "c1")
+        while terminal.read():
+            pass  # until it ends
+        self.assertIn("safe\ufffd]52;c;ZXZpbA==\ufffd\ufffd[2J\ufffd end", terminal.raw)
+        self.assertNotIn("\x1b", terminal.raw)
+        # A pipe gets the text as it was saved. A question asked at a terminal still has its colours.
+        env = {**os.environ, "SAKURA_HOME": str(home), "PYTHONPATH": str(SRC_DIR), "PYTHONDONTWRITEBYTECODE": "1"}
+        piped = subprocess.run([sys.executable, "-m", "sakura", "conversations", "show", "c1"], env=env, capture_output=True, text=True)
+        self.assertIn(evil, piped.stdout)
+        terminal, _ = self.open(lambda body, n: answer("It is **noon**."), "ask", "what time is it?")
+        while terminal.read():
+            pass
+        self.assertIn("\x1b[1mnoon\x1b[0m", terminal.raw)
 
     def test_ctrl_c_stops_the_answer_and_typing_ahead_is_kept(self):
         def slow():

@@ -24,6 +24,7 @@ MIN_RESULT_TOKENS = 200
 NOTES_TOKENS = 500
 NO_ANSWER = "(no answer: this request was stopped or failed)"
 SHORTENED = "\n...[shortened]...\n"
+LAST_RESULT = "\nNo more tools can be used for this request. Answer the user now with what you have, and say what is missing."
 # Notes the user typed. Anything else in memory stays reachable through memory.search, as untrusted data.
 TYPED_SOURCES = ("cli", "gateway")
 
@@ -258,9 +259,15 @@ class Prompt:
         self._write(result)
         self.current.append(result["message"])
 
+    def ask_for_answer(self) -> None:
+        """Say after the newest result that it was the last one, so that the user gets an answer and not a limit."""
+        self._results[-1]["note"] = LAST_RESULT
+        self._write(self._results[-1])
+
     @staticmethod
     def _write(result: dict[str, Any]) -> None:
-        result["message"]["content"] = fence_untrusted(result["source"], result["text"], max_chars=result["chars"])
+        text = fence_untrusted(result["source"], result["text"], max_chars=result["chars"])
+        result["message"]["content"] = text + result.get("note", "")
 
     def shrink(self) -> bool:
         """Make the request smaller after the server refused it. False when nothing can go."""

@@ -203,8 +203,13 @@ class CommandTests(RemoteTestCase):
         hollow = app.executor.execute(DEPLOY, {"ref": "hollow1"}, interactive_approver=yes)
         self.assertEqual(hollow.status, "verification_failed")
         self.assertIn("it printed 'abc1234 built today', not hollow1 .*", hollow.error)
-        # `abc` is the start of what is deployed, not the whole of it.
-        self.assertIsNone(remote.re.fullmatch("abc .*", "abc1234 built today"))
+
+    def test_the_check_has_to_match_a_whole_line(self):
+        said = '[hosts.staging.commands.{}]\nrun = ["true"]\ncheck = ["printf", "first\\\\nv1.2 is old\\\\n"]\nexpect = "{}"\n'
+        app = self.app(said.format("part", "v1.2") + said.format("dot", "v1.2 is .*") + said.format("middle", "1.2 is old"))
+        for name, status in (("part", "verification_failed"), ("dot", "succeeded"), ("middle", "verification_failed")):
+            result = app.executor.execute(f"remote.staging.{name}", interactive_approver=yes)
+            self.assertEqual(result.status, status, result.error)
 
     def test_the_check_is_repeated_until_it_passes(self):
         app = self.app(

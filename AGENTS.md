@@ -77,7 +77,7 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   pager for gateway/cards and human CLI outputs; no ANSI/color, no authority changes.
 - `src/sakura/terminal.py` — the gateway at a real terminal: colour, live status, streaming markdown, line editing.
   Everything it shows that came from a model, file or program goes through `clean` first. Pipes, `--json`, `TERM=dumb`
-  and `[gateway] style = "plain"` never reach it.
+  and `[gateway] style = "plain"` never reach it. What other commands print at a terminal goes through `safe_output`.
 - `src/sakura/context.py` — what the model is shown. Whatever changes with every message (the clock) belongs in the
   newest user message; a change near the start of the prompt makes the server read all of it again. A cloud model gets
   the rules, its own name and the question only.

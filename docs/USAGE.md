@@ -849,7 +849,7 @@ After it ran, the model gets the result and goes on with whatever is left of you
 went; Ctrl-C stops that. Later it is told the outcome from Sakura's own records, so "did that work?" gets a true answer.
 
 Text from a model, a file name or another program cannot move the cursor, change colours or imitate a card: control
-characters are replaced before anything is shown.
+characters are replaced before anything is shown. This holds for every `sakura` command at a terminal.
 
 ### Plain output: cards, paging, provenance
 
