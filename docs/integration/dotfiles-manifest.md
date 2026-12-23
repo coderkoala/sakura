@@ -68,8 +68,11 @@ Example minimal structure (see schema for full fields):
    `sakura manifest show` and `sakura health` report warnings.
 3. **Optional deterministic commands:** `commands` entries declared by the versioned
    contract are exposed read-only via `sakura manifest commands` (`name`, `namespace`,
-   `path`, `available`, `operations`, `dependencies`, `invocation`). Sakura does not
-   auto-execute them; any invocation is explicit user action. There is no hard dependency
+   `path`, `available`, `operations`, `dependencies`, `invocation`) and the typed
+   read-only bridge (`sakura manifest bridge|namespaces|resolve`, gateway
+   `manifest ...`, `?<namespace>` preview routes). Sakura never executes manifest paths
+   or `invocation` strings automatically (no subprocess); `resolve`/`?` only print the
+   exact shell-quoted command line for explicit user action. There is no hard dependency
    on the dotfiles repository.
 4. **No model-authority conflict:** model roles and providers remain solely in Sakura's
    `config.toml`. Machine-profile `inference` data is informational and must declare
@@ -82,5 +85,8 @@ Example minimal structure (see schema for full fields):
 sakura manifest show
 sakura manifest validate
 sakura manifest commands --json
+sakura manifest bridge --json
+sakura manifest namespaces
+sakura manifest resolve dotfiles doctor
 sakura health --json
 ```

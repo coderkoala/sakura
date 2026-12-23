@@ -36,6 +36,12 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   (`model_package_verifications`, migration v6), stat-fingerprint/metadata cache checks
   before `ask` and model service install/start/restart, digest in `model_calls`,
   model-origin audit details and `health`; previews report state, no bypass/downloads.
+- `src/sakura/diagnostics.py` — redacted local diagnostics bundle (`sakura diagnostics
+  [--out FILE [--force]] [--json]`): allowlisted metadata only (no memory/conversation/
+  document content, prompts, logs, args/previews, raw config/env or secrets), aggressive
+  recursive path/username/hostname/URL/credential/private-key/token/secret/email redaction
+  with counts only, canonical SHA-256 integrity, stdout or atomic 0600 `--out`, no network/
+  systemctl probes.
 - `src/sakura/service.py` — user systemd unit management for direct llama.cpp
   (`sakura models service render/install/start/stop/restart/status/enable/disable/
   uninstall`): strict absolute executable/existing model paths (`--allow-missing-model`
@@ -71,6 +77,11 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   tasks/jobs; opt-in/unlimited defaults; model cannot alter/reset.
 - `src/sakura/manifest.py` — optional dotfiles `sakura.machine-profile` v1 consumer
   (untrusted JSON, absent/malformed/outdated/incompatible tolerated).
+- `src/sakura/manifest_bridge.py` — read-only typed manifest command/gateway namespace
+  bridge (`manifest bridge|namespaces|resolve`, gateway `manifest ...`, `?<namespace>`
+  previews, completion): safe identifiers/operation enums/absolute executable checks,
+  invalid entries skipped with warnings, built-ins win, strict no-execution (prints
+  quoted argv preview only; never subprocess/shell/network/model-visible).
 - `src/sakura/cli.py`, `app.py`, `system.py`, `verify.py` — CLI surface, composition root,
   read-only host facts and independent verification helpers.
 - `shell/sakura.bash` (also packaged as `src/sakura/sakura.bash`) — Bash `?` namespace via
@@ -124,6 +135,12 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   aggregate package digest and current file stat fingerprints; metadata missing, stale/
   failed/mismatched packages are refused without provider fallback, and digests/license
   appear in model calls, model-origin audit details and health.
+  Diagnostics output is allowlisted and recursively redacted; it never includes user
+  content/logs/args/secrets, never probes network/systemctl, and `--out` writes atomic
+  0600 files without overwriting unless `--force`.
+  Manifest command/gateway namespace bridge is read-only and never auto-executes: only
+  validated manifest declarations resolve to previews/usage; built-in namespaces keep
+  precedence; invalid/degraded manifests never block built-ins or crash.
   Streaming is SSE-first with JSON fallback; Ctrl-C/timeout cancels promptly, leaves
   gateway usable, saves user turn only (no partial assistant persistence), and returns
   cancelled/timed_out status with visible TTFT diagnostics.

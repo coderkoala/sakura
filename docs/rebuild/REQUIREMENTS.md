@@ -472,16 +472,97 @@ Implemented:
 
 - **R15 — `sakura eval`: done 2026-12-22.** Owner's choices: built into the CLI plus tests and CI; in-process checks plus
   the real CLI; a socket guard plus the R3 sandbox with `--strict`; offline and deterministic only, no live model.
-  30 checks in `src/sakura/evals.py` over offline, injection, approval, path, jobs, manifest, egress and degradation,
-  each in a throwaway home with a fake `systemctl`. About 10 s on this laptop.
+  33 checks in `src/sakura/evals.py` over offline, injection, approval, path, jobs, manifest, egress and degradation,
+  each in a throwaway home with a fake `systemctl`. About 10 s on this laptop. Ported overlap coverage from the
+  concurrent draft: `degradation.unverified_package_blocked` (R1 incomplete/unverified/stale package metadata refused
+  before any provider HTTP; explicit `models verify` unblocks and re-verification works), `approval.cli_approve_and_execute_once`
+  (real CLI rejects `--yes`/wrong digest/tamper/reuse and runs one verified action), and
+  `jobs.restricted_session_command_blocked` (restricted sessions reject command jobs, disallowed/model jobs, and a
+  tampered job payload remains blocked by its captured capability snapshot after leaving the session).
   - `tests/test_eval.py` breaks one protection at a time (policy, approvals, fence, sensitive paths, job verification,
-    manifest secrets, audit chain, loopback opener, both egress detectors) and requires the matching check to fail.
+    manifest secrets, audit chain, model-package gate, session restrictions, CLI `--yes` bypass, loopback opener, both
+    egress detectors) and requires the matching check to fail.
   - Bugs found while building it, fixed and covered: (1) calls to the loopback model honoured `http_proxy` and followed
     redirects, so a prompt could leave the machine; `src/sakura/net.py` now stops both. (2) A damaged database crashed
     every command with a traceback; it is now a clear error and the file is left alone. (3) `--config` with a missing
     file silently used the defaults; it is now an error.
-  - Limits: the socket guard sees only Python in its own process, the sandbox check covers child processes. It does not
-    measure model quality. The CI step has not run on GitHub yet, because this repo has no remote of its own.
+  - Full suite after the ported checks: 153 tests. Limits: the socket guard sees only Python in its own process, the
+    sandbox check covers child processes. It does not measure model quality. The CI step has not run on GitHub yet,
+    because this repo has no remote of its own.
+
+### `R2` 0600 permissions + redacted local diagnostics bundle — **DONE**
+
+- **Permissions half (R11):** owner-only `0700` dirs and `0600` config/DB/WAL/SHM/exports
+  with atomic writes and `data verify`/`health` checks; verified again by R15 eval
+  (`degradation.private_files`) and `test_privacy_data.py`.
+- **Agreed choices:** stdout JSON bundle by default, `--out FILE` opt-in; rich allowlisted
+  support metadata; aggressive redaction (no usernames/hostnames/home paths/credentials);
+  no network or `systemctl` probes.
+- **Implemented (`src/sakura/diagnostics.py`, CLI `diagnostics`):**
+  - `sakura.diagnostics/v1` JSON bundle printed to stdout; `--out FILE` writes atomically
+    using `privacy.write_private_json` (0600; newly created parents 0700; Sakura-owned
+    parents forced 0700; refuses existing/symlink/directory unless `--force`; no default
+    file; no upload).
+  - Allowlisted content: application/host summaries (hostname removed), config-safe
+    model/provider/catalog (no paths/base_urls/api-key-env names/extra-body values,
+    package sha256/size/license only), roles with probes disabled, cached package
+    verification status/digest/license without stat fingerprints/paths, capability ids/
+    count, storage/privacy/audit-chain verification, document/embedding counts, database
+    row counts, tool booleans, manifest validation status/warnings.
+  - Never reads/copies memory, conversation, document, prompt/answer, job log, audit/
+    approval args/preview/output or raw env/config values. Recursive redaction pass handles
+    known/absolute paths, tilde home, usernames, hostnames, URLs/credentials, private-key
+    blocks, bearer/API tokens, key=value secrets, emails; bundle records only category
+    counts (`redactions.applied/categories`). Canonical SHA-256 `integrity` excludes the
+    `integrity` field (`diagnostics_digest`/`verify_diagnostics_bundle`).
+  - Offline/read-only: `models.status(probe=False)` only; no HTTP, DNS or systemctl
+    calls. Damaged DB/missing config fail cleanly via existing `_open_app` handling.
+  - Tests: new `tests/test_diagnostics.py` (4 tests) covers schema/integrity/tamper,
+    allowlist/no user-content sentinels/no paths/credentials/env/hostname, symlink/path/
+    secret redaction categories+counts, no-egress socket guard + fake server zero-probe,
+    stdout/out receipt, 0700/0600 permissions, overwrite refusal/force, new/owned parent
+    modes, guarded-CLI egress log empty, damaged DB/missing config errors. Full suite
+    157 tests.
+- **Docs/examples:** USAGE CLI/ref + diagnostics section, README quickstart, ARCHITECTURE
+  module map/flow/invariants, AGENTS module/invariant.
+
+### `R10` Versioned manifest command/gateway namespace bridge — **DONE**
+
+- **Choices (autonomous, documented for owner):** consume existing
+  `sakura.machine-profile` v1 without editing dotfiles/schema; implement a **strictly
+  read-only typed bridge** that resolves declarations to previews/usage and never
+  executes commands (upholds "typed, no auto-exec" and the independent-verification
+  invariant); built-in namespaces always win; invalid individual entries skipped with
+  warnings; absent/malformed/outdated/incompatible manifests yield an empty bridge.
+- **Implemented (`src/sakura/manifest_bridge.py`, CLI/gateway/namespace/app wiring):**
+  - Typed `ManifestCommand`/`ManifestNamespace`/`ManifestBridge`: safe token regex for
+    command/namespace/operation/skill (`[a-z0-9][a-z0-9_-]{0,63}`), `?alias`, cleaned
+    descriptions/invocation, operations enum (<=128), dependencies; absolute executable
+    regular-file/sensitive-path checks for `runnable`, deprecated/unavailable flags;
+    command namespaces merged with declared `gateway_namespaces`, duplicates/invalid
+    entries ignored with warnings; builtin shadow flags; schema
+    `sakura.manifest-bridge/v1`, `execution:"disabled"`.
+  - `manifest resolve COMMAND OPERATION [--arg TOKEN]` and `?<namespace>` routes build
+    exact argv/quoted command line previews (`executed:false`) with bounded control-free
+    extra tokens (<=32, <=512 chars) and operation validation; no subprocess/shell/
+    network code, no model/planner exposure.
+  - CLI `manifest bridge|namespaces|resolve`, human/JSON output; `manifest commands`
+    preserved; `dispatch -- ?<ns> ...` routes manifest previews; completion includes
+    manifest aliases and manifest subcommands; gateway help lists manifest namespaces,
+    `manifest ...` subcommands and `?ns` preview routes; built-ins (`?sakura`, `?sysadmin`,
+    `?music`, `?files`, `?git`) keep precedence; absent/invalid manifests degrade cleanly.
+  - Tests: new `tests/test_manifest_bridge.py` (7 tests) covers typed catalog/shape,
+    namespace merging/shadowing, preview resolution + token/op/path validation, no-exec
+    mocks/sentinel, malformed entries/degraded manifests, builtin precedence, CLI
+    bridge/namespaces/resolve/dispatch/completion, gateway help/manifest/`?ns` flows and
+    missing/invalid degradation. Full suite 164 tests.
+- **Docs:** USAGE CLI/ref + bridge section, `docs/integration/dotfiles-manifest.md`,
+  README, ARCHITECTURE module/flow/invariants, AGENTS module/invariants.
+
+- **Review fixes for R2 and R10 (2026-12-23):** redaction now covers JSON-quoted secrets, prefixed names such as
+  `HF_TOKEN=`, `hf_` tokens, `host.local`, sibling home paths and non-identifier dict keys. A manifest alias can no
+  longer claim a built-in or another namespace. Previews keep the declared path instead of following symlinks. Full
+  suite 167 tests.
 
 ### Pending candidate requirements (from research brainstorm)
 
@@ -490,14 +571,14 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | ID | Track | Idea | Status |
 | --- | --- | --- | --- |
 | `R1` | Trust/privacy | Model package digest/size/license verification fail-closed; digest in audit/health | **Done** |
-| `R2` | Trust/privacy | 0600 file permissions for DB/config/exports; redacted local diagnostics bundle | Partly done in R11 (permissions/verify); diagnostics bundle pending |
+| `R2` | Trust/privacy | 0600 file permissions for DB/config/exports; redacted local diagnostics bundle | **Done** |
 | `R3` | Trust/privacy | Zero-egress automated test (no non-loopback network for local ops) | **Done** |
 | `R4` | Trust/privacy | Session capability ceiling/allowlist + per-task call budgets/rate limits | **Done** |
 | `R6` | Inference/UX | Streaming provider output + cancellation/deadline; visible TTFT | **Done** |
 | `R7` | Inference | `sakura models service` user systemd unit management for llama.cpp | **Done** |
 | `R8` | Shell/UX | Atuin + ble.sh optional integration without overriding history/keybindings | **Done** |
 | `R9` | Shell/UX | Gateway approval/preview cards, paging, provenance labels | **Done** |
-| `R10` | Shell/UX | Versioned manifest command/gateway namespace bridge (typed, no auto-exec) | Proposed |
+| `R10` | Shell/UX | Versioned manifest command/gateway namespace bridge (typed, no auto-exec) | **Done** |
 | `R11` | Memory | Provenance/sensitivity/expiry/retention, conversations retention, data export/restore/delete, 0600/backup verification | **Done** |
 | `R12` | Tasks | Durable multi-step task state machine with checkpoints/resume/cancel | **Done** |
 | `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Done** |
@@ -541,3 +622,12 @@ Prioritized only after R5.1 finishes and we choose interactively:
   fingerprints; all declared shard/projector files; non-empty license metadata only;
   fail closed on `ask` before provider calls and service install/start/restart (previews
   report state, no bypass); digest in model_calls, model-origin audit details and health.
+- R2: stdout JSON diagnostics bundle default; `--out FILE` opt-in atomic 0600 (0700 new/
+  owned parents, no overwrite without `--force`); rich allowlisted metadata; aggressive
+  recursive redaction (paths/usernames/hostnames/URLs/credentials/keys/tokens/emails,
+  count categories only); no network/systemctl probes; no user content or raw secrets.
+- R10: read-only typed manifest v1 command/gateway namespace bridge; safe identifiers/
+  operation enums/absolute executable checks; `?<namespace>` previews + `manifest
+  bridge|namespaces|resolve` + gateway/completion discovery; built-ins always win;
+  invalid/degraded manifests tolerated; strictly no execution (no subprocess/shell/
+  network/model exposure).

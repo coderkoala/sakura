@@ -100,9 +100,11 @@ sakura session start NAME [--allow-capability ID ...] [--max-model-calls N] [--m
 sakura session use NAME | stop | status [NAME] | list | reset [NAME] | delete NAME
 sakura [--session NAME] ...              attach invocation to a persistent named session (or SAKURA_SESSION env)
 sakura audit list [--limit N]|show ID|verify
-sakura manifest show|validate|commands [--path FILE] [--max-age-days N]
+sakura manifest show|validate|commands|bridge|namespaces [--path FILE] [--max-age-days N]
+sakura manifest resolve COMMAND OPERATION [--arg TOKEN ...] [--path FILE]  # print exact argv; never executes
 sakura status [--json]                   local CPU/mem/disk/GPU status (read-only)
 sakura health [--json]                   install/storage/roles/tools/manifest checks
+sakura diagnostics [--out FILE [--force]] [--json]  redacted local diagnostics bundle
 sakura eval [--category C] [--strict] [--list] [--json]   offline safety and reliability checks
 sakura shell init bash | shell status [--json]
 sakura config init [--stdout] [--force]
@@ -791,6 +793,89 @@ replace the terminal. Configuration lives under `[gateway]`:
 - Optional dotfiles profile: default `$XDG_CONFIG_HOME/sakura/machine-profile.json`
   (`SAKURA_MACHINE_PROFILE` override), contract `sakura.machine-profile` v1. See
   `docs/integration/dotfiles-manifest.md`; `sakura manifest show|validate|commands`.
+
+## Manifest command/gateway namespace bridge (read-only)
+
+The optional versioned machine manifest (`sakura.machine-profile` v1) declares
+`commands` and `gateway_namespaces`. `sakura manifest bridge`, `manifest namespaces`,
+`manifest resolve`, gateway `manifest ...`, `?<namespace>` routes and completion read
+those declarations through a typed, strictly read-only bridge:
+
+```bash
+sakura manifest bridge --json          # sakura.manifest-bridge/v1: typed namespaces/commands + warnings
+sakura manifest namespaces             # declared + command-derived namespaces
+sakura manifest resolve dotfiles doctor  # prints exact argv/command line only
+sakura manifest resolve dotfiles-build test --arg --json
+sakura dispatch -- ?build test          # typed preview route via ? namespace
+sakura dispatch -- ?core                # namespace/command/operation discovery
+```
+
+- **Typed declarations:** command names/namespaces/operations must be safe identifiers
+  (`[a-z0-9][a-z0-9_-]{0,63}`); operations form the allowed enum; dependencies/deprecated/
+  invocation are typed fields; paths must be absolute and are checked against the
+  executable file (sensitive paths rejected) for `runnable`. Gateway namespaces validate
+  `?name` aliases, skill ids and descriptions; descriptions/invocation are cleaned of
+  control characters. Invalid/duplicate entries are ignored with bridge warnings, never
+  crashed on.
+- **Typed routes:** declared gateway namespaces and command namespaces are merged; command
+  namespaces become `?<namespace>` routes. `?<namespace>` shows metadata/commands;
+  unique-command namespaces accept `?<namespace> <operation> [tokens...]`; multi-command
+  namespaces accept `?<namespace> <command> <operation> [tokens...]`. Extra tokens are
+  bounded (max 32, <=512 chars, no control chars), never shell-evaluated, and no model/
+  planner tool exposes this bridge.
+- **Built-ins always win:** `?sakura`, `?sysadmin`, `?music`, `?files`, `?git` keep their
+  deterministic typed routing even when a manifest declares the same name/alias; manifest
+  metadata for shadowed namespaces remains discoverable and is marked
+  `shadowed_by_builtin`/`(built-in wins)`.
+- **No auto-execution ever:** `manifest bridge|commands|namespaces|resolve`, gateway
+  help/`manifest ...`, `?<namespace>` routes and completion only read/validate/resolve
+  declarations. They never call `subprocess`, execute manifest `path`/`invocation` text,
+  or run commands on manifest load/refresh/gateway start. `resolve` prints the exact
+  shell-quoted command line for explicit user action only (`execution: "disabled"`).
+- **Graceful degradation:** absent/malformed/outdated/incompatible manifests yield an
+  empty bridge (`usable=false`, warnings) and never block built-ins, gateway, CLI, jobs,
+  memory or docs; `manifest resolve`/invalid routes return clear errors (exit 1);
+  gateway `manifest`/`manifest commands`/`manifest namespaces` report warnings.
+- **Schema:** bridge JSON/output uses `schema_version: "sakura.manifest-bridge/v1"`,
+  `execution: "disabled"`, `manifest` source status/schema version/warnings, typed
+  `namespaces` and (for `bridge`) `commands`; completion candidates include manifest
+  namespace aliases and manifest subcommands.
+
+## Redacted diagnostics bundle (`sakura diagnostics`)
+
+`sakura diagnostics` prints a versioned `sakura.diagnostics/v1` JSON bundle to stdout.
+With `--out FILE` it writes the same bundle atomically as an owner-only `0600` file
+(newly created parent directories are `0700`; directories inside Sakura's config/data
+roots are kept `0700`), prints a short confirmation, or a JSON receipt with `--json`.
+It refuses to overwrite an existing file unless `--force` is given. Diagnostics never
+auto-upload, never write a default file, and never open the network or call `systemctl`.
+
+```bash
+sakura diagnostics                                  # JSON bundle on stdout
+sakura diagnostics --out ~/diag.json                # 0600 file, no overwrite without --force
+sakura diagnostics --out /tmp/diag.json --force --json
+```
+
+- **Allowlisted metadata only:** application/platform/host resource summaries, schema
+  version and SHA-256 `integrity` digest, config-safe model/provider/catalog/session/
+  planner/gateway settings (no raw config), provider loopback/type/port flags, catalog
+  license/package digests without local paths, model role summaries (probes disabled:
+  `probe: not_probed`), cached package verification status/digest/licenses, capability
+  ids/count, storage/privacy/audit-chain verification, document counts/embedding config
+  (no roots/content), database row counts, tool availability booleans and manifest
+  validation status/warnings.
+- **Never included:** memory or conversation content, document text/root paths, prompts
+  or model answers, job logs/payloads, audit/approval arguments/previews/outputs, raw
+  environment variables, API keys/tokens/secrets, credentials or raw config values.
+- **Aggressive redaction pass:** every emitted string is recursively scrubbed for known
+  home/Sakura/workspace paths (replaced with `$HOME`/`$SAKURA_*`/`$CWD` labels), usernames,
+  hostnames, URLs/URL credentials, private-key blocks, bearer/API tokens, key/value
+  secrets, emails, tilde home paths and remaining absolute paths. The bundle reports
+  only `redactions.applied` and per-category counts (never the removed values).
+- **Bundle verification:** `integrity.digest` is the SHA-256 of canonical JSON excluding
+  `integrity`; editing any field makes the digest mismatch. Corrupt/missing config or a
+  damaged database fails clearly and leaves files untouched; diagnostics does not repair
+  or replace user data.
 
 ## Safety and reliability checks (`sakura eval`)
 

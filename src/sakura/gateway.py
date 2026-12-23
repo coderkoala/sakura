@@ -8,6 +8,11 @@ from typing import Any, Callable
 from . import __version__
 from .app import SakuraApp
 from .executor import ExecutionResult
+from .manifest_bridge import (
+    bridge_provenance,
+    format_bridge_catalog,
+    format_bridge_payload,
+)
 from .namespace import NAMESPACES, route_argv, route_text
 from .planner import PlanResult
 from .proc import CancelToken, sigint_cancel
@@ -295,6 +300,10 @@ class Gateway:
             self._print_execution(result)
         elif route.kind == "ask":
             self._ask_planner(route.text or "")
+        elif route.kind == "manifest":
+            lines = [bridge_provenance()]
+            lines.extend(format_bridge_payload(route.manifest or {}))
+            self.emit_block(lines)
         else:
             self.write(route.message or "Unknown request")
             self.write("Type 'help' for deterministic commands and capability discovery.")
@@ -306,7 +315,8 @@ class Gateway:
         if not stripped:
             return True
         if stripped.startswith("?"):
-            self._route(route_text(stripped, cwd=os.getcwd()))
+            bridge = self.app.manifest_bridge()
+            self._route(route_text(stripped, cwd=os.getcwd(), manifest_bridge=bridge))
             return True
         tokens = stripped.split()
         command = tokens[0].lower()
@@ -352,7 +362,7 @@ class Gateway:
             self.handle_approvals()
             return True
         if command == "manifest":
-            self.write_manifest()
+            self.handle_manifest(tokens[1:])
             return True
         if command == "status":
             result = self.app.executor.execute(
@@ -389,7 +399,13 @@ class Gateway:
                 self._ask_planner(text)
             return True
         if command in NAMESPACES or (command.startswith("?") and command not in ("?",)):
-            self._route(route_argv(tokens, cwd=os.getcwd()))
+            self._route(
+                route_argv(
+                    tokens,
+                    cwd=os.getcwd(),
+                    manifest_bridge=self.app.manifest_bridge(),
+                )
+            )
             return True
         # Unknown free-form line: try optional model planner; offline behavior is explicit.
         self._ask_planner(stripped)
@@ -419,8 +435,7 @@ class Gateway:
         self._print_execution(result)
 
     def write_help(self) -> None:
-        self.emit_block(
-            [
+        lines = [
                 "provenance: local command discovery (deterministic help)",
                 "Commands:",
                 "  help                     this help",
@@ -434,7 +449,7 @@ class Gateway:
                 "  conversations [show ID|delete ID]  local conversation records",
                 "  audit [verify|show ID]   independent execution records and hash chain",
                 "  approvals                pending/decided approvals",
-                "  manifest                 optional dotfiles machine manifest status",
+                "  manifest [status|commands|namespaces|bridge|resolve CMD OP [args]]  optional manifest bridge (read-only)",
                 "  status                   local system status (read-only)",
                 "  preview <id> <json>      dry-run capability preview",
                 "  do <id> <json>           execute capability (approval enforced)",
@@ -449,8 +464,22 @@ class Gateway:
                 "  ?files find pdf in ~/Documents",
                 "  ?git status",
                 "  ?sakura",
-            ]
-        )
+        ]
+        bridge = self.app.manifest_bridge()
+        if bridge.usable and bridge.namespaces:
+            lines.append("")
+            lines.append("Manifest namespaces (read-only bridge; nothing executes automatically):")
+            for namespace in bridge.namespaces:
+                shadow = " (built-in wins)" if namespace.shadowed_by_builtin else ""
+                commands = (
+                    " commands=" + ",".join(namespace.commands)
+                    if namespace.commands
+                    else ""
+                )
+                lines.append(
+                    f"  {namespace.alias:12} {namespace.description[:80]}{commands}{shadow}"
+                )
+        self.emit_block(lines)
 
     def write_capabilities(self) -> None:
         lines = ["provenance: local typed capability registry (policy enforced)"]
@@ -823,6 +852,7 @@ class Gateway:
 
     def write_manifest(self) -> None:
         loaded = self.app.manifest()
+        bridge = self.app.manifest_bridge()
         self.emit_block(
             [
                 "provenance: optional local machine manifest (read-only, untrusted data)",
@@ -832,8 +862,43 @@ class Gateway:
                         "usable": loaded.usable,
                         "path": loaded.path,
                         "warnings": loaded.warnings,
+                        "bridge": {
+                            "schema_version": "sakura.manifest-bridge/v1",
+                            "namespaces": len(bridge.namespaces),
+                            "commands": len(bridge.commands),
+                            "execution": "disabled",
+                        },
                     },
                     sort_keys=False,
                 ),
             ]
+        )
+
+    def handle_manifest(self, tokens: list[str]) -> None:
+        action = tokens[0].lower() if tokens else "show"
+        if action in ("show", "status"):
+            self.write_manifest()
+            return
+        bridge = self.app.manifest_bridge()
+        if action in ("bridge", "commands", "namespaces"):
+            include_commands = action in ("bridge", "commands")
+            lines = [bridge_provenance()]
+            lines.extend(
+                format_bridge_catalog(
+                    bridge.to_dict(include_commands=include_commands),
+                    include_commands=include_commands,
+                )
+            )
+            self.emit_block(lines)
+            return
+        if action == "resolve" and len(tokens) >= 3:
+            payload = bridge.resolve_command(
+                tokens[1], tokens[2], extra_args=tokens[3:]
+            )
+            self.emit_block(
+                [bridge_provenance(), *format_bridge_payload(payload)]
+            )
+            return
+        self.write(
+            "usage: manifest | manifest commands | manifest namespaces | manifest bridge | manifest resolve COMMAND OPERATION [args...]"
         )

@@ -63,20 +63,24 @@ KNOWN_EXTENSIONS = {
 
 @dataclass
 class RouteResult:
-    kind: str  # gateway | capability | ask | unknown
+    kind: str  # gateway | capability | ask | unknown | manifest
     capability_id: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
     text: str | None = None
     message: str | None = None
+    manifest: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "kind": self.kind,
             "capability_id": self.capability_id,
             "args": self.args,
             "text": self.text,
             "message": self.message,
         }
+        if self.manifest is not None:
+            payload["manifest"] = self.manifest
+        return payload
 
 
 def _help_unknown(message: str) -> RouteResult:
@@ -198,7 +202,12 @@ def _route_git(tokens: list[str], cwd: str) -> RouteResult:
     return _help_unknown("usage: ?git status [path]")
 
 
-def route_argv(argv: list[str], cwd: str = ".") -> RouteResult:
+def route_argv(
+    argv: list[str],
+    cwd: str = ".",
+    *,
+    manifest_bridge: Any = None,
+) -> RouteResult:
     tokens = [str(token) for token in argv]
     if not tokens:
         return RouteResult("gateway")
@@ -227,30 +236,63 @@ def route_argv(argv: list[str], cwd: str = ".") -> RouteResult:
     name = name.lower()
     if name == "sakura":
         return RouteResult("gateway")
-    if name == "sysadmin":
-        return _route_sysadmin(tokens, cwd)
-    if name == "music":
-        return _route_music(tokens, cwd)
-    if name == "files":
-        return _route_files(tokens, cwd)
-    if name == "git":
-        return _route_git(tokens, cwd)
-    return _help_unknown(
-        f"unknown Sakura namespace ?{name}; available: ?sakura, ?sysadmin, ?music, ?files, ?git"
-    )
+    builtin_routes = {
+        "sysadmin": _route_sysadmin,
+        "music": _route_music,
+        "files": _route_files,
+        "git": _route_git,
+    }
+    if name in builtin_routes:
+        result = builtin_routes[name](tokens, cwd)
+        if (
+            result.kind == "unknown"
+            and not tokens
+            and manifest_bridge is not None
+        ):
+            namespace = manifest_bridge.find_namespace(name)
+            if namespace is not None:
+                payload = manifest_bridge.namespace_payload(namespace)
+                return RouteResult(
+                    "manifest",
+                    message=namespace.description,
+                    manifest=payload,
+                )
+        return result
+    if manifest_bridge is not None and manifest_bridge.find_namespace(name) is not None:
+        payload = manifest_bridge.resolve_route(name, tokens)
+        return RouteResult(
+            "manifest",
+            message=payload.get("error") or payload.get("note"),
+            manifest=payload,
+        )
+    available = "?sakura, ?sysadmin, ?music, ?files, ?git"
+    if manifest_bridge is not None and getattr(manifest_bridge, "namespaces", ()):
+        manifest_names = [
+            namespace.alias
+            for namespace in manifest_bridge.namespaces
+            if not namespace.shadowed_by_builtin
+        ]
+        if manifest_names:
+            available += "; manifest: " + ", ".join(manifest_names)
+    return _help_unknown(f"unknown Sakura namespace ?{name}; available: {available}")
 
 
-def route_text(text: str, cwd: str = ".") -> RouteResult:
+def route_text(
+    text: str,
+    cwd: str = ".",
+    *,
+    manifest_bridge: Any = None,
+) -> RouteResult:
     stripped = text.strip()
     if stripped.startswith("?"):
         try:
             tokens = shlex.split(stripped, posix=True)
         except ValueError as exc:
             return _help_unknown(f"could not parse command: {exc}")
-        return route_argv(tokens, cwd=cwd)
+        return route_argv(tokens, cwd=cwd, manifest_bridge=manifest_bridge)
     if not stripped:
         return RouteResult("gateway")
     tokens = stripped.split()
     if tokens[0] in NAMESPACES:
-        return route_argv(tokens, cwd=cwd)
+        return route_argv(tokens, cwd=cwd, manifest_bridge=manifest_bridge)
     return RouteResult("ask", text=stripped)

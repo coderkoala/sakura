@@ -15,6 +15,7 @@ from .documents import DocumentIndex
 from .executor import Executor
 from .jobs import JobManager
 from .manifest import ManifestLoad, load_manifest
+from .manifest_bridge import ManifestBridge, build_manifest_bridge
 from .memory import MemoryStore
 from .model_packages import ModelPackages
 from .models import ModelRegistry
@@ -141,6 +142,9 @@ class SakuraApp:
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:
         return load_manifest(self.paths.manifest_path, max_age_days=max_age_days)
+
+    def manifest_bridge(self, max_age_days: int = 30) -> ManifestBridge:
+        return build_manifest_bridge(self.manifest(max_age_days=max_age_days))
 
     def close(self) -> None:
         self.db.close()

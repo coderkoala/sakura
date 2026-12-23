@@ -44,6 +44,8 @@ Requirements: Linux/macOS with Python >= 3.11 (stdlib only; SQLite with FTS5).
 ./scripts/install.sh               # link ~/.local/bin/sakura and install bash integration
 source ~/.config/sakura/sakura.bash
 sakura health                      # installation, storage, roles, tools, optional manifest
+sakura diagnostics                 # redacted local diagnostics bundle (stdout; --out FILE = 0600)
+sakura manifest bridge             # read-only typed bridge for manifest commands/namespaces
 sakura eval                        # offline safety and reliability checks
 sakura                             # interactive gateway (offline-capable)
 ```
@@ -68,7 +70,8 @@ downloads). Local model packages are verified fail-closed via `sakura models ver
 (exact shard/projector SHA-256 + byte sizes + license metadata cached in SQLite,
 fingerprint-checked before `ask` and service install/start/restart; digest in
 `health`, model calls and audit details). See [docs/USAGE.md](docs/USAGE.md) for
-configuration, model roles, Aider compatibility and exact commands.
+configuration, model roles, redacted `sakura diagnostics` bundles, Aider compatibility and
+exact commands.
 
 ## Architecture and rebuild record
 

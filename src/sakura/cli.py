@@ -18,12 +18,23 @@ from .app import SakuraApp
 from .config import ConfigError, ROLE_NAMES, default_config
 from .data import DataError
 from .db import DatabaseUnavailable
+from .diagnostics import (
+    DiagnosticsError,
+    build_diagnostics,
+    write_diagnostics_bundle,
+)
 from .documents import DocumentError
 from .evals import CATEGORIES, run_evals
 from .executor import ExecutionResult
 from .gateway import Gateway
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
 from .manifest import load_manifest
+from .manifest_bridge import (
+    bridge_provenance,
+    build_manifest_bridge,
+    format_bridge_catalog,
+    format_bridge_payload,
+)
 from .memory import MemoryError
 from .model_packages import ModelPackageError
 from .namespace import NAMESPACES, route_argv
@@ -64,6 +75,7 @@ SUBCOMMANDS = [
     "shell",
     "config",
     "health",
+    "diagnostics",
     "eval",
     "dispatch",
     "complete",
@@ -320,7 +332,8 @@ def _toml_dumps(data: dict[str, Any], prefix: str = "") -> str:
 def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_id: str | None, json_output: bool) -> int:
     if tokens and tokens[0] == "--":
         tokens = tokens[1:]
-    route = route_argv(tokens, cwd=os.getcwd())
+    bridge = app.manifest_bridge()
+    route = route_argv(tokens, cwd=os.getcwd(), manifest_bridge=bridge)
     if route.kind == "gateway":
         return Gateway(app, interactive=sys.stdin.isatty() if not json_output else False).run()
     if route.kind == "capability":
@@ -336,6 +349,15 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
         return _print_execution(result, json_output)
     if route.kind == "ask":
         return _run_planner_command(app, route.text or "", json_output=json_output)
+    if route.kind == "manifest":
+        payload = route.manifest or {}
+        if json_output:
+            _emit_json(route.to_dict())
+        else:
+            print(bridge_provenance())
+            for line in format_bridge_payload(payload):
+                print(line)
+        return 0 if payload.get("ok") else 1
     if json_output:
         _emit_json(route.to_dict())
     else:
@@ -1825,9 +1847,34 @@ def _cmd_audit(app: SakuraApp, args) -> int:
 
 def _cmd_manifest(app: SakuraApp, args) -> int:
     sub = args.manifest_command or "show"
-    path = args.path or str(app.paths.manifest_path)
-    loaded = load_manifest(path, max_age_days=args.max_age_days)
+    path = getattr(args, "path", None) or str(app.paths.manifest_path)
+    loaded = load_manifest(path, max_age_days=getattr(args, "max_age_days", 30))
     payload = loaded.to_dict()
+    bridge = build_manifest_bridge(loaded)
+    if sub in ("bridge", "namespaces"):
+        include_commands = sub == "bridge"
+        bridge_payload = bridge.to_dict(include_commands=include_commands)
+        if args.json:
+            _emit_json(bridge_payload)
+        else:
+            for line in format_bridge_catalog(
+                bridge_payload, include_commands=include_commands
+            ):
+                print(line)
+        return 0
+    if sub == "resolve":
+        resolved = bridge.resolve_command(
+            args.command,
+            args.operation,
+            extra_args=list(getattr(args, "extra_args", None) or []),
+        )
+        if args.json:
+            _emit_json(resolved)
+        else:
+            print(bridge_provenance())
+            for line in format_bridge_payload(resolved):
+                print(line)
+        return 0 if resolved.get("ok") else 1
     if sub == "commands":
         commands = loaded.commands()
         if args.json:
@@ -1989,6 +2036,26 @@ def _cmd_health(app: SakuraApp, args) -> int:
         for name, present in checks["tools"].items():
             print(f"  {name}: {'yes' if present else 'no'}")
     return 0
+
+
+def _cmd_diagnostics(app: SakuraApp, args) -> int:
+    try:
+        bundle = build_diagnostics(app)
+        if args.out:
+            receipt = write_diagnostics_bundle(app, bundle, args.out, force=args.force)
+            if args.json:
+                _emit_json(receipt)
+            else:
+                print(
+                    f"Wrote diagnostics bundle to {receipt['path']} "
+                    f"(mode {receipt['mode']}, sha256 {receipt['digest']}, {receipt['bytes']} bytes)"
+                )
+            return 0
+        _emit_json(bundle)
+        return 0
+    except (DiagnosticsError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 def _cmd_eval(args) -> int:
@@ -2346,8 +2413,16 @@ def _cmd_config(app: SakuraApp, args) -> int:
 
 
 def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
+    bridge = app.manifest_bridge()
+    builtin_aliases = ["?" + ns for ns in NAMESPACES]
+    manifest_aliases = [
+        ns.alias
+        for ns in bridge.namespaces
+        if not ns.shadowed_by_builtin and ns.alias not in builtin_aliases
+    ]
+    all_aliases = builtin_aliases + manifest_aliases
     if not words:
-        return SUBCOMMANDS + ["?" + ns for ns in NAMESPACES]
+        return SUBCOMMANDS + all_aliases
     prefix = words[-1]
     prior = words[:-1]
     candidates: list[str] = []
@@ -2355,7 +2430,7 @@ def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
         if prior and prior[0] in NAMESPACES:
             pass
         candidates.extend(SUBCOMMANDS)
-        candidates.extend("?" + ns for ns in NAMESPACES)
+        candidates.extend(all_aliases)
     elif prior[0] == "sakura" and len(prior) >= 2:
         sub = prior[1]
         if sub in ("do", "preview", "capability"):
@@ -2408,11 +2483,34 @@ def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
         elif sub == "approvals":
             candidates.extend(["list", "show", "approve", "deny"])
         elif sub == "manifest":
-            candidates.extend(["show", "validate"])
-    elif prior[0] in ("?", "?sakura") or prior[0] in NAMESPACES:
-        candidates.extend("?" + ns for ns in NAMESPACES)
+            candidates.extend(["show", "validate", "commands", "bridge", "namespaces", "resolve"])
+        elif sub == "diagnostics":
+            candidates.extend(["--out", "--force"])
+        elif sub == "eval":
+            candidates.extend(["--list", "--category", "--strict"])
+    elif prior and prior[0].startswith("?"):
+        namespace = bridge.find_namespace(prior[0])
+        if namespace is not None:
+            commands = bridge.namespace_commands(namespace)
+            if len(prior) == 1:
+                if len(commands) == 1:
+                    candidates.extend(commands[0].operations)
+                else:
+                    candidates.extend(command.name for command in commands)
+            elif len(commands) > 1 and len(prior) == 2:
+                command = next(
+                    (item for item in commands if item.name == prior[1].lower()), None
+                )
+                if command is not None:
+                    candidates.extend(command.operations)
+            elif len(commands) == 1:
+                candidates.extend(commands[0].operations)
+        else:
+            candidates.extend(all_aliases)
+    elif prior[0] in NAMESPACES:
+        candidates.extend(all_aliases)
     else:
-        candidates.extend(SUBCOMMANDS + ["?" + ns for ns in NAMESPACES])
+        candidates.extend(SUBCOMMANDS + all_aliases)
     seen: set[str] = set()
     result = []
     for item in candidates:
@@ -2474,6 +2572,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  sakura jobs submit --reminder \"stretch\" --at '+10m'\n"
             "  sakura jobs systemd install --dry-run\n"
             "  sakura shell init bash\n"
+            "  sakura diagnostics [--out FILE]         redacted local support bundle\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -2857,11 +2956,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_manifest = sub.add_parser("manifest", help="optional dotfiles machine manifest status/validation")
     manifest_sub = p_manifest.add_subparsers(dest="manifest_command")
-    for action in ("show", "validate", "commands"):
+    for action in ("show", "validate", "commands", "bridge", "namespaces"):
         sp = manifest_sub.add_parser(action)
         sp.add_argument("--path")
         sp.add_argument("--max-age-days", type=int, default=30)
         _add_json(sp)
+    sp = manifest_sub.add_parser("resolve")
+    sp.add_argument("command")
+    sp.add_argument("operation")
+    sp.add_argument("--arg", action="append", dest="extra_args", default=[])
+    sp.add_argument("--path")
+    sp.add_argument("--max-age-days", type=int, default=30)
+    _add_json(sp)
     p_manifest.set_defaults(func=_cmd_manifest)
 
     p_status = sub.add_parser("status", help="local system status (read-only)")
@@ -2871,6 +2977,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_health = sub.add_parser("health", help="check installation, storage, roles, tools and manifest")
     _add_json(p_health)
     p_health.set_defaults(func=_cmd_health)
+
+    p_diagnostics = sub.add_parser(
+        "diagnostics", help="produce a redacted local diagnostics bundle (stdout or --out FILE)"
+    )
+    p_diagnostics.add_argument("--out", help="write JSON bundle to FILE (owner-only 0600; refuses overwrite without --force)")
+    p_diagnostics.add_argument("--force", action="store_true", help="overwrite an existing --out file")
+    _add_json(p_diagnostics)
+    p_diagnostics.set_defaults(func=_cmd_diagnostics)
 
     p_eval = sub.add_parser("eval", help="offline safety and reliability checks in a throwaway home (no model needed)")
     p_eval.add_argument("--category", action="append", choices=CATEGORIES, help="run only this category (repeatable)")

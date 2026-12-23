@@ -47,6 +47,8 @@ src/sakura/
   model_packages.py            Fail-closed local model package digest/size/license verification cache and runtime gate
   providers.py                 ModelProvider interface + SSE streaming, TTFT/cancel/deadline + direct llama.cpp/local + explicit cloud
   service.py                   User-level llama.cpp systemd unit render/install/lifecycle/status with strict paths and local health probe
+  diagnostics.py               Redacted local diagnostics bundle (`sakura diagnostics`), allowlisted metadata, recursive redaction, 0600 atomic output
+  manifest_bridge.py           Read-only typed bridge for manifest commands/namespaces: validation, `?ns` previews, gateway/CLI discovery, zero execution
   capabilities.py              Capability contract, typed schemas, built-in capability registry
   policy.py                    Model-external risk/permission rules, path/argument guards, approval requirements
   approvals.py                 Approval store (SQLite): preview -> request -> digest-bound single-use decision
@@ -273,6 +275,36 @@ Approval cards show exact args/digest/approval ID/preview/next commands; interac
 confirmation still requires explicit y/yes, and pager `q` aborts confirmation. Cards do
 not alter executor authority, approval binding, verification or audit.
 
+### 4c. Redacted diagnostics bundle
+
+```
+cli `sakura diagnostics [--out FILE [--force]] [--json]`
+  -> allowlisted metadata only (never memory/conversation/document content, prompts,
+     answers, logs, args/previews, raw config/env or secrets)
+  -> read-only/offline: cached model/package state with probes disabled, host resource
+     summary, counts, storage/privacy/audit verification, tools, manifest status
+  -> recursive redaction pass over every string: home/Sakura/CWD paths -> logical labels,
+     username/hostname, URLs/credentials, private keys/tokens/secrets/emails, remaining
+     absolute paths; only category counts recorded
+  -> canonical SHA-256 `integrity` digest (excluding integrity) + schema `sakura.diagnostics/v1`
+  -> stdout JSON by default; `--out` atomic 0600 (new parents 0700; Sakura-owned parents
+     0700), refuses existing unless --force; no network/systemctl probes
+```
+
+### 4d. Manifest command/gateway namespace bridge
+
+```
+manifest v1 (untrusted JSON) -> load_manifest (usable only when status=ok)
+  -> manifest_bridge.build_manifest_bridge: typed ManifestCommand / ManifestNamespace
+       identifiers/operations/aliases validated; absolute executable + sensitive-path
+       check for runnable; invalid/duplicate entries skipped with warnings
+  -> CLI `manifest bridge|namespaces|resolve COMMAND OP [--arg TOKEN]` + completion
+  -> gateway help/banner/list + `manifest ...` + `?<namespace> [command] <operation>`
+       declared gateway_namespaces + command namespaces merged; built-ins always win;
+       ?ns routes only print typed namespace/preview argv (`executed:false`), never run
+  -> absent/malformed/outdated/incompatible manifest -> empty bridge, built-ins unaffected
+```
+
 ## Capability contract
 
 Each `Capability` declares:
@@ -436,3 +468,12 @@ capabilities. A JSON Schema is shipped at `schemas/machine-profile.v1.schema.jso
   size mismatches, missing files, symlink retargets, stale caches and incomplete metadata
   block provider/service use until explicit `models verify`; package digest/license are
   carried into model calls, model-origin execution audit details and health output.
+- Diagnostics bundles are curated/allowlisted and redacted (paths, usernames, hostnames,
+  URLs/credentials, keys/tokens/emails) with only redaction category counts; no user
+  content, logs, args/previews, raw config/env or secrets; output file is atomic 0600
+  (new/owned parents 0700) and generation performs no network or systemctl probes.
+- Manifest bridge is strictly read-only: no subprocess/shell/network execution of
+  manifest command paths or invocation strings; only declared safe operation enums and
+  bounded control-free extra tokens resolve to exact quoted argv previews for explicit
+  user action; built-in `?` namespaces cannot be shadowed; invalid entries/degraded
+  manifests never crash or block deterministic features.
