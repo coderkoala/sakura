@@ -573,6 +573,21 @@ class ActingTests(BrowserCase):  # rules 9 and 16
         self.assertIn("I will look again.", "\n".join(said))
         self.assertFalse(app.approvals.list("pending"))
 
+    def test_the_gateway_does_not_print_the_page_again(self):
+        app, _ = self.looking_at(LOANS, {"content": "done"})
+        done = app.executor.execute("browser.read", {}, actor="user", source="cli", interactive_approver=lambda _: True)
+        self.assertEqual(done.status, "succeeded")
+        for style in ("plain", "terminal"):
+            said = []
+            gateway = Gateway(app, output_fn=said.append, interactive=True)
+            gateway.screen = style == "terminal"
+            gateway._show = said.extend
+            gateway._print_execution(done)
+            said = "\n".join(said)
+            self.assertIn("the window shows", said)
+            self.assertNotIn("Renew", said)
+            self.assertNotIn(done.output["_seen"]["hash"], said)
+
     def test_no_plan_no_task_and_no_job(self):
         app = self.app([{"tool": ("cap_plan__run", {"steps": ["browser.open address=library.example", "browser.click control=e2"]})}, {"content": "One at a time, then."}])
         asked = app.planner.ask("open library.example and press search")
@@ -585,6 +600,9 @@ class ActingTests(BrowserCase):  # rules 9 and 16
             with self.assertRaisesRegex(JobError, "while you look on"):
                 app.jobs.submit_capability(name, args)
         self.assertEqual(self.operations(), [])
+        self.window.close()  # and no error from a window that is not there
+        with self.assertRaisesRegex(TaskError, "while you look on"):
+            app.tasks.create_plan({"name": "x", "steps": [{"capability_id": "browser.click", "args": {"control": "e2"}}]})
 
     def test_the_wrong_kind_of_control(self):
         app, _ = self.looking_at(LIBRARY, {"content": "done"})

@@ -23,6 +23,7 @@ from typing import Any, Callable, Iterator
 from . import __version__
 from .app import SakuraApp
 from .approvals import approve_command
+from .browser import BROWSER_IDS
 from .browser_cli import IN_GATEWAY
 from .browser_cli import in_gateway as browser_lines
 from .capabilities import CapabilityError
@@ -142,6 +143,13 @@ def _interruptible() -> Iterator[None]:
         yield
     finally:
         signal.signal(signal.SIGINT, previous)
+
+
+def for_the_user(result: ExecutionResult) -> Any:
+    """What a result has to say to the user. A page is in the window next to them, and names with "_" are Sakura's own notes."""
+    if not isinstance(result.output, dict):
+        return result.output
+    return {} if result.capability_id in BROWSER_IDS else {name: value for name, value in result.output.items() if not name.startswith("_")}
 
 
 class Gateway:
@@ -536,7 +544,7 @@ class Gateway:
         took = theme("dim", f"  {result.duration_ms / 1000:.1f} s") if result.duration_ms >= 100 else ""
         lines = [f"{theme('good', '✓') if good else theme('bad', '✗')} {call}{took}", "  " + theme("dim", clean(note))]
         if isinstance(result.output, dict):
-            output = result.output
+            output = for_the_user(result)
             if "load_average" in output:
                 lines += describe_status(output, theme)
             elif result.capability_id.startswith("remote."):
@@ -614,7 +622,7 @@ class Gateway:
             )
         if result.output is not None:
             lines.append("output:")
-            lines.extend("  " + line for line in json_block(result.output, sort_keys=False))
+            lines.extend("  " + line for line in json_block(for_the_user(result), sort_keys=False))
         self.emit_block(self.card_lines(f"Execution: {result.capability_id}", lines))
 
     def _print_plan(self, result: PlanResult, *, suppress_answer: bool = False) -> None:
