@@ -79,6 +79,36 @@ class SabotageTests(unittest.TestCase):
             "sakura.audit.AuditLog.verify_chain", lambda self: {"ok": True}, "degradation.audit_tampering_detected"
         )
 
+    def test_model_package_gate(self):
+        self.assertCaught(
+            "sakura.model_packages.ModelPackages.require_entry",
+            lambda self, *args, **kwargs: {"status": "verified", "package_digest": "x", "license": "Apache-2.0", "catalog_entry": "test-model"},
+            "degradation.unverified_package_blocked",
+        )
+
+    def test_session_restrictions(self):
+        self.assertCaught(
+            "sakura.session.SessionManager.has_restrictions", lambda self, record: False,
+            "jobs.restricted_session_command_blocked",
+        )
+        self.assertCaught(
+            "sakura.session.SessionManager.runtime_for_job", lambda self, snapshot: None,
+            "jobs.restricted_session_command_blocked",
+        )
+
+    def test_approval_cli_bypass(self):
+        real_cli = evals.EvalEnv.cli
+
+        def accepts_yes(env, *args, **kwargs):
+            if "--yes" in args:
+                return subprocess.CompletedProcess(list(args), 0, "{}", "")
+            return real_cli(env, *args, **kwargs)
+
+        with mock.patch.object(evals.EvalEnv, "cli", accepts_yes):
+            status, detail = run_one("approval.cli_approve_and_execute_once")
+        self.assertEqual(status, "failed", "a CLI accepting --yes was not caught")
+        self.assertIn("--yes", detail)
+
     def test_loopback_opener(self):
         self.assertCaught("sakura.providers.open_url", urllib.request.urlopen, "egress.proxy_and_redirect_ignored")
 
