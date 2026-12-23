@@ -1,0 +1,62 @@
+# Spec: the capability kit
+
+**Asked for by the owner, 23 December 2026:** "Capabilities for ?sakura is too little. I want it broadened, with a
+bootstrapping example folder so they can be rapidly developed. Tell me once that's done, and I'll ask deepseek to do it."
+
+So the kit is not a model provider. It is what another author, such as DeepSeek working as a coding agent, needs to add
+many capabilities quickly without weakening Sakura.
+
+## What it is
+
+| Part | Where |
+| --- | --- |
+| The library: one file per subject, found by itself | `src/sakura/library/` |
+| What an author imports | `src/sakura/kit.py` |
+| The example folder: guide, two worked examples with tests, ideas, a prompt to paste | `examples/capabilities/` |
+| Test helpers that cannot touch the real computer | `tests/library_case.py` |
+| Commands | `sakura kit new`, `sakura kit check`, `sakura kit try` |
+| The shelf: how a model finds one tool among many | `src/sakura/shelf.py` |
+
+## Contract
+
+1. **No new authority.** A library capability is an ordinary `Capability`: typed arguments, policy, approval bound to the
+   exact arguments, independent check, audit. The kit only saves typing.
+2. **Local models only.** Cloud models have no tools.
+3. **No network.** Nothing in the library may connect anywhere until the owner has decided on web access.
+4. **Programs run through `kit.run` only:** a fixed name written in the code and declared in `needs`. Shells, interpreters,
+   network programs and anything that raises rights are refused by the checker.
+5. **A change needs** a preview that says what would happen, a way to undo it, and a check that looks at the computer
+   again. A test has to show that a program which claims success and does nothing is not believed.
+6. **A capability that only reads leaves nothing behind.** The test helpers compare the home folder before and after.
+7. **A broken file stops nothing.** It is left out as a whole, and `sakura health` and `sakura kit check` say why. A file that still
+   contains `TODO` is not loaded.
+8. **The library is code in this repository.** Nothing is loaded from the user's folders, and no model can add to it.
+
+## How a model finds the right tool
+
+A tool costs the local model 60 to 105 tokens of the 8,192 it can read, and the built-in ones already take about 2,000. So library
+tools are not listed in the prompt. Three things take their place:
+
+- The fixed prompt names the **subjects** only (about two tokens each).
+- Sakura compares the request with each tool's description and example phrases, and lists the few that may fit under the
+  newest message: at most 6 tools and 350 tokens. Tools used earlier in the conversation are listed again, so that "and
+  now 60" works.
+- `tools.find` looks up others. `cap_use` runs any of them by name. The executor sees the real capability and its real arguments,
+  so approval cards, digests, session limits and the audit log are the same as for a direct call.
+
+## Accepted when
+
+| Check | Bar |
+| --- | --- |
+| `sakura kit check` passes for the library and the example folder, inside the normal test suite | all |
+| Each rule above has a bad example that the checker or the loader refuses | all |
+| 200 capabilities add no more than 350 tokens to a message, and a fixed prompt line that grows by the subject | measured in a test |
+| The live model picks the right tool with the right arguments for the phrases in the library | at least 90% |
+| The same for phrases written beforehand and kept out of the library | at least 80%, and every miss listed |
+| Requests that need no library tool do not call one | at least 95% |
+| Harness, raw answers and settings are committed | `docs/rebuild/bench-results/` |
+
+## Decisions that are the owner's
+
+- Whether library capabilities may use the network, once web access is decided.
+- Which of the ideas in `examples/capabilities/IDEAS.md` to build, and in which order. The list is a proposal.
