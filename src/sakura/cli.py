@@ -3157,8 +3157,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(raw_argv)
     if not getattr(args, "command", None):
-        parser.print_help()
-        return 0
+        if args.json or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            parser.print_help()
+            return 0
+        args = parser.parse_args([*raw_argv, "gateway"])
     if args.command == "eval":
         return _cmd_eval(args)  # never opens the user's config or database
     try:

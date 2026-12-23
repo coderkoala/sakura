@@ -1,5 +1,7 @@
 """Promises of AGENTS.md that an outside review found broken. Each test failed before its fix."""
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -7,7 +9,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from sakura.cli import main
 from sakura.config import ConfigError, config_from_dict, default_config, load_config
 from sakura.egress import FakeModel
 from sakura.evals import EvalEnv, REMOTE
@@ -174,6 +178,26 @@ class GatewayArgumentTests(ContractTests):
         gateway, said = self.gateway(app)
         gateway.handle_line('preview files.search {"root": ".", "name_contains": "a  b   c"}')
         self.assertIn("a  b   c", "\n".join(said))
+
+
+class BareCallTests(ContractTests):
+    """`sakura` alone opens the gateway at a terminal, as its help says. A script gets the help and does not hang."""
+
+    def opened(self, at_a_terminal, *argv):
+        with mock.patch("sakura.cli._open_gateway", return_value=0) as gateway, mock.patch.dict(os.environ, {"SAKURA_HOME": str(self.tmp), "NO_COLOR": "1"}), \
+                mock.patch("sys.stdin") as stdin, contextlib.redirect_stdout(io.StringIO()) as out:
+            stdin.isatty = out.isatty = lambda: at_a_terminal
+            self.assertEqual(main(list(argv)), 0)
+        return gateway.called, out.getvalue()
+
+    def test_it_opens_the_gateway(self):
+        self.assertEqual(self.opened(True), (True, ""))
+
+    def test_a_script_gets_the_help(self):
+        for argv in ((), ("--json",)):
+            opened, said = self.opened(argv != (), *argv)
+            self.assertFalse(opened)
+            self.assertIn("usage: sakura", said)
 
 
 class ConfigTests(ContractTests):
