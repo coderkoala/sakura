@@ -46,16 +46,17 @@ def _systemctl(scope: str, *args: str) -> list[str]:
 # service.status / service.restart
 
 
+SERVICE_PROPERTIES = ("LoadState", "ActiveState", "SubState", "UnitFileState")
+
+
+def _service_show_argv(scope: str, service: str) -> list[str]:
+    return _systemctl(scope, "show", "--property=" + ",".join(SERVICE_PROPERTIES), service)
+
+
 def _service_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     service = args["service"]
     scope = args["scope"]
-    argv = _systemctl(
-        scope,
-        "show",
-        "--property=ActiveState,SubState,LoadState,UnitFileState",
-        "--value",
-        service,
-    )
+    argv = _service_show_argv(scope, service)
     res = run_process(
         argv,
         timeout_s=10.0,
@@ -70,33 +71,24 @@ def _service_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[st
         raise CapabilityError(res.error)
     if res.returncode != 0:
         raise CapabilityError(f"systemctl show failed: {res.stderr.strip()[:400]}")
-    lines = [line.strip() for line in res.stdout.splitlines()]
-    if len(lines) < 4:
+    # systemd prints properties in its own order, not the order asked for: read them by name.
+    values = dict(line.strip().split("=", 1) for line in res.stdout.splitlines() if "=" in line)
+    if not values.get("ActiveState") or not values.get("LoadState"):
         raise CapabilityError(f"unexpected systemctl show output: {res.stdout[:200]!r}")
-    active_state, sub_state, load_state, unit_file_state = lines[:4]
     return {
         "service": service,
         "scope": scope,
         "argv": argv,
-        "active": active_state == "active",
-        "active_state": active_state,
-        "sub_state": sub_state,
-        "load_state": load_state,
-        "unit_file_state": unit_file_state,
+        "active": values["ActiveState"] == "active",
+        "active_state": values["ActiveState"],
+        "sub_state": values.get("SubState", ""),
+        "load_state": values["LoadState"],
+        "unit_file_state": values.get("UnitFileState", ""),
     }
 
 
 def _service_status_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
-    return {
-        "mutates": False,
-        "argv": _systemctl(
-            args["scope"],
-            "show",
-            "--property=ActiveState,SubState,LoadState,UnitFileState",
-            "--value",
-            args["service"],
-        ),
-    }
+    return {"mutates": False, "argv": _service_show_argv(args["scope"], args["service"])}
 
 
 def _service_status_verify(

@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -34,10 +35,10 @@ if not args:
 cmd = args[0]
 active = state.exists()
 if cmd == "show":
-    print("active" if active else "inactive")
-    print("running" if active else "dead")
-    print("loaded")
-    print("enabled")
+    print("LoadState=loaded")
+    print("ActiveState=" + ("active" if active else "inactive"))
+    print("SubState=" + ("running" if active else "dead"))
+    print("UnitFileState=enabled")
     sys.exit(0)
 if cmd == "is-active":
     if active:
@@ -636,6 +637,26 @@ def shutil_which(name):
     from shutil import which
 
     return which(name)
+
+
+class RealSystemdTests(unittest.TestCase):
+    """The fakes above can only repeat our own idea of systemctl, so ask the real one too."""
+
+    @unittest.skipUnless(
+        Path("/run/systemd/system").is_dir() and shutil.which("systemctl"), "needs a running systemd"
+    )
+    def test_service_status_reads_real_systemd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = make_app(Path(tmp))
+            self.addCleanup(app.close)
+            # init.scope holds PID 1: always there, always running, and reading it changes nothing.
+            result = app.executor.execute("service.status", {"service": "init.scope"})
+        self.assertEqual(result.status, "succeeded", result.error)
+        self.assertTrue(result.output["active"])
+        self.assertEqual(
+            [result.output[key] for key in ("load_state", "active_state", "sub_state")],
+            ["loaded", "active", "running"],
+        )
 
 
 if __name__ == "__main__":

@@ -33,10 +33,10 @@ if not args:
 cmd = args[0]
 active = state.exists()
 if cmd == "show":
-    print("active" if active else "inactive")
-    print("running" if active else "dead")
-    print("loaded")
-    print("enabled")
+    print("LoadState=loaded")
+    print("ActiveState=" + ("active" if active else "inactive"))
+    print("SubState=" + ("running" if active else "dead"))
+    print("UnitFileState=enabled")
     sys.exit(0)
 if cmd == "is-active":
     print("active" if active else "inactive")

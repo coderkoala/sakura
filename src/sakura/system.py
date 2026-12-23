@@ -63,7 +63,8 @@ def _gpu_status(env: dict[str, str]) -> list[dict[str, Any]]:
                 "power_default_limit_w": _number(fields[6]),
                 "driver_version": fields[7],
                 "temperature_c": _number(fields[8]),
-                "temperature_limit_c": _number(fields[9]),
+                # nvidia-smi's "tlimit" is the degrees left below the maximum operating temperature.
+                "temperature_headroom_c": _number(fields[9]),
             }
         )
     return gpus

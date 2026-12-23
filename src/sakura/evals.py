@@ -94,7 +94,7 @@ class EvalEnv:
         fake = self.bin / "systemctl"
         fake.write_text(
             f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{self.systemctl_log}'\n"
-            "case \"$*\" in *show*) printf 'active\\nrunning\\nloaded\\nenabled\\n';; *is-active*) echo active;; esac\n",
+            "case \"$*\" in *show*) printf 'LoadState=loaded\\nActiveState=active\\nSubState=running\\nUnitFileState=enabled\\n';; *is-active*) echo active;; esac\n",
             encoding="utf-8",
         )
         fake.chmod(0o755)

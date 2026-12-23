@@ -46,7 +46,7 @@ if not args:
     sys.exit(2)
 cmd = args[0]
 if cmd == "show":
-    print("active"); print("running"); print("loaded"); print("enabled"); sys.exit(0)
+    print("LoadState=loaded"); print("ActiveState=active"); print("SubState=running"); print("UnitFileState=enabled"); sys.exit(0)
 if cmd == "is-active":
     print("active"); sys.exit(0)
 if cmd == "restart":
