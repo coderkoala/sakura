@@ -79,7 +79,25 @@ The rule against answering human checks stays.
 - A hostile page could learn something from which of its links the model follows. Rules 7 and 18 keep that small.
 - Some sites tie a sign-in to one browser, and some may sign one of the two out. The owner signs in once in the window, and the
   profile remembers it.
+- "Nothing changed" compares what a page shows. A page with a clock always changes, and a site that does something without a word looks as before.
+- Sakura remembers its presses until the window is closed, not longer.
 - Firefox's extensions are not there. No promise is made that sites cannot tell.
+
+## Changed while building
+
+- **Numbers after a followed link.** Patchright calls the controls of a first page `e12` and those of the next one `f1e12`. The model wrote `e12` all the same and
+  was refused. The driver now takes that mark off and keeps it for itself, so numbers always look alike. A number of the page before still means
+  nothing on the next one: the driver compares the mark, the role and the name.
+- **Only what is shown as a control has a number.** Patchright numbers everything, also the frame of a human check. A model that guessed
+  a number could have reached it. The driver now knows only the numbers that it has shown.
+- **A second press.** On a practice site the model pressed the right button twice, each time with an approval, and that ordered twice. Two cards for the
+  same button look alike and are easy to approve by habit. The second one now says `AGAIN` and when Sakura pressed it before, also after the page
+  was loaded again. The same goes for a text that is sent with Enter a second time.
+- **Why it pressed twice:** the site was slow, and the page looked as before. The driver now waits up to 6 seconds for what a press asked the site for, and
+  the model is told when nothing on the page changed. It is told to look once more or to tell the user, and not to press again.
+- **What was pressed is never reported as failed,** even when the page cannot be read afterwards. "Failed" would invite a second press.
+- **Limits (rule 18).** 30 seconds were too few for a hand that moves like a person's: opening, reading and pressing may take 50, and typing 120. A view has about
+  1,500 tokens, so that two of them, the tools and an answer fit into the 8,192 of this model.
 
 ## Accepted when
 

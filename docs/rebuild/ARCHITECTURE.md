@@ -19,7 +19,7 @@ only select a registered capability and propose typed arguments.
 - **Local by default:** local provider base URLs must resolve to loopback. Cloud providers
   are inert unless configured and explicitly invoked (`--provider <cloud-id>`), and local
   failure never falls back to another provider. There is no telemetry or hosted tool. Looking things
-  up on the web is off until the owner turns it on (section 2c).
+  up on the web and the browser window are off until the owner turns them on (sections 2c and 2d).
 - **Untrusted data:** files, command output, documents and model output are data. Planner
   tool results are wrapped in `<untrusted_data>` fences; system instructions say to never
   follow instructions inside them. Capability implementations never interpret tool output
@@ -84,10 +84,20 @@ src/sakura/
   web.py                       `web.search` and `web.read`: what one question may look up, its limits, and the check of every line
   web_cli.py                   `sakura web`: the switch, the search service's state and what was looked up last
   fake_web.py                  Made-up search service and sites for `sakura eval` and the tests
+  browser.py                   `browser.open/read/click/type`: the way to the driver, what the user agrees to, the check afterwards
+  browser_page.py              A page as text for the model: numbered controls, parts of a long page, what is the user's to fill in
+  browser_cli.py               `sakura browser`: set up, copy sign-ins, open, pause, close, clear
+  firefox.py                   Reads the cookies of the owner's Firefox from a copy, for `sakura browser sync` only
+  fake_browser.py              A made-up window for `sakura eval` and the tests
   proc.py                      Fixed-argv subprocess runner with timeout + cancellation token; SIGINT ask-cancel handler
   app.py                       Composition root wiring config, DB, registry, executor, models, jobs
   runtime.py                   RuntimePaths / env overrides (SAKURA_HOME / XDG)
 
+browser/                       The driver of the browser window (Node, Patchright pinned); optional, nothing else needs Node
+  main.js, driver.js, page.js  The socket, what may be done and when, reading a page and pressing something on it
+  fence.js                     The proxy that all of the browser's traffic goes through: public addresses only
+  kaede/                       Human movement, typing and the word lists, taken from ~/mis (ORIGIN.md). Private code
+  tests/                       Its own tests, on made-up sites
 tests/                         stdlib unittest suites (behavior, security boundary, persistence, providers)
 docs/USAGE.md                  user commands, shell integration, jobs/memory/model configuration
 docs/rebuild/*                 audit, architecture, migration, baseline, inference benchmark
@@ -170,6 +180,25 @@ audit    -> address, time, size and SHA-256 of each page, before the text
 
 An answer names its pages, saved with the message, so `[2]` stays the same page for the whole conversation. When something
 that may have changed was answered without looking, Sakura itself says so below the answer.
+
+### 2d. The browser window (off by default)
+
+The rules, limits and decisions are in `SPEC-browser.md`. How they are kept:
+
+```
+sakura browser setup|ask|off -> config.toml [browser] mode; the four capabilities exist only when it is not "off" and the window can open
+browser.py -> one JSON line over `browser/driver.sock` (0600, in Sakura's data folder) -> driver.js -> Patchright -> a visible Chromium
+describe   -> before policy looks at a request, the driver says what the control is: plain link, button, field, the user's own.
+              Its print (page, role, name, surroundings) is part of the approval, and the driver compares it again before it presses
+looking    -> `external`: one approval, kept for the conversation. Pressing and typing -> an approval each, never kept
+numbers    -> given by Patchright and good for the page that was read last. The driver turns them into a control only when they were shown, the
+              same document is still there, and role and name are the same
+a press    -> remembered with page, control and text. The next card for the same one says AGAIN. Afterwards the driver waits for what the press
+              asked the site for, compares the page with before, and says when nothing changed
+the user   -> moving or typing in the window stops Sakura's hand; a question of the page, a password or a human check is theirs
+fence.js   -> resolves every name itself, refuses private addresses, connects to the address that it checked
+audit      -> site and path, the control's name, a hash of the view. Never the page's text, a typed text or a query
+```
 
 ### 2a. Model package verification (fail-closed)
 
@@ -440,8 +469,8 @@ allow/deny/approval:
 
 - Any capability flagged `destructive`, `privileged`, `external` or `irreversible`
   requires approval bound to `SHA-256(canonical_json(capability_id, args))` (and request
-  ID/created/expiry). One exception, which only the owner can make: `[web] mode` allows
-  `web.search` and `web.read` beforehand, for `external` and for nothing else.
+  ID/created/expiry). Two exceptions, for `external` and for nothing else: `[web] mode`, which only the owner can set, allows
+  `web.search` and `web.read` beforehand; and one approval for looking at pages in the browser window holds for that conversation.
 - Model-origin requests can never approve themselves; they receive a pending approval
   request with digest and exact preview. Unapproved risky model requests stop.
 - User-origin risky requests prompt interactively (exact preview + digest) or require a
@@ -552,6 +581,10 @@ capabilities. A JSON Schema is shipped at `schemas/machine-profile.v1.schema.jso
 - Web: off by default and absent for cloud models; no made-up address, no words from notes without approval, no private
   address through any redirect, no line that is not on its page, limits for each question (`tests/test_web.py`,
   `sakura eval --category web`).
+- Browser: absent by default, for cloud models and without its driver; an approval for every press and text, for that control on that
+  page; no password, code or card number; no controls on a page with a human check; public addresses only, also for scripts and
+  sockets (`tests/test_browser.py`, `browser/tests/`, `sakura eval --category browser`). `scripts/break_browser_rules.py` takes the rules out one by one
+  and checks that a test notices.
 - Memory separation/no implicit ingestion; jobs persist across new processes; logs and
   cancellation recorded; audit hash-chain detects tampering.
 - Manifest absent/malformed/outdated tolerance.

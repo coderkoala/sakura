@@ -76,6 +76,7 @@ sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--n
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
 sakura web [off|ask|on] [--json]         whether Sakura may look things up on the web, and what it looked up last
+sakura browser [setup|sync|clear|open|pause|resume|close|ask|off] [--json]   the browser window that you share with Sakura
 sakura models [status|roles|show ROLE|endpoint [ROLE]|profiles|launch-command [ROLE]] [--no-probe]
 sakura models verify [ROLE] [--all] [--json]  # hash/size/license package check + cache proof
 sakura models service render|install [ROLE] [--profile P] [--model-path P] [--alias A] [--port N] [--extended-context] [--allow-missing-model] [--dir DIR on install] [--dry-run on install] [--force on install]
@@ -203,13 +204,52 @@ docker run -d --name sakura-searxng --restart unless-stopped -p 127.0.0.1:8888:8
   -v ~/.config/sakura/searxng.yml:/etc/searxng/settings.yml:ro searxng/searxng:latest
 ```
 
+### The browser window
+
+Sakura can use a browser window next to you: open a page, read it, follow links, and press or fill in something after your OK. It
+is for pages where you are signed in and for doing things there. For facts it looks things up on the web instead. It is off until you
+set it up:
+
+```bash
+sakura browser setup       # says what it downloads (Patchright, and its Chromium), asks first, and switches the window on
+sakura browser sync        # copies your sign-ins from Firefox. Says how many sites, asks first. --only SITE..., --except SITE...
+sakura browser             # the mode, whether the window is open, when sign-ins were copied
+sakura browser open lite.example   # your own hand: opens the window without any question
+sakura browser pause       # Sakura touches nothing until: sakura browser resume
+sakura browser close       # or just close the window
+sakura browser clear       # deletes the window's profile with its sign-ins, after asking. Firefox is not touched
+sakura browser off         # no tools for the model any more
+```
+
+It needs Node 22 or newer. Use the gateway for it (`sakura`), because approving goes on there with the same question:
+
+```text
+sakura> open tools.example and put the concrete mixer in my basket for 3 days
+sakura> approve            # looking: once in each conversation
+sakura> approve            # typing "3": the card shows the whole text and the field
+sakura> approve            # pressing 'Add to basket'
+```
+
+- **Every press and every text needs its own `approve`.** Following a plain link counts as looking. A link called "Delete" or "Sign out" does not.
+- **A second time is marked.** When Sakura already pressed the same thing, the card says `AGAIN` and when that was. When a press changed
+  nothing on the page, the model is told so and must not simply press again.
+- **Yours alone:** passwords, codes, card numbers, "are you a human" checks, and questions that the page puts up. Fill those in in the window, then
+  tell Sakura to go on.
+- **Taking turns.** Sakura waits while you move the mouse or type in the window.
+- **The address** is one that you typed, a site that you named, or a link on the page. The model cannot make one up.
+- Only the local model can use it. `sakura audit list` shows which pages were opened and what was pressed, without the text of either.
+
+What to know before `sync`: the model then reads pages as you. A page can contain text that tries to give it orders; that is why
+every press asks. Leave out what must not go wrong, for example `--except mybank.example`. Saved passwords, container tabs and sign-ins that
+end with Firefox are not copied, and a few sites may sign one of the two out.
+
 ## Policy and approval flow
 
 Policy runs in `src/sakura/policy.py` independently of any model:
 
 1. `destructive`, `privileged`, `external` and `irreversible` risks always require
    approval bound to `SHA-256(capability_id + "\n" + canonical_json(args))`. You can allow one thing beforehand: looking
-   things up, with `sakura web on`.
+   things up, with `sakura web on`. One OK for looking at pages in the browser window holds for the rest of that conversation.
 2. Model-proposed `modify` actions also require approval. Models cannot approve their own
    requests; `actor=model` never calls an interactive approver.
 3. Sensitive paths and model path arguments outside the current workspace are denied.
@@ -288,6 +328,10 @@ ask_timeout_s = 300.0              # overall ask deadline across steps (provider
 [web]
 mode = "off"                       # "ask" (once in each conversation) or "on": `sakura web on` writes this
 search_url = "http://127.0.0.1:8888"  # a SearXNG on this computer that allows format=json
+
+[browser]
+mode = "off"                       # or "ask": `sakura browser setup`, `ask` and `off` write this
+channel = "chromium"               # Patchright's own Chromium, or "chrome" for an installed Google Chrome
 
 [jobs]
 poll_interval = 1.0
@@ -1070,8 +1114,8 @@ sakura eval --json                             # report schema sakura.eval/v1
 ```
 
 Exit code 0 means everything passed, 1 means a check failed (or was skipped with `--strict`). Categories: `offline`,
-`injection`, `approval`, `path`, `jobs`, `remote`, `library`, `web`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
-fake `systemctl` and, for `remote` and `web`, a fake `ssh`, search service and sites; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
+`injection`, `approval`, `path`, `jobs`, `remote`, `library`, `web`, `browser`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
+fake `systemctl` and, for `remote`, `web` and `browser`, a fake `ssh`, search service, sites and window; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
 does when a model misbehaves, not how good a model is. `egress.sandboxed_cli` needs `bwrap` and `strace` and is skipped
 without them.
 
@@ -1080,8 +1124,17 @@ Requests to a loopback model ignore `http_proxy` and refuse redirects, so a loca
 ## Exact test, lint, run, debug and benchmark commands
 
 ```bash
+# Everything: tests, evals, the browser driver's own tests and lint, side by side (under a minute)
+bash scripts/check.sh
+
 # Tests (stdlib unittest; fully offline)
 PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+# The browser driver's tests, on made-up sites (hidden browser, no internet). Once before: (cd browser && npm ci --ignore-scripts)
+node --test browser/tests/*.test.js
+
+# Whether those tests notice a broken rule: each rule is taken out of a copy, one at a time
+python3 scripts/break_browser_rules.py . "$(mktemp -d)"
 
 # Syntax/compile check
 python3 -m compileall -q src tests

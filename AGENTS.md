@@ -3,7 +3,7 @@
 Sakura is a local-first personal assistant rebuilt from the former Open
 Interpreter/Codex checkout. The Rust/Codex engine and all upstream build/install/runtime
 paths are intentionally removed. Runtime code is standard-library Python 3.11+ with
-SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
+SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required. Only the optional browser window (`browser/`) uses Node.
 
 ## Architecture map
 
@@ -20,6 +20,8 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   `git.status`, `memory.search`).
 - `src/sakura/library/` — more capabilities, one file per subject, written with `kit.py`. The guide is
   `examples/capabilities/README.md`, the rules are code in `kit_check.py`, and `shelf.py` is how a model finds one.
+- `src/sakura/browser.py` + `browser/` — the browser window that the owner shares with the local model, and its Node driver. Both sides check
+  the rules of `docs/rebuild/SPEC-browser.md`; `fake_browser.py` has to answer like the driver (`test_both_answer_alike`).
 - `src/sakura/policy.py` — model-independent allow/approval/deny rules, canonical args
   digest, path/sensitive-location/workspace restrictions.
 - `src/sakura/approvals.py` — exact-args SHA-256 approval requests, approve/deny/consume
@@ -181,7 +183,12 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   turns it on, and only for local models. Looking things up is `external` risk; the owner's
   setting is the one standing permission in `policy.py`, and it never covers words from notes,
   files or this computer. A model never makes up an address. Nothing else may use the network,
-  except declared hosts over ssh and an explicitly chosen cloud provider.
+  except declared hosts over ssh, an explicitly chosen cloud provider and the browser window.
+- The browser window (contract in `docs/rebuild/SPEC-browser.md`) is off until the owner sets it up, only for local models, and always
+  visible. One approval in a conversation for looking, one for every press and every text. Passwords, codes, card numbers and
+  human checks are the owner's: never solve, fill in or work around one. All input goes through `browser/kaede/human.js`, all traffic through
+  `fence.js`. Never read, log or print a cookie. Never run `sakura browser sync`: it copies the owner's sign-ins.
+- `browser/kaede/` comes from a private project. Sakura's code must never go to a public remote.
 - Memory is explicit only; conversations/jobs/audit are separate tables. No shell history
   or arbitrary file ingestion. Sensitive memories are hidden/redacted and excluded from
   model search/default exports unless explicitly revealed/included; expiry/retention is
@@ -206,11 +213,14 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   outdated tolerated; never read `.age` or secrets. Never make `~/dotfiles` a runtime
   dependency.
 - Keep modules focused and small; comments explain intent/invariants, not restating code.
-  Do not reintroduce Rust/Codex/Bazel/npm engine paths.
+  Do not reintroduce Rust/Codex/Bazel/npm engine paths. `browser/` is the one place with npm packages.
 
 ## Exact commands
 
 ```bash
+# Everything at once: tests, evals, the browser driver's tests, lint
+bash scripts/check.sh
+
 # Run tests
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 

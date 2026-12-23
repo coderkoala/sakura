@@ -28,7 +28,8 @@ retry, pause/cancel and exact-argument approval pauses (`sakura tasks ...`). The
 conversation, keeps the notes you ask it to, shows what the model is doing while it works, and puts
 anything that would change something behind `approve`. Other computers are reached over `ssh`, only with
 commands you declared in `remote.toml`; "ssh to X, then Y, then deploy" is one plan with one approval, and
-each step counts only when its own check passes. In pipes and scripts it prints plain text with
+each step counts only when its own check passes. It can look things up on the web through your own search service, and use a
+visible browser window next to you, where every press and every text needs your approval; both are off until you turn them on. In pipes and scripts it prints plain text with
 ASCII cards and provenance labels (deterministic capability, local/explicit-cloud model,
 tool/verification/doc/memory source). Persistent named sessions add opt-in
 capability ceilings, per-ask/per-task call budgets and sliding-window rate limits that
