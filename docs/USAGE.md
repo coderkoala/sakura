@@ -20,6 +20,7 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | Form | Capability / action | Approval |
 | --- | --- | --- |
 | `?` or `?sakura` | interactive discoverable gateway | n/a |
+| `? remember I like tea` | saves a note for later conversations | none |
 | `?sysadmin status` | `system.status` | none (read-only) |
 | `?sysadmin status nginx` | `service.status` | none (read-only) |
 | `?sysadmin restart nginx` | `service.restart` | required (privileged) |
@@ -119,11 +120,12 @@ error.
 
 | ID | Risk | Preview/execution | Independent verification | Idempotency / rollback |
 | --- | --- | --- | --- | --- |
-| `service.status` | read | fixed `systemctl show --property=ActiveState,SubState,LoadState,UnitFileState --value UNIT` | separately cross-checks `systemctl is-active UNIT` | read-only |
+| `service.status` | read | fixed `systemctl show --property=ActiveState,SubState,LoadState,UnitFileState UNIT` | separately cross-checks `systemctl is-active UNIT` | read-only |
 | `service.restart` | privileged, modify | fixed `systemctl [--user] restart UNIT` (validated unit pattern) | separately queries `systemctl is-active UNIT` == `active` | converges when repeated; no rollback; approval bound to exact args |
 | `media.convert` | modify (+destructive/irreversible with `force`) | fixed `ffmpeg` argv, whitelisted formats, temp output then atomic rename; refuses overwrite unless `force` | `ffprobe` format check (magic-byte fallback); non-empty regular file | temp removed on failure; overwrite has no automatic rollback |
 | `files.search` | read | bounded Python `os.walk` (no symlink following, skips sensitive paths) | re-checks files/sizes/root containment | read-only |
 | `system.status` | read | local `/proc`, `os`, `shutil`, optional `nvidia-smi` | structure/invariant checks | read-only |
+| `time.now` | read | the system clock and time zone data; `timezone` takes a zone or a city | compared with the system's `date` | read-only |
 | `git.status` | read | fixed `git -C path status --porcelain=v1 --branch` | `git rev-parse --is-inside-work-tree` + parse check | read-only |
 | `memory.search` | read | SQLite FTS5 over explicit memory (excludes expired and sensitive records) | result schema invariant | read-only |
 | `docs.search` | read | SQLite FTS5 over the explicit opt-in document index (+ optional local hybrid rerank); local planner only | result citation/line-range/snippet/score schema and returned count | read-only |
@@ -224,6 +226,8 @@ conversation_retention_days = 0   # 0 = no retention cutoff; only explicit prune
 [gateway]
 page_lines = 20                    # interactive TTY pager page size
 width = 88                         # ASCII card/output wrap width (40..200)
+style = "auto"                     # "plain" = no colour, live status or markdown at a terminal
+preload_model = true               # load the model when the gateway opens
 
 [session]                          # defaults for `session start`; 0 / [] = unlimited
 allow_capabilities = []
@@ -733,17 +737,55 @@ sakura session delete work
   shows budget denials in outputs, audit records (`policy_decision: deny`,
   `details.stage: session`) and `execution_records`.
 
-## Interactive gateway UX: cards, paging, provenance
+## The gateway
 
-`./bin/sakura gateway` (or bare `sakura`) is a plain line-oriented REPL; it does not
-replace the terminal. Configuration lives under `[gateway]`:
+`?sakura` (or `sakura gateway`) opens it. It prints line by line and never takes over the whole screen, so
+scrollback, copying and ssh work as usual.
 
-- `page_lines` (default 20): lines per pager page for interactive TTY sessions.
-- `width` (default 88, 40..200): ASCII card/output wrap width.
+At a real terminal it has colour, a live line that says what Sakura is doing, rendered markdown and line editing.
+In a pipe, in a script, with `TERM=dumb` or with `style = "plain"` it prints the plain text described further down.
+`NO_COLOR` keeps the layout and drops the colour.
 
-```bash
-./bin/sakura gateway
+```toml
+[gateway]
+style = "auto"         # "plain" for no colour, no live line and no markdown
+preload_model = true   # load the model when the gateway opens, so the first answer is quicker
+page_lines = 20        # shortest page before `-- more --`; a taller terminal gets longer pages
+width = 88             # widest line, 40 to 200
 ```
+
+**Talking.** Anything that is not a command goes to the model. Follow-up questions work, because the model is shown
+the earlier messages of the conversation. While it works you see how long it has been thinking and about what, then
+each tool it uses. Ctrl-C stops an answer. What you type meanwhile appears at the next prompt. Text pasted over several
+lines is one message.
+
+| Type | To |
+| --- | --- |
+| `new` | start a new conversation |
+| `resume`, `resume ID` | go back to the last conversation, or to one from `conversations` |
+| `remember TEXT` | save a note that later conversations are shown (`? remember TEXT` in the shell) |
+| `memory`, `forget ID` | list your notes, delete one |
+| `approve`, `approve ID` | see what the model asked to run, then answer y or n |
+| `status`, `models`, `jobs`, `tasks`, `docs`, `audit` | look at things without the model |
+| `help`, `help all` | the short list, or every command |
+
+Tab completes commands, IDs and paths. The up arrow brings back earlier questions. They come from the saved
+conversations; no history file is written.
+
+**What the model is shown.** Its own name, this computer's name, the current folder, the time zone, the time of each
+message, the earlier messages, and the notes you typed yourself. It never gets notes marked sensitive, notes for another
+project, or notes that were imported. A cloud model, used only when you name it, gets your question and its own name.
+
+**Approving.** When the model wants to change something, nothing runs. Type `approve` to see the exact command and
+arguments, then decide. The approval is for those arguments only, works once and expires. Afterwards the model is told
+the outcome from Sakura's own records, so "did that work?" gets a true answer.
+
+Text from a model, a file name or another program cannot move the cursor, change colours or imitate a card: control
+characters are replaced before anything is shown.
+
+### Plain output: cards, paging, provenance
+
+This is what pipes, scripts and `style = "plain"` get.
 
 - **ASCII cards (no ANSI/color):** preview, approval-required, execution-result and
   planner-approval cards use plain `+---+` / `| ... |` borders wrapped to `gateway.width`.
@@ -753,7 +795,7 @@ replace the terminal. Configuration lives under `[gateway]`:
   `sakura do CAPABILITY --args '...' --approval-id APPROVAL_ID`.
   Preview cards state `nothing executed (dry-run preview)`. Approval cards state
   `nothing is executed unless you explicitly confirm below [y/N].` and never auto-approve.
-  Interactive `do`/`?` asks `Approve these exact arguments? [y/N]`; only explicit
+  An interactive `do` or `?` asks `Approve these exact arguments? [y/N]`; only explicit
   `y`/`yes` approves; `n` denies; interactive paging `q` while viewing an approval card
   aborts confirmation with no approval. Non-interactive/JSON invocation never prompts and
   reports pending approvals explicitly.

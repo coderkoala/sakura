@@ -9,6 +9,7 @@ base_url = "http://127.0.0.1:8080/v1"
 locality = "local"
 timeout_s = 120.0
 binary = "llama-server"
+extra_body = { reasoning_effort = "low" }   # sent with every request; "high" thinks longer before answering
 
 [models.providers.openai-local]
 type = "openai_compatible"
@@ -89,6 +90,8 @@ conversation_retention_days = 0
 [gateway]
 page_lines = 20
 width = 88
+style = "auto"                      # "plain" = no colour, live status or markdown at a terminal
+preload_model = true                # load the model when the gateway opens
 
 [session]
 allow_capabilities = []

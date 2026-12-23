@@ -1,19 +1,35 @@
-"""Discoverable line-oriented interactive gateway (not a full-screen TUI)."""
+"""The interactive gateway: ask in plain words, or use commands.
 
+It prints line by line, so scrollback, copying and ssh keep working; it is not a full-screen program. At a real
+terminal it adds colour, live status, rendered markdown and line editing (`terminal.py`). Anywhere else, and with
+`[gateway] style = "plain"`, output is plain text.
+"""
+
+import glob
 import json
 import os
+import re
+import shlex
+import shutil
+import signal
 import sys
-from typing import Any, Callable
+import textwrap
+import threading
+from contextlib import contextmanager
+from datetime import datetime
+from typing import Any, Callable, Iterator
 
 from . import __version__
 from .app import SakuraApp
+from .conversations import ConversationStore
 from .executor import ExecutionResult
 from .manifest_bridge import (
     bridge_provenance,
     format_bridge_catalog,
     format_bridge_payload,
 )
-from .namespace import NAMESPACES, route_argv, route_text
+from .memory import MemoryError as NoteError
+from .namespace import NAMESPACES, note_to_remember, route_argv, route_text
 from .planner import PlanResult
 from .proc import CancelToken, sigint_cancel
 from .render import (
@@ -26,6 +42,86 @@ from .render import (
     provenance_request,
 )
 from .tasks import TaskError
+from .terminal import (
+    AskView,
+    LineEditor,
+    Status,
+    Theme,
+    call_text,
+    clean,
+    describe_output,
+    describe_status,
+    echo,
+    is_screen,
+    paint_prompt,
+)
+
+# Each command and what may follow it. A line that starts with one of these words but does not fit is a question
+# if it reads like one: "help me write an email", "do you know ...".
+COMMANDS: dict[str, tuple[str, ...]] = {
+    "approvals": (),
+    "approve": (),
+    "audit": ("list", "show", "verify"),
+    "capabilities": (),
+    "conversations": ("delete", "list", "resume", "show"),
+    "docs": ("list", "search", "status", "verify"),
+    "exit": (),
+    "forget": (),
+    "help": ("all",),
+    "jobs": ("cancel", "logs", "status"),
+    "manifest": ("bridge", "commands", "namespaces", "resolve", "show", "status"),
+    "memory": ("add", "delete", "list", "search"),
+    "models": (),
+    "new": (),
+    "permissions": (),
+    "quit": (),
+    "resume": (),
+    "session": ("list", "status"),
+    "status": (),
+    "tasks": ("cancel", "list", "pause", "resume", "retry", "run", "show"),
+}
+ALIASES = {"caps": "capabilities", "convs": "conversations", "policy": "permissions"}
+CAPABILITY_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+")
+HELP = """Ask in your own words. Sakura picks a tool, and asks before changing anything.
+
+  Remember   remember TEXT, memory, forget ID
+  Talk       new, resume, conversations
+  Look       status, models, capabilities, docs search WORDS
+  Act        ?sysadmin restart nginx    ?files find large PDFs
+             ?git status                ?music convert a.mp3 to opus
+  Approve    approve, approvals, permissions
+  Later      jobs, tasks
+  Check      audit, session, manifest
+
+Tab completes, and the up arrow brings back earlier questions.
+Ctrl-C stops an answer. Ctrl-D leaves. help all lists every command in full."""
+PAINT = (
+    ("provenance:", "dim"),
+    ("usage:", "dim"),
+    ("error", "bad"),
+    ("warning", "warn"),
+    ("status: succeeded", "good"),
+    ("status: ", "warn"),
+    ("next: ", "accent"),
+    ("then: ", "accent"),
+)
+
+
+def reads_like_a_question(tokens: list[str]) -> bool:
+    return len(tokens) >= 4 or tokens[-1].endswith("?")
+
+
+@contextmanager
+def _interruptible() -> Iterator[None]:
+    """Let Ctrl-C interrupt a prompt, even while a running command has taken it over."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
 
 
 class Gateway:
@@ -38,10 +134,20 @@ class Gateway:
         interactive: bool | None = None,
     ):
         self.app = app
-        self.input_fn = input_fn or input
+        self.interactive = sys.stdin.isatty() if interactive is None else interactive
         self._default_output = output_fn is None
         self.output_fn = output_fn or (lambda text: print(text))
-        self.interactive = sys.stdin.isatty() if interactive is None else interactive
+        self.screen = (
+            self.interactive
+            and input_fn is None
+            and output_fn is None
+            and app.config.gateway_style == "auto"
+            and is_screen(sys.stdin)
+            and is_screen(sys.stdout)
+        )
+        self.theme = Theme(self.screen and not os.environ.get("NO_COLOR"))
+        self.editor = LineEditor(self._complete, app.conversations.recent_questions()) if self.screen else None
+        self.input_fn = input_fn or (self.editor.read if self.editor else input)
         self.renderer = Renderer(
             self.write,
             self.input_fn,
@@ -49,9 +155,48 @@ class Gateway:
             page_lines=app.config.gateway_page_lines,
             width=app.config.gateway_width,
         )
+        self.conversation_id: str | None = None
+        self._waiting: str | None = None  # the approval the model asked for last
 
     def write(self, text: str = "") -> None:
-        self.output_fn(text)
+        """Show plain text. At a terminal it is made safe, and coloured when the screen is on."""
+        if self.interactive:
+            text = clean(text)
+        self.output_fn(self._paint(text) if self.screen else text)
+
+    def _paint(self, line: str) -> str:
+        """Colour for a finished plain line, so that no command has to know about the screen."""
+        theme = self.theme
+        if line.startswith("+") and line.endswith("+"):
+            title = line.strip("+-").strip()
+            left, right = ("╭", "╮") if title else ("╰", "╯")
+            title = f" {title} " if title else ""
+            rest = "─" * (len(line) - len(title) - 2)
+            return theme("dim", left) + theme("bold", title) + theme("dim", rest + right)
+        if line.startswith("| ") and line.endswith(" |"):
+            return theme("dim", "│ ") + self._paint(line[2:-2]) + theme("dim", " │")
+        painted = next((theme(style, line) for start, style in PAINT if line.startswith(start)), None)
+        if painted is not None:
+            return painted
+        label = re.match(r" *[a-z][a-z /]{0,20}:(?= )", line)
+        return theme("dim", label.group()) + line[label.end():] if label else line
+
+    def _fit_screen(self) -> None:
+        if self.screen:
+            size = shutil.get_terminal_size()
+            self.renderer.width = max(40, min(size.columns, self.app.config.gateway_width))
+            self.renderer.page_lines = max(self.app.config.gateway_page_lines, size.lines - 2)
+
+    def _show(self, lines: list[str]) -> None:
+        """Show lines that are already clean and coloured, a page at a time."""
+        renderer = self.renderer
+        Renderer(
+            lambda text: self.output_fn(text),
+            self.input_fn,
+            interactive=self.interactive,
+            page_lines=renderer.page_lines,
+            width=renderer.width,
+        ).emit(lines)
 
     def emit_block(self, lines: list[str]) -> bool:
         return self.renderer.emit(lines)
@@ -63,7 +208,7 @@ class Gateway:
         if not text:
             return
         if self._default_output:
-            sys.stdout.write(text)
+            sys.stdout.write(clean(text) if self.interactive else text)
             sys.stdout.flush()
         else:
             self.output_fn(text)
@@ -82,20 +227,149 @@ class Gateway:
             "Works offline. Type 'help' for commands, 'quit' to exit.",
         ]
 
+    def welcome(self) -> list[str]:
+        """The banner for a real terminal: what is running, where, and what is waiting."""
+        theme, status = self.theme, self.app.models.active_status(probe=False)
+        model = clean(status.model or "no model configured").rsplit("/", 1)[-1]
+        where = {"local": ", on this computer"}.get(status.locality or "", "")
+        home = os.path.expanduser("~")
+        folder = os.getcwd()
+        if folder == home or folder.startswith(home + os.sep):
+            folder = "~" + folder[len(home):]
+        counts = [
+            (self.app.memory.count(), "note", "notes"),
+            (len(self.app.jobs.list(limit=100)), "job", "jobs"),
+            (len(self.app.approvals.list("pending")), "request waiting for approval", "requests waiting for approval"),
+        ]
+        facts = [clean(folder), datetime.now().strftime("%a %-d %b %H:%M")]
+        facts += [f"{count} {one if count == 1 else many}" for count, one, many in counts if count]
+        return [
+            theme("accent", "✿ Sakura") + f" {__version__}  " + theme("dim", model + where),
+            theme("dim", "  " + ", ".join(facts)),
+            theme("dim", "  Ask anything, or type help. Ctrl-C stops an answer, Ctrl-D leaves."),
+        ]
+
     def run(self) -> int:
-        for line in self.banner():
-            self.write(line)
-        while True:
-            try:
-                line = self.input_fn("sakura> ")
-            except (EOFError, KeyboardInterrupt):
-                self.write("")
-                break
-            if not self.handle_line(line):
-                break
+        try:
+            self._run()
+        except KeyboardInterrupt:  # a second Ctrl-C, before the prompt was back
+            self.write("")
         return 0
 
+    def _run(self) -> None:
+        if self.screen:
+            self._fit_screen()
+            self._show([*self.welcome(), ""])
+            preload = self.app.planner.preload() if self.app.config.gateway_preload_model else None
+            if preload is not None:
+                threading.Thread(target=preload, daemon=True).start()
+        else:
+            for line in self.banner():
+                self.write(line)
+        prompt = paint_prompt(self.theme, "accent", "sakura>") + " "
+        leaving = False
+        while True:
+            try:
+                line = self.input_fn(prompt)
+            except EOFError:
+                self.write("")
+                break
+            except KeyboardInterrupt:
+                self.write("")
+                if self.editor and self.editor.typed().strip():
+                    leaving = False  # as in a shell, this only clears the line
+                    continue
+                if leaving or not self.screen:
+                    break
+                leaving = True
+                self._show([self.theme("dim", "Ctrl-C again, or Ctrl-D, to leave.")])
+                continue
+            leaving = False
+            if self.editor:
+                self.editor.remember(line)
+            self._fit_screen()
+            if not self._handle_safely(line):
+                break
+            if self.screen and line.strip():
+                self.write("")
+
+    def _handle_safely(self, line: str) -> bool:
+        """At a terminal, one failing command must not end the session."""
+        if not self.screen:
+            return self.handle_line(line)
+        try:
+            return self.handle_line(line)
+        except KeyboardInterrupt:
+            self.write("")
+            self.write("error: stopped")
+        except Exception as exc:
+            self.write(f"error: {type(exc).__name__}: {exc}")
+        return True
+
+    def _earlier(self) -> str | None:
+        """The most recent other conversation."""
+        ids = [item["conversation_id"] for item in self.app.conversations.list_conversations(limit=2)]
+        return next((item for item in ids if item != self.conversation_id), None)
+
+    def _complete(self, text: str, before: list[str]) -> list[str]:
+        app = self.app
+        if not before:
+            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin"]
+        elif before[0] in ("capability", "do", "preview") and len(before) == 1:
+            options = [cap.id for cap in app.registry.list()]
+        elif before[0] == "approve":
+            options = [item["id"] for item in app.approvals.list("pending")]
+        elif len(before) == 1 and before[0] != "resume":
+            options = list(COMMANDS.get(ALIASES.get(before[0], before[0]), ()))
+        elif before[0] in ("conversations", "convs", "resume"):
+            options = [item["conversation_id"] for item in app.conversations.list_conversations()]
+        elif before[0] == "tasks":
+            options = [item["id"] for item in app.tasks.list(limit=20)]
+        elif before[0] == "jobs":
+            options = [item["id"] for item in app.jobs.list(limit=20)]
+        else:
+            options = []
+        matches = [option + " " for option in sorted(options) if option.startswith(text)]
+        if matches or not text.startswith(("/", "~", "./", "../")):
+            return matches
+        found = sorted(glob.glob(glob.escape(os.path.expanduser(text)) + "*"))
+        home = os.path.expanduser("~")
+        shown = ["~" + path[len(home):] if text.startswith("~") else path for path in found]
+        return [name + ("/" if os.path.isdir(path) else " ") for name, path in zip(shown, found)]
+
     # ---- helpers ---------------------------------------------------------
+
+    def _request_lines(self, payload: dict[str, Any]) -> list[str]:
+        """A card's text at a terminal: what will happen first, then every value an approval is bound to."""
+        preview, expires_at = dict(payload.get("preview") or {}), payload.get("expires_at")
+        argv = preview.pop("argv", None)
+        effect, undo = preview.pop("effect", None), preview.pop("rollback", None)
+        for key in ("capability", "idempotency", "mutates", "permission", "risk"):
+            preview.pop(key, None)
+        facts = [
+            ("runs", shlex.join(map(str, argv)) if argv else None),
+            ("arguments", json.dumps(payload.get("args") or {}, ensure_ascii=False, sort_keys=True)),
+            *((key.replace("_", " "), value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))
+              for key, value in preview.items()),
+            ("risk", ", ".join(payload.get("risk") or []) or "unspecified"),
+            ("undo", undo),
+            ("asked by", "the model" if payload.get("source") == "model" else "you"),
+            ("reasons", "; ".join(payload.get("reasons") or [])),
+            ("expires", datetime.fromisoformat(expires_at).astimezone().strftime("%H:%M:%S") if expires_at else None),
+            ("decision", payload.get("decision")),
+            ("digest", payload.get("args_digest")),
+        ]
+        facts = [(name, clean(value).replace("\n", " ")) for name, value in facts if value]
+        size = max(len(name) for name, _ in facts) + 2
+        lines = [clean(effect), ""] if isinstance(effect, str) else []
+        for name, value in facts:
+            lines += textwrap.wrap(
+                f"{name + ':':<{size}}{value}",
+                width=self.renderer.width - 4,
+                subsequent_indent=" " * size,
+                break_on_hyphens=False,
+            )
+        return lines
 
     def _confirm(self, payload: dict[str, Any]) -> bool:
         if not self.interactive:
@@ -132,6 +406,8 @@ class Gateway:
             lines.append("reasons:")
             lines.extend(f"  - {reason}" for reason in reasons)
         lines.append("nothing is executed unless you explicitly confirm below [y/N].")
+        if self.screen:
+            lines = self._request_lines({**payload, "expires_at": expires_at})
         card = self.card_lines(f"Approval required: {capability_id}", lines)
         if not self.emit_block(card):
             self.write("Approval card paging stopped; no approval recorded.")
@@ -142,7 +418,70 @@ class Gateway:
             return False
         return answer.strip().lower() in ("y", "yes")
 
+    def _execute(self, capability_id: str, args: dict[str, Any], *, dry_run: bool = False, ask: bool = True,
+                 approval_id: str | None = None) -> ExecutionResult:
+        """Run a capability for the user. Ctrl-C stops it, and the stop is recorded."""
+        token = CancelToken()
+        status = Status(sys.stdout, self.theme) if self.screen and not dry_run else None
+        label = call_text(capability_id, args, self.app.registry)
+
+        def approver(payload: dict[str, Any]) -> bool:
+            if status:
+                status.clear()
+            with _interruptible(), echo(True):
+                approved = self._confirm(payload)
+            if status and approved:
+                status.show(label)
+            return approved
+
+        if status:
+            status.show(label)
+        try:
+            with echo(not self.screen), sigint_cancel(token):
+                return self.app.executor.execute(
+                    capability_id,
+                    args,
+                    actor="user",
+                    source="deterministic",
+                    ctx=self.app.executor.context(token),
+                    dry_run=dry_run,
+                    approval_id=approval_id,
+                    interactive_approver=approver if self.interactive and ask else None,
+                )
+        finally:
+            if status:
+                status.clear()
+
+    def _show_result(self, result: ExecutionResult) -> None:
+        theme, good = self.theme, result.status == "succeeded"
+        message = (result.verification or {}).get("message") or ""
+        note = message if good else f"{result.status.replace('_', ' ')}: {result.error or message}"
+        call = theme("bold", call_text(result.capability_id, result.args, self.app.registry))
+        lines = [f"{theme('good', '✓') if good else theme('bad', '✗')} {call}", "  " + theme("dim", clean(note))]
+        if isinstance(result.output, dict):
+            if result.capability_id == "system.status":
+                lines += describe_status(result.output, theme)
+            else:
+                lines += describe_output(result.output, theme, result.args)
+        self._show(lines)
+
     def _print_execution(self, result: ExecutionResult) -> None:
+        if self.screen and result.status not in ("preview", "approval_required"):
+            self._show_result(result)
+            return
+        if self.screen and result.status == "preview":
+            policy = result.policy or {}
+            decision = str(policy.get("decision") or "").replace("_", " ")
+            facts = {
+                "args": result.args,
+                "args_digest": result.args_digest,
+                "decision": {"allow": "would run without asking"}.get(decision, decision),
+                "preview": result.preview,
+                "reasons": policy.get("reasons"),
+                "risk": (result.preview or {}).get("risk"),
+            }
+            self.emit_block(self.card_lines(f"Preview, not run: {result.capability_id}", self._request_lines(facts)))
+            return
         if result.status == "preview":
             lines = [
                 provenance_execution(result),
@@ -238,6 +577,8 @@ class Gateway:
                 lines.append(
                     f"then: sakura do {capability_id} --args '{json.dumps(record['args'], ensure_ascii=False, sort_keys=True)}' --approval-id {approval_id}"
                 )
+            if self.interactive and approval_id:
+                lines.append(f"or here: approve {approval_id}")
             self.emit_block(self.card_lines(f"Approval required: {capability_id}", lines))
             return
         lines = [provenance, f"status: {result.status}"]
@@ -250,6 +591,19 @@ class Gateway:
         self.emit_block(lines)
 
     def _ask_planner(self, text: str) -> PlanResult:
+        if self.conversation_id is None:
+            self.conversation_id = ConversationStore.new_id()
+        if self.screen:
+            result = ask_on_screen(
+                self.app, text, self.theme, self.renderer.width, conversation_id=self.conversation_id
+            )
+        else:
+            result = self._ask_plainly(text)
+        if result.status == "approval_required" and result.approval:
+            self._waiting = result.approval.get("approval_id")
+        return result
+
+    def _ask_plainly(self, text: str) -> PlanResult:
         token = CancelToken()
         chunks = 0
 
@@ -262,6 +616,7 @@ class Gateway:
         with sigint_cancel(token):
             result = self.app.planner.ask(
                 text,
+                conversation_id=self.conversation_id,
                 stream=True,
                 on_text=on_text,
                 cancel_token=token,
@@ -286,20 +641,50 @@ class Gateway:
             )
         return result
 
+    # ---- approving what the model asked for --------------------------------
+
+    def handle_approve(self, tokens: list[str]) -> None:
+        """Show one waiting request in full and let the user decide. Only typing this gets here.
+
+        The model learns the outcome from the records the next time it is asked (`context.approval_outcome`).
+        """
+        if not self.interactive:
+            self.write("approve needs a terminal. Use: sakura approvals approve ID --digest DIGEST")
+            return
+        pending = {item["id"]: item for item in self.app.approvals.list("pending")}
+        wanted = tokens[0] if tokens else self._waiting if self._waiting in pending else next(reversed(pending), None)
+        record = pending.get(wanted) if wanted else None
+        if record is None:
+            self.write(f"No request {wanted} is waiting." if wanted else "Nothing is waiting for approval.")
+            return
+        capability_id, args = record["capability_id"], record["args"]
+        capability = self.app.registry.get(capability_id)
+        context = self.app.executor.context()
+        payload = {
+            **record,
+            "approval_id": record["id"],
+            "risk": sorted(capability.dynamic_risk(args, context)),
+            "reasons": self.app.policy.evaluate(
+                capability, args, context, actor=record["actor"], source=record["source"]
+            ).reasons,
+        }
+        if not self._confirm(payload):
+            self.app.approvals.deny(record["id"], record["args_digest"])
+            self.write("Declined. Nothing was run.")
+            return
+        self.app.approvals.approve(record["id"], record["args_digest"])
+        result = self._execute(capability_id, args, ask=False, approval_id=record["id"])
+        self._print_execution(result)
+
     def _route(self, route) -> None:
         if route.kind == "gateway":
             self.write("Already in the Sakura gateway. Type 'help' for commands.")
         elif route.kind == "capability":
-            result = self.app.executor.execute(
-                route.capability_id,
-                route.args,
-                actor="user",
-                source="deterministic",
-                interactive_approver=self._confirm if self.interactive else None,
-            )
-            self._print_execution(result)
+            self._print_execution(self._execute(route.capability_id, route.args))
         elif route.kind == "ask":
             self._ask_planner(route.text or "")
+        elif route.kind == "remember":
+            self.remember(route.text or "")
         elif route.kind == "manifest":
             lines = [bridge_provenance()]
             lines.extend(format_bridge_payload(route.manifest or {}))
@@ -319,19 +704,42 @@ class Gateway:
             self._route(route_text(stripped, cwd=os.getcwd(), manifest_bridge=bridge))
             return True
         tokens = stripped.split()
-        command = tokens[0].lower()
+        command = ALIASES.get(tokens[0].lower(), tokens[0].lower())
+        note = note_to_remember(tokens)
+        if note:
+            self.remember(note)
+            return True
+        if not self._is_command(command, tokens):
+            self._ask_planner(stripped)
+            return True
         if command in ("quit", "exit"):
             return False
-        if command == "help":
-            self.write_help()
+        if command == "new":
+            self.conversation_id = self._waiting = None
+            self.write("New conversation. The last one is kept: resume brings it back.")
             return True
-        if command in ("capabilities", "caps"):
+        if command == "resume":
+            self.resume(tokens[1] if len(tokens) > 1 else None)
+            return True
+        if command == "approve":
+            self.handle_approve(tokens[1:])
+            return True
+        if command == "forget":
+            self.forget(tokens[1:])
+            return True
+        if command == "help":
+            if self.screen and tokens[1:] != ["all"]:
+                self._show([re.sub("^  [A-Z][a-z]+", lambda name: self.theme("bold", name.group()), line) for line in HELP.split("\n")])
+            else:
+                self.write_help()
+            return True
+        if command == "capabilities":
             self.write_capabilities()
             return True
         if command == "capability" and len(tokens) >= 2:
             self.write_capability(tokens[1])
             return True
-        if command in ("permissions", "policy"):
+        if command == "permissions":
             self.write_permissions()
             return True
         if command == "models":
@@ -352,7 +760,7 @@ class Gateway:
         if command == "memory":
             self.handle_memory(tokens[1:])
             return True
-        if command in ("conversations", "convs"):
+        if command == "conversations":
             self.handle_conversations(tokens[1:])
             return True
         if command == "audit":
@@ -368,7 +776,7 @@ class Gateway:
             result = self.app.executor.execute(
                 "system.status", {}, actor="user", source="deterministic"
             )
-            if result.status == "succeeded" and result.output:
+            if result.status == "succeeded" and result.output and not self.screen:
                 out = result.output
                 mem = out.get("memory", {})
                 disk = out.get("disk") or {}
@@ -398,18 +806,60 @@ class Gateway:
             else:
                 self._ask_planner(text)
             return True
-        if command in NAMESPACES or (command.startswith("?") and command not in ("?",)):
-            self._route(
-                route_argv(
-                    tokens,
-                    cwd=os.getcwd(),
-                    manifest_bridge=self.app.manifest_bridge(),
-                )
-            )
-            return True
-        # Unknown free-form line: try optional model planner; offline behavior is explicit.
-        self._ask_planner(stripped)
+        route = route_argv(tokens, cwd=os.getcwd(), manifest_bridge=self.app.manifest_bridge())
+        if route.kind == "unknown" and reads_like_a_question(tokens):
+            self._ask_planner(stripped)
+        else:
+            self._route(route)
         return True
+
+    @staticmethod
+    def _is_command(command: str, tokens: list[str]) -> bool:
+        """Whether this line is one of Sakura's commands. Everything else is a question for the model."""
+        if command in ("ask", *NAMESPACES) or len(tokens) == 1:
+            return command in ("ask", "capability", "do", "preview", *COMMANDS, *NAMESPACES)
+        following = tokens[1].lower()
+        if command in ("capability", "do", "preview"):
+            return bool(CAPABILITY_ID.fullmatch(following)) or not reads_like_a_question(tokens)
+        if command == "forget":
+            return following.lstrip("#").isdigit() and len(tokens) == 2
+        if command in ("approve", "resume"):
+            return len(tokens) == 2 and following.startswith(("apr_", "conv_"))
+        if command not in COMMANDS:
+            return False
+        if not COMMANDS[command]:
+            return False
+        return following in COMMANDS[command] or not reads_like_a_question(tokens)
+
+    # ---- notes and conversations -------------------------------------------
+
+    def remember(self, text: str) -> None:
+        try:
+            item = self.app.memory.add("user", text, source="gateway")
+        except NoteError as exc:
+            self.write(f"error: {exc}")
+            return
+        self.write(f"Saved as note {item['id']}. To remove it: forget {item['id']}")
+
+    def forget(self, tokens: list[str]) -> None:
+        if not tokens:
+            self.write("usage: forget ID (memory lists your notes)")
+            return
+        note_id = int(tokens[0].lstrip("#"))
+        self.write(f"Note {note_id} is deleted." if self.app.memory.delete(note_id) else f"There is no note {note_id}.")
+
+    def resume(self, conversation_id: str | None) -> None:
+        wanted = conversation_id or self._earlier()
+        messages = self.app.conversations.get_messages(wanted) if wanted else []
+        if not messages:
+            self.write(f"There is no conversation {wanted}." if wanted else "There is no earlier conversation.")
+            return
+        self.conversation_id, self._waiting = wanted, None
+        asked = [message for message in messages if message["role"] == "user"]
+        when = datetime.fromisoformat(messages[-1]["created_at"]).astimezone().strftime("%a %-d %b %H:%M")
+        self.write(f"Back in the conversation of {when} ({len(asked)} question{'s' if len(asked) != 1 else ''}).")
+        if asked:
+            self.write(f"You last asked: {' '.join(asked[-1]['content'].split())[:200]}")
 
     def handle_do_or_preview(self, command: str, tokens: list[str]) -> None:
         capability_id = tokens[0]
@@ -424,15 +874,7 @@ class Gateway:
             except (json.JSONDecodeError, ValueError) as exc:
                 self.write(f"invalid JSON arguments: {exc}")
                 return
-        result = self.app.executor.execute(
-            capability_id,
-            args,
-            actor="user",
-            source="deterministic",
-            dry_run=(command == "preview"),
-            interactive_approver=self._confirm if self.interactive and command == "do" else None,
-        )
-        self._print_execution(result)
+        self._print_execution(self._execute(capability_id, args, dry_run=command == "preview"))
 
     def write_help(self) -> None:
         lines = [
@@ -446,9 +888,14 @@ class Gateway:
                 "  tasks [list|show ID|run ID|resume ID|pause ID|cancel ID|retry ID]  durable multi-step tasks",
                 "  docs [list|status|search QUERY|verify]  opt-in local document index",
                 "  memory [search Q|add SCOPE TEXT|delete ID]  explicit user/project memory",
-                "  conversations [show ID|delete ID]  local conversation records",
+                "  conversations [show ID|resume ID|delete ID]  local conversation records",
+                "  new                      start a new conversation",
+                "  resume [ID]              go back to an earlier conversation",
+                "  remember <text>          save a note for later conversations",
+                "  forget <id>              delete a note",
                 "  audit [verify|show ID]   independent execution records and hash chain",
                 "  approvals                pending/decided approvals",
+                "  approve [ID]             review a waiting request and decide",
                 "  manifest [status|commands|namespaces|bridge|resolve CMD OP [args]]  optional manifest bridge (read-only)",
                 "  status                   local system status (read-only)",
                 "  preview <id> <json>      dry-run capability preview",
@@ -809,8 +1256,13 @@ class Gateway:
             elif tokens[0] == "delete" and len(tokens) >= 2:
                 lines.append(provenance_memory())
                 lines.append(f"Deleted {self.app.conversations.delete(tokens[1])} message(s).")
+            elif tokens[0] == "resume" and len(tokens) >= 2:
+                self.resume(tokens[1])
+                return
             else:
-                lines.append("usage: conversations | conversations show ID | conversations delete ID")
+                lines.append(
+                    "usage: conversations | conversations show ID | conversations resume ID | conversations delete ID"
+                )
         except Exception as exc:
             lines.append(str(exc))
         self.emit_block(lines)
@@ -902,3 +1354,52 @@ class Gateway:
         self.write(
             "usage: manifest | manifest commands | manifest namespaces | manifest bridge | manifest resolve COMMAND OPERATION [args...]"
         )
+
+
+def ask_on_screen(
+    app: SakuraApp, text: str, theme: Theme, width: int, *, decide: str = "type approve", **options: Any
+) -> PlanResult:
+    """Ask the model and show the whole exchange at a terminal. `options` go to `Planner.ask`."""
+    token = CancelToken()
+    view = AskView(sys.stdout, theme, min(width, shutil.get_terminal_size().columns), app.registry)
+    try:
+        with echo(False), sigint_cancel(token):
+            result = app.planner.ask(
+                text, on_text=view.on_text, on_event=view.on_event, cancel_token=token, **options
+            )
+    finally:
+        view.status.clear()
+    view.finish(result)
+    for line in explain(result, theme, app.registry, decide):
+        print(line)
+    return result
+
+
+def explain(result: PlanResult, theme: Theme, registry: Any, decide: str) -> list[str]:
+    """What the user needs to know when an ask did not simply succeed."""
+    error = clean(result.error or result.status.replace("_", " "))
+    bad = theme("bad", "✗")
+    if result.status == "succeeded":
+        return []
+    if result.status == "cancelled":
+        return [theme("dim", f"Stopped after {(result.elapsed_ms or 0) / 1000:.1f} s.")]
+    if result.status == "approval_required":
+        approval = result.approval or {}
+        args = next((step.get("args") for step in reversed(result.steps) if step.get("args")), {})
+        reasons = (approval.get("policy") or {}).get("reasons") or []
+        return [
+            theme("warn", "?")
+            + " Sakura wants to run "
+            + theme("bold", call_text(approval.get("capability_id") or "", args, registry)),
+            *(theme("dim", "  " + clean(reason)) for reason in reasons),
+            "  Nothing has run. To see exactly what would, and decide: " + theme("accent", decide),
+        ]
+    if result.status == "model_unavailable":
+        return [
+            f"{bad} The model is not answering. To start it: sakura models service start",
+            theme("dim", "  " + error),
+            theme("dim", "  Commands such as status, ?files, ?git, memory and jobs work without it."),
+        ]
+    if result.status == "model_verification_failed":
+        return [f"{bad} The model's files have not been verified. Run: sakura models verify", theme("dim", "  " + error)]
+    return [f"{bad} {error[:1].upper()}{error[1:]}"]

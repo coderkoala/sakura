@@ -63,7 +63,7 @@ KNOWN_EXTENSIONS = {
 
 @dataclass
 class RouteResult:
-    kind: str  # gateway | capability | ask | unknown | manifest
+    kind: str  # gateway | capability | ask | remember | unknown | manifest
     capability_id: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
     text: str | None = None
@@ -85,6 +85,15 @@ class RouteResult:
 
 def _help_unknown(message: str) -> RouteResult:
     return RouteResult(kind="unknown", message=message)
+
+
+def note_to_remember(words: list[str]) -> str | None:
+    """The note in `remember [that] ...`, or None when this is not a request to remember something."""
+    if len(words) < 2 or words[0].lower() != "remember" or words[-1].endswith("?"):
+        return None
+    if words[1].lower() == "to":
+        return " ".join(words)
+    return " ".join(words[2:] if words[1].lower() == "that" and len(words) > 2 else words[1:])
 
 
 def _route_sysadmin(tokens: list[str], cwd: str) -> RouteResult:
@@ -222,7 +231,8 @@ def route_argv(
             first = rest[0]
             tokens = rest
         else:
-            return RouteResult("ask", text=" ".join(rest))
+            note = note_to_remember(rest)
+            return RouteResult("remember", text=note) if note else RouteResult("ask", text=" ".join(rest))
     if first.startswith("?"):
         name = first[1:]
         tokens = tokens[1:]

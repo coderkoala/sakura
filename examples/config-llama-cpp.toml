@@ -46,6 +46,8 @@ ask_timeout_s = 300.0               # overall ask deadline; provider timeout_s c
 [gateway]
 page_lines = 20
 width = 88
+style = "auto"
+preload_model = true
 
 [session]
 allow_capabilities = []

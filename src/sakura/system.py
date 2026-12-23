@@ -4,9 +4,34 @@ import os
 import platform
 import socket
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Any
+from zoneinfo import available_timezones
 
 from .proc import run_process
+
+
+@lru_cache(maxsize=1)
+def timezone_names() -> frozenset[str]:
+    return frozenset(available_timezones())
+
+
+def local_timezone_name() -> str:
+    """This computer's time zone, as Area/City when that can be told, else its abbreviation."""
+    name = os.environ.get("TZ", "").lstrip(":")
+    if not name:
+        try:
+            name = os.readlink("/etc/localtime").partition("/zoneinfo/")[2]
+        except OSError:
+            name = _read_text("/etc/timezone").strip()
+    if name in timezone_names():
+        return name
+    return datetime.now().astimezone().tzname() or "UTC"
+
+
+def utc_offset(when: datetime) -> str:
+    text = when.strftime("%z")
+    return f"{text[:3]}:{text[3:5]}"
 
 
 def _read_text(path: str) -> str:
@@ -93,8 +118,11 @@ def collect_status(env: dict[str, str] | None = None, include_gpu: bool = True) 
         pass
     uptime = _read_text("/proc/uptime").split()
     load = list(os.getloadavg()) if hasattr(os, "getloadavg") else []
+    now = datetime.now(timezone.utc)
     return {
-        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "timestamp": now.isoformat(timespec="seconds"),
+        "local_time": now.astimezone().isoformat(timespec="seconds"),
+        "timezone": local_timezone_name(),
         "hostname": socket.gethostname(),
         "platform": platform.platform(),
         "kernel": platform.release(),

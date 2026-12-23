@@ -124,6 +124,7 @@ class ConfigProviderTests(unittest.TestCase):
         self.assertEqual(default_example.context_mode, "default")
         self.assertEqual(default_example.role_context_length("primary"), 8192)
         self.assertEqual(default_example.role_context_length("primary", True), 16384)
+        self.assertEqual(default_example.to_dict(), config_from_dict({}).to_dict())
         llama_example = load_config(repo / "examples" / "config-llama-cpp.toml")
         self.assertEqual(llama_example.provider_for_model("qwen4-35b-a3b").type, "llama_cpp")
         self.assertEqual(llama_example.role_context_length("primary", True), 16384)

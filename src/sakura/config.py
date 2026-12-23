@@ -99,6 +99,9 @@ def _default_dict() -> dict[str, Any]:
                     "locality": "local",
                     "binary": "llama-server",
                     "timeout_s": 120.0,
+                    # The model thinks before every answer. "low" gave the same results with less thinking, so the first
+                    # words come sooner (docs/rebuild/CAPABILITY-BENCHMARK.md).
+                    "extra_body": {"reasoning_effort": "low"},
                 },
                 "openai-local": {
                     "type": "openai_compatible",
@@ -166,7 +169,7 @@ def _default_dict() -> dict[str, Any]:
         "planner": {"max_steps": 4, "max_tool_output_chars": 12000, "ask_timeout_s": 300.0},
         "jobs": {"poll_interval": 1.0, "default_timeout_s": 300.0},
         "privacy": {"memory_default_ttl_days": 0, "conversation_retention_days": 0},
-        "gateway": {"page_lines": 20, "width": 88},
+        "gateway": {"page_lines": 20, "width": 88, "style": "auto", "preload_model": True},
         "session": {
             "allow_capabilities": [],
             "max_model_calls_per_ask": 0,
@@ -262,6 +265,8 @@ class Config:
     conversation_retention_days: int = 0
     gateway_page_lines: int = 20
     gateway_width: int = 88
+    gateway_style: str = "auto"  # "plain" turns colour, live status and markdown off
+    gateway_preload_model: bool = True
     session_defaults: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, compare=False, hash=False)
 
@@ -342,6 +347,8 @@ class Config:
             "gateway": {
                 "page_lines": self.gateway_page_lines,
                 "width": self.gateway_width,
+                "style": self.gateway_style,
+                "preload_model": self.gateway_preload_model,
             },
             "session": dict(self.session_defaults),
         }
@@ -562,6 +569,12 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         raise ConfigError("gateway.page_lines must be >= 1")
     if gateway_width < 40 or gateway_width > 200:
         raise ConfigError("gateway.width must be between 40 and 200")
+    gateway_style = gateway.get("style", "auto")
+    if gateway_style not in ("auto", "plain"):
+        raise ConfigError('gateway.style must be "auto" or "plain"')
+    gateway_preload_model = gateway.get("preload_model", True)
+    if not isinstance(gateway_preload_model, bool):
+        raise ConfigError("gateway.preload_model must be true or false")
     allow_caps_raw = session_raw.get("allow_capabilities", [])
     if not isinstance(allow_caps_raw, list) or not all(
         isinstance(item, str) and item.strip() for item in allow_caps_raw
@@ -606,6 +619,8 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         conversation_retention_days=conversation_retention_days,
         gateway_page_lines=gateway_page_lines,
         gateway_width=gateway_width,
+        gateway_style=gateway_style,
+        gateway_preload_model=gateway_preload_model,
         session_defaults=session_defaults,
         raw=merged,
     )

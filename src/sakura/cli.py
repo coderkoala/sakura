@@ -26,7 +26,7 @@ from .diagnostics import (
 from .documents import DocumentError
 from .evals import CATEGORIES, run_evals
 from .executor import ExecutionResult
-from .gateway import Gateway
+from .gateway import Gateway, ask_on_screen
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
 from .manifest import load_manifest
 from .manifest_bridge import (
@@ -52,6 +52,7 @@ from .session import SessionError
 from .profiles import PROFILES, get_profile
 from .providers import LlamaCppProvider
 from .tasks import TaskError
+from .terminal import Theme, is_screen
 
 SUBCOMMANDS = [
     "gateway",
@@ -210,17 +211,12 @@ def _print_plan(
                 "No model server is available for this request. Deterministic Sakura commands still work: "
                 "`sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`."
             )
-    if result.status == "succeeded":
-        return 0
-    if result.status == "approval_required":
-        return 2
-    if result.status == "model_unavailable":
-        return 3
-    if result.status == "cancelled":
-        return 130
-    if result.status == "timed_out":
-        return 124
-    return 1
+    return _plan_exit_code(result)
+
+
+def _plan_exit_code(result: PlanResult) -> int:
+    codes = {"succeeded": 0, "approval_required": 2, "model_unavailable": 3, "cancelled": 130, "timed_out": 124}
+    return codes.get(result.status, 1)
 
 
 def _ask_metrics_line(result: PlanResult) -> str:
@@ -244,6 +240,21 @@ def _run_planner_command(
     stream: bool = True,
     json_output: bool = False,
 ) -> int:
+    if stream and not json_output and app.config.gateway_style == "auto" and is_screen(sys.stdout):
+        theme = Theme(not os.environ.get("NO_COLOR"))
+        result = ask_on_screen(
+            app,
+            text,
+            theme,
+            app.config.gateway_width,
+            decide="open ?sakura and type approve",
+            role=role,
+            explicit_provider=explicit_provider,
+            save=save,
+            extended_context=extended_context,
+            timeout_s=timeout_s,
+        )
+        return _plan_exit_code(result)
     token = CancelToken()
     printed_chunks = False
 
@@ -349,6 +360,17 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
         return _print_execution(result, json_output)
     if route.kind == "ask":
         return _run_planner_command(app, route.text or "", json_output=json_output)
+    if route.kind == "remember":
+        try:
+            item = app.memory.add("user", route.text or "", source="gateway")
+        except MemoryError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        if json_output:
+            _emit_json(item)
+        else:
+            print(f"Saved as note {item['id']}. To remove it: sakura memory delete {item['id']}")
+        return 0
     if route.kind == "manifest":
         payload = route.manifest or {}
         if json_output:

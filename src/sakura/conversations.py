@@ -83,6 +83,13 @@ class ConversationStore:
         ).fetchall()
         return [dict(row) for row in rows]
 
+    def recent_questions(self, limit: int = 200) -> list[str]:
+        """What the user asked lately, oldest first."""
+        rows = self.db.conn.execute(
+            "SELECT content FROM conversations WHERE role = 'user' ORDER BY id DESC LIMIT ?", (int(limit),)
+        ).fetchall()
+        return [row["content"] for row in reversed(rows)]
+
     def get_messages(self, conversation_id: str) -> list[dict[str, Any]]:
         rows = self.db.conn.execute(
             "SELECT id, conversation_id, role, content, created_at, metadata_json FROM conversations WHERE conversation_id = ? ORDER BY id",

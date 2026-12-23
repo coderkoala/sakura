@@ -19,6 +19,7 @@ from .capabilities import (
 )
 from .db import utc_now
 from .policy import Policy, canonical_args_json, canonical_digest
+from .proc import CancelToken
 from .session import MUTATING_RISKS, SessionError, SessionLimitError
 from .verify import VerificationResult
 
@@ -95,10 +96,15 @@ class Executor:
         self.session_manager = session_manager
 
     def _context(self, ctx: CapabilityContext | None) -> CapabilityContext:
-        if ctx is not None:
-            return ctx
+        return ctx if ctx is not None else self.context()
+
+    def context(self, cancel_token: CancelToken | None = None) -> CapabilityContext:
+        """The default context, optionally stopped by the caller's token."""
         return CapabilityContext(
-            cwd=os.getcwd(), memory=self.memory_store, documents=self.document_store
+            cwd=os.getcwd(),
+            memory=self.memory_store,
+            documents=self.document_store,
+            cancel_token=cancel_token or CancelToken(),
         )
 
     def _record(

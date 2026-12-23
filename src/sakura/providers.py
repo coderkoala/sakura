@@ -26,6 +26,21 @@ class ProviderError(RuntimeError):
     """Provider unavailable or returned an invalid response."""
 
 
+class ContextOverflow(ProviderError):
+    """The request is longer than the model's context."""
+
+
+def _http_error(url: str, exc: urllib.error.HTTPError) -> ProviderError:
+    body = ""
+    try:
+        body = exc.read(2048).decode("utf-8", errors="replace")
+        exc.close()
+    except Exception:
+        pass
+    overflow = "exceed_context_size" in body or "context_length_exceeded" in body
+    return (ContextOverflow if overflow else ProviderError)(f"HTTP {exc.code} from {url}: {body[:400]}")
+
+
 @dataclass
 class ToolCall:
     id: str
@@ -89,11 +104,16 @@ class ModelProvider:
     def complete(self, request: ChatRequest) -> ModelResponse:
         raise NotImplementedError
 
+    def is_asleep(self, timeout_s: float = 0.5) -> bool:
+        """True when the server has unloaded the model and the next request must wait for it."""
+        return False
+
     def stream_complete(
         self,
         request: ChatRequest,
         *,
         on_text: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
         cancel_token: CancelToken | None = None,
     ) -> ModelResponse:
         """Fallback streaming interface for providers without native SSE."""
@@ -140,12 +160,7 @@ def _http_json(
                 raise ProviderError("provider returned a non-object JSON response")
             return parsed
     except urllib.error.HTTPError as exc:
-        body = ""
-        try:
-            body = exc.read(2048).decode("utf-8", errors="replace")
-        except Exception:
-            pass
-        raise ProviderError(f"HTTP {exc.code} from {url}: {body[:400]}") from exc
+        raise _http_error(url, exc) from exc
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError) as exc:
         raise ProviderError(f"request to {url} failed: {exc}") from exc
 
@@ -194,12 +209,7 @@ def _response_from_payload(data: dict[str, Any]) -> ModelResponse:
 
 def _stream_http_error(url: str, exc: BaseException) -> ProviderError:
     if isinstance(exc, urllib.error.HTTPError):
-        body = ""
-        try:
-            body = exc.read(2048).decode("utf-8", errors="replace")
-        except Exception:
-            pass
-        return ProviderError(f"HTTP {exc.code} from {url}: {body[:400]}")
+        return _http_error(url, exc)
     return ProviderError(f"request to {url} failed: {exc}")
 
 
@@ -279,6 +289,9 @@ class OpenAICompatibleProvider(ModelProvider):
         if self.config.extra_body:
             for key, value in self.config.extra_body.items():
                 body.setdefault(key, value)
+        if stream:
+            # Without this a stream ends with no token counts.
+            body.setdefault("stream_options", {"include_usage": True})
         return body
 
     def complete(self, request: ChatRequest) -> ModelResponse:
@@ -302,6 +315,7 @@ class OpenAICompatibleProvider(ModelProvider):
         request: ChatRequest,
         *,
         on_text: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
         cancel_token: CancelToken | None = None,
     ) -> ModelResponse:
         self._validate_transport_policy()
@@ -397,6 +411,9 @@ class OpenAICompatibleProvider(ModelProvider):
             if delta is None and isinstance(choice.get("message"), dict):
                 delta = choice["message"]
             if delta:
+                thought = delta.get("reasoning_content")
+                if on_thinking is not None and isinstance(thought, str) and thought:
+                    on_thinking(thought)
                 content = delta.get("content")
                 if isinstance(content, str) and content:
                     emit_text(content)
@@ -538,6 +555,14 @@ class OpenAICompatibleProvider(ModelProvider):
 
 class LlamaCppProvider(OpenAICompatibleProvider):
     """Direct llama.cpp llama-server OpenAI-compatible provider (loopback only)."""
+
+    def is_asleep(self, timeout_s: float = 0.5) -> bool:
+        self._validate_transport_policy()
+        try:
+            root = self.config.base_url.removesuffix("/v1")
+            return _http_json("GET", f"{root}/props", timeout_s=timeout_s).get("is_sleeping") is True
+        except ProviderError:
+            return False
 
     def launch_command(
         self,

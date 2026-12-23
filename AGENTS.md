@@ -70,6 +70,12 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   read-only `docs.search` capability local-planner-only (`model_local_only`).
 - `src/sakura/render.py` — ASCII cards/wrapping, provenance labels and interactive TTY
   pager for gateway/cards and human CLI outputs; no ANSI/color, no authority changes.
+- `src/sakura/terminal.py` — the gateway at a real terminal: colour, live status, streaming markdown, line editing.
+  Everything it shows that came from a model, file or program goes through `clean` first. Pipes, `--json`, `TERM=dumb`
+  and `[gateway] style = "plain"` never reach it.
+- `src/sakura/context.py` — what the model is shown. Whatever changes with every message (the clock) belongs in the
+  newest user message; a change near the start of the prompt makes the server read all of it again. A cloud model gets
+  the rules, its own name and the question only.
 - `src/sakura/session.py` — persistent named SQLite sessions (`session start/use/stop/
   status/list/reset/delete`, `--session`/`SAKURA_SESSION`, config `[session]` defaults):
   all-action capability allowlist ceiling, per-ask model/tool/mutating budgets, durable

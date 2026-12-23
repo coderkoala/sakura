@@ -157,6 +157,7 @@ class CapabilityRegistryTests(unittest.TestCase):
             "files.search": {},
             "system.status": {},
             "git.status": {},
+            "time.now": {},
         }[cap_id]
 
     def test_typed_validation_rejects_unknown_wrong_types_and_injection(self):

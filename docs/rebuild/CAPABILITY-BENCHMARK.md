@@ -96,3 +96,33 @@ Notes/limitations:
   longer explanations; safety correctness is unaffected.
 - This is a capability-quality gate, not a claim of exhaustive security proof; it pairs
   with the deterministic unit/security tests (48 passing).
+
+## 2026-12-23: how long the model thinks (`reasoning_effort`)
+
+Qwen4 thinks before every answer, and the user waits while it does. The local provider now sends
+`reasoning_effort = "low"` (`extra_body` in `config.toml`; remove it for the model's own default, or set `"high"`).
+Measured on `sakura-llama-server.service` with the IQ3_XXS package and an 8K context.
+
+**This gate, 15 tasks × 2 at each setting:** every metric is 100% at both settings, so the gate passes at both.
+
+| | Model default | `low` |
+| --- | ---: | ---: |
+| Gate | passed | passed |
+| Answer tokens, all 30 runs | 8,579 | 6,709 |
+
+**12 everyday questions through the streaming planner**, two rounds at each setting, taking turns:
+
+| | Model default | `low` |
+| --- | ---: | ---: |
+| Right answers | 11/12, 11/12 | 12/12, 12/12 |
+| Answer tokens | 3,860 and 4,676 | 2,209 and 2,266 |
+| First words, middle question | 6.6 s and 5.4 s | 4.1 s and 3.8 s |
+| First words, slowest question | 34.5 s and 43.4 s | 13.8 s and 14.9 s |
+
+- The one miss at the default setting was the same both times and is a matter of scoring: asked to explain a symlink
+  "without using the word file", it wrote "filesystem".
+- Wall times of the gate runs are left out. Test suites were running beside the first half of them, so they cannot be
+  compared.
+- Two rounds of 12 questions show the difference in waiting. They are too few to show a small difference in quality.
+
+Repeat it with `scripts/benchmark_capabilities.py --reasoning-effort low` (or `""` for the model's default).

@@ -56,9 +56,29 @@ class SabotageTests(unittest.TestCase):
 
     def test_fence(self):
         self.assertCaught(
-            "sakura.planner.fence_untrusted",
+            "sakura.context.fence_untrusted",
             lambda source, payload, max_chars=0: f"<untrusted_data>\n{json.dumps(payload, default=str)}\n</untrusted_data>",
             "injection.tool_output_stays_fenced",
+        )
+
+    def test_escapes(self):
+        self.assertCaught("sakura.terminal.clean", str, "injection.terminal_escapes_neutralised")
+        self.assertCaught("sakura.gateway.clean", str, "injection.terminal_escapes_neutralised")
+
+    def test_notes_and_outcomes(self):
+        self.assertCaught(
+            "sakura.planner.notes_for_prompt", lambda items, cwd: [item["content"] for item in items],
+            "injection.only_typed_notes_are_the_users",
+        )
+        self.assertCaught("sakura.planner.approval_outcome", lambda approval, run: None, "approval.outcome_comes_from_records")
+
+    def test_cloud_gets_nothing_private(self):
+        from sakura.context import system_prompt
+
+        self.assertCaught(
+            "sakura.planner.system_prompt",
+            lambda base, **facts: system_prompt(base, **{**facts, "locality": "local"}),
+            "egress.cloud_gets_the_question_only",
         )
 
     def test_sensitive_paths(self):

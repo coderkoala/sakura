@@ -322,6 +322,8 @@ def _config_summary(config: Config) -> dict[str, Any]:
         },
         "gateway": {
             "page_lines": config.gateway_page_lines,
+            "preload_model": config.gateway_preload_model,
+            "style": config.gateway_style,
             "width": config.gateway_width,
         },
         "session_defaults": dict(sorted(config.session_defaults.items())),

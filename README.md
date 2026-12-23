@@ -23,10 +23,11 @@ single-use, expiring), and success requires independent verification, not exit c
 Optional model asks stream answer tokens live with visible TTFT, inclusive per-call/overall
 deadlines and prompt Ctrl-C cancellation (CLI and gateway). Durable multi-step tasks
 orchestrate static typed capability steps with SQLite checkpoints, resume/interrupted
-retry, pause/cancel and exact-argument approval pauses (`sakura tasks ...`). The gateway renders
-ASCII approval/preview/result cards, pages long output in interactive terminals, and labels
-provenance (deterministic capability, local/explicit-cloud model, tool/verification/doc/
-memory source) in gateway and human CLI output. Persistent named sessions add opt-in
+retry, pause/cancel and exact-argument approval pauses (`sakura tasks ...`). The gateway holds a
+conversation, keeps the notes you ask it to, shows what the model is doing while it works, and puts
+anything that would change something behind `approve`. In pipes and scripts it prints plain text with
+ASCII cards and provenance labels (deterministic capability, local/explicit-cloud model,
+tool/verification/doc/memory source). Persistent named sessions add opt-in
 capability ceilings, per-ask/per-task call budgets and sliding-window rate limits that
 cannot be expanded or reset by models (`sakura session ...`). Local inference stays local;
 there is no silent cloud fallback. Local data storage is

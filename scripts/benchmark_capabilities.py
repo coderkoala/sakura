@@ -356,6 +356,7 @@ def main(argv=None):
     parser.add_argument("--output", required=True)
     parser.add_argument("--label", default="direct llama.cpp Qwen4 IQ3_XXS")
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--reasoning-effort", default="low", help="as in Sakura's default config; '' leaves it to the model")
     args = parser.parse_args(argv)
     if args.repeats < 1:
         print("error: --repeats must be >= 1", file=sys.stderr)
@@ -387,6 +388,7 @@ def main(argv=None):
                             "base_url": base_url,
                             "locality": "local",
                             "timeout_s": 120.0,
+                            "extra_body": {"reasoning_effort": args.reasoning_effort} if args.reasoning_effort else {},
                         }
                     },
                     "catalog": {
@@ -454,6 +456,7 @@ def main(argv=None):
                 "base_url": base_url,
                 "model": model,
                 "repeats": args.repeats,
+                "reasoning_effort": args.reasoning_effort or "model default",
                 "tasks_per_repeat": len(tasks),
                 "runs": len(runs),
                 "metrics": {

@@ -7,8 +7,10 @@ paths, provides a non-mutating preview and independently verifies the post-condi
 import os
 import re
 import secrets
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from .capabilities import (
     ArgSpec,
@@ -23,7 +25,7 @@ from .capabilities import (
     resolve_path,
 )
 from .proc import run_process
-from .system import collect_status
+from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .verify import (
     VerificationResult,
     verify_file_exists_nonempty,
@@ -648,6 +650,66 @@ def _git_status_verify(
 
 
 # ---------------------------------------------------------------------------
+# time.now
+
+
+def _resolve_timezone(name: str | None) -> str | None:
+    """`Asia/Kathmandu`, `kathmandu` or `new york`. None means this computer's own zone."""
+    if not name:
+        return None
+    wanted = name.strip().replace(" ", "_").lower()
+    names = timezone_names()
+    matches = [zone for zone in names if zone.lower() == wanted]
+    if not matches and "/" not in wanted:
+        matches = [
+            zone for zone in names
+            if zone.rsplit("/", 1)[-1].lower() == wanted and not zone.startswith(("posix/", "right/"))
+        ]
+    if len(matches) != 1:
+        found = f": did you mean {', '.join(sorted(matches))}?" if matches else "; use Area/City, for example Europe/Berlin"
+        raise CapabilityError(f"unknown time zone {name!r}{found}")
+    return matches[0]
+
+
+def _time_now_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {"mutates": False, "effect": f"read the clock for {args.get('timezone') or 'this computer'}"}
+
+
+def _time_now_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    zone = _resolve_timezone(args.get("timezone"))
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    local = now.astimezone(ZoneInfo(zone) if zone else None)
+    return {
+        "timezone": zone or local_timezone_name(),
+        "local_time": local.isoformat(),
+        "weekday": local.strftime("%A"),
+        "utc_offset": utc_offset(local),
+        "utc_time": now.isoformat(),
+    }
+
+
+def _time_now_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    """Ask the system's own `date`, which does not share Python's time zone code."""
+    zone = _resolve_timezone(args.get("timezone"))
+    env = {**ctx.env, "LC_ALL": "C", **({"TZ": f":{zone}"} if zone else {})}
+    res = run_process(["date", "+%Y-%m-%dT%H:%M:%S%z"], timeout_s=5.0, env=env, cancel_token=ctx.cancel_token)
+    try:
+        expected = datetime.strptime(res.stdout.strip(), "%Y-%m-%dT%H:%M:%S%z")
+        reported = datetime.fromisoformat(output["local_time"])
+    except (KeyError, ValueError):
+        return VerificationResult(False, "could not cross-check the time with `date`", {"date": res.stdout.strip()})
+    same_offset = expected.utcoffset() == reported.utcoffset()
+    close = abs((expected - reported).total_seconds()) <= 5
+    return VerificationResult(
+        same_offset and close,
+        "time cross-checked with `date`" if same_offset and close else "`date` gives a different time",
+        {"date": res.stdout.strip(), "reported": output["local_time"]},
+    )
+
+
+# ---------------------------------------------------------------------------
 # memory.search
 
 
@@ -964,6 +1026,28 @@ def default_registry() -> CapabilityRegistry:
             preview_fn=_memory_search_preview,
             run_fn=_memory_search_run,
             verify_fn=_memory_search_verify,
+            timeout_s=10.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="time.now",
+            description="Tell the current date and time here or in another time zone.",
+            args={
+                "timezone": ArgSpec(
+                    "str",
+                    "time zone such as Europe/Berlin, or a city; leave out for this computer's own",
+                    pattern=r"[A-Za-z][A-Za-z0-9_+/ -]{0,63}",
+                )
+            },
+            risk=frozenset({"read"}),
+            permission="read-only clock",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_time_now_preview,
+            run_fn=_time_now_run,
+            verify_fn=_time_now_verify,
             timeout_s=10.0,
         )
     )

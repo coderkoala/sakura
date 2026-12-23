@@ -89,6 +89,16 @@ class AuditLog:
                 item[key.replace("_json", "")] = raw
         return item
 
+    def run_for_approval(self, approval_id: str) -> dict[str, Any] | None:
+        """The run that used this approval, if there was one."""
+        row = self.db.conn.execute(
+            """SELECT * FROM execution_records
+               WHERE approval_id = ? AND status NOT IN ('approval_required', 'approval_invalid')
+               ORDER BY id DESC LIMIT 1""",
+            (approval_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
     def verify_chain(self) -> dict[str, Any]:
         rows = self.db.conn.execute(
             "SELECT * FROM execution_records ORDER BY id ASC"

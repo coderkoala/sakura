@@ -103,6 +103,7 @@ class SakuraApp:
             db=db,
             session_manager=sessions,
             package_manager=model_packages,
+            memory=memory,
         )
         jobs = JobManager(
             db,

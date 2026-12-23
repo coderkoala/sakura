@@ -55,8 +55,10 @@ src/sakura/
   executor.py                  Deterministic executor: validate -> policy -> approval -> execute -> verify -> audit
   verify.py                    Independent verification helpers (service state, output probe, schema/invariants)
   namespace.py                 Deterministic offline natural-language -> capability router and `?` dispatcher
-  planner.py                   Optional planning loop: streamed/cancelled/deadline-bounded tool calls, TTFT, untrusted-data fencing
-  gateway.py                   Line-oriented gateway: streaming, cards, paging, Ctrl-C ask cancel, provenance
+  planner.py                   Optional planning loop: streamed/cancelled/deadline-bounded tool calls, TTFT, conversation continuation, progress events
+  context.py                   What the model is shown: session facts, clock stamps, notes, earlier turns, approval outcomes, untrusted-data fencing, fitting it all in the context
+  gateway.py                   Line-oriented gateway: questions, commands, notes, approving, paging, Ctrl-C
+  terminal.py                  The gateway at a real terminal: colour, live status, streaming markdown, gauges, line editing; neutralises control characters
   memory.py                    Explicit user/project memory CRUD, FTS5, sensitivity/expiry/provenance; no implicit ingestion
   conversations.py             Local conversation store (separate from memory) with inspect/delete/export/prune
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
@@ -260,11 +262,34 @@ from the R11 memory/conversation bundle. `docs verify` checks FTS/chunk/vector i
 
 ### 7. Interactive gateway
 
-`sakura` / `?sakura` opens a plain line-oriented REPL (no full-screen TUI/terminal
-emulator). Commands are discoverable via `help`: `capabilities`, `capability <id>`,
-`permissions`, `models`, `jobs`, `tasks`, `docs`, `memory`, `audit`, `status`,
-`do <id> ...`, `preview <id> ...`, `ask <text>`, `approvals`, `manifest`, `help`, `quit`.
-Every view works offline; model availability is shown explicitly.
+`sakura gateway` / `?sakura` opens a line-oriented REPL (no full-screen TUI/terminal
+emulator). A line that fits a command is a command; anything else is a question. Commands are
+discoverable via `help` and `help all`. Every view works offline; model availability is shown explicitly.
+
+At a real terminal (`terminal.is_screen`: a UTF-8 TTY, not `TERM=dumb`, `[gateway] style = "auto"`) output goes
+through `terminal.py`. Everywhere else the plain output below is unchanged.
+
+```
+question -> planner.ask(conversation_id, on_text, on_event)
+  events: model {asleep} -> thinking {text} -> tool {id, args} -> tool_done {status, duration}
+  AskView: live status line -> streamed markdown -> one summary line
+every string from a model, file or program -> terminal.clean -> screen
+```
+
+What the model is shown (`context.py`), in the order the server caches it:
+
+```
+tools -> system prompt (rules, model name, computer, folder, time zone, typed notes)
+      -> earlier turns, byte for byte as they were sent, each with its own clock stamp
+      -> the new message with the time now
+```
+
+- The clock is in the messages and not in the system prompt: changing the start of the prompt makes the server read all
+  of it again (measured: 4.7 s against 0.5 s).
+- An approval request in an earlier turn is replaced by its outcome from the approval store and the audit log.
+- Token counts are estimates. When the server still refuses a prompt as too long, `Prompt.shrink` drops the earlier
+  turns, then halves the longest tool result, and the call is repeated.
+- An explicit cloud model gets the rules, its own name and the question. No facts, notes or earlier turns.
 
 `render.py` provides ASCII-only bordered/wrapped cards, provenance labels (user/deterministic
 capability, local vs explicit-cloud model, tool steps, verification, docs snapshot,

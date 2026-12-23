@@ -564,6 +564,28 @@ Implemented:
   longer claim a built-in or another namespace. Previews keep the declared path instead of following symlinks. Full
   suite 167 tests.
 
+### `R17` The gateway at a real terminal, conversations and notes — **DONE**
+
+Asked for after a real session on 2026-12-23 ("quite a paltry TUI"). In it Sakura gave the time in UTC and then said it
+had no clock, forgot the question before, could not save a note, did not know which model it was, stayed silent for 38
+seconds, showed raw `**bold**` and ended each answer with two long technical lines.
+
+- **Look:** colour, a live line with what the model is thinking and which tool runs, markdown while it streams, gauges for
+  `status`, one short line after an answer. This changes R9's "no colour" at a real terminal only. Pipes, scripts,
+  `TERM=dumb` and `[gateway] style = "plain"` get the R9 output unchanged.
+- **Typing:** history from the saved conversations (no history file), tab completion, pasting several lines as one
+  message, Ctrl-C to stop an answer or clear the line. Keys typed during an answer appear at the next prompt.
+- **Conversation:** earlier messages are sent to a local model. `new` and `resume` switch.
+- **Notes:** `remember TEXT` and `forget ID`. Only the user can save one. The model is shown the notes typed by the user,
+  never sensitive, imported or other projects' notes.
+- **Approving:** `approve` shows the exact command for what the model asked, then asks. The model learns the outcome from
+  the approval store and the audit log, not from its own words.
+- **Clock:** `time.now`, checked against `date`, and a time stamp on every message.
+- **Safety:** control characters from models, files and programs are replaced before they reach the terminal. A cloud model
+  gets the question and its own name, nothing else.
+- **Speed:** `reasoning_effort = "low"` for the local model, the model is loaded when the gateway opens, and the prompt is
+  ordered so the server can reuse what it has read. Numbers are in `CAPABILITY-BENCHMARK.md`.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -584,6 +606,20 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Done** |
 | `R14` | Jobs | Retry/backoff, pause/resume, timezones, scheduled approval expiry semantics, local notifications | Proposed |
 | `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | **Done** |
+| `R16` | Remote | "ssh to X, then Y, then deploy": declared hosts and commands, one plan, exact approval, checked results | Next |
+| `R17` | Shell/UX | The gateway at a real terminal, conversations and notes | **Done** |
+
+Smaller ideas, not scheduled:
+
+| Idea | Why |
+| --- | --- |
+| Continue a conversation from the shell (`sakura ask --conversation ID`, or the last one) | `? and tomorrow?` starts from nothing today |
+| Let the model answer without tools on its last step | A long search now ends in "reached max steps" with no answer |
+| Show the model the results of commands the user ran | "why did that fail?" after `?git status` needs a repeat today |
+| Notes proposed by the model, saved only after `approve` | Less typing, and still nothing is saved without the user |
+| `clean` for all human CLI output at a terminal | `sakura docs search` and others still print file text as it is |
+| Convert any time between zones, not only now | "what is 15:00 Berlin here?" is left to the model's arithmetic |
+| A private git remote for `~/sakura` | CI, a second device and backup all wait for it |
 
 ## Interactive decision log
 
@@ -610,6 +646,8 @@ Prioritized only after R5.1 finishes and we choose interactively:
   (excluded for explicit cloud).
 - R9: ASCII cards/no color; interactive TTY paging only (full noninteractive); provenance
   labels in gateway + human CLI, JSON unchanged.
+- R17: colour and live status at a real terminal, plain everywhere else (`style = "plain"` brings R9's look back);
+  conversations continue for local models only; notes saved only by the user's own command.
 - R4: all session actions + inherited task/job ceiling snapshots; per-ask + durable task
   call budgets + session rate limits; all opt-in/unlimited; persistent named SQLite
   sessions (`session start/use/stop/status/list/reset/delete`, `--session`/env/config).
