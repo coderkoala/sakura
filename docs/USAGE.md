@@ -262,7 +262,7 @@ sakura mcp forget files      # Sakura does not use it any more
 about = "my documents: letters, lists, trips"     # what it is for, in your words
 command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
 looks = ["read_text_file", "read_multiple_files", "list_directory", "directory_tree", "search_files", "list_allowed_directories"]
-leave_out = ["move_file"]                         # Sakura does not get these
+leave_out = ["read_file", "delete_file"]          # Sakura does not get these
 ```
 
 Then ask as usual: "what is on my shopping list", "add rice to it".

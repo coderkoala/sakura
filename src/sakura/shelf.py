@@ -106,11 +106,11 @@ class Shelf:
         servers = sorted({subject(name) for name in self.capabilities if name.startswith("mcp.") and allows(name)})
         own = ", ".join(name for name in subjects if name not in servers)
         places = "; ".join(f"mcp.{name}" + (f" ({self.about[name]})" if self.about.get(name) else "") for name in servers)
-        there = f"The user also connected places that only their own tools reach: {places}. " if servers else ""
-        look = f" If none of those fits, look with cap_tools__find before you say that you cannot {'find or ' if servers else ''}do something." if allows(FIND_ID) else ""
+        there = f"Places of the user that only their own tools reach: {places}. " if servers else ""
+        look = f" If none of those fits, look with cap_tools__find before you say that you cannot {'find or do it' if servers else 'do something'}." if allows(FIND_ID) else ""
         return (
             f"There are more tools{f', about: {own}' if own else ''}. {there}Sakura lists the ones that may fit below a message, and you run "
-            f"them with {USE_NAME}. Use one only when the user wants this computer{' or such a place' if servers else ''} looked at or changed.{look}\n"
+            f"them with {USE_NAME}. Use one only when the user wants this computer looked at or changed{', or the answer may be in such a place' if servers else ''}.{look}\n"
         )
 
     def similar(self, name: str) -> list[str]:

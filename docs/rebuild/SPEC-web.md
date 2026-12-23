@@ -95,6 +95,18 @@ The numbers were counted too kindly: 8 of the 102 cite a page that was never ope
 outside review found that. Since then the two are kept apart, and only the page itself counts.
 One run before this one stopped at its own safety check, and two more at a mistake in the script, before the first question.
 
+Asked again on the same day, after both reviews and the change of the loop, so no longer unseen:
+
+| | `88a721b74` | `151ed27ca` |
+| --- | --- | --- |
+| Looked up when it should, left alone when it should be, known answers | 12 of 12, 8 of 8, 16 of 16 | the same |
+| Middle time with a search, and the longest | 21.6 s, 39.7 s | 15.6 s, 31.0 s |
+| Numbers in a cited sentence that stand on the cited page | 78 of 79 | 70 of 86 |
+
+Records: `bench-results/web-second-run.json` and `web-third-run.json`. The 16 other numbers of the last run were looked up on the pages. Four cite a page that was not opened, which the answer says. Two are
+the question's own number and today's date. Ten were converted (prices in ringgit became dollars), worked out or remembered, and still named the page. That is why Sakura
+now names such numbers below the answer (rule 11). Below these two sets of answers it would have named exactly those ten.
+
 Where the model's knowledge ends: `bench-results/web-knowledge-end.json`. It knows events up to 21 October 2025 and not the one of
 4 November. The file counts 11 of 14 as right, but two of those only name the favourites and say that they do not know the result.
 

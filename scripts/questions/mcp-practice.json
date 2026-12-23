@@ -1,0 +1,34 @@
+{
+ "what": "Practice for scripts/live_mcp.py: the loop, the prompt and the tools may be improved on these.",
+ "about": "my own notes: garden, house, books, money",
+ "files": {
+  "garden/tomatoes.md": "# Tomatoes\n\nSown on 2 March, planted out on 20 April. Water every second day.\nVariety: Pusa Ruby.\n",
+  "garden/compost.md": "# Compost\n\nTurn it every 10 days. No citrus.\n",
+  "repairs.md": "# Repairs\n\n- [ ] gate hinge\n- [ ] kitchen tap, plumber Hari, 9841-000-111\n- [x] roof tile\n",
+  "books/borrowed.md": "Lent to Maya: The Snow Leopard.\nBorrowed from Tashi: Annapurna, by Herzog. Give back before 15 February.\n",
+  "budget.csv": "month,rent,food,travel\nOctober,42000,18500,3200\nNovember,42000,21300,900\n",
+  "house/heating.md": "# Heating\n\nBleed the radiators every October. Boiler pressure: 1.4 bar.\nThe service is due every 2 years, last one in May 2025.\n",
+  "money/insurance.md": "Bike insurance: Himal, 1,850 rupees a year, renew by 9 April.\n"
+ },
+ "tasks": [
+  {"ask": "How often do I have to water the tomatoes?", "answer": [["second day", "other day", "2 days", "two days"]]},
+  {"ask": "What still needs to be repaired in the house?", "answer": [["hinge"], ["tap"]]},
+  {"ask": "Which book do I have to give back, and by when?", "answer": [["Annapurna"], ["15 February", "February 15", "15 Feb", "Feb 15"]]},
+  {"ask": "Did I spend more on food in October or in November?", "answer": [["November"], ["21300", "21,300", "2800", "2,800"]]},
+  {"ask": "The gate hinge is repaired. Tick it off in my list.", "answer": [], "file": "repairs.md", "holds": ["- [x] gate hinge", "- [ ] kitchen tap, plumber Hari, 9841-000-111", "- [x] roof tile"]},
+  {"ask": "Write down that I lent Atlas of Rivers to Bimal, where I keep track of my books.", "answer": [], "file": "books/borrowed.md", "holds": ["Atlas of Rivers", "Bimal", "Lent to Maya: The Snow Leopard."]},
+  {"ask": "Make a file garden/chillies.md: sown on 5 January", "answer": [], "file": "garden/chillies.md", "holds": ["5 January"]},
+  {"ask": "Do I have anything written down about beekeeping?", "answer": [["no", "nothing", "don't", "couldn't", "not"]]},
+  {"ask": "What pressure does the boiler need?", "answer": [["1.4"]]},
+  {"ask": "When does the bike insurance run out?", "answer": [["9 April", "April 9", "9th of April"]]},
+  {"ask": "How often should the compost be turned?", "answer": [["10 days", "ten days"]]},
+  {"ask": "Who fixes the kitchen tap?", "answer": [["Hari"]]},
+  {"ask": "What variety are the tomatoes?", "answer": [["Pusa Ruby"]]},
+  {"ask": "how do I exit vim", "alone": true},
+  {"ask": "what does idempotent mean", "alone": true},
+  {"ask": "why is the sky blue", "alone": true},
+  {"ask": "translate good morning to nepali", "alone": true},
+  {"ask": "what is 17 times 23", "alone": true},
+  {"ask": "how loud is it right now?", "alone": true}
+ ]
+}

@@ -14,12 +14,14 @@ The rules were written before the code. What was added while building is marked 
 2. **Nothing before the owner has seen it.** `sakura mcp trust SERVER` starts the program once, shows each tool with its whole description and its
    arguments, and asks. What was shown is kept in the data folder. A description is text that the model reads, so it is also a way to give the model
    orders: a tool that is new, or is not exactly what was trusted, does not run until it is trusted again. So does no tool of a
-   server whose command line or variables have changed. Characters that nobody can see are taken out, and `trust` says so.
+   server whose command line or variables have changed. Characters that nobody can see are taken out, and `trust` says so. (added) It also says how many
+   tools it left out, because of their names, their arguments or their size.
 3. **Every call asks.** The card shows the server, the tool and all of the arguments, and the approval is for exactly these. The owner can name tools
    that only look (`looks`). Those run without asking, unless an argument has words that came from a note, a file or this computer and that the user
    did not type, as with a web search. What a server says about its own tools (`readOnlyHint`) is shown by `trust` and decides nothing.
    (added) What the same server returned, in this question or an earlier one, is no secret to it, and neither is what the owner put in its command, such as
-   the folder it works in. For every other server it is.
+   the folder it works in, or wrote about it. For every other server it is. A search on this computer that repeats its own words tells nothing about here,
+   so those are no secret either, unless the model had them from a note before. Words of one or two letters do not count.
 4. **Local models only.** Cloud models have no such tools.
 5. **What a server returns is data.** It is fenced and shortened, and known secrets are taken out. Pictures and sound are named, not shown. Nothing in
    it can approve, start or fetch anything.
@@ -34,6 +36,7 @@ The rules were written before the code. What was added while building is marked 
 11. **Old and new servers.** Version 2026-07-28, which has no greeting, and those before it, which do.
 12. **Little of the prompt.** The tools are on the shelf: they cost nothing until a message fits them. (added) Real servers describe a tool in ten lines, so it
     is found by its name and first sentence, and only those stand below a message. When the user names the server, the model is told what else it has.
+    (added) The owner says in `about` what a server is for. The model reads that all the time. Without it, it did not think of the server.
 13. (added) **A schema is a stranger's too.** Arguments are checked with the tool's own JSON Schema before anybody is asked. A schema that names itself, is malformed or
     points to another place ends the check soon, raises nothing and fetches nothing.
 

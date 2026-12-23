@@ -59,8 +59,12 @@ about = "my documents: letters, lists, trips"                  # what it is for,
 # without one, it runs whatever is newest today.
 command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
 # Tools that only look. They run without asking, all others ask every time.
-looks = ["read_text_file", "read_multiple_files", "list_directory", "directory_tree", "search_files", "list_allowed_directories"]
-leave_out = ["move_file"]                                      # tools that Sakura does not get
+looks = [
+  "read_text_file", "read_multiple_files", "list_directory", "list_directory_with_sizes", "directory_tree", "search_files", "get_file_info",
+  "list_allowed_directories",
+]
+# Tools that Sakura does not get. Here: an old name of read_text_file, and two that want to ask you something back, which Sakura does not offer.
+leave_out = ["read_file", "delete_file", "delete_directory"]
 env = []                                                       # names of variables to pass on, such as "GITHUB_TOKEN". Their values stay in your environment.
 timeout_s = 60                                                 # for one call
 """
@@ -195,7 +199,7 @@ class Connection:
         os.set_blocking(self._process.stdin.fileno(), False)
         self._readers = [
             (threading.Thread(target=read, args=(stream,), daemon=True), stream)
-            for read, stream in ((self._take_in, self._process.stdout), (self._take_errors, self._process.stderr))
+            for read, stream in ((self._take_errors, self._process.stderr), (self._take_in, self._process.stdout))
         ]
         for reader, _ in self._readers:
             reader.start()
@@ -218,6 +222,7 @@ class Connection:
             for each in message if isinstance(message, list) else [message]:
                 if isinstance(each, dict):
                     self._handle(each)
+        self._readers[0][0].join(0.3)  # its last words may explain it
         with self._news:
             self._ended = why
             self._news.notify_all()

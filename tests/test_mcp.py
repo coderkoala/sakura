@@ -215,6 +215,8 @@ class ConnectionTests(unittest.TestCase):
             Connection(McpServer("notes", ("/bin/sh", "-c", "echo no ink >&2; exit 3")))
         with self.assertRaisesRegex(McpError, "I am out of ink"):
             self.connect().call("end", {})
+        with self.assertRaisesRegex(McpError, "It said: out of paper"):  # also when that arrives after the end
+            Connection(McpServer("notes", ("/bin/sh", "-c", "exec 1>&-; sleep 0.1; echo out of paper >&2"))).close()
         with self.assertRaisesRegex(McpError, r"It said: no ink\[2J$"):  # nothing in it that a terminal obeys or that only a model reads
             Connection(McpServer("notes", ("/bin/sh", "-c", r"printf 'no\342\200\213 ink\033[2J' >&2; exit 3")))
         with self.assertRaisesRegex(McpError, "refused: Unknown tool: nosuch$"):
@@ -712,7 +714,7 @@ class UseTests(McpCase):
         """The model reads that all the time, and a message that has one of these words is offered the server's tools."""
         self.trust(more='about = "my travel diary and letters"')
         app = self.app()
-        self.assertIn("places that only their own tools reach: mcp.notes (my travel diary and letters)", app.planner._tools(None, "local")[1])
+        self.assertIn("Places of the user that only their own tools reach: mcp.notes (my travel diary and letters)", app.planner._tools(None, "local")[1])
         self.assertIn("- mcp.notes has more, ", app.planner.shelf.offer("what does my diary say about Pokhara?"))
         self.assertIn("about: my travel diary and letters", "\n".join(mcp_lines(app.mcp)))
         self.assertNotIn("mcp.notes", app.planner.shelf.rule(lambda name: not name.startswith("mcp.")))

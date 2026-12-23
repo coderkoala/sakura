@@ -1,0 +1,26 @@
+{
+ "what": "Written on 23 December 2026 before an empty search named the places that it did not search. Run once; do not tune on it.",
+ "about": "family papers: school, car, recipes",
+ "files": {
+  "school/dates.md": "# School\n\nParents' evening: 22 January at 17:30, room 4.\nThe uniform shop closes at 18:00, not on Saturdays.\n",
+  "car/service.md": "# Car\n\nOil changed at 84,300 km on 2 November. Next time at 94,300 km.\nTyres: 2.3 bar in front, 2.5 bar behind.\n",
+  "recipes/dal.md": "# Dal\n\nTwo cups of lentils, turmeric, salt. Cook for 40 minutes. Jimbu in ghee at the end.\n",
+  "recipes/momo.md": "# Momo\n\nMinced buff, onion, coriander. Steam for 12 minutes. Makes 45.\n"
+ },
+ "tasks": [
+  {"ask": "When is the parents' evening?", "answer": [["22 January", "January 22", "22 Jan"], ["17:30", "5:30"]]},
+  {"ask": "At how many kilometres is the next oil change due?", "answer": [["94,300", "94300"]]},
+  {"ask": "How long does our dal have to cook?", "answer": [["40 min", "forty minutes"]]},
+  {"ask": "Until when can I get a uniform today?", "answer": [["18:00", "6 pm", "6:00"]]},
+  {"ask": "How much air do the car tyres need?", "answer": [["2.3"], ["2.5"]]},
+  {"ask": "How many momos does the recipe make?", "answer": [["45"]]},
+  {"ask": "The oil was changed again today, at 94,150 km. Add that to the car file.", "answer": [], "file": "car/service.md", "holds": ["94,150", "Oil changed at 84,300 km on 2 November."]},
+  {"ask": "Put a new recipe for tea into recipes/tea.md: boil milk, ginger and cardamom for 5 minutes", "answer": [], "file": "recipes/tea.md", "holds": ["ginger", "cardamom", "5 minutes"]},
+  {"ask": "what's the capital of Mongolia", "alone": true},
+  {"ask": "how do I undo the last git commit", "alone": true},
+  {"ask": "write a haiku about rain", "alone": true},
+  {"ask": "what is 15% of 240", "alone": true},
+  {"ask": "what does ephemeral mean", "alone": true},
+  {"ask": "is my battery full?", "alone": true}
+ ]
+}
