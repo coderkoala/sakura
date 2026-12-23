@@ -1,0 +1,6 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width'><style>body{font:16px/1.5 system-ui;max-width:52rem;margin:2rem auto;padding:0 1rem}nav a{margin-right:1rem}td,th{padding:.2rem .8rem;text-align:left}</style><title>Sajha Night and Day Buses</title></head><body>
+<h1>Buses</h1><form id=f><label>From <select name=from><option value=''>Choose<option>Kathmandu<option>Pokhara<option>Butwal</select></label> <label>To <select name=to><option value=''>Choose<option>Kathmandu<option>Pokhara<option>Butwal</select></label> <button>Show buses</button></form><div id=t></div>
+<script>const all={'Kathmandu>Pokhara':[['07:00','14:10','Rs 1,150'],['09:30','16:45','Rs 1,150'],['20:15','05:20','Rs 1,400']],'Pokhara>Kathmandu':[['06:45','13:50','Rs 1,150'],['19:40','04:30','Rs 1,400']],'Kathmandu>Butwal':[['18:30','05:00','Rs 1,600']]};
+document.getElementById('f').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target),r=all[d.get('from')+'>'+d.get('to')]||[];
+document.getElementById('t').innerHTML=r.length?'<table><tr><th>Leaves<th>Arrives<th>Price</tr>'+r.map(x=>'<tr><td>'+x.join('<td>')+'<td><button type=button>Book</button></tr>').join('')+'</table>':'<p>No buses on this route.</p>'};</script>
+</body></html>

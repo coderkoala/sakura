@@ -1,0 +1,7 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width'><style>body{font:16px/1.5 system-ui;max-width:52rem;margin:2rem auto;padding:0 1rem}nav a{margin-right:1rem}td,th{padding:.2rem .8rem;text-align:left}</style><title>Search - Patan Town Library</title></head><body>
+<nav><a href='/'>Home</a><a href='/hours.html'>Opening hours</a><a href='/join.html'>Become a member</a></nav><h1>Search</h1><form action='/search.html'><label>Search the catalogue <input name=q type=search></label> <button>Search</button></form><div id=found></div>
+<script>const books=[['Palpasa Cafe','Narayan Wagle','book-palpasa-cafe.html','4 of 6 copies are in'],['Seto Dharti','Amar Neupane','book-seto-dharti.html','all copies are lent'],['Karnali Blues','Buddhisagar','book-karnali-blues.html','1 of 3 copies is in'],['Shirish ko Phool','Parijat','book-shirish.html','2 of 2 copies are in']];
+const q=(new URLSearchParams(location.search).get('q')||'').toLowerCase().trim();document.querySelector('input').value=q;
+const hits=books.filter(b=>q&&b.slice(0,2).join(' ').toLowerCase().includes(q));
+document.getElementById('found').innerHTML='<p>'+hits.length+' found</p><ul>'+hits.map(b=>`<li><a href="/${b[2]}">${b[0]}</a> by ${b[1]}: ${b[3]}</li>`).join('')+'</ul>';</script>
+</body></html>
