@@ -4,7 +4,10 @@ Every subprocess in Sakura uses shell=False and a fixed argv list validated upst
 No model-provided executable string is ever passed to a shell.
 """
 
+import codecs
+import io
 import os
+import selectors
 import signal
 import subprocess
 import threading
@@ -82,6 +85,30 @@ def _kill_group(proc: subprocess.Popen) -> None:
                 pass
 
 
+class _Kept:
+    """The first `head` and the last `tail` characters of a stream, so that any amount of output is safe to read."""
+
+    def __init__(self, head: int, tail: int):
+        self.head, self.tail = head, tail
+        self.decoder = io.IncrementalNewlineDecoder(codecs.getincrementaldecoder("utf-8")("replace"), translate=True)
+        self.start = self.end = ""
+        self.cut = False
+
+    def add(self, data: bytes, final: bool = False) -> None:
+        text = self.decoder.decode(data, final)
+        room = self.head - len(self.start)
+        self.start += text[:room]
+        rest = self.end + text[room:]
+        self.cut = self.cut or len(rest) > self.tail
+        self.end = rest[max(0, len(rest) - self.tail):]
+
+    def text(self) -> str:
+        self.add(b"", final=True)
+        if not self.cut:
+            return self.start + self.end
+        return self.start + "\n...[truncated]" + ("\n" + self.end if self.end else "")
+
+
 def run_process(
     argv: list[str],
     *,
@@ -90,10 +117,17 @@ def run_process(
     cwd: str | None = None,
     cancel_token: CancelToken | None = None,
     max_output_chars: int = 65536,
+    tail_chars: int = 0,
 ) -> ProcessResult:
+    """Run a program to its end. Of longer output the first `max_output_chars` and the last `tail_chars` are kept."""
     started = time.monotonic()
     full_env = dict(os.environ if env is None else env)
     full_env.setdefault("LC_ALL", "C.UTF-8")
+
+    def failed(returncode: int, exc: OSError, error: str) -> ProcessResult:
+        duration_ms = int((time.monotonic() - started) * 1000)
+        return ProcessResult(returncode, "", str(exc), timed_out=False, cancelled=False, duration_ms=duration_ms, error=error)
+
     try:
         proc = subprocess.Popen(
             argv,
@@ -101,85 +135,51 @@ def run_process(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             cwd=cwd,
             env=full_env,
             start_new_session=True,
         )
     except FileNotFoundError as exc:
-        return ProcessResult(
-            returncode=127,
-            stdout="",
-            stderr=str(exc),
-            timed_out=False,
-            cancelled=False,
-            duration_ms=int((time.monotonic() - started) * 1000),
-            error=f"executable not found: {argv[0]}",
-        )
+        return failed(127, exc, f"executable not found: {argv[0]}")
     except OSError as exc:
-        return ProcessResult(
-            returncode=126,
-            stdout="",
-            stderr=str(exc),
-            timed_out=False,
-            cancelled=False,
-            duration_ms=int((time.monotonic() - started) * 1000),
-            error=str(exc),
-        )
+        return failed(126, exc, str(exc))
 
     deadline = started + timeout_s
-    cancelled = False
-    timed_out = False
-    stdout = ""
-    stderr = ""
-    communicated = False
-    while True:
-        if cancel_token is not None and cancel_token.is_cancelled():
-            cancelled = True
-            _kill_group(proc)
-            break
-        if time.monotonic() >= deadline:
-            timed_out = True
-            _kill_group(proc)
-            break
-        try:
-            stdout, stderr = proc.communicate(timeout=0.05)
-            communicated = True
-            break
-        except subprocess.TimeoutExpired:
-            continue
-    if not communicated:
-        try:
-            out2, err2 = proc.communicate(timeout=1.0)
-            stdout = out2 or stdout
-            stderr = err2 or stderr
-        except (subprocess.TimeoutExpired, ValueError):
-            try:
-                proc.kill()
-            except OSError:
-                pass
-            try:
-                proc.communicate(timeout=0.5)
-            except (subprocess.TimeoutExpired, ValueError, OSError):
-                for pipe in (proc.stdout, proc.stderr):
-                    try:
-                        if pipe is not None:
-                            pipe.close()
-                    except OSError:
-                        pass
-    returncode = proc.returncode
-    if len(stdout) > max_output_chars:
-        stdout = stdout[:max_output_chars] + "\n...[truncated]"
-    if len(stderr) > max_output_chars:
-        stderr = stderr[:max_output_chars] + "\n...[truncated]"
+    cancelled = timed_out = False
+    kept = {pipe: _Kept(max_output_chars, tail_chars) for pipe in (proc.stdout, proc.stderr)}
+    with selectors.DefaultSelector() as selector:
+        for pipe in kept:
+            selector.register(pipe, selectors.EVENT_READ)
+        while True:
+            if not (cancelled or timed_out):
+                cancelled = cancel_token is not None and cancel_token.is_cancelled()
+                timed_out = not cancelled and time.monotonic() >= deadline
+                if cancelled or timed_out:
+                    _kill_group(proc)
+                    deadline = time.monotonic() + 1.0  # for what it had already written
+            elif time.monotonic() >= deadline:
+                break  # something it started still holds the pipes
+            if selector.get_map():
+                for key, _ in selector.select(0.05):
+                    data = os.read(key.fd, 65536)
+                    if data:
+                        kept[key.fileobj].add(data)
+                    else:
+                        selector.unregister(key.fileobj)
+            elif proc.poll() is not None:
+                break
+            else:
+                try:
+                    proc.wait(timeout=0.05)
+                except subprocess.TimeoutExpired:
+                    pass
+    for pipe in kept:
+        pipe.close()
     return ProcessResult(
-        returncode=returncode,
-        stdout=stdout,
-        stderr=stderr,
+        returncode=proc.poll(),
+        stdout=kept[proc.stdout].text(),
+        stderr=kept[proc.stderr].text(),
         timed_out=timed_out,
         cancelled=cancelled,
         duration_ms=int((time.monotonic() - started) * 1000),
-        error=None,
     )

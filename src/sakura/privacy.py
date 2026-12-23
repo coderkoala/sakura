@@ -1,7 +1,8 @@
-"""Private local-storage and export helpers (owner-only permissions, atomic writes)."""
+"""Private local-storage and export helpers (owner-only permissions, atomic writes), and finding secrets in text."""
 
 import json
 import os
+import re
 import stat
 import tempfile
 from pathlib import Path
@@ -9,6 +10,35 @@ from typing import Any
 
 PRIVATE_DIR_MODE = 0o700
 PRIVATE_FILE_MODE = 0o600
+
+_SECRET_KEY_VALUE = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(api[_-]?key|auth(?:orization)?|token|secret|password|passwd)"
+    r"[\"']?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-=]+")
+_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    re.DOTALL,
+)
+_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|"
+    r"AKIA[0-9A-Z]{16}|AGE-SECRET-KEY-1[0-9A-Z]{20,}|age1[0-9a-z]{20,})(?![A-Za-z0-9])"
+)
+
+
+def redact_secrets(text: str) -> tuple[str, dict[str, int]]:
+    """`text` without keys, tokens and passwords, and how many of each were taken out."""
+    counts: dict[str, int] = {}
+    for category, pattern, replacement in (
+        ("private_key", _PRIVATE_KEY, "<redacted-private-key>"),
+        ("token", _BEARER, "Bearer <redacted-token>"),
+        ("secret", _SECRET_KEY_VALUE, r"\1=<redacted-secret>"),
+        ("token", _TOKEN, "<redacted-token>"),
+    ):
+        text, found = pattern.subn(replacement, text)
+        if found:
+            counts[category] = counts.get(category, 0) + found
+    return text, counts
 
 
 def ensure_private_dir(path: str | Path) -> Path:

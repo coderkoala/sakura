@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
 from .config import Config, is_loopback_url
-from .privacy import file_mode, mode_string, write_private_json
+from .privacy import file_mode, mode_string, redact_secrets, write_private_json
 from .system import collect_status
 
 DIAGNOSTICS_SCHEMA = "sakura.diagnostics/v1"
@@ -71,19 +71,6 @@ def verify_diagnostics_bundle(bundle: Any) -> dict[str, Any]:
 # redaction
 
 
-_SECRET_KEY_VALUE = re.compile(
-    r"(?i)(?<![A-Za-z0-9])((?:[A-Za-z0-9]+[_-])*(?:api[_-]?key|auth(?:orization)?|token|secret|password|passwd))"
-    r"[\"']?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
-)
-_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-=]+")
-_PRIVATE_KEY = re.compile(
-    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
-    re.DOTALL,
-)
-_TOKEN = re.compile(
-    r"(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|"
-    r"AKIA[0-9A-Z]{16}|AGE-SECRET-KEY-1[0-9A-Z]{20,}|age1[0-9a-z]{20,})(?![A-Za-z0-9])"
-)
 _EMAIL = re.compile(r"(?i)\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _URL = re.compile(r"https?://[^\s'\"<>]+", re.IGNORECASE)
 _ABS_PATH = re.compile(
@@ -125,16 +112,9 @@ def _redact_string(
     for pattern in hostnames:
         result, count = pattern.subn("<hostname>", result)
         _add_count(counts, "hostname", count)
-    result, count = _PRIVATE_KEY.subn("<redacted-private-key>", result)
-    _add_count(counts, "private_key", count)
-    result, count = _BEARER.subn("Bearer <redacted-token>", result)
-    _add_count(counts, "token", count)
-    result, count = _SECRET_KEY_VALUE.subn(
-        lambda match: f"{match.group(1)}=<redacted-secret>", result
-    )
-    _add_count(counts, "secret", count)
-    result, count = _TOKEN.subn("<redacted-token>", result)
-    _add_count(counts, "token", count)
+    result, found = redact_secrets(result)
+    for category, count in found.items():
+        _add_count(counts, category, count)
     result, count = _URL.subn("<redacted-url>", result)
     _add_count(counts, "url", count)
     result, count = _EMAIL.subn("<redacted-email>", result)
@@ -508,7 +488,8 @@ def build_diagnostics(app: SakuraApp, *, generated_at: str | None = None) -> dic
         "model_packages": _package_summary(app.model_packages.summary()),
         "capabilities": {
             "count": len(app.registry.list()),
-            "ids": sorted(cap.id for cap in app.registry.list()),
+            # The ids of remote commands hold the owner's names for hosts and what runs there.
+            "ids": sorted(cap.id for cap in app.registry.list() if not cap.id.startswith("remote.")),
         },
         "storage": _storage_summary(storage_raw),
         "documents": _documents_summary(app.documents.status()),
