@@ -161,6 +161,7 @@ class Connection:
         self.says = {}  # what the server calls itself
         self.tools: dict[str, dict[str, Any]] = {}
         self.tools_may_have_changed = False
+        self.unusable = 0  # tools that cannot be used here
         self._silent = False  # it let a request run out of time and has said nothing since
         self._began = time.monotonic()
         try:
@@ -189,6 +190,7 @@ class Connection:
         self._writing = threading.Lock()
         self._number = 0
         self._ended = ""  # why nothing more will come
+        self._closed = False
         self._errors: deque[str] = deque(maxlen=40)
         os.set_blocking(self._process.stdin.fileno(), False)
         self._readers = [
@@ -250,7 +252,7 @@ class Connection:
                     raise McpError(self._why_it_ended()) from exc
 
     def _why_it_ended(self) -> str:
-        said = redact_secrets(" / ".join(line for line in list(self._errors)[-3:] if line))[0]
+        said = redact_secrets(visible(" / ".join(line for line in list(self._errors)[-3:] if line)))[0]
         return f"{self.server.name} does not run any more: {self._ended or 'it ended'}" + (f". It said: {said[:400]}" if said else "")
 
     def _signal(self, which: int) -> None:
@@ -265,8 +267,8 @@ class Connection:
         return not self._ended and not self._silent and self._process.poll() is None
 
     def close(self) -> None:
-        """Its input ends, which tells it to end as well. What does not listen is stopped."""
-        if not hasattr(self, "_process"):
+        """Its input ends, which tells it to end as well. What does not listen is stopped. Done once: later its number may belong to another program."""
+        if not hasattr(self, "_process") or self._closed:
             return
         try:
             self._process.stdin.close()
@@ -288,6 +290,7 @@ class Connection:
                     stream.close()
             if all(stream.closed for _, stream in self._readers):
                 break
+        self._closed = True
 
     # ---- the protocol -------------------------------------------------------
 
@@ -331,7 +334,7 @@ class Connection:
         error, result = message.get("error"), message.get("result")
         if error is not None:
             facts = error if isinstance(error, dict) else {}
-            said = " ".join(redact_secrets(str(facts.get("message") or "no reason given"))[0].split())
+            said = " ".join(redact_secrets(visible(str(facts.get("message") or "no reason given")))[0].split())
             raise McpError(f"{self.server.name} refused: {said[:400]}", facts.get("code"), facts.get("data"))
         if not isinstance(result, dict):
             raise McpError(f"{self.server.name} gave an answer that is not one")
@@ -379,7 +382,7 @@ class Connection:
                 return self._greet([], cancel)
             versions = exc.data.get("supported") if isinstance(exc.data, dict) else None
             result = {}
-        versions = [str(each) for each in versions] if isinstance(versions, list) else []
+        versions = [visible(str(each)) for each in versions] if isinstance(versions, list) else []
         if result and NEWEST in versions:
             self.version, self.says = NEWEST, _dict((result.get("_meta") or {}).get("io.modelcontextprotocol/serverInfo"))
         elif set(versions) & set(WITH_GREETING):
@@ -399,7 +402,7 @@ class Connection:
                 return self._settle(answer[1], cancel)
             also = []
         result = self._result(answer[1])
-        version = str(result.get("protocolVersion"))
+        version = visible(str(result.get("protocolVersion")))
         if version not in WITH_GREETING:
             raise McpError(f"{self.server.name} speaks no version that Sakura knows: {version[:40]}")
         self.version, self.says = version, _dict(result.get("serverInfo"))
@@ -409,6 +412,7 @@ class Connection:
 
     def list_tools(self, cancel: CancelToken | None = None) -> None:
         self.tools_may_have_changed = False
+        self.unusable = 0
         found: dict[str, dict[str, Any]] = {}
         cursor: dict[str, Any] = {}
         for _ in range(MOST_PAGES):
@@ -416,6 +420,8 @@ class Connection:
             for tool in result.get("tools") if isinstance(result.get("tools"), list) else ():
                 if usable(tool) and len(found) < MOST_TOOLS:
                     found.setdefault(tool["name"], {name: tool[name] for name in PINNED if name in tool})
+                else:
+                    self.unusable += 1
             if result.get("nextCursor") is None:
                 break
             cursor = {"cursor": result["nextCursor"]}
@@ -430,11 +436,12 @@ def _dict(value: Any) -> dict[str, Any]:
 
 
 def usable(tool: Any) -> bool:
-    """Whether this can be a tool at all: a name, arguments that are an object, and nothing of an unreasonable size."""
+    """Whether this can be a tool at all: a name, arguments that are an object with names that anybody can read, and nothing of an unreasonable size."""
     return (
         isinstance(tool, dict) and isinstance(tool.get("name"), str) and TOOL_NAME.fullmatch(tool["name"]) is not None
         and isinstance(tool.get("inputSchema"), dict) and tool["inputSchema"].get("type", "object") == "object"
         and isinstance(tool.get("description", ""), str) and len(json.dumps(tool, default=str)) <= MOST_DEFINITION
+        and all(len(key) <= 100 and "\n" not in key and visible(key) == key for key in _dict(tool["inputSchema"].get("properties")))
     )
 
 
@@ -569,7 +576,7 @@ def strings(value: Any) -> Iterator[str]:
 def names_a_secret(text: str) -> str:
     """The path to keys or passwords in an argument: all of it, or one of its words, as in `cat ~/.ssh/id_rsa`."""
     text = unquote(text)
-    words = [word for word in re.split(r"[\s\"'`,;:=()<>|&]+", text) if "/" in word]
+    words = [word for word in re.split(r"[\s\"'`,;:=()<>|&]+", text) if "/" in word or word.startswith(".")]
     for word in [text, *words]:
         try:
             whole = Path(word).expanduser()

@@ -60,7 +60,7 @@ MCP = {
  "left out tools are there": ("mcp.py", 'if tool["name"] not in server.leave_out and name not in taken:', "if name not in taken:"),
  "it trusts without a terminal": ("mcp_cli.py", "if not (sys.stdin.isatty() and sys.stdout.isatty()):", "if False:"),
  "anything is a yes": ("mcp_cli.py", 'if answer not in ("y", "yes"):', 'if answer in ("n", "no"):'),
- "hidden characters are not named": ("mcp_cli.py", "    if visible(description) != description:", "    if False:"),
+ "hidden characters are not named": ("mcp_cli.py", "    if hidden:", "    if False:"),
  "a mistake leaves the rest": ("mcp.py", "return McpConfig(path, {name: _server(name, value) for name, value in servers.items()})", "return McpConfig(path, {name: _server(name, value) for name, value in list(servers.items())[:1]})"),
  "programs are looked up": ("mcp.py", 'if not command[0].startswith("/"):', "if False:"),
  "words for a shell": ("mcp.py", 'if word.startswith("~") or re.search(r"\\$\\{?[A-Za-z_]", word):', "if False:"),
@@ -76,9 +76,21 @@ MCP = {
  "nobody asks whose words": ("policy.py", 'if source == "model" and ctx.web is None:', "if False:"),
  "one server hears of another": ("web.py", "{to} if to else set()", 'set().union(*self._private.values()) - {""} if to else set()'),
  "a server's own words are secret": ("web.py", "{to} if to else set()", "set()"),
- "words of a call are secret": ("web.py", "self.hide(data, origin, {term for text in _values(args) for term in terms(text)})", "self.hide(data, origin)"),
+ "words of a call are secret": ("web.py", "self.hide(data, origin, sent)", "self.hide(data, origin)"),
+ "a mixed answer is all private": ("web.py", "if len(servers) == 1 and self._private.get(word, servers) <= servers:", "if False:"),
+ "a mixed answer is all known": ("web.py", "if len(servers) == 1 and self._private.get(word, servers) <= servers:", "for servers in [{'mcp.notes'}]:"),
+ "what it is for is no secret": ("planner.py", 'lookups.hide(about, f"mcp.{server}")', "pass"),
+ "it is ended twice": ("mcp.py", 'if not hasattr(self, "_process") or self._closed:', 'if not hasattr(self, "_process"):'),
+ "last words with hidden text": ("mcp.py", 'visible(" / ".join(line for line in list(self._errors)[-3:] if line))', '" / ".join(line for line in list(self._errors)[-3:] if line)'),
+ "refusals with hidden text": ("mcp.py", 'visible(str(facts.get("message") or "no reason given"))', 'str(facts.get("message") or "no reason given")'),
+ "arguments with hidden names": ("mcp.py", "and visible(key) == key", ""),
+ "arguments with names of many lines": ("mcp.py", '"\\n" not in key and', ""),
+ "nobody says what was left out": ("mcp_cli.py", "        if connection.unusable:", "        if False:"),
+ "nobody says that text is hidden": ("mcp_cli.py", "for text in strings(tool)", "for text in [description]"),
+ "looking for tools forgets what a server is for": ("shelf.py", '{*args["about"].lower().split(), *shelf.named(args["about"])}', 'set(args["about"].lower().split())'),
+ "keys may be named by their folder": ("mcp.py", ' or word.startswith(".")]', "]"),
  "its own folder is secret": ("mcp.py", 'given=" ".join([*server.command, str(Path.home())]),', 'given="",'),
- "its answer is forgotten": ("planner.py", 'lookups.hide(message["content"], facts.get("origin", ""))', 'lookups.hide(message["content"])'),
+ "its answer is forgotten": ("planner.py", 'lookups.hide(message["content"], facts.get("origin", ""), ', 'lookups.hide(message["content"], "", '),
  "the web tells the servers only": ("planner.py", "reaches_out = any(capability.only_looks for capability in self.registry.list())", "reaches_out = False"),
  "keys may be named": ("mcp.py", "            if secret:", "            if False:"),
  "keys may be named in a sentence": ("mcp.py", "    for word in [text, *words]:", "    for word in [text]:"),
@@ -138,7 +150,7 @@ def run(item):
     target.write_text(text.replace(old, new) if old else text)
     node = Path(shutil.which("node") or "/usr/bin/node").parent
     try:
-        done = subprocess.run(command, cwd=copy, capture_output=True, text=True, timeout=60, env={
+        done = subprocess.run(command, cwd=copy, capture_output=True, text=True, timeout=40, env={
             "PYTHONPATH": f"{copy}/src:{copy}/tests", "PYTHONDONTWRITEBYTECODE": "1", "PATH": f"{node}:/usr/bin:/bin", "HOME": str(Path.home() if driver else copy)})
         lines = done.stdout.splitlines() if driver else done.stderr.splitlines()
         failed = [line.split(" - ", 1)[-1][:60] if driver else line.split()[1] for line in lines if line.startswith("not ok" if driver else ("FAIL:", "ERROR:"))]

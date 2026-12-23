@@ -36,6 +36,7 @@ USE_TOOL = {
     },
 }
 OFFERED = 6  # tools listed below a message, at most
+FOUND = 8  # tools that `tools.find` shows
 MORE_NAMES = 14  # of one subject, by name only
 OFFER_TOKENS = 350  # and what they may cost
 OFFER_TITLE = "[Tools that may fit, listed by Sakura and not by the user:]"
@@ -165,11 +166,14 @@ def find_capability(shelf: Shelf) -> Capability:
     """`tools.find`: what else there is. It reads Sakura's own list and nothing else."""
 
     def look(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-        named = [each for each in shelf.capabilities.values() if subject(each.id) in args["about"].lower().split()]
-        found = list(dict.fromkeys([each.id for each in [*named, *shelf.find(args["about"])]]))[:8]
+        """First what fits the words, then the rest of a subject that is named, or of a server that is for this. There, tools that only look come first."""
+        subjects = {*args["about"].lower().split(), *shelf.named(args["about"])}
+        named = sorted((each for each in shelf.capabilities.values() if subject(each.id) in subjects), key=lambda each: not (each.only_looks or each.risk == {"read"}))
+        found = list(dict.fromkeys([each.id for each in [*shelf.find(args["about"]), *named]]))
         if not found:
             raise CapabilityError(f"there is no tool about {args['about']!r}. There are tools about: {', '.join(shelf.subjects())}")
-        return {"tools": [line(shelf.capabilities[name])[2:] for name in found]}
+        more = found[FOUND : FOUND + MORE_NAMES]
+        return {"tools": [line(shelf.capabilities[name])[2:] for name in found[:FOUND]], **({"more, by name": more} if more else {})}
 
     def verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
         known = [each for each in output["tools"] if each.split()[0] in shelf.capabilities]

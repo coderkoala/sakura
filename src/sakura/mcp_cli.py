@@ -7,7 +7,7 @@ import textwrap
 from typing import Any
 
 from .capabilities import CapabilityError
-from .mcp import TEMPLATE, Connection, McpServer, capability_id, mcp_lines
+from .mcp import TEMPLATE, Connection, McpServer, capability_id, mcp_lines, strings
 from .schema import in_short
 from .words import visible
 
@@ -36,11 +36,12 @@ def tool_lines(server: McpServer, tool: dict[str, Any], state: str) -> list[str]
     lines = [f"{name}" + (f"  ({state})" if state else ""), f"    {use}. Its name here: {capability_id(server.name, name)}"]
     for paragraph in visible(description).splitlines() or [""]:
         lines += textwrap.wrap(paragraph, 100, initial_indent="    | ", subsequent_indent="    | ") or (["    |"] if paragraph else [])
-    if visible(description) != description:
-        lines.append(f"    CAREFUL: its description has {len(description) - len(visible(description))} characters that cannot be seen. They were taken out")
+    hidden = sum(len(each) - len(visible(each)) for each in (text.replace("\r\n", "\n") for text in strings(tool)))
+    if hidden:
+        lines.append(f"    CAREFUL: it has {hidden} characters that cannot be seen, here or in its arguments. They were taken out")
     schema = tool["inputSchema"]
-    required = schema.get("required") or ()
-    for key, each in (schema.get("properties") or {}).items():
+    required = schema["required"] if isinstance(schema.get("required"), list) else ()
+    for key, each in (schema["properties"] if isinstance(schema.get("properties"), dict) else {}).items():
         about = " ".join(visible(str(each.get("description") or "") if isinstance(each, dict) else "").split())
         lines += textwrap.wrap(f"{visible(key)}{'' if key in required else '?'}: {in_short(each, schema)}" + (f" ({about})" if about else ""), 100, initial_indent="    - ", subsequent_indent="      ")
     hints = tool.get("annotations") if isinstance(tool.get("annotations"), dict) else {}
@@ -63,6 +64,8 @@ def trust(app: Any, name: str) -> int:
             print("\n".join(tool_lines(server, tool, states[tool_name] if before else "")) + "\n")
         for tool_name in [each for each, state in states.items() if state == "gone"]:
             print(f"{tool_name}  (gone)\n")
+        if connection.unusable:
+            print(f"{connection.unusable} more cannot be used here, because of their names, their arguments or their size.\n")
         if not connection.tools:
             raise CapabilityError(f"{server.name} offers no tool that Sakura could use")
         print("These descriptions are what the model will read, so they can also give it orders. The program itself runs with your rights, and")
@@ -109,7 +112,7 @@ def check(app: Any, names: list[str]) -> int:
 def facts(app: Any) -> dict[str, Any]:
     access = app.mcp
     return {"path": str(access.config.path), "problem": access.config.problem, "servers": [
-        {"name": server.name, "command": list(server.command), "env": list(server.env), "state": access.state(server) or "trusted", "tools": [
+        {"name": server.name, "about": server.about, "command": list(server.command), "env": list(server.env), "state": access.state(server) or "trusted", "tools": [
             {"name": name, "capability": capability_id(server.name, name), "only_looks": name in server.looks} for name in access.trusted(server) if name not in server.leave_out
         ]} for server in access.config.servers.values()
     ]}
