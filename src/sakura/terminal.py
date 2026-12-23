@@ -498,13 +498,13 @@ def _is_table(value: Any) -> bool:
 
 
 def call_text(capability_id: str, args: dict[str, Any] | None, registry: Any = None) -> str:
-    """`service.status nginx`: what is being run, on one line, leaving out arguments at their default."""
+    """`service.status nginx`: what is being run, on one line, leaving out arguments at their default. Long ones are cut: the card has them whole."""
     try:
         specs = registry.get(capability_id).args if registry is not None else {}
     except Exception:  # an unknown capability is still worth naming
         specs = {}
     values = [
-        _value(key, value)
+        clip(_value(key, value), 100)
         for key, value in (args or {}).items()
         if value not in (None, "", [], {}, False) and not (key in specs and value == specs[key].default)
     ]

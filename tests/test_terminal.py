@@ -171,6 +171,12 @@ class PiecesTests(unittest.TestCase):
             self.assertEqual(call_text("service.restart", {"service": "nginx", "scope": "user"}, app.registry), "service.restart nginx user")
             self.assertEqual(call_text("no.such", {"a": 1}, app.registry), "no.such 1")
 
+    def test_a_call_with_a_whole_file_in_it_stays_one_line(self):
+        shown = call_text("mcp.files.write_file", {"path": "/srv/a.md", "content": "one\ntwo\n" * 500})
+        self.assertNotIn("\n", shown)
+        self.assertTrue(shown.startswith("mcp.files.write_file /srv/a.md one two one"))
+        self.assertLess(len(shown), 140)
+
     def test_status_as_gauges(self):
         output = {
             "hostname": "box\x1b[2J", "kernel": "7.0", "uptime_seconds": 7260, "cpu_count": 4, "load_average": [2.0, 1, 1],
