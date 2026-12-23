@@ -50,6 +50,7 @@ EXTRA_STEPS = 4  # a question may take this many more steps when they only look 
 SEARCH_TIMEOUT_S = 15.0
 WAIT_FOR_PAGES_S = 5.0  # a search does not wait longer than this for the pages it found
 LISTED = 5  # pages one search shows
+ABOUT_PREVIEWS = "a preview is what the search service says, not checked against the page. Read the page before you rely on it"
 PER_SITE = 2  # of them from the same site, at most
 READ_AT_ONCE = 4  # and how many of them it opens, to use the first READ_ENOUGH that answer
 READ_ENOUGH = 3
@@ -94,9 +95,10 @@ class Found:
     number: int
     url: str
     title: str = ""
+    opened: bool = False  # Sakura has read the page itself, not only what the search service says about it
 
     def to_dict(self) -> dict[str, Any]:
-        return {"n": self.number, "url": self.url, "title": self.title}
+        return {"n": self.number, "url": self.url, "title": self.title, **({} if self.opened else {"unopened": True})}
 
 
 class WebAccess:
@@ -171,7 +173,7 @@ class Lookups:
         self._documents: dict[str, Document] = {}
         self._snippets: dict[str, str] = {}  # what the search service said about a page, squashed
         self.used_local = False  # whether something else than the web was used to answer
-        self._restored = 0
+        self._saved: dict[int, dict[str, Any]] = {}  # the pages of earlier questions, as they are in the conversation
         self._done: set[Any] = set()
         self._lock = threading.Lock()
 
@@ -203,13 +205,13 @@ class Lookups:
         for page in pages:
             while len(self.pages) < page["n"]:
                 self.pages.append(Found(len(self.pages) + 1, ""))
-            self.pages[page["n"] - 1] = Found(page["n"], page["url"], page.get("title") or "")
-        self._restored = len(self.pages)
+            self.pages[page["n"] - 1] = Found(page["n"], page["url"], page.get("title") or "", not page.get("unopened"))
+        self._saved = {page.number: page.to_dict() for page in self.pages}
 
     @property
     def new_pages(self) -> list[dict[str, Any]]:
-        """The pages that got their number now, to be saved with the answer."""
-        return [page.to_dict() for page in self.pages[self._restored:]]
+        """The pages that got their number now, or were opened now, to be saved with the answer."""
+        return [page.to_dict() for page in self.pages if page.to_dict() != self._saved.get(page.number)]
 
     def number(self, url: str, title: str = "") -> Found:
         page = next((page for page in self.pages if page.url == url), None)
@@ -316,23 +318,29 @@ class Lookups:
         share = room * 3 // 4 // max(1, min(READ_ENOUGH, len(documents)))
         results = []
         for url, item in items.items():
-            document = documents.get(url)
-            page = self.number(url, " ".join(str(item.get("title") or "").split())[:140] or (document.title if document else ""))
+            document, text = documents.get(url), ""
             said = " ".join(re.sub(r"\s?\[(?:\d+|[a-z])\]", "", str(item.get("content") or "")).split())
             self._snippets[url] = squash(said)
-            text = said[: chars_for_tokens(said, room // 4 // len(items) + 20)][:SNIPPET_CHARS]
+            said = said[: chars_for_tokens(said, room // 4 // len(items) + 20)][:SNIPPET_CHARS]
             if document is not None:
                 try:
-                    text = "\n".join(filter(None, [text, document.confirmed(passages(document, query, share))]))
+                    text = document.confirmed(passages(document, query, share))
+                    # What the service quotes is close to the question. It is only used where the page says it too.
+                    text = "\n".join([part for part in re.split(r"\s*(?:\.\.\.|…)\s*", said) if squash(part) and document.has(part)] + [text])
                 except WebError:
+                    document = None
                     documents.pop(url)
+            page = self.number(url, " ".join(str(item.get("title") or "").split())[:140])
+            if document is not None:
+                page.title, page.opened = document.title or page.title, True
             day = re.match(r"\d{4}-\d{2}-\d{2}", str(item.get("publishedDate") or ""))
+            guess = {"published, says the search" if document else "published": day.group() if day else ""}
             results.append({
                 "n": page.number,
                 "title": page.title,
                 "url": url,
-                **((document.dates if document else {}) or {"published": day.group() if day else ""}),
-                "text": text,
+                **((document.dates if document else {}) or guess),
+                **({"text": text} if document else {"preview": said}),
             })
         # Pages that were opened first: they say most.
         results.sort(key=lambda result: result["url"] not in documents)
@@ -342,6 +350,7 @@ class Lookups:
             "query": query,
             "pages": [{key: value for key, value in result.items() if value} for result in results],
             "pages_read": len(documents),
+            **({"about previews": ABOUT_PREVIEWS} if any(result.get("preview") for result in results) else {}),
         }
 
     def read(self, page: str, looking_for: str, part: int, cancel: CancelToken, *, by_model: bool) -> dict[str, Any]:
@@ -350,7 +359,7 @@ class Lookups:
         document = self._open([found.url], 1, PAGE_TIMEOUT_S, cancel).get(found.url)
         if not isinstance(document, Document):
             raise document or WebError(f"{site_of(found.url)} did not answer in time")
-        found.title = found.title or document.title
+        found.title, found.opened = document.title or found.title, True
         output: dict[str, Any] = {
             "_fetched": [document.record],
             "n": found.number, "title": document.title or found.title, "url": document.url, **document.dates,
@@ -379,18 +388,22 @@ class Lookups:
             document, snippet = self._documents.get(url), self._snippets.get(url, "")
             if result["url"] not in (url, document.url if document else url):
                 return VerificationResult(False, f"page {result['n']} is another page than the one that was read")
-            for line in result.get("text", "").split("\n"):
-                if not (document and document.has(line)) and not ("pages" in output and squash(line) in snippet):
+            for line in result.get("text", "").split("\n") if "text" in result else ():
+                if not (document and document.has(line)):
                     return VerificationResult(False, f"{site_of(url)}: a line does not stand on the page as it arrived: {line[:80]!r}")
+            if squash(result.get("preview", "")) not in snippet:
+                return VerificationResult(False, f"{site_of(url)}: that is not what the search service says about it")
         if "pages" in output:
-            return VerificationResult(bool(results), f"{len(results)} pages found, {output['pages_read']} opened")
+            unread = len(results) - output["pages_read"]
+            return VerificationResult(bool(results), f"{len(results)} pages found, {output['pages_read']} opened"
+                                      + (f". Of the other {unread} only the search service's words are shown, which nobody has checked" if unread else ""))
         return VerificationResult(bool(output["text"]), f"read {site_of(output['url'])}")
 
     def text_of(self, number: int) -> str:
         """The letters and digits of a page as it arrived, for measuring whether an answer can be found there."""
         url = self.pages[number - 1].url
         original = self._documents[url].original if url in self._documents else None
-        return (original.letters if original else "") + self._snippets.get(url, "")
+        return original.letters if original else ""
 
 
 def cited(answer: str, pages: Iterable[Found], shown: Iterable[int]) -> list[dict[str, Any]]:

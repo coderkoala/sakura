@@ -640,10 +640,12 @@ class AskView:
     def _source(self, source: dict[str, Any]) -> str:
         """`[1] Title  address`. The address stays whole, on a line of its own if need be, so that it can be opened."""
         number, title, url = f"[{source['n']}] ", clean(source["title"] or ""), clean(source["url"])
-        room = self.width - len(number) - len(url) - 2
+        note = "  not opened" if source.get("unopened") else ""
+        room = self.width - len(number) - len(url) - len(note) - 2
+        shown = self.theme("dim", url) + (self.theme("warn", note) if note else "")
         if title and room < min(24, text_width(title)):
-            return f"{number}{clip(title, self.width - len(number))}\n{' ' * len(number)}{self.theme('dim', url)}"
-        return f"{number}{clip(title, room)}  {self.theme('dim', url)}" if title else f"{number}{self.theme('dim', url)}"
+            return f"{number}{clip(title, self.width - len(number))}\n{' ' * len(number)}{shown}"
+        return f"{number}{clip(title, room)}  {shown}" if title else f"{number}{shown}"
 
     def finish(self, result: Any) -> None:
         self.status.clear()

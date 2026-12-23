@@ -264,7 +264,10 @@ class Renderer:
         return True
 
 
+UNOPENED = " (not opened: only what the search service says about it)"
+
+
 def sources_and_doubts(result: Any) -> list[str]:
     """What belongs under an answer: the web pages it was taken from, or that nothing was looked up."""
-    lines = [f"  [{source['n']}] {source['title'] or source['url']}: {source['url']}" for source in result.sources]
+    lines = [f"  [{source['n']}] {source['title'] or source['url']}: {source['url']}{UNOPENED if source.get('unopened') else ''}" for source in result.sources]
     return (["sources:", *lines] if lines else []) + ([f"warning: {result.unchecked}"] if result.unchecked else [])

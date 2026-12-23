@@ -17,6 +17,7 @@ from sakura.fake_web import FakeWeb, article
 from sakura.gateway import Gateway
 from sakura.policy import Policy
 from sakura.proc import CancelToken
+from sakura.render import sources_and_doubts
 from sakura.web import LOOKUPS, Lookups, WebAccess, cited, may_be_outdated
 from sakura.webpage import Document, Original, WebError, is_public, names_site, normalize, page_text, read_page
 from support import make_app, make_config, make_paths
@@ -425,6 +426,51 @@ class EvidenceTests(WebCase):  # rule 11
         output["pages"][0]["url"] = "http://other.example/"
         self.assertFalse(lookups.check(output).passed)
 
+    def test_what_only_the_search_service_says_is_marked_as_that(self):
+        """Its words were shown like the page's own, and counted as checked. Found by the outside review of 23 December 2026."""
+        says = {NEWS: "Wrong: Bo Lama wins. ... The vote was close", WIKI: "Bo Lama wins on the wiki"}
+        self.web.found = lambda query: [{"url": url, "title": f"Bo Lama wins, {number}", "content": says.get(url, "Bo Lama wins"), "publishedDate": "2027-01-01T00:00:00"}
+                                        for number, url in enumerate([*self.web.pages, "http://gone.example/"])]
+        app = self.app([search("leader of Ruritania"), {"content": f"Bo Lama [{len(self.web.pages) + 1}]"}])
+        asked = app.planner.ask("who leads Ruritania?")
+        record = app.audit.get(asked.steps[0]["audit_id"])
+        output = json.loads(record["output_summary"])
+        opened = [page for page in output["pages"] if "text" in page]
+        self.assertTrue(0 < len(opened) < len(output["pages"]))
+        for page in opened:
+            self.assertNotIn("Bo Lama wins", page["text"] + page["title"], page["url"])
+            self.assertEqual(page.keys() & {"preview", "published"}, set(), "the date is the service's too")
+        self.assertTrue(opened[0]["text"].startswith("The vote was close"), "what the page says too is used")
+        for page in output["pages"]:
+            if page not in opened:
+                self.assertEqual((page["preview"], page["published"]), ("Bo Lama wins", "2027-01-01"))
+        self.assertIn("not checked", output["about previews"])
+        self.assertIn(f"{len(opened)} opened", json.loads(record["verification_json"])["message"])
+        self.assertTrue(asked.sources[0]["unopened"])
+        self.assertIn("not opened", "\n".join(sources_and_doubts(asked)))
+
+    def test_a_preview_cannot_pass_as_the_page(self):
+        self.web.found = lambda query: [{"url": url, "title": "x", "content": "Bo Lama is the leader"} for url in [*self.web.pages, "http://gone.example/"]]
+        lookups = self.lookups()
+        output = lookups.search("leader of Ruritania", "", CancelToken())
+        self.assertTrue(lookups.check(output).passed, lookups.check(output).message)
+        last = output["pages"][-1]
+        self.assertEqual(lookups.text_of(last["n"]), "", "a number in a preview does not stand on the page")
+        for wrong in ({"text": last["preview"]}, {"preview": "Asha Rana is the leader"}):
+            changed = {**output, "pages": [*output["pages"][:-1], {**{key: value for key, value in last.items() if key != "preview"}, **wrong}]}
+            self.assertFalse(lookups.check(changed).passed, wrong)
+
+    def test_a_page_that_is_opened_later_is_no_longer_marked(self):
+        self.web.pages = {f"http://site{number}.example/": article(f"Page {number}", f"Number {number} says who leads Ruritania, in enough words that the page counts as opened.") for number in range(5)}
+        lookups = self.lookups()
+        lookups.search("leader of Ruritania", "", CancelToken())
+        unopened = next(page for page in lookups.pages if not page.opened)
+        later = self.lookups()
+        later.restore(lookups.new_pages)
+        self.assertEqual(later.new_pages, [])
+        later.read(str(unopened.number), "", 1, CancelToken(), by_model=True)
+        self.assertEqual([(page["n"], page.get("unopened")) for page in later.new_pages], [(unopened.number, None)])
+
     def test_a_mistake_of_the_parser_is_caught(self):
         app = self.app([search("leader of Ruritania"), {"content": "done"}])
         real = web.passages
@@ -459,7 +505,7 @@ class ConversationTests(WebCase):  # rule 12
     def test_numbers_last_as_long_as_the_conversation(self):
         app = self.app([search("leader of Ruritania"), {"content": "Asha Rana [2]"}, read("2"), {"content": "Since March [2]"}])
         first = app.planner.ask("who leads Ruritania?")
-        self.assertEqual(first.sources, [{"n": 2, "url": WIKI, "title": "about wiki.example"}])
+        self.assertEqual(first.sources, [{"n": 2, "url": WIKI, "title": "Leader of Ruritania"}])
         app.close()
         later = make_app(self.tmp, config=app.config)
         self.addCleanup(later.close)
@@ -472,8 +518,8 @@ class ConversationTests(WebCase):  # rule 12
     def test_two_questions_at_once_do_not_see_each_other(self):
         """The first waits inside its search until the second is done, with other pages under the same numbers."""
         ours, theirs = "http://ours.example/a", "http://theirs.example/b"
-        self.web.pages = {ours: article("Ours", "A page about the first question, with enough words on it to be read."),
-                          theirs: article("Theirs", "A page about the second question, with enough words on it to be read.")}
+        self.web.pages = {ours: article("Ours", "A page about the first question, with enough words on it to be read, so that it counts as opened."),
+                          theirs: article("Theirs", "A page about the second question, with enough words on it to be read, so that it counts as opened.")}
         second_is_done, first_is_searching = threading.Event(), threading.Event()
 
         def found(query):
