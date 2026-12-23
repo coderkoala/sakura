@@ -94,6 +94,8 @@ class Policy:
         source: str,
         digest: str | None = None,
     ) -> PolicyDecision:
+        if capability.alone and source in ("job", "task"):  # before anything asks the browser what the request is about
+            return PolicyDecision("deny", [f"{capability.id} only runs while you look on, not in a job or a task"], sorted(capability.risk), canonical_digest(capability.id, args))
         digest = digest or request_digest(capability, args, ctx)
         if actor not in ALLOWED_ACTORS:
             return PolicyDecision("deny", [f"unknown actor: {actor!r}"], [], digest)
@@ -101,9 +103,6 @@ class Policy:
             return PolicyDecision("deny", [f"unknown source: {source!r}"], [], digest)
         risks = set(capability.dynamic_risk(args, ctx))
         reasons: list[str] = []
-        if capability.alone and source in ("job", "task"):
-            return PolicyDecision("deny", [f"{capability.id} only runs while you look on, not in a job or a task"], sorted(risks), digest)
-
         path_denials = [
             reason
             for target, values in [(capability, args), *capability.steps(args, ctx)]
