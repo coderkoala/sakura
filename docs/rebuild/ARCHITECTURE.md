@@ -68,6 +68,8 @@ src/sakura/
   session.py                   Persistent named session ceilings, per-ask/task budgets, sliding-window rate limits and snapshots
   jobs.py                      Persistent single-shot jobs/reminders schema, worker, logs, cancellation, systemd unit rendering
   tasks.py                     Durable multi-step typed-capability task state machine, SQLite checkpoints, approval pause, explicit retry
+  plans.py                     `plan.run`: several steps under one approval; reads a typed "ssh to HOST, then ..." without a model
+  remote.py                    Other computers: remote.toml, ssh with fixed options, one typed capability per declared command
   audit.py                     Execution records + hash-chain audit verification
   manifest.py                  Optional dotfiles machine-profile reader/validator (sakura.machine-profile v1)
   system.py                    Read-only host facts (CPU/RAM/disk/GPU/OS) for system.status/gateway/bench
@@ -130,7 +132,12 @@ cli `sakura ask "..."` or `/ask` in gateway
        -> append bounded structured result; loop
      cancelled/timed_out: status + partial answer (not persisted; user turn retained),
      model_calls status cancelled/timeout; CLI 130/124, gateway resumes prompt
+     approval_required: the prompt stays in memory (`Paused`); once the user approved in the gateway and the
+     request ran, `Planner.carry_on` adds its result to that same prompt and the loop goes on
 ```
+
+A tool result starts with status, error and verification, then the output, because a long result is cut at its end.
+Ids, digests and the preview stay in the records; they cost about 400 tokens per call and tell the model nothing.
 
 Conversation messages are stored locally in `conversations` (separate from explicit
 memory) and can be inspected/deleted/exported; they are never automatically promoted to
@@ -217,7 +224,28 @@ cli `sakura tasks run ID [--max-steps N]` / gateway `tasks run ID`
 
 Tasks are persisted in SQLite and separate from single-shot `jobs`; no systemd timer is
 required (manual/on-demand execution). Model planner/gateway free-form routes cannot
-create or auto-run tasks. `tasks delete` is terminal-only and uses secure VACUUM.
+create or auto-run tasks. `tasks delete` is terminal-only and uses secure VACUUM. The one exception is
+a plan (next section): it becomes a task, after the user approved it.
+
+### 4a. Other computers and plans
+
+```
+remote.toml -> load_remote: hosts and commands, or nothing at all and the reason (`sakura remote`, `health`, gateway)
+  -> remote.HOST.status and remote.HOST.COMMAND in the registry, like any other capability, for local models only
+"ssh to HOST, then X, then Y" typed -> route_remote: every part declared -> one capability or plan.run; no model
+anything else -> local model -> calls remote.* or plan.run
+  -> plan.run steps are validated and written in one canonical form
+  -> policy judges the plan by its steps: their risks, path rules and the session ceiling
+  -> one approval; digest = steps + each step's own digest
+       (a remote step's digest covers its declaration and what `ssh -G` says it would connect to)
+  -> production step: the approval needs the host's name typed (`confirm` in the preview)
+  -> task created, one single-use approval per step, steps run in order, first failure stops it,
+     approvals that were not used are withdrawn
+run_remote: ssh OPTIONS -- HOST sh -c '<print marker; command; print marker and $?>'
+  -> both markers: the command's own output and exit code
+  -> no end marker: the outcome is unknown; for a change the declared check runs and says how it stands
+  -> success only when the declared check passes
+```
 
 ### 4b. Persistent sessions, ceilings, budgets and rate limits
 
@@ -364,6 +392,12 @@ Built-ins:
 | `git.status` | read | fixed `git -C <validated-dir> status --porcelain=v1` | result parses as status entries / invariant check |
 | `service.status` | read | fixed `systemctl is-active`/`show` query | parsed state invariant |
 | `memory.search` | read | SQLite FTS5 over explicit memory scopes | result schema invariant |
+| `remote.HOST.COMMAND` | external, modify (or read) | declared argv over `ssh`, arguments quoted for the remote shell | declared `check` command and what it must print |
+| `plan.run` | its steps' | the steps, in order, as a task | each step's own verification, from the audit log |
+
+A capability may also declare `binding_fn` (what else an approval must cover, such as an address), `normalize_fn` (checks
+and rewrites arguments) and `steps_fn` (the capabilities it runs, by which policy judges it). Every preview says which
+computer it is about, in `on`.
 
 ## Policy and approval model
 
@@ -483,6 +517,10 @@ capabilities. A JSON Schema is shipped at `schemas/machine-profile.v1.schema.jso
 - Memory separation/no implicit ingestion; jobs persist across new processes; logs and
   cancellation recorded; audit hash-chain detects tampering.
 - Manifest absent/malformed/outdated tolerance.
+- Other computers: undeclared hosts and commands do not exist; shell syntax in an argument stays text; an approval is
+  void when the declaration or the address changes; production needs the host's name; a lost connection or a hollow exit
+  code 0 is not success; one approval runs exactly the listed steps and leaves nothing usable behind (`sakura eval
+  --category remote`).
 - Model service management only renders/operates a fixed-name user unit for local
   loopback llama.cpp: strict absolute binary/existing model paths (explicit
   `--allow-missing-model` escape hatch for render/install), conflicting overwrite needs

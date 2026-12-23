@@ -10,7 +10,6 @@ from typing import Any, Callable
 from .approvals import ApprovalError, ApprovalStore
 from .audit import AuditLog
 from .capabilities import (
-    ArgValidationError,
     CapabilityContext,
     CapabilityError,
     CapabilityRegistry,
@@ -18,7 +17,7 @@ from .capabilities import (
     resolve_path_arguments,
 )
 from .db import utc_now
-from .policy import Policy, canonical_args_json, canonical_digest
+from .policy import Policy, canonical_args_json, request_digest
 from .proc import CancelToken
 from .session import MUTATING_RISKS, SessionError, SessionLimitError
 from .verify import VerificationResult
@@ -48,6 +47,17 @@ class ExecutionResult:
     @property
     def ok(self) -> bool:
         return self.status == "succeeded"
+
+    def for_model(self) -> dict[str, Any]:
+        """What a model needs, the outcome first: a long result loses its end. Ids and digests are for the records."""
+        facts = {
+            "status": self.status,
+            "error": self.error,
+            "exit_code": self.exit_code,
+            "verification": self.verification,
+            "output": self.output,
+        }
+        return {name: value for name, value in facts.items() if value is not None}
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -225,10 +235,13 @@ class Executor:
         ctx: CapabilityContext | None = None,
         dry_run: bool = False,
         approval_id: str | None = None,
-        interactive_approver: Callable[[dict[str, Any]], bool] | None = None,
+        interactive_approver: Callable[[dict[str, Any]], bool | str] | None = None,
         session: Any = None,
         audit_context: dict[str, Any] | None = None,
     ) -> ExecutionResult:
+        """Run one capability. `interactive_approver` answers True, or what the user typed when the preview has a
+        `confirm` text that must be typed. It is never asked about a model's request.
+        """
         ctx = self._context(ctx)
         started_at = utc_now()
         started_mono = time.monotonic()
@@ -298,8 +311,10 @@ class Executor:
                 )
 
         try:
-            normalized = capability.validate(args)
-        except (ArgValidationError, CapabilityError) as exc:
+            normalized = resolve_path_arguments(capability.validate(args), ctx.cwd)
+            planned = capability.steps(normalized, ctx)
+            digest = request_digest(capability, normalized, ctx)
+        except CapabilityError as exc:
             audit_id = self._record(
                 audit_context=audit_context,
                 request_id=request_id,
@@ -325,12 +340,11 @@ class Executor:
                 duration_ms=int((time.monotonic() - started_mono) * 1000),
             )
 
-        normalized = resolve_path_arguments(normalized, ctx.cwd)
-        digest = canonical_digest(capability_id, normalized)
         mutating = bool(set(capability.dynamic_risk(normalized, ctx)) & MUTATING_RISKS)
         if runtime is not None:
             try:
-                runtime.check_capability_allowed(capability_id)
+                for needed in (capability_id, *(step.id for step, _values in planned)):
+                    runtime.check_capability_allowed(needed)
             except SessionLimitError as exc:
                 return self._session_denied(
                     base=base,
@@ -351,7 +365,7 @@ class Executor:
                     message=str(exc),
                     mutating=mutating,
                 )
-        decision = self.policy.evaluate(capability, normalized, ctx, actor=actor, source=source)
+        decision = self.policy.evaluate(capability, normalized, ctx, actor=actor, source=source, digest=digest)
         try:
             preview = capability.preview(normalized, ctx)
         except Exception as exc:
@@ -484,13 +498,15 @@ class Executor:
                 approval_payload["actor"] = actor
                 approval_payload["source"] = source
                 try:
-                    approved = bool(interactive_approver(approval_payload))
+                    approved = interactive_approver(approval_payload)
                 except Exception as exc:
                     approved = False
                     approval_payload["approver_error"] = str(exc)
                 if approved:
                     try:
-                        self.approvals.approve(pending["id"], digest)
+                        self.approvals.approve(
+                            pending["id"], digest, confirm=approved if isinstance(approved, str) else ""
+                        )
                         approval_record = self.approvals.consume(
                             pending["id"], capability_id, digest
                         )
@@ -636,6 +652,9 @@ class Executor:
             memory=ctx.memory,
             documents=ctx.documents,
             max_output_chars=ctx.max_output_chars,
+            actor=actor,
+            approval_id=approval_record["id"] if approval_record else None,
+            on_event=ctx.on_event,
         )
         output: dict[str, Any] | None = None
         verification: VerificationResult | None = None
@@ -652,6 +671,7 @@ class Executor:
         except CapabilityError as exc:
             status = "cancelled" if run_ctx.cancel_token.is_cancelled() else "failed"
             error = str(exc)
+            output = exc.output
         except Exception as exc:
             status = "failed"
             error = f"{type(exc).__name__}: {exc}"

@@ -17,10 +17,12 @@ import textwrap
 import threading
 from contextlib import contextmanager
 from datetime import datetime
+from functools import partial
 from typing import Any, Callable, Iterator
 
 from . import __version__
 from .app import SakuraApp
+from .approvals import approve_command
 from .conversations import ConversationStore
 from .executor import ExecutionResult
 from .manifest_bridge import (
@@ -30,8 +32,10 @@ from .manifest_bridge import (
 )
 from .memory import MemoryError as NoteError
 from .namespace import NAMESPACES, note_to_remember, route_argv, route_text
-from .planner import PlanResult
+from .planner import Paused, PlanResult
+from .plans import PLAN_ID, route_remote
 from .proc import CancelToken, sigint_cancel
+from .remote import remote_lines
 from .render import (
     Renderer,
     json_block,
@@ -53,6 +57,7 @@ from .terminal import (
     describe_status,
     echo,
     is_screen,
+    last_lines,
     paint_prompt,
 )
 
@@ -75,12 +80,14 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "new": (),
     "permissions": (),
     "quit": (),
+    "remote": ("list",),
     "resume": (),
     "session": ("list", "status"),
     "status": (),
     "tasks": ("cancel", "list", "pause", "resume", "retry", "run", "show"),
 }
 ALIASES = {"caps": "capabilities", "convs": "conversations", "policy": "permissions"}
+REMOTE_LINES = 20  # of a remote command's output on the screen
 CAPABILITY_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+")
 HELP = """Ask in your own words. Sakura picks a tool, and asks before changing anything.
 
@@ -89,6 +96,7 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
   Look       status, models, capabilities, docs search WORDS
   Act        ?sysadmin restart nginx    ?files find large PDFs
              ?git status                ?music convert a.mp3 to opus
+  Elsewhere  ssh to HOST, then COMMAND, then COMMAND    remote
   Approve    approve, approvals, permissions
   Later      jobs, tasks
   Check      audit, session, manifest
@@ -157,6 +165,7 @@ class Gateway:
         )
         self.conversation_id: str | None = None
         self._waiting: str | None = None  # the approval the model asked for last
+        self._paused: Paused | None = None  # and the question that led to it, until another one is asked
 
     def write(self, text: str = "") -> None:
         """Show plain text. At a terminal it is made safe, and coloured when the screen is on."""
@@ -224,6 +233,7 @@ class Gateway:
             f"Active role/model: primary ({model_text})",
             f"Capabilities: {len(self.app.registry.list())}  Memory items: {self.app.memory.count()}  Jobs: {len(self.app.jobs.list(limit=100))}",
             f"Optional machine manifest: {manifest.status}",
+            *([f"warning: {self.app.remote.path} is ignored: {self.app.remote.problem}"] if self.app.remote.problem else []),
             "Works offline. Type 'help' for commands, 'quit' to exit.",
         ]
 
@@ -240,12 +250,15 @@ class Gateway:
             (self.app.memory.count(), "note", "notes"),
             (len(self.app.jobs.list(limit=100)), "job", "jobs"),
             (len(self.app.approvals.list("pending")), "request waiting for approval", "requests waiting for approval"),
+            (len(self.app.remote.hosts), "other computer", "other computers"),
         ]
         facts = [clean(folder), datetime.now().strftime("%a %-d %b %H:%M")]
         facts += [f"{count} {one if count == 1 else many}" for count, one, many in counts if count]
+        remote = self.app.remote
         return [
             theme("accent", "✿ Sakura") + f" {__version__}  " + theme("dim", model + where),
             theme("dim", "  " + ", ".join(facts)),
+            *([theme("warn", clean(f"  {remote.path} is ignored: {remote.problem}"))] if remote.problem else []),
             theme("dim", "  Ask anything, or type help. Ctrl-C stops an answer, Ctrl-D leaves."),
         ]
 
@@ -339,41 +352,66 @@ class Gateway:
 
     # ---- helpers ---------------------------------------------------------
 
+    def _facts(self, facts: list[tuple[str, Any]], indent: str = "") -> list[str]:
+        """`name: value` lines with the values in one column, without what is empty."""
+        texts = [
+            (name, clean(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)).replace("\n", " "))
+            for name, value in facts
+            if value not in (None, "", [], {})
+        ]
+        size = max((len(name) for name, _ in texts), default=0) + 2
+        lines = []
+        for name, value in texts:
+            lines += textwrap.wrap(
+                f"{indent}{name + ':':<{size}}{value}",
+                width=self.renderer.width - 4,
+                subsequent_indent=indent + " " * size,
+                break_on_hyphens=False,
+            )
+        return lines
+
+    @staticmethod
+    def _preview_facts(preview: dict[str, Any]) -> tuple[str, list[tuple[str, Any]]]:
+        """What a preview says would happen, and the facts behind it."""
+        rest = {
+            key: value
+            for key, value in preview.items()
+            if key not in ("argv", "capability", "confirm", "effect", "idempotency", "mutates", "permission", "risk", "rollback", "step", "steps")
+        }
+        argv = preview.get("argv")
+        facts = [("runs", shlex.join(map(str, argv)) if argv else None)]
+        facts += [(key.replace("_", " "), value) for key, value in rest.items()]
+        return clean(preview.get("effect") or "").replace("\n", " "), facts
+
     def _request_lines(self, payload: dict[str, Any]) -> list[str]:
         """A card's text at a terminal: what will happen first, then every value an approval is bound to."""
-        preview, expires_at = dict(payload.get("preview") or {}), payload.get("expires_at")
-        argv = preview.pop("argv", None)
-        effect, undo = preview.pop("effect", None), preview.pop("rollback", None)
-        for key in ("capability", "idempotency", "mutates", "permission", "risk"):
-            preview.pop(key, None)
-        facts = [
-            ("runs", shlex.join(map(str, argv)) if argv else None),
-            ("arguments", json.dumps(payload.get("args") or {}, ensure_ascii=False, sort_keys=True)),
-            *((key.replace("_", " "), value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))
-              for key, value in preview.items()),
+        preview, expires_at = payload.get("preview") or {}, payload.get("expires_at")
+        effect, facts = self._preview_facts(preview)
+        lines = [effect[:1].upper() + effect[1:], ""] if effect else []
+        steps = preview.get("steps")
+        for number, step in enumerate(steps or [], start=1):
+            effect, about = self._preview_facts(step)
+            if step.get("mutates"):
+                about.append(("undo", step.get("rollback")))
+            lines += [f"{number}. {clean(step['step'])}", *self._facts([("does", effect), *about], "   "), ""]
+        if not steps:
+            facts.insert(1, ("arguments", payload.get("args")))
+        return lines + self._facts([
+            *facts,
             ("risk", ", ".join(payload.get("risk") or []) or "unspecified"),
-            ("undo", undo),
+            ("undo", None if steps else preview.get("rollback")),
             ("asked by", "the model" if payload.get("source") == "model" else "you"),
             ("reasons", "; ".join(payload.get("reasons") or [])),
             ("expires", datetime.fromisoformat(expires_at).astimezone().strftime("%H:%M:%S") if expires_at else None),
             ("decision", payload.get("decision")),
             ("digest", payload.get("args_digest")),
-        ]
-        facts = [(name, clean(value).replace("\n", " ")) for name, value in facts if value]
-        size = max(len(name) for name, _ in facts) + 2
-        lines = [clean(effect), ""] if isinstance(effect, str) else []
-        for name, value in facts:
-            lines += textwrap.wrap(
-                f"{name + ':':<{size}}{value}",
-                width=self.renderer.width - 4,
-                subsequent_indent=" " * size,
-                break_on_hyphens=False,
-            )
-        return lines
+        ])
 
-    def _confirm(self, payload: dict[str, Any]) -> bool:
+    def _confirm(self, payload: dict[str, Any]) -> bool | str:
+        """Show the request and let the user decide: yes or no, or the text that production asks for."""
         if not self.interactive:
             return False
+        wanted = (payload.get("preview") or {}).get("confirm")
         capability_id = payload.get("capability_id")
         approval_id = payload.get("approval_id")
         expires_at = None
@@ -405,18 +443,24 @@ class Gateway:
         if reasons:
             lines.append("reasons:")
             lines.extend(f"  - {reason}" for reason in reasons)
-        lines.append("nothing is executed unless you explicitly confirm below [y/N].")
+        how = f"[type {wanted}]" if wanted else "[y/N]"
+        lines.append(f"nothing is executed unless you explicitly confirm below {how}.")
         if self.screen:
             lines = self._request_lines({**payload, "expires_at": expires_at})
         card = self.card_lines(f"Approval required: {capability_id}", lines)
         if not self.emit_block(card):
             self.write("Approval card paging stopped; no approval recorded.")
             return False
+        question = f"This changes production. To approve, type {wanted}: " if wanted else "Approve these exact arguments? [y/N] "
         try:
-            answer = self.input_fn("Approve these exact arguments? [y/N] ")
+            answer = self.input_fn(question).strip()
         except (EOFError, KeyboardInterrupt):
             return False
-        return answer.strip().lower() in ("y", "yes")
+        if wanted:
+            if answer != wanted:
+                self.write(f"That is not {wanted}.")
+            return answer if answer == wanted else False
+        return answer.lower() in ("y", "yes")
 
     def _execute(self, capability_id: str, args: dict[str, Any], *, dry_run: bool = False, ask: bool = True,
                  approval_id: str | None = None) -> ExecutionResult:
@@ -424,8 +468,22 @@ class Gateway:
         token = CancelToken()
         status = Status(sys.stdout, self.theme) if self.screen and not dry_run else None
         label = call_text(capability_id, args, self.app.registry)
+        context = self.app.executor.context(token)
 
-        def approver(payload: dict[str, Any]) -> bool:
+        def on_event(name: str, data: dict[str, Any]) -> None:
+            """A plan's steps, shown as they happen."""
+            if name == "step":
+                call = call_text(data["capability_id"], data["args"], self.app.registry)
+                status.show(f"{data['number']}/{data['total']} {call}")
+            elif name == "step_done":
+                status.clear()
+                for line in self._result_lines(data["result"]):  # not paged: the next step is about to run
+                    self.output_fn(line)
+
+        if status:
+            context.on_event = on_event
+
+        def approver(payload: dict[str, Any]) -> bool | str:
             if status:
                 status.clear()
             with _interruptible(), echo(True):
@@ -443,7 +501,7 @@ class Gateway:
                     args,
                     actor="user",
                     source="deterministic",
-                    ctx=self.app.executor.context(token),
+                    ctx=context,
                     dry_run=dry_run,
                     approval_id=approval_id,
                     interactive_approver=approver if self.interactive and ask else None,
@@ -452,22 +510,37 @@ class Gateway:
             if status:
                 status.clear()
 
-    def _show_result(self, result: ExecutionResult) -> None:
+    def _result_lines(self, result: ExecutionResult) -> list[str]:
         theme, good = self.theme, result.status == "succeeded"
         message = (result.verification or {}).get("message") or ""
+        if result.capability_id == PLAN_ID and result.output:  # its steps are on the screen already
+            left = [step["step"] for step in result.output["steps"] if step["status"] == "not run"]
+            done = sum(step["status"] == "succeeded" for step in result.output["steps"])
+            text = message if good else f"stopped: {done} of {len(result.output['steps'])} steps done"
+            lines = ["", (theme("good", "✓ ") if good else theme("bad", "✗ ")) + theme("bold", clean(text))]
+            return lines + [theme("dim", "  not run: " + clean(step)) for step in left]
         note = message if good else f"{result.status.replace('_', ' ')}: {result.error or message}"
         call = theme("bold", call_text(result.capability_id, result.args, self.app.registry))
-        lines = [f"{theme('good', '✓') if good else theme('bad', '✗')} {call}", "  " + theme("dim", clean(note))]
+        took = theme("dim", f"  {result.duration_ms / 1000:.1f} s") if result.duration_ms >= 100 else ""
+        lines = [f"{theme('good', '✓') if good else theme('bad', '✗')} {call}{took}", "  " + theme("dim", clean(note))]
         if isinstance(result.output, dict):
-            if result.capability_id == "system.status":
-                lines += describe_status(result.output, theme)
+            output = result.output
+            if "load_average" in output:
+                lines += describe_status(output, theme)
+            elif result.capability_id.startswith("remote."):
+                # The name says where it ran, and the line above how it ended.
+                said = {key: output.get(key) or "" for key in ("output", "errors")}
+                more = f"audit show {result.audit_id}"
+                lines += describe_output(
+                    {key: last_lines(text, REMOTE_LINES, more) for key, text in said.items() if text not in note}, theme
+                )
             else:
-                lines += describe_output(result.output, theme, result.args)
-        self._show(lines)
+                lines += describe_output(output, theme, result.args)
+        return lines
 
     def _print_execution(self, result: ExecutionResult) -> None:
         if self.screen and result.status not in ("preview", "approval_required"):
-            self._show_result(result)
+            self._show(self._result_lines(result))
             return
         if self.screen and result.status == "preview":
             policy = result.policy or {}
@@ -511,12 +584,9 @@ class Gateway:
             lines.extend("  " + line for line in json_block(result.args or {}))
             lines.append("preview:")
             lines.extend("  " + line for line in json_block(result.preview or {}))
-            lines.append(
-                f"next: sakura approvals approve {result.approval_id} --digest {result.args_digest}"
-            )
-            lines.append(
-                f"then: sakura do {result.capability_id} --args '{json.dumps(result.args, ensure_ascii=False, sort_keys=True)}' --approval-id {result.approval_id}"
-            )
+            lines.append(f"next: {approve_command(result.approval_id, result.args_digest, result.preview)}")
+            arguments = shlex.quote(json.dumps(result.args, ensure_ascii=False, sort_keys=True))
+            lines.append(f"then: sakura do {result.capability_id} --args {arguments} --approval-id {result.approval_id}")
             self.emit_block(self.card_lines(f"Approval required: {result.capability_id}", lines))
             return
         lines = [
@@ -570,13 +640,10 @@ class Gateway:
                 lines.extend("  " + line for line in json_block(record["args"]))
             lines.append("preview:")
             lines.extend("  " + line for line in json_block(approval.get("preview") or {}))
-            lines.append(
-                f"next: sakura approvals approve {approval_id} --digest {approval.get('args_digest')}"
-            )
+            lines.append(f"next: {approve_command(approval_id, approval.get('args_digest'), approval.get('preview'))}")
             if record and isinstance(record.get("args"), dict):
-                lines.append(
-                    f"then: sakura do {capability_id} --args '{json.dumps(record['args'], ensure_ascii=False, sort_keys=True)}' --approval-id {approval_id}"
-                )
+                arguments = shlex.quote(json.dumps(record["args"], ensure_ascii=False, sort_keys=True))
+                lines.append(f"then: sakura do {capability_id} --args {arguments} --approval-id {approval_id}")
             if self.interactive and approval_id:
                 lines.append(f"or here: approve {approval_id}")
             self.emit_block(self.card_lines(f"Approval required: {capability_id}", lines))
@@ -590,20 +657,21 @@ class Gateway:
             lines.append("Model package failed verification. Run: sakura models verify [ROLE] (no fallback/substitution).")
         self.emit_block(lines)
 
-    def _ask_planner(self, text: str) -> PlanResult:
+    def _ask_planner(self, text: str) -> None:
         if self.conversation_id is None:
             self.conversation_id = ConversationStore.new_id()
-        if self.screen:
-            result = ask_on_screen(
-                self.app, text, self.theme, self.renderer.width, conversation_id=self.conversation_id
-            )
-        else:
-            result = self._ask_plainly(text)
-        if result.status == "approval_required" and result.approval:
-            self._waiting = result.approval.get("approval_id")
-        return result
+        self._run_planner(partial(self.app.planner.ask, text, conversation_id=self.conversation_id))
 
-    def _ask_plainly(self, text: str) -> PlanResult:
+    def _run_planner(self, ask: Callable[..., PlanResult]) -> None:
+        if self.screen:
+            result = ask_on_screen(self.app, ask, self.theme, self.renderer.width)
+        else:
+            result = self._ask_plainly(ask)
+        self._paused = result.paused
+        if result.paused:
+            self._waiting = result.paused.approval_id
+
+    def _ask_plainly(self, ask: Callable[..., PlanResult]) -> PlanResult:
         token = CancelToken()
         chunks = 0
 
@@ -614,13 +682,7 @@ class Gateway:
                 self.write_chunk(chunk)
 
         with sigint_cancel(token):
-            result = self.app.planner.ask(
-                text,
-                conversation_id=self.conversation_id,
-                stream=True,
-                on_text=on_text,
-                cancel_token=token,
-            )
+            result = ask(on_text=on_text, cancel_token=token)
         if chunks:
             self.write("")
         self._print_plan(result, suppress_answer=bool(chunks))
@@ -646,7 +708,8 @@ class Gateway:
     def handle_approve(self, tokens: list[str]) -> None:
         """Show one waiting request in full and let the user decide. Only typing this gets here.
 
-        The model learns the outcome from the records the next time it is asked (`context.approval_outcome`).
+        If the model asked for it just now, it then goes on with the rest of what the user wanted. Otherwise it learns
+        the outcome from the records the next time it is asked (`context.approval_outcome`).
         """
         if not self.interactive:
             self.write("approve needs a terminal. Use: sakura approvals approve ID --digest DIGEST")
@@ -668,13 +731,19 @@ class Gateway:
                 capability, args, context, actor=record["actor"], source=record["source"]
             ).reasons,
         }
-        if not self._confirm(payload):
+        decision = self._confirm(payload)
+        if not decision:
             self.app.approvals.deny(record["id"], record["args_digest"])
             self.write("Declined. Nothing was run.")
             return
-        self.app.approvals.approve(record["id"], record["args_digest"])
+        self.app.approvals.approve(
+            record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
+        )
         result = self._execute(capability_id, args, ask=False, approval_id=record["id"])
         self._print_execution(result)
+        paused = self._paused
+        if paused and paused.approval_id == record["id"] and result.status in ("succeeded", "failed", "verification_failed"):
+            self._run_planner(partial(self.app.planner.carry_on, paused, result))
 
     def _route(self, route) -> None:
         if route.kind == "gateway":
@@ -682,7 +751,9 @@ class Gateway:
         elif route.kind == "capability":
             self._print_execution(self._execute(route.capability_id, route.args))
         elif route.kind == "ask":
-            self._ask_planner(route.text or "")
+            self._ask(route.text or "")
+        elif route.kind == "message":
+            self.write(route.message or "")
         elif route.kind == "remember":
             self.remember(route.text or "")
         elif route.kind == "manifest":
@@ -692,6 +763,14 @@ class Gateway:
         else:
             self.write(route.message or "Unknown request")
             self.write("Type 'help' for deterministic commands and capability discovery.")
+
+    def _ask(self, text: str) -> None:
+        """A line in the user's own words. "ssh to HOST, then ..." needs no model when all of it is declared."""
+        route = route_remote(text, self.app.registry, self.app.remote)
+        if route:
+            self._route(route)
+        else:
+            self._ask_planner(text)
 
     # ---- command dispatch ------------------------------------------------
 
@@ -710,12 +789,12 @@ class Gateway:
             self.remember(note)
             return True
         if not self._is_command(command, tokens):
-            self._ask_planner(stripped)
+            self._ask(stripped)
             return True
         if command in ("quit", "exit"):
             return False
         if command == "new":
-            self.conversation_id = self._waiting = None
+            self.conversation_id = self._waiting = self._paused = None
             self.write("New conversation. The last one is kept: resume brings it back.")
             return True
         if command == "resume":
@@ -771,6 +850,9 @@ class Gateway:
             return True
         if command == "manifest":
             self.handle_manifest(tokens[1:])
+            return True
+        if command == "remote":
+            self.emit_block(remote_lines(self.app.remote))
             return True
         if command == "status":
             result = self.app.executor.execute(
@@ -854,7 +936,7 @@ class Gateway:
         if not messages:
             self.write(f"There is no conversation {wanted}." if wanted else "There is no earlier conversation.")
             return
-        self.conversation_id, self._waiting = wanted, None
+        self.conversation_id, self._waiting, self._paused = wanted, None, None
         asked = [message for message in messages if message["role"] == "user"]
         when = datetime.fromisoformat(messages[-1]["created_at"]).astimezone().strftime("%a %-d %b %H:%M")
         self.write(f"Back in the conversation of {when} ({len(asked)} question{'s' if len(asked) != 1 else ''}).")
@@ -896,6 +978,8 @@ class Gateway:
                 "  audit [verify|show ID]   independent execution records and hash chain",
                 "  approvals                pending/decided approvals",
                 "  approve [ID]             review a waiting request and decide",
+                "  remote                   other computers and what Sakura may run there",
+                "  ssh to <host>, then <command>, then ...  run declared remote commands in order",
                 "  manifest [status|commands|namespaces|bridge|resolve CMD OP [args]]  optional manifest bridge (read-only)",
                 "  status                   local system status (read-only)",
                 "  preview <id> <json>      dry-run capability preview",
@@ -1033,10 +1117,8 @@ class Gateway:
                 line += f" error={step['error']}"
             lines.append(line)
             if step.get("approval_id") and step["status"] == "waiting_approval":
-                lines.append(
-                    f"     approve: sakura approvals approve {step['approval_id']} "
-                    f"--digest {step.get('args_digest')}"
-                )
+                preview = self.app.approvals.get(step["approval_id"])["preview"]
+                lines.append(f"     approve: {approve_command(step['approval_id'], step.get('args_digest'), preview)}")
         return lines
 
     def handle_tasks(self, tokens: list[str]) -> None:
@@ -1281,15 +1363,30 @@ class Gateway:
                 lines.append("provenance: local hash-chained audit records")
                 lines.extend(json_block(self.app.audit.verify_chain(), sort_keys=False))
             elif tokens[0] == "show" and len(tokens) >= 2:
-                lines.append("provenance: local hash-chained audit records")
-                lines.extend(
-                    json_block(self.app.audit.get(int(tokens[1])), sort_keys=False)
-                )
+                record = self.app.audit.get(int(tokens[1])) if tokens[1].isdigit() else None
+                if record is None:
+                    lines.append(f"There is no audit record {tokens[1]}.")
+                else:
+                    lines.append("provenance: local hash-chained audit records")
+                    lines.extend(self._audit_record(record))
             else:
                 lines.append("usage: audit | audit verify | audit show ID")
         except Exception as exc:
             lines.append(str(exc))
         self.emit_block(lines)
+
+    @staticmethod
+    def _audit_record(record: dict[str, Any]) -> list[str]:
+        """A record as JSON, then what the program printed, line by line."""
+        printed = ""
+        try:
+            output = json.loads(record["output_summary"] or "null")
+            if isinstance(output, dict) and isinstance(output.get("output"), str):
+                printed = output.pop("output")
+            record = {**record, "output_summary": output}
+        except ValueError:
+            pass  # it was cut when it was recorded
+        return json_block(record, sort_keys=False) + (["output:", *("  " + line for line in printed.split("\n"))] if printed else [])
 
     def handle_approvals(self) -> None:
         items = self.app.approvals.list()
@@ -1357,16 +1454,14 @@ class Gateway:
 
 
 def ask_on_screen(
-    app: SakuraApp, text: str, theme: Theme, width: int, *, decide: str = "type approve", **options: Any
+    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "type approve"
 ) -> PlanResult:
-    """Ask the model and show the whole exchange at a terminal. `options` go to `Planner.ask`."""
+    """Show a whole exchange with the model at a terminal. `ask` is `Planner.ask` or `carry_on` with its request."""
     token = CancelToken()
     view = AskView(sys.stdout, theme, min(width, shutil.get_terminal_size().columns), app.registry)
     try:
         with echo(False), sigint_cancel(token):
-            result = app.planner.ask(
-                text, on_text=view.on_text, on_event=view.on_event, cancel_token=token, **options
-            )
+            result = ask(on_text=view.on_text, on_event=view.on_event, cancel_token=token)
     finally:
         view.status.clear()
     view.finish(result)
@@ -1385,13 +1480,18 @@ def explain(result: PlanResult, theme: Theme, registry: Any, decide: str) -> lis
         return [theme("dim", f"Stopped after {(result.elapsed_ms or 0) / 1000:.1f} s.")]
     if result.status == "approval_required":
         approval = result.approval or {}
-        args = next((step.get("args") for step in reversed(result.steps) if step.get("args")), {})
-        reasons = (approval.get("policy") or {}).get("reasons") or []
+        preview = approval.get("preview") or {}
+        if preview.get("steps"):
+            lines = [" Sakura wants to run these steps, in this order:"]
+            for number, step in enumerate(preview["steps"], start=1):
+                lines.append(f"  {number}. {theme('bold', clean(step['step']))}  {theme('dim', 'on ' + clean(step['on']))}")
+        else:
+            args = next((step.get("args") for step in reversed(result.steps) if step.get("args")), {})
+            call = call_text(approval.get("capability_id") or "", args, registry)
+            lines = [f" Sakura wants to run {theme('bold', call)} on {clean(preview.get('on') or '?')}"]
         return [
-            theme("warn", "?")
-            + " Sakura wants to run "
-            + theme("bold", call_text(approval.get("capability_id") or "", args, registry)),
-            *(theme("dim", "  " + clean(reason)) for reason in reasons),
+            theme("warn", "?") + lines[0],
+            *lines[1:],
             "  Nothing has run. To see exactly what would, and decide: " + theme("accent", decide),
         ]
     if result.status == "model_unavailable":

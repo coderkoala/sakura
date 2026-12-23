@@ -24,7 +24,6 @@ from .approvals import ApprovalError
 from .capabilities import CapabilityContext, resolve_path_arguments
 from .db import Database, utc_now
 from .executor import Executor
-from .policy import canonical_args_json, canonical_digest
 from .proc import CancelToken, run_process
 from .session import SessionError
 
@@ -260,7 +259,7 @@ class JobManager:
         )
         if decision.decision == "deny":
             raise JobError("; ".join(decision.reasons))
-        digest = canonical_digest(capability_id, normalized)
+        digest = decision.digest
         actual_approval = approval_id
         if decision.requires_approval:
             if approval_id:

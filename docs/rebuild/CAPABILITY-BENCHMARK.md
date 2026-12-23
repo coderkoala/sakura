@@ -126,3 +126,10 @@ Measured on `sakura-llama-server.service` with the IQ3_XXS package and an 8K con
 - Two rounds of 12 questions show the difference in waiting. They are too few to show a small difference in quality.
 
 Repeat it with `scripts/benchmark_capabilities.py --reasoning-effort low` (or `""` for the model's default).
+
+## 2026-12-23: with plans, and shorter tool results (R16)
+
+15 tasks x 2 on the same server and model, `reasoning_effort = "low"`, after `plan.run` was added, two rules were added to
+the prompt and tool results were cut down to the outcome and the output. No other computers were declared, as on a fresh
+installation. Every metric is still 100% and the gate passed. The model wrote 6,883 tokens, against 6,709 before. Other
+work was running on the computer during both runs, so their times cannot be compared.

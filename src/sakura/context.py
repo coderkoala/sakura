@@ -239,8 +239,14 @@ class Prompt:
     def add_calls(self, text: str, calls: list[dict[str, Any]]) -> None:
         self.current.append({"role": "assistant", "content": text, "tool_calls": calls})
 
+    def end_calls_at(self, call_id: str) -> None:
+        """Forget what the last reply asked for after `call_id`. It was not run, and every call needs a result."""
+        reply = next(message for message in reversed(self.current) if message.get("tool_calls"))
+        ids = [call["id"] for call in reply["tool_calls"]]
+        del reply["tool_calls"][ids.index(call_id) + 1:]
+
     def add_result(self, call_id: str, source: str, payload: Any, max_chars: int) -> None:
-        text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+        text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, default=str)
         room = max(MIN_RESULT_TOKENS, int(self._free() * RESULT_SHARE))
         result = {
             "source": source,

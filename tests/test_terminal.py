@@ -26,6 +26,7 @@ from test_streaming import text_events
 from sakura.config import ConfigError, config_from_dict
 from sakura.context import approval_outcome
 from sakura.egress import SRC_DIR
+from sakura.evals import fake_remote
 from sakura.gateway import Gateway
 from sakura.namespace import note_to_remember, route_argv
 from sakura.planner import PlanResult
@@ -448,20 +449,25 @@ class ScreenTests(unittest.TestCase):
 
     def test_approving_what_the_model_asked_for(self):
         terminal, model = self.open(
-            lambda body, n: tool("cap_service__restart", {"service": "nginx"}) if n in (1, 3) else answer("done")
+            lambda body, n: tool("cap_service__restart", {"service": "nginx"}) if n in (1, 4) else answer("All done.")
         )
         terminal.expect("sakura>")
         self.assertIn("Nothing is waiting for approval", terminal.say("approve"))
         shown = terminal.say("restart nginx")
-        self.assertIn("? Sakura wants to run service.restart nginx\n", shown)
+        self.assertIn("? Sakura wants to run service.restart nginx on this computer\n", shown)
         self.assertIn("Nothing has run", shown)
         self.assertFalse(terminal.restarts.exists())
         card = terminal.say("approve", until="Approve these exact arguments? [y/N]")
-        for part in ("runs:      systemctl restart nginx", '{"scope": "system", "service": "nginx"}', "asked by:  the model"):
+        for part in (
+            "runs:      systemctl restart nginx", '{"scope": "system", "service": "nginx"}', "asked by:  the model",
+            "on:        this computer",
+        ):
             self.assertIn(part, card)
         self.assertRegex(card, r"digest: +[0-9a-f]{64}")
         self.assertFalse(terminal.restarts.exists())
-        self.assertIn("✓ service.restart nginx\n  service nginx is active", terminal.say("y"))
+        shown = terminal.say("y")
+        self.assertIn("✓ service.restart nginx\n  service nginx is active", shown)
+        self.assertIn("\nAll done.\n", shown)  # the model went on by itself, with the result
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
         terminal.say("did it work?")
         self.assertIn("It ran and succeeded", model.requests[-1]["messages"][2]["content"])
@@ -472,8 +478,39 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("Declined. Nothing was run.", terminal.say(""))
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
         self.assertIn("Nothing is waiting", terminal.say("approve"))
+        self.assertEqual(len(model.requests), 4)  # after a no, nothing goes on
         terminal.say("and now?")
         self.assertIn("The user declined", json.dumps(model.requests[-1]["messages"]))
+
+    def test_a_plan_on_other_computers(self):
+        (self.tmp / "bin").mkdir()
+        fake_remote(self.tmp / "bin", self.tmp / "host", self.tmp / "sakura-home")
+        steps = ["remote.staging.deploy ref=abc1234", "remote.staging.version", "service.restart service=nginx"]
+        terminal, model = self.open(
+            lambda body, n: tool("cap_plan__run", {"steps": steps}) if n == 1 else answer("abc1234 is live.")
+        )
+        terminal.expect("sakura>")
+        shown = terminal.say("deploy abc1234 to staging, check it, then restart nginx here")
+        self.assertIn("? Sakura wants to run these steps, in this order:\n  1. remote.staging.deploy ref=abc1234  on deploy@staging", shown)
+        self.assertIn("3. service.restart service=nginx  on this computer\n", shown)
+        card = terminal.say("approve", until="Approve these exact arguments? [y/N]")
+        for part in ("Deploy abc1234 on staging", f"{self.tmp}/host/deploy.sh abc1234", "this computer", "asked by:  the model"):
+            self.assertIn(part, " ".join(card.split()).replace("asked by: ", "asked by:  "))
+        shown = terminal.say("y")
+        self.assertRegex(shown, r"(?s)✓ remote\.staging\.deploy abc1234.*✓ remote\.staging\.version.*abc1234 built today.*✓ service\.restart nginx")
+        self.assertRegex(shown, r"✓ 3 of 3 steps done and checked\n(.*\n)*abc1234 is live\.\n")
+        self.assertEqual(((self.tmp / "host/deployed").read_text(), terminal.restarts.read_text()), ("abc1234\n", "restart nginx\n"))
+        self.assertIn(
+            '\n{"status": "succeeded", "verification": {"passed": true, "message": "3 of 3 steps', model.requests[-1]["messages"][-1]["content"]
+        )
+
+        # Typed out in declared words it needs no model, and production needs more than a y.
+        question = "This changes production. To approve, type live:"
+        self.assertIn("That is not live.", terminal.say("ssh to live, then deploy def5678", until=question) and terminal.say("y"))
+        terminal.say("ssh to live, then status, then deploy def5678", until=question)
+        self.assertIn("2 of 2 steps done and checked", terminal.say("live"))
+        self.assertEqual((self.tmp / "host/deployed").read_text(), "abc1234\ndef5678\n")
+        self.assertEqual(len(model.requests), 2)
 
     def test_hostile_output_cannot_touch_the_terminal(self):
         evil = "safe\x1b]52;c;ZXZpbA==\x07\x1b[2J\x1b[1A+ Approval required +\u202e end"

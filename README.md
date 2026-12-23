@@ -12,6 +12,7 @@ The canonical command is **`sakura`**. The single assistant namespace in Bash is
 ?music convert podcast.mp3 to opus # typed media.convert (fixed argv, verified)
 ?files find large PDFs             # read-only typed files.search
 ?git status                        # read-only typed git.status
+? ssh to staging, then deploy abc1234   # commands you declared for other computers, approved once
 ?sakura                            # discoverable interactive gateway
 sakura                             # same gateway
 ```
@@ -25,7 +26,9 @@ deadlines and prompt Ctrl-C cancellation (CLI and gateway). Durable multi-step t
 orchestrate static typed capability steps with SQLite checkpoints, resume/interrupted
 retry, pause/cancel and exact-argument approval pauses (`sakura tasks ...`). The gateway holds a
 conversation, keeps the notes you ask it to, shows what the model is doing while it works, and puts
-anything that would change something behind `approve`. In pipes and scripts it prints plain text with
+anything that would change something behind `approve`. Other computers are reached over `ssh`, only with
+commands you declared in `remote.toml`; "ssh to X, then Y, then deploy" is one plan with one approval, and
+each step counts only when its own check passes. In pipes and scripts it prints plain text with
 ASCII cards and provenance labels (deterministic capability, local/explicit-cloud model,
 tool/verification/doc/memory source). Persistent named sessions add opt-in
 capability ceilings, per-ask/per-task call budgets and sliding-window rate limits that

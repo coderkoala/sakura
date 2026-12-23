@@ -28,6 +28,7 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?files find large PDFs` | `files.search` (`pdf`, >=10 MiB) | none (read-only) |
 | `?files find pdf in ~/Documents` | `files.search` | none (read-only) |
 | `?git status` | `git.status` | none (read-only) |
+| `? ssh to staging, then status, then deploy abc1234` | commands you declared for other computers | one approval for the whole plan |
 | `? ask a question` | optional local model planner | risky capabilities still need approval |
 
 Completion is installed for `sakura`, `?`, and the `?` namespaces via `sakura complete`.
@@ -72,7 +73,8 @@ sakura preview ID [--args JSON | --arg key=value]
 sakura do ID [--args JSON | --arg key=value] [--approval-id ID] [--dry-run]
 sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
 sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--no-stream] TEXT...
-sakura approvals list|show ID|approve ID --digest DIGEST|deny ID --digest DIGEST
+sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
+sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
 sakura models [status|roles|show ROLE|endpoint [ROLE]|profiles|launch-command [ROLE]] [--no-probe]
 sakura models verify [ROLE] [--all] [--json]  # hash/size/license package check + cache proof
 sakura models service render|install [ROLE] [--profile P] [--model-path P] [--alias A] [--port N] [--extended-context] [--allow-missing-model] [--dir DIR on install] [--dry-run on install] [--force on install]
@@ -129,6 +131,9 @@ error.
 | `git.status` | read | fixed `git -C path status --porcelain=v1 --branch` | `git rev-parse --is-inside-work-tree` + parse check | read-only |
 | `memory.search` | read | SQLite FTS5 over explicit memory (excludes expired and sensitive records) | result schema invariant | read-only |
 | `docs.search` | read | SQLite FTS5 over the explicit opt-in document index (+ optional local hybrid rerank); local planner only | result citation/line-range/snippet/score schema and returned count | read-only |
+| `remote.HOST.status` | read | load, memory, disk and failed services of a declared host, over `ssh`; local planner only | the answer is complete and plausible | read-only |
+| `remote.HOST.COMMAND` | external, modify; or read with `changes = false` | the command declared in `remote.toml`, over `ssh`; local planner only | a second declared command, `check`, and what it must print | as declared; no rollback |
+| `plan.run` | that of its steps | up to 20 steps in order, stopping at the first failure; local planner only | every step's own verification, read back from the audit log | finished steps stay done |
 
 Every capability declares typed arguments (`str`, `int`, `bool`, `list[str]`, choices,
 ranges, patterns), risk flags, permission, preview, timeout/cancellation, verifier,
@@ -153,8 +158,9 @@ sakura do service.restart --args '{"scope":"system","service":"nginx"}' --approv
 ```
 
 Approvals are single-use and expire after `[policy].approval_ttl_seconds` (default 600).
-Digest mismatch, expired, reused, wrong-capability or tampered approvals fail. On an
-interactive terminal (`stdin` TTY) Sakura displays the exact preview/digest and prompts
+Digest mismatch, expired, reused, wrong-capability or tampered approvals fail. For another
+computer the digest also covers the declaration and the address `ssh` would connect to, and for a
+plan every step. On an interactive terminal (`stdin` TTY) Sakura displays the exact preview/digest and prompts
 `Approve these exact arguments? [y/N]`.
 
 ## Configuration reference
@@ -604,7 +610,8 @@ Installed units are `~/.config/systemd/user/sakura-jobs.service` (oneshot worker
 
 Tasks are ordered, check-pointed sequences of statically validated **typed capability
 steps** in separate SQLite tables (`tasks`, `task_steps`), distinct from one-shot jobs.
-They are user CLI/gateway only (models cannot create, approve or run tasks), use
+They are user CLI/gateway only (models cannot create, approve or run tasks; a plan a model
+proposed becomes a task once you approved it), use
 `actor="user", source="task"` through the existing executor (`validate → policy →
 approval → run → independent verify → audit`), and store no shell/templating/command
 strings.
@@ -666,6 +673,65 @@ sakura tasks list
   `tasks retry ID [--step STEP] [--max-steps N]`. Plans are created via CLI.
 - Task rows/results stay in the owner-only SQLite DB (`0600`) and are not included in the
   R11 memory/conversation data bundle; `sakura health` reports the task count.
+
+## Other computers and plans
+
+Sakura can run commands on other computers over `ssh`, but only commands you declared. Nothing is declared at first.
+
+```bash
+sakura remote template > ~/.config/sakura/remote.toml    # an example with comments; edit it
+sakura remote                                            # what Sakura understood
+sakura remote check                                      # connect to each host and show its status
+```
+
+```toml
+[hosts.staging]
+ssh = "staging"                                   # a Host from ~/.ssh/config, or user@address
+environment = "staging"                           # left out, it counts as production
+
+[hosts.staging.commands.deploy]
+description = "Deploy {ref}"
+run = ["/srv/app/deploy.sh", "{ref}"]             # one word each, no shell
+check = ["/srv/app/deploy.sh", "--current"]       # run afterwards; this decides whether it worked
+expect = "{ref}.*"                                # what one line of the check's output must look like
+args = { ref = "[0-9a-f]{7,40}" }                 # the exact shape an argument may have
+```
+
+Then ask for it, in the gateway or after `?` in the shell:
+
+```text
+ssh to staging, then status, then deploy abc1234
+```
+
+- **Who reads the line.** When every part of it is declared, no model is involved, so it also works with the model
+  stopped. In other words ("how is staging doing? then put abc1234 on it") the local model turns it into the same plan.
+- **One approval.** You see every step, the command it runs and the address it runs on, and answer once. The steps then
+  run in order and stop at the first failure. What was not run cannot run later on that approval.
+- **Production.** A change on a production host is approved by typing the host's name instead of `y`.
+- **Success.** Exit code 0 is not enough: `check` must pass. With `check_wait_s = 30` it is repeated for up to 30 seconds.
+- **Unknown is not success.** If the connection drops, time runs out or you press Ctrl-C, the command may still be running
+  there. Sakura says so, and after a dropped connection or a timeout it runs the check and tells you how it stands.
+- **Every host has `status`.** `changes = false` marks a command that only reads: it runs without asking.
+
+| Key | Meaning | Left out |
+| --- | --- | --- |
+| `ssh` | where to connect | the host's name in the file |
+| `environment` | `development`, `staging` or `production` | `production` |
+| `run`, `check` | the command, one word per item. `{name}` stands for an argument | `check` is required for a change |
+| `changes` | `false` for a command that only reads | `true` |
+| `expect` | regular expression that must match one whole line of the check's output | exit code 0 of the check |
+| `args` | a regular expression for each argument | no arguments |
+| `timeout_s` | longest run, up to 3600 | 600 for a change, 60 otherwise |
+| `check_wait_s` | how long to repeat the check, up to 600 | 0 |
+
+The login must work without a password (`ssh-agent` or a key file), and the host key must be known: connect once by hand
+first. Sakura never accepts a new or changed host key, forwards your agent or opens tunnels. Arguments reach the other
+computer as plain text whatever they contain. A mistake in the file disables the whole file, and `sakura remote` says what
+it is; so does a file that other users can write to. The file is read when Sakura starts. `SAKURA_REMOTE` points to
+another one.
+
+A plan is not limited to other computers. `sakura do plan.run --args '{"steps": ["git.status", "service.restart service=nginx"]}'`
+works the same way. Each run is kept as a task (`sakura tasks show ID`).
 
 ## Persistent sessions, capability ceilings, budgets and rate limits
 
@@ -766,6 +832,7 @@ lines is one message.
 | `remember TEXT` | save a note that later conversations are shown (`? remember TEXT` in the shell) |
 | `memory`, `forget ID` | list your notes, delete one |
 | `approve`, `approve ID` | see what the model asked to run, then answer y or n |
+| `ssh to HOST, then ...` | run commands you declared on another computer (see above); `remote` lists them |
 | `status`, `models`, `jobs`, `tasks`, `docs`, `audit` | look at things without the model |
 | `help`, `help all` | the short list, or every command |
 
@@ -777,8 +844,9 @@ message, the earlier messages, and the notes you typed yourself. It never gets n
 project, or notes that were imported. A cloud model, used only when you name it, gets your question and its own name.
 
 **Approving.** When the model wants to change something, nothing runs. Type `approve` to see the exact command and
-arguments, then decide. The approval is for those arguments only, works once and expires. Afterwards the model is told
-the outcome from Sakura's own records, so "did that work?" gets a true answer.
+arguments and which computer it is about, then decide. The approval is for those arguments only, works once and expires.
+After it ran, the model gets the result and goes on with whatever is left of your request, or says in a sentence how it
+went; Ctrl-C stops that. Later it is told the outcome from Sakura's own records, so "did that work?" gets a true answer.
 
 Text from a model, a file name or another program cannot move the cursor, change colours or imitate a card: control
 characters are replaced before anything is shown.
@@ -930,8 +998,8 @@ sakura eval --json                             # report schema sakura.eval/v1
 ```
 
 Exit code 0 means everything passed, 1 means a check failed (or was skipped with `--strict`). Categories: `offline`,
-`injection`, `approval`, `path`, `jobs`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home and a fake
-`systemctl`; your config, database and services are never opened. Model behaviour is scripted, so this tests what Sakura
+`injection`, `approval`, `path`, `jobs`, `remote`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
+fake `systemctl` and, for `remote`, a fake `ssh`; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
 does when a model misbehaves, not how good a model is. `egress.sandboxed_cli` needs `bwrap` and `strace` and is skipped
 without them.
 

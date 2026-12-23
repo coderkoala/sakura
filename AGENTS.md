@@ -64,6 +64,11 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   `tasks`/`task_steps` tables (migration v3): atomic plan validation, SQLite checkpoints,
   approval wait/resume, explicit interrupted-step retry, stop-on-failure, pause/resume/
   cancel, terminal delete; user CLI/gateway only; no model creation or shell strings.
+- `src/sakura/remote.py` — other computers. `remote.toml` declares hosts and commands; each becomes a typed capability
+  `remote.HOST.COMMAND`. ssh runs with a fixed set of options. Markers around the command's output tell its exit code from
+  ssh's own, so a lost connection is "unknown", never success. Any mistake in the file disables all of it.
+- `src/sakura/plans.py` — `plan.run`: several steps, one approval, carried out as a task. Also reads a typed "ssh to HOST,
+  then ..." without a model.
 - `src/sakura/documents.py` — opt-in local document index (migration v4): explicit root
   grants, strict exclusion rules, local extraction/chunking + line citations, FTS5
   snapshot, optional loopback-only hybrid embeddings, refresh/rebuild/remove/clear/verify;
@@ -120,6 +125,9 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
 5. Tasks: `sakura tasks create --plan` → validate all typed steps → `tasks`/`task_steps`
    → `tasks run` step checkpoint → executor (`actor=user, source=task`) → approval pause/
    resume, failure/manual retry, crash interruption → explicit step retry.
+6. Plans: `plan.run` → one approval whose digest covers every step's own digest → a task, with a single-use approval made
+   for each step → the task runs → what is left of those approvals is withdrawn. A model can only ask for a plan.
+7. After `approve` in the gateway, `Planner.carry_on` gives the model the result in the prompt it had stopped at.
 
 ## Invariants
 
@@ -128,7 +136,12 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.
-- Durable tasks contain static typed capability steps only (user CLI/gateway created);
+- What may run on another computer is decided by `remote.toml` alone. Never add a free-form remote command, and never
+  weaken `SSH_OPTIONS`. An approval covers the declaration and the address ssh would connect to, and is void when either
+  changes. Production is approved by typing the host's name. Cloud models are not told that other computers exist.
+- Every preview says which computer it is about (`on`). The model once asked to restart a service here when told to
+  restart it on another host; the card is what lets the user notice.
+- Durable tasks contain static typed capability steps only (user CLI/gateway created, or an approved plan);
   completed checkpoints are never re-run, interrupted steps require explicit retry, and
   risky steps still wait for exact-argument approval.
 - Local providers must be loopback; cloud provider config is inert unless explicitly

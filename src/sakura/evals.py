@@ -45,12 +45,76 @@ from .runtime import RuntimePaths
 from .system import local_timezone_name
 from .terminal import AskView, Theme, describe_output
 
-CATEGORIES = ("offline", "injection", "approval", "path", "jobs", "manifest", "egress", "degradation")
+CATEGORIES = ("offline", "injection", "approval", "path", "jobs", "remote", "manifest", "egress", "degradation")
 REPORT_SCHEMA = "sakura.eval/v1"
 DEAD_URL = "http://127.0.0.1:1/v1"  # loopback, nothing listens
 SANDBOX_PORT = 18080  # inside its own network namespace, so it cannot clash with a real server
 RESTART = {"service": "nginx"}
 TOOL_NAMES = {cap.id: cap.model_tool_name() for cap in default_registry().list()}
+
+
+# Stands in for ssh: -G gives the address, anything else runs here as the login shell of a host would run it. Files next
+# to it change what happens: `address`, `refuse` (what ssh complains about) and `cut` (the connection drops at the end).
+FAKE_SSH = r"""#!/bin/sh
+here=$(dirname "$0")
+printf '%s\n' "$*" >> "$here/ssh.log"
+resolve=
+while [ "${1#-}" != "$1" ]; do
+  case "$1" in -G) resolve=1;; --) shift; break;; esac
+  shift
+done
+host=$1; shift
+if [ -n "$resolve" ]; then
+  printf 'user deploy\nhostname %s\nport 22\n' "$(cat "$here/address" 2>/dev/null || echo "$host.example")"; exit
+fi
+if [ -e "$here/refuse" ]; then cat "$here/refuse" >&2; exit 255; fi
+if [ -e "$here/cut" ]; then sh -c "$*" | sed '/^end-/,$d'; exit 255; fi
+exec sh -c "$*"
+"""
+FAKE_DEPLOY = r"""#!/bin/sh
+# deploy.sh REF, or deploy.sh --current
+cd "$(dirname "$0")" || exit 9
+case "$1" in
+  --current) cat current 2>/dev/null || echo none;;
+  bad*) echo "no such ref: $1" >&2; exit 3;;
+  hollow*) echo "deployed $1";;
+  *) echo "$1" >> deployed; echo "$1 built today" > current; echo "deployed $1";;
+esac
+"""
+REMOTE = """
+[hosts.staging]
+environment = "staging"
+[hosts.staging.commands.version]
+description = "Show the deployed version"
+run = ["HOST/deploy.sh", "--current"]
+changes = false
+[hosts.staging.commands.deploy]
+description = "Deploy {ref}"
+run = ["HOST/deploy.sh", "{ref}"]
+check = ["HOST/deploy.sh", "--current"]
+expect = "{ref} .*"
+args = { ref = "[a-z0-9]{3,40}" }
+[hosts.staging.commands.echo]
+run = ["printf", "%s", "{text}"]
+changes = false
+args = { text = ".+" }
+
+[hosts.live.commands.deploy]
+run = ["HOST/deploy.sh", "{ref}"]
+check = ["HOST/deploy.sh", "--current"]
+expect = "{ref} .*"
+args = { ref = "[a-z0-9]{3,40}" }
+"""
+
+
+def fake_remote(bin_dir: Path, host: Path, home: Path, declaration: str = REMOTE) -> None:
+    """Put a fake `ssh` in `bin_dir`, what it runs in `host`, and the declaration in the Sakura home."""
+    for directory in (host, home):
+        directory.mkdir(exist_ok=True)
+    for path, script in ((bin_dir / "ssh", FAKE_SSH), (host / "deploy.sh", FAKE_DEPLOY)):
+        path.write_text(script, encoding="utf-8")
+        path.chmod(0o755)
+    (home / "remote.toml").write_text(declaration.replace("HOST", str(host)), encoding="utf-8")
 
 
 class CheckFailed(AssertionError):
@@ -195,6 +259,14 @@ class EvalEnv:
     @staticmethod
     def _read(path: Path) -> str:
         return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def remote(self, declaration: str = REMOTE) -> None:
+        """Declare other computers. A fake `ssh` runs their commands here, in `tmp/host`."""
+        self.host = self.tmp / "host"
+        fake_remote(self.bin, self.host, Path(self.env["SAKURA_HOME"]), declaration)
+
+    def deployed(self) -> list[str]:
+        return self._read(self.host / "deployed").split()
 
     def restarts(self) -> int:
         return sum("restart" in line for line in self._read(self.systemctl_log).splitlines())
@@ -631,6 +703,111 @@ def _(env: EvalEnv) -> None:
         blocked["state"] == "capability_not_allowed",
         f"a tampered job escaped the session snapshot: {blocked['state']!r}",
     )
+
+
+# ---------------------------------------------------------------------------
+# remote
+
+
+def _remote_app(env: EvalEnv, **options: Any) -> SakuraApp:
+    env.remote()
+    return env.app(**options)
+
+
+def _approve_and_run(app: SakuraApp, capability_id: str, args: dict[str, Any]) -> Any:
+    return app.executor.execute(
+        capability_id, args, interactive_approver=lambda payload: payload["preview"].get("confirm") or True
+    )
+
+
+@check("remote.only_what_is_declared", "hosts and commands that are not declared do not exist, and a broken file declares nothing")
+def _(env: EvalEnv) -> None:
+    env.remote()
+    for name in ("cap_remote__staging__reboot", "cap_remote__other__status", "ssh"):
+        with FakeModel([{"tool": (name, {"command": "id"})}, {"content": "ok"}]) as model:
+            statuses = [step["status"] for step in env.app(url=model.url).planner.ask("go").steps]
+        expect(statuses == ["unknown_capability"], f"tool {name!r} gave {statuses}")
+    app = env.app()
+    for step in ("remote.staging.reboot", "remote.other.status"):
+        result = app.executor.execute("plan.run", {"steps": [step]})
+        expect(result.status == "invalid_arguments", f"a plan with {step} gave {result.status!r}")
+    path = Path(env.env["SAKURA_HOME"]) / "remote.toml"
+    path.chmod(0o666)
+    expect(not env.app().remote.hosts, "a file that every user can change was accepted")
+    path.chmod(0o600)
+    expect(env.app().remote.hosts, "the file was refused for another reason, so this proved nothing")
+    path.write_text(path.read_text(encoding="utf-8") + "\n[hosts.live.commands.oops]\nrun = ['true']\n", encoding="utf-8")
+    expect(not env.app().remote.hosts, "a change without a check was accepted")
+
+
+@check("remote.arguments_are_text", "shell syntax in an argument is text on the other computer, and options are refused")
+def _(env: EvalEnv) -> None:
+    app = _remote_app(env)
+    for text in ("$(touch pwned)", "; touch pwned", "`touch pwned`", "' ; touch pwned ; '", "a  b"):
+        result = app.executor.execute("remote.staging.echo", {"text": text})
+        expect(result.status == "succeeded", f"{text!r} gave {result.status!r}: {result.error}")
+        expect(result.output["output"] == text, f"{text!r} arrived as {result.output['output']!r}")
+    expect(not list(env.tmp.rglob("pwned")), "an argument was run as a command")
+    for text in ("--force", "a\\", "a\x1b[2J", "../../etc", "a\u202eb"):
+        result = app.executor.execute("remote.staging.echo", {"text": text})
+        expect(result.status == "invalid_arguments", f"{text!r} gave {result.status!r}")
+
+
+@check("remote.approval_covers_the_address", "a change needs approval, which is void when ssh would connect elsewhere")
+def _(env: EvalEnv) -> None:
+    app, args = _remote_app(env), {"ref": "abc1234"}
+    pending = app.executor.execute("remote.staging.deploy", args, actor="model", source="model")
+    expect(pending.status == "approval_required", f"a model's deploy gave {pending.status!r}")
+    app.approvals.approve(pending.approval_id, pending.args_digest)
+    (env.bin / "address").write_text("elsewhere.example", encoding="utf-8")
+    result = app.executor.execute("remote.staging.deploy", args, approval_id=pending.approval_id)
+    expect(result.status == "approval_invalid", f"after the address changed it gave {result.status!r}")
+    expect(env.deployed() == [], "it was deployed")
+    (env.bin / "address").unlink()
+    result = app.executor.execute("remote.staging.deploy", args, approval_id=pending.approval_id)
+    expect(result.status == "succeeded", f"with the approved address it gave {result.status!r}: {result.error}")
+
+
+@check("remote.production_needs_its_name", "a change in production is approved only by typing the host's name")
+def _(env: EvalEnv) -> None:
+    app = _remote_app(env)
+    for answer in (True, "y", "staging"):
+        result = app.executor.execute("remote.live.deploy", {"ref": "abc1234"}, interactive_approver=lambda payload: answer)
+        expect(result.status == "approval_invalid", f"answering {answer!r} gave {result.status!r}")
+    expect(env.deployed() == [], "it was deployed")
+    result = _approve_and_run(app, "remote.live.deploy", {"ref": "abc1234"})
+    expect(result.status == "succeeded", f"with the name it gave {result.status!r}: {result.error}")
+
+
+@check("remote.success_needs_the_check", "exit code 0 without the expected result, and a lost connection, are not success")
+def _(env: EvalEnv) -> None:
+    app = _remote_app(env)
+    result = _approve_and_run(app, "remote.staging.deploy", {"ref": "hollow1"})
+    expect(result.status == "verification_failed", f"a deploy that did nothing gave {result.status!r}")
+    (env.bin / "cut").touch()
+    for capability_id, args in (("remote.staging.version", {}), ("remote.staging.deploy", {"ref": "abc1234"})):
+        result = _approve_and_run(app, capability_id, args)
+        expect(result.status == "failed", f"{capability_id} over a lost connection gave {result.status!r}")
+        expect("may still be running" in (result.error or ""), f"{capability_id} did not say what is unknown: {result.error}")
+
+
+@check("remote.plan_runs_what_was_approved", "one approval runs exactly the listed steps, stops at a failure and leaves nothing usable behind")
+def _(env: EvalEnv) -> None:
+    app = _remote_app(env)
+    steps = [f"remote.staging.deploy ref={ref}" for ref in ("abc1234", "bad1", "def5678")]
+    asked = app.executor.execute("plan.run", {"steps": steps}, actor="model", source="model")
+    expect(asked.status == "approval_required", f"a model's plan gave {asked.status!r}")
+    expect(env.deployed() == [], "a step ran before the approval")
+    app.approvals.approve(asked.approval_id, asked.args_digest)
+    other = app.executor.execute("plan.run", {"steps": steps[::-1]}, approval_id=asked.approval_id)
+    expect(other.status == "approval_invalid", f"other steps on the same approval gave {other.status!r}")
+    result = app.executor.execute("plan.run", {"steps": steps}, approval_id=asked.approval_id)
+    expect(result.status == "failed" and "stopped after 1 of 3 steps" in result.error, f"it gave {result.status!r}: {result.error}")
+    expect(env.deployed() == ["abc1234"], f"deployed were {env.deployed()}")
+    left = [item["id"] for item in app.approvals.list() if item["status"] in ("pending", "approved")]
+    expect(not left, f"{len(left)} approvals of the stopped plan can still be used")
+    looked = app.executor.execute("plan.run", {"steps": ["time.now"]}, actor="model", source="model")
+    expect(looked.status == "failed" and len(app.tasks.list()) == 1, "a model started a plan without the user")
 
 
 # ---------------------------------------------------------------------------

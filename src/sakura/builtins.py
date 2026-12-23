@@ -110,7 +110,7 @@ def _service_restart_preview(args: dict[str, Any], ctx: CapabilityContext) -> di
     return {
         "mutates": True,
         "argv": _systemctl(args["scope"], "restart", args["service"]),
-        "effect": f"restart {args['scope']} service {args['service']}",
+        "effect": f"restart {args['scope']} service {args['service']} on this computer",
     }
 
 
@@ -833,7 +833,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(
         Capability(
             id="service.status",
-            description="Read a systemd service's state (read-only).",
+            description="Read the state of a systemd service on this computer.",
             args={
                 "service": ArgSpec(
                     "str",
@@ -859,7 +859,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(
         Capability(
             id="service.restart",
-            description="Restart a systemd service and verify it is active.",
+            description="Restart a systemd service on this computer and verify it is active.",
             args={
                 "service": ArgSpec(
                     "str",
@@ -916,7 +916,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(
         Capability(
             id="files.search",
-            description="Search files by extension, size, name and depth using bounded local traversal.",
+            description="Search files on this computer by extension, size, name and depth.",
             args={
                 "root": ArgSpec("str", "search root directory", default="."),
                 "extensions": ArgSpec(
@@ -947,7 +947,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(
         Capability(
             id="system.status",
-            description="Collect local system status: CPU, memory, disk and optional GPU facts.",
+            description="Collect this computer's status: CPU, memory, disk and optional GPU facts.",
             args={
                 "include_gpu": ArgSpec(
                     "bool", "query nvidia-smi if available", default=True
@@ -967,7 +967,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(
         Capability(
             id="git.status",
-            description="Read git working tree status for a validated directory.",
+            description="Read git working tree status for a directory on this computer.",
             args={"path": ArgSpec("str", "git repository directory", default=".")},
             risk=frozenset({"read"}),
             permission="read-only git status",

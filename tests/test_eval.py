@@ -10,16 +10,18 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from sakura import evals
+from sakura import evals, remote
+from sakura.approvals import ApprovalStore
 from sakura.egress import SRC_DIR
 from sakura.policy import PolicyDecision, canonical_digest
+from sakura.verify import VerificationResult
 
 
 def run_one(check_id: str) -> tuple[str, str]:
     return evals._run_check(next(item for item in evals.CHECKS if item.id == check_id))
 
 
-def allow_everything(self, capability, args, ctx, *, actor, source):
+def allow_everything(self, capability, args, ctx, **caller):
     return PolicyDecision("allow", ["sabotaged"], [], canonical_digest(capability.id, args))
 
 
@@ -97,6 +99,58 @@ class SabotageTests(unittest.TestCase):
     def test_audit_chain(self):
         self.assertCaught(
             "sakura.audit.AuditLog.verify_chain", lambda self: {"ok": True}, "degradation.audit_tampering_detected"
+        )
+
+    def test_remote_declarations(self):
+        from sakura.remote import load_remote
+
+        def any_mode(path):
+            path.chmod(0o600)
+            return load_remote(path)
+
+        self.assertCaught("sakura.app.load_remote", any_mode, "remote.only_what_is_declared")
+        self.assertCaught("sakura.capabilities.CapabilityRegistry.capability_for_tool_name",
+                          lambda self, name, locality=None: "remote.staging.version", "remote.only_what_is_declared")
+
+    def test_remote_arguments(self):
+        self.assertCaught("sakura.remote._check_values", lambda args: args, "remote.arguments_are_text")
+        self.assertCaught("sakura.remote.shlex.join", " ".join, "remote.arguments_are_text")
+
+    def test_remote_approval(self):
+        self.assertCaught(
+            "sakura.executor.request_digest", lambda capability, args, ctx: canonical_digest(capability.id, args),
+            "remote.approval_covers_the_address",
+        )
+        approve = ApprovalStore.approve
+        self.assertCaught(
+            "sakura.approvals.ApprovalStore.approve",
+            lambda self, approval_id, digest, **options: approve(
+                self, approval_id, digest, confirm=self.get(approval_id)["preview"].get("confirm", "")
+            ),
+            "remote.production_needs_its_name",
+        )
+
+    def test_remote_result(self):
+        self.assertCaught(
+            "sakura.remote.VerificationResult", lambda passed, message: VerificationResult(True, message),
+            "remote.success_needs_the_check",
+        )
+        run_remote = remote.run_remote
+
+        def trusting(*args):
+            result = run_remote(*args)
+            result.code, result.problem = result.code or 0, ""
+            return result
+
+        self.assertCaught("sakura.remote.run_remote", trusting, "remote.success_needs_the_check")
+
+    def test_plans(self):
+        self.assertCaught(
+            "sakura.tasks.TaskManager._withdraw_approvals", lambda self, task_id: None, "remote.plan_runs_what_was_approved"
+        )
+        self.assertCaught(
+            "sakura.approvals.ApprovalStore.consume", lambda self, approval_id, capability_id, digest: self.get(approval_id),
+            "remote.plan_runs_what_was_approved",
         )
 
     def test_model_package_gate(self):

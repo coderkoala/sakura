@@ -586,6 +586,43 @@ seconds, showed raw `**bold**` and ended each answer with two long technical lin
 - **Speed:** `reasoning_effort = "low"` for the local model, the model is loaded when the gateway opens, and the prompt is
   ordered so the server can reuse what it has read. Numbers are in `CAPABILITY-BENCHMARK.md`.
 
+### `R16` Other computers and plans — **DONE**
+
+The bar: "ssh to X, then Y, then deploy" runs end to end, and the result is checked. Two questions were put to the owner
+and are still open: which computers, and whether to approve each step or the plan. Until then these choices hold. They
+are the careful ones, and each can be changed without rebuilding the rest.
+
+- **Hosts:** none, until the owner writes `~/.config/sakura/remote.toml`. No hosts are taken from `~/.ssh/config`.
+- **Commands:** only declared ones, with typed arguments. No free-form remote shell: that would be the generic shell the
+  invariants rule out, on a machine where a mistake costs more.
+- **Approval:** one for the whole plan, showing every step, command and address. A change on a production host is
+  approved by typing its name. A host counts as production unless the file says otherwise.
+- **Success:** a change must declare a `check`. Without its end marker a command's outcome is unknown, never good.
+- **Models:** a local model may read status and ask for a plan. Cloud models are not told that other computers exist.
+- **After an approval** the model goes on with the rest of the request. Before, the rest was silently lost.
+
+What measuring changed:
+
+- Asked to restart nginx on staging, where no such command is declared, the model asked to restart nginx on **this**
+  computer. Now the prompt forbids it, and tool descriptions and every approval card say which computer they are about. In
+  9 tries out of 9 with three such requests it asked for nothing on this computer: it said that it cannot, or asked only
+  for what is declared there.
+- With one tool per command and a rule about plans, five different chains became one plan with the right steps in 15 tries
+  out of 15. Without the rule it often asked for the first change only. Listing the commands inside the plan tool's text
+  instead took 110 seconds for ten requests, against 66.
+- Tool results carried about 400 tokens of ids and digests ahead of the status, so a long result lost its status when it
+  was cut. Results now start with the outcome.
+- Everything a program printed was kept in memory until it ended, and one of the patterns that hide secrets took 9.6
+  seconds on 32 KB of text full of dashes. A chatty host could have frozen Sakura or filled the memory. Both are fixed for
+  every program Sakura starts, not only for `ssh`.
+
+Checked over real ssh connections to a throwaway `sshd` on this computer, not yet with a real remote host: unknown,
+changed and accepted host keys, a refused login, odd arguments, long output, a plan, a failing step, a hollow success,
+a timeout, Ctrl-C, a dropped connection, a network that went silent (noticed after 74 s) and a server that is down.
+
+Limits: a command that was stopped on this side may keep running on the other one, and Sakura says so. Steps are fixed when
+the plan is approved: no step can use the output of an earlier one. A plan is not taken back when a later step fails.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -606,13 +643,16 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Done** |
 | `R14` | Jobs | Retry/backoff, pause/resume, timezones, scheduled approval expiry semantics, local notifications | Proposed |
 | `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | **Done** |
-| `R16` | Remote | "ssh to X, then Y, then deploy": declared hosts and commands, one plan, exact approval, checked results | Next |
+| `R16` | Remote | "ssh to X, then Y, then deploy": declared hosts and commands, one plan, exact approval, checked results | **Done** |
 | `R17` | Shell/UX | The gateway at a real terminal, conversations and notes | **Done** |
 
 Smaller ideas, not scheduled:
 
 | Idea | Why |
 | --- | --- |
+| Commands on this computer, declared like the remote ones | `deploy`, `backup` or `make test` here with the same check and approval |
+| `on_failure` for a declared command | A deploy that fails its check could go back by itself, inside the same approval |
+| A plan on a schedule | "deploy at 22:00" needs R14's rules for approvals that wait |
 | Continue a conversation from the shell (`sakura ask --conversation ID`, or the last one) | `? and tomorrow?` starts from nothing today |
 | Let the model answer without tools on its last step | A long search now ends in "reached max steps" with no answer |
 | Show the model the results of commands the user ran | "why did that fail?" after `?git status` needs a repeat today |
@@ -648,6 +688,9 @@ Smaller ideas, not scheduled:
   labels in gateway + human CLI, JSON unchanged.
 - R17: colour and live status at a real terminal, plain everywhere else (`style = "plain"` brings R9's look back);
   conversations continue for local models only; notes saved only by the user's own command.
+- R16: (chosen for the owner, to be confirmed) declared hosts and commands only; one approval per plan; production by
+  typing the host's name; a plan a model asked for runs only after approval. R12's "models cannot create or run tasks"
+  still holds: the task is made after the approval, by the executor.
 - R4: all session actions + inherited task/job ceiling snapshots; per-ask + durable task
   call budgets + session rate limits; all opt-in/unlimited; persistent named SQLite
   sessions (`session start/use/stop/status/list/reset/delete`, `--session`/env/config).

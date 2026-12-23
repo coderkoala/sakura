@@ -18,6 +18,7 @@ from sakura import context
 from sakura.config import ROLE_NAMES, config_from_dict
 from sakura.context import Prompt, earlier_turns, estimate_tokens, message_tokens, recent_messages
 from sakura.conversations import ConversationStore
+from sakura.gateway import Gateway
 from sakura.proc import CancelToken
 
 
@@ -250,17 +251,20 @@ class BudgetTests(ConversationTestCase):
         self.assertGreaterEqual(estimate_tokens("मलाई भोलि बिहान सात बजे सम्झाउनुहोस् कि म अफिस जानु पर्छ र कागजात लिनु पर्छ।"), 39)
 
     def test_a_refused_request_is_retried_smaller(self):
+        sizes = []
+
         def reply(body, n):
-            size = sum(len(m.get("content") or "") for m in body["messages"])
-            return too_long(size, 3000) if size > 3000 else answer("ok")
+            sizes.append(sum(len(m.get("content") or "") for m in body["messages"]))
+            return too_long(5000, 4096) if len(sizes) == 1 else answer("ok")
 
         app, model = self.start(reply)
         for number in range(3):
             app.conversations.append(self.conversation, "user", f"earlier {number}")
-            app.conversations.append(self.conversation, "assistant", "long " * 150)
+            app.conversations.append(self.conversation, "assistant", "long " * 50)
         result = self.ask(app, "new question")
         self.assertTrue(result.ok, result.error)
-        self.assertEqual(len(model.requests), 2)
+        self.assertEqual(len(sizes), 2)
+        self.assertLess(sizes[1], sizes[0])
         self.assertIn("new question", model.requests[1]["messages"][-1]["content"])
 
     def test_a_message_that_can_never_fit_says_so(self):
@@ -324,6 +328,103 @@ class AnswerTests(ConversationTestCase):
         self.assertEqual(result.status, "cancelled")
         self.assertEqual(result.steps[0]["status"], "cancelled")
         self.assertLess(time.monotonic() - started, 3)
+
+
+class CarryOnTests(ConversationTestCase):
+    """After the user approved what the model asked for, the same request goes on."""
+
+    def setUp(self):
+        super().setUp()
+        fake = self.tmp / "bin"
+        fake.mkdir()
+        write_executable(
+            fake / "systemctl",
+            f'#!/bin/sh\ncase "$*" in *restart*) echo "$*" >> {self.tmp}/restarts;; *is-active*) echo active;; '
+            "*) printf 'LoadState=loaded\\nActiveState=active\\nSubState=running\\n';; esac\n",
+        )
+        self.enterContext(mock.patch.dict(os.environ, {"PATH": f"{fake}:{os.environ['PATH']}"}))
+
+    @staticmethod
+    def two_calls():
+        """One reply that asks for a restart and, without waiting for it, for the time."""
+        reply = tool("cap_service__restart", {"service": "nginx"})
+        reply["choices"][0]["message"]["tool_calls"].append(
+            {"id": "c2", "type": "function", "function": {"name": "cap_time__now", "arguments": "{}"}}
+        )
+        return reply
+
+    def approve(self, app, asked):
+        record = app.approvals.get(asked.paused.approval_id)
+        app.approvals.approve(record["id"], record["args_digest"])
+        return app.executor.execute(record["capability_id"], record["args"], approval_id=record["id"])
+
+    def test_it_goes_on_with_the_result(self):
+        replies = [tool("cap_system__status", {}), self.two_calls(), tool("cap_time__now", {}), answer("Restarted at noon.")]
+        app, model = self.start(lambda body, n: replies[n - 1] if n <= 4 else answer("ok"))
+        asked = self.ask(app, "check, restart nginx, then tell me the time")
+        self.assertEqual((asked.status, asked.paused.approval_id), ("approval_required", asked.approval["approval_id"]))
+        self.assertNotIn("paused", asked.to_dict())
+        finished = app.planner.carry_on(asked.paused, self.approve(app, asked))
+        self.assertEqual((finished.status, finished.answer), ("succeeded", "Restarted at noon."))
+        self.assertEqual([step["capability_id"] for step in finished.steps], ["time.now"])
+        before, after = model.requests[1]["messages"], model.requests[2]["messages"]
+        self.assertEqual(after[: len(before)], before)  # what was read before is still there, and in the server's cache
+        call, result = after[len(before):]
+        self.assertEqual([entry["id"] for entry in call["tool_calls"]], ["c1"])  # the call that never ran is not mentioned
+        self.assertEqual((result["role"], result["tool_call_id"]), ("tool", "c1"))
+        self.assertTrue(result["content"].startswith("<untrusted_data"))
+        self.assertIn('"status": "succeeded"', result["content"])
+        self.assertEqual((self.tmp / "restarts").read_text(), "restart nginx\n")
+        # Saved are the user's one question, what became of the request, and the answer.
+        self.ask(app, "thanks")
+        shown = model.requests[-1]["messages"][1:]
+        self.assertEqual([message["role"] for message in shown], ["user", "assistant", "assistant", "user"])
+        self.assertIn("It ran and succeeded", shown[1]["content"])
+        self.assertEqual(shown[2]["content"], "Restarted at noon.")
+        self.assertEqual(app.conversations.recent_questions(), ["check, restart nginx, then tell me the time", "thanks"])
+
+    def test_a_failure_is_passed_on_and_a_second_request_waits_too(self):
+        app, model = self.start(lambda body, n: self.two_calls() if n < 3 else answer("It keeps failing."))
+        write_executable(self.tmp / "bin" / "systemctl", "#!/bin/sh\necho no such unit >&2; exit 5\n")
+        asked = self.ask(app, "restart nginx")
+        again = app.planner.carry_on(asked.paused, self.approve(app, asked))
+        self.assertEqual(again.status, "approval_required")
+        self.assertNotEqual(again.paused.approval_id, asked.paused.approval_id)
+        self.assertIn("no such unit", model.requests[1]["messages"][-1]["content"])
+        finished = app.planner.carry_on(again.paused, self.approve(app, again))
+        self.assertEqual(finished.answer, "It keeps failing.")
+        self.assertEqual(len(app.conversations.recent_questions()), 1)
+
+    def test_a_long_result_is_cut_to_fit(self):
+        app, model = self.start(lambda body, n: self.two_calls() if n == 1 else answer("ok"))
+        asked = self.ask(app, "restart nginx")
+        result = self.approve(app, asked)
+        result.output = {"output": "word " * 20000}
+        app.planner.carry_on(asked.paused, result)
+        request = model.requests[-1]
+        shown = request["messages"][-1]["content"]
+        self.assertIn('"status": "succeeded"', shown)  # the outcome comes first, so it is never what is cut off
+        self.assertIn("service nginx is active", shown)
+        self.assertTrue(shown.endswith("...[truncated]\n</untrusted_data>"))
+        used = sum(map(message_tokens, request["messages"])) + estimate_tokens(json.dumps(request["tools"]))
+        self.assertLess(used + request["max_tokens"], app.config.role_context_length("primary"))
+
+    def test_only_the_question_that_was_just_asked(self):
+        app, model = self.start(lambda body, n: self.two_calls() if n in (1, 3, 5) else answer(f"answer {n}"))
+        gateway = Gateway(
+            app, input_fn=lambda prompt: "" if "more" in prompt else "y", output_fn=lambda text: None, interactive=True
+        )
+
+        def say(*lines):
+            before = len(model.requests)
+            for line in lines:
+                gateway.handle_line(line)
+            return len(model.requests) - before
+
+        self.assertEqual(say("restart nginx", "approve"), 2)  # asked, and went on
+        self.assertEqual(say("restart nginx", "what is new?", "approve"), 2)  # asked twice; the first is over
+        self.assertEqual(say("restart nginx", "new", "approve"), 1)
+        self.assertEqual((self.tmp / "restarts").read_text(), "restart nginx\n" * 3)
 
 
 class ClockTests(unittest.TestCase):

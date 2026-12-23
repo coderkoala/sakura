@@ -63,7 +63,7 @@ KNOWN_EXTENSIONS = {
 
 @dataclass
 class RouteResult:
-    kind: str  # gateway | capability | ask | remember | unknown | manifest
+    kind: str  # gateway | capability | ask | remember | message | unknown | manifest
     capability_id: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
     text: str | None = None

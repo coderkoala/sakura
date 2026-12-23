@@ -1,6 +1,7 @@
 """Exact-arguments approval store (single-use, expiring, digest-bound)."""
 
 import json
+import shlex
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -21,6 +22,12 @@ def _expired(expires_at: str, now: datetime | None = None) -> bool:
     if exp.tzinfo is None:
         exp = exp.replace(tzinfo=timezone.utc)
     return now >= exp
+
+
+def approve_command(approval_id: str, digest: str, preview: dict[str, Any] | None) -> str:
+    """What to type in a shell to approve a request."""
+    confirm = (preview or {}).get("confirm")
+    return f"sakura approvals approve {approval_id} --digest {digest}" + (f" --confirm {shlex.quote(confirm)}" if confirm else "")
 
 
 class ApprovalStore:
@@ -111,7 +118,10 @@ class ApprovalStore:
             ).fetchall()
         return [self._decode(dict(r)) for r in rows]
 
-    def approve(self, approval_id: str, digest: str) -> dict[str, Any]:
+    def approve(
+        self, approval_id: str, digest: str, *, confirm: str = "", reason: str | None = None
+    ) -> dict[str, Any]:
+        """`confirm` is what the user typed when the preview asks for more than a yes, such as a host's name."""
         row = self._row(approval_id)
         if row is None:
             raise ApprovalError(f"unknown approval request: {approval_id}")
@@ -127,10 +137,14 @@ class ApprovalStore:
             raise ApprovalError(
                 f"approval digest mismatch: supplied {digest} does not match exact arguments digest {row['args_digest']}"
             )
+        wanted = (json.loads(row["preview_json"]) or {}).get("confirm")
+        if wanted and confirm != wanted:
+            raise ApprovalError(f"this changes production: approving it takes typing {wanted!r}")
         now = utc_now()
         cur = self.db.conn.execute(
-            "UPDATE approvals SET status='approved', decided_at=? WHERE id=? AND status='pending' AND args_digest=?",
-            (now, approval_id, digest),
+            """UPDATE approvals SET status='approved', decided_at=?, reason=?
+               WHERE id=? AND status='pending' AND args_digest=?""",
+            (now, reason, approval_id, digest),
         )
         self.db.conn.commit()
         if cur.rowcount != 1:
@@ -152,6 +166,14 @@ class ApprovalStore:
         )
         self.db.conn.commit()
         return self.get(approval_id)
+
+    def withdraw(self, approval_id: str, reason: str) -> None:
+        """Take back an approval that was not used."""
+        self.db.conn.execute(
+            "UPDATE approvals SET status='expired', reason=? WHERE id=? AND status IN ('pending','approved')",
+            (reason, approval_id),
+        )
+        self.db.conn.commit()
 
     def consume(
         self, approval_id: str, capability_id: str, digest: str

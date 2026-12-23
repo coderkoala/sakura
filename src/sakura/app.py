@@ -20,7 +20,9 @@ from .memory import MemoryStore
 from .model_packages import ModelPackages
 from .models import ModelRegistry
 from .planner import Planner
+from .plans import plan_capability
 from .policy import Policy
+from .remote import RemoteConfig, load_remote, remote_capabilities
 from .runtime import RuntimePaths
 from .service import ModelServiceManager
 from .session import SessionManager
@@ -48,6 +50,7 @@ class SakuraApp:
     tasks: TaskManager
     documents: DocumentIndex
     sessions: SessionManager
+    remote: RemoteConfig
 
     @classmethod
     def create(
@@ -65,6 +68,9 @@ class SakuraApp:
         db = Database(paths.db_path)
         sessions = SessionManager(db, override_name=session_name)
         registry = default_registry()
+        remote = load_remote(paths.remote_path)
+        for capability in remote_capabilities(remote):
+            registry.register(capability)
         policy = Policy()
         approvals = ApprovalStore(db)
         audit = AuditLog(db)
@@ -114,6 +120,7 @@ class SakuraApp:
             session_manager=sessions,
         )
         tasks = TaskManager(db, executor, session_manager=sessions)
+        registry.register(plan_capability(registry, tasks))
         return cls(
             paths=paths,
             config=config,
@@ -134,6 +141,7 @@ class SakuraApp:
             tasks=tasks,
             documents=documents,
             sessions=sessions,
+            remote=remote,
         )
 
     def context(self) -> CapabilityContext:

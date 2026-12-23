@@ -9,7 +9,13 @@ from typing import Any
 from .capabilities import Capability, CapabilityContext, is_sensitive_path, resolve_path
 
 PATH_ARG_KEYS = frozenset({"input", "output", "root", "path"})
-APPROVAL_RISKS = frozenset({"destructive", "privileged", "external", "irreversible"})
+# What needs approval whoever asks, and why.
+APPROVAL_RISKS = {
+    "destructive": "it can destroy data",
+    "external": "it acts outside this computer",
+    "irreversible": "it cannot be undone",
+    "privileged": "it needs special rights",
+}
 ALLOWED_ACTORS = frozenset({"user", "model"})
 ALLOWED_SOURCES = frozenset({"cli", "deterministic", "model", "job", "task"})
 
@@ -36,9 +42,16 @@ def canonical_args_json(args: dict[str, Any]) -> str:
     return json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def canonical_digest(capability_id: str, args: dict[str, Any]) -> str:
-    payload = capability_id + "\n" + canonical_args_json(args)
+def canonical_digest(capability_id: str, args: dict[str, Any], *binding: str) -> str:
+    payload = "\n".join([capability_id, canonical_args_json(args), *binding])
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def request_digest(capability: Capability, args: dict[str, Any], ctx: CapabilityContext) -> str:
+    """What an approval is bound to: the exact arguments, what the capability itself adds, and every step of a plan."""
+    binding = [capability.binding_fn(args, ctx)] if capability.binding_fn else []
+    binding += [request_digest(step, values, ctx) for step, values in capability.steps(args, ctx)]
+    return canonical_digest(capability.id, args, *binding)
 
 
 class Policy:
@@ -52,8 +65,9 @@ class Policy:
         *,
         actor: str,
         source: str,
+        digest: str | None = None,
     ) -> PolicyDecision:
-        digest = canonical_digest(capability.id, args)
+        digest = digest or request_digest(capability, args, ctx)
         if actor not in ALLOWED_ACTORS:
             return PolicyDecision("deny", [f"unknown actor: {actor!r}"], [], digest)
         if source not in ALLOWED_SOURCES:
@@ -61,7 +75,11 @@ class Policy:
         risks = set(capability.dynamic_risk(args, ctx))
         reasons: list[str] = []
 
-        path_denials = self._check_paths(capability.id, args, ctx, actor)
+        path_denials = [
+            reason
+            for target, values in [(capability, args), *capability.steps(args, ctx)]
+            for reason in self._check_paths(target.id, values, ctx, actor)
+        ]
         if path_denials:
             return PolicyDecision(
                 "deny",
@@ -72,12 +90,12 @@ class Policy:
             )
 
         required_risks: set[str] = set()
-        for risk in sorted(risks & APPROVAL_RISKS):
+        for risk in sorted(risks & APPROVAL_RISKS.keys()):
             required_risks.add(risk)
-            reasons.append(f"risk '{risk}' requires approval bound to exact arguments")
+            reasons.append(f"{risk} ({APPROVAL_RISKS[risk]})")
         if actor == "model" and "modify" in risks:
             required_risks.add("modify")
-            reasons.append("model-proposed filesystem modification requires approval")
+            reasons.append("modify (a model asked for the change)")
         if actor == "model" and "read" in risks and not required_risks:
             reasons.append("read-only capability allowed for model with registered typed args")
 

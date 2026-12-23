@@ -9,12 +9,14 @@ import shutil
 import sys
 import tomllib
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
+from .approvals import approve_command
 from .config import ConfigError, ROLE_NAMES, default_config
 from .data import DataError
 from .db import DatabaseUnavailable
@@ -39,8 +41,11 @@ from .memory import MemoryError
 from .model_packages import ModelPackageError
 from .namespace import NAMESPACES, route_argv
 from .planner import PlanResult
+from .plans import route_remote
 from .privacy import ensure_private_dir, write_private_json, write_private_text
 from .proc import CancelToken, sigint_cancel
+from .remote import TEMPLATE as REMOTE_TEMPLATE
+from .remote import remote_facts, remote_lines
 from .render import (
     provenance_documents,
     provenance_execution,
@@ -72,6 +77,7 @@ SUBCOMMANDS = [
     "session",
     "audit",
     "manifest",
+    "remote",
     "status",
     "shell",
     "config",
@@ -114,7 +120,7 @@ def _interactive_approver(json_output: bool):
     if json_output or not sys.stdin.isatty():
         return None
 
-    def approve(payload: dict[str, Any]) -> bool:
+    def approve(payload: dict[str, Any]) -> bool | str:
         print("Approval required for exact arguments:")
         print(f"  capability: {payload['capability_id']}")
         print(f"  digest:     {payload['args_digest']}")
@@ -125,11 +131,13 @@ def _interactive_approver(json_output: bool):
             )
         for reason in payload.get("reasons", []):
             print(f"  reason:     {reason}")
+        wanted = (payload.get("preview") or {}).get("confirm")
+        question = f"This changes production. To approve, type {wanted}: " if wanted else "Approve these exact arguments? [y/N] "
         try:
-            answer = input("Approve these exact arguments? [y/N] ")
+            answer = input(question).strip()
         except (EOFError, KeyboardInterrupt):
             return False
-        return answer.strip().lower() in ("y", "yes")
+        return answer if answer == wanted else not wanted and answer.lower() in ("y", "yes")
 
     return approve
 
@@ -152,12 +160,9 @@ def _print_execution(result: ExecutionResult, json_output: bool) -> int:
         if result.preview:
             print("preview:")
             print(json.dumps(result.preview, indent=2, ensure_ascii=False, sort_keys=True))
-        print(
-            f"approve with: sakura approvals approve {result.approval_id} --digest {result.args_digest}"
-        )
-        print(
-            f"then run: sakura do {result.capability_id} --args '{json.dumps(result.args, ensure_ascii=False, sort_keys=True)}' --approval-id {result.approval_id}"
-        )
+        print(f"approve with: {approve_command(result.approval_id, result.args_digest, result.preview)}")
+        arguments = shlex.quote(json.dumps(result.args, ensure_ascii=False, sort_keys=True))
+        print(f"then run: sakura do {result.capability_id} --args {arguments} --approval-id {result.approval_id}")
     else:
         print(provenance_execution(result))
         print(f"status: {result.status}")
@@ -242,18 +247,16 @@ def _run_planner_command(
 ) -> int:
     if stream and not json_output and app.config.gateway_style == "auto" and is_screen(sys.stdout):
         theme = Theme(not os.environ.get("NO_COLOR"))
-        result = ask_on_screen(
-            app,
+        ask = partial(
+            app.planner.ask,
             text,
-            theme,
-            app.config.gateway_width,
-            decide="open ?sakura and type approve",
             role=role,
             explicit_provider=explicit_provider,
             save=save,
             extended_context=extended_context,
             timeout_s=timeout_s,
         )
+        result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="open ?sakura and type approve")
         return _plan_exit_code(result)
     token = CancelToken()
     printed_chunks = False
@@ -347,6 +350,11 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
     route = route_argv(tokens, cwd=os.getcwd(), manifest_bridge=bridge)
     if route.kind == "gateway":
         return Gateway(app, interactive=sys.stdin.isatty() if not json_output else False).run()
+    if route.kind == "ask":
+        route = route_remote(route.text or "", app.registry, app.remote) or route
+    if route.kind == "message":
+        _emit_json(route.to_dict()) if json_output else print(route.message)
+        return 1
     if route.kind == "capability":
         result = app.executor.execute(
             route.capability_id,
@@ -499,7 +507,7 @@ def _cmd_approvals(app: SakuraApp, args) -> int:
                 print(json.dumps(item, indent=2, ensure_ascii=False, default=str))
             return 0
         if args.approvals_command == "approve":
-            item = app.approvals.approve(args.id, args.digest)
+            item = app.approvals.approve(args.id, args.digest, confirm=args.confirm)
         elif args.approvals_command == "deny":
             item = app.approvals.deny(args.id, args.digest)
         else:
@@ -512,6 +520,29 @@ def _cmd_approvals(app: SakuraApp, args) -> int:
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+
+def _cmd_remote(app: SakuraApp, args) -> int:
+    if args.remote_command == "template":
+        print(REMOTE_TEMPLATE, end="")
+        return 0
+    remote = app.remote
+    if args.remote_command != "check" or remote.problem or not remote.hosts:
+        _emit_json(remote_facts(remote)) if args.json else print("\n".join(remote_lines(remote)))
+        return 1 if remote.problem else 0
+    if args.host and args.host not in remote.hosts:
+        print(f"error: {args.host} is not declared in {remote.path}", file=sys.stderr)
+        return 1
+    results = []
+    for name in [args.host] if args.host else remote.hosts:
+        result = app.executor.execute(f"remote.{name}.status", {}, actor="user", source="cli")
+        results.append(result)
+        if not args.json:
+            output = result.output or {}
+            print(f"ok     {name}: {output['hostname']}, load {output['load_average'][0]}" if result.ok else f"failed {result.error}")
+    if args.json:
+        _emit_json([result.to_dict() for result in results])
+    return 0 if all(result.ok for result in results) else 1
 
 
 def _service_status_lines(payload: dict[str, Any]) -> list[str]:
@@ -1988,6 +2019,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
     checks["audit_chain"] = app.audit.verify_chain()
     manifest = app.manifest()
     checks["manifest"] = {"status": manifest.status, "warnings": manifest.warnings}
+    checks["remote"] = {"hosts": len(app.remote.hosts), "problem": app.remote.problem}
     checks["model_roles"] = {
         role: {
             "configured": bool(app.config.roles.get(role)),
@@ -2038,6 +2070,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
         print(f"privacy: {'OK' if privacy['ok'] else 'FAILED'}")
         for error in privacy.get("errors", []):
             print(f"  - [{error['code']}] {error['message']}")
+        print(f"other computers: {f'{app.remote.path} is ignored: {app.remote.problem}' if app.remote.problem else len(app.remote.hosts)}")
         print(f"manifest: {manifest.status}")
         print("model roles:")
         for role, info in checks["providers"].items():
@@ -2504,6 +2537,8 @@ def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
             candidates.extend(["list", "show", "verify"])
         elif sub == "approvals":
             candidates.extend(["list", "show", "approve", "deny"])
+        elif sub == "remote":
+            candidates.extend(app.remote.hosts if prior[-1] == "check" else ["list", "check", "template"])
         elif sub == "manifest":
             candidates.extend(["show", "validate", "commands", "bridge", "namespaces", "resolve"])
         elif sub == "diagnostics":
@@ -2663,8 +2698,20 @@ def build_parser() -> argparse.ArgumentParser:
         sp = appr_sub.add_parser(action)
         sp.add_argument("id")
         sp.add_argument("--digest", required=True)
+        if action == "approve":
+            sp.add_argument("--confirm", default="", metavar="HOST", help="the production host's name, when the request asks for it")
         _add_json(sp)
     p_appr.set_defaults(func=_cmd_approvals)
+
+    p_remote = sub.add_parser("remote", help="other computers: what Sakura may run there (remote.toml)")
+    remote_sub = p_remote.add_subparsers(dest="remote_command")
+    _add_json(p_remote)
+    _add_json(remote_sub.add_parser("list", help="declared hosts and commands"))
+    sp = remote_sub.add_parser("check", help="connect to every declared host, or to one, and show its status")
+    sp.add_argument("host", nargs="?")
+    _add_json(sp)
+    remote_sub.add_parser("template", help="print an example remote.toml")
+    p_remote.set_defaults(func=_cmd_remote)
 
     p_models = sub.add_parser("models", help="show model roles, providers and availability")
     models_sub = p_models.add_subparsers(dest="models_command")

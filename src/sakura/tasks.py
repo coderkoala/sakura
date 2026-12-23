@@ -5,20 +5,23 @@ through the existing Executor (policy, exact-argument approval, independent veri
 audit) with actor="user", source="task". Completed steps are never re-executed on
 resume/restart; a step left running by a crash becomes `interrupted` and requires
 explicit retry. Tasks are separate from one-shot jobs and are user-CLI/gateway only.
+
+Each step that needs approval asks for its own. The exception is a plan (`plans.py`): the user approved all its steps at
+once, so `approve_steps` hands every step a single-use approval, and what the plan did not get to use is taken back.
 """
 
 import json
 import os
 import re
 import uuid
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .approvals import ApprovalError
 from .capabilities import CapabilityContext, CapabilityError, resolve_path_arguments
 from .db import Database, utc_now
 from .executor import Executor
-from .policy import canonical_digest
 from .proc import CancelToken
 from .session import SessionError
 
@@ -266,6 +269,8 @@ class TaskManager:
                 raise TaskError(f"step {step_id!r} args must be a JSON object")
             try:
                 capability = self.executor.registry.get(capability_id)
+                if capability.steps_fn is not None:
+                    raise TaskError("a task may not contain a plan: give its steps to the task")
                 normalized = resolve_path_arguments(capability.validate(args), work_cwd)
             except (CapabilityError, ValueError, TypeError) as exc:
                 raise TaskError(f"step {step_id!r} is invalid: {exc}") from exc
@@ -281,7 +286,7 @@ class TaskManager:
                     "step_id": step_id,
                     "capability_id": capability_id,
                     "args": normalized,
-                    "args_digest": canonical_digest(capability_id, normalized),
+                    "args_digest": decision.digest,
                 }
             )
         task_id = "task_" + uuid.uuid4().hex[:16]
@@ -326,6 +331,48 @@ class TaskManager:
             self.db.conn.rollback()
             raise
         return self.get(task_id)
+
+    # ---- approvals given with a plan ------------------------------------
+
+    def approve_steps(self, task_id: str, plan_approval_id: str) -> None:
+        """Turn the approval of a whole plan, already used up by the plan, into one single-use approval per step."""
+        approvals, policy = self.executor.approvals, self.executor.policy
+        if approvals.get(plan_approval_id)["status"] != "used":
+            raise TaskError(f"approval {plan_approval_id} was not used for a plan")
+        task = self.get(task_id)
+        ctx = self._context(task)
+        capabilities = [self.executor.registry.get(step["capability_id"]) for step in task["steps"]]
+        # The last step may only start after all the others took as long as they may.
+        ttl = self.executor.approval_ttl_seconds + int(sum(capability.timeout_s for capability in capabilities))
+        for step, capability in zip(task["steps"], capabilities):
+            decision = policy.evaluate(capability, step["args"], ctx, actor="user", source="task")
+            if not decision.requires_approval:
+                continue
+            preview = capability.preview(step["args"], ctx)
+            request = approvals.create_request(
+                capability_id=capability.id,
+                args=step["args"],
+                digest=decision.digest,
+                actor="user",
+                source="task",
+                preview=preview,
+                ttl_seconds=ttl,
+            )
+            self._update_step(task_id, step["step_index"], approval_id=request["id"], args_digest=decision.digest)
+            approvals.approve(
+                request["id"], decision.digest, confirm=preview.get("confirm", ""), reason=f"part of plan {plan_approval_id}"
+            )
+
+    def _withdraw_approvals(self, task_id: str) -> None:
+        """Take back what steps were given in advance, once the task has stopped before them."""
+        for step in self._steps_for(task_id):
+            if step["status"] == "pending" and step.get("approval_id"):
+                self.executor.approvals.withdraw(step["approval_id"], "the plan stopped before this step")
+                self._update_step(task_id, step["step_index"], approval_id=None)
+        self.db.conn.commit()
+
+    def _context(self, task: dict[str, Any], cancel_token: CancelToken | None = None) -> CapabilityContext:
+        return replace(self.executor.context(cancel_token), cwd=task["cwd"])
 
     # ---- control ---------------------------------------------------------
 
@@ -388,6 +435,7 @@ class TaskManager:
                 error="cancelled",
             )
             self.db.conn.commit()
+            self._withdraw_approvals(task_id)
             return self.get(task_id)
         if state == "running":
             self._update_task(
@@ -490,7 +538,31 @@ class TaskManager:
 
     # ---- execution loop --------------------------------------------------
 
-    def run(self, task_id: str, *, max_steps: int | None = None) -> dict[str, Any]:
+    def run(
+        self,
+        task_id: str,
+        *,
+        max_steps: int | None = None,
+        cancel_token: CancelToken | None = None,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        """Run the steps that are left, in order. `on_event` hears "step" before each one and "step_done" after it."""
+        try:
+            return self._run_steps(task_id, max_steps, cancel_token, on_event or (lambda name, data: None))
+        finally:
+            if self._raw_task(task_id)["state"] in RETRYABLE_TASK_STATES:
+                self._withdraw_approvals(task_id)
+
+    def _run_steps(
+        self,
+        task_id: str,
+        max_steps: int | None,
+        cancel_token: CancelToken | None,
+        on_event: Callable[[str, dict[str, Any]], None],
+    ) -> dict[str, Any]:
+        def stopped() -> bool:
+            return bool(cancel_token and cancel_token.is_cancelled()) or self._cancel_requested(task_id)
+
         if max_steps is not None:
             if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1:
                 raise TaskError("max_steps must be a positive integer")
@@ -533,7 +605,7 @@ class TaskManager:
 
         steps_run = 0
         while True:
-            if self._cancel_requested(task_id):
+            if stopped():
                 now = utc_now()
                 self.db.conn.execute(
                     """UPDATE task_steps
@@ -701,12 +773,12 @@ class TaskManager:
                 )
                 self.db.conn.commit()
             else:
+                approval_id = step.get("approval_id")  # given with the whole plan
                 self._update_step(
                     task_id,
                     step["step_index"],
                     status="running",
                     attempts=step["attempts"] + 1,
-                    approval_id=None,
                     audit_id=None,
                     result_json=None,
                     verification_json=None,
@@ -718,13 +790,8 @@ class TaskManager:
                 self._update_task(task_id, state="running", updated_at=now)
                 self.db.conn.commit()
 
-            ctx = CapabilityContext(
-                cwd=task["cwd"],
-                memory=self.executor.memory_store,
-                cancel_token=CancelToken(
-                    external_check=lambda tid=task_id: self._cancel_requested(tid)
-                ),
-            )
+            ctx = self._context(task, CancelToken(external_check=stopped))
+            on_event("step", {**step, "number": next_index + 1, "total": len(steps)})
             try:
                 result = self.executor.execute(
                     step["capability_id"],
@@ -756,6 +823,7 @@ class TaskManager:
                 self.db.conn.commit()
                 return self.get(task_id)
 
+            on_event("step_done", {"number": next_index + 1, "total": len(steps), "result": result})
             steps_run += 1
             now = utc_now()
             result_json = _dump_json(result.output)

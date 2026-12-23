@@ -16,7 +16,11 @@ from .verify import VerificationResult
 
 
 class CapabilityError(RuntimeError):
-    """Capability execution failed."""
+    """Capability execution failed. `output` is what it had produced until then."""
+
+    def __init__(self, message: str, output: dict[str, Any] | None = None):
+        super().__init__(message)
+        self.output = output
 
 
 class VerificationError(CapabilityError):
@@ -186,6 +190,10 @@ class CapabilityContext:
     memory: Any = None
     documents: Any = None
     max_output_chars: int = 12000
+    # Set by the executor for the run itself.
+    actor: str = ""
+    approval_id: str | None = None
+    on_event: Callable[[str, dict[str, Any]], None] | None = None
 
 
 @dataclass
@@ -203,6 +211,12 @@ class Capability:
     timeout_s: float = 30.0
     model_local_only: bool = False
     dynamic_risk_fn: Callable[[dict[str, Any], CapabilityContext], frozenset[str]] | None = None
+    # Checks and rewrites arguments after their types were checked.
+    normalize_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    # Anything besides the arguments that decides what would happen. An approval is void when it changes.
+    binding_fn: Callable[[dict[str, Any], CapabilityContext], str] | None = None
+    # For a capability that only runs others: which, with which arguments. Policy judges it by them.
+    steps_fn: Callable[[dict[str, Any], CapabilityContext], "list[tuple[Capability, dict[str, Any]]]"] | None = None
 
     def __post_init__(self) -> None:
         if not self.id or not re.fullmatch(r"[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+", self.id):
@@ -227,17 +241,21 @@ class Capability:
                 raise ArgValidationError(f"missing required argument {name!r} for {self.id}")
             elif spec.default is not None:
                 normalized[name] = spec.default
-        return normalized
+        return self.normalize_fn(normalized) if self.normalize_fn else normalized
+
+    def steps(self, args: dict[str, Any], ctx: CapabilityContext) -> "list[tuple[Capability, dict[str, Any]]]":
+        return self.steps_fn(args, ctx) if self.steps_fn else []
 
     def dynamic_risk(self, args: dict[str, Any], ctx: CapabilityContext) -> frozenset[str]:
-        if self.dynamic_risk_fn is None:
-            return self.risk
-        return self.risk | self.dynamic_risk_fn(args, ctx)
+        own = self.dynamic_risk_fn(args, ctx) if self.dynamic_risk_fn else frozenset()
+        return self.risk.union(own, *(step.dynamic_risk(values, ctx) for step, values in self.steps(args, ctx)))
 
     def preview(self, args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         payload = self.preview_fn(args, ctx)
         payload.setdefault("capability", self.id)
-        payload["risk"] = sorted(self.risk)
+        if self.steps_fn is None:  # each step of a plan says this for itself
+            payload.setdefault("on", "this computer")
+        payload["risk"] = sorted(self.dynamic_risk(args, ctx))
         payload["permission"] = self.permission
         payload["idempotency"] = self.idempotency
         payload["rollback"] = self.rollback

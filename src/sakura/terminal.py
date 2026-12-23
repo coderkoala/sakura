@@ -359,6 +359,13 @@ def human_bytes(count: float) -> str:
     return ""
 
 
+def last_lines(text: str, count: int, more: str) -> str:
+    """The end of a long output, and where to read `more`."""
+    lines = text.split("\n")
+    left = len(lines) - count
+    return text if left <= 0 else "\n".join([f"... {left} earlier lines: {more}", *lines[-count:]])
+
+
 def _value(key: str, value: Any) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
@@ -373,7 +380,7 @@ def _value(key: str, value: Any) -> str:
     return clean(str(value))
 
 
-LABELS = {"branch_header": "branch", "restart_returncode": "exit code"}
+LABELS = {"branch_header": "branch", "restart_returncode": "exit code", "returncode": "exit code"}
 
 
 def describe_output(output: dict[str, Any], theme: Theme, args: dict[str, Any] | None = None) -> list[str]:
@@ -423,7 +430,7 @@ def _gauge(name: str, used: float, total: float, text: str, theme: Theme) -> str
 
 
 def describe_status(output: dict[str, Any], theme: Theme) -> list[str]:
-    """`system.status` as gauges: how much of each thing is in use."""
+    """The status of this or another computer as gauges: how much of each thing is in use."""
     hours, minutes = divmod(int(output.get("uptime_seconds") or 0) // 60, 60)
     lines = [f"  {clean(output.get('hostname'))}, kernel {clean(output.get('kernel'))}, up {hours} h {minutes} min"]
     load, cores = output.get("load_average"), output.get("cpu_count")
@@ -445,6 +452,9 @@ def describe_status(output: dict[str, Any], theme: Theme) -> list[str]:
             heat = f", {gpu['temperature_c']} °C" if gpu.get("temperature_c") is not None else ""
             text = f"{human_bytes(used * 1024**2)} of {human_bytes(total * 1024**2)}{heat}, {gpu.get('name')}"
             lines.append(_gauge("gpu", used, total, text, theme))
+    if "failed_units" in output:
+        failed = ", ".join(map(clean, output["failed_units"]))
+        lines.append(theme("bad", f"  failed services: {failed}") if failed else theme("dim", "  no failed services"))
     return lines
 
 
