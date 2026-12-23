@@ -140,6 +140,12 @@ class Executor:
         audit_context: dict[str, Any] | None = None,
     ) -> int:
         finished = utc_now()
+        details_payload = dict(details or {})
+        if error:
+            details_payload["error"] = error
+        log_fn = self.registry.get(capability_id).log_fn if self.registry.has(capability_id) else None
+        if log_fn is not None:
+            args, output, details_payload = (log_fn(value) for value in (args, output, details_payload))
         output_summary = None
         if output is not None:
             try:
@@ -147,11 +153,8 @@ class Executor:
             except TypeError:
                 text = str(output)
             output_summary = text[:8000]
-        details_payload = dict(details or {})
         if audit_context:
             details_payload.setdefault("model_package", dict(audit_context))
-        if error:
-            details_payload["error"] = error
         record_id, _ = self.audit.append(
             audit_context=audit_context,
             request_id=request_id,

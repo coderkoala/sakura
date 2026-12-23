@@ -218,6 +218,10 @@ class Capability:
     normalize_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     # Anything besides the arguments that decides what would happen. An approval is void when it changes.
     binding_fn: Callable[[dict[str, Any], CapabilityContext], str] | None = None
+    # Only as a request of its own, while the user looks on: never as a step of a plan or a task, and never in a job.
+    alone: bool = False
+    # What the log keeps of the arguments, the preview, the output and an error. Without it, all of them.
+    log_fn: Callable[[Any], Any] | None = None
     # For the library (kit.py): what a user would type to get this, and that a model finds it on the shelf (shelf.py).
     phrases: tuple[str, ...] = ()
     on_shelf: bool = False

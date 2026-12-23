@@ -186,9 +186,9 @@ class SakuraApp:
         self._offer(web_capabilities(self.web), self.web.enabled)
 
     def set_browser(self, mode: str) -> None:
-        """The same for the browser window."""
+        """The same for the browser window. Its tools do not exist either while something that it needs is missing."""
         self.browser.mode = mode
-        self._offer(browser_capabilities(self.browser), self.browser.enabled)
+        self._offer(browser_capabilities(self.browser), self.browser.usable())
 
     def context(self) -> CapabilityContext:
         return CapabilityContext(

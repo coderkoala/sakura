@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from .approvals import ApprovalError
+from .browser import BROWSER_IDS, BROWSER_RULE, OPEN_ID, STEPS, BrowserAccess
 from .config import Config
 from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, notes_for_prompt, stamp, system_prompt
 from .conversations import ConversationStore
@@ -27,7 +28,6 @@ from .providers import ChatRequest, ContextOverflow, ProviderError
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
 from .system import local_timezone_name
-from .browser import BROWSER_IDS, BROWSER_RULE, OPEN_ID, STEPS, BrowserAccess
 from .web import EXTRA_STEPS, LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, may_be_outdated, month_name
 
 
@@ -293,7 +293,8 @@ class Planner:
                 approval = self._approval(facts["approval_id"])
                 if approval is None or approval["capability_id"] not in LOOKUP_IDS:
                     lookups.hide([message["content"], self._approval_outcome(facts["approval_id"])])
-                self._hold_on(approval, lookups)
+                lookups.allowed |= self._holds_on(approval)
+                lookups.window_allowed |= self._holds_on(approval, BROWSER_IDS)
             elif not facts.get("public"):
                 lookups.hide(message["content"])
             lookups.restore(facts.get("pages") or [])
@@ -301,11 +302,12 @@ class Planner:
         return lookups
 
     @staticmethod
-    def _hold_on(approval: dict[str, Any] | None, lookups: Lookups) -> None:
-        """Note what the user approved for the rest of the conversation. Only their used approval says so, and only for what it was about."""
-        if approval and approval["status"] == "used" and (approval["preview"] or {}).get("scope") == "conversation":
-            lookups.allowed |= approval["capability_id"] in LOOKUP_IDS
-            lookups.window_allowed |= approval["capability_id"] in BROWSER_IDS
+    def _holds_on(approval: dict[str, Any] | None, ids: frozenset[str] = LOOKUP_IDS) -> bool:
+        """Whether the user approved such requests for the rest of the conversation. Only their used approval says so."""
+        return bool(
+            approval and approval["status"] == "used" and approval["capability_id"] in ids
+            and (approval["preview"] or {}).get("scope") == "conversation"
+        )
 
     def _unchecked(self, question: str, answer: str, steps: list[dict[str, Any]], entry: Any, lookups: Lookups | None) -> str:
         """What the user is told under an answer that may be out of date, because nothing current was looked at."""
@@ -577,7 +579,8 @@ class Planner:
             paused, approved = after
             prompt, lookups = paused.prompt, paused.lookups
             if lookups is not None:
-                self._hold_on(self._approval(paused.approval_id), lookups)
+                lookups.allowed |= self._holds_on(self._approval(paused.approval_id))
+                lookups.window_allowed |= self._holds_on(self._approval(paused.approval_id), BROWSER_IDS)
                 if approved.capability_id not in LOOKUP_IDS:
                     lookups.hide([approved.output, approved.error])
                     lookups.used_local = True

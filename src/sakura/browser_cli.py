@@ -14,10 +14,13 @@ from .firefox import FirefoxError, profile_folder, read_cookies
 from .privacy import atomic_write_text
 from .webpage import normalize, site_of
 
+SPOKEN = {"on": "ask"}  # there is no mode without asking
 MEANING = {
     "off": "Sakura has no window of its own and no tools for one",
     "ask": "Sakura asks once in each conversation before it looks at pages there, and before every single press and text",
 }
+IN_GATEWAY = ("open", "pause", "resume", "close", "ask", "off")  # the others ask something of their own
+COMMANDS = ("setup", "sync", "clear", *IN_GATEWAY)
 NODE = 22  # the oldest version the driver runs on
 
 
@@ -64,7 +67,12 @@ def status_lines(facts: dict[str, Any]) -> list[str]:
 def switch(app: Any, mode: str) -> list[str]:
     write_setting(app.config_file, "browser", "mode", mode)
     app.set_browser(mode)
-    return [f"browser: {mode}. {MEANING[mode]}.", f"  written to {app.config_file}"]
+    lines = [f"browser: {mode}. {MEANING[mode]}.", f"  written to {app.config_file}"]
+    if app.browser.enabled and not app.browser.usable():
+        lines.append(f"  not usable yet: {app.browser.missing()}. To set it up: sakura browser setup")
+    if not app.browser.enabled and app.browser.running():
+        lines.append("  the window is still open. To close it: sakura browser close")
+    return lines
 
 
 def show(app: Any, address: str = "") -> list[str]:
@@ -86,8 +94,8 @@ def in_gateway(app: Any, words: list[str]) -> list[str]:
     """The same commands inside an open Sakura. What asks a question of its own is for the shell."""
     if not words:
         return status_lines(status(app))
-    if words[0] in MEANING and len(words) == 1:
-        return switch(app, words[0])
+    if SPOKEN.get(words[0], words[0]) in MEANING and len(words) == 1:
+        return switch(app, SPOKEN.get(words[0], words[0]))
     if words[0] == "open" and len(words) <= 2:
         return show(app, *words[1:])
     if words[0] in ("pause", "resume", "close") and len(words) == 1:
@@ -198,7 +206,7 @@ def _browser(app: Any, args: argparse.Namespace) -> int:
 
 def add_parser(sub: Any) -> None:
     parser = sub.add_parser("browser", help="the browser window that you share with Sakura: set it up, open, pause, close")
-    parser.add_argument("do", nargs="?", choices=("setup", "sync", "open", "pause", "resume", "close", "clear", *MEANING))
+    parser.add_argument("do", nargs="?", choices=(*COMMANDS, *SPOKEN), metavar="|".join(COMMANDS))
     parser.add_argument("address", nargs="?", help="for open: where to go")
     parser.add_argument("--only", nargs="+", default=[], metavar="SITE", help="for sync: only these sites")
     parser.add_argument("--except", nargs="+", default=[], metavar="SITE", dest="but_not", help="for sync: all but these sites")

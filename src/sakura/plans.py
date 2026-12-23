@@ -58,6 +58,8 @@ def parse_step(text: str, registry: CapabilityRegistry) -> tuple[Capability, dic
         capability = registry.get(words[0])
         if capability.steps_fn is not None:
             raise ArgValidationError("a plan may not contain a plan")
+        if capability.alone:
+            raise ArgValidationError(f"{capability.id} is not for plans. Call it by itself, one step at a time")
         args: dict[str, Any] = {}
         for word in words[1:]:
             name, equals, value = word.partition("=")

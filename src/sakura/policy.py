@@ -101,6 +101,8 @@ class Policy:
             return PolicyDecision("deny", [f"unknown source: {source!r}"], [], digest)
         risks = set(capability.dynamic_risk(args, ctx))
         reasons: list[str] = []
+        if capability.alone and source in ("job", "task"):
+            return PolicyDecision("deny", [f"{capability.id} only runs while you look on, not in a job or a task"], sorted(risks), digest)
 
         path_denials = [
             reason

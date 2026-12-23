@@ -9,6 +9,7 @@ A request looks at its control once (`control`). So policy, the approval card, t
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -21,12 +22,15 @@ from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityErro
 from .config import Config
 from .proc import CancelToken
 from .verify import VerificationResult
-from .webpage import normalize, site_of
+from .webpage import addresses_in, normalize, site_of
 
 OPEN_ID, READ_ID, CLICK_ID, TYPE_ID = "browser.open", "browser.read", "browser.click", "browser.type"
 BROWSER_IDS = frozenset({OPEN_ID, READ_ID, CLICK_ID, TYPE_ID})
 STEPS = 12  # for one question
-WINDOW = "the browser window, where you are signed in"
+WINDOW = "your browser window"
+NOT_LOGGED = frozenset({"view", "text", "holds", "next to it"})
+AFTER_PATH = re.compile(r"(https?://[^\s?#'\"]+)[?#][^\s'\"]*")
+QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"')
 START_S = 25.0
 LOOK_S, TYPE_S = 50.0, 120.0
 # What the window needs from the session it opens in, and nothing else.
@@ -35,8 +39,8 @@ SESSION = ("HOME", "PATH", "LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY", "XAUT
 BROWSER_RULE = (
     "The cap_browser tools use a window that you share with the user, signed in as them. Use them when the user names the browser, "
     "wants something on one of their pages, or wants something pressed or filled in there; for facts, search. [e12] is a control's number. "
-    "The user is asked before every press and text, so just do the next step. Passwords, codes and human checks are "
-    "theirs: say so and stop.\n"
+    "Call one of them at a time, never in a plan, and do not announce it: the user is asked before every press and text. "
+    "Passwords, codes and human checks are theirs: say so and stop.\n"
 )
 
 
@@ -56,10 +60,14 @@ class BrowserAccess:
         self.channel = config.browser_channel
         self.folder = folder  # the profile, the socket and the driver's log
         self.code = code
+        self._process: subprocess.Popen[bytes] | None = None  # the driver, if this Sakura started it
 
     @property
     def enabled(self) -> bool:
         return self.mode != "off"
+
+    def usable(self) -> bool:
+        return self.enabled and (self.running() or not self.missing())
 
     @property
     def address(self) -> Path:
@@ -92,6 +100,8 @@ class BrowserAccess:
         return ""
 
     def running(self) -> bool:
+        if not self.address.exists():
+            return False
         with socket.socket(socket.AF_UNIX) as link:
             link.settimeout(1.0)
             try:
@@ -109,7 +119,7 @@ class BrowserAccess:
         self.folder.chmod(0o700)
         log = self.folder / "driver.log"
         with open(log, "wb", opener=lambda path, flags: os.open(path, flags, 0o600)) as out:
-            process = subprocess.Popen(
+            process = self._process = subprocess.Popen(
                 [shutil.which("node") or "node", str(self.code / "main.js"), str(self.folder), self.channel],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=self.folder, start_new_session=True,
                 env={name: os.environ[name] for name in SESSION if name in os.environ},
@@ -176,6 +186,17 @@ def _number(args: dict[str, Any]) -> dict[str, Any]:
     return {**args, "control": f"e{text}" if text.isdigit() else text}
 
 
+def for_the_log(value: Any) -> Any:
+    """The log keeps which page it was, the control's name and a hash of the view: not what the page says and not what was typed.
+    What the user approved stays with the approval."""
+    if isinstance(value, dict):
+        return {key: QUOTED.sub('"…"', each) if key == "error" and isinstance(each, str) else for_the_log(each)
+                for key, each in value.items() if key not in NOT_LOGGED}
+    if isinstance(value, list):
+        return [for_the_log(each) for each in value]
+    return AFTER_PATH.sub(r"\1", value) if isinstance(value, str) else value
+
+
 def _same_text(one: str, other: str) -> bool:
     return " ".join(one.split()).casefold() == " ".join(other.split()).casefold()
 
@@ -191,8 +212,8 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
         """What else the user agrees to with looking. `scope` is what makes an approval count for the rest of a conversation."""
         if ctx.web is None or not ctx.web.saved:
             return {}
-        return {"scope": "conversation", "afterwards": "Sakura opens and reads pages in this conversation without asking again. "
-                                                       "It still asks before it presses or types anything"}
+        return {"scope": "conversation", "afterwards": "in this conversation Sakura opens and reads pages there without asking again, "
+                                                       "signed in as you where that window is. It still asks before it presses or types anything"}
 
     def address(ctx: CapabilityContext, args: dict[str, Any]) -> str:
         """Where to go. A model may not make an address up: the rest of one can carry something out."""
@@ -209,8 +230,8 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
     def result(ctx: CapabilityContext, reply: dict[str, Any], did: dict[str, Any] | None = None, **how: Any) -> dict[str, Any]:
         view = reply["view"]
         if ctx.web is not None:
-            ctx.web.visited.add(view["url"].split("#")[0])
-        return {"_seen": {"page": without_query(view["url"]), "view": view["hash"]}, **(did or {}), "view": page_text(view, **how)}
+            ctx.web.visited.update(addresses_in(view["url"]))
+        return {"_seen": {"page": without_query(view["url"]), "hash": view["hash"]}, **(did or {}), "view": page_text(view, **how)}
 
     def step(ctx: CapabilityContext) -> None:
         if ctx.web is None:
@@ -221,7 +242,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
 
     def shows(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
         now = browser.ask("status")
-        same = output["_seen"]["view"] in ("", now["hash"]) and output["_seen"]["page"] == without_query(now["url"])
+        same = output["_seen"] in ({"page": without_query(now["url"]), "hash": seen} for seen in ("", now["hash"]))
         return VerificationResult(same, f"the window shows {site_of(now['url'])}" if same else "the window shows another page by now. Read it again")
 
     def run_open(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -243,8 +264,11 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
         wanted = control(ctx, args)
         step(ctx)
         reply = browser.ask("type", ref=args["control"], text=args["text"], enter=args["enter"], expect=wanted["print"], timeout_s=TYPE_S, cancel=ctx.cancel_token)
-        did = {"typed_into": wanted["name"], "holds": reply.get("holds", ""), **({"pressed": "Enter"} if args["enter"] else {})}
-        return result(ctx, reply, {**did, "_print": reply.get("print", "")})
+        if "holds" not in reply:  # the page has put up a question in the middle of it
+            raise BrowserError(f"the page asked {json.dumps(reply['view'].get('question', ''), ensure_ascii=False)} before all was typed. Only the user "
+                               "answers that, in the window", "question")
+        did = {"typed_into": wanted["name"], "holds": reply["holds"], **({"pressed": "Enter"} if args["enter"] else {})}
+        return result(ctx, reply, {**did, "_print": reply["print"]})
 
     def did_that(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
         """That the right control was reached. What the site made of it is on the page, for the model and the user to read."""
@@ -252,11 +276,22 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
         if output["_print"] != wanted["print"]:
             return VerificationResult(False, "another control was reached than the one that was approved")
         if "holds" in output and not _same_text(output["holds"], args["text"]):
-            return VerificationResult(False, f"the field holds {output['holds'][:80]!r}")
+            return VerificationResult(False, "the field holds something else than what was approved")
         return VerificationResult(True, f"{'typed into' if 'holds' in output else 'pressed'} {wanted['name']!r}. Whether the site did what was wanted is on the page")
 
     def about(wanted: dict[str, Any]) -> dict[str, Any]:
         return {**({"next to it": wanted["near"]} if wanted["near"] else {}), "page": without_query(wanted["page"]), "on": WINDOW}
+
+    def open_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+        effect = f"open {address(ctx, args)}"
+        problem = "" if browser.running() else browser.missing()
+        if problem:
+            raise BrowserError(f"{problem}. The user can type: sakura browser setup", "missing")
+        return {"effect": effect, "mutates": False, "on": WINDOW, **looking(ctx)}
+
+    def read_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+        page = without_query(browser.ask("status")["url"])
+        return {"effect": f"read the page {page}", "mutates": False, "on": WINDOW, **looking(ctx)}
 
     def click_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         wanted = control(ctx, args)
@@ -266,7 +301,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
             raise BrowserError(f"the page does not let {wanted['name']!r} be pressed now")
         site = site_of(wanted["page"])
         if wanted["plain"]:
-            return {"effect": f"follow the link {wanted['name']!r} on {site}", "mutates": False, "leads to": wanted["leads_to"][:300], "on": WINDOW, **looking(ctx)}
+            return {"effect": f"follow the link {wanted['name']!r} on {site}", "mutates": False, "leads to": without_query(wanted["leads_to"]), "on": WINDOW, **looking(ctx)}
         return {"effect": f"press {wanted['name']!r} on {site}", "mutates": True, **about(wanted)}
 
     def type_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
@@ -277,11 +312,12 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
             raise BrowserError(f"{args['control']} is not a field: use {CLICK_ID}")
         if wanted["disabled"]:
             raise BrowserError(f"the page does not let {wanted['name']!r} be filled in now")
-        then = " and press Enter" if args["enter"] else ""
-        return {"effect": f"type {args['text']!r} into {wanted['name']!r} on {site_of(wanted['page'])}{then}", "mutates": True, **about(wanted)}
+        does = "choose this in the list" if wanted["list"] else "type this into"
+        then = ", then press Enter" if args["enter"] else ""
+        return {"effect": f"{does} {wanted['name']!r} on {site_of(wanted['page'])}{then}", "text": args["text"], "mutates": True, **about(wanted)}
 
     numbered = ArgSpec("str", "Its number on the page, such as e12", required=True, pattern=r"\[?(?:(?:f\d+)?e)?\d{1,6}\]?")
-    common = {"permission": "browser", "timeout_s": TYPE_S + 10}
+    common = {"permission": "browser", "timeout_s": TYPE_S + 10, "alone": True, "log_fn": for_the_log}
     looks = {"idempotency": "changes nothing in Sakura; safe to repeat", "rollback": "none; the site has seen the visit"}
     acts = {"idempotency": "not safe to repeat", "rollback": "none; what the site did stays done"}
     return [
@@ -290,7 +326,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
             description="Open a page in the browser window and read it",
             args={"address": ArgSpec("str", "An address the user gave, a site they named, or the number of a found page", required=True, pattern=r"\S{1,2000}")},
             risk=frozenset({"external"}), **common, **looks,
-            preview_fn=lambda args, ctx: {"effect": f"open {address(ctx, args)}", "mutates": False, "on": WINDOW, **looking(ctx)},
+            preview_fn=open_preview,
             run_fn=run_open, verify_fn=shows,
         ),
         Capability(
@@ -301,7 +337,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
                 "part": ArgSpec("int", "Which part of a long page", default=1, min_value=1, max_value=200),
             },
             risk=frozenset({"external"}), **common, **looks,
-            preview_fn=lambda args, ctx: {"effect": "read the page in the browser window", "mutates": False, "on": WINDOW, **looking(ctx)},
+            preview_fn=read_preview,
             run_fn=run_read, verify_fn=shows,
         ),
         Capability(

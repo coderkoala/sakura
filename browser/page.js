@@ -144,6 +144,7 @@ export async function describe(page, ref, shown) {
         plain: isPlainLink({ ...facts, labels: [...labels, name] }),
         secret: isSecret(field),
         field: FIELD_ROLES.has(node.role) || field.type === 'textarea',
+        list: field.type.startsWith('select'),
         print: createHash('sha256').update(JSON.stringify(identity)).digest('hex'),
         locator,
         /** Asked once more in the moment before the press. */

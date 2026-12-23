@@ -23,6 +23,9 @@ from typing import Any, Callable, Iterator
 from . import __version__
 from .app import SakuraApp
 from .approvals import approve_command
+from .browser_cli import IN_GATEWAY
+from .browser_cli import in_gateway as browser_lines
+from .capabilities import CapabilityError
 from .config import WEB_MODES, ConfigError
 from .conversations import ConversationStore
 from .executor import ExecutionResult
@@ -63,8 +66,6 @@ from .terminal import (
     last_lines,
     paint_prompt,
 )
-from .browser_cli import in_gateway
-from .capabilities import CapabilityError
 from .web_cli import status as web_status
 from .web_cli import status_lines, switch
 
@@ -74,6 +75,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "approvals": (),
     "approve": (),
     "audit": ("list", "show", "verify"),
+    "browser": IN_GATEWAY,
     "capabilities": (),
     "conversations": ("delete", "list", "resume", "show"),
     "docs": ("list", "search", "status", "verify"),
@@ -93,7 +95,6 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "status": (),
     "tasks": ("cancel", "list", "pause", "resume", "retry", "run", "show"),
     "web": WEB_MODES,
-    "browser": ("ask", "close", "off", "open", "pause", "resume"),
 }
 ALIASES = {"caps": "capabilities", "convs": "conversations", "policy": "permissions"}
 REMOTE_LINES = 20  # of a remote command's output on the screen
@@ -108,6 +109,7 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
   Elsewhere  ssh to HOST, then COMMAND, then COMMAND    remote
   Approve    approve, approvals, permissions
   Web        web, web on, web off
+  Browser    browser, browser open, browser pause
   Later      jobs, tasks
   Check      audit, session, manifest
 
@@ -732,29 +734,31 @@ class Gateway:
             self.write(f"No request {wanted} is waiting." if wanted else "Nothing is waiting for approval.")
             return
         capability_id, args = record["capability_id"], record["args"]
-        capability = self.app.registry.get(capability_id)
         context = self.app.executor.context()
-        payload = {
-            **record,
-            "approval_id": record["id"],
-            "risk": sorted(capability.dynamic_risk(args, context)),
-            "reasons": self.app.policy.evaluate(
-                capability, args, context, actor=record["actor"], source=record["source"]
-            ).reasons,
-        }
-        decision = self._confirm(payload)
-        if not decision:
-            self.app.approvals.deny(record["id"], record["args_digest"])
-            self.write("Declined. Nothing was run.")
-            return
-        self.app.approvals.approve(
-            record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
-        )
-        paused = self._paused
-        lookups = paused.lookups if paused and paused.approval_id == record["id"] else None
-        result = self._execute(capability_id, args, ask=False, approval_id=record["id"], lookups=lookups)
-        self._print_execution(result)
-        if paused and paused.approval_id == record["id"] and result.status in ("succeeded", "failed", "verification_failed"):
+        try:
+            capability = self.app.registry.get(capability_id)
+            risk = sorted(capability.dynamic_risk(args, context))
+            now = self.app.policy.evaluate(capability, args, context, actor=record["actor"], source=record["source"])
+            changed = "" if now.digest == record["args_digest"] else "what it is about has changed since Sakura asked"
+        except CapabilityError as exc:
+            changed = str(exc)
+        paused = self._paused if self._paused and self._paused.approval_id == record["id"] else None
+        if changed:  # the card would show something that is not there any more
+            self.app.approvals.withdraw(record["id"], changed)
+            self.write(f"This can no longer be approved: {changed}. Nothing was run.")
+            result = ExecutionResult("", capability_id, "failed", record["actor"], record["source"], args, error=f"nothing was run: {changed}")
+        else:
+            decision = self._confirm({**record, "approval_id": record["id"], "risk": risk, "reasons": now.reasons})
+            if not decision:
+                self.app.approvals.deny(record["id"], record["args_digest"])
+                self.write("Declined. Nothing was run.")
+                return
+            self.app.approvals.approve(
+                record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
+            )
+            result = self._execute(capability_id, args, ask=False, approval_id=record["id"], lookups=paused.lookups if paused else None)
+            self._print_execution(result)
+        if paused and result.status in ("succeeded", "failed", "verification_failed"):
             self._run_planner(partial(self.app.planner.carry_on, paused, result))
 
     def _route(self, route) -> None:
@@ -871,7 +875,7 @@ class Gateway:
             return True
         if command == "browser":
             try:
-                self.emit_block(in_gateway(self.app, tokens[1:]))
+                self.emit_block(browser_lines(self.app, tokens[1:]))
             except (CapabilityError, ConfigError, OSError) as exc:
                 self.write(f"error: {exc}")
             return True

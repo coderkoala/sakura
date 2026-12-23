@@ -252,13 +252,14 @@ class Prompt:
         del reply["tool_calls"][ids.index(call_id) + 1:]
 
     def add_result(self, call_id: str, source: str, payload: Any, max_chars: int, *, newest_only: str = "") -> None:
-        """`newest_only` names a field of the output that only the newest such result keeps: a page that was left says nothing any more."""
+        """`newest_only` names a field of the output that only the newest result with one keeps: a page that was left says nothing any more."""
         text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, default=str)
-        for older in self._results if newest_only else ():
-            if older["newest_only"] == newest_only:
-                left = {**older["payload"], "output": {key: value for key, value in (older["payload"].get("output") or {}).items() if key != newest_only}}
-                older["text"] = json.dumps({**left, newest_only: "(replaced by a newer one below)"}, ensure_ascii=False, default=str)
-                older["chars"], older["newest_only"] = len(older["text"]), ""
+        view = newest_only if newest_only and newest_only in (payload.get("output") or {}) else ""
+        for older in self._results if view else ():
+            if older["view"] == view:
+                output = {**older["payload"]["output"], view: "(replaced by a newer one below)"}
+                older["text"] = json.dumps({**older["payload"], "output": output}, ensure_ascii=False, default=str)
+                older["chars"], older["view"] = len(older["text"]), ""
                 self._write(older)
         needed = estimate_tokens(text[:max_chars])
         for older in self._results:  # the model has read those in full
@@ -274,8 +275,8 @@ class Prompt:
             "text": text,
             "chars": min(max_chars, chars_for_tokens(text, room)),
             "message": {"role": "tool", "tool_call_id": call_id, "content": ""},
-            "newest_only": newest_only,
             "payload": payload,
+            "view": view,
         }
         self._results.append(result)
         self._write(result)

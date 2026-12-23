@@ -17,6 +17,8 @@ from urllib.parse import urlparse
 from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
 from .approvals import approve_command
+from .browser_cli import COMMANDS as BROWSER_COMMANDS
+from .browser_cli import add_parser as add_browser_parser
 from .config import ConfigError, ROLE_NAMES, WEB_MODES, default_config
 from .data import DataError
 from .db import DatabaseUnavailable
@@ -31,7 +33,6 @@ from .executor import ExecutionResult
 from .gateway import Gateway, ask_on_screen
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
 from .kit_cli import add_parser as add_kit_parser
-from .browser_cli import add_parser as add_browser_parser
 from .web_cli import add_parser as add_web_parser
 from .manifest import load_manifest
 from .manifest_bridge import (
@@ -2034,6 +2035,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
     checks["manifest"] = {"status": manifest.status, "warnings": manifest.warnings}
     checks["remote"] = {"hosts": len(app.remote.hosts), "problem": app.remote.problem}
     checks["web"] = {"mode": app.web.mode, "problem": app.web.problem() if app.web.enabled else ""}
+    checks["browser"] = {"mode": app.browser.mode, "problem": app.browser.missing() if app.browser.enabled else ""}
     checks["model_roles"] = {
         role: {
             "configured": bool(app.config.roles.get(role)),
@@ -2090,7 +2092,8 @@ def _cmd_health(app: SakuraApp, args) -> int:
         for error in privacy.get("errors", []):
             print(f"  - [{error['code']}] {error['message']}")
         print(f"other computers: {f'{app.remote.path} is ignored: {app.remote.problem}' if app.remote.problem else len(app.remote.hosts)}")
-        print(f"web: {app.web.mode}" + (f", but {checks['web']['problem']}" if checks["web"]["problem"] else ""))
+        for name in ("web", "browser"):
+            print(f"{name}: {checks[name]['mode']}" + (f", but {checks[name]['problem']}" if checks[name]["problem"] else ""))
         print(f"manifest: {manifest.status}")
         print("model roles:")
         for role, info in checks["providers"].items():
@@ -2562,7 +2565,7 @@ def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
         elif sub == "web":
             candidates.extend(WEB_MODES)
         elif sub == "browser":
-            candidates.extend(["setup", "sync", "open", "pause", "resume", "close", "clear", "ask", "off"])
+            candidates.extend(BROWSER_COMMANDS)
         elif sub == "manifest":
             candidates.extend(["show", "validate", "commands", "bridge", "namespaces", "resolve"])
         elif sub == "diagnostics":
