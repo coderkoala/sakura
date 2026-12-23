@@ -151,6 +151,7 @@ CLOUD_PROMPT = """You are Sakura, a personal assistant. You have no tools here, 
 PLAN_TOOL = "cap_" + PLAN_ID.replace(".", "__")
 PLAN_RULE = f"""When a request has several steps and any of them changes something, put all of its steps, in order, into one {PLAN_TOOL} call. The user then approves once.
 """
+SEARCHES_HERE = frozenset({"memory.search", "docs.search", "files.search"})  # none of them reaches what an MCP server has
 SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID})  # an answer after these is still from memory
 SEARCH_TOOL, BROWSER_TOOL = ("cap_" + name.replace(".", "__") for name in (SEARCH_ID, OPEN_ID))
 SEARCH_RULE = f"""Your own knowledge is old and often wrong about the present. Anything that may have changed (who holds an office or a job, prices, rates, weather, news, sports, versions, releases, laws, whether something still exists) needs {SEARCH_TOOL} first, even when you feel sure. Never answer such a question from memory. Answer from the pages, trust the newest, and put the number of the page after each fact, like [1]. If they do not settle it, say so. What does not change (how something works, meanings, maths, history) needs no search.
@@ -1044,10 +1045,14 @@ class Planner:
                 further |= tried.add(self.registry.get(capability_id), args, result) or capability_id in BROWSER_IDS
                 if lookups is not None and capability_id not in (*LOOKUP_IDS, FIND_ID):
                     lookups.took([result.output, result.error], origin(capability_id), args)
+                given = result.for_model()
+                if capability_id in SEARCHES_HERE and result.status == "succeeded" and not result.output.get("results"):
+                    places = self.shelf.places(self._allows(session_runtime))
+                    given |= {"not searched": f"{places}. It may be there"} if places else {}
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",
-                    result.for_model(),
+                    given,
                     self.config.max_tool_output_chars,
                     newest_only="view" if capability_id in BROWSER_IDS else "",
                 )

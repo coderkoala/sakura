@@ -719,6 +719,25 @@ class UseTests(McpCase):
         self.assertIn("about: my travel diary and letters", "\n".join(mcp_lines(app.mcp)))
         self.assertNotIn("mcp.notes", app.planner.shelf.rule(lambda name: not name.startswith("mcp.")))
 
+    def test_an_empty_search_says_that_it_did_not_look_there(self):
+        """The model searched the notes and the documents, found nothing and told the user that there was nothing."""
+        self.trust(more='about = "my garden and money"')
+        searches = [tool("cap_memory__search", {"query": "tomatoes"}), tool("cap_files__search", {"root": ".", "name_contains": "tomatoes"})]
+        hints = lambda: [message["content"].count("mcp.notes (my garden and money). It may be there") for message in self.model.requests[-1]["messages"] if message["role"] == "tool"]  # noqa: E731
+        app = self.start(*searches, answer("done"))
+        app.memory.add("user", "The potatoes in the garden are fine", source="cli")
+        self.ask(app, "how are the tomatoes?")
+        self.assertEqual(hints(), [1, 1])
+        app = self.start(*searches, answer("done"))
+        app.memory.add("user", "The tomatoes are fine", source="cli")
+        (self.tmp / "tomatoes.md").write_text("x")
+        self.ask(app, "how are the tomatoes?")
+        self.assertEqual(hints(), [0, 0])
+        self.declare()
+        app = self.start(tool("cap_memory__search", {"query": "xylophone"}), answer("done"))
+        self.ask(app, "where is the xylophone?")
+        self.assertNotIn("not searched", self.told())
+
     def test_a_search_for_tools_knows_what_a_server_is_for(self):
         """The model looked for "gardening notes", found nothing and gave up. Tools that only look come first."""
         self.trust(more='about = "my garden and money"\nlooks = ["look", "numbers"]')

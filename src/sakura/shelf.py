@@ -98,15 +98,18 @@ class Shelf:
     def subjects(self, allows: Callable[[str], bool] = lambda capability_id: True) -> list[str]:
         return sorted({subject(capability_id) for capability_id in self.capabilities if allows(capability_id)})
 
+    def places(self, allows: Callable[[str], bool]) -> str:
+        """The MCP servers, and what the owner says they are for."""
+        servers = sorted({subject(name) for name in self.capabilities if name.startswith("mcp.") and allows(name)})
+        return "; ".join(f"mcp.{name}" + (f" ({self.about[name]})" if self.about.get(name) else "") for name in servers)
+
     def rule(self, allows: Callable[[str], bool]) -> str:
         """What the fixed prompt says about the shelf: the subjects, not the tools."""
-        subjects = self.subjects(allows)
-        if not subjects:
+        if not self.subjects(allows):
             return ""
-        servers = sorted({subject(name) for name in self.capabilities if name.startswith("mcp.") and allows(name)})
-        own = ", ".join(name for name in subjects if name not in servers)
-        places = "; ".join(f"mcp.{name}" + (f" ({self.about[name]})" if self.about.get(name) else "") for name in servers)
-        there = f"Places of the user that only their own tools reach: {places}. " if servers else ""
+        servers = self.places(allows)
+        own = ", ".join(self.subjects(lambda name: allows(name) and not name.startswith("mcp.")))
+        there = f"Places of the user that only their own tools reach: {servers}. " if servers else ""
         look = f" If none of those fits, look with cap_tools__find before you say that you cannot {'find or do it' if servers else 'do something'}." if allows(FIND_ID) else ""
         return (
             f"There are more tools{f', about: {own}' if own else ''}. {there}Sakura lists the ones that may fit below a message, and you run "

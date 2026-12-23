@@ -87,6 +87,8 @@ MCP = {
  "arguments with names of many lines": ("mcp.py", '"\\n" not in key and', ""),
  "nobody says what was left out": ("mcp_cli.py", "        if connection.unusable:", "        if False:"),
  "nobody says that text is hidden": ("mcp_cli.py", "for text in strings(tool)", "for text in [description]"),
+ "an empty search keeps quiet": ("planner.py", 'given |= {"not searched": f"{places}. It may be there"} if places else {}', "pass"),
+ "every search sends it there": ("planner.py", ' and not result.output.get("results"):', ":"),
  "looking for tools forgets what a server is for": ("shelf.py", '{*args["about"].lower().split(), *shelf.named(args["about"])}', 'set(args["about"].lower().split())'),
  "keys may be named by their folder": ("mcp.py", ' or word.startswith(".")]', "]"),
  "its own folder is secret": ("mcp.py", 'given=" ".join([*server.command, str(Path.home())]),', 'given="",'),
