@@ -36,6 +36,8 @@ PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 # The word after one of these is a program in some language. An argument placed in it would become code.
 CODE_FLAG = re.compile(r"-[A-Za-z]*c|-e|-E|-exec|--(?:command|eval|exec|execute)")
+CODE_FLAG_WITH_TEXT = re.compile(r"--(?:command|eval|exec|execute)=.*")  # the same in one word
+INTERPRETER = re.compile(r"(?:ba|da|z|k|c|tc|fi)?sh|python[\d.]*|perl[\d.]*|ruby[\d.]*|php[\d.]*|node|deno|bun|lua[\d.]*|g?awk|mawk|osascript|tclsh")
 SHELL_WORDS = frozenset({"|", "||", "&", "&&", ";", "<", ">", ">>"})
 KEEP_OUTPUT = 6000
 KEEP_ERRORS = 2000
@@ -248,7 +250,7 @@ def _known_placeholders(text: str, patterns: dict[str, str], where: str) -> None
 def _words(value: Any, patterns: dict[str, str], where: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or not all(isinstance(word, str) and word for word in value):
         raise RemoteConfigError(f'{where} must be a list of words, for example ["systemctl", "restart", "app"]')
-    previous = ""
+    previous, interpreter = "", False
     for word in value:
         if CONTROL.search(word):
             raise RemoteConfigError(f"{where} may not contain line breaks or control characters")
@@ -258,8 +260,13 @@ def _words(value: Any, patterns: dict[str, str], where: str) -> tuple[str, ...]:
                 "of the login; for anything longer, put a script on the host"
             )
         _known_placeholders(word, patterns, where)
-        if PLACEHOLDER.search(word) and CODE_FLAG.fullmatch(previous):
-            raise RemoteConfigError(f"{where}: an argument after {previous} would be run as code; pass it as a word of its own")
+        if PLACEHOLDER.search(word):
+            before = word[: PLACEHOLDER.search(word).start()]
+            # `python3 -c{x}` reads it as code too. Which short flags do that is the interpreter's business, so none may have an argument attached.
+            attached = CODE_FLAG_WITH_TEXT.fullmatch(before) or (interpreter and before.startswith("-") and not before.startswith("--"))
+            if attached or CODE_FLAG.fullmatch(previous):
+                raise RemoteConfigError(f"{where}: an argument after {before if attached else previous} would be run as code; pass it as a word of its own")
+        interpreter = interpreter or bool(INTERPRETER.fullmatch(word.rsplit("/", 1)[-1]))
         previous = word
     if PLACEHOLDER.search(value[0]):
         raise RemoteConfigError(f"{where}: the program itself may not be an argument")

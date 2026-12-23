@@ -321,6 +321,22 @@ class LibraryLoadTests(ContractTests):
         self.assertEqual(library.load().problems, {})
 
 
+class RemoteCodeTests(ContractTests):
+    def test_an_argument_never_becomes_code(self):
+        def problem(*run):
+            path = self.tmp / "remote.toml"
+            path.write_text('[hosts.a]\nssh = "a"\nenvironment = "staging"\n[hosts.a.commands.x]\ndescription = "x"\nchanges = false\n'
+                            f'run = {json.dumps(run)}\n[hosts.a.commands.x.args]\nx = "[a-z]+"\n')
+            path.chmod(0o600)
+            return load_remote(path).problem
+
+        for run in (["python3", "-c", "{x}"], ["sh", "-c{x}"], ["python3", "-c{x}"], ["/usr/bin/python3.12", "-cimport {x}"], ["perl", "-e{x}"], ["perl", "-ne{x}"], ["sh", "-lc{x}"],
+                    ["sudo", "bash", "-c{x}"], ["su", "app", "--command={x}"], ["psql", "--command={x}"], ["node", "--eval={x}"], ["python3", "-{x}", "y"]):
+            self.assertIn("run as code", problem(*run), run)
+        for run in (["deploy", "{x}"], ["python3", "deploy.py", "{x}"], ["tail", "-n{x}", "app.log"], ["terraform", "-chdir={x}", "plan"], ["deploy", "--ref={x}"], ["deploy", "-env={x}"], ["ls", "-{x}"]):
+            self.assertEqual(problem(*run), "", run)
+
+
 class CardTests(ContractTests):
     def test_wide_characters_keep_the_frame_straight(self):
         card = make_card("title", ["नेपाल 日本語 " * 9, "plain", "日" * 200], width=60)
