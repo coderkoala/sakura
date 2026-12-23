@@ -22,6 +22,7 @@ STOPS = {
     "check": "This page asks whether its visitor is a person. Only the user answers that, in the window. Tell them, and stop here.",
     "refused": "This site refuses the visit. Leave it alone, and tell the user.",
     "question": "The page has put up a question, and only the user answers it, in the window",
+    "unread": "That was done, but the page could not be read afterwards. Read it before anything else",
 }
 
 

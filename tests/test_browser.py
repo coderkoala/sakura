@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from sakura import browser_cli, firefox
-from sakura.browser import BROWSER_IDS, BROWSER_RULE, STEPS, BrowserAccess, BrowserError, browser_capabilities, for_the_log
+from sakura.browser import BROWSER_IDS, BROWSER_RULE, NOTHING_CHANGED, STEPS, BrowserAccess, BrowserError, _clock, browser_capabilities, for_the_log
 from sakura.browser_page import VIEW_TOKENS, page_text, without_query
 from sakura.config import ConfigError, config_from_dict, load_config
 from sakura.context import estimate_tokens
@@ -446,6 +446,52 @@ class ActingTests(BrowserCase):  # rules 9 and 16
         self.assertIn("Palpasa Cafe", cards[1]["next to it"])
         self.assertEqual((cards[0]["mutates"], cards[0]["risk"], cards[0]["page"]), (True, ["external", "modify"], "https://library.example/loans"))
 
+    def test_a_second_press_says_so_on_its_card(self):
+        app, asked = self.looking_at(LOANS, call("click", control="e11"), call("click", control="e12"), call("click", control="e11"), call("click", control="e11"),
+                                     {"content": "done"})
+        cards = []
+        while asked.status == "approval_required":
+            cards.append(asked.approval["preview"]["effect"])
+            asked = self.yes(app, asked)
+        self.assertEqual(cards[:2], ["press 'Renew' on library.example"] * 2)
+        self.assertRegex(cards[2], r"^press 'Renew' on library\.example\. AGAIN: Sakura already pressed it at \d\d:\d\d, so this may do the same thing once more$")
+        self.assertRegex(cards[3], r"AGAIN: Sakura already pressed it 2 times, last at \d\d:\d\d")
+        self.assertRegex(_clock(time.time() - 3 * 86400), r"^on \d+ \w+ at \d\d:\d\d$")
+
+    def test_a_text_that_is_sent_twice_says_so(self):
+        send = call("type", control="e1", text="See you at six", enter=True)
+        app, asked = self.looking_at(LIBRARY, send, call("type", control="e1", text="See you at seven", enter=True), call("type", control="e1", text="See you at six"), send,
+                                     {"content": "done"})
+        cards = []
+        while asked.status == "approval_required":
+            cards.append(asked.approval["preview"]["effect"])
+            asked = self.yes(app, asked)
+        self.assertEqual(["AGAIN" in card for card in cards], [False, False, False, True], cards)
+        self.assertRegex(cards[3], r"then press Enter\. AGAIN: Sakura already sent this text there at \d\d:\d\d, so this may send it once more$")
+
+    def test_a_press_that_changed_nothing_says_so(self):
+        app, asked = self.looking_at(LIBRARY, call("click", control="e2"), call("type", control="e1", text="Snow", enter=True), call("type", control="e1", text="Snow"),
+                                     {"content": "done"})
+        done = self.run_approved(app, asked)
+        self.assertEqual((done.status, done.output["after it"]), ("succeeded", NOTHING_CHANGED))
+        self.assertEqual(done.verification["message"], "pressed 'Search', and nothing on the page changed")
+        asked = app.planner.carry_on(asked.paused, done)
+        while asked.status == "approval_required":
+            asked = self.yes(app, asked)
+        pressed, sent, typed = self.results()[1:]
+        self.assertIn("Do not press it again", pressed)
+        self.assertIn("Do not press it again", sent)
+        self.assertNotIn("Do not press it again", typed)
+
+    def test_a_page_that_cannot_be_read_afterwards_does_not_make_the_press_a_failure(self):
+        app, asked = self.looking_at(LOANS, call("click", control="e11"), {"content": "done"})
+        plain = app.browser.ask
+        unread = {"view": {**self.window._view(), "stop": "unread", "tree": [], "hash": ""}}
+        with mock.patch.object(app.browser, "ask", lambda op, **request: {**plain(op, **request), **(unread if op == "click" else {})}):
+            done = self.run_approved(app, asked)
+        self.assertEqual((done.status, done.output["pressed"], done.output["view"]["stop"]), ("succeeded", "Renew", "unread"))
+        self.assertIn("That was done", done.output["view"]["text"])
+
     def test_the_card_has_the_whole_text(self):
         text = "The Snow Leopard, by Peter Matthiessen. " * 9
         app, asked = self.looking_at(LIBRARY, call("type", control="e1", text=text.strip(), enter=True), {"content": "done"})
@@ -567,6 +613,7 @@ class ActingTests(BrowserCase):  # rules 9 and 16
     def test_success_is_the_press_and_not_what_the_site_made_of_it(self):
         app, asked = self.looking_at(LOANS, call("click", control="e11"), {"content": "done"})
         done = self.run_approved(app, asked)
+        self.assertNotIn("after it", done.output)
         self.assertIn("Whether the site did what was wanted is on the page", done.verification["message"])
         self.assertIn("Renewed until 25 January", done.output["view"]["text"])
 
@@ -811,7 +858,8 @@ class DriverTests(unittest.TestCase):
             for op, request in [
                 ("status", {}), ("open", {"address": home}), ("read", {}), ("describe", {"ref": "textbox"}), ("describe", {"ref": "e9999"}),
                 ("type", {"ref": "textbox", "text": "snow", "enter": False, **now}), ("type", {"ref": "button", "text": "x", "enter": False, **now}),
-                ("type", {"ref": "textbox", "text": "x", "enter": False, **never}), ("click", {"ref": "link", **never}), ("click", {"ref": "link", **now}),
+                ("type", {"ref": "textbox", "text": "x", "enter": False, **never}), ("type", {"ref": "textbox", "text": "snow", "enter": True, **now}),
+                ("describe", {"ref": "textbox", "text": "snow"}), ("click", {"ref": "link", **never}), ("click", {"ref": "link", **now}),
                 ("open", {"address": "https://nowhere.invalid/"}), ("dance", {}), ("pause", {}), ("status", {}), ("read", {}), ("open", {"address": home}),
                 ("resume", {}), ("cookies", {"cookies": []}),
             ]:

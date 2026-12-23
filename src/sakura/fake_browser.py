@@ -64,6 +64,7 @@ class FakeBrowser:
         self.opened: list[str] = []
         self.pressed: list[tuple[str, str]] = []  # the control and its row
         self.typed: list[tuple[str, str]] = []  # the field and the text
+        self.presses: list[tuple[str, str | None]] = []  # the control's print, and the text that Enter sent
         self.keys = 0
         self.cookies: list[dict[str, Any]] = []
         self.asked: list[dict[str, Any]] = []  # every request
@@ -137,17 +138,24 @@ class FakeBrowser:
         self._shown, self._hash = self.url, hashlib.sha256(json.dumps(view).encode()).hexdigest()
         return {**view, "hash": self._hash, **more}
 
-    def _describe(self, ref: str) -> dict[str, Any]:
+    def _seen(self) -> str:
+        """What somebody sees, to tell whether a press changed anything."""
+        return json.dumps([self.url, self.tabs, self.question, self._tree(self._page().get("tree", []))])
+
+    def _describe(self, ref: str, text: str | None = None) -> dict[str, Any]:
         if self._shown != self.url:
             raise Refusal("changed", "the window shows another page than the one that was read")
         node, near = self._nodes().get(ref, ({}, ""))
         if not node:
             raise Refusal("gone", f"there is no control {ref} on the page as it was last read")
         facts = [self.url, node["role"], node["name"], near, node.get("url", "")]
+        control = hashlib.sha256(json.dumps(facts).encode()).hexdigest()
+        before = self.presses.count((control, text))
         return {
             "ref": ref, "name": node["name"], "role": node["role"], "page": self.url, "near": near, "leads_to": node.get("url", ""),
             "disabled": bool(node.get("disabled")), "plain": node["role"] == "link" and node.get("plain", True), "secret": bool(node.get("secret")),
-            "field": node["role"] in FIELDS, "list": bool(node.get("choices")), "print": hashlib.sha256(json.dumps(facts).encode()).hexdigest(),
+            "field": node["role"] in FIELDS, "list": bool(node.get("choices")), "print": control,
+            "pressed_before": before, "pressed_at": int(time.time()) if before else 0,
         }
 
     def _same(self, request: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -189,15 +197,18 @@ class FakeBrowser:
             self._go(request["address"])
             return {"view": self._view()}
         if op == "describe":
-            return self._describe(request["ref"])
+            return self._describe(request["ref"], request.get("text"))
         known, node = self._same(request)
+        seen = self._seen()
         if op == "click":
             self.pressed.append((known["name"], known["near"]))
+            self.presses.append((known["print"], None))
             if node.get("url"):
                 self._go(node["url"])
             elif node.get("does"):
                 node["does"](self)
-            return {"pressed": known["name"], "print": known["print"], "view": self._view()}
+            did = {"pressed": known["name"], "print": known["print"], "changed": self._seen() != seen}
+            return {**({} if self.question else did), "view": self._view()}  # a question keeps the press from ending
         if known["secret"]:
             raise Refusal("secret", f"{request['ref']} is for a password, a code or a card: only the user fills that in, in the window")
         if not known["field"]:
@@ -212,9 +223,14 @@ class FakeBrowser:
             node["text"] = text[:end]
             self.keys += 1
         self.typed.append((known["name"], text))
-        if request.get("enter") and node.get("enter"):
-            node["enter"](self)
-        return {"typed_into": known["name"], "holds": node["text"], "print": known["print"], "view": self._view()}
+        did = {"typed_into": known["name"], "holds": node["text"], "print": known["print"]}
+        if request.get("enter"):
+            seen = self._seen()
+            self.presses.append((known["print"], text))
+            if node.get("enter"):
+                node["enter"](self)
+            did["changed"] = self._seen() != seen
+        return {**did, "view": self._view()}
 
     # ---- its life ----------------------------------------------------------------
 

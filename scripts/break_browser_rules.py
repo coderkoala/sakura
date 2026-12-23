@@ -1,8 +1,14 @@
-"""Break one rule of the browser at a time in a copy, and see whether tests/test_browser.py notices: REPO EMPTY_FOLDER [NAME...]"""
-import shutil, subprocess, sys
+"""Break one rule of the browser at a time in a copy, and see whether the tests notice: REPO EMPTY_FOLDER [NAME...]
+
+A change to Sakura's side is tried on tests/test_browser.py, one to the driver on browser/tests/repeats.test.js.
+"""
+import shutil
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-root, out = Path(sys.argv[1]), Path(sys.argv[2])
+
+root, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 M = {
  "looking covers acts": ("policy.py", 'looks = risks == {"external"} and', 'looks = "external" in risks and'),
  "looking needs no yes": ("policy.py", "ctx.web is not None and ctx.web.window_allowed", "ctx.web is not None"),
@@ -31,23 +37,51 @@ M = {
  "containers are copied": ("firefox.py", "        if origin:", "        if False:"),
  "sync does not ask": ("browser_cli.py", '    if not asked("Copy them?"):', "    if False:"),
  "driver gets everything": ("browser.py", "env={name: os.environ[name] for name in SESSION if name in os.environ}", "env=dict(os.environ)"),
+ "a repeat is not on the card": ("browser.py", '    if not times:\n        return ""', '    if True:\n        return ""'),
+ "a repeated text is not known": ("browser.py", 'sent = {"text": args["text"]} if args.get("enter") else {}', "sent = {}"),
+ "nothing changed is not said": ("browser.py", 'if reply.get("changed") is False else {}', "if False else {}"),
+ "old numbers mean something": ("page.js", "load !== read.load || !node ||", "!node ||"),
+ "a frame's old numbers too": ("page.js", " || node.role !== was.role || node.name !== was.name", ""),
+ "guessed numbers reach things": ("page.js", "        if (!CONTROL_ROLES.has(node.role)) {", "        if (false) {"),
+ "the page's mark is shown": ("page.js", "node.ref = node.ref.startsWith(`${load}e`) ? node.ref.slice(load.length) : node.ref;", ""),
+ "a slow answer is not waited for": ("driver.js", "at <= pressed + BEGIN_MS", "false"),
+ "a new document forgets presses": ("driver.js", "(one.print === known.print || (", "(false || ("),
+ "a refused press counts": ("driver.js", "            state.presses = state.presses.filter((one) => one !== made);\n", ""),
 }
+
+
 def run(item):
     name, (file, old, new) = item
-    copy = out / name.replace(" ", "-")
+    copy = out / name.replace(" ", "-").replace("'", "")
     shutil.rmtree(copy, ignore_errors=True)
-    for part in ("src", "tests"): shutil.copytree(root/part, copy/part, ignore=shutil.ignore_patterns("__pycache__"))
-    (copy/"browser").mkdir(); shutil.copy(root/"browser/main.js", copy/"browser/main.js")
-    target = copy/"src/sakura"/file
+    copy.mkdir(parents=True)
+    driver = file.endswith(".js")
+    if driver:
+        shutil.copytree(root / "browser", copy / "browser", ignore=shutil.ignore_patterns("node_modules"))
+        (copy / "browser/node_modules").symlink_to(root / "browser/node_modules")
+        target, command = copy / "browser" / file, ["node", "--test", "--test-reporter=tap", "browser/tests/repeats.test.js"]
+    else:
+        for part in ("src", "tests"):
+            shutil.copytree(root / part, copy / part, ignore=shutil.ignore_patterns("__pycache__"))
+        (copy / "browser").mkdir()
+        shutil.copy(root / "browser/main.js", copy / "browser/main.js")
+        target, command = copy / "src/sakura" / file, [sys.executable, "-m", "unittest", "test_browser"]
     text = target.read_text()
-    if text.count(old) != 1: return f"?? {name}: found {text.count(old)} times"
+    if text.count(old) != 1:
+        return f"?? {name}: found {text.count(old)} times"
     target.write_text(text.replace(old, new))
-    done = subprocess.run([sys.executable, "-m", "unittest", "test_browser"], cwd=copy, capture_output=True, text=True, timeout=60,
-        env={"PYTHONPATH": f"{copy}/src:{copy}/tests", "PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin", "HOME": str(copy)})
-    failed = [line.split()[1] for line in done.stderr.splitlines() if line.startswith(("FAIL:", "ERROR:"))]
+    node = Path(shutil.which("node") or "/usr/bin/node").parent
+    done = subprocess.run(command, cwd=copy, capture_output=True, text=True, timeout=120, env={
+        "PYTHONPATH": f"{copy}/src:{copy}/tests", "PYTHONDONTWRITEBYTECODE": "1", "PATH": f"{node}:/usr/bin:/bin", "HOME": str(Path.home() if driver else copy)})
+    lines = done.stdout.splitlines() if driver else done.stderr.splitlines()
+    failed = [line.split(" - ", 1)[-1][:60] if driver else line.split()[1] for line in lines if line.startswith("not ok" if driver else ("FAIL:", "ERROR:"))]
     shutil.rmtree(copy)
     return f"{'caught ' if failed else 'MISSED '} {name}: {', '.join(failed[:3])}"
+
+
 only = sys.argv[3:]
 M = {name: change for name, change in M.items() if not only or name in only}
-with ThreadPoolExecutor(6) as pool:
-    for line in pool.map(run, M.items()): print(line, flush=True)
+slow_first = sorted(M.items(), key=lambda item: not item[1][0].endswith(".js"))
+with ThreadPoolExecutor(12) as pool:  # they mostly wait
+    for line in pool.map(run, slow_first):
+        print(line, flush=True)

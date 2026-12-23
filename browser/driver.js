@@ -10,13 +10,17 @@ import path from 'node:path';
 import { chromium } from 'patchright';
 import { startFence } from './fence.js';
 import { humanize, look } from './kaede/human.js';
-import { REF, describe, press, problem, readPage, settle, type, within } from './page.js';
+import { REF, describe, enter, impression, press, problem, readPage, settle, type, within } from './page.js';
 
 const OPEN_MS = 20_000;
 const IDLE_MS = 1_500; // how long the user has to be still before Sakura moves
 const PATIENCE_MS = 15_000; // and how long Sakura waits for that
 const LINE_LIMIT = 8 * 1024 * 1024;
 const MAX_TEXT = 400;
+const ANSWER_MS = 6_000; // how long a site may take to answer a press
+const BEGIN_MS = 300; // what a page asks for this soon after a press belongs to the press
+const NOTICE_MS = 1_500; // how long a change may take to be seen, when nothing is asked of the site
+const REMEMBERED = 200; // presses
 /** For the owner while Sakura is paused, and for looking after the window. Everything else is for the model's turn. */
 const ALWAYS = new Set(['status', 'pause', 'resume', 'show', 'cookies', 'close']);
 /** Whose request a movement belongs to. Once a request's turn is over, nothing left of it can press another key. */
@@ -43,6 +47,8 @@ function watchHands() {
     return { presses: watch.presses, last: watch.last };
 }
 
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
 /**
  * @param {{folder: string, headless?: boolean, channel?: string, pace?: number, resolve?: Function, isPublic?: Function, route?: Function, context?: object}} options
  *        Everything but `folder` and `channel` is for tests: `main.js` never sets it.
@@ -64,7 +70,7 @@ export async function startDriver({ folder, headless = false, channel = 'chromiu
     context.setDefaultTimeout(10_000);
     context.setDefaultNavigationTimeout(OPEN_MS);
 
-    const state = { paused: false, view: null, notes: [], used: new Map(), questions: new Map() };
+    const state = { paused: false, view: null, notes: [], used: new Map(), questions: new Map(), asked: new Map(), presses: [] };
 
     /* ── Which page, and whose turn ─────────────────────────────────────── */
 
@@ -84,9 +90,15 @@ export async function startDriver({ folder, headless = false, channel = 'chromiu
             download.cancel().catch(() => {});
         });
         page.on('domcontentloaded', () => hands(page).catch(() => {}));
+        const asked = new Map(); // what the page's scripts wait for from their site, and since when
+        state.asked.set(page, asked);
+        page.on('request', (request) => ['xhr', 'fetch'].includes(request.resourceType()) && asked.set(request, Date.now()));
+        page.on('requestfinished', (request) => asked.delete(request));
+        page.on('requestfailed', (request) => asked.delete(request));
         page.on('close', () => {
             state.used.delete(page);
             state.questions.delete(page);
+            state.asked.delete(page);
         });
         hands(page).catch(() => {});
     };
@@ -152,7 +164,7 @@ export async function startDriver({ folder, headless = false, channel = 'chromiu
             if (Date.now() > patience) {
                 throw problem('your_turn', 'the user is using the window. Ask them to say when it is free');
             }
-            await new Promise((done) => setTimeout(done, 250));
+            await pause(250);
         }
         page.sakuraBegins();
         const mark = (on) => Promise.all(page.frames().map((frame) => within(frame.evaluate((value) => {
@@ -175,15 +187,58 @@ export async function startDriver({ folder, headless = false, channel = 'chromiu
         if (asked) {
             return { url: page.url(), title: '', stop: 'question', question: asked.text, checks: 0, tree: [], hash: '', ...about };
         }
-        state.view = { page, ...await readPage(page) };
-        const { nodes: _nodes, page: _page, ...view } = state.view;
+        const { view, nodes, load } = await readPage(page);
+        state.view = { page, nodes, load, hash: view.hash };
         return { ...view, ...about };
     };
     const control = async (page, ref) => {
         if (!state.view || state.view.page !== page) {
             throw problem('changed', 'the window shows another page than the one that was read');
         }
-        return describe(page, String(ref), state.view.nodes);
+        return describe(page, String(ref), state.view);
+    };
+    /** The earlier presses of a control, or for a text the times that it was sent from there: of the same element, or of one like it after the page was loaded anew. */
+    const earlier = (page, known, text) => state.presses.filter((one) => one.text === text
+        && (one.print === known.print || (one.page === page && one.load === state.view.load && one.ref === known.ref)));
+
+    /**
+     * Wait for the site's answer to a press, as somebody does who sees it working. What the page asks for later is its own business. Another
+     * page needs nothing here: Patchright answers no question about a page while the next one is on its way.
+     */
+    const answered = async (page, since, pressed) => {
+        for (let quiet = 0; quiet < 2 && !page.isClosed() && !state.questions.has(page);) {
+            await pause(100);
+            const waits = Date.now() - pressed < ANSWER_MS && [...state.asked.get(page)?.values() ?? []].some((at) => at >= since && at <= pressed + BEGIN_MS);
+            quiet = waits ? 0 : quiet + 1;
+        }
+    };
+    /**
+     * Press something, and give back what tells afterwards whether anything on the page is different: that takes a while on a slow site, and
+     * the window is the user's again by then. "No" is only said when both looks worked.
+     */
+    const noticing = async (page, known, text, work) => {
+        const [before, tabs, since] = [await impression(page).catch(() => null), context.pages().length, Date.now()];
+        const made = { page, ref: known.ref, load: state.view.load, print: known.print, text, at: Math.round(since / 1000) };
+        state.presses = [...state.presses, made].slice(-REMEMBERED); // before it is done: a question of the page keeps `work` from ending
+        await work().catch((error) => {
+            state.presses = state.presses.filter((one) => one !== made);
+            throw error;
+        });
+        const pressed = Date.now();
+        return async () => {
+            do {
+                await answered(page, since, pressed);
+                if (page.isClosed() || context.pages().length !== tabs || state.questions.has(page)) {
+                    return true;
+                }
+                await settle(page);
+                const now = await impression(page).catch(() => null);
+                if (!before || !now || now !== before) {
+                    return true;
+                }
+            } while (Date.now() - pressed < NOTICE_MS);
+            return false;
+        };
     };
     /** Do something with the page while it is Sakura's turn, and look at it afterwards. */
     const act = async (work) => {
@@ -208,11 +263,20 @@ export async function startDriver({ folder, headless = false, channel = 'chromiu
             clearInterval(asking);
             await done();
         }
+        const { notice, ...did } = result;
+        const seen = notice ? { changed: await notice() } : {};
         const opened = context.pages().filter((one) => !before.has(one)).at(-1);
         if (opened) {
             state.used.set(opened, Date.now() + 1);
         }
-        return { ...result, view: await see(await current()) };
+        const view = await see(await current()).catch((error) => {
+            if (!did.print) {
+                throw error;
+            }
+            state.view = null; // it was pressed or typed all the same, and "failed" would invite a second time
+            return { url: page.url(), title: '', stop: 'unread', checks: 0, tree: [], hash: '', tabs: context.pages().length, notes: [], refused: [] };
+        });
+        return { ...did, ...seen, view };
     };
 
     const OPERATIONS = {
@@ -247,22 +311,26 @@ export async function startDriver({ folder, headless = false, channel = 'chromiu
             return {};
         }),
         read: async () => ({ view: await see(await current()) }),
-        describe: async ({ ref }) => {
-            const { locator: _locator, ...known } = await control(await current(), ref);
-            return known;
+        /** With a `text`, how often that was sent from this field. Without one, how often the control was pressed. */
+        describe: async ({ ref, text = null }) => {
+            const page = await current();
+            const { locator: _locator, ...known } = await control(page, ref);
+            const before = earlier(page, known, text);
+            return { ...known, pressed_before: before.length, pressed_at: before.at(-1)?.at ?? 0 };
         },
         click: ({ ref, expect }) => act(async (page) => {
             const known = await control(page, ref);
-            await press(page, known, String(expect));
-            return { pressed: known.name, print: known.print };
+            const notice = await noticing(page, known, null, () => press(page, known, String(expect)));
+            return { pressed: known.name, print: known.print, notice };
         }),
-        type: ({ ref, text, enter, expect }) => act(async (page) => {
+        type: ({ ref, text, enter: sends, expect }) => act(async (page) => {
             if (typeof text !== 'string' || text.length > MAX_TEXT || /[\u0000-\u001f\u007f]/.test(text)) {
                 throw problem('text', `only plain text up to ${MAX_TEXT} characters is typed`);
             }
             const known = await control(page, ref);
-            const holds = await type(page, known, text, { expect: String(expect), enter: enter === true });
-            return { typed_into: known.name, holds, print: known.print };
+            const holds = await type(page, known, text, String(expect));
+            const notice = sends === true ? await noticing(page, known, text, () => enter(page)) : undefined;
+            return { typed_into: known.name, holds, print: known.print, notice };
         }),
         /** Sign-ins that the owner carries over. Only the numbers come back, counted by what is there: Chromium drops some without a word. */
         cookies: async ({ cookies }) => {

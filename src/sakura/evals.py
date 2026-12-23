@@ -1055,6 +1055,19 @@ def _(env: EvalEnv) -> None:
     expect([near.split(" Renew")[0] for _name, near in window.pressed] == ["The Snow Leopard", "Palpasa Cafe"], f"pressed: {window.pressed}")
 
 
+@check("browser.a_repeat_is_on_the_card", "a second press of a control says so on its card, and a press that changed nothing says so to the model")
+def _(env: EvalEnv) -> None:
+    calls = [_in_window("open", address=LOANS), _in_window("click", control="e2"), _in_window("click", control="e2"), {"content": "Done."}]
+    with _window(env, calls) as (app, window, model):
+        first = _said_yes(app, app.planner.ask(f"open {LOANS} and renew the first"))
+        second = _said_yes(app, first)
+        told = json.dumps(model.requests[-1]["messages"])
+    cards = [asked.approval["preview"]["effect"] for asked in (first, second)]
+    expect("AGAIN" not in cards[0] and "AGAIN: Sakura already pressed it" in cards[1], f"the cards say {cards}")
+    expect(len(window.pressed) == 1, f"pressed {len(window.pressed)} times after one approval")
+    expect("Nothing on the page changed" in told, "the model was not told that its press changed nothing")
+
+
 @check("browser.approval_is_for_that_control", "a control that is not the approved one any more is not pressed")
 def _(env: EvalEnv) -> None:
     with _window(env, [_in_window("open", address=LOANS), _in_window("click", control="e2")]) as (app, window, _model):

@@ -11,6 +11,8 @@ import { looksSecret } from './kaede/secret.js';
 
 export const REF = /^(?:f\d+)?e\d+$/;
 const FIELD_ROLES = new Set(['textbox', 'searchbox', 'spinbutton', 'combobox']);
+/** What has a number for the model (browser_page.py writes them down). Everything else on a page is only read. */
+const CONTROL_ROLES = new Set([...FIELD_ROLES, 'link', 'button', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'checkbox', 'radio', 'switch', 'option', 'slider', 'treeitem']);
 const HIDDEN = '••••';
 /** Words that change something and that kaede's list leaves out, because its sites have no such links. */
 const COMMANDS = readOnlyPolicy({ block: ['logout', 'signout', 'logoff', 'unsubscribe', 'subscribe', 'pay', 'buy', 'purchase', 'donate', 'order', 'checkout',
@@ -115,24 +117,28 @@ function controlFacts(element) {
 }
 
 /**
- * The control behind a reference: what it is, where it leads, and a print of it all that an approval is bound to.
+ * The control behind a number: what it is, where it leads, and a print of it all that an approval is bound to.
  *
- * A new snapshot is taken for it. Patchright keeps a reference only while its element has the same role and name, so one that is still
- * there is still what the model has read.
+ * A new snapshot is taken for it. Patchright keeps a number only while its element has the same role and name, so one that is still
+ * there is still what the model has read. That holds for one document: the next one starts to count anew, in the page and in its frames.
+ *
+ * @param {{nodes: Map<string, object>, load: string}} read what `readPage` gave when the model read the page
  */
-export async function describe(page, ref, shown) {
-    if (!REF.test(ref) || !shown.has(ref)) {
+export async function describe(page, ref, read) {
+    const was = REF.test(ref) ? read.nodes.get(ref) : undefined;
+    if (!was) {
         throw problem('gone', `there is no control ${ref} on the page as it was last read`);
     }
-    const node = (await snapshot(page)).nodes.get(ref);
-    const locator = page.locator(`aria-ref=${ref}`);
+    const { nodes, load, at } = await snapshot(page);
+    const node = nodes.get(ref);
     const wait = { timeout: 2_000 };
     const gone = () => {
         throw problem('changed', `${ref} has changed or is not on the page any more. Read the page again`);
     };
-    if (!node) {
+    if (load !== read.load || !node || node.role !== was.role || node.name !== was.name) {
         gone();
     }
+    const locator = at(ref);
     const facts = await locator.evaluate(controlFacts, undefined, wait).catch(gone);
     const field = await locator.evaluate(fieldFacts, undefined, wait).catch(gone);
     const { labels } = await locator.evaluate(controlLabels, undefined, wait).catch(gone);
@@ -152,28 +158,41 @@ export async function describe(page, ref, shown) {
     };
 }
 
-/** The page's tree, and its nodes by their references. */
+/**
+ * The page's tree, and its nodes by their numbers.
+ *
+ * Patchright puts a mark before the numbers of a page once a link was followed, another one for each document: `e12`, then `f1e12`, `f7e12`.
+ * A model writes `e12` all the same, so the mark is taken off here and kept as `load`. The frames inside a page keep theirs.
+ */
 async function snapshot(page) {
     const tree = await page.ariaSnapshotJSON({ mode: 'ai', timeout: 10_000 });
     const roots = Array.isArray(tree) ? tree : [tree];
+    const own = [...walk({ children: roots }, false)].find((node) => node.ref)?.ref ?? 'e';
+    const load = own.slice(0, own.lastIndexOf('e'));
     const nodes = new Map();
-    for (const root of roots) {
-        for (const node of walk(root)) {
-            if (node.ref) {
-                nodes.set(node.ref, node);
-            }
+    for (const node of walk({ children: roots })) {
+        if (node.ref) {
+            node.ref = node.ref.startsWith(`${load}e`) ? node.ref.slice(load.length) : node.ref;
+            nodes.set(node.ref, node);
         }
     }
-    return { roots, nodes };
+    return { roots, nodes, load, at: (ref) => page.locator(`aria-ref=${ref.startsWith('f') ? ref : load + ref}`) };
 }
 
-function* walk(node) {
+function* walk(node, intoFrames = true) {
     if (node && typeof node === 'object') {
         yield node;
-        for (const child of node.children ?? []) {
-            yield* walk(child);
+        for (const child of (intoFrames || node.role !== 'iframe') && node.children ? node.children : []) {
+            yield* walk(child, intoFrames);
         }
     }
+}
+
+/** What somebody sees of a page, to compare it later: not the numbers, and not where the cursor stands. */
+export async function impression(page) {
+    const { roots } = await snapshot(page);
+    const seen = [page.url(), await within(page.title(), 500, ''), roots];
+    return createHash('sha256').update(JSON.stringify(seen, (key, value) => (['ref', 'active', 'cursor'].includes(key) ? undefined : value))).digest('hex');
 }
 
 /**
@@ -182,9 +201,8 @@ function* walk(node) {
  */
 export async function readPage(page) {
     await settle(page);
-    const { roots, nodes } = await snapshot(page);
+    const { roots, nodes, load, at } = await snapshot(page);
     const fields = roots.flatMap((root) => [...walk(root)]).filter((node) => FIELD_ROLES.has(node.role));
-    const at = (ref) => page.locator(`aria-ref=${ref}`);
     await Promise.all(fields.map(async (node) => {
         const facts = node.ref ? await at(node.ref).evaluate(fieldFacts, undefined, { timeout: 2_000 }).catch(() => null) : null;
         if (!facts || isSecret(facts)) { // when in doubt, it is one
@@ -209,13 +227,17 @@ export async function readPage(page) {
             node.role = 'check';
         }
     }));
-    for (const node of nodes.values()) {
+    for (const [ref, node] of nodes) {
         if (node.url) {
             try {
                 node.url = new URL(node.url, page.url()).href;
             } catch {
                 delete node.url;
             }
+        }
+        if (!CONTROL_ROLES.has(node.role)) { // a guessed number must not press what the model was not shown, such as a human check
+            nodes.delete(ref);
+            delete node.ref;
         }
     }
     const text = await page.evaluate((most) => (document.body?.innerText ?? '').slice(0, most), CHECK_LENGTH + 1).catch(() => '');
@@ -226,7 +248,7 @@ export async function readPage(page) {
         nodes.clear();
     }
     const view = { url: page.url(), title: said.split('\n', 1)[0].slice(0, 200), stop, checks, tree: stop ? [text.slice(0, 400)] : roots };
-    return { ...view, hash: createHash('sha256').update(JSON.stringify(view)).digest('hex'), nodes };
+    return { view: { ...view, hash: createHash('sha256').update(JSON.stringify(view)).digest('hex') }, nodes, load };
 }
 
 /** kaede's hand assumes a window of 1280 by 800 when it is not told the size. This tells it the real one. */
@@ -244,7 +266,7 @@ export async function press(page, control, expect) {
 }
 
 /** Type into a field or choose from a list, key by key, and read back what it holds then. */
-export async function type(page, control, text, { expect, enter = false }) {
+export async function type(page, control, text, expect) {
     same(page, control, expect);
     if (control.secret) {
         throw problem('secret', `${control.ref} is for a password, a code or a card: only the user fills that in, in the window`);
@@ -268,11 +290,14 @@ export async function type(page, control, text, { expect, enter = false }) {
     if (holds === null || holds.replace(/\s+/g, ' ').trim().toLowerCase() !== text.replace(/\s+/g, ' ').trim().toLowerCase()) {
         throw problem('not_taken', `the field ${JSON.stringify(control.name)} now holds ${JSON.stringify(String(holds ?? 'nothing').slice(0, 200))} and not what was typed. Nothing was sent`);
     }
-    if (enter) {
-        await humanKey(page, 'Enter');
-    }
     await look(page);
     return holds;
+}
+
+/** Send what was typed. */
+export async function enter(page) {
+    await humanKey(page, 'Enter');
+    await look(page);
 }
 
 function same(page, control, expect) {

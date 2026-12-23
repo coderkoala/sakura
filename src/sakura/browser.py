@@ -14,6 +14,7 @@ import shutil
 import socket
 import subprocess
 import time
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,8 @@ WINDOW = "your browser window"
 NOT_LOGGED = frozenset({"view", "text", "holds", "next to it"})
 AFTER_PATH = re.compile(r"(https?://[^\s?#'\"]+)[?#][^\s'\"]*")
 QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"')
+NOTHING_CHANGED = ("Nothing on the page changed. The site may have done it without a word, or may still be at it. Do not press it again: "
+                   "read the page once more, or tell the user")
 START_S = 25.0
 LOOK_S, TYPE_S = 50.0, 120.0
 # What the window needs from the session it opens in, and nothing else.
@@ -197,15 +200,30 @@ def for_the_log(value: Any) -> Any:
     return AFTER_PATH.sub(r"\1", value) if isinstance(value, str) else value
 
 
+def _clock(at: float) -> str:
+    when = datetime.fromtimestamp(at)
+    return when.strftime("at %H:%M" if when.date() == date.today() else "on %-d %B at %H:%M")
+
+
+def _again(wanted: dict[str, Any], did: str, may: str) -> str:
+    """For the card of something that Sakura did before. A second one looks just like the first, and is easy to approve by habit."""
+    times = wanted["pressed_before"]
+    if not times:
+        return ""
+    often = _clock(wanted["pressed_at"]) if times == 1 else f"{times} times, last {_clock(wanted['pressed_at'])}"
+    return f". AGAIN: Sakura already {did} {often}, so this may {may} once more"
+
+
 def _same_text(one: str, other: str) -> bool:
     return " ".join(one.split()).casefold() == " ".join(other.split()).casefold()
 
 
 def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
     def control(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-        """The control that this request is about, as it is now."""
+        """The control that this request is about, as it is now, and how often Sakura pressed it before. For a text that Enter sends: how often that was sent."""
         if args["control"] not in ctx.seen:
-            ctx.seen[args["control"]] = browser.ask("describe", ref=args["control"])
+            sent = {"text": args["text"]} if args.get("enter") else {}
+            ctx.seen[args["control"]] = browser.ask("describe", ref=args["control"], **sent)
         return ctx.seen[args["control"]]
 
     def looking(ctx: CapabilityContext) -> dict[str, Any]:
@@ -233,6 +251,9 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
             ctx.web.visited.update(addresses_in(view["url"]))
         return {"_seen": {"page": without_query(view["url"]), "hash": view["hash"]}, **(did or {}), "view": page_text(view, **how)}
 
+    def came_of_it(reply: dict[str, Any]) -> dict[str, Any]:
+        return {"after it": NOTHING_CHANGED} if reply.get("changed") is False else {}
+
     def step(ctx: CapabilityContext) -> None:
         if ctx.web is None:
             return
@@ -258,7 +279,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
         wanted = control(ctx, args)
         step(ctx)
         reply = browser.ask("click", ref=args["control"], expect=wanted["print"], timeout_s=LOOK_S, cancel=ctx.cancel_token)
-        return result(ctx, reply, {"pressed": reply.get("pressed", wanted["name"]), "_print": reply.get("print", wanted["print"])})
+        return result(ctx, reply, {"pressed": reply.get("pressed", wanted["name"]), "_print": reply.get("print", wanted["print"]), **came_of_it(reply)})
 
     def run_type(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         wanted = control(ctx, args)
@@ -267,7 +288,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
         if "holds" not in reply:  # the page has put up a question in the middle of it
             raise BrowserError(f"the page asked {json.dumps(reply['view'].get('question', ''), ensure_ascii=False)} before all was typed. Only the user "
                                "answers that, in the window", "question")
-        did = {"typed_into": wanted["name"], "holds": reply["holds"], **({"pressed": "Enter"} if args["enter"] else {})}
+        did = {"typed_into": wanted["name"], "holds": reply["holds"], **({"pressed": "Enter"} if args["enter"] else {}), **came_of_it(reply)}
         return result(ctx, reply, {**did, "_print": reply["print"]})
 
     def did_that(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -277,7 +298,8 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
             return VerificationResult(False, "another control was reached than the one that was approved")
         if "holds" in output and not _same_text(output["holds"], args["text"]):
             return VerificationResult(False, "the field holds something else than what was approved")
-        return VerificationResult(True, f"{'typed into' if 'holds' in output else 'pressed'} {wanted['name']!r}. Whether the site did what was wanted is on the page")
+        did = f"{'typed into' if 'holds' in output else 'pressed'} {wanted['name']!r}"
+        return VerificationResult(True, f"{did}, and nothing on the page changed" if "after it" in output else f"{did}. Whether the site did what was wanted is on the page")
 
     def about(wanted: dict[str, Any]) -> dict[str, Any]:
         return {**({"next to it": wanted["near"]} if wanted["near"] else {}), "page": without_query(wanted["page"]), "on": WINDOW}
@@ -302,7 +324,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
         site = site_of(wanted["page"])
         if wanted["plain"]:
             return {"effect": f"follow the link {wanted['name']!r} on {site}", "mutates": False, "leads to": without_query(wanted["leads_to"]), "on": WINDOW, **looking(ctx)}
-        return {"effect": f"press {wanted['name']!r} on {site}", "mutates": True, **about(wanted)}
+        return {"effect": f"press {wanted['name']!r} on {site}{_again(wanted, 'pressed it', 'do the same thing')}", "mutates": True, **about(wanted)}
 
     def type_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         wanted = control(ctx, args)
@@ -313,7 +335,7 @@ def browser_capabilities(browser: BrowserAccess) -> list[Capability]:
         if wanted["disabled"]:
             raise BrowserError(f"the page does not let {wanted['name']!r} be filled in now")
         does = "choose this in the list" if wanted["list"] else "type this into"
-        then = ", then press Enter" if args["enter"] else ""
+        then = ", then press Enter" + _again(wanted, "sent this text there", "send it") if args["enter"] else ""
         return {"effect": f"{does} {wanted['name']!r} on {site_of(wanted['page'])}{then}", "text": args["text"], "mutates": True, **about(wanted)}
 
     numbered = ArgSpec("str", "Its number on the page, such as e12", required=True, pattern=r"\[?(?:(?:f\d+)?e)?\d{1,6}\]?")

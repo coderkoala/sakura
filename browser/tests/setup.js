@@ -17,7 +17,15 @@ const PAGES = {
         <a href="/c.html" onclick="return true">With a script</a> <a href="/d.pdf" download>Report</a> <a href="/new">Government to release new budget on Friday</a> <a href="https://x.home.test/">Router</a>
         <a href="/away">Moved</a> <a href="/a.html" target=_blank>In a new tab</a>`,
     'links.test/away': (_request, response) => response.writeHead(302, { location: 'https://x.home.test/admin' }).end(),
-    'links.test/a.html': '<title>A</title><h1>Page A</h1>',
+    'links.test/a.html': '<title>A</title><h1>Page A</h1><a href="/">Back</a> <button onclick="this.textContent=\'Done\'">Do it</button>',
+    'inner.test/': '<title>Inner</title><p>Outside</p><iframe src="/one.html" width=400 height=200></iframe>',
+    'inner.test/one.html': '<button>Keep</button>',
+    'inner.test/two.html': '<button>Throw away</button>',
+    'quiet.test/': `<title>Quiet</title><button onclick="window.presses=(window.presses??0)+1">Send</button> <label>Say <input id=say></label>
+        <form action="/" method=get><button>Renew</button></form>`,
+    'slow.test/': `<title>Slow</title><p id=r>nothing yet</p><button onclick="fetch('/answer').then((a)=>a.text()).then((text)=>r.textContent=text)">Ask</button> <a href="/late.html">Late</a>`,
+    'slow.test/answer': (_request, response) => setTimeout(() => response.end('renewed'), 1_800),
+    'slow.test/late.html': (_request, response) => setTimeout(() => response.writeHead(200, { 'content-type': 'text/html' }).end('<title>Late</title><h1>Here at last</h1>'), 4_000), // longer than a change is watched for
     'ask.test/': `<title>Ask</title><button onclick="document.title=confirm('Are you sure?')?'yes':'no'">Delete all</button><p>Some text</p>`,
     'rows.test/': `<title>Rows</title><table>${['Old bill', 'Parcel'].map((name) => `<tr><td>${name}<td><button onclick="document.title='deleted '+this.closest('tr').innerText">Delete</button>`).join('')}</table>`,
     'cover.test/': `<title>Cover</title><button onclick="document.title='pressed'">Under</button><div id=over style="position:fixed;inset:0;background:#0008">Wait</div>`,
