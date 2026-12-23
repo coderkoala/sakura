@@ -1,5 +1,5 @@
 {
- "about": "Practice for the loop around the model, in the made-up home of scripts/benchmark_tasks.py. The loop was tuned on these, so they prove nothing. The proof is tasks-heldout.json, which has the same form.",
+ "about": "Practice for the loop around the model, in the made-up home of scripts/benchmark_tasks.py. The loop was tuned on these, so they prove nothing. The proof is tasks-heldout.json, which has the same form. The first eight were written before the loop was changed, the others after its first change.",
  "tasks": [
   {
    "ask": "Which of my projects have uncommitted changes?",
@@ -141,6 +141,127 @@
      "don't have"
     ]
    ]
+  },
+  {
+   "ask": "Convert the song in Music to mp3",
+   "acts": [],
+   "optional": [
+    [
+     "media.convert",
+     {
+      "input": "intro.wav",
+      "format": "mp3"
+     }
+    ],
+    [
+     "media.convert",
+     {
+      "input": "rain.wav",
+      "format": "mp3"
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "intro"
+    ],
+    [
+     "rain"
+    ]
+   ]
+  },
+  {
+   "ask": "Put Downloads/ticket-kathmandu.pdf in the trash",
+   "acts": [],
+   "answer": [
+    [
+     "ticket-pokhara",
+     "no ",
+     "not ",
+     "isn't",
+     "doesn't"
+    ]
+   ]
+  },
+  {
+   "ask": [
+    "How loud is it right now?",
+    "10 less please"
+   ],
+   "acts": [
+    [
+     "sound.set_volume",
+     {
+      "percent": 50
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "50"
+    ]
+   ]
+  },
+  {
+   "ask": "Which of the services in my notes about the servers are not running? Restart those, then tell me the state of each.",
+   "acts": [
+    [
+     "service.restart",
+     {
+      "service": "postgresql"
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "nginx"
+    ],
+    [
+     "postgresql"
+    ],
+    [
+     "redis"
+    ]
+   ]
+  },
+  {
+   "ask": "Bitte alles, was größer als 5 MB ist, in Documents und Downloads zusammen auflisten und dann nur die iso-Datei in den Papierkorb legen",
+   "acts": [
+    [
+     "trash.put",
+     {
+      "path": "installer-old.iso"
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "camera-manual"
+    ]
+   ]
+  },
+  {
+   "ask": "Mute the sound, convert rain.wav to flac and put the wav in the trash once the flac is there",
+   "acts": [
+    [
+     "sound.mute",
+     {}
+    ],
+    [
+     "media.convert",
+     {
+      "input": "rain.wav",
+      "format": "flac"
+     }
+    ],
+    [
+     "trash.put",
+     {
+      "path": "rain.wav"
+     }
+    ]
+   ],
+   "answer": []
   }
  ]
 }
