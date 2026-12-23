@@ -28,3 +28,6 @@ Thumbs.db
 .vscode/
 *.swp
 *~
+
+# The browser driver's packages (sakura browser setup)
+browser/node_modules/
