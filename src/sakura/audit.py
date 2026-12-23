@@ -42,20 +42,30 @@ class AuditLog:
         missing = [f for f in AUDIT_FIELDS if f not in fields]
         for name in missing:
             fields[name] = None
-        row = self.db.conn.execute(
-            "SELECT record_hash FROM execution_records ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        prev_hash = row["record_hash"] if row else "0" * 64
-        payload = {name: fields.get(name) for name in AUDIT_FIELDS}
-        payload["prev_hash"] = prev_hash
-        record_hash = hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest()
-        values = [fields.get(name) for name in AUDIT_FIELDS]
-        cur = self.db.conn.execute(
-            f"""INSERT INTO execution_records({', '.join(AUDIT_FIELDS)}, prev_hash, record_hash)
-                VALUES({', '.join('?' for _ in AUDIT_FIELDS)}, ?, ?)""",
-            values + [prev_hash, record_hash],
-        )
-        self.db.conn.commit()
+        conn = self.db.conn
+        # The lock comes before the last record is read. Two writers that build on the same one would break the chain.
+        alone = not conn.in_transaction  # a transaction that has written already holds that lock
+        if alone:
+            conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT record_hash FROM execution_records ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            prev_hash = row["record_hash"] if row else "0" * 64
+            payload = {name: fields.get(name) for name in AUDIT_FIELDS}
+            payload["prev_hash"] = prev_hash
+            record_hash = hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest()
+            values = [fields.get(name) for name in AUDIT_FIELDS]
+            cur = conn.execute(
+                f"""INSERT INTO execution_records({', '.join(AUDIT_FIELDS)}, prev_hash, record_hash)
+                    VALUES({', '.join('?' for _ in AUDIT_FIELDS)}, ?, ?)""",
+                values + [prev_hash, record_hash],
+            )
+        except BaseException:
+            if alone:
+                conn.rollback()
+            raise
+        conn.commit()
         return int(cur.lastrowid), record_hash
 
     def list(self, limit: int = 50) -> list[dict[str, Any]]:

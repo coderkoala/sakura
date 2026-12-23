@@ -4,20 +4,26 @@ import contextlib
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from sakura import library
+from sakura.audit import AuditLog
 from sakura.cli import main
 from sakura.config import ConfigError, config_from_dict, default_config, load_config
+from sakura.db import Database
 from sakura.egress import FakeModel
 from sakura.evals import EvalEnv, REMOTE
 from sakura.gateway import Gateway
 from sakura.plans import route_remote
 from sakura.privacy import write_private_json
+from sakura.remote import load_remote
 from sakura.render import make_card
 from sakura.terminal import text_width
 from support import make_app
@@ -235,6 +241,40 @@ class ConfigTests(ContractTests):
 
     def test_what_sakura_writes_it_can_read(self):
         self.assertEqual(config_from_dict(default_config().to_dict()).to_dict(), default_config().to_dict())
+
+
+class AuditChainTests(ContractTests):
+    def test_writers_at_the_same_time_keep_the_chain_whole(self):
+        """The jobs worker and a command write to the same log. Two that build on the same last record would break the chain."""
+        path, start, problems = self.tmp / "audit.db", threading.Barrier(4), []
+        Database(path).close()
+
+        def write():
+            db = Database(path)
+            try:
+                start.wait()
+                for number in range(40):
+                    AuditLog(db).append(capability_id="x.y", actor="user", source="cli", policy_decision="allow", started_at="now", status="succeeded", args_digest=str(number))
+            except Exception as exc:
+                problems.append(exc)
+            finally:
+                db.close()
+
+        writers = [threading.Thread(target=write) for _ in range(4)]
+        for writer in writers:
+            writer.start()
+        for writer in writers:
+            writer.join()
+        db = Database(path)
+        self.addCleanup(db.close)
+        self.assertEqual(problems, [])
+        self.assertEqual(AuditLog(db).verify_chain(), {"ok": True, "records": 160, "first_bad_id": None, "message": "audit hash chain intact"})
+
+    def test_a_record_that_cannot_be_written_leaves_nothing_open(self):
+        app = self.app()
+        with self.assertRaises(sqlite3.IntegrityError):
+            app.audit.append(capability_id="x.y")
+        self.assertFalse(app.db.conn.in_transaction)
 
 
 class CardTests(ContractTests):
