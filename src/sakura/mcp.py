@@ -30,6 +30,7 @@ from .privacy import redact_secrets, write_private_json
 from .proc import CancelToken
 from .schema import problem
 from .verify import VerificationResult
+from .webpage import terms
 from .words import visible
 
 NEWEST = "2026-07-28"
@@ -524,8 +525,11 @@ def origin(capability_id: str) -> str:
 
 
 def not_typed(capability: Capability, args: dict[str, Any], ctx: CapabilityContext) -> list[str]:
-    """The words that such a request would carry out of here, although the user did not type them."""
-    return ctx.web.private_words(" ".join(strings(args)), origin(capability.id)) if ctx.web is not None else []
+    """The words that such a request would carry out of here, although the user did not type them. One or two letters are no word: `md`."""
+    if ctx.web is None:
+        return []
+    given = set(terms(capability.given))
+    return [word for word in ctx.web.private_words(" ".join(strings(args)), origin(capability.id)) if word not in given and len(word) > 2]
 
 
 def capability_id(server: str, tool: str) -> str:
@@ -649,6 +653,7 @@ def _capability(access: McpAccess, server: McpServer, tool: dict[str, Any], name
         on_shelf=True,
         paths=False,
         only_looks=looks,
+        given=" ".join([*server.command, str(Path.home())]),
     )
 
 

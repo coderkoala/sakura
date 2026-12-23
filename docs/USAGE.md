@@ -269,7 +269,7 @@ Then ask as usual: "what is on my shopping list", "add rice to it".
 - **Nothing before you have seen it.** A server that is not trusted is not started, and its tools do not exist. A tool whose description or arguments have
   changed since is not run, and neither is anything of a server whose `command` or `env` you changed, until you trust it again.
 - **Every call asks**, with all of its arguments on the card. A tool in `looks` does not, except when an argument has words from a note, a file or this
-  computer that you did not type. What that same server said does not count, so it can go from one of its results to the next.
+  computer that you did not type. What that same server said does not count, nor what stands in its `command`, so it can go from one of its results to the next.
 - **What a server says about itself decides nothing.** `trust` shows that a tool claims to only look. Whether it goes into `looks` is up to you.
 - **It runs with your rights,** like any program you start. Sakura refuses paths to keys and passwords in every argument, gives it only a small part of the
   environment, and stops it when Sakura ends. It cannot see what the program does or sends elsewhere, and says so: "reported no error" is all it can check.

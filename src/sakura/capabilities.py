@@ -241,6 +241,8 @@ class Capability:
     paths: bool = True
     # The owner declared that it only looks, although it may reach outside this computer (`looks` in mcp.toml).
     only_looks: bool = False
+    # What the owner gave to the program behind it, such as the folder it works in. These words are no secret to it.
+    given: str = ""
     # What the log keeps of the arguments, the preview, the output and an error. Without it, all of them.
     log_fn: Callable[[Any], Any] | None = None
     # For the library (kit.py): what a user would type to get this, and that a model finds it on the shelf (shelf.py).

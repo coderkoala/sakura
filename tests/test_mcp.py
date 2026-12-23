@@ -606,6 +606,21 @@ class UseTests(McpCase):
         third = self.ask(app, "ask the other one", conversation_id=first.conversation_id)
         self.assertEqual((third.status, len(self.calls())), ("approval_required", 3))
 
+    def test_the_folder_that_the_owner_gave_it_is_no_secret_to_it(self):
+        """A path has the user's name in it, and so has the folder that Sakura was opened in."""
+        for name in ("Lhotse", "Makalu"):
+            (self.tmp / name).mkdir()
+        self.trust(folder=str(self.tmp / "Lhotse"), more='looks = ["look"]')
+        os.chdir(self.tmp / "Lhotse")
+        app = self.start(use("look", word=f"{Path.home()}/x.md, {self.tmp}/Lhotse/a.md"), answer("done"))
+        app.memory.add("user", "The x md file is old", source="cli")
+        self.assertEqual(self.ask(app, "look it up").status, "succeeded")
+        os.chdir(self.tmp / "Makalu")
+        app = self.start(use("look", word=f"{self.tmp}/Makalu/a.md"), answer("done"))
+        asked = self.ask(app, "look it up")
+        self.assertEqual(asked.status, "approval_required")
+        self.assertIn("files or computer: makalu)", " ".join(asked.approval["policy"]["reasons"]))
+
     def test_without_a_conversation_to_look_at_it_asks(self):
         self.trust(more='looks = ["look"]')
         app = self.app()

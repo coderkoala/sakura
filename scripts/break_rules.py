@@ -76,6 +76,7 @@ MCP = {
  "nobody asks whose words": ("policy.py", 'if source == "model" and ctx.web is None:', "if False:"),
  "one server hears of another": ("web.py", "{to} if to else set()", 'set().union(*self._private.values()) - {""} if to else set()'),
  "a server's own words are secret": ("web.py", "{to} if to else set()", "set()"),
+ "its own folder is secret": ("mcp.py", 'given=" ".join([*server.command, str(Path.home())]),', 'given="",'),
  "its answer is forgotten": ("planner.py", 'lookups.hide(message["content"], facts.get("origin", ""))', 'lookups.hide(message["content"])'),
  "the web tells the servers only": ("planner.py", "reaches_out = any(capability.only_looks for capability in self.registry.list())", "reaches_out = False"),
  "keys may be named": ("mcp.py", "            if secret:", "            if False:"),
