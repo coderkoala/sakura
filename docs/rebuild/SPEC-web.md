@@ -19,17 +19,20 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
    Sakura's own name as user agent.
 5. **What never leaves it:** a search that contains something like a key or password is refused. A search with words that
    came from notes, files or this computer, and that the user did not type, needs approval for those exact words, also when
-   the mode is `on`.
+   the mode is `on`. The computer's name, the folder and the time zone count as from this computer, and so do earlier
+   answers that used a local tool. About 350 very common words, this year and numbers of one or two digits do not count.
 6. **A model never makes up an address.** It may read what a search found, what the user typed, and the front pages of a site
-   that the user named.
+   that the user named. Not more of a named site: the rest of an address can carry something out.
 7. **Public pages only.** Every address on the way, redirects included, is resolved and checked first, and the connection
-   goes to the address that was checked. This computer and its networks are refused.
+   goes to the address that was checked. This computer and its networks are refused, and so is every address that is a number.
 8. **A site's refusal is final.** No retries under another name, no solving of human checks.
 9. **Pages are data.** Their text is fenced, and nothing in it can approve, search or open anything.
-10. **Limits for one question:** 6 lookups, no search twice, 4 extra steps, 2.5 MB and 8 seconds for a page, about 1,500
+10. **Limits for one question:** 6 lookups, no search twice, 4 extra steps for steps that only look something up, 2.5 MB and 8 seconds for a page, about 1,500
     tokens for a search and 1,800 for a page. The time limit of the question stays as it is.
 11. **Checked by a second way of reading.** What the model is shown has to stand in the page as it arrived, compared without
-    the parser that made the text. The log keeps address, time, size and SHA-256 of every page.
+    the parser that made the text. A line may lack whole elements of the page, such as a footnote, and nothing else. Lines that
+    cannot be confirmed are left out, and a page where that is more than 3 in 10 is not used. The log keeps address, time, size
+    and SHA-256 of every page.
 12. **Each conversation has its own pages.** `[1]` means the same page for the whole conversation, and questions that run at the
     same time cannot see each other's.
 
@@ -39,6 +42,15 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
 - When something that may have changed was answered without looking: "Not checked: this is from the model's own memory,
   which ends around October 2025." Sakura says so, not the model. This works in mode `off` too.
 - `sakura web` shows the mode, whether the search service answers, and what was looked up last.
+
+## Changed while building
+
+- An early version gave an address a number as soon as a request for it was shown. A numbered page counts as found, so a model
+  could have read any address by asking twice. `test_looking_at_a_request_does_not_make_its_address_known`.
+- The first comparison allowed short gaps between any two words. It accepted a sentence put together from two others, and it
+  missed that the page reader dropped links on some sites ("The annotations on functions" became "The on functions"). Gaps may now only
+  begin and end at a tag. On 24 real pages in 6 languages, 6 of 6,300 lines could not be confirmed.
+- Splitting a long page into parts took 12 seconds of computing. It now takes well under one.
 
 ## Known limits
 
@@ -60,4 +72,6 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
 
 ## Decisions that are the owner's
 
+- Words that may always be sent, such as the town for the weather. Today a search with the town from the time zone or a note
+  asks each time, unless the user typed it.
 - The mode on this computer. Suggested: `on`, because `ask` interrupts and only works inside a conversation.

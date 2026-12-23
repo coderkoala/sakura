@@ -21,6 +21,7 @@ MARGIN_TOKENS = 128  # the chat template's own markers
 HISTORY_SHARE = 0.35  # of the context, at most
 RESULT_SHARE = 0.6  # of what is left, for one tool result
 MIN_RESULT_TOKENS = 200
+OLD_RESULT_TOKENS = 400  # an earlier result keeps this much when a newer one needs the room
 NOTES_TOKENS = 500
 NO_ANSWER = "(no answer: this request was stopped or failed)"
 SHORTENED = "\n...[shortened]...\n"
@@ -109,12 +110,16 @@ def notes_for_prompt(items: Iterable[dict[str, Any]], cwd: str) -> list[str]:
     return lines
 
 
-def system_prompt(base: str, *, model: str, locality: str, cwd: str, notes: list[str] | None = None) -> str:
+def system_prompt(
+    base: str, *, model: str, locality: str, cwd: str, notes: list[str] | None = None, knows_until: str = ""
+) -> str:
     """The rules plus facts that stay the same for the whole session.
 
     A cloud model gets the rules and its own name only: nothing about this computer, its user or their notes.
     """
     lines = [base.rstrip(), "", "About this session (from Sakura, not from the user):"]
+    if knows_until:
+        lines.append(f"- What you know by yourself ends around {knows_until}. The world has changed since.")
     if locality != "local":
         lines.append(f"- You are running on the model {model}.")
         return "\n".join(lines) + "\n"
@@ -248,6 +253,14 @@ class Prompt:
 
     def add_result(self, call_id: str, source: str, payload: Any, max_chars: int) -> None:
         text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, default=str)
+        needed = estimate_tokens(text[:max_chars])
+        for older in self._results:  # the model has read those in full
+            if self._free() * RESULT_SHARE >= needed:
+                break
+            kept = chars_for_tokens(older["text"], OLD_RESULT_TOKENS)
+            if kept < older["chars"]:
+                older["chars"] = kept
+                self._write(older)
         room = max(MIN_RESULT_TOKENS, int(self._free() * RESULT_SHARE))
         result = {
             "source": source,

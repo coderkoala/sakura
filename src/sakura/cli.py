@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
 from .approvals import approve_command
-from .config import ConfigError, ROLE_NAMES, default_config
+from .config import ConfigError, ROLE_NAMES, WEB_MODES, default_config
 from .data import DataError
 from .db import DatabaseUnavailable
 from .diagnostics import (
@@ -31,6 +31,7 @@ from .executor import ExecutionResult
 from .gateway import Gateway, ask_on_screen
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
 from .kit_cli import add_parser as add_kit_parser
+from .web_cli import add_parser as add_web_parser
 from .manifest import load_manifest
 from .manifest_bridge import (
     bridge_provenance,
@@ -53,6 +54,7 @@ from .render import (
     provenance_execution,
     provenance_memory,
     provenance_plan,
+    sources_and_doubts,
 )
 from .service import ModelServiceError
 from .session import SessionError
@@ -81,6 +83,7 @@ SUBCOMMANDS = [
     "audit",
     "manifest",
     "remote",
+    "web",
     "status",
     "shell",
     "config",
@@ -197,6 +200,8 @@ def _print_plan(
             print(provenance_plan(result))
         if not suppress_answer:
             print(result.answer or "")
+        for line in sources_and_doubts(result):
+            print(line)
     elif result.status == "approval_required":
         if include_provenance:
             print(provenance_plan(result))
@@ -2026,6 +2031,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
     manifest = app.manifest()
     checks["manifest"] = {"status": manifest.status, "warnings": manifest.warnings}
     checks["remote"] = {"hosts": len(app.remote.hosts), "problem": app.remote.problem}
+    checks["web"] = {"mode": app.web.mode, "problem": app.web.problem() if app.web.enabled else ""}
     checks["model_roles"] = {
         role: {
             "configured": bool(app.config.roles.get(role)),
@@ -2082,6 +2088,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
         for error in privacy.get("errors", []):
             print(f"  - [{error['code']}] {error['message']}")
         print(f"other computers: {f'{app.remote.path} is ignored: {app.remote.problem}' if app.remote.problem else len(app.remote.hosts)}")
+        print(f"web: {app.web.mode}" + (f", but {checks['web']['problem']}" if checks["web"]["problem"] else ""))
         print(f"manifest: {manifest.status}")
         print("model roles:")
         for role, info in checks["providers"].items():
@@ -2550,6 +2557,8 @@ def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
             candidates.extend(["list", "show", "approve", "deny"])
         elif sub == "remote":
             candidates.extend(app.remote.hosts if prior[-1] == "check" else ["list", "check", "template"])
+        elif sub == "web":
+            candidates.extend(WEB_MODES)
         elif sub == "manifest":
             candidates.extend(["show", "validate", "commands", "bridge", "namespaces", "resolve"])
         elif sub == "diagnostics":
@@ -2694,6 +2703,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_caps.set_defaults(func=_cmd_capabilities)
 
     add_kit_parser(sub)
+    add_web_parser(sub)
 
     p_perm = sub.add_parser("permissions", help="show policy/approval rules")
     _add_json(p_perm)

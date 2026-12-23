@@ -30,6 +30,7 @@ from .service import ModelServiceManager
 from .session import SessionManager
 from .shelf import Shelf, find_capability
 from .tasks import TaskManager
+from .web import WebAccess, web_capabilities
 
 
 @dataclass
@@ -55,6 +56,8 @@ class SakuraApp:
     sessions: SessionManager
     remote: RemoteConfig
     library: Library
+    web: WebAccess
+    config_file: Path
 
     @classmethod
     def create(
@@ -83,7 +86,8 @@ class SakuraApp:
         shelf = Shelf(library.capabilities)
         if library.capabilities:
             registry.register(find_capability(shelf))
-        policy = Policy()
+        web = WebAccess(config)
+        policy = Policy(web)
         approvals = ApprovalStore(db)
         audit = AuditLog(db)
         memory = MemoryStore(db, default_ttl_days=config.memory_default_ttl_days)
@@ -123,6 +127,7 @@ class SakuraApp:
             package_manager=model_packages,
             memory=memory,
             shelf=shelf,
+            web=web,
         )
         jobs = JobManager(
             db,
@@ -134,7 +139,7 @@ class SakuraApp:
         )
         tasks = TaskManager(db, executor, session_manager=sessions)
         registry.register(plan_capability(registry, tasks))
-        return cls(
+        app = cls(
             paths=paths,
             config=config,
             db=db,
@@ -156,7 +161,20 @@ class SakuraApp:
             sessions=sessions,
             remote=remote,
             library=library,
+            web=web,
+            config_file=Path(config_path).expanduser() if config_path is not None else paths.config_file,
         )
+        app.set_web(config.web_mode)
+        return app
+
+    def set_web(self, mode: str) -> None:
+        """Let this running Sakura look things up, or not. While it may not, the tools for it do not exist."""
+        self.web.mode = mode
+        for capability in web_capabilities(self.web):
+            if self.registry.has(capability.id) and not self.web.enabled:
+                self.registry.remove(capability.id)
+            elif self.web.enabled and not self.registry.has(capability.id):
+                self.registry.register(capability)
 
     def context(self) -> CapabilityContext:
         return CapabilityContext(

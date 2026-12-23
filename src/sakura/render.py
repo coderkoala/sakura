@@ -262,3 +262,9 @@ class Renderer:
                 self.write_fn(f"-- output stopped at line {shown} of {total} --")
                 return False
         return True
+
+
+def sources_and_doubts(result: Any) -> list[str]:
+    """What belongs under an answer: the web pages it was taken from, or that nothing was looked up."""
+    lines = [f"  [{source['n']}] {source['title'] or source['url']}: {source['url']}" for source in result.sources]
+    return (["sources:", *lines] if lines else []) + ([f"warning: {result.unchecked}"] if result.unchecked else [])

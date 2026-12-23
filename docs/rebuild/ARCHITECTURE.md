@@ -18,7 +18,8 @@ only select a registered capability and propose typed arguments.
   canonical arguments (single-use, expiring, stored by request ID + SHA-256 digest).
 - **Local by default:** local provider base URLs must resolve to loopback. Cloud providers
   are inert unless configured and explicitly invoked (`--provider <cloud-id>`), and local
-  failure never falls back to another provider. There is no telemetry or hosted tool.
+  failure never falls back to another provider. There is no telemetry or hosted tool. Looking things
+  up on the web is off until the owner turns it on (section 2c).
 - **Untrusted data:** files, command output, documents and model output are data. Planner
   tool results are wrapped in `<untrusted_data>` fences; system instructions say to never
   follow instructions inside them. Capability implementations never interpret tool output
@@ -79,6 +80,10 @@ src/sakura/
   library/                     One file per subject, found by itself; a broken file is left out and named
   shelf.py                     How a model finds one library tool among many: listed below a message, looked up, run by `cap_use`
   kit_check.py, kit_try.py, kit_cli.py  The library's rules checked by code, its phrases said to the local model, `sakura kit`
+  webpage.py                   One web page: a checked address, one honest GET, the text a visitor sees, and proof of where it came from
+  web.py                       `web.search` and `web.read`: what one question may look up, its limits, and the check of every line
+  web_cli.py                   `sakura web`: the switch, the search service's state and what was looked up last
+  fake_web.py                  Made-up search service and sites for `sakura eval` and the tests
   proc.py                      Fixed-argv subprocess runner with timeout + cancellation token; SIGINT ask-cancel handler
   app.py                       Composition root wiring config, DB, registry, executor, models, jobs
   runtime.py                   RuntimePaths / env overrides (SAKURA_HOME / XDG)
@@ -146,6 +151,25 @@ Ids, digests and the preview stay in the records; they cost about 400 tokens per
 Conversation messages are stored locally in `conversations` (separate from explicit
 memory) and can be inspected/deleted/exported; they are never automatically promoted to
 memory. No shell history or arbitrary files are ingested into memory.
+
+### 2c. Looking things up on the web (off by default)
+
+The rules, limits and decisions are in `SPEC-web.md`. How they are kept:
+
+```
+sakura web on|ask|off  -> config.toml [web] mode; the two capabilities are registered only when it is not "off"
+planner  -> Lookups: made for every question from the saved conversation. Holds what the user typed, which words are from
+            notes, files and this computer, the numbered pages, the budget. Shared with no other question
+policy   -> `external` needs approval, unless the owner's setting covers it. A search with words from here is never covered
+web.search -> the owner's SearXNG on loopback -> the best pages are fetched by Sakura itself
+web.read   -> a page by its number, an address that the user typed, or the front page of a site that they named
+fetch    -> every hop is resolved and checked; the connection goes to the checked address; a refusal is final
+verify   -> every line that is shown has to stand on the page as it arrived (`Original`, made without the parser)
+audit    -> address, time, size and SHA-256 of each page, before the text
+```
+
+An answer names its pages, saved with the message, so `[2]` stays the same page for the whole conversation. When something
+that may have changed was answered without looking, Sakura itself says so below the answer.
 
 ### 2a. Model package verification (fail-closed)
 
@@ -416,7 +440,8 @@ allow/deny/approval:
 
 - Any capability flagged `destructive`, `privileged`, `external` or `irreversible`
   requires approval bound to `SHA-256(canonical_json(capability_id, args))` (and request
-  ID/created/expiry).
+  ID/created/expiry). One exception, which only the owner can make: `[web] mode` allows
+  `web.search` and `web.read` beforehand, for `external` and for nothing else.
 - Model-origin requests can never approve themselves; they receive a pending approval
   request with digest and exact preview. Unapproved risky model requests stop.
 - User-origin risky requests prompt interactively (exact preview + digest) or require a
@@ -524,6 +549,9 @@ capabilities. A JSON Schema is shipped at `schemas/machine-profile.v1.schema.jso
 - Local provider loopback enforcement; cloud configured-but-not-invoked never used;
   local failure does not fall back.
 - Untrusted tool result fencing and planner prompt-injection handling.
+- Web: off by default and absent for cloud models; no made-up address, no words from notes without approval, no private
+  address through any redirect, no line that is not on its page, limits for each question (`tests/test_web.py`,
+  `sakura eval --category web`).
 - Memory separation/no implicit ingestion; jobs persist across new processes; logs and
   cancellation recorded; audit hash-chain detects tampering.
 - Manifest absent/malformed/outdated tolerance.

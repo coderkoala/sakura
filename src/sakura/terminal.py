@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import sys
+import textwrap
 import threading
 import time
 import unicodedata
@@ -636,6 +637,14 @@ class AskView:
             self._write(f"{mark} {self.theme('dim', f'{self._call}  {note}')}\n")
             self._gap = True
 
+    def _source(self, source: dict[str, Any]) -> str:
+        """`[1] Title  address`. The address stays whole, on a line of its own if need be, so that it can be opened."""
+        number, title, url = f"[{source['n']}] ", clean(source["title"] or ""), clean(source["url"])
+        room = self.width - len(number) - len(url) - 2
+        if title and room < min(24, text_width(title)):
+            return f"{number}{clip(title, self.width - len(number))}\n{' ' * len(number)}{self.theme('dim', url)}"
+        return f"{number}{clip(title, room)}  {self.theme('dim', url)}" if title else f"{number}{self.theme('dim', url)}"
+
     def finish(self, result: Any) -> None:
         self.status.clear()
         self.markdown.close()
@@ -643,6 +652,11 @@ class AskView:
             self._write(self.theme("warn", f"CLOUD MODEL {clean(result.model or '')}: this request left your computer") + "\n")
         if result.truncated and result.status == "succeeded":
             self._write(self.theme("warn", "The answer hit the length limit. Say continue for the rest.") + "\n")
+        for source in result.sources:
+            self._write(self._source(source) + "\n")
+        if result.unchecked:
+            for line in textwrap.wrap(clean(result.unchecked), max(20, self.width)):
+                self._write(self.theme("warn", line) + "\n")
         if result.status == "succeeded":
             parts = [f"{_seconds(result.elapsed_ms or 0)}"]
             if result.ttft_ms is not None:

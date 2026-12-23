@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import urlparse
 
+from .privacy import atomic_write_text
 from .profiles import DEFAULT_PROFILE, PROFILES
 
 
@@ -33,11 +34,14 @@ PREFERRED_REVISION = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75
 PREFERRED_MODEL_PATH = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf"
 PROVIDER_TYPES = ("llama_cpp", "openai_compatible", "cloud_openai_compatible")
 LOCALITIES = ("local", "cloud")
+WEB_MODES = ("off", "ask", "on")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Verified package metadata for the default Qwen4 catalog entries (from the neutral
 # model store manifests; shared second shard/projector files are symlinked per quant).
 _QWEN4_LICENSE = "Apache-2.0"
+# Where these weights stop knowing events, measured with scripts/questions/knowledge-end.json.
+_QWEN4_KNOWS_UNTIL = "2025-10"
 _QWEN4_SHARED_FILES = (
     {
         "path": "{prefix}-00002-of-00002.gguf",
@@ -122,6 +126,7 @@ def _default_dict() -> dict[str, Any]:
                     "context_extended": 16384,
                     "quantization": "UD-IQ3_XXS",
                     "license": _QWEN4_LICENSE,
+                    "knows_until": _QWEN4_KNOWS_UNTIL,
                     "package_files": _QWEN4_PACKAGES["qwen4-iq3-xxs"],
                 },
                 "qwen4-35b-a3b-q4-k-m": {
@@ -133,6 +138,7 @@ def _default_dict() -> dict[str, Any]:
                     "context_extended": 16384,
                     "quantization": "UD-Q4_K_M",
                     "license": _QWEN4_LICENSE,
+                    "knows_until": _QWEN4_KNOWS_UNTIL,
                     "package_files": _QWEN4_PACKAGES["qwen4"],
                 },
                 "qwen4-35b-a3b-iq4-xs": {
@@ -144,6 +150,7 @@ def _default_dict() -> dict[str, Any]:
                     "context_extended": 16384,
                     "quantization": "UD-IQ4_XS",
                     "license": _QWEN4_LICENSE,
+                    "knows_until": _QWEN4_KNOWS_UNTIL,
                     "package_files": _QWEN4_PACKAGES["qwen4-iq4-xs"],
                 },
                 "qwen3-embedding-local": {
@@ -172,6 +179,8 @@ def _default_dict() -> dict[str, Any]:
         "jobs": {"poll_interval": 1.0, "default_timeout_s": 300.0},
         "privacy": {"memory_default_ttl_days": 0, "conversation_retention_days": 0},
         "gateway": {"page_lines": 20, "width": 88, "style": "auto", "preload_model": True},
+        # Looking things up: "off", "ask" (one approval for each conversation) or "on". Searches go to a SearXNG on this computer.
+        "web": {"mode": "off", "search_url": "http://127.0.0.1:8888"},
         "session": {
             "allow_capabilities": [],
             "max_model_calls_per_ask": 0,
@@ -246,6 +255,7 @@ class ModelEntry:
     context_extended: int = 16384
     quantization: str | None = None
     license: str | None = None
+    knows_until: str | None = None  # YYYY-MM: the last month it knows events of
     package_files: tuple[ModelPackageFile, ...] = ()
 
 
@@ -269,6 +279,8 @@ class Config:
     gateway_width: int = 88
     gateway_style: str = "auto"  # "plain" turns colour, live status and markdown off
     gateway_preload_model: bool = True
+    web_mode: str = "off"
+    web_search_url: str = "http://127.0.0.1:8888"
     session_defaults: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, compare=False, hash=False)
 
@@ -322,6 +334,7 @@ class Config:
                         "context_extended": m.context_extended,
                         **({"quantization": m.quantization} if m.quantization else {}),
                         **({"license": m.license} if m.license else {}),
+                        **({"knows_until": m.knows_until} if m.knows_until else {}),
                         **(
                             {"package_files": [item.to_dict() for item in m.package_files]}
                             if m.package_files
@@ -352,6 +365,7 @@ class Config:
                 "style": self.gateway_style,
                 "preload_model": self.gateway_preload_model,
             },
+            "web": {"mode": self.web_mode, "search_url": self.web_search_url},
             "session": dict(self.session_defaults),
         }
 
@@ -513,6 +527,9 @@ def _parse_model_entry(name: str, data: Any, providers: dict[str, ProviderConfig
     ):
         raise ConfigError(f"catalog entry {name!r} license must be a non-empty string")
     license_value = license_raw.strip() if isinstance(license_raw, str) else None
+    knows_until = item.get("knows_until")
+    if knows_until is not None and not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", str(knows_until)):
+        raise ConfigError(f"catalog entry {name!r} knows_until must be a month such as \"2025-10\"")
     package_files: tuple[ModelPackageFile, ...] = ()
     if "package_files" in item:
         package_files = _parse_package_files(name, item.get("package_files"))
@@ -530,6 +547,7 @@ def _parse_model_entry(name: str, data: Any, providers: dict[str, ProviderConfig
         context_extended=context_extended,
         quantization=item.get("quantization"),
         license=license_value,
+        knows_until=knows_until,
         package_files=package_files,
     )
 
@@ -606,6 +624,12 @@ def config_from_dict(data: dict[str, Any]) -> Config:
     gateway_preload_model = gateway.get("preload_model", True)
     if not isinstance(gateway_preload_model, bool):
         raise ConfigError("gateway.preload_model must be true or false")
+    web = merged["web"]
+    web_mode, web_search_url = web.get("mode"), web.get("search_url")
+    if web_mode not in WEB_MODES:
+        raise ConfigError(f"web.mode must be one of: {', '.join(WEB_MODES)}")
+    if not isinstance(web_search_url, str) or not is_loopback_url(web_search_url):
+        raise ConfigError("web.search_url must be a search service on this computer, for example http://127.0.0.1:8888")
     allow_caps_raw = session_raw.get("allow_capabilities", [])
     if not isinstance(allow_caps_raw, list) or not all(
         isinstance(item, str) and item.strip() for item in allow_caps_raw
@@ -652,6 +676,8 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         gateway_width=gateway_width,
         gateway_style=gateway_style,
         gateway_preload_model=gateway_preload_model,
+        web_mode=web_mode,
+        web_search_url=web_search_url.rstrip("/"),
         session_defaults=session_defaults,
         raw=merged,
     )
@@ -659,6 +685,34 @@ def config_from_dict(data: dict[str, Any]) -> Config:
 
 def default_config() -> Config:
     return config_from_dict({})
+
+
+def write_setting(path: Path, section: str, name: str, value: str) -> None:
+    """Change one text setting in a settings file. Everything else in it stays as it is, comments too."""
+    path = path.expanduser().resolve()  # the file itself, not a link to it
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    line, lines = f'{name} = "{value}"', text.splitlines()
+    start = next((i for i, each in enumerate(lines) if re.fullmatch(rf"\s*\[\s*{section}\s*\]\s*(#.*)?", each)), None)
+    if start is None:
+        lines += [*([""] if lines else []), f"[{section}]", line]
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+        at = next((i for i in range(start + 1, end) if re.match(rf"\s*{name}\s*=", lines[i])), None)
+        if at is None:
+            lines.insert(start + 1, line)
+        else:
+            lines[at] = re.sub(r"=\s*(\"[^\"]*\"|'[^']*'|[^#\s]*)", f'= "{value}"', lines[at], count=1)
+    changed = "\n".join(lines) + "\n"
+    try:
+        before = tomllib.loads(text)
+        wanted = {**before, section: {**before.get(section, {}), name: value}}
+        right = tomllib.loads(changed) == wanted
+    except tomllib.TOMLDecodeError:
+        right = False
+    if not right:
+        raise ConfigError(f"{path} is written in a way that Sakura cannot change safely. Put {line} under [{section}] there yourself")
+    config_from_dict(wanted)
+    atomic_write_text(path, changed)
 
 
 def load_config(path: Path | str | None = None, *, missing_ok: bool = False) -> Config:

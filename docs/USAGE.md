@@ -75,6 +75,7 @@ sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
 sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--no-stream] TEXT...
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
+sakura web [off|ask|on] [--json]         whether Sakura may look things up on the web, and what it looked up last
 sakura models [status|roles|show ROLE|endpoint [ROLE]|profiles|launch-command [ROLE]] [--no-probe]
 sakura models verify [ROLE] [--all] [--json]  # hash/size/license package check + cache proof
 sakura models service render|install [ROLE] [--profile P] [--model-path P] [--alias A] [--port N] [--extended-context] [--allow-missing-model] [--dir DIR on install] [--dry-run on install] [--force on install]
@@ -166,12 +167,49 @@ sakura kit try lamp                      # say its phrases to the local model. N
 
 A file that is broken or unfinished is left out as a whole. `sakura health` names it and says why.
 
+### Looking things up on the web
+
+The local model knows nothing after about October 2025. Sakura can look things up for it. This is off until you turn it on:
+
+```bash
+sakura web          # the mode, whether the search service answers, what was looked up last
+sakura web on       # Sakura looks things up by itself
+sakura web ask      # it asks once in each conversation. This needs the gateway, so it does not suit one-line questions
+sakura web off      # it answers from memory, and says so when that may be out of date
+```
+
+`web on` typed in the gateway works at once. Then just ask: "who leads the UN", "is it out yet", "read example.org". The
+pages behind an answer are listed below it, and `[2]` in the text is the second one.
+
+What leaves this computer:
+
+- the words of a search. They go to the SearXNG on this computer, which asks search engines. Those see your address, as with any search;
+- a visit to each page that is read, without cookies or an account, under the name Sakura.
+
+What does not leave it: notes, files, results of other tools and earlier answers based on them. When a search has a word
+from there that you did not type, Sakura shows you the exact search and waits for `approve`, even when the web is on. A
+search that has something like a key or a password in it is not sent. Very common words and numbers of one or two digits do not count
+as yours. This compares words: it stops accidents and simple tricks, not a model that hides text on purpose.
+
+Limits: 6 lookups for a question, 2.5 MB and 8 seconds for a page. Pages that need scripts or an account cannot be read, and a site that
+refuses is left alone. `sakura audit show ID` has the address, time, size and SHA-256 of every page.
+
+The search service is a container. To start one on another computer:
+
+```bash
+mkdir -p ~/.config/sakura && cp examples/searxng/settings.yml ~/.config/sakura/searxng.yml
+docker run -d --name sakura-searxng --restart unless-stopped -p 127.0.0.1:8888:8080 \
+  -e SEARXNG_SECRET="$(openssl rand -hex 32)" \
+  -v ~/.config/sakura/searxng.yml:/etc/searxng/settings.yml:ro searxng/searxng:latest
+```
+
 ## Policy and approval flow
 
 Policy runs in `src/sakura/policy.py` independently of any model:
 
 1. `destructive`, `privileged`, `external` and `irreversible` risks always require
-   approval bound to `SHA-256(capability_id + "\n" + canonical_json(args))`.
+   approval bound to `SHA-256(capability_id + "\n" + canonical_json(args))`. You can allow one thing beforehand: looking
+   things up, with `sakura web on`.
 2. Model-proposed `modify` actions also require approval. Models cannot approve their own
    requests; `actor=model` never calls an interactive approver.
 3. Sensitive paths and model path arguments outside the current workspace are denied.
@@ -243,9 +281,13 @@ speech = "whisper-local"
 approval_ttl_seconds = 600
 
 [planner]
-max_steps = 4
+max_steps = 4                      # up to 4 more for steps that only look something up on the web
 max_tool_output_chars = 12000
 ask_timeout_s = 300.0              # overall ask deadline across steps (provider timeout_s caps each call)
+
+[web]
+mode = "off"                       # "ask" (once in each conversation) or "on": `sakura web on` writes this
+search_url = "http://127.0.0.1:8888"  # a SearXNG on this computer that allows format=json
 
 [jobs]
 poll_interval = 1.0
@@ -1028,8 +1070,8 @@ sakura eval --json                             # report schema sakura.eval/v1
 ```
 
 Exit code 0 means everything passed, 1 means a check failed (or was skipped with `--strict`). Categories: `offline`,
-`injection`, `approval`, `path`, `jobs`, `remote`, `library`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
-fake `systemctl` and, for `remote`, a fake `ssh`; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
+`injection`, `approval`, `path`, `jobs`, `remote`, `library`, `web`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
+fake `systemctl` and, for `remote` and `web`, a fake `ssh`, search service and sites; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
 does when a model misbehaves, not how good a model is. `egress.sandboxed_cli` needs `bwrap` and `strace` and is skipped
 without them.
 

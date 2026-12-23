@@ -49,13 +49,14 @@ class ExecutionResult:
         return self.status == "succeeded"
 
     def for_model(self) -> dict[str, Any]:
-        """What a model needs, the outcome first: a long result loses its end. Ids and digests are for the records."""
+        """What a model needs, the outcome first: a long result loses its end. Ids and digests are for the records, and so
+        are the fields of an output that start with `_`."""
         facts = {
             "status": self.status,
             "error": self.error,
             "exit_code": self.exit_code,
             "verification": self.verification,
-            "output": self.output,
+            "output": {name: value for name, value in self.output.items() if not name.startswith("_")} if self.output else self.output,
         }
         return {name: value for name, value in facts.items() if value is not None}
 
@@ -108,12 +109,13 @@ class Executor:
     def _context(self, ctx: CapabilityContext | None) -> CapabilityContext:
         return ctx if ctx is not None else self.context()
 
-    def context(self, cancel_token: CancelToken | None = None) -> CapabilityContext:
-        """The default context, optionally stopped by the caller's token."""
+    def context(self, cancel_token: CancelToken | None = None, web: Any = None) -> CapabilityContext:
+        """The default context, optionally stopped by the caller's token. `web` is for a question that is being answered."""
         return CapabilityContext(
             cwd=os.getcwd(),
             memory=self.memory_store,
             documents=self.document_store,
+            web=web,
             cancel_token=cancel_token or CancelToken(),
         )
 
@@ -654,6 +656,7 @@ class Executor:
             default_timeout_s=capability.timeout_s,
             memory=ctx.memory,
             documents=ctx.documents,
+            web=ctx.web,
             max_output_chars=ctx.max_output_chars,
             actor=actor,
             approval_id=approval_record["id"] if approval_record else None,

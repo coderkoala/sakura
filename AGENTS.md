@@ -175,8 +175,13 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   Streaming is SSE-first with JSON fallback; Ctrl-C/timeout cancels promptly, leaves
   gateway usable, saves user turn only (no partial assistant persistence), and returns
   cancelled/timed_out status with visible TTFT diagnostics.
-- Untrusted data (file/command/tool output) is fenced in planner messages; no web/hosted
-  tools; no telemetry.
+- Untrusted data (file/command/tool output) is fenced in planner messages; no hosted tools;
+  no telemetry.
+- The web (`web.py`, `webpage.py`; contract in `docs/rebuild/SPEC-web.md`) is off until the owner
+  turns it on, and only for local models. Looking things up is `external` risk; the owner's
+  setting is the one standing permission in `policy.py`, and it never covers words from notes,
+  files or this computer. A model never makes up an address. Nothing else may use the network,
+  except declared hosts over ssh and an explicitly chosen cloud provider.
 - Memory is explicit only; conversations/jobs/audit are separate tables. No shell history
   or arbitrary file ingestion. Sensitive memories are hidden/redacted and excluded from
   model search/default exports unless explicitly revealed/included; expiry/retention is

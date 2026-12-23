@@ -23,6 +23,7 @@ from typing import Any, Callable, Iterator
 from . import __version__
 from .app import SakuraApp
 from .approvals import approve_command
+from .config import WEB_MODES, ConfigError
 from .conversations import ConversationStore
 from .executor import ExecutionResult
 from .manifest_bridge import (
@@ -45,6 +46,7 @@ from .render import (
     provenance_memory,
     provenance_plan,
     provenance_request,
+    sources_and_doubts,
 )
 from .tasks import TaskError
 from .terminal import (
@@ -61,6 +63,8 @@ from .terminal import (
     last_lines,
     paint_prompt,
 )
+from .web_cli import status as web_status
+from .web_cli import status_lines, switch
 
 # Each command and what may follow it. A line that starts with one of these words but does not fit is a question
 # if it reads like one: "help me write an email", "do you know ...".
@@ -86,6 +90,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "session": ("list", "status"),
     "status": (),
     "tasks": ("cancel", "list", "pause", "resume", "retry", "run", "show"),
+    "web": WEB_MODES,
 }
 ALIASES = {"caps": "capabilities", "convs": "conversations", "policy": "permissions"}
 REMOTE_LINES = 20  # of a remote command's output on the screen
@@ -99,6 +104,7 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
              ?git status                ?music convert a.mp3 to opus
   Elsewhere  ssh to HOST, then COMMAND, then COMMAND    remote
   Approve    approve, approvals, permissions
+  Web        web, web on, web off
   Later      jobs, tasks
   Check      audit, session, manifest
 
@@ -464,12 +470,12 @@ class Gateway:
         return answer.lower() in ("y", "yes")
 
     def _execute(self, capability_id: str, args: dict[str, Any], *, dry_run: bool = False, ask: bool = True,
-                 approval_id: str | None = None) -> ExecutionResult:
+                 approval_id: str | None = None, lookups: Any = None) -> ExecutionResult:
         """Run a capability for the user. Ctrl-C stops it, and the stop is recorded."""
         token = CancelToken()
         status = Status(sys.stdout, self.theme) if self.screen and not dry_run else None
         label = call_text(capability_id, args, self.app.registry)
-        context = self.app.executor.context(token)
+        context = self.app.executor.context(token, lookups)
 
         def on_event(name: str, data: dict[str, Any]) -> None:
             """A plan's steps, shown as they happen."""
@@ -609,11 +615,12 @@ class Gateway:
     def _print_plan(self, result: PlanResult, *, suppress_answer: bool = False) -> None:
         provenance = provenance_plan(result)
         if result.status == "succeeded":
+            under = sources_and_doubts(result)
             if suppress_answer:
-                self.write(provenance)
+                self.emit_block([*under, provenance])
             else:
                 answer_lines = (result.answer or "").splitlines() or [""]
-                self.emit_block([provenance, *answer_lines])
+                self.emit_block([provenance, *answer_lines, *under])
             return
         if result.status == "approval_required":
             approval = result.approval or {}
@@ -740,9 +747,10 @@ class Gateway:
         self.app.approvals.approve(
             record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
         )
-        result = self._execute(capability_id, args, ask=False, approval_id=record["id"])
-        self._print_execution(result)
         paused = self._paused
+        lookups = paused.lookups if paused and paused.approval_id == record["id"] else None
+        result = self._execute(capability_id, args, ask=False, approval_id=record["id"], lookups=lookups)
+        self._print_execution(result)
         if paused and paused.approval_id == record["id"] and result.status in ("succeeded", "failed", "verification_failed"):
             self._run_planner(partial(self.app.planner.carry_on, paused, result))
 
@@ -857,6 +865,12 @@ class Gateway:
             return True
         if command == "remote":
             self.emit_block(remote_lines(self.app.remote))
+            return True
+        if command == "web":
+            try:
+                self.emit_block(switch(self.app, tokens[1]) if len(tokens) > 1 else status_lines(web_status(self.app)))
+            except (ConfigError, OSError) as exc:
+                self.write(f"error: {exc}")
             return True
         if command == "status":
             result = self.app.executor.execute(
@@ -983,6 +997,7 @@ class Gateway:
                 "  approvals                pending/decided approvals",
                 "  approve [ID]             review a waiting request and decide",
                 "  remote                   other computers and what Sakura may run there",
+                "  web [off|ask|on]         whether Sakura may look things up on the web, and what it looked up",
                 "  ssh to <host>, then <command>, then ...  run declared remote commands in order",
                 "  manifest [status|commands|namespaces|bridge|resolve CMD OP [args]]  optional manifest bridge (read-only)",
                 "  status                   local system status (read-only)",

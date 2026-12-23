@@ -189,6 +189,7 @@ class CapabilityContext:
     default_timeout_s: float = 30.0
     memory: Any = None
     documents: Any = None
+    web: Any = None  # what the question that is being answered may look up (web.Lookups)
     max_output_chars: int = 12000
     # Set by the executor for the run itself.
     actor: str = ""
@@ -328,6 +329,9 @@ class CapabilityRegistry:
             raise ValueError(f"duplicate capability id: {capability.id}")
         self._capabilities[capability.id] = capability
         self._tool_names[capability.model_tool_name()] = capability.id
+
+    def remove(self, capability_id: str) -> None:
+        del self._tool_names[self._capabilities.pop(capability_id).model_tool_name()]
 
     def get(self, capability_id: str) -> Capability:
         if capability_id not in self._capabilities:

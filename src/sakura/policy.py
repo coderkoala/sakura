@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .capabilities import Capability, CapabilityContext, is_sensitive_path, resolve_path
+from .web import LOOKUP_IDS, SEARCH_ID, WebAccess
 
 PATH_ARG_KEYS = frozenset({"input", "output", "root", "path"})
 # What needs approval whoever asks, and why.
@@ -57,6 +58,27 @@ def request_digest(capability: Capability, args: dict[str, Any], ctx: Capability
 class Policy:
     """Only authority for allow / approval_required / deny decisions."""
 
+    def __init__(self, web: WebAccess | None = None):
+        self.web = web  # the owner's setting for looking things up
+
+    def _allowed_beforehand(self, capability: Capability, args: dict[str, Any], ctx: CapabilityContext) -> tuple[bool, str]:
+        """Whether the owner's standing permission covers this request, and the reason for the records.
+
+        There is one such permission: `[web] mode`, for the two capabilities that look things up. It waives the approval that
+        `external` needs, and nothing else. It never covers words that the user did not type and that are from here.
+        """
+        plain = f"external ({APPROVAL_RISKS['external']})"
+        if self.web is None or not self.web.enabled or capability.id not in LOOKUP_IDS:
+            return False, plain
+        private = ctx.web.private_words(args["query"]) if capability.id == SEARCH_ID and ctx.web is not None else []
+        if private:
+            return False, f"external (you did not type these words, they are from your notes, files or computer: {', '.join(private)})"
+        if self.web.mode == "on":
+            return True, "allowed beforehand: looking things up is on"
+        if ctx.web is not None and ctx.web.allowed:
+            return True, "allowed beforehand: approved for this conversation"
+        return False, plain
+
     def evaluate(
         self,
         capability: Capability,
@@ -91,6 +113,12 @@ class Policy:
 
         required_risks: set[str] = set()
         for risk in sorted(risks & APPROVAL_RISKS.keys()):
+            if risk == "external":
+                allowed, reason = self._allowed_beforehand(capability, args, ctx)
+                reasons.append(reason)
+                if not allowed:
+                    required_risks.add(risk)
+                continue
             required_risks.add(risk)
             reasons.append(f"{risk} ({APPROVAL_RISKS[risk]})")
         if actor == "model" and "modify" in risks:

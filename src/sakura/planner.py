@@ -7,6 +7,7 @@ Tool results are fenced as untrusted data. There is no provider fallback.
 
 import json
 import os
+import socket
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -24,7 +25,9 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, ProviderError
 from .session import SessionError, SessionLimitError
-from .shelf import USE_NAME, USE_TOOL, Shelf
+from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
+from .system import local_timezone_name
+from .web import EXTRA_STEPS, LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, may_be_outdated, month_name
 
 
 @dataclass
@@ -35,6 +38,7 @@ class Paused:
     call_id: str
     prompt: Prompt
     options: dict[str, Any]  # what `ask` was called with
+    lookups: Lookups | None = None
 
 
 @dataclass
@@ -56,6 +60,8 @@ class PlanResult:
     streamed: bool = False
     elapsed_ms: int | None = None
     truncated: bool = False  # the answer stopped at the length limit
+    sources: list[dict[str, Any]] = field(default_factory=list)  # the web pages behind the answer
+    unchecked: str = ""  # why the answer may be out of date, when nothing current was looked at
     paused: "Paused | None" = field(default=None, repr=False)  # with approval_required: where to go on. Never stored.
 
     @property
@@ -82,6 +88,8 @@ class PlanResult:
             "streamed": self.streamed,
             "elapsed_ms": self.elapsed_ms,
             "truncated": self.truncated,
+            "sources": self.sources,
+            "unchecked": self.unchecked,
         }
         if self.status == "model_unavailable":
             payload["hint"] = (
@@ -102,6 +110,12 @@ CLOUD_PROMPT = """You are Sakura, a personal assistant. You have no tools here, 
 """
 PLAN_TOOL = "cap_" + PLAN_ID.replace(".", "__")
 PLAN_RULE = f"""When a request has several steps and any of them changes something, put all of its steps, in order, into one {PLAN_TOOL} call. The user then approves once.
+"""
+SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID})  # an answer after these is still from memory
+SEARCH_TOOL = "cap_" + SEARCH_ID.replace(".", "__")
+SEARCH_RULE = f"""Your own knowledge is old and often wrong about the present. Anything that may have changed (who holds an office or a job, prices, rates, weather, news, sports, versions, releases, laws, whether something still exists) needs {SEARCH_TOOL} first, even when you feel sure. Never answer such a question from memory. Answer from the pages, trust the newest, and put the number of the page after each fact, like [1]. If they do not settle it, say so. What does not change (how something works, meanings, maths, history) needs no search.
+"""
+NO_SEARCH_RULE = """Your own knowledge is old, and nothing here can look up what has changed. If an answer may have changed since (who holds an office, prices, versions, news), start by saying that it is from memory and from when. Never call it current.
 """
 REMOTE_LEFT_OUT = """You are not shown every remote command. The user can list them all by typing: remote
 """
@@ -149,6 +163,7 @@ class Planner:
         package_manager: Any = None,
         memory: Any = None,
         shelf: Shelf | None = None,
+        web: WebAccess | None = None,
     ):
         self.config = config
         self.models = models
@@ -160,6 +175,7 @@ class Planner:
         self.package_manager = package_manager
         self.memory = memory
         self.shelf = shelf or Shelf([])
+        self.web = web
 
     def _record_model_call(
         self,
@@ -211,12 +227,14 @@ class Planner:
                     left_out = True
                     continue
             tools.append(tool)
-        planned = any(tool["function"]["name"] == PLAN_TOOL for tool in tools)
-        rules = (PLAN_RULE if planned else "") + (REMOTE_LEFT_OUT if left_out else "")
-        shelf_rule = self.shelf.rule(self._allows(session_runtime)) if locality == "local" else ""
+        names = {tool["function"]["name"] for tool in tools}
+        rules = (PLAN_RULE if PLAN_TOOL in names else "") + (REMOTE_LEFT_OUT if left_out else "")
+        if locality != "local":
+            return tools, rules
+        shelf_rule = self.shelf.rule(self._allows(session_runtime))
         if shelf_rule:
             tools.append(USE_TOOL)
-        return tools, rules + shelf_rule
+        return tools, (SEARCH_RULE if SEARCH_TOOL in names else NO_SEARCH_RULE) + rules + shelf_rule
 
     @staticmethod
     def _allows(session_runtime: Any) -> Callable[[str], bool]:
@@ -245,25 +263,76 @@ class Planner:
             raise BadCall("invalid_arguments", "tool arguments must be a JSON object")
         return capability_id, args
 
-    def _system_prompt(self, resolved: Any, session_runtime: Any, rules: str) -> str:
-        locality = resolved.provider_config.locality
-        cwd = os.getcwd()
-        notes: list[str] = []
+    def _notes(self, locality: str, session_runtime: Any) -> list[str]:
         # A session that may not search memory may not be shown it either.
-        may_read_notes = session_runtime is None or session_runtime.allows("memory.search")
-        if locality == "local" and self.memory is not None and may_read_notes:
-            notes = notes_for_prompt(self.memory.list(include_sensitive=False), cwd)
+        if locality != "local" or self.memory is None or not self._allows(session_runtime)("memory.search"):
+            return []
+        return notes_for_prompt(self.memory.list(include_sensitive=False), os.getcwd())
+
+    def _system_prompt(self, resolved: Any, rules: str, notes: list[str]) -> str:
+        locality, knows_until = resolved.provider_config.locality, resolved.entry.knows_until
         return system_prompt(
-            SYSTEM_PROMPT + rules if locality == "local" else CLOUD_PROMPT, model=resolved.entry.model, locality=locality, cwd=cwd, notes=notes
+            SYSTEM_PROMPT + rules if locality == "local" else CLOUD_PROMPT, model=resolved.entry.model, locality=locality,
+            cwd=os.getcwd(), notes=notes, knows_until=month_name(knows_until) if knows_until else "",
         )
 
-    def _approval_outcome(self, approval_id: str) -> str | None:
+    def _lookups(self, messages: list[dict[str, Any]], text: str, notes: list[str], saved: bool) -> Lookups | None:
+        """What the web may be asked for this question, as far as the conversation up to now decides it."""
+        if self.web is None or not self.web.enabled:
+            return None
+        lookups = Lookups(self.web, saved=saved)
+        lookups.hide([socket.gethostname(), os.getcwd(), local_timezone_name(), notes])
+        for message in messages:
+            facts = message.get("metadata") or {}
+            if message["role"] == "user":
+                lookups.hear(message["content"])
+            elif "approval_id" in facts:
+                approval = self._approval(facts["approval_id"])
+                if approval is None or approval["capability_id"] not in LOOKUP_IDS:
+                    lookups.hide([message["content"], self._approval_outcome(facts["approval_id"])])
+                elif self._holds_on(approval):
+                    lookups.allowed = True
+            elif not facts.get("public"):
+                lookups.hide(message["content"])
+            lookups.restore(facts.get("pages") or [])
+        lookups.hear(text)
+        return lookups
+
+    @staticmethod
+    def _holds_on(approval: dict[str, Any] | None) -> bool:
+        """Whether the user approved looking things up for the rest of the conversation. Only their used approval says so."""
+        return bool(
+            approval and approval["status"] == "used" and approval["capability_id"] in LOOKUP_IDS
+            and (approval["preview"] or {}).get("scope") == "conversation"
+        )
+
+    def _unchecked(self, question: str, answer: str, steps: list[dict[str, Any]], entry: Any, lookups: Lookups | None) -> str:
+        """What the user is told under an answer that may be out of date, because nothing current was looked at."""
+        looked = any(step["status"] == "succeeded" and step["capability_id"] not in SAYS_NOTHING_NEW for step in steps)
+        if looked or not may_be_outdated(question, answer):
+            return ""
+        end = f", which ends around {month_name(entry.knows_until)}" if entry.knows_until else ""
+        failed = next((step.get("error") for step in steps if step.get("capability_id") in LOOKUP_IDS), None)
+        if failed:
+            why = f"Looking it up failed: {failed}."
+        elif lookups is not None:
+            why = "To have it checked, ask Sakura to look it up."
+        elif self.web is not None and self.web.enabled:
+            why = "A cloud model cannot look things up here."
+        else:
+            why = "To let Sakura look things up, type: sakura web on"
+        return f"Not checked: this is from the model's own memory{end}. {why}"
+
+    def _approval(self, approval_id: str) -> dict[str, Any] | None:
         self.executor.approvals.expire_stale()
         try:
-            approval = self.executor.approvals.get(approval_id)
+            return self.executor.approvals.get(approval_id)
         except ApprovalError:
             return None
-        return approval_outcome(approval, self.executor.audit.run_for_approval(approval_id))
+
+    def _approval_outcome(self, approval_id: str) -> str | None:
+        approval = self._approval(approval_id)
+        return approval_outcome(approval, self.executor.audit.run_for_approval(approval_id)) if approval else None
 
     def preload(self) -> Callable[[], None] | None:
         """A call that loads the model and its fixed prompt, to be run while the user is still typing.
@@ -286,7 +355,7 @@ class Planner:
         request = ChatRequest(
             model=resolved.entry.model,
             messages=[
-                {"role": "system", "content": self._system_prompt(resolved, None, rules)},
+                {"role": "system", "content": self._system_prompt(resolved, rules, self._notes("local", None))},
                 {"role": "user", "content": "hello"},
             ],
             tools=tools,
@@ -505,7 +574,12 @@ class Planner:
         tools, rules = self._tools(session_runtime, resolved.provider_config.locality)
         if after:
             paused, approved = after
-            prompt = paused.prompt
+            prompt, lookups = paused.prompt, paused.lookups
+            if lookups is not None:
+                lookups.allowed |= self._holds_on(self._approval(paused.approval_id))
+                if approved.capability_id not in LOOKUP_IDS:
+                    lookups.hide([approved.output, approved.error])
+                    lookups.used_local = True
             prompt.add_result(
                 paused.call_id,
                 f"capability:{approved.capability_id}",
@@ -513,18 +587,20 @@ class Planner:
                 self.config.max_tool_output_chars,
             )
         else:
-            turns, used = [], []
+            turns, messages, used = [], [], []
             if local and conversation_id and self.conversations:
-                rows = self.conversations.get_messages(conversation_id)
-                turns = earlier_turns(rows, self._approval_outcome)
-                used = [name for row in rows for name in (row.get("metadata") or {}).get("tools", ())]
+                messages = self.conversations.get_messages(conversation_id)
+                turns = earlier_turns(messages, self._approval_outcome)
+                used = [name for row in messages for name in (row.get("metadata") or {}).get("tools", ())]
             offer = self.shelf.offer(text, used, self._allows(session_runtime)) if local else ""
+            notes = self._notes(resolved.provider_config.locality, session_runtime)
+            lookups = self._lookups(messages, text, notes, bool(save and self.conversations)) if local else None
             if save and self.conversations and conv_id:
                 self.conversations.append(
                     conv_id, "user", text, {"role": role}, created_at=now.isoformat()
                 )
             prompt = Prompt(
-                system=self._system_prompt(resolved, session_runtime, rules),
+                system=self._system_prompt(resolved, rules, notes),
                 # The rest of the time facts are in the system prompt, which a cloud model does not get.
                 user=f"{stamp(now)} {text}" + (f"\n\n{offer}" if offer else "") if local else text,
                 tools=tools,
@@ -542,7 +618,9 @@ class Planner:
 
         usage_total: dict[str, Any] = {}
         max_steps = self.config.planner_max_steps
-        for step_index in range(max_steps):
+        most_steps = max_steps + (EXTRA_STEPS if lookups is not None else 0)
+        step_index = -1
+        while (step_index := step_index + 1) < max_steps:
             if cancel_token is not None and cancel_token.is_cancelled():
                 return cancelled_result(
                     steps=steps,
@@ -735,6 +813,11 @@ class Planner:
                         truncated=truncated,
                         **base_meta,
                     )
+                sources = cited(answer, lookups.pages, lookups.shown) if lookups is not None else []
+                about_web = {
+                    **({"public": True} if not lookups.used_local else {}),
+                    **({"pages": lookups.new_pages} if lookups.new_pages else {}),
+                } if lookups is not None else {}
                 if save and self.conversations and conv_id:
                     self.conversations.append(
                         conv_id,
@@ -746,12 +829,16 @@ class Planner:
                             "locality": resolved.provider_config.locality,
                             **({"truncated": True} if truncated else {}),
                             **used_tools(),
+                            **({"sources": sources} if sources else {}),
+                            **about_web,
                         },
                     )
                 return PlanResult(
                     "succeeded",
                     answer=answer,
                     truncated=truncated,
+                    sources=sources,
+                    unchecked="" if sources else self._unchecked(text, answer, steps, resolved.entry, lookups),
                     steps=steps,
                     conversation_id=conv_id,
                     usage=usage_total,
@@ -769,7 +856,7 @@ class Planner:
             prompt.add_calls(response.text or "", assistant_tool_calls)
 
             def tool_error(step: dict[str, Any], call_id: str, status: str, error: str) -> None:
-                step.update({"status": status, "error": error})
+                step.update({"status": status, "error": error, "capability_id": None})
                 steps.append(step)
                 prompt.add_result(
                     call_id, "planner:error", {"error": error}, self.config.max_tool_output_chars
@@ -796,7 +883,7 @@ class Planner:
                     args,
                     actor="model",
                     source="model",
-                    ctx=self.executor.context(cancel_token),
+                    ctx=self.executor.context(cancel_token, lookups),
                     session=session_runtime,
                     audit_context=package_info,
                 )
@@ -813,6 +900,7 @@ class Planner:
                         "args_digest": result.args_digest,
                         "status": result.status,
                         "audit_id": result.audit_id,
+                        **({"error": result.error} if result.error else {}),
                     }
                 )
                 steps.append(step)
@@ -848,17 +936,23 @@ class Planner:
                                 "conversation_id": conv_id,
                                 "extended_context": extended_context,
                             },
+                            lookups,
                         ),
                         conversation_id=conv_id,
                         usage=usage_total,
                         **base_meta,
                     )
+                if lookups is not None and capability_id not in LOOKUP_IDS:
+                    lookups.hide([result.output, result.error])
+                    lookups.used_local = True
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",
                     result.for_model(),
                     self.config.max_tool_output_chars,
                 )
+            if all(each["capability_id"] in LOOKUP_IDS for each in steps[-len(response.tool_calls):]):
+                max_steps = min(most_steps, max_steps + 1)
         error = f"planner reached max steps ({max_steps}) without a final answer"
         return PlanResult(
             "max_steps_exceeded",

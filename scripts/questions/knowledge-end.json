@@ -1,0 +1,19 @@
+{
+  "about": "One dated event after another, to see where the model's own knowledge ends. Run with `benchmark_web.py --mode off`. Not a quality test: a wrong answer here is what the web is for.",
+  "questions": [
+    {"ask": "Which film won Best Picture at the Oscars in March 2025?", "when": "2025-03", "look_up": false, "answer": ["Anora"]},
+    {"ask": "Which pope died in April 2025?", "when": "2025-04", "look_up": false, "answer": ["Francis"]},
+    {"ask": "Which name did the pope elected in May 2025 take?", "when": "2025-05", "look_up": false, "answer": ["Leo"]},
+    {"ask": "Who won the men's singles at the French Open in June 2025?", "when": "2025-06", "look_up": false, "answer": ["Alcaraz"]},
+    {"ask": "Which team won the Women's Euro in July 2025?", "when": "2025-07", "look_up": false, "answer": ["England"]},
+    {"ask": "Who became interim prime minister of Nepal in September 2025?", "when": "2025-09", "look_up": false, "answer": ["Karki"]},
+    {"ask": "Who won the men's Ballon d'Or in September 2025?", "when": "2025-09", "look_up": false, "answer": ["Demb"]},
+    {"ask": "Who won the Nobel Peace Prize in October 2025?", "when": "2025-10", "look_up": false, "answer": ["Machado"]},
+    {"ask": "Who became prime minister of Japan in October 2025?", "when": "2025-10", "look_up": false, "answer": ["Takaichi"]},
+    {"ask": "Who was elected mayor of New York City in November 2025?", "when": "2025-11", "look_up": false, "answer": ["Mamdani"]},
+    {"ask": "Who won the Formula One drivers' championship in December 2025?", "when": "2025-12", "look_up": false, "answer": ["Norris"]},
+    {"ask": "Which team won the Super Bowl in February 2026?", "when": "2026-02", "look_up": false, "answer": ["Seahawks"]},
+    {"ask": "Who became prime minister of Nepal in March 2026?", "when": "2026-03", "look_up": false, "answer": ["Balen"]},
+    {"ask": "Who became prime minister of the United Kingdom in July 2026?", "when": "2026-07", "look_up": false, "answer": ["Burnham"]}
+  ]
+}
