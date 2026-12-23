@@ -17,8 +17,10 @@ const HIDDEN = '••••';
 /** Words that change something and that kaede's list leaves out, because its sites have no such links. */
 const COMMANDS = readOnlyPolicy({ block: ['logout', 'signout', 'logoff', 'unsubscribe', 'subscribe', 'pay', 'buy', 'purchase', 'donate', 'order', 'checkout',
     'follow', 'unfollow', 'vote', 'archive', 'revoke', 'withdraw', 'reset', 'empty', 'clear', 'leave', 'optout'] });
-/** On a button these start something. On a link they lead to a page, and are in half of all headlines. */
-const SHOWS = /^(new|edit(s|ed|ing)?)$/i;
+/** On a button these start something. On a link they lead to a page: "new" and "edit" are in half of all headlines, and an order is no plural, not in the past and not "saving". */
+const SHOWS = /^(new|edit|\w+(s|ed|ing))$/i;
+/** In the path of an address these are things and not orders: /book/12, /issue/7, /post/why-we-moved. A link that is called so, or `?do=book`, still counts. */
+const THINGS = /^(book|post|issue|order|release|archive|transfer)$/i;
 /** Pages and frames that ask whether the visitor is a person, and pages that refuse (after kaede's carriers/_tracking.js). */
 const CHECK_TEXT = /unusual traffic|(verify|confirm|prove) (that )?you('| a)re (a )?(human|not a robot)|are you a robot|i('| a)m not a robot|pardon our interruption|checking your browser/i;
 const REFUSED_TEXT = /access denied|you have been blocked|request unsuccessful|incapsula incident|incident number:\s*\d+\.[0-9a-f]+|reference\s*#\s*\d+\.[0-9a-f]+/i;
@@ -75,9 +77,10 @@ export function isSecret({ type, autocomplete, words, masked, boxes }) {
 }
 
 /** Whether a name or an address reads like an order to change something. A headline may contain such a word, a command starts with it. */
-export function readsLikeCommand(text) {
+export function readsLikeCommand(text, things = SHOWS) {
     const words = String(text ?? '').trim().split(/[\s_+-]+/).filter(Boolean);
-    const said = (words.length <= 4 ? words : words.slice(0, 1)).filter((word) => !SHOWS.test(word)).join(' ');
+    // Not left out: "Cancel" alone only closes something, and "Cancel booking" does not.
+    const said = (words.length <= 4 ? words : words.slice(0, 1)).map((word) => (SHOWS.test(word) || things.test(word) ? 'thing' : word)).join(' ');
     return classifyLabels([said], COMMANDS).blocked || /^(log|sign|opt)[ -]?(out|off)\b/i.test(words.join(' '));
 }
 
@@ -93,7 +96,7 @@ export function isPlainLink({ tag, href, labels, scripted, download, role }) {
         return false;
     }
     const last = decodeURIComponent(url.pathname.replace(/%(?![0-9a-f]{2})/gi, '%25')).split('/').filter(Boolean).slice(-2).map((part) => part.replace(/\.\w{2,5}$/, ''));
-    return ![...labels, ...last, ...url.searchParams.values()].some(readsLikeCommand);
+    return ![...labels, ...url.searchParams.values()].some((text) => readsLikeCommand(text)) && !last.some((part) => readsLikeCommand(part, THINGS));
 }
 
 /** What a control is at this moment, from the page: its words, where it leads, and the row or question that it is in. */

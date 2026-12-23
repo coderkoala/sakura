@@ -1,6 +1,6 @@
 """Break one rule of the browser at a time in a copy, and see whether the tests notice: REPO EMPTY_FOLDER [NAME...]
 
-A change to Sakura's side is tried on tests/test_browser.py, one to the driver on browser/tests/repeats.test.js.
+A change to Sakura's side is tried on tests/test_browser.py, one to the driver on repeats.test.js and links.test.js in browser/tests.
 """
 import shutil
 import subprocess
@@ -46,6 +46,9 @@ M = {
  "the page's mark is shown": ("page.js", "node.ref = node.ref.startsWith(`${load}e`) ? node.ref.slice(load.length) : node.ref;", ""),
  "a slow answer is not waited for": ("driver.js", "at <= pressed + BEGIN_MS", "false"),
  "a new document forgets presses": ("driver.js", "(one.print === known.print || (", "(false || ("),
+ "a press fails when the page does": ("driver.js", "if (!did.print) {", "if (true) {"),
+ "cancelling is only closing": ("page.js", "? 'thing' : word)).join(' ')", "? '' : word)).join(' ')"),
+ "a query is a thing": ("page.js", "url.searchParams.values()].some((text) => readsLikeCommand(text))", "url.searchParams.values()].some((text) => readsLikeCommand(text, THINGS))"),
  "a refused press counts": ("driver.js", "            state.presses = state.presses.filter((one) => one !== made);\n", ""),
 }
 
@@ -59,7 +62,7 @@ def run(item):
     if driver:
         shutil.copytree(root / "browser", copy / "browser", ignore=shutil.ignore_patterns("node_modules"))
         (copy / "browser/node_modules").symlink_to(root / "browser/node_modules")
-        target, command = copy / "browser" / file, ["node", "--test", "--test-reporter=tap", "browser/tests/repeats.test.js"]
+        target, command = copy / "browser" / file, ["node", "--test", "--test-reporter=tap", "browser/tests/repeats.test.js", "browser/tests/links.test.js"]
     else:
         for part in ("src", "tests"):
             shutil.copytree(root / part, copy / part, ignore=shutil.ignore_patterns("__pycache__"))
