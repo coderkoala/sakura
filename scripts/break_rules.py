@@ -87,6 +87,8 @@ MCP = {
  "arguments with names of many lines": ("mcp.py", '"\\n" not in key and', ""),
  "nobody says what was left out": ("mcp_cli.py", "        if connection.unusable:", "        if False:"),
  "nobody says that text is hidden": ("mcp_cli.py", "for text in strings(tool)", "for text in [description]"),
+ "nothing found is taken as proof": ("planner.py", 'found_nothing(result.output["text"]):', "False:"),
+ "those that change come first": ("shelf.py", "(not looks(capability), number) for number,", "(name, number) for number,"),
  "an empty search keeps quiet": ("planner.py", 'given |= {"not searched": f"{places}. It may be there"} if places else {}', "pass"),
  "every search sends it there": ("planner.py", ' and not result.output.get("results"):', ":"),
  "looking for tools forgets what a server is for": ("shelf.py", '{*args["about"].lower().split(), *shelf.named(args["about"])}', 'set(args["about"].lower().split())'),

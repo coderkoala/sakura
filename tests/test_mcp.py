@@ -738,12 +738,26 @@ class UseTests(McpCase):
         self.ask(app, "where is the xylophone?")
         self.assertNotIn("not searched", self.told())
 
+    def test_when_a_tool_finds_nothing_the_model_hears_of_others(self):
+        """A server's search compared names only. The model took "No matches found" as proof that there was nothing."""
+        self.trust(more='looks = ["look", "numbers", "picture"]', says="No matches found for 'boiler'.")
+        app = self.start(use("look", word="boiler"), use("numbers"), use("look", word="boilers"), answer("done"))
+        self.ask(app, "what pressure does the boiler need?")
+        said = [message["content"] for message in self.model.requests[-1]["messages"] if message["role"] == "tool"]
+        self.assertIn("it may be there. Try mcp.notes.picture, mcp.notes.numbers", said[0])
+        self.assertNotIn("other ways", said[1])
+        self.assertIn("Try mcp.notes.picture", said[2])
+        for text, nothing in (("", True), ("[]", True), ("{}", True), ("0 results", True), ("No such note.", True), ("Not found", True), ("Notes: 3", False), ("[1]", False), ("nothing " * 200, False), ("The boiler", False)):
+            self.assertEqual(mcp.found_nothing(text), nothing, text[:20])
+
     def test_a_search_for_tools_knows_what_a_server_is_for(self):
         """The model looked for "gardening notes", found nothing and gave up. Tools that only look come first."""
         self.trust(more='about = "my garden and money"\nlooks = ["look", "numbers"]')
         found = self.app().executor.execute("tools.find", {"about": "gardening"}, source="cli").output
         self.assertEqual([each.split()[0] for each in found["tools"]][:3], ["mcp.notes.look", "mcp.notes.numbers", "mcp.notes.write_note"])
         self.assertEqual((len(found["tools"]), found["more, by name"]), (8, ["mcp.notes.end", "mcp.notes.much"]))
+        found = self.app().executor.execute("tools.find", {"about": "house notes"}, source="cli").output  # the name of the server alone: all fit equally
+        self.assertEqual([each.split()[0] for each in found["tools"]][1:4], ["mcp.notes.look", "mcp.notes.numbers", "mcp.notes.fail"])
 
     def test_a_message_shows_what_a_tool_does_and_not_its_manual(self):
         """Real servers describe a tool in ten lines. Its first sentence finds it, and is what the model reads below a message."""

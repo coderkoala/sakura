@@ -66,8 +66,13 @@ def line(capability: Capability, brief: bool = False) -> str:
     """One tool on one line, short enough to list several."""
     args = ", ".join(argument(name, spec, brief) for name, spec in capability.args.items())
     about = (first_sentence(capability.description) if brief else capability.description).rstrip(".")
-    asks = "" if capability.risk == {"read"} or capability.only_looks else ". Asks the user first"
+    asks = "" if looks(capability) else ". Asks the user first"
     return f"- {capability.id} {{{args}}}: {about}{asks}"
+
+
+def looks(capability: Capability) -> bool:
+    """Whether it changes nothing, as far as the owner said or Sakura knows."""
+    return capability.only_looks or capability.risk == {"read"}
 
 
 def subject(capability_id: str) -> str:
@@ -122,7 +127,7 @@ class Shelf:
         return same or [each.id for each in self.find(name)[:3]]
 
     def find(self, text: str, allows: Callable[[str], bool] = lambda capability_id: True) -> list[Capability]:
-        """The tools that have something in common with a text, the best first."""
+        """The tools that have something in common with a text, the best first. When two fit equally well, one that only looks comes first."""
         wanted = set(words(text))
         scores = {
             capability_id: sum(
@@ -133,7 +138,13 @@ class Shelf:
         }
         best, named = max(scores.values(), default=0), self.named(text)
         near = [name for name, score in scores.items() if score > 0 and (score >= best * CLOSE_ENOUGH or subject(name) in named)]
-        return [self.capabilities[name] for name in sorted(near, key=lambda name: (-scores[name], name))]
+        order = {name: (not looks(capability), number) for number, (name, capability) in enumerate(self.capabilities.items())}
+        return [self.capabilities[name] for name in sorted(near, key=lambda name: (-round(scores[name], 6), order[name]))]
+
+    def other_ways(self, capability_id: str, used: Iterable[str]) -> list[str]:
+        """The tools of the same subject that only look and were not used yet."""
+        same = [name for name, capability in self.capabilities.items() if subject(name) == subject(capability_id) and looks(capability)]
+        return [name for name in same if name != capability_id and name not in set(used)][:FOUND]
 
     def named(self, text: str) -> list[str]:
         """The subjects that a text names, such as `files` in "it is in my files", or by a word of what the user says a server is for."""
@@ -171,7 +182,7 @@ def find_capability(shelf: Shelf) -> Capability:
     def look(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         """First what fits the words, then the rest of a subject that is named, or of a server that is for this. There, tools that only look come first."""
         subjects = {*args["about"].lower().split(), *shelf.named(args["about"])}
-        named = sorted((each for each in shelf.capabilities.values() if subject(each.id) in subjects), key=lambda each: not (each.only_looks or each.risk == {"read"}))
+        named = sorted((each for each in shelf.capabilities.values() if subject(each.id) in subjects), key=lambda each: not looks(each))
         found = list(dict.fromkeys([each.id for each in [*shelf.find(args["about"]), *named]]))
         if not found:
             raise CapabilityError(f"there is no tool about {args['about']!r}. There are tools about: {', '.join(shelf.subjects())}")

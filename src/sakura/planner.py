@@ -21,7 +21,7 @@ from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, n
 from .conversations import ConversationStore
 from .db import Database, utc_now
 from .executor import ExecutionResult, Executor
-from .mcp import origin
+from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
 from .models import ModelRegistry, ModelResolutionError
 from .plans import PLAN_ID
@@ -1049,6 +1049,9 @@ class Planner:
                 if capability_id in SEARCHES_HERE and result.status == "succeeded" and not result.output.get("results"):
                     places = self.shelf.places(self._allows(session_runtime))
                     given |= {"not searched": f"{places}. It may be there"} if places else {}
+                elif origin(capability_id) and result.status == "succeeded" and found_nothing(result.output["text"]):
+                    others = self.shelf.other_ways(capability_id, [step.get("capability_id") for step in steps])
+                    given |= {"other ways to look": f"this tool found nothing, but it may be there. Try {', '.join(others)}"} if others else {}
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",

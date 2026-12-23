@@ -611,6 +611,11 @@ def as_text(result: dict[str, Any]) -> tuple[str, list[str]]:
     return text if len(text) <= MOST_TEXT else text[:MOST_TEXT] + f"\n...[{len(text) - MOST_TEXT:,} more characters]", left_out
 
 
+def found_nothing(text: str) -> bool:
+    """Whether a result reads like an empty one: `[]`, `0 results`, `No matches found for ...`. When this is wrong, the model only gets a hint too many."""
+    return len(text) < 800 and re.match(r"\W*(?:(?:no|0|zero|nothing|none|not)\b|$)", text, re.I) is not None
+
+
 def _capability(access: McpAccess, server: McpServer, tool: dict[str, Any], name: str) -> Capability:
     looks, schema = tool["name"] in server.looks, tool["inputSchema"]
     properties = _dict(schema.get("properties"))
