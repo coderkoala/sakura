@@ -337,6 +337,18 @@ class RemoteCodeTests(ContractTests):
             self.assertEqual(problem(*run), "", run)
 
 
+class GoneCapabilityTests(ContractTests):
+    def test_what_waits_for_something_that_is_gone_cannot_be_approved(self):
+        app = self.app()
+        waiting = app.executor.execute("service.restart", {"service": "demo.service"}, actor="model", source="model")
+        self.assertEqual(waiting.status, "approval_required")
+        app.registry.remove("service.restart")
+        gateway, said = self.gateway(app)
+        gateway.handle_line("approve")
+        self.assertIn("This can no longer be approved: there is no service.restart any more. Nothing was run.", "\n".join(said))
+        self.assertEqual(app.approvals.list("pending"), [])
+
+
 class CardTests(ContractTests):
     def test_wide_characters_keep_the_frame_straight(self):
         card = make_card("title", ["नेपाल 日本語 " * 9, "plain", "日" * 200], width=60)

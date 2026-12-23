@@ -749,7 +749,7 @@ class Gateway:
             now = self.app.policy.evaluate(capability, args, context, actor=record["actor"], source=record["source"])
             changed = "" if now.digest == record["args_digest"] else "what it is about has changed since Sakura asked"
         except CapabilityError as exc:
-            changed = str(exc)
+            changed = str(exc) if self.app.registry.has(capability_id) else f"there is no {capability_id} any more"
         paused = self._paused if self._paused and self._paused.approval_id == record["id"] else None
         if changed:  # the card would show something that is not there any more
             self.app.approvals.withdraw(record["id"], changed)
