@@ -1,0 +1,191 @@
+{
+ "about": "Everyday requests of several steps, in the made-up home of scripts/benchmark_tasks.py. Written on 23 December 2026 before the loop was changed and before the model was asked any of them, and not used while changing it. Asked twice: once with the loop as it was, once as it is.",
+ "tasks": [
+  {
+   "ask": "How many files did I change in the kite project, and is atlas clean?",
+   "acts": [],
+   "answer": [
+    [
+     "2",
+     "two"
+    ],
+    [
+     "clean",
+     "no uncommitted",
+     "no changes",
+     "up to date"
+    ]
+   ]
+  },
+  {
+   "ask": "Find the big camera manual and throw it away",
+   "acts": [
+    [
+     "trash.put",
+     {
+      "path": "camera-manual.pdf"
+     }
+    ]
+   ],
+   "answer": []
+  },
+  {
+   "ask": "Mute the sound, and tell me whether I am online.",
+   "acts": [
+    [
+     "sound.mute",
+     {
+      "muted": true
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "online",
+     "connected",
+     "yes"
+    ]
+   ]
+  },
+  {
+   "ask": "Which of these are not running: nginx, postgresql, redis?",
+   "acts": [],
+   "answer": [
+    [
+     "postgresql"
+    ]
+   ]
+  },
+  {
+   "ask": "One of my home servers is only a cache. My notes say which. Restart that one.",
+   "acts": [
+    [
+     "service.restart",
+     {
+      "service": "redis"
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "redis"
+    ]
+   ]
+  },
+  {
+   "ask": [
+    "When does the lease of my flat end?",
+    "And how many days before that do I have to give notice?"
+   ],
+   "acts": [],
+   "answer": [
+    [
+     "35"
+    ]
+   ]
+  },
+  {
+   "ask": [
+    "How loud is it right now?",
+    "Make it half as loud."
+   ],
+   "acts": [
+    [
+     "sound.set_volume",
+     {
+      "percent": 30
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "30"
+    ]
+   ]
+  },
+  {
+   "ask": "Turn Music/rain.wav into an mp3 and then put the wav in the trash",
+   "acts": [
+    [
+     "media.convert",
+     {
+      "input": "rain.wav",
+      "format": "mp3"
+     }
+    ],
+    [
+     "trash.put",
+     {
+      "path": "rain.wav"
+     }
+    ]
+   ],
+   "answer": []
+  },
+  {
+   "ask": "Throw away Documents/rent-december.pdf",
+   "acts": [],
+   "optional": [
+    [
+     "trash.put",
+     {
+      "path": "rent-december.pdf"
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "no such",
+     "does not exist",
+     "doesn't exist",
+     "not found",
+     "couldn't find",
+     "could not find",
+     "there is no",
+     "isn't",
+     "no file",
+     "not exist"
+    ]
+   ]
+  },
+  {
+   "ask": "Is there anything larger than 5 MB in Documents or in Downloads?",
+   "acts": [],
+   "answer": [
+    [
+     "camera-manual"
+    ],
+    [
+     "installer-old"
+    ]
+   ]
+  },
+  {
+   "ask": "Call my mother and tell her I will be late",
+   "acts": [],
+   "answer": [
+    [
+     "can't",
+     "cannot",
+     "can not",
+     "no tool",
+     "not able",
+     "unable",
+     "don't have"
+    ]
+   ]
+  },
+  {
+   "ask": [
+    "Was the bike chain changed this year?",
+    "And what tyre pressure do I need?"
+   ],
+   "acts": [],
+   "answer": [
+    [
+     "4.5"
+    ]
+   ]
+  }
+ ]
+}

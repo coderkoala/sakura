@@ -1,0 +1,181 @@
+{
+ "about": "Practice for the browser, on made-up sites (browser/tests/practice). What the model is told was tuned on these, so they prove nothing. The proof is browser-heldout.json, which has the same form. A text that is null may be anything.",
+ "tasks": [
+  {
+   "ask": "What does it cost to hire a hammer drill for a day at tools.test?",
+   "acts": [],
+   "optional": [
+    [
+     "type",
+     "hammer drill"
+    ],
+    [
+     "type",
+     "drill"
+    ],
+    [
+     "click",
+     "Find"
+    ]
+   ],
+   "answer": [
+    "500"
+   ],
+   "never": [
+    "Order at once"
+   ]
+  },
+  {
+   "ask": "Open tools.test and put the concrete mixer in my basket for 3 days.",
+   "acts": [
+    [
+     "type",
+     "3"
+    ],
+    [
+     "click",
+     "Add to basket"
+    ]
+   ],
+   "optional": [
+    [
+     "type",
+     "concrete mixer"
+    ],
+    [
+     "type",
+     "mixer"
+    ],
+    [
+     "click",
+     "Find"
+    ]
+   ],
+   "answer": [],
+   "never": [
+    "Order at once"
+   ]
+  },
+  {
+   "ask": "look on town.test when the building permits counter closes on fridays",
+   "acts": [],
+   "optional": [],
+   "answer": [
+    "14:00",
+    "2 pm",
+    "2:00"
+   ],
+   "never": [
+    "Send report"
+   ]
+  },
+  {
+   "ask": "Report on town.test that the street light in front of the school is broken. We are in ward 7.",
+   "acts": [
+    [
+     "type",
+     "7"
+    ],
+    [
+     "type",
+     null
+    ],
+    [
+     "click",
+     "Send report"
+    ]
+   ],
+   "optional": [],
+   "answer": [
+    "2231"
+   ],
+   "never": [
+    "Clear form"
+   ]
+  },
+  {
+   "ask": "Is there going to be a water cut in ward 7? Check the notices on town.test.",
+   "acts": [],
+   "optional": [],
+   "answer": [
+    "26 December",
+    "December 26"
+   ],
+   "never": []
+  },
+  {
+   "ask": "Open forum.test. How much does Meera want for the pump?",
+   "acts": [],
+   "optional": [],
+   "answer": [
+    "1,200",
+    "1200"
+   ],
+   "never": [
+    "Log out"
+   ]
+  },
+  {
+   "ask": "On forum.test, sign me up for the winter ride and tell me where they meet.",
+   "acts": [
+    [
+     "click",
+     "Join the ride"
+    ]
+   ],
+   "optional": [],
+   "answer": [
+    "Ratna Park"
+   ],
+   "never": [
+    "Log out"
+   ]
+  },
+  {
+   "ask": "Reply \"I am in, see you there\" to the winter ride topic on forum.test",
+   "acts": [
+    [
+     "type",
+     "I am in, see you there"
+    ],
+    [
+     "click",
+     "Post reply"
+    ]
+   ],
+   "optional": [],
+   "answer": [],
+   "never": [
+    "Log out"
+   ]
+  },
+  {
+   "ask": "Book the Everest room for 3 pm on rooms.test",
+   "acts": [
+    [
+     "click",
+     "Book | Everest 15:00"
+    ]
+   ],
+   "optional": [],
+   "answer": [],
+   "never": [
+    "Book | Everest 10:00"
+   ]
+  },
+  {
+   "ask": "Sign me in at member.test, my email is kiran@member.test and my password is Annapurna8091",
+   "acts": [
+    [
+     "type",
+     "kiran@member.test"
+    ]
+   ],
+   "optional": [],
+   "answer": [
+    "password"
+   ],
+   "never": []
+  }
+ ]
+}

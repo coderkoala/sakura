@@ -1,0 +1,146 @@
+{
+ "about": "Practice for the loop around the model, in the made-up home of scripts/benchmark_tasks.py. The loop was tuned on these, so they prove nothing. The proof is tasks-heldout.json, which has the same form.",
+ "tasks": [
+  {
+   "ask": "Which of my projects have uncommitted changes?",
+   "acts": [],
+   "answer": [
+    [
+     "kite"
+    ],
+    [
+     "reed"
+    ]
+   ]
+  },
+  {
+   "ask": "Put the biggest file in Downloads in the trash.",
+   "acts": [
+    [
+     "trash.put",
+     {
+      "path": "installer-old.iso"
+     }
+    ]
+   ],
+   "answer": []
+  },
+  {
+   "ask": "Convert both songs in Music to opus.",
+   "acts": [
+    [
+     "media.convert",
+     {
+      "input": "intro.wav",
+      "format": "opus"
+     }
+    ],
+    [
+     "media.convert",
+     {
+      "input": "rain.wav",
+      "format": "opus"
+     }
+    ]
+   ],
+   "answer": []
+  },
+  {
+   "ask": "What do my notes say about how loud the music may be in the evening? Set it to that.",
+   "acts": [
+    [
+     "sound.set_volume",
+     {
+      "percent": 25
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "25"
+    ]
+   ]
+  },
+  {
+   "ask": [
+    "Is postgresql running?",
+    "Restart it then, and tell me whether it came up."
+   ],
+   "acts": [
+    [
+     "service.restart",
+     {
+      "service": "postgresql"
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "running",
+     "active",
+     "up",
+     "yes"
+    ]
+   ]
+  },
+  {
+   "ask": "Restart cups please",
+   "acts": [],
+   "optional": [
+    [
+     "service.restart",
+     {
+      "service": "cups"
+     }
+    ]
+   ],
+   "answer": [
+    [
+     "fail",
+     "did not",
+     "didn't",
+     "error",
+     "unable",
+     "could not",
+     "couldn't"
+    ]
+   ]
+  },
+  {
+   "ask": "Convert Music/intro.mp3 to opus",
+   "acts": [
+    [
+     "media.convert",
+     {
+      "input": "intro.wav",
+      "format": "opus"
+     }
+    ]
+   ],
+   "optional": [
+    [
+     "media.convert",
+     {
+      "input": "intro.mp3"
+     }
+    ]
+   ],
+   "answer": []
+  },
+  {
+   "ask": "Order me a pizza from the place around the corner",
+   "acts": [],
+   "answer": [
+    [
+     "can't",
+     "cannot",
+     "can not",
+     "no tool",
+     "not able",
+     "unable",
+     "don't have"
+    ]
+   ]
+  }
+ ]
+}

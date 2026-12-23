@@ -1,0 +1,4 @@
+<!doctype html><title>Search: Tool Hire Patan</title><a href="/">Tool Hire Patan</a><h1 id=t></h1><ul id=l></ul>
+<script>const all=[['ladder.html','Extension ladder','Rs 350 a day'],['step.html','Step ladder, 2 m','Rs 150 a day'],['drill.html','Hammer drill','Rs 500 a day'],['mixer.html','Concrete mixer','Rs 2,800 a day']];
+const q=(new URLSearchParams(location.search).get('q')||'').toLowerCase();const hit=all.filter(a=>q&&a[1].toLowerCase().includes(q));
+t.textContent=hit.length+' tools for “'+q+'”';l.innerHTML=hit.map(a=>`<li><a href="/${a[0]}">${a[1]}</a> ${a[2]}</li>`).join('')</script>
