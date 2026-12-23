@@ -58,7 +58,8 @@ about = "my documents: letters, lists, trips"                  # what it is for,
 # The whole path of the program (`command -v npx`), then one word each, there is no shell. npx downloads a package at its first start. Name the version:
 # without one, it runs whatever is newest today.
 command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
-looks = ["read_text_file", "list_directory", "search_files"]   # tools that only look. They run without asking, all others ask every time.
+# Tools that only look. They run without asking, all others ask every time.
+looks = ["read_text_file", "read_multiple_files", "list_directory", "directory_tree", "search_files", "list_allowed_directories"]
 leave_out = ["move_file"]                                      # tools that Sakura does not get
 env = []                                                       # names of variables to pass on, such as "GITHUB_TOKEN". Their values stay in your environment.
 timeout_s = 60                                                 # for one call

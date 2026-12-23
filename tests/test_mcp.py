@@ -608,6 +608,19 @@ class UseTests(McpCase):
         third = self.ask(app, "ask the other one", conversation_id=first.conversation_id)
         self.assertEqual((third.status, len(self.calls())), ("approval_required", 3))
 
+    def test_what_the_model_looked_for_here_is_no_secret(self):
+        """A search repeats its own words. A name that it found is another matter, and so is a word that the model has from a note."""
+        self.trust(more='looks = ["look"]')
+        look_here = tool("cap_files__search", {"root": ".", "name_contains": "repairs"})
+        app = self.start(look_here, use("look", word="repairs"), answer("done"))
+        self.assertEqual(self.ask(app, "what still has to be mended?").status, "succeeded")
+        (self.tmp / "repairs-Bimal.md").write_text("x")
+        app = self.start(look_here, use("look", word="repairs bimal"), answer("done"))
+        self.assertIn("computer: bimal)", " ".join(self.ask(app, "what still has to be mended?").approval["policy"]["reasons"]))
+        app = self.start(tool("cap_files__search", {"root": ".", "name_contains": "4711"}), use("look", word="4711"), answer("done"))
+        app.memory.add("user", "The gate code is 4711", source="cli")
+        self.assertEqual(self.ask(app, "what still has to be mended?").status, "approval_required")
+
     def test_the_folder_that_the_owner_gave_it_is_no_secret_to_it(self):
         """A path has the user's name in it, and so has the folder that Sakura was opened in."""
         for name in ("Lhotse", "Makalu"):

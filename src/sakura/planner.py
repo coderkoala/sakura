@@ -645,7 +645,7 @@ class Planner:
                 lookups.allowed |= self._holds_on(self._approval(paused.approval_id))
                 lookups.window_allowed |= self._holds_on(self._approval(paused.approval_id), BROWSER_IDS)
                 if approved.capability_id not in LOOKUP_IDS:
-                    lookups.took([approved.output, approved.error], origin(approved.capability_id))
+                    lookups.took([approved.output, approved.error], origin(approved.capability_id), approved.args)
             prompt.add_result(
                 paused.call_id,
                 f"capability:{approved.capability_id}",
@@ -1036,7 +1036,7 @@ class Planner:
                     )
                 further |= tried.add(self.registry.get(capability_id), args, result) or capability_id in BROWSER_IDS
                 if lookups is not None and capability_id not in (*LOOKUP_IDS, FIND_ID):
-                    lookups.took([result.output, result.error], origin(capability_id))
+                    lookups.took([result.output, result.error], origin(capability_id), args)
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",

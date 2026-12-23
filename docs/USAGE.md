@@ -259,8 +259,9 @@ sakura mcp forget files      # Sakura does not use it any more
 
 ```toml
 [servers.files]
+about = "my documents: letters, lists, trips"     # what it is for, in your words
 command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
-looks = ["read_text_file", "list_directory"]      # run without asking. All others ask every time
+looks = ["read_text_file", "read_multiple_files", "list_directory", "directory_tree", "search_files", "list_allowed_directories"]
 leave_out = ["move_file"]                         # Sakura does not get these
 ```
 
@@ -268,7 +269,7 @@ Then ask as usual: "what is on my shopping list", "add rice to it".
 
 - **Nothing before you have seen it.** A server that is not trusted is not started, and its tools do not exist. A tool whose description or arguments have
   changed since is not run, and neither is anything of a server whose `command` or `env` you changed, until you trust it again.
-- **Every call asks**, with all of its arguments on the card. A tool in `looks` does not, except when an argument has words from a note, a file or this
+- **Every call asks**, with all of its arguments on the card. A tool that you name in `looks` does not, except when an argument has words from a note, a file or this
   computer that you did not type. What that same server said does not count, nor what stands in its `command`, so it can go from one of its results to the next.
 - **What a server says about itself decides nothing.** `trust` shows that a tool claims to only look. Whether it goes into `looks` is up to you.
 - **It runs with your rights,** like any program you start. Sakura refuses paths to keys and passwords in every argument, gives it only a small part of the
@@ -277,6 +278,7 @@ Then ask as usual: "what is on my shopping list", "add rice to it".
 
 | Key | Meaning | Left out |
 | --- | --- | --- |
+| `about` | what it is for, in your words, up to 160 characters. The model reads this all the time: without it, it often does not think of the server | nothing |
 | `command` | the program with its whole path (`command -v npx` shows it) and its words, one each. There is no shell, so no `~` and no `$HOME` | required |
 | `looks` | tools that only look, by the names that the server gives them | none: all of them ask |
 | `leave_out` | tools that Sakura does not get | none |

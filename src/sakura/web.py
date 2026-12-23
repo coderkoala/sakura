@@ -183,15 +183,16 @@ class Lookups:
         self._heard += " \n" + text
         self._typed.update(addresses_in(text))
 
-    def hide(self, data: Any, origin: str = "") -> None:
+    def hide(self, data: Any, origin: str = "", known: Iterable[str] = ()) -> None:
         """This came from a note, a file or this computer. Its words do not leave without the user's approval, except to where they came from."""
         for text in _values(data):
-            for term in terms(text):
+            for term in set(terms(text)).difference(known):
                 self._private.setdefault(term, set()).add(origin)
 
-    def took(self, data: Any, origin: str) -> None:
-        """A result that the answer is made from, and that is not from the web."""
-        self.hide(data, origin)
+    def took(self, data: Any, origin: str, args: dict[str, Any]) -> None:
+        """A result that the answer is made from, and that is not from the web. Many repeat what they were asked, and those words tell nothing about here.
+        If the model had them from here, they were hidden when it read them."""
+        self.hide(data, origin, {term for text in _values(args) for term in terms(text)})
         self.came_from.add(origin)
 
     def private_words(self, query: str, to: str = "") -> list[str]:

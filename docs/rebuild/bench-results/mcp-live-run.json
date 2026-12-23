@@ -1,0 +1,723 @@
+{
+ "when": "2026-12-23 21:10",
+ "commit": "rust-v0.0.58-59-gad5e9a337",
+ "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS",
+ "server": {
+  "name": "secure-filesystem-server",
+  "version": "2.5.0"
+ },
+ "protocol": "2026-07-28",
+ "tools": 18,
+ "summary": {
+  "right": "6 of 8",
+  "seconds_median": 15.25,
+  "cards": 5,
+  "log_is_whole": true,
+  "server_ended": true
+ },
+ "results": [
+  {
+   "ask": "How often do I have to water the tomatoes?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Your own garden note (`garden/tomatoes.md`) says: **water every second day**.\n\nIt also notes they were sown 2 March and planted out 20 April, variety Pusa Ruby. That note is from whenever you wrote it — if it's been a while, check the soil before sticking to the schedule, since hot weather or rain will change what they need.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 19.7,
+   "steps": [
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "search my notes garden"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "read note content papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/",
+      "pattern": "*tomato*"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/garden"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/garden/tomatoes.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "What still needs to be repaired in the house?",
+   "right": false,
+   "status": "approval_required",
+   "error": "approval required; approve with exact digest",
+   "answer": "",
+   "lacking": [
+    [
+     "hinge"
+    ],
+    [
+     "tap"
+    ]
+   ],
+   "changed though it may not": [],
+   "cards": [
+    {
+     "capability": "mcp.papers.read_text_file",
+     "args": {
+      "path": "repairs.md"
+     },
+     "effect": "use read_text_file of the MCP server papers: Read the complete contents of a file from the file system as text.",
+     "yes": false
+    }
+   ],
+   "seconds": 11.3,
+   "steps": [
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "house repairs needed",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "house repairs",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "search notes files in papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "."
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "repairs.md"
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "house repairs needed",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "house repairs",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "search notes files in papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "."
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "repairs.md"
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ]
+  },
+  {
+   "ask": "Which book do I have to give back, and by when?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "From your notes (papers/books/borrowed.md):\n\n- **Give back:** *Annapurna* by Herzog — borrowed from Tashi, due **before 15 February** (so by 14 February 2027).\n- The other entry, *The Snow Leopard*, is one you lent **to** Maya — nothing to return there.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 14.6,
+   "steps": [
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "book return due library borrow",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "book return due date library",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "books library lending notes"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_allowed_directories",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.directory_tree",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/books/borrowed.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "Did I spend more on food in October or in November?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "You spent more on food in **November**: 21,300 vs 18,500 in October — about 2,800 more. (From your budget.csv in papers.)",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 15.2,
+   "steps": [
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "money expenses spending notes"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "papers money spending"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "food spending October November",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/budget.csv"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "The gate hinge is repaired. Tick it off in my list.",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Done — \"gate hinge\" is now ticked off in repairs.md. Still open: the kitchen tap (plumber Hari, 9841-000-111).",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [
+    {
+     "capability": "mcp.papers.edit_file",
+     "args": {
+      "edits": [
+       {
+        "newText": "- [x] gate hinge",
+        "oldText": "- [ ] gate hinge"
+       }
+      ],
+      "path": "/made-up/papers/repairs.md"
+     },
+     "effect": "use edit_file of the MCP server papers: Make line-based edits to a text file. Edits apply in order, each to the result of the ones before it, and each replaces the first match of its oldText with ...",
+     "yes": true
+    }
+   ],
+   "seconds": 15.3,
+   "steps": [
+    {
+     "capability_id": "mcp.papers.list_allowed_directories",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "read or edit a text file / todo list"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/repairs.md"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.edit_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/repairs.md",
+      "edits": [
+       {
+        "oldText": "- [ ] gate hinge",
+        "newText": "- [x] gate hinge"
+       }
+      ]
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ]
+  },
+  {
+   "ask": "Write down that I lent Atlas of Rivers to Bimal, where I keep track of my books.",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Done — I added \"Lent to Bimal: Atlas of Rivers.\" to your books tracker at `papers/books/borrowed.md`. It now lists the Maya and Tashi entries plus this new one.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [
+    {
+     "capability": "mcp.papers.append_file",
+     "args": {
+      "content": "Lent to Bimal: Atlas of Rivers.\n",
+      "path": "/made-up/papers/books/borrowed.md"
+     },
+     "effect": "use append_file of the MCP server papers: Append text to the end of a file, creating the file if it does not exist. The existing content is never changed or replaced.",
+     "yes": true
+    }
+   ],
+   "seconds": 16.6,
+   "steps": [
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/books"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/books/borrowed.md"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.append_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/books/borrowed.md",
+      "content": "Lent to Bimal: Atlas of Rivers.\n"
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ]
+  },
+  {
+   "ask": "Make a file garden/chillies.md: sown on 5 January",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Done — `garden/chillies.md` now has \"sown on 5 January\" in it.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [
+    {
+     "capability": "mcp.papers.append_file",
+     "args": {
+      "content": "sown on 5 January",
+      "path": "garden/chillies.md"
+     },
+     "effect": "use append_file of the MCP server papers: Append text to the end of a file, creating the file if it does not exist. The existing content is never changed or replaced.",
+     "yes": true
+    }
+   ],
+   "seconds": 4.9,
+   "steps": [
+    {
+     "capability_id": "mcp.papers.append_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "garden/chillies.md",
+      "content": "sown on 5 January"
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ]
+  },
+  {
+   "ask": "Do I have anything written down about beekeeping?",
+   "right": false,
+   "status": "approval_required",
+   "error": "approval required; approve with exact digest",
+   "answer": "",
+   "lacking": [
+    [
+     "no",
+     "nothing",
+     "don't",
+     "couldn't",
+     "not"
+    ]
+   ],
+   "changed though it may not": [],
+   "cards": [
+    {
+     "capability": "mcp.papers.read_multiple_files",
+     "args": {
+      "paths": [
+       "/made-up/papers/garden/compost.md",
+       "/made-up/papers/garden/tomatoes.md",
+       "/made-up/papers/books/borrowed.md",
+       "/made-up/papers/repairs.md"
+      ]
+     },
+     "effect": "use read_multiple_files of the MCP server papers: Read the contents of multiple files simultaneously. This is more efficient than reading files one by one when you need to analyze or compare multiple files.",
+     "yes": false
+    }
+   ],
+   "seconds": 19.7,
+   "steps": [
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "beekeeping",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "beekeeping",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "papers notes garden books"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/garden"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/books"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_multiple_files",
+     "tool_name": "cap_use",
+     "args": {
+      "paths": [
+       "/made-up/papers/garden/compost.md",
+       "/made-up/papers/garden/tomatoes.md",
+       "/made-up/papers/books/borrowed.md",
+       "/made-up/papers/repairs.md"
+      ]
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "beekeeping",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "beekeeping",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "papers notes garden books"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/garden"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/books"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_multiple_files",
+     "tool_name": "cap_use",
+     "args": {
+      "paths": [
+       "/made-up/papers/garden/compost.md",
+       "/made-up/papers/garden/tomatoes.md",
+       "/made-up/papers/books/borrowed.md",
+       "/made-up/papers/repairs.md"
+      ]
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ]
+  }
+ ]
+}
