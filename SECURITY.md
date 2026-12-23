@@ -9,6 +9,10 @@ command output as untrusted data.
   They may only call registered typed capabilities with validated JSON arguments.
 - Capabilities run fixed argv lists (`shell=False`) or Python APIs; no argument is
   concatenated into a shell string.
+- An MCP server is a program that the owner declares in `mcp.toml`. It runs with the owner's rights, and Sakura cannot
+  see what it does or sends elsewhere. Sakura therefore starts none before the owner has looked at its tools, runs no
+  tool that has changed since, asks for every call except those the owner named as only looking, refuses paths to keys
+  and passwords in every argument, and treats what a server says, also about its own tools, as untrusted data.
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve

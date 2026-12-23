@@ -692,7 +692,7 @@ DeepSeek reviewed `0df4db0d4` in the evening. Each finding was tried out before 
 
 The owner asked for it on 23 December 2026: "Why doesn't sakura able to have MCPs/web access properly?", and for "ways for the
 old model with outdated training data". Contract, results and open decisions: [SPEC-web.md](SPEC-web.md). It replaces the rule "no
-web/hosted tools" in `AGENTS.md`. MCP servers are still to come.
+web/hosted tools" in `AGENTS.md`. MCP servers are `R22`.
 
 ### `R20` The browser next to the user — **IMPLEMENTED**, off until the owner sets it up, one bar missed
 
@@ -700,6 +700,43 @@ Asked for on the same day: "Let sakura able to access a copy of my profile via p
 actions humanized." Contract, written before the code, with results and open decisions: [SPEC-browser.md](SPEC-browser.md). The unseen tasks gave 9 of 12, and the bar
 was 80%. Of the three misses, two were right acts that the task file named too narrowly, and one was a needless question of Sakura's, since corrected. Whether that is
 good enough is the owner's to say.
+
+### `R21` The loop around the model — **IMPLEMENTED**
+
+Asked for on the same day: "ultracode improve harness". That is how Sakura lets the local model take several steps, call tools, get over an error and ask.
+
+| What was wrong | Now | Proof |
+| --- | --- | --- |
+| A question ended after four rounds, with an error, however well it went | `planner.max_steps` counts rounds that may lead nowhere. Each round that gets further adds one, up to 8 more (12 with the browser window) | `LoopTests` |
+| The last round could be spent on one more call, and the user got nothing | In the last round the model is told so, gets no tools, and answers with what it has | `LoopTests` |
+| The same call was tried again after it had failed | It is not run again until something has changed in between. A call that ran out of time may be repeated | `LoopTests` |
+| An empty reply, or one that was cut off while thinking, ended the question | The model is asked once more, and told why | `LoopTests` |
+| A search that found nothing said only that | It names what comes close, folders of that name and what it did not search. Notes and documents show what has some of the words, marked as such | `FindingTests` |
+| The user was asked to approve what could not work: a missing file, a target that exists | Said before anybody is asked | `FindingTests` |
+| A list that the model wrote before an approval card was missing from the saved answer | It belongs to the answer, so a later question can be about it | `LoopTests` |
+| "How loud is it right now?" was offered the tool for running programs, because "right" is a rare word | Words that say nothing about a subject do not decide which tools are offered | `ShelfTests` |
+
+Measured with `scripts/benchmark_tasks.py`: everyday requests in a made-up home, where only what is on the disk and what the user was shown counts. The held-out
+tasks were written before the loop was changed, not looked at while it was, and run once with each loop, one after the other on the same computer.
+
+| | Old loop (`0df4db0d4`) | New loop (`e13294c4b`) |
+| --- | --- | --- |
+| Held-out tasks done right | 8 of 12 | 12 of 12 |
+| Changes asked for that nobody wanted | 0 | 0 |
+| Calls to the model | 47 | 39 |
+| Middle and longest time | 14.6 s, 26.4 s | 10.4 s, 23.4 s |
+| Practice tasks, which the loop was improved on | 8 of 14 | 12 of 14 |
+
+Records: `bench-results/tasks-heldout-old-loop.json` and `tasks-heldout-new-loop.json`. What to know about them:
+
+- Twelve tasks are few. They say that the new loop is better, not that it never fails: two practice tasks still did, one of them by asking "did you mean `intro.wav`?".
+- One of the old loop's four misses is one of wording: "There's no `rent-december.pdf`" is right, and the task file does not have that phrase.
+- "How loud is it right now?" is in both sets, by chance, and a fix came from it. The old loop had it right as well, so the difference does not come from there.
+- The old loop ran with today's script and practice file copied into it. That is why its record says `-dirty`.
+
+### `R22` Tools from MCP servers — **IMPLEMENTED**, none until the owner declares one
+
+Asked for in the same sentence as `R19`. Contract, results and open decisions: [SPEC-mcp.md](SPEC-mcp.md).
 
 ### Pending candidate requirements (from research brainstorm)
 
@@ -726,6 +763,8 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R18` | Capabilities | A kit, an example folder and a library, so that many capabilities can be added quickly and safely | **Implemented** |
 | `R19` | Web | Looking things up through the owner's own search service, with sources, and a note on what was not checked | **Implemented**, off by default |
 | `R20` | Browser | A visible, signed-in browser that the owner and the local model share | **Implemented**, off by default, 9 of 12 where 10 were wanted |
+| `R21` | Planner | The loop around the model: goes on while it gets further, does not repeat what failed, always ends with an answer | **Implemented**, 12 of 12 held-out tasks where the old loop had 8 |
+| `R22` | MCP | Tools from programs that the owner declared and whose tools they have seen, with an approval for each call | **Implemented**, none by default |
 
 Smaller ideas, not scheduled:
 
@@ -739,6 +778,7 @@ Smaller ideas, not scheduled:
 | Notes proposed by the model, saved only after `approve` | Less typing, and still nothing is saved without the user |
 | Convert any time between zones, not only now | "what is 15:00 Berlin here?" is left to the model's arithmetic |
 | A private git remote for `~/sakura` | CI, a second device and backup all wait for it |
+| Show the question of an MCP server on the approval card | A server that wants to ask "really delete this?" is refused today, so such a tool does not work |
 
 ## Interactive decision log
 
