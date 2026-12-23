@@ -1047,11 +1047,11 @@ class Planner:
                     lookups.took([result.output, result.error], origin(capability_id), args)
                 given = result.for_model()
                 if capability_id in SEARCHES_HERE and result.status == "succeeded" and not result.output.get("results"):
-                    places = self.shelf.places(self._allows(session_runtime))
-                    given |= {"not searched": f"{places}. It may be there"} if places else {}
+                    elsewhere = self.shelf.elsewhere(self._allows(session_runtime))
+                    given |= {"not searched": elsewhere} if elsewhere else {}
                 elif origin(capability_id) and result.status == "succeeded" and found_nothing(result.output["text"]):
                     others = self.shelf.other_ways(capability_id, [step.get("capability_id") for step in steps])
-                    given |= {"other ways to look": f"this tool found nothing, but it may be there. Try {', '.join(others)}"} if others else {}
+                    given |= {"other ways to look": f"this tool found nothing, but it may be there. Try {others}"} if others else {}
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",

@@ -70,6 +70,11 @@ def line(capability: Capability, brief: bool = False) -> str:
     return f"- {capability.id} {{{args}}}: {about}{asks}"
 
 
+def signature(capability: Capability) -> str:
+    """`mcp.files.read_text_file {path, head?}`: enough to run it, when what it does can be told from its name."""
+    return f"{capability.id} {{{', '.join(name + ('' if spec.required else '?') for name, spec in capability.args.items())}}}"
+
+
 def looks(capability: Capability) -> bool:
     """Whether it changes nothing, as far as the owner said or Sakura knows."""
     return capability.only_looks or capability.risk == {"read"}
@@ -141,10 +146,19 @@ class Shelf:
         order = {name: (not looks(capability), number) for number, (name, capability) in enumerate(self.capabilities.items())}
         return [self.capabilities[name] for name in sorted(near, key=lambda name: (-round(scores[name], 6), order[name]))]
 
-    def other_ways(self, capability_id: str, used: Iterable[str]) -> list[str]:
-        """The tools of the same subject that only look and were not used yet."""
-        same = [name for name, capability in self.capabilities.items() if subject(name) == subject(capability_id) and looks(capability)]
-        return [name for name in same if name != capability_id and name not in set(used)][:FOUND]
+    def other_ways(self, capability_id: str, used: Iterable[str]) -> str:
+        """The tools of the same subject that only look and were not used yet, or nothing."""
+        used = {capability_id, *used}
+        return ", ".join([signature(each) for name, each in self.capabilities.items() if subject(name) == subject(capability_id) and looks(each) and name not in used][:FOUND])
+
+    def elsewhere(self, allows: Callable[[str], bool]) -> str:
+        """The connected places that a search on this computer does not reach, and how to look there, or nothing."""
+        ways: dict[str, list[Capability]] = {}
+        for name, capability in self.capabilities.items():
+            if name.startswith("mcp.") and allows(name):
+                ways.setdefault(subject(name), []).append(capability)
+        tools = [signature(each) for there in ways.values() for each in ([one for one in there if looks(one)] or there)[:FOUND]]
+        return f"{self.places(allows)}. It may be there. To look, use {USE_NAME} with {', '.join(tools[: FOUND * 2])}" if tools else ""
 
     def named(self, text: str) -> list[str]:
         """The subjects that a text names, such as `files` in "it is in my files", or by a word of what the user says a server is for."""
@@ -187,7 +201,7 @@ def find_capability(shelf: Shelf) -> Capability:
         if not found:
             raise CapabilityError(f"there is no tool about {args['about']!r}. There are tools about: {', '.join(shelf.subjects())}")
         more = found[FOUND : FOUND + MORE_NAMES]
-        return {"tools": [line(shelf.capabilities[name])[2:] for name in found[:FOUND]], **({"more, by name": more} if more else {})}
+        return {"tools": [line(shelf.capabilities[name])[2:] for name in found[:FOUND]], **({"more": [signature(shelf.capabilities[name]) for name in more]} if more else {})}
 
     def verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
         known = [each for each in output["tools"] if each.split()[0] in shelf.capabilities]

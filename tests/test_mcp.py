@@ -721,9 +721,9 @@ class UseTests(McpCase):
 
     def test_an_empty_search_says_that_it_did_not_look_there(self):
         """The model searched the notes and the documents, found nothing and told the user that there was nothing."""
-        self.trust(more='about = "my garden and money"')
+        self.trust(more='about = "my garden and money"\nlooks = ["look"]')
         searches = [tool("cap_memory__search", {"query": "tomatoes"}), tool("cap_files__search", {"root": ".", "name_contains": "tomatoes"})]
-        hints = lambda: [message["content"].count("mcp.notes (my garden and money). It may be there") for message in self.model.requests[-1]["messages"] if message["role"] == "tool"]  # noqa: E731
+        hints = lambda: [message["content"].count("mcp.notes (my garden and money). It may be there. To look, use cap_use with mcp.notes.look {word}") for message in self.model.requests[-1]["messages"] if message["role"] == "tool"]  # noqa: E731
         app = self.start(*searches, answer("done"))
         app.memory.add("user", "The potatoes in the garden are fine", source="cli")
         self.ask(app, "how are the tomatoes?")
@@ -744,9 +744,9 @@ class UseTests(McpCase):
         app = self.start(use("look", word="boiler"), use("numbers"), use("look", word="boilers"), answer("done"))
         self.ask(app, "what pressure does the boiler need?")
         said = [message["content"] for message in self.model.requests[-1]["messages"] if message["role"] == "tool"]
-        self.assertIn("it may be there. Try mcp.notes.picture, mcp.notes.numbers", said[0])
+        self.assertIn("it may be there. Try mcp.notes.picture {kind}, mcp.notes.numbers {}", said[0])
         self.assertNotIn("other ways", said[1])
-        self.assertIn("Try mcp.notes.picture", said[2])
+        self.assertIn("Try mcp.notes.picture {kind}\"", said[2])
         for text, nothing in (("", True), ("[]", True), ("{}", True), ("0 results", True), ("No such note.", True), ("Not found", True), ("Notes: 3", False), ("[1]", False), ("nothing " * 200, False), ("The boiler", False)):
             self.assertEqual(mcp.found_nothing(text), nothing, text[:20])
 
@@ -755,7 +755,7 @@ class UseTests(McpCase):
         self.trust(more='about = "my garden and money"\nlooks = ["look", "numbers"]')
         found = self.app().executor.execute("tools.find", {"about": "gardening"}, source="cli").output
         self.assertEqual([each.split()[0] for each in found["tools"]][:3], ["mcp.notes.look", "mcp.notes.numbers", "mcp.notes.write_note"])
-        self.assertEqual((len(found["tools"]), found["more, by name"]), (8, ["mcp.notes.end", "mcp.notes.much"]))
+        self.assertEqual((len(found["tools"]), found["more"]), (8, ["mcp.notes.end {}", "mcp.notes.much {size}"]))
         found = self.app().executor.execute("tools.find", {"about": "house notes"}, source="cli").output  # the name of the server alone: all fit equally
         self.assertEqual([each.split()[0] for each in found["tools"]][1:4], ["mcp.notes.look", "mcp.notes.numbers", "mcp.notes.fail"])
 
