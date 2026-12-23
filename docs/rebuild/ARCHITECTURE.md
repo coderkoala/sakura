@@ -226,6 +226,7 @@ approval   -> bound to arguments, command, variables and the tool as it was show
 first use  -> the program starts, with a small environment and a process group of its own. A tool that is not as it was trusted is not run
 protocol   -> version 2026-07-28, or one with a greeting (2024-11-05 to 2025-11-25). Whatever a server asks for is refused
 result     -> text only, without characters that nobody sees and known secrets, fenced. The check says "reported no error" and no more
+nothing    -> after an empty search here, and after a tool that found nothing, Sakura names what else could look. That stands outside the fence
 the end    -> its input is closed, then SIGTERM, then SIGKILL, for the whole group
 ```
 

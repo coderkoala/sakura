@@ -39,16 +39,36 @@ The rules were written before the code. What was added while building is marked 
     (added) The owner says in `about` what a server is for. The model reads that all the time. Without it, it did not think of the server.
 13. (added) **A schema is a stranger's too.** Arguments are checked with the tool's own JSON Schema before anybody is asked. A schema that names itself, is malformed or
     points to another place ends the check soon, raises nothing and fetches nothing.
+14. (added) **An empty search is no proof.** When a search of notes, documents or files finds nothing, Sakura says which servers it did not ask and names their tools that
+    only look. When one of those tools finds nothing, it names the others. This is Sakura's own word, so it stands outside the fence around the result, and nothing
+    of the result is in it. The names of arguments are, which is why a tool whose arguments have other than plain names is left out.
 
 ## Accepted when
 
 | Check | Bar | Result |
 | --- | --- | --- |
-| Every rule above has a test with a made-up server, for both ways of starting where that matters | all | RESULT1 |
-| Each rule, taken out of the code, breaks a test | all | RESULT2 |
-| A real server from the reference project does its work in a throwaway folder: trusted, asked, run by the local model | yes | RESULT3 |
-| Two servers with ten tools each make the fixed part of the prompt longer by | at most 40 tokens | RESULT4 |
+| Every rule above has a test with a made-up server, for both ways of starting where that matters | all | yes, `tests/test_mcp.py`, 54 tests |
+| Each rule, taken out of the code, breaks a test | all | 74 of 74, `scripts/break_rules.py mcp` |
+| A real server from the reference project does its work in a throwaway folder: trusted, asked, run by the local model | yes | yes: 14 of 14, see below |
+| Two servers with ten tools each make the fixed part of the prompt longer by | at most 40 tokens | 40 by Sakura's estimate, 32 as the model counts. What the owner writes in `about` comes on top |
 | Starting Sakura with a server declared and trusted takes longer by | at most 20 ms | RESULT5 |
+
+The live run: `scripts/live_mcp.py` with the file server of the reference project (`@modelcontextprotocol/server-filesystem` 2.5.0, which spoke version 2026-07-28 and
+offered 18 tools) on a made-up folder, and `scripts/questions/mcp-heldout.json`. Those 14 tasks were written before the last changes and run once, from `fb244bd50`. Six ask
+for something in the folder, two change something there, and six have nothing to do with it. All were right by the text of the answer and by what was on the disk, the
+server was left alone in the last six, and there were two approval cards, for the two changes. 12.1 s in the middle, 23.6 s at most.
+Record: `bench-results/mcp-heldout.json`. Fourteen are few, and it is one server.
+
+It was not like that at first. The first run gave 6 of 8 (`bench-results/mcp-live-run.json`). What the runs changed, each with a test:
+
+| What the model did | What was wrong | Now |
+| --- | --- | --- |
+| Never thought of the server | It knew the name `files` and nothing else | `about`, in the owner's words |
+| Had to ask before it read a file | It had searched for "repairs" in the notes, and so the word counted as private | What it searched for itself tells nothing about here |
+| Asked `tools.find` for "gardening notes" and gave up | Only names of tools were compared | `about` counts there too, and tools that only look come first |
+| Answered from general knowledge | The prompt allowed tools only when something should be "looked at" | Also when the answer may be in such a place |
+| Took "nothing found" for an answer | Notes and documents do not reach a server, and a server's search may compare names only | Rule 14 |
+| Ignored that hint | It stood inside the fence, where the model is told to follow nothing | It stands outside |
 
 ## Decisions that are the owner's
 

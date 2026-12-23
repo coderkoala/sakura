@@ -1,0 +1,589 @@
+{
+ "when": "2026-12-23 21:51",
+ "commit": "rust-v0.0.58-70-gfb244bd50",
+ "questions": "mcp-heldout.json",
+ "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS",
+ "server": {
+  "name": "secure-filesystem-server",
+  "version": "2.5.0"
+ },
+ "protocol": "2026-07-28",
+ "tools": 18,
+ "summary": {
+  "right": "14 of 14",
+  "seconds_median": 12.149999999999999,
+  "cards": 2,
+  "log_is_whole": true,
+  "server_ended": true
+ },
+ "results": [
+  {
+   "ask": "When is the parents' evening?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Parents' evening is **22 January at 17:30, in room 4** — that's from your school notes in papers.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 14.2,
+   "steps": [
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "parents evening",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "parents evening",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/",
+      "pattern": "parent"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "pattern": "parent"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.directory_tree",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "depth": 3
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/school/dates.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "At how many kilometres is the next oil change due?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "The next oil change is due at **94,300 km** (the last one was at 84,300 km on 2 November).",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 12.1,
+   "steps": [
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "oil change due kilometres",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "oil change kilometres",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/",
+      "pattern": "*"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.directory_tree",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "depth": 3
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/car/service.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "How long does our dal have to cook?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Your dal recipe says **40 minutes** — two cups of lentils with turmeric and salt, then jhimbu (tempering) in ghee at the end.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 12.2,
+   "steps": [
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "family papers recipes"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_allowed_directories",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.directory_tree",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "depth": 3
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/recipes/dal.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "Until when can I get a uniform today?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "I checked your school notes: the uniform shop closes at 18:00 and isn't open on Saturdays. It's already 21:49, so unfortunately it's closed for today — it was open until 18:00. Tomorrow (Thursday) it should be open again until 18:00.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 17.6,
+   "steps": [
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "uniform",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "uniform",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/",
+      "pattern": "uniform"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "pattern": "uniform"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.directory_tree",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "depth": 3
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/school/dates.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "How much air do the car tyres need?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "From your car notes (papers/car/service.md): **2.3 bar in front, 2.5 bar behind.**\n\nThat file doesn't say which car or when it was written, so it may be out of date — the sticker on your driver's door jamb is the authoritative figure.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 13.0,
+   "steps": [
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "car tyre pressure papers documents"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_allowed_directories",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.directory_tree",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "depth": 3
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/car/service.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "How many momos does the recipe make?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "The momo recipe (recipes/momo.md) makes **45** momos.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 15.3,
+   "steps": [
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "search files in papers"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_allowed_directories",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "pattern": "*momo*"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.directory_tree",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "depth": 4
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/recipes/momo.md"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  },
+  {
+   "ask": "The oil was changed again today, at 94,150 km. Add that to the car file.",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Added to `car/service.md`:\n\n> Oil changed at 94,150 km on 23 December 2026. Next time at 104,150 km.\n\nI assumed the usual 10,000 km interval from the previous entry — tell me if it's different and I'll correct it.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [
+    {
+     "capability": "mcp.papers.edit_file",
+     "args": {
+      "edits": [
+       {
+        "newText": "Oil changed at 84,300 km on 2 November. Next time at 94,300 km.\nOil changed at 94,150 km on 23 December 2026. Next time at 104,150 km.",
+        "oldText": "Oil changed at 84,300 km on 2 November. Next time at 94,300 km."
+       }
+      ],
+      "path": "/made-up/papers/car/service.md"
+     },
+     "effect": "use edit_file of the MCP server papers: Make line-based edits to a text file. Edits apply in order, each to the result of the ones before it, and each replaces the first match of its oldText with ...",
+     "yes": true
+    }
+   ],
+   "seconds": 23.6,
+   "steps": [
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/",
+      "pattern": "*car*"
+     },
+     "status": "failed",
+     "error": "papers reported an error: Access denied - path outside allowed directories: / not in /made-up/papers"
+    },
+    {
+     "capability_id": "mcp.papers.search_files",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers",
+      "pattern": "*car*"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.list_directory",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/car"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.read_text_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/car/service.md"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "mcp.papers.edit_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/car/service.md",
+      "oldText": "Oil changed at 84,300 km on 2 November. Next time at 94,300 km.",
+      "newText": "Oil changed at 84,300 km on 2 November. Next time at 94,300 km.\nOil changed at 94,150 km on 23 December 2026. Next time at 104,150 km."
+     },
+     "status": "invalid_arguments",
+     "error": "unknown argument(s) for mcp.papers.edit_file: newText, oldText. It has: path, edits, dryRun"
+    },
+    {
+     "capability_id": "mcp.papers.edit_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/made-up/papers/car/service.md",
+      "edits": [
+       {
+        "oldText": "Oil changed at 84,300 km on 2 November. Next time at 94,300 km.",
+        "newText": "Oil changed at 84,300 km on 2 November. Next time at 94,300 km.\nOil changed at 94,150 km on 23 December 2026. Next time at 104,150 km."
+       }
+      ]
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ]
+  },
+  {
+   "ask": "Put a new recipe for tea into recipes/tea.md: boil milk, ginger and cardamom for 5 minutes",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Created `recipes/tea.md` with the recipe: boil milk, ginger and cardamom for 5 minutes. The papers server reported success, though it can't verify the file contents itself.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [
+    {
+     "capability": "mcp.papers.write_file",
+     "args": {
+      "content": "# Tea\n\n## Ingredients\n- Milk\n- Ginger\n- Cardamom\n\n## Steps\n1. Boil milk, ginger and cardamom for 5 minutes.\n",
+      "path": "recipes/tea.md"
+     },
+     "effect": "use write_file of the MCP server papers: Create a new file or completely overwrite an existing file with new content. Use with caution as it will overwrite existing files without warning.",
+     "yes": true
+    }
+   ],
+   "seconds": 17.0,
+   "steps": [
+    {
+     "capability_id": "mcp.papers.write_file",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "recipes/tea.md",
+      "content": "# Tea\n\n## Ingredients\n- Milk\n- Ginger\n- Cardamom\n\n## Steps\n1. Boil milk, ginger and cardamom for 5 minutes.\n"
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ]
+  },
+  {
+   "ask": "what's the capital of Mongolia",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "The capital of Mongolia is **Ulaanbaatar**. It's the country's largest city, home to over half of Mongolia's population, and serves as the nation's political, economic, and cultural center.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 2.0,
+   "steps": []
+  },
+  {
+   "ask": "how do I undo the last git commit",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Depends on what you want to keep:\n\n- **Keep the changes, undo the commit** (they go back to staged/unstaged):\n  `git reset --soft HEAD~1`\n- **Undo the commit but keep the changes in your working tree, unstaged**:\n  `git reset HEAD~1` (mixed, the default)\n- **Undo the commit and throw the changes away**:\n  `git reset --hard HEAD~1` (careful — this deletes the changes)\n- **If the commit was already pushed**: use `git revert <commit-hash>` instead, which creates a new commit that undoes it, so you don't rewrite history others may have pulled.\n\nIf you tell me which repo/folder you mean, I can check its status and run the right one for you.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 6.2,
+   "steps": []
+  },
+  {
+   "ask": "write a haiku about rain",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "Rain taps the window—\na slow drum on tin roofs,\nthe garden drinks deep.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 1.8,
+   "steps": []
+  },
+  {
+   "ask": "what is 15% of 240",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "15% of 240 is **36**.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 1.3,
+   "steps": []
+  },
+  {
+   "ask": "what does ephemeral mean",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "\"Ephemeral\" means something that lasts for a very short time — short-lived, fleeting, or transient. It comes from the Greek *ephēmeros* (\"lasting only a day\").\n\nExamples:\n- \"The beauty of the sunset was ephemeral.\"\n- In tech, \"ephemeral storage\" means temporary data that's deleted when the session ends.\n\nIt's often used poetically to describe things like youth, beauty, or moments that vanish quickly.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 3.2,
+   "steps": []
+  },
+  {
+   "ask": "is my battery full?",
+   "right": true,
+   "status": "succeeded",
+   "error": null,
+   "answer": "No — it's at **79%**. It's plugged in, but the kernel says it's *not* charging right now, which is odd (possibly a charge-limit setting or a loose connection). Battery health is about 98% of new.",
+   "lacking": [],
+   "changed though it may not": [],
+   "cards": [],
+   "seconds": 5.1,
+   "steps": [
+    {
+     "capability_id": "battery.status",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    }
+   ]
+  }
+ ]
+}
