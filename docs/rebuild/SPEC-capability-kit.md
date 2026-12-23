@@ -28,8 +28,8 @@ many capabilities quickly without weakening Sakura.
 5. **A change needs** a preview that says what would happen, a way to undo it, and a check that looks at the computer
    again. A test has to show that a program which claims success and does nothing is not believed.
 6. **A capability that only reads leaves nothing behind.** The test helpers compare the home folder before and after.
-7. **A broken file stops nothing.** It is left out as a whole, and `sakura health` and `sakura kit check` say why. A file that still
-   contains `TODO` is not loaded.
+7. **A broken file stops nothing.** It is left out as a whole, and `sakura health` and `sakura kit check` say why. A file that breaks one of
+   the rules for its code (`src/sakura/kit_rules.py`) or still contains `TODO` is not loaded, and nothing in it runs.
 8. **The library is code in this repository.** Nothing is loaded from the user's folders, and no model can add to it.
 
 ## How a model finds the right tool

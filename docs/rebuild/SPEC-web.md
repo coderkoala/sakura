@@ -32,7 +32,8 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
 11. **Checked by a second way of reading.** What the model is shown has to stand in the page as it arrived, compared without
     the parser that made the text. A line may lack whole elements of the page, such as a footnote, and nothing else. Lines that
     cannot be confirmed are left out, and a page where that is more than 3 in 10 is not used. The log keeps address, time, size
-    and SHA-256 of every page.
+    and SHA-256 of every page. What the search service says about a page is not checked by anybody. It is shown as a `preview`, only for pages that
+    were not opened, and an answer that cites such a page says "not opened" next to it.
 12. **Each conversation has its own pages.** `[1]` means the same page for the whole conversation, and questions that run at the
     same time cannot see each other's.
 
@@ -84,10 +85,12 @@ SAKURA_HOME=<an empty one with a verified model> python3 scripts/benchmark_web.p
 | Left alone when it should be | 8 of 8 | 90% |
 | The known answer is in the answer | 16 of 16 | 80% |
 | Middle time with a search, and the longest | 13.6 s, 35.0 s | under 20 s |
-| Numbers in a cited sentence that stand on the cited page | 99 of 102 | none set |
+| Numbers in a cited sentence that stand on the cited page, or in what the search service said about it | 99 of 102 | none set |
 
 Twenty questions are few: this says that it works, not how often it fails. All answers were read by hand as well. One gives credit to the
 wrong page: "WIRED's best budget Android pick" cites a page of another site. The check of the numbers cannot see that.
+The numbers were counted too kindly: 8 of the 102 cite a page that was never opened, and for the others the search service's words counted as well. An
+outside review found that. Since then the two are kept apart, and only the page itself counts.
 One run before this one stopped at its own safety check, and two more at a mistake in the script, before the first question.
 
 Where the model's knowledge ends: `bench-results/web-knowledge-end.json`. It knows events up to 21 October 2025 and not the one of

@@ -79,7 +79,8 @@ src/sakura/
   kit.py                       What a library capability is written with: arguments, running a program, looking again
   library/                     One file per subject, found by itself; a broken file is left out and named
   shelf.py                     How a model finds one library tool among many: listed below a message, looked up, run by `cap_use`
-  kit_check.py, kit_try.py, kit_cli.py  The library's rules checked by code, its phrases said to the local model, `sakura kit`
+  kit_rules.py                 What the code of a library file may do: applied before a file runs, and reported by `sakura kit check`
+  kit_check.py, kit_try.py, kit_cli.py  Everything else the library asks of a file, its phrases said to the local model, `sakura kit`
   webpage.py                   One web page: a checked address, one honest GET, the text a visitor sees, and proof of where it came from
   web.py                       `web.search` and `web.read`: what one question may look up, its limits, and the check of every line
   web_cli.py                   `sakura web`: the switch, the search service's state and what was looked up last

@@ -668,9 +668,25 @@ Tests are in `tests/test_contract.py` unless another place is named, and each fa
 | 1.7 `ssh to staging, then git.status` ran here | Accepted | Refused, with what can run there. `RemoteChainTests`, eval `remote.chain_stays_there` |
 | 1.8 `do` and `preview` changed spaces inside JSON | Accepted | Used as typed. `GatewayArgumentTests` |
 | 1.9 Misspelt or mistyped settings were ignored | Accepted | Errors that name the right setting, also for a named file that is missing. `ConfigTests` |
-| 1.10 Checks were shallower than the documents said | Accepted | A citation's text and lines are looked up in the index: `test_docs_search_capability_citations_policy_and_local_only_registry`. The first fix came without this test, and compared the lines but not the text. `IMPLEMENTED` no longer reads as accepted by the owner |
+| 1.10 Checks were shallower than the documents said | Accepted | The name and the lines in a citation are looked up in the index: `test_docs_search_capability_citations_policy_and_local_only_registry`. The quoted text was still not compared; see 3 in the next table. `IMPLEMENTED` no longer reads as accepted by the owner |
 | 1.11 Contract drift; `cli.py` and `gateway.py` too long | Accepted, partly open | Rules and code agree again. Splitting the two files is still to be done |
 | 1.12 Cards with wide characters; the unit file is `0644` | First accepted, second declined | `CardTests`. A unit file holds paths, no secrets, and systemd expects it to be readable |
+
+### Second outside review of 23 December 2026 — **IMPLEMENTED**
+
+DeepSeek reviewed `0df4db0d4` in the evening. Each finding was tried out before anything was changed. Each test failed before its fix and is in
+`tests/test_contract.py` unless another place is named.
+
+| Finding | Decision | Now, and the proof |
+| --- | --- | --- |
+| 1 Two processes that write to the log at the same time break its chain | Accepted | The last record is read under the write lock. `AuditChainTests` has four writers at once. A chain that broke before stays broken: `sakura audit verify` names the first record |
+| 2 What a search service says counted as checked | Accepted | Page text and previews are kept apart, and an unopened source says so. `EvidenceTests` in `tests/test_web.py`. The row "99 of 102" in [SPEC-web.md](SPEC-web.md) is corrected |
+| 3 `docs.search` did not compare the quoted text, nor `memory.search` its notes | Accepted | Both are compared with what is stored, and a score has to be a number. `SearchCheckTests` |
+| 4 The library loaded files that break its rules | Accepted | The rules are applied before a file runs. It costs 4 ms at a start. `LibraryLoadTests` |
+| 5 `-c{x}`, `-e{x}` and `--command={x}` got around the guard of `remote.toml` | Accepted | Refused. Behind an interpreter no short flag may have an argument attached. `RemoteCodeTests` |
+| 6 Browser: `npm test` failed, a closed window broke a task's refusal, the docs named limits that the code does not have, the bar is missed | Accepted | Fixed, with `test_no_plan_no_task_and_no_job` in `tests/test_browser.py`. 9 of 12 is recorded as it is in [SPEC-browser.md](SPEC-browser.md) |
+| 7 The library's report hides its first run | Declined | [SPEC-capability-kit.md](SPEC-capability-kit.md) has it, 17 of 20, in the row above the second one |
+| 8 The gateway crashes when what waits for approval is gone | Declined | It says that this can no longer be approved, and goes on. `GoneCapabilityTests` |
 
 ### `R19` Looking things up on the web — **IMPLEMENTED**, off until the owner turns it on
 
