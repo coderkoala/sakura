@@ -5,8 +5,11 @@ Paging only blocks in interactive TTY gateway mode; non-interactive output is co
 """
 
 import json
+import re
 import textwrap
 from typing import Any, Callable, Iterable
+
+from .terminal import text_width
 
 DEFAULT_WIDTH = 88
 DEFAULT_PAGE_LINES = 20
@@ -18,13 +21,26 @@ def _normalize_width(width: int | None) -> int:
     return max(40, min(int(width), 200))
 
 
+def _wrap_wide(text: str, width: int) -> list[str]:
+    """Lines of at most `width` columns, for text whose characters are not all one column wide."""
+    lines, line = [], ""
+    for word in re.findall(r"\s+|\S+", text):
+        if line and text_width(line + word) > width:
+            lines, line = [*lines, line], ""
+        for char in word:
+            if text_width(line + char) > width:
+                lines, line = [*lines, line], ""
+            line += char
+    return [*lines, line]
+
+
 def make_card(title: str, lines: Iterable[str], *, width: int | None = None) -> list[str]:
     width = _normalize_width(width)
     inner = width - 4
     title_text = f" {title} " if title else ""
-    if len(title_text) > width - 2:
-        title_text = title_text[: width - 4] + ".."
-    fill = max(0, width - 2 - len(title_text))
+    if text_width(title_text) > width - 2:
+        title_text = _wrap_wide(title_text, width - 4)[0] + ".."
+    fill = max(0, width - 2 - text_width(title_text))
     top = "+" + title_text + "-" * fill + "+"
     bottom = "+" + "-" * (width - 2) + "+"
 
@@ -32,6 +48,8 @@ def make_card(title: str, lines: Iterable[str], *, width: int | None = None) -> 
         text = str(line)
         if text == "":
             return [""]
+        if text_width(text) != len(text):
+            return _wrap_wide(text, inner)
         wrapped = textwrap.wrap(
             text,
             width=inner,
@@ -45,7 +63,7 @@ def make_card(title: str, lines: Iterable[str], *, width: int | None = None) -> 
     body: list[str] = []
     for line in lines:
         for part in wrap(line):
-            body.append("| " + part.ljust(inner) + " |")
+            body.append("| " + part + " " * (inner - text_width(part)) + " |")
     return [top, *body, bottom]
 
 

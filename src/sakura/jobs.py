@@ -7,13 +7,10 @@ considered successful from exit code zero alone.
 
 import json
 import os
-import queue
 import re
 import shutil
 import signal
-import subprocess
 import sys
-import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -24,10 +21,12 @@ from .approvals import ApprovalError
 from .capabilities import CapabilityContext, resolve_path_arguments
 from .db import Database, utc_now
 from .executor import Executor
+from .privacy import redact_secrets
 from .proc import CancelToken, run_process
 from .session import SessionError
 
 TERMINAL_STATES = ("succeeded", "failed", "verification_failed", "cancelled", "denied")
+MAX_LOG_CHARS = 100_000  # of what a command, or its check, prints
 ACTIVE_STATES = ("queued", "scheduled", "running", "approval_required")
 
 
@@ -497,6 +496,7 @@ class JobManager:
             cancel_token=cancel_token,
             default_timeout_s=self.default_timeout_s,
             memory=self.executor.memory_store,
+            documents=self.executor.document_store,
         )
         session_runtime = None
         if self.session_manager is not None:
@@ -532,94 +532,38 @@ class JobManager:
         argv = payload["argv"]
         verify_argv = payload["verify_argv"]
         cwd = payload.get("cwd") or os.getcwd()
-        started = time.monotonic()
-        try:
-            proc = subprocess.Popen(
-                argv,
-                shell=False,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                cwd=cwd,
-                env=dict(os.environ),
-                start_new_session=True,
-            )
-        except OSError as exc:
-            return self._finish_job(job_id, "failed", 127, None, f"failed to start command: {exc}", None)
-        self.db.conn.execute(
-            "UPDATE jobs SET pid=?, updated_at=? WHERE id=?", (proc.pid, utc_now(), job_id)
-        )
-        self.db.conn.commit()
-        lines: "queue.Queue[tuple[str, str]]" = queue.Queue()
+        room = MAX_LOG_CHARS
 
-        def reader(stream_name: str, pipe) -> None:
-            try:
-                for line in iter(pipe.readline, ""):
-                    if line:
-                        lines.put((stream_name, line.rstrip("\n")))
-            finally:
-                try:
-                    pipe.close()
-                except Exception:
-                    pass
+        def log(stream: str, lines: list[str]) -> None:
+            """Written while the command runs, so that `jobs logs` shows how far it is."""
+            nonlocal room
+            for line in redact_secrets("\n".join(lines))[0].split("\n"):
+                if room > 0:
+                    room -= len(line) + 1
+                    self._append_log(job_id, stream, line if room > 0 else "...[the rest is not kept]")
+            self._commit_logs()
 
-        threads = [
-            threading.Thread(target=reader, args=("stdout", proc.stdout), daemon=True),
-            threading.Thread(target=reader, args=("stderr", proc.stderr), daemon=True),
-        ]
-        for thread in threads:
-            thread.start()
-        timed_out = False
-        cancelled = False
-        while proc.poll() is None:
-            while True:
-                try:
-                    stream, line = lines.get_nowait()
-                except queue.Empty:
-                    break
-                self._append_log(job_id, stream, line)
-            if self._cancel_requested(job_id):
-                cancelled = True
-                self._kill_group(proc)
-                break
-            if time.monotonic() - started >= self.default_timeout_s:
-                timed_out = True
-                self._kill_group(proc)
-                break
-            time.sleep(0.05)
-        for thread in threads:
-            thread.join(timeout=2.0)
-        while True:
-            try:
-                stream, line = lines.get_nowait()
-            except queue.Empty:
-                break
-            self._append_log(job_id, stream, line)
-        self._commit_logs()
-        returncode = proc.returncode
-        if cancelled:
+        def started(pid: int) -> None:
+            self.db.conn.execute("UPDATE jobs SET pid=?, updated_at=? WHERE id=?", (pid, utc_now(), job_id))
+            self.db.conn.commit()
+
+        token = CancelToken(external_check=lambda: self._cancel_requested(job_id))
+        options = dict(timeout_s=self.default_timeout_s, cwd=cwd, cancel_token=token)
+        run = run_process(argv, on_start=started, on_lines=log, **options)
+        returncode = run.returncode
+        if run.error:
+            return self._finish_job(job_id, "failed", 127, None, f"failed to start command: {run.error}", None)
+        if run.cancelled or self._cancel_requested(job_id):
             return self._finish_job(job_id, "cancelled", returncode, None, "cancelled", None)
-        if timed_out:
+        if run.timed_out:
             return self._finish_job(job_id, "failed", returncode, None, "command timed out", None)
         if returncode != 0:
             return self._finish_job(
                 job_id, "failed", returncode, None, f"command exited {returncode}", None
             )
         # Independent verification in a separate process.
-        verify = run_process(
-            verify_argv,
-            timeout_s=self.default_timeout_s,
-            cwd=cwd,
-            cancel_token=CancelToken(external_check=lambda: self._cancel_requested(job_id)),
-        )
-        for line in verify.stdout.splitlines():
-            self._append_log(job_id, "verify-stdout", line)
-        for line in verify.stderr.splitlines():
-            self._append_log(job_id, "verify-stderr", line)
-        self._commit_logs()
+        room = MAX_LOG_CHARS
+        verify = run_process(verify_argv, on_lines=lambda stream, lines: log(f"verify-{stream}", lines), **options)
         if verify.cancelled:
             return self._finish_job(job_id, "cancelled", returncode, None, "verification cancelled", None)
         if verify.timed_out:
@@ -642,31 +586,11 @@ class JobManager:
         verification = {
             "passed": False,
             "message": f"verification command failed (exit {verify.returncode})",
-            "details": {"returncode": verify.returncode, "stderr": verify.stderr.strip()[:400]},
+            "details": {"returncode": verify.returncode, "stderr": redact_secrets(verify.stderr.strip())[0][:400]},
         }
         return self._finish_job(
             job_id, "verification_failed", returncode, None, verification["message"], verification
         )
-
-    @staticmethod
-    def _kill_group(proc: subprocess.Popen) -> None:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError, OSError):
-            try:
-                proc.terminate()
-            except OSError:
-                return
-        try:
-            proc.wait(timeout=0.5)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError, OSError):
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
 
     def _execute_reminder_job(self, job: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
         job_id = job["id"]

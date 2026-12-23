@@ -317,7 +317,7 @@ tools -> system prompt (rules, model name, computer, folder, time zone, typed no
 - An approval request in an earlier turn is replaced by its outcome from the approval store and the audit log.
 - Token counts are estimates. When the server still refuses a prompt as too long, `Prompt.shrink` drops the earlier
   turns, then halves the longest tool result, and the call is repeated.
-- An explicit cloud model gets the rules, its own name and the question. No facts, notes or earlier turns.
+- An explicit cloud model gets a prompt of its own, its name and the question. No tools, facts, notes or earlier turns.
 
 `render.py` provides ASCII-only bordered/wrapped cards, provenance labels (user/deterministic
 capability, local vs explicit-cloud model, tool steps, verification, docs snapshot,

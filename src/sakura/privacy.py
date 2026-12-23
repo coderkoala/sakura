@@ -48,6 +48,13 @@ def ensure_private_dir(path: str | Path) -> Path:
     return target
 
 
+def create_private_folders(folder: Path) -> None:
+    """Create what is missing of a path for the owner only. A folder that exists keeps its permissions."""
+    for path in reversed([folder, *folder.parents]):
+        if not path.exists():
+            path.mkdir(mode=PRIVATE_DIR_MODE, exist_ok=True)
+
+
 def tighten_private_file(path: str | Path) -> Path:
     target = Path(path).expanduser()
     if target.exists():
@@ -70,7 +77,7 @@ def atomic_write_text(
 ) -> Path:
     """Write text via fsync + atomic replace without ever exposing a wider temp mode."""
     target = Path(path).expanduser()
-    target.parent.mkdir(parents=True, exist_ok=True)
+    create_private_folders(target.parent)
     fd, tmp_name = tempfile.mkstemp(
         prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
     )

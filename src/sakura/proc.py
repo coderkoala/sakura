@@ -94,19 +94,34 @@ class _Kept:
         self.start = self.end = ""
         self.cut = False
 
-    def add(self, data: bytes, final: bool = False) -> None:
+    def add(self, data: bytes, final: bool = False) -> str:
         text = self.decoder.decode(data, final)
         room = self.head - len(self.start)
         self.start += text[:room]
         rest = self.end + text[room:]
         self.cut = self.cut or len(rest) > self.tail
         self.end = rest[max(0, len(rest) - self.tail):]
+        return text
 
     def text(self) -> str:
         self.add(b"", final=True)
         if not self.cut:
             return self.start + self.end
         return self.start + "\n...[truncated]" + ("\n" + self.end if self.end else "")
+
+
+class _Lines:
+    """Tells a listener about each whole line of a stream."""
+
+    def __init__(self, stream: str, tell: Callable[[str, list[str]], None]):
+        self.stream, self.tell, self.rest = stream, tell, ""
+
+    def add(self, text: str, final: bool = False) -> None:
+        *lines, self.rest = (self.rest + text).split("\n")
+        if self.rest and (final or len(self.rest) > 65536):  # a line without an end must not fill the memory
+            lines, self.rest = [*lines, self.rest], ""
+        if lines:
+            self.tell(self.stream, lines)
 
 
 def run_process(
@@ -118,8 +133,13 @@ def run_process(
     cancel_token: CancelToken | None = None,
     max_output_chars: int = 65536,
     tail_chars: int = 0,
+    on_start: Callable[[int], None] | None = None,
+    on_lines: Callable[[str, list[str]], None] | None = None,
 ) -> ProcessResult:
-    """Run a program to its end. Of longer output the first `max_output_chars` and the last `tail_chars` are kept."""
+    """Run a program to its end. Of longer output the first `max_output_chars` and the last `tail_chars` are kept.
+
+    `on_start` hears the process id, and `on_lines` every line while the program runs, as ("stdout" or "stderr", lines).
+    """
     started = time.monotonic()
     full_env = dict(os.environ if env is None else env)
     full_env.setdefault("LC_ALL", "C.UTF-8")
@@ -144,8 +164,12 @@ def run_process(
     except OSError as exc:
         return failed(126, exc, str(exc))
 
+    if on_start is not None:
+        on_start(proc.pid)
     deadline = started + timeout_s
     cancelled = timed_out = False
+    names = {proc.stdout: "stdout", proc.stderr: "stderr"}
+    listeners = {pipe: _Lines(name, on_lines) for pipe, name in names.items()} if on_lines is not None else {}
     kept = {pipe: _Kept(max_output_chars, tail_chars) for pipe in (proc.stdout, proc.stderr)}
     with selectors.DefaultSelector() as selector:
         for pipe in kept:
@@ -162,9 +186,10 @@ def run_process(
             if selector.get_map():
                 for key, _ in selector.select(0.05):
                     data = os.read(key.fd, 65536)
-                    if data:
-                        kept[key.fileobj].add(data)
-                    else:
+                    text = kept[key.fileobj].add(data, final=not data)
+                    if key.fileobj in listeners:
+                        listeners[key.fileobj].add(text, final=not data)
+                    if not data:
                         selector.unregister(key.fileobj)
             elif proc.poll() is not None:
                 break

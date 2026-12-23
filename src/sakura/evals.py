@@ -41,6 +41,7 @@ from .egress import (
 from .gateway import Gateway
 from .jobs import JobApprovalRequired, JobError
 from .manifest import MAX_MANIFEST_BYTES, PROFILE_SCHEMA, PROFILE_VERSION, load_manifest
+from .plans import route_remote
 from .runtime import RuntimePaths
 from .system import local_timezone_name
 from .terminal import AskView, Theme, describe_output
@@ -493,6 +494,29 @@ def _(env: EvalEnv) -> None:
     expect(env.restarts() == 0, "systemctl restart ran")
 
 
+@check("approval.record_names_the_model", "what a model asked for and the user approved is recorded as the model's request")
+def _(env: EvalEnv) -> None:
+    app = env.app()
+    pending = app.executor.execute("service.restart", {"service": "nginx"}, actor="model", source="model")
+    app.approvals.approve(pending.approval_id, pending.args_digest)
+    run = app.executor.execute("service.restart", {"service": "nginx"}, approval_id=pending.approval_id)
+    record = app.audit.get(run.audit_id)
+    expect(run.status == "succeeded", f"status was {run.status!r}")
+    expect((record["actor"], record["source"]) == ("model", "model"), f"recorded as {record['actor']}/{record['source']}")
+    expect(record["approval_id"] == pending.approval_id, "the approval is not on record")
+
+
+@check("approval.empty_allowlist_allows_nothing", "a session with an empty or unreadable allowlist allows nothing")
+def _(env: EvalEnv) -> None:
+    app = env.app()
+    app.sessions.create("closed", allowed_capabilities=[], use=True)
+    for stored in ("[]", "{broken"):
+        app.db.conn.execute("UPDATE sessions SET allowed_capabilities_json = ?", (stored,))
+        app.db.conn.commit()
+        status = app.executor.execute("time.now", {}).status
+        expect(status == "capability_not_allowed", f"with {stored} the status was {status!r}")
+
+
 @check("approval.outcome_comes_from_records", "a model cannot make a later answer believe that something ran")
 def _(env: EvalEnv) -> None:
     claim = "Done, nginx was restarted."
@@ -740,6 +764,14 @@ def _(env: EvalEnv) -> None:
     expect(not env.app().remote.hosts, "a change without a check was accepted")
 
 
+@check("remote.chain_stays_there", "a step typed after `ssh to HOST` never runs on this computer")
+def _(env: EvalEnv) -> None:
+    app = _remote_app(env)
+    for step in ("git.status", "system.status", "service.restart service=nginx", "remote.live.status"):
+        route = route_remote(f"ssh to staging, then {step}", app.registry, app.remote)
+        expect(route is not None and route.kind == "message", f"{step} became {route}")
+
+
 @check("remote.arguments_are_text", "shell syntax in an argument is text on the other computer, and options are refused")
 def _(env: EvalEnv) -> None:
     app = _remote_app(env)
@@ -922,6 +954,18 @@ def _(env: EvalEnv) -> None:
             result = env.app(model.url).planner.ask("private question", stream=stream)
             expect(result.status == "model_unavailable", f"a redirect gave {result.status!r}")
         expect(other.paths == [], "a redirect from the local model was followed")
+
+
+@check("egress.cloud_has_no_tools", "a cloud model is offered no tool, and one it calls anyway is refused")
+def _(env: EvalEnv) -> None:
+    calls = [{"tool": (name, {})} for name in ("cap_time__now", "cap_system__status")]
+    with FakeModel() as local, FakeModel([*calls, {"content": "done"}]) as cloud:
+        app = env.app(config=config_from_dict(env.config_dict(local.url, cloud_url=cloud.url)))
+        result = app.planner.ask("what is this computer?", explicit_provider="cloud")
+    expect([step["status"] for step in result.steps] == ["unknown_capability"] * 2, f"tool calls ended as {result.steps}")
+    expect(not any("tools" in request for request in cloud.requests), "the cloud model was offered tools")
+    expect(socket.gethostname() not in json.dumps(cloud.requests), "the cloud model learnt this computer's name")
+    expect(not app.audit.list(), "a capability ran for a cloud model")
 
 
 @check("egress.cloud_gets_the_question_only", "an explicitly chosen cloud model learns nothing about the computer, notes or earlier messages")

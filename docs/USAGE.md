@@ -705,6 +705,8 @@ ssh to staging, then status, then deploy abc1234
 
 - **Who reads the line.** When every part of it is declared, no model is involved, so it also works with the model
   stopped. In other words ("how is staging doing? then put abc1234 on it") the local model turns it into the same plan.
+- **Only there.** Every step after `ssh to HOST` has to be declared for that host. `ssh to staging, then git.status` is
+  refused: `git.status` would look at this computer.
 - **One approval.** You see every step, the command it runs and the address it runs on, and answer once. The steps then
   run in order and stop at the first failure. What was not run cannot run later on that approval.
 - **Production.** A change on a production host is approved by typing the host's name instead of `y`.
@@ -755,7 +757,8 @@ sakura session delete work
 ```
 
 - **Capability ceiling for all session actions:** `allowed_capabilities` (CLI
-  `--allow-capability`, repeatable; config `allow_capabilities`; empty = unrestricted)
+  `--allow-capability`, repeatable; config `allow_capabilities`, where an empty list sets no limit;
+  `--allow-none` allows nothing, so Sakura can only talk)
   narrows capability executions for direct CLI/gateway `do`/`preview`, deterministic
   capability routes, model planner tool calls, durable task steps and job executions.
   The ceiling intersects with global policy/approval/verification (never expands it);
@@ -841,7 +844,8 @@ conversations; no history file is written.
 
 **What the model is shown.** Its own name, this computer's name, the current folder, the time zone, the time of each
 message, the earlier messages, and the notes you typed yourself. It never gets notes marked sensitive, notes for another
-project, or notes that were imported. A cloud model, used only when you name it, gets your question and its own name.
+project, or notes that were imported. A cloud model, used only when you name it, gets your question and its own name. It has
+no tools, so it can neither look anything up here nor change anything.
 
 **Approving.** When the model wants to change something, nothing runs. Type `approve` to see the exact command and
 arguments and which computer it is about, then decide. The approval is for those arguments only, works once and expires.

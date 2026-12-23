@@ -63,7 +63,8 @@ class SakuraApp:
     ) -> "SakuraApp":
         paths = paths or RuntimePaths.from_env()
         if config is None:
-            config = load_config(config_path if config_path is not None else paths.config_file)
+            named = config_path is not None
+            config = load_config(config_path if named else paths.config_file, missing_ok=not named)
         paths.ensure_dirs()
         db = Database(paths.db_path)
         sessions = SessionManager(db, override_name=session_name)

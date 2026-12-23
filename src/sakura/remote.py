@@ -494,7 +494,6 @@ def _command_capability(host: RemoteHost, command: RemoteCommand) -> Capability:
         run_fn=run,
         verify_fn=verify,
         timeout_s=command.timeout_s,
-        model_local_only=True,
         binding_fn=binding,
         normalize_fn=_check_values,
     )
@@ -563,5 +562,4 @@ def _status_capability(host: RemoteHost) -> Capability:
         run_fn=run,
         verify_fn=verify,
         timeout_s=30.0,
-        model_local_only=True,
     )

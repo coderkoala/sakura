@@ -455,6 +455,9 @@ class Executor:
                     approval_record = self.approvals.consume(
                         approval_id, capability_id, digest
                     )
+                    # The record names whoever asked for this, not whoever brings the approval.
+                    actor, source = approval_record["actor"], approval_record["source"]
+                    base.update(actor=actor, source=source)
                 except ApprovalError as exc:
                     audit_id = self._record(
                         audit_context=audit_context,
@@ -723,6 +726,7 @@ class Executor:
                 "stage": "execution",
                 "reasons": decision.reasons,
                 "preview": preview,
+                **({"approved_by": "user"} if approval_record else {}),
             },
             exit_code=exit_code,
         )

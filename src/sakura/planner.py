@@ -97,6 +97,8 @@ Actions that change something need the user's approval, which is outside your co
 Only tools named cap_remote__* reach other computers; every other tool acts on this computer. If no tool does what the user wants on another computer, say so. Never use a tool for this computer instead.
 There is no silent cloud fallback. Answer concisely and honestly; never claim an action succeeded unless the tool result says status=succeeded and verification passed.
 """
+CLOUD_PROMPT = """You are Sakura, a personal assistant. You have no tools here, and you cannot see the user's computer, files, notes or earlier messages. If a request needs one of these, say so. Answer concisely and honestly, and never claim that you did something.
+"""
 PLAN_TOOL = "cap_" + PLAN_ID.replace(".", "__")
 PLAN_RULE = f"""When a request has several steps and any of them changes something, put all of its steps, in order, into one {PLAN_TOOL} call. The user then approves once.
 """
@@ -210,7 +212,7 @@ class Planner:
         if locality == "local" and self.memory is not None and may_read_notes:
             notes = notes_for_prompt(self.memory.list(include_sensitive=False), cwd)
         return system_prompt(
-            SYSTEM_PROMPT + rules, model=resolved.entry.model, locality=locality, cwd=cwd, notes=notes
+            SYSTEM_PROMPT + rules if locality == "local" else CLOUD_PROMPT, model=resolved.entry.model, locality=locality, cwd=cwd, notes=notes
         )
 
     def _approval_outcome(self, approval_id: str) -> str | None:

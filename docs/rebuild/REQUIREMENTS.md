@@ -5,6 +5,9 @@ user choices, agreed acceptance criteria, implementation status and next candida
 Requirements are worked **one at a time**; privacy-affecting trade-offs are asked
 per feature.
 
+`IMPLEMENTED` means built and tested by an agent. It becomes `ACCEPTED` when the owner says so, and no requirement here has
+that yet. "Agreed choices" that an agent made alone are proposals until then.
+
 ## Research sources used
 
 - Local-first/private AI architecture and checklist:
@@ -39,7 +42,7 @@ Privacy/data stance: **ask user per feature**.
 
 ## Requirement status
 
-### `R5.2` Capability benchmark gate — **DONE / PASSED**
+### `R5.2` Capability benchmark gate — **IMPLEMENTED, gate passed**
 
 - Scope chosen: expanded suite with safety tasks; as many repeats as needed;
   dedicated `scripts/benchmark_capabilities.py` + report/raw JSON.
@@ -50,7 +53,7 @@ Privacy/data stance: **ask user per feature**.
   independent verification, semantics and safety-boundary success; gate passed.
 - Follow-up decision recorded: profile tuning allowed after capability gate.
 
-### `R5.1` Broad MoE/profile sweep + quantisation comparison — **DONE**
+### `R5.1` Broad MoE/profile sweep + quantisation comparison — **IMPLEMENTED**
 
 Agreed choices:
 - Acquire IQ4_XS and IQ3_XXS first shards (shared second shard + projector already
@@ -82,7 +85,7 @@ Implementation so far:
   candidate/profile. Q4_K_M and IQ4_XS remain catalog alternatives; manifest/service/docs
   updated accordingly. R5.1 closed; next requirement to be chosen interactively.
 
-### `R8` Atuin + ble.sh optional integration — **DONE**
+### `R8` Atuin + ble.sh optional integration — **IMPLEMENTED**
 
 Agreed choices:
 - History privacy: leave `?` command lines to shell/Atuin history like normal commands;
@@ -118,7 +121,7 @@ Implemented:
   loaded (or deferred via `ble-import -C ... integration/fzf-key-bindings`) → `ble-attach`.
   Logged in `~/.slag.workflow`; no dotfiles changes by session B.
 
-### `R11` Memory lifecycle + privacy hardening — **DONE**
+### `R11` Memory lifecycle + privacy hardening — **IMPLEMENTED**
 
 Agreed choices:
 - Retention: opt-in only; no automatic deletion. Per-memory expiry via
@@ -154,7 +157,7 @@ Implemented:
   tamper/merge/replace/atomic-invalid-entry, secure deletion bytes check, CLI flows,
   config init perms, `health`/`data verify`.
 
-### `R6` Streaming output + cancellation/deadline + visible TTFT — **DONE**
+### `R6` Streaming output + cancellation/deadline + visible TTFT — **IMPLEMENTED**
 
 Agreed choices:
 - Streaming UX: stream by default; human `sakura ask` streams answer chunks live to
@@ -191,7 +194,7 @@ Implemented:
   `--no-stream`/timeout 124/SIGINT 130 (human + JSON), gateway streaming and Ctrl-C
   recovery; config timeout validation added. Full suite 76 tests.
 
-### `R12` Durable multi-step tasks — **DONE**
+### `R12` Durable multi-step tasks — **IMPLEMENTED**
 
 Agreed choices:
 - Steps: ordered **static typed capability steps only** with fixed JSON args validated/
@@ -231,7 +234,7 @@ Implemented:
   digest-bound approval pause/deny/resume/cancel, cooperative running cancel, CLI lifecycle
   and waiting-approval exit 2, gateway commands. Full suite 87 tests.
 
-### `R13` Opt-in local document index — **DONE**
+### `R13` Opt-in local document index — **IMPLEMENTED**
 
 Agreed choices:
 - Types: UTF-8 text/markdown/source/config/code whitelist + optional local extractors
@@ -275,7 +278,7 @@ Implemented:
   planner local tool execution + cloud exclusion, CLI lifecycle/citations/health and
   gateway commands. Full suite 96 tests.
 
-### `R9` Gateway approval/preview cards, paging, provenance labels — **DONE**
+### `R9` Gateway approval/preview cards, paging, provenance labels — **IMPLEMENTED**
 
 Agreed choices:
 - Cards: plain ASCII bordered/wrapped cards (no ANSI/color), full digest/approval ID/args/
@@ -311,7 +314,7 @@ Implemented:
   provenance + docs/memory labels, interactive paging vs full noninteractive output, CLI
   human provenance + JSON unchanged. Full suite 105 tests.
 
-### `R4` Session capability ceiling + call budgets/rate limits — **DONE**
+### `R4` Session capability ceiling + call budgets/rate limits — **IMPLEMENTED**
 
 Agreed choices:
 - Ceiling scope: all session capability executions (user deterministic, model/planner,
@@ -360,7 +363,7 @@ Implemented:
   across stop/retry, job inheritance/usage/command-job restriction, CLI session lifecycle
   + `--session`/env/config defaults, gateway session view. Full suite 117 tests.
 
-### `R7` `sakura models service` user systemd unit management (llama.cpp) — **DONE**
+### `R7` `sakura models service` user systemd unit management (llama.cpp) — **IMPLEMENTED**
 
 Agreed choices:
 - Single canonical unit `sakura-llama-server.service`; `--role` selects config at
@@ -405,7 +408,7 @@ Implemented:
   Full suite 124 tests. No real user systemd unit installed/started; fake `systemctl` and
   temp dirs only.
 
-### `R1` Model package digest/size/license verification — **DONE**
+### `R1` Model package digest/size/license verification — **IMPLEMENTED**
 
 Agreed choices:
 - Verification timing: explicit `sakura models verify` hashes declared files and stores a
@@ -490,7 +493,7 @@ Implemented:
     sandbox check covers child processes. It does not measure model quality. The CI step has not run on GitHub yet,
     because this repo has no remote of its own.
 
-### `R2` 0600 permissions + redacted local diagnostics bundle — **DONE**
+### `R2` 0600 permissions + redacted local diagnostics bundle — **IMPLEMENTED**
 
 - **Permissions half (R11):** owner-only `0700` dirs and `0600` config/DB/WAL/SHM/exports
   with atomic writes and `data verify`/`health` checks; verified again by R15 eval
@@ -526,7 +529,7 @@ Implemented:
 - **Docs/examples:** USAGE CLI/ref + diagnostics section, README quickstart, ARCHITECTURE
   module map/flow/invariants, AGENTS module/invariant.
 
-### `R10` Versioned manifest command/gateway namespace bridge — **DONE**
+### `R10` Versioned manifest command/gateway namespace bridge — **IMPLEMENTED**
 
 - **Choices (autonomous, documented for owner):** consume existing
   `sakura.machine-profile` v1 without editing dotfiles/schema; implement a **strictly
@@ -564,7 +567,7 @@ Implemented:
   longer claim a built-in or another namespace. Previews keep the declared path instead of following symlinks. Full
   suite 167 tests.
 
-### `R17` The gateway at a real terminal, conversations and notes — **DONE**
+### `R17` The gateway at a real terminal, conversations and notes — **IMPLEMENTED**
 
 Asked for after a real session on 2026-12-23 ("quite a paltry TUI"). In it Sakura gave the time in UTC and then said it
 had no clock, forgot the question before, could not save a note, did not know which model it was, stayed silent for 38
@@ -594,7 +597,7 @@ Added later the same day:
 - **Commands at a terminal** (`sakura conversations show`, `docs search`, `jobs logs`, ...) replace control characters too.
   In a pipe the text stays as it is.
 
-### `R16` Other computers and plans — **DONE**
+### `R16` Other computers and plans — **IMPLEMENTED**
 
 The bar: "ssh to X, then Y, then deploy" runs end to end, and the result is checked. Two questions were put to the owner
 and are still open: which computers, and whether to approve each step or the plan. Until then these choices hold. They
@@ -630,6 +633,26 @@ a timeout, Ctrl-C, a dropped connection, a network that went silent (noticed aft
 
 Limits: a command that was stopped on this side may keep running on the other one, and Sakura says so. Steps are fixed when
 the plan is approved: no step can use the output of an earlier one. A plan is not taken back when a later step fails.
+
+### Outside review of 23 December 2026 — **IMPLEMENTED**
+
+Another agent reviewed `72fa5da82` twice and left `claude.remarks`. Every finding, what was decided and what proves it.
+Tests are in `tests/test_contract.py` unless another place is named, and each failed before its fix.
+
+| Finding | Decision | Now, and the proof |
+| --- | --- | --- |
+| 1.1 The browser is missing, and web search is not it | Accepted | Written down as `SPEC-browser.md` before any of it is built. Web search is a fallback, off until the owner turns it on |
+| 1.2 An empty session allowlist meant no limit | Accepted | It allows nothing, and so does one that cannot be read. `EmptyAllowlistTests`, eval `approval.empty_allowlist_allows_nothing` |
+| 1.3 A cloud model could call local tools and read notes | Accepted | It has no tools: `model_local_only` is the default. `CloudTests`, eval `egress.cloud_has_no_tools` |
+| 1.4 `docs.search` failed as a job; command jobs had their own process code | Accepted | One process runner. Logs are bounded, free of known secrets and readable while the command runs. `JobTests` |
+| 1.5 New folders for exports were readable by others | Accepted | They are created `0700`; folders that exist keep their permissions. `PrivateExportTests` |
+| 1.6 An approved model request was recorded as the user's | Accepted | Recorded as the model's, with `approved_by`. `ProvenanceTests`, eval `approval.record_names_the_model` |
+| 1.7 `ssh to staging, then git.status` ran here | Accepted | Refused, with what can run there. `RemoteChainTests`, eval `remote.chain_stays_there` |
+| 1.8 `do` and `preview` changed spaces inside JSON | Accepted | Used as typed. `GatewayArgumentTests` |
+| 1.9 Misspelt or mistyped settings were ignored | Accepted | Errors that name the right setting, also for a named file that is missing. `ConfigTests` |
+| 1.10 Checks were shallower than the documents said | Accepted | Citations are looked up in the index. `IMPLEMENTED` no longer reads as accepted by the owner |
+| 1.11 Contract drift; `cli.py` and `gateway.py` too long | Accepted, partly open | Rules and code agree again. Splitting the two files is still to be done |
+| 1.12 Cards with wide characters; the unit file is `0644` | First accepted, second declined | `CardTests`. A unit file holds paths, no secrets, and systemd expects it to be readable |
 
 ### Pending candidate requirements (from research brainstorm)
 

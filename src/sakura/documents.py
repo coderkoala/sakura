@@ -989,6 +989,15 @@ class DocumentIndex:
     def _embeddings_status_unavailable(self, reason: str) -> dict[str, Any]:
         return {"used": False, "model": None, "status": f"unavailable: {reason}"}
 
+    def holds(self, path: str, start_line: int, end_line: int) -> bool:
+        """Whether the index has exactly these lines of this file, so that a citation can be checked."""
+        row = self.db.conn.execute(
+            "SELECT 1 FROM doc_chunks c JOIN doc_documents d ON d.id = c.document_id "
+            "WHERE d.path = ? AND c.start_line = ? AND c.end_line = ?",
+            (path, start_line, end_line),
+        ).fetchone()
+        return row is not None
+
     def search(
         self,
         query: str,

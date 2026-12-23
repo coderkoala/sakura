@@ -10,7 +10,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .privacy import tighten_database_files, tighten_private_file
+from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
 SCHEMA_VERSION = 6
 
@@ -340,7 +340,7 @@ class Database:
             if path is None:
                 raise ValueError("Database requires a path or connection")
             self.path = Path(path).expanduser()
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            create_private_folders(self.path.parent)
             # Pre-create the DB with owner-only mode so it is never briefly world-readable.
             if not self.path.exists():
                 fd = os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600)

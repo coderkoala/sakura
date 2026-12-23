@@ -80,7 +80,7 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   and `[gateway] style = "plain"` never reach it. What other commands print at a terminal goes through `safe_output`.
 - `src/sakura/context.py` — what the model is shown. Whatever changes with every message (the clock) belongs in the
   newest user message; a change near the start of the prompt makes the server read all of it again. A cloud model gets
-  the rules, its own name and the question only.
+  a short prompt of its own, its name and the question: no tools, no facts, no earlier turns.
 - `src/sakura/session.py` — persistent named SQLite sessions (`session start/use/stop/
   status/list/reset/delete`, `--session`/`SAKURA_SESSION`, config `[session]` defaults):
   all-action capability allowlist ceiling, per-ask model/tool/mutating budgets, durable
@@ -141,6 +141,11 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   changes. Production is approved by typing the host's name. Cloud models are not told that other computers exist.
 - Every preview says which computer it is about (`on`). The model once asked to restart a service here when told to
   restart it on another host; the card is what lets the user notice.
+- After `ssh to HOST` only commands declared for that host are steps. A capability of this computer named there is refused.
+- An approved request is recorded under whoever asked for it (`actor`, `source`), with `approved_by`. A model's request
+  stays a model's request.
+- An empty or unreadable session allowlist allows nothing. Only a missing one means no limit.
+- An unknown or mistyped setting is an error, and so is a config file that was named but does not exist.
 - Durable tasks contain static typed capability steps only (user CLI/gateway created, or an approved plan);
   completed checkpoints are never re-run, interrupted steps require explicit retry, and
   risky steps still wait for exact-argument approval.

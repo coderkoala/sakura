@@ -879,7 +879,7 @@ class Gateway:
                 self._print_execution(result)
             return True
         if command in ("preview", "do") and len(tokens) >= 2:
-            self.handle_do_or_preview(command, tokens[1:])
+            self.handle_do_or_preview(command, *stripped.split(None, 2)[1:])
             return True
         if command == "ask":
             text = stripped[len("ask"):].strip()
@@ -943,11 +943,9 @@ class Gateway:
         if asked:
             self.write(f"You last asked: {' '.join(asked[-1]['content'].split())[:200]}")
 
-    def handle_do_or_preview(self, command: str, tokens: list[str]) -> None:
-        capability_id = tokens[0]
+    def handle_do_or_preview(self, command: str, capability_id: str, raw: str = "") -> None:
         args: dict[str, Any] = {}
-        if len(tokens) > 1:
-            raw = " ".join(tokens[1:])
+        if raw:
             try:
                 parsed = json.loads(raw)
                 if not isinstance(parsed, dict):
@@ -1195,7 +1193,7 @@ class Gateway:
                     lines.append(f"session: {record['name']} (current)")
                     lines.append(
                         "allowed capabilities: "
-                        + ("unrestricted" if allowed is None else ", ".join(allowed))
+                        + ("unrestricted" if allowed is None else ", ".join(allowed) or "none")
                     )
                     usage = record.get("usage", {})
                     lines.append(
@@ -1210,7 +1208,7 @@ class Gateway:
                 for record in records:
                     marker = "*" if record.get("current") else " "
                     allowed = record.get("allowed_capabilities")
-                    allowed_text = "unrestricted" if allowed is None else ",".join(allowed)
+                    allowed_text = "unrestricted" if allowed is None else ",".join(allowed) or "none"
                     lines.append(
                         f"{marker} {record['name']:24} allowed={allowed_text}"
                     )

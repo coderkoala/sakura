@@ -812,6 +812,8 @@ def _docs_search_verify(
             or end < start
         ):
             return VerificationResult(False, "document result line range invalid", {})
+        if not ctx.documents.holds(path, start, end):
+            return VerificationResult(False, f"the index does not hold {citation}", {})
         if not isinstance(snippet, str):
             return VerificationResult(False, "document result snippet invalid", {})
         if isinstance(score, bool) or not isinstance(score, (int, float)):
@@ -1006,7 +1008,6 @@ def default_registry() -> CapabilityRegistry:
             run_fn=_docs_search_run,
             verify_fn=_docs_search_verify,
             timeout_s=15.0,
-            model_local_only=True,
         )
     )
 

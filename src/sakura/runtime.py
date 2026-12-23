@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from .privacy import ensure_private_dir, tighten_database_files, tighten_private_file
+from .privacy import create_private_folders, ensure_private_dir, tighten_database_files, tighten_private_file
 
 
 @dataclass(frozen=True)
@@ -66,6 +66,6 @@ class RuntimePaths:
         elif self.db_path.parent == self.data_dir:
             ensure_private_dir(self.db_path.parent)
         else:
-            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            create_private_folders(self.db_path.parent)
         tighten_private_file(self.config_file)
         tighten_database_files(self.db_path)

@@ -209,7 +209,8 @@ class Capability:
     run_fn: Callable[[CapabilityContext, dict[str, Any]], dict[str, Any]]
     verify_fn: Callable[[CapabilityContext, dict[str, Any], dict[str, Any]], VerificationResult]
     timeout_s: float = 30.0
-    model_local_only: bool = False
+    # A cloud model gets no tool unless the owner decides so for one: what a tool returns would leave the computer.
+    model_local_only: bool = True
     dynamic_risk_fn: Callable[[dict[str, Any], CapabilityContext], frozenset[str]] | None = None
     # Checks and rewrites arguments after their types were checked.
     normalize_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None

@@ -48,7 +48,7 @@ def _normalize_allowed(allowed_capabilities: Any) -> list[str] | None:
             raise SessionError("allowed capability ids must be non-empty strings")
         if item.strip() not in values:
             values.append(item.strip())
-    return sorted(values) if values else None
+    return sorted(values)  # an empty list allows nothing; only None means no limit
 
 
 class SessionManager:
@@ -68,10 +68,9 @@ class SessionManager:
         item = dict(row)
         raw_allowed = item.pop("allowed_capabilities_json", None)
         try:
-            allowed = json.loads(raw_allowed) if raw_allowed else None
-        except (TypeError, json.JSONDecodeError):
-            allowed = None
-        item["allowed_capabilities"] = allowed
+            item["allowed_capabilities"] = _normalize_allowed(None if raw_allowed is None else json.loads(raw_allowed))
+        except (SessionError, TypeError, json.JSONDecodeError):
+            item["allowed_capabilities"] = []  # a limit that cannot be read is not the absence of one
         for key in (
             "max_model_calls_per_ask",
             "max_tool_calls_per_ask",
@@ -317,7 +316,7 @@ class SessionManager:
     # ---- snapshots / runtimes -------------------------------------------
 
     def has_restrictions(self, record: dict[str, Any]) -> bool:
-        if record.get("allowed_capabilities"):
+        if record.get("allowed_capabilities") is not None:
             return True
         for key in (
             "max_model_calls_per_ask",

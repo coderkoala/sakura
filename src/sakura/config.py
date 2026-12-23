@@ -6,12 +6,14 @@ providers require explicit configuration and explicit invocation.
 """
 
 import copy
+import difflib
 import ipaddress
+import math
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 from urllib.parse import urlparse
 
 from .profiles import DEFAULT_PROFILE, PROFILES
@@ -364,6 +366,24 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return result
 
 
+def _known(table: dict[str, Any], names: Iterable[str], where: str = "") -> None:
+    """A misspelt setting would otherwise be ignored, and the default used without a word."""
+    names = list(names)
+    for name in table:
+        if name not in names:
+            close = difflib.get_close_matches(str(name), names, 1)
+            raise ConfigError(f"unknown setting {where}{name}" + (f" (did you mean {close[0]}?)" if close else ""))
+
+
+def _number(table: dict[str, Any], where: str, name: str, default: int | float) -> Any:
+    """A number of the type of its default."""
+    value = table.get(name, default)
+    whole = isinstance(default, int)
+    if isinstance(value, bool) or not isinstance(value, int if whole else (int, float)) or not math.isfinite(value):
+        raise ConfigError(f"{where}.{name} must be a {'whole ' if whole else ''}number")
+    return value if whole else float(value)
+
+
 def _require_dict(value: Any, name: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ConfigError(f"{name} must be a table/object")
@@ -372,6 +392,7 @@ def _require_dict(value: Any, name: str) -> dict[str, Any]:
 
 def _parse_provider(pid: str, data: Any) -> ProviderConfig:
     item = _require_dict(data, f"models.providers.{pid}")
+    _known(item, [each.name for each in fields(ProviderConfig) if each.name != "id"], f"models.providers.{pid}.")
     ptype = item.get("type")
     if ptype not in PROVIDER_TYPES:
         raise ConfigError(f"provider {pid!r} has unsupported type {ptype!r} (supported: {', '.join(PROVIDER_TYPES)})")
@@ -394,7 +415,7 @@ def _parse_provider(pid: str, data: Any) -> ProviderConfig:
         if not item.get("api_key_env"):
             # Key is optional for local auth-free gateways, but cloud must be deliberate.
             pass
-    timeout_s = float(item.get("timeout_s", 120.0))
+    timeout_s = _number(item, f"models.providers.{pid}", "timeout_s", 120.0)
     if timeout_s <= 0:
         raise ConfigError(f"provider {pid!r} timeout_s must be positive")
     extra_body = item.get("extra_body", {})
@@ -433,6 +454,7 @@ def _parse_package_files(name: str, raw: Any) -> tuple[ModelPackageFile, ...]:
         context = f"catalog entry {name!r} package_files[{index}]"
         if not isinstance(item, dict):
             raise ConfigError(f"{context} must be a table/object")
+        _known(item, [each.name for each in fields(ModelPackageFile)], f"models.catalog.{name}.package_files.")
         path_raw = item.get("path")
         if not isinstance(path_raw, str) or not path_raw.strip():
             raise ConfigError(f"{context}.path must be a non-empty relative path")
@@ -468,14 +490,15 @@ def _parse_package_files(name: str, raw: Any) -> tuple[ModelPackageFile, ...]:
 
 def _parse_model_entry(name: str, data: Any, providers: dict[str, ProviderConfig]) -> ModelEntry:
     item = _require_dict(data, f"models.catalog.{name}")
+    _known(item, [each.name for each in fields(ModelEntry) if each.name != "name"], f"models.catalog.{name}.")
     provider = item.get("provider")
     if provider not in providers:
         raise ConfigError(f"catalog entry {name!r} references unknown provider {provider!r}")
     model = item.get("model")
     if not isinstance(model, str) or not model.strip():
         raise ConfigError(f"catalog entry {name!r} requires non-empty model")
-    context_length = int(item.get("context_length", 8192))
-    context_extended = int(item.get("context_extended", 16384))
+    context_length = _number(item, f"models.catalog.{name}", "context_length", 8192)
+    context_extended = _number(item, f"models.catalog.{name}", "context_extended", max(16384, context_length))
     if context_length < 512 or context_extended < context_length:
         raise ConfigError(f"catalog entry {name!r} has invalid context lengths")
     revision = item.get("revision")
@@ -512,8 +535,12 @@ def _parse_model_entry(name: str, data: Any, providers: dict[str, ProviderConfig
 
 
 def config_from_dict(data: dict[str, Any]) -> Config:
-    merged = _deep_merge(_default_dict(), data)
-    models = _require_dict(merged.get("models"), "models")
+    defaults = _default_dict()
+    merged = _deep_merge(defaults, data)
+    _known(merged, defaults)
+    for section, known in defaults.items():
+        _known(_require_dict(merged[section], section), known, f"{section}.")
+    models = merged["models"]
     providers_raw = _require_dict(models.get("providers"), "models.providers")
     providers = {pid: _parse_provider(pid, pdata) for pid, pdata in providers_raw.items()}
     catalog_raw = _require_dict(models.get("catalog"), "models.catalog")
@@ -544,27 +571,31 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         raise ConfigError(
             f"models.inference_profile must be one of: {', '.join(sorted(PROFILES))}"
         )
-    policy = _require_dict(merged.get("policy", {}), "policy")
-    planner = _require_dict(merged.get("planner", {}), "planner")
-    jobs = _require_dict(merged.get("jobs", {}), "jobs")
-    privacy = _require_dict(merged.get("privacy", {}), "privacy")
-    gateway = _require_dict(merged.get("gateway", {}), "gateway")
-    session_raw = _require_dict(merged.get("session", {}), "session")
-    ttl = int(policy.get("approval_ttl_seconds", 600))
+    policy, planner, jobs, privacy, gateway, session_raw = (
+        merged[section] for section in ("policy", "planner", "jobs", "privacy", "gateway", "session")
+    )
+    ttl = _number(policy, "policy", "approval_ttl_seconds", 600)
     if ttl <= 0:
         raise ConfigError("policy.approval_ttl_seconds must be positive")
-    max_steps = int(planner.get("max_steps", 4))
+    max_steps = _number(planner, "planner", "max_steps", 4)
     if max_steps < 1:
         raise ConfigError("planner.max_steps must be >= 1")
-    ask_timeout_s = float(planner.get("ask_timeout_s", 300.0))
+    ask_timeout_s = _number(planner, "planner", "ask_timeout_s", 300.0)
     if ask_timeout_s <= 0:
         raise ConfigError("planner.ask_timeout_s must be positive")
-    memory_default_ttl_days = int(privacy.get("memory_default_ttl_days", 0))
-    conversation_retention_days = int(privacy.get("conversation_retention_days", 0))
+    max_tool_output_chars = _number(planner, "planner", "max_tool_output_chars", 12000)
+    if max_tool_output_chars < 1000:
+        raise ConfigError("planner.max_tool_output_chars must be >= 1000")
+    poll_interval = _number(jobs, "jobs", "poll_interval", 1.0)
+    default_timeout_s = _number(jobs, "jobs", "default_timeout_s", 300.0)
+    if poll_interval <= 0 or default_timeout_s <= 0:
+        raise ConfigError("jobs.poll_interval and jobs.default_timeout_s must be positive")
+    memory_default_ttl_days = _number(privacy, "privacy", "memory_default_ttl_days", 0)
+    conversation_retention_days = _number(privacy, "privacy", "conversation_retention_days", 0)
     if memory_default_ttl_days < 0 or conversation_retention_days < 0:
         raise ConfigError("privacy retention values must be >= 0 (0 means opt-in only)")
-    gateway_page_lines = int(gateway.get("page_lines", 20))
-    gateway_width = int(gateway.get("width", 88))
+    gateway_page_lines = _number(gateway, "gateway", "page_lines", 20)
+    gateway_width = _number(gateway, "gateway", "width", 88)
     if gateway_page_lines < 1:
         raise ConfigError("gateway.page_lines must be >= 1")
     if gateway_width < 40 or gateway_width > 200:
@@ -611,10 +642,10 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         inference_profile=inference_profile,
         approval_ttl_seconds=ttl,
         planner_max_steps=max_steps,
-        max_tool_output_chars=int(planner.get("max_tool_output_chars", 12000)),
+        max_tool_output_chars=max_tool_output_chars,
         ask_timeout_s=ask_timeout_s,
-        job_poll_interval=float(jobs.get("poll_interval", 1.0)),
-        job_default_timeout_s=float(jobs.get("default_timeout_s", 300.0)),
+        job_poll_interval=poll_interval,
+        job_default_timeout_s=default_timeout_s,
         memory_default_ttl_days=memory_default_ttl_days,
         conversation_retention_days=conversation_retention_days,
         gateway_page_lines=gateway_page_lines,
@@ -630,12 +661,11 @@ def default_config() -> Config:
     return config_from_dict({})
 
 
-def load_config(path: Path | str | None = None) -> Config:
-    if path is None:
+def load_config(path: Path | str | None = None, *, missing_ok: bool = False) -> Config:
+    """The settings in a file, or the defaults. `missing_ok` is for the usual place, which need not exist."""
+    if path is None or (missing_ok and not Path(path).exists()):
         return default_config()
     p = Path(path)
-    if not p.exists():
-        return default_config()
     try:
         with p.open("rb") as fh:
             data = tomllib.load(fh)

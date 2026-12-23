@@ -42,7 +42,7 @@ from .model_packages import ModelPackageError
 from .namespace import NAMESPACES, route_argv
 from .planner import PlanResult
 from .plans import route_remote
-from .privacy import ensure_private_dir, write_private_json, write_private_text
+from .privacy import create_private_folders, ensure_private_dir, write_private_json, write_private_text
 from .proc import CancelToken, sigint_cancel
 from .remote import TEMPLATE as REMOTE_TEMPLATE
 from .remote import remote_facts, remote_lines
@@ -1618,7 +1618,7 @@ def _cmd_session(app: SakuraApp, args) -> int:
             }
             session = app.sessions.create(
                 args.name,
-                allowed_capabilities=allowed or None,
+                allowed_capabilities=[] if args.allow_none else allowed or None,
                 use=not args.no_use,
                 **values,
             )
@@ -1673,7 +1673,7 @@ def _cmd_session(app: SakuraApp, args) -> int:
                 for record in records:
                     marker = "*" if record.get("current") else " "
                     allowed = record.get("allowed_capabilities")
-                    allowed_text = "unrestricted" if allowed is None else ",".join(allowed)
+                    allowed_text = "unrestricted" if allowed is None else ",".join(allowed) or "none"
                     usage = record.get("usage", {})
                     print(
                         f"{marker} {record['name']:24} allowed={allowed_text} "
@@ -2466,7 +2466,7 @@ def _cmd_config(app: SakuraApp, args) -> int:
         if path.resolve(strict=False).parent == config_dir:
             ensure_private_dir(path.parent)
         else:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            create_private_folders(path.parent)
         write_private_text(path, toml_text)
         print(f"Wrote default config to {path}")
         return 0
@@ -2988,7 +2988,9 @@ def build_parser() -> argparse.ArgumentParser:
     session_sub = p_session.add_subparsers(dest="session_command")
     sp = session_sub.add_parser("start")
     sp.add_argument("name")
-    sp.add_argument("--allow-capability", action="append", dest="allow_capability", help="allowed capability id (repeatable)")
+    allow = sp.add_mutually_exclusive_group()
+    allow.add_argument("--allow-capability", action="append", dest="allow_capability", help="allowed capability id (repeatable)")
+    allow.add_argument("--allow-none", action="store_true", help="allow no capability at all: Sakura can only talk")
     sp.add_argument("--max-model-calls", dest="max_model_calls_per_ask", type=int)
     sp.add_argument("--max-tool-calls", dest="max_tool_calls_per_ask", type=int)
     sp.add_argument("--max-mutating-calls", dest="max_mutating_calls_per_ask", type=int)

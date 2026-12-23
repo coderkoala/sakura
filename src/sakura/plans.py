@@ -117,7 +117,7 @@ def plan_capability(registry: CapabilityRegistry, tasks: TaskManager) -> Capabil
         }
 
     def run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-        if ctx.actor == "model":  # only a plan that changes nothing gets here without an approval
+        if ctx.actor == "model" and not ctx.approval_id:  # only a plan that changes nothing gets here without an approval
             raise CapabilityError("these steps only read, so no plan is needed: call the tools one by one")
         planned = steps(args, ctx)
         try:
@@ -176,7 +176,6 @@ def plan_capability(registry: CapabilityRegistry, tasks: TaskManager) -> Capabil
         preview_fn=preview,
         run_fn=run,
         verify_fn=verify,
-        model_local_only=True,
         normalize_fn=normalize,
         steps_fn=steps,
     )
@@ -223,9 +222,13 @@ def route_remote(text: str, registry: CapabilityRegistry, remote: RemoteConfig) 
         return RouteResult("capability", PLAN_ID, {"steps": steps})
     connect = _SSH_TO.fullmatch(_BETWEEN.split(text.strip().rstrip("."))[0])
     name = connect[1].lower() if connect else ""
-    if steps is not None and name in remote.hosts:
-        usage = ", ".join(["status", *(command.usage for command in remote.hosts[name].commands.values())])
-        return RouteResult("message", message=f"On {name} Sakura can run: {usage}. For example: ssh to {name}, then status")
+    host, misplaced = _misplaced_step(text, registry) if steps is None else (name, "")
+    if host in remote.hosts:
+        usage = ", ".join(["status", *(command.usage for command in remote.hosts[host].commands.values())])
+        can = f"On {host} Sakura can run: {usage}."
+        if misplaced:
+            return RouteResult("message", message=f"{misplaced} does not run on {host}, so nothing was done. {can}")
+        return RouteResult("message", message=f"{can} For example: ssh to {host}, then status")
     if name and name not in remote.hosts:
         why = f"That file is ignored now: {remote.problem}. " if remote.problem else ""
         return RouteResult(
@@ -236,15 +239,28 @@ def route_remote(text: str, registry: CapabilityRegistry, remote: RemoteConfig) 
     return None
 
 
+def _misplaced_step(text: str, registry: CapabilityRegistry) -> tuple[str, str]:
+    """The host and the step, when a line that connects to a host goes on with something that runs elsewhere."""
+    known, host = {capability.id for capability in registry.list()}, ""
+    for part in map(str.strip, _BETWEEN.split(text.strip().rstrip("."))):
+        connect, words = _CONNECT.fullmatch(part), _VERB.sub("", part).split()
+        if connect:
+            host = connect[1].lower()
+        elif host and words and words[0] in known and not words[0].startswith(f"remote.{host}."):
+            return host, words[0]
+    return "", ""
+
+
 def _step_on(host: str, text: str, registry: CapabilityRegistry) -> str | None:
-    """`deploy abc1234` or `deploy ref=abc1234` on a host, or a full step such as `git.status`."""
+    """`deploy abc1234`, `deploy ref=abc1234` or `remote.staging.deploy ref=abc1234`, on this host and nowhere else."""
     try:
         words = shlex.split(text)
     except ValueError:
         return None
     if not words:
         return None
-    for capability_id in (f"remote.{host}.{words[0].lower()}", words[0]):
+    prefix = f"remote.{host}."
+    for capability_id in (prefix + words[0].lower(), words[0] if words[0].startswith(prefix) else ""):
         try:
             names = list(registry.get(capability_id).args)
         except CapabilityError:
