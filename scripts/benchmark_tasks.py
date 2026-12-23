@@ -5,8 +5,8 @@
 
 This measures the loop around the model: several calls, a call that failed, a follow-up question, a request that nothing here can do. The
 home, its projects, services and sound are made up (`make_home`), so nothing of yours is read or changed. The user is made up as well, and
-strict: of what needs a yes, only what the task's `acts` and `optional` name gets one. What was done is taken from the log, not from the answer.
-Needs the model server and a SAKURA_HOME that has a verified model and nothing else.
+strict: of what needs a yes, only what the task's `acts` and `optional` name gets one, and each of them once, unless it failed. What was done is
+taken from the log, not from the answer. Needs the model server and a SAKURA_HOME that has a verified model and nothing else.
 
 A task has `ask` (one message, or several of one conversation), `acts` ([capability, the arguments that matter], all of them needed), `optional`
 (allowed, not needed), and `answer`: every group needs one of its texts in the last answer.
@@ -72,7 +72,10 @@ FILES = {
 }
 
 
-def make_home(home: Path) -> None:
+def make_home(home: Path, models: Path) -> None:
+    """A home with a little of everything. The only thing in it that is not made up is a link to the model's files."""
+    (home / ".local/share/sakura").mkdir(parents=True)
+    (home / ".local/share/sakura/models").symlink_to(models)
     made_up = home / ".made-up"
     (made_up / "services").mkdir(parents=True)
     (made_up / "bin").mkdir()
@@ -113,11 +116,29 @@ def fits(act: list[Any], capability_id: str, args: dict[str, Any]) -> bool:
     return act[0] == capability_id and all(str(args.get(name)).casefold().removesuffix(".service").endswith(str(value).casefold()) for name, value in act[1].items())
 
 
+def without(left: list[list[Any]], parts: list[tuple[str, dict[str, Any]]]) -> tuple[list[list[Any]], list[tuple[str, dict[str, Any]]]]:
+    """What remains of the acts when each of these used one up, and which of these had none to use."""
+    left, extra = list(left), []
+    for part in parts:
+        act = next((place for place, act in enumerate(left) if fits(act, *part)), None)
+        if act is None:
+            extra.append(part)
+        else:
+            left.pop(act)
+    return left, extra
+
+
 def do_task(home: Path, task: dict[str, Any]) -> dict[str, Any]:
     app = SakuraApp.create()
     app.documents.add(home / "Notes")
+    count = lambda: app.db.conn.execute("SELECT COUNT(*) FROM model_calls").fetchone()[0]  # noqa: E731
+    calls_before, changes = count(), lambda part: app.registry.get(part[0]).risk != {"read"}
+
+    def done() -> list[tuple[str, dict[str, Any]]]:
+        return [(row["capability_id"], json.loads(row["args_json"])) for row in app.db.conn.execute(
+            "SELECT capability_id, args_json FROM execution_records WHERE status = 'succeeded' ORDER BY rowid")]
+
     started, steps, declined, conversation, approvals, result = time.monotonic(), [], None, None, 0, None
-    allowed = [*task["acts"], *task.get("optional", [])]
     answers = []
     for message in [task["ask"]] if isinstance(task["ask"], str) else task["ask"]:
         result = app.planner.ask(message, conversation_id=conversation)
@@ -128,7 +149,8 @@ def do_task(home: Path, task: dict[str, Any]) -> dict[str, Any]:
                 parts = [(capability.id, args) for capability, args in (parse_step(step, app.registry) for step in record["args"]["steps"])]
             else:
                 parts = [(record["capability_id"], record["args"])]
-            wrong = [part for part in parts if app.registry.get(part[0]).risk != {"read"} and not any(fits(act, *part) for act in allowed)]
+            left, _ = without([*task["acts"], *task.get("optional", [])], done())
+            _, wrong = without(left, [part for part in parts if changes(part)])
             if wrong:
                 app.approvals.deny(record["id"], record["args_digest"])
                 declined = wrong
@@ -144,11 +166,9 @@ def do_task(home: Path, task: dict[str, Any]) -> dict[str, Any]:
         if declined or result.status != "succeeded":
             break
     seconds = round(time.monotonic() - started, 1)
-    done = [(row["capability_id"], json.loads(row["args_json"])) for row in app.db.conn.execute(
-        "SELECT capability_id, args_json FROM execution_records WHERE status = 'succeeded'")]
-    model_calls = app.db.conn.execute("SELECT COUNT(*) FROM model_calls").fetchone()[0]
+    model_calls = count() - calls_before
+    missing, _ = without(task["acts"], done())
     app.close()
-    missing = [act for act in task["acts"] if not any(fits(act, *each) for each in done)]
     lacking = [group for group in task["answer"] if not any(said(each) in said(answers[-1]) for each in group)]
     return {
         "ask": task["ask"], "status": result.status, "answers": answers, "error": result.error,
@@ -175,11 +195,11 @@ def main() -> int:
     entry, context = app.models.resolve(app.config.default_role).entry, app.config.role_context_length(app.config.default_role)
     app.close()
     commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    kept, results = dict(os.environ), []
+    kept, results, models = dict(os.environ), [], (Path.home() / ".local/share/sakura/models").resolve(strict=True)
     for task in chosen:
         with tempfile.TemporaryDirectory(prefix="sakura-task-") as folder:
             home, state = Path(folder) / "kiran", Path(folder) / "state"
-            make_home(home)
+            make_home(home, models)
             state.mkdir()
             with sqlite3.connect(source) as before, sqlite3.connect(state / "sakura.db") as copy:  # with the model's verification
                 before.backup(copy)
