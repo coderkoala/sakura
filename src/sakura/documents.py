@@ -257,6 +257,9 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / (norm_a * norm_b)
 
 
+NO_MARKS = str.maketrans("", "", "[]")
+
+
 def _excerpt(content: str) -> str:
     text = " ".join(str(content).split())
     return text[:MAX_SNIPPET_CHARS]
@@ -989,14 +992,18 @@ class DocumentIndex:
     def _embeddings_status_unavailable(self, reason: str) -> dict[str, Any]:
         return {"used": False, "model": None, "status": f"unavailable: {reason}"}
 
-    def holds(self, path: str, start_line: int, end_line: int) -> bool:
-        """Whether the index has exactly these lines of this file, so that a citation can be checked."""
-        row = self.db.conn.execute(
-            "SELECT 1 FROM doc_chunks c JOIN doc_documents d ON d.id = c.document_id "
+    def holds(self, path: str, start_line: int, end_line: int, snippet: str) -> bool:
+        """Whether the index has this text in exactly these lines of this file, so that a citation can be checked."""
+        def bare(text: str) -> str:  # a snippet has its spaces made even and [marks] around what was found
+            return " ".join(text.translate(NO_MARKS).split())
+
+        said = bare(snippet.removeprefix("...").removesuffix("..."))
+        rows = self.db.conn.execute(
+            "SELECT c.content FROM doc_chunks c JOIN doc_documents d ON d.id = c.document_id "
             "WHERE d.path = ? AND c.start_line = ? AND c.end_line = ?",
             (path, start_line, end_line),
-        ).fetchone()
-        return row is not None
+        )
+        return bool(said) and any(said in bare(row["content"]) for row in rows)
 
     def search(
         self,

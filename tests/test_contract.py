@@ -277,6 +277,35 @@ class AuditChainTests(ContractTests):
         self.assertFalse(app.db.conn.in_transaction)
 
 
+class SearchCheckTests(ContractTests):
+    """A result that was changed on the way does not count as checked."""
+
+    def test_the_text_of_a_citation_has_to_stand_in_those_lines(self):
+        app, notes = self.app(), self.tmp / "notes"
+        notes.mkdir()
+        (notes / "bike.md").write_text("# Bike\n\nThe [old] chain was changed on 14 August.\nTyres: 700x35.\n")
+        app.documents.add(notes)
+        capability, context = app.registry.get("docs.search"), app.executor.context()
+        for query in ("chain", "old chain", "tyres"):
+            done = app.executor.execute("docs.search", {"query": query}, actor="user", source="cli")
+            self.assertEqual(done.status, "succeeded", done.error)
+            for name, value in (("snippet", "completely invented"), ("snippet", "The chain was changed on 15 August."), ("snippet", ""), ("score", float("nan"))):
+                output = json.loads(json.dumps(done.output))
+                output["results"][0][name] = value
+                self.assertFalse(capability.verify_fn(context, done.args, output).passed, (query, name, value))
+
+    def test_a_note_that_nobody_saved_is_not_a_result(self):
+        app = self.app()
+        app.memory.add("user", "prefers tea in the morning", source="cli")
+        done = app.executor.execute("memory.search", {"query": "tea"}, actor="user", source="cli")
+        self.assertEqual(done.status, "succeeded")
+        capability, context = app.registry.get("memory.search"), app.executor.context()
+        for name, value in (("content", "prefers coffee"), ("id", 99)):
+            output = json.loads(json.dumps(done.output, default=str))
+            output["results"][0][name] = value
+            self.assertFalse(capability.verify_fn(context, done.args, output).passed, name)
+
+
 class CardTests(ContractTests):
     def test_wide_characters_keep_the_frame_straight(self):
         card = make_card("title", ["नेपाल 日本語 " * 9, "plain", "日" * 200], width=60)

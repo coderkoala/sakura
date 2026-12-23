@@ -4,6 +4,7 @@ Each implementation uses fixed argv lists (shell=False) or Python APIs, validate
 paths, provides a non-mutating preview and independently verifies the post-condition.
 """
 
+import math
 import os
 import re
 import secrets
@@ -25,6 +26,7 @@ from .capabilities import (
     resolve_path,
 )
 from .documents import citation_text
+from .memory import MemoryError as NoteError
 from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .verify import (
@@ -744,6 +746,12 @@ def _memory_search_verify(
     for item in results:
         if not isinstance(item, dict) or "id" not in item or "content" not in item:
             return VerificationResult(False, "invalid memory search record", {})
+        try:
+            saved = ctx.memory.get(item["id"])["content"]
+        except NoteError:
+            saved = None
+        if saved != item["content"]:
+            return VerificationResult(False, f"note {item['id']} does not say that", {})
     return VerificationResult(True, f"memory search returned {len(results)} record(s)", {"count": len(results)})
 
 
@@ -813,11 +821,11 @@ def _docs_search_verify(
             or end < start
         ):
             return VerificationResult(False, "document result line range invalid", {})
-        if citation != citation_text(path, start, end) or not ctx.documents.holds(path, start, end):
-            return VerificationResult(False, f"the index does not hold {citation}", {})
         if not isinstance(snippet, str):
             return VerificationResult(False, "document result snippet invalid", {})
-        if isinstance(score, bool) or not isinstance(score, (int, float)):
+        if citation != citation_text(path, start, end) or not ctx.documents.holds(path, start, end, snippet):
+            return VerificationResult(False, f"the index does not hold {citation} with that text", {})
+        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score):
             return VerificationResult(False, "document result score invalid", {})
     return VerificationResult(
         True,
