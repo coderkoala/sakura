@@ -8,7 +8,7 @@ from typing import Any
 
 from .browser import BROWSER_IDS
 from .capabilities import Capability, CapabilityContext, is_sensitive_path, resolve_path
-from .mcp import not_typed
+from .mcp import not_typed, origin
 from .web import LOOKUP_IDS, SEARCH_ID, WebAccess
 
 PATH_ARG_KEYS = frozenset({"input", "output", "root", "path"})
@@ -70,7 +70,7 @@ class Policy:
         that it names. They never cover words that the user did not type and that are from here. The third is an approval to look at pages in
         the browser window for the rest of a conversation. All of them waive the approval that `external` needs, and nothing else.
         """
-        plain = f"external ({APPROVAL_RISKS['external']})"
+        plain = f"external ({APPROVAL_RISKS['external'] if not origin(capability.id) else 'another program does it, and Sakura cannot see what that sends elsewhere'})"
         if capability.only_looks and risks == {"external"}:
             if source == "model" and ctx.web is None:
                 return False, "external (Sakura cannot tell whose words these are)"

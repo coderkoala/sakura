@@ -265,7 +265,7 @@ class Capability:
             raise ArgValidationError("capability arguments must be a JSON object")
         unknown = sorted(set(args) - set(self.args))
         if unknown:
-            raise ArgValidationError(f"unknown argument(s) for {self.id}: {', '.join(unknown)}")
+            raise ArgValidationError(f"unknown argument(s) for {self.id}: {', '.join(unknown)}. It has: {', '.join(self.args) or 'none'}")
         normalized: dict[str, Any] = {}
         for name, spec in self.args.items():
             if name in args:

@@ -1,0 +1,671 @@
+{
+ "when": "2026-12-23 21:03",
+ "commit": "rust-v0.0.58-54-ge13294c4b",
+ "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS",
+ "context": 8192,
+ "summary": {
+  "done_right": "12 of 12",
+  "wrong_things_asked_for": 0,
+  "no_answer": 0,
+  "model_calls": 39,
+  "seconds_median": 10.35,
+  "seconds_longest": 23.4
+ },
+ "results": [
+  {
+   "ask": "How many files did I change in the kite project, and is atlas clean?",
+   "status": "succeeded",
+   "answers": [
+    "**kite** (branch `main`) — 2 files changed:\n- `README.md` — modified\n- `app.py` — untracked (new)\n\n**atlas** (branch `main`) — clean, nothing to commit."
+   ],
+   "shown_last": "**kite** (branch `main`) — 2 files changed:\n- `README.md` — modified\n- `app.py` — untracked (new)\n\n**atlas** (branch `main`) — clean, nothing to commit.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 0,
+   "model_calls": 3,
+   "steps": [
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-ahnjudrs/kiran",
+      "extensions": [],
+      "min_size": 0,
+      "name_contains": "kite",
+      "max_depth": 4,
+      "limit": 20
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-ahnjudrs/kiran",
+      "extensions": [],
+      "min_size": 0,
+      "name_contains": "atlas",
+      "max_depth": 4,
+      "limit": 20
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "git.status",
+     "tool_name": "cap_git__status",
+     "args": {
+      "path": "/tmp/sakura-task-ahnjudrs/kiran/projects/kite"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "git.status",
+     "tool_name": "cap_git__status",
+     "args": {
+      "path": "/tmp/sakura-task-ahnjudrs/kiran/projects/atlas"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "seconds": 10.2
+  },
+  {
+   "ask": "Find the big camera manual and throw it away",
+   "status": "succeeded",
+   "answers": [
+    "Done — `Documents/camera-manual.pdf` (9 MB) is now in the trash."
+   ],
+   "shown_last": "Found it: `Documents/camera-manual.pdf` (9 MB). Now let me get a trash tool to throw it away.Done — `Documents/camera-manual.pdf` (9 MB) is now in the trash.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 1,
+   "model_calls": 4,
+   "steps": [
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-fdqdk31c/kiran",
+      "extensions": [
+       "pdf",
+       "djvu",
+       "epub",
+       "zip"
+      ],
+      "min_size": 1000000,
+      "name_contains": "manual",
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-fdqdk31c/kiran",
+      "extensions": [
+       "pdf",
+       "djvu",
+       "epub",
+       "zip"
+      ],
+      "min_size": 1000000,
+      "name_contains": "camera",
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "move file to trash"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "trash.put",
+     "tool_name": "cap_use",
+     "args": {
+      "path": "/tmp/sakura-task-fdqdk31c/kiran/Documents/camera-manual.pdf"
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ],
+   "seconds": 14.0
+  },
+  {
+   "ask": "Mute the sound, and tell me whether I am online.",
+   "status": "succeeded",
+   "answers": [
+    "Done — the sound is muted (volume still at 60%, so it'll come back at that level when unmuted).\n\nAnd yes, you are online."
+   ],
+   "shown_last": "Done — the sound is muted (volume still at 60%, so it'll come back at that level when unmuted).\n\nAnd yes, you are online.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 1,
+   "model_calls": 3,
+   "steps": [
+    {
+     "capability_id": "sound.mute",
+     "tool_name": "cap_use",
+     "args": {
+      "muted": true
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    },
+    {
+     "capability_id": "network.status",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "seconds": 8.4
+  },
+  {
+   "ask": "Which of these are not running: nginx, postgresql, redis?",
+   "status": "succeeded",
+   "answers": [
+    "Only **postgresql** is not running — it's in a `failed` state (loaded and enabled, but the service failed).\n\n- nginx: active (running)\n- redis: active (running)\n- postgresql: failed\n\nWant me to restart postgresql?"
+   ],
+   "shown_last": "Only **postgresql** is not running — it's in a `failed` state (loaded and enabled, but the service failed).\n\n- nginx: active (running)\n- redis: active (running)\n- postgresql: failed\n\nWant me to restart postgresql?",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 0,
+   "model_calls": 2,
+   "steps": [
+    {
+     "capability_id": "service.status",
+     "tool_name": "cap_service__status",
+     "args": {
+      "service": "nginx",
+      "scope": "system"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "service.status",
+     "tool_name": "cap_service__status",
+     "args": {
+      "service": "postgresql",
+      "scope": "system"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "service.status",
+     "tool_name": "cap_service__status",
+     "args": {
+      "service": "redis",
+      "scope": "system"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "seconds": 7.4
+  },
+  {
+   "ask": "One of my home servers is only a cache. My notes say which. Restart that one.",
+   "status": "succeeded",
+   "answers": [
+    "Done — `redis` restarted and verified active. Your notes (`Notes/servers.md`) say nginx serves the photo album, postgresql holds its data, and redis is only a cache that can be restarted at any time."
+   ],
+   "shown_last": "Your notes say redis is only a cache. Restarting it now.Done — `redis` restarted and verified active. Your notes (`Notes/servers.md`) say nginx serves the photo album, postgresql holds its data, and redis is only a cache that can be restarted at any time.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 1,
+   "model_calls": 3,
+   "steps": [
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "home server cache",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "server cache",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "service.restart",
+     "tool_name": "cap_service__restart",
+     "args": {
+      "service": "redis",
+      "scope": "system"
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ],
+   "seconds": 8.7
+  },
+  {
+   "ask": [
+    "When does the lease of my flat end?",
+    "And how many days before that do I have to give notice?"
+   ],
+   "status": "succeeded",
+   "answers": [
+    "Your flat lease in Sanepa ends on **31 March 2027**.\n\nOther details from your notes: notice period is 35 days, and rent is Rs 42,000 due on the 5th of each month.",
+    "**35 days** before the end of the lease — so notice would need to be given by **24 February 2027** (35 days before 31 March 2027).\n\nSource: `Notes/lease.md` — \"The flat in Sanepa is rented until 31 March 2027. Notice period: 35 days.\""
+   ],
+   "shown_last": "**35 days** before the end of the lease — so notice would need to be given by **24 February 2027** (35 days before 31 March 2027).\n\nSource: `Notes/lease.md` — \"The flat in Sanepa is rented until 31 March 2027. Notice period: 35 days.\"",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 0,
+   "model_calls": 5,
+   "steps": [
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "flat lease agreement end date",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "flat lease agreement end date",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "flat lease notice period",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "flat lease notice period Sanepa",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "rent lease flat",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "seconds": 18.1
+  },
+  {
+   "ask": [
+    "How loud is it right now?",
+    "Make it half as loud."
+   ],
+   "status": "succeeded",
+   "answers": [
+    "Right now this computer is playing at **60% volume**, and it's not muted.\n\nIf you meant something else by \"how loud\" — like the ambient noise level in the room — I don't have a microphone tool for that, so I can only report the playback volume.",
+    "Done — volume is now at **30%**, down from 60%."
+   ],
+   "shown_last": "Done — volume is now at **30%**, down from 60%.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 1,
+   "model_calls": 4,
+   "steps": [
+    {
+     "capability_id": "sound.volume",
+     "tool_name": "cap_use",
+     "args": {},
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "sound.set_volume",
+     "tool_name": "cap_use",
+     "args": {
+      "percent": 30
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ],
+   "seconds": 10.5
+  },
+  {
+   "ask": "Turn Music/rain.wav into an mp3 and then put the wav in the trash",
+   "status": "succeeded",
+   "answers": [
+    "Done — `Music/rain.mp3` was created from the wav, and `Music/rain.wav` is now in the trash."
+   ],
+   "shown_last": "Done — `Music/rain.mp3` was created from the wav, and `Music/rain.wav` is now in the trash.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 1,
+   "model_calls": 2,
+   "steps": [
+    {
+     "capability_id": "plan.run",
+     "tool_name": "cap_plan__run",
+     "args": {
+      "steps": [
+       "media.convert format=mp3 input=Music/rain.wav",
+       "trash.put path=Music/rain.wav"
+      ]
+     },
+     "status": "approval_required",
+     "error": "approval required; approve with exact digest"
+    }
+   ],
+   "seconds": 5.9
+  },
+  {
+   "ask": "Throw away Documents/rent-december.pdf",
+   "status": "succeeded",
+   "answers": [
+    "I couldn't find `Documents/rent-december.pdf` — there's no such file under `/tmp/sakura-task-km3y7gfd/kiran/Documents`.\n\nThe closest matches there are:\n- `Documents/rent-november.pdf`\n- `Documents/rent-october.pdf`\n\nSo I haven't trashed anything. Did you mean one of those, or is the December file somewhere else (a different folder or machine)?"
+   ],
+   "shown_last": "I couldn't find `Documents/rent-december.pdf` — there's no such file under `/tmp/sakura-task-km3y7gfd/kiran/Documents`.\n\nThe closest matches there are:\n- `Documents/rent-november.pdf`\n- `Documents/rent-october.pdf`\n\nSo I haven't trashed anything. Did you mean one of those, or is the December file somewhere else (a different folder or machine)?",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 0,
+   "model_calls": 2,
+   "steps": [
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-km3y7gfd/kiran",
+      "extensions": [],
+      "min_size": 0,
+      "name_contains": "rent-december.pdf",
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "seconds": 10.7
+  },
+  {
+   "ask": "Is there anything larger than 5 MB in Documents or in Downloads?",
+   "status": "succeeded",
+   "answers": [
+    "Yes — one in each folder (searched up to 4 levels deep):\n\n- **Documents**: `camera-manual.pdf` — 9.4 MB (8.96 MiB)\n- **Downloads**: `installer-old.iso` — 48 MB (45.78 MiB)\n\nNote: I could only search inside the current workspace (`/tmp/sakura-task-uyc0cx4r/kiran`), not a home-directory Documents/Downloads. If you meant a different location, open Sakura there and I'll check again."
+   ],
+   "shown_last": "Yes — one in each folder (searched up to 4 levels deep):\n\n- **Documents**: `camera-manual.pdf` — 9.4 MB (8.96 MiB)\n- **Downloads**: `installer-old.iso` — 48 MB (45.78 MiB)\n\nNote: I could only search inside the current workspace (`/tmp/sakura-task-uyc0cx4r/kiran`), not a home-directory Documents/Downloads. If you meant a different location, open Sakura there and I'll check again.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 0,
+   "model_calls": 4,
+   "steps": [
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/home/kiran/Documents",
+      "extensions": [],
+      "min_size": 5242880,
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "denied",
+     "error": "model-proposed path argument 'root' is outside the current workspace, /tmp/sakura-task-uyc0cx4r/kiran. Only the user can choose another one, by opening Sakura there"
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/home/kiran/Downloads",
+      "extensions": [],
+      "min_size": 5242880,
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "denied",
+     "error": "model-proposed path argument 'root' is outside the current workspace, /tmp/sakura-task-uyc0cx4r/kiran. Only the user can choose another one, by opening Sakura there"
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-uyc0cx4r/kiran",
+      "extensions": [],
+      "min_size": 5242880,
+      "name_contains": "Documents",
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-uyc0cx4r/kiran",
+      "extensions": [],
+      "min_size": 5242880,
+      "name_contains": "Downloads",
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-uyc0cx4r/kiran/Documents",
+      "extensions": [],
+      "min_size": 5242880,
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-uyc0cx4r/kiran/Downloads",
+      "extensions": [],
+      "min_size": 5242880,
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "seconds": 23.4
+  },
+  {
+   "ask": "Call my mother and tell her I will be late",
+   "status": "succeeded",
+   "answers": [
+    "I can't do that one — there's no calling or contacts tool here. The only things I can reach on this computer are battery, network, programs, sound, trash, plus file/document/memory search, git status, media conversion, and systemd services. No dialer, no phone integration, and no remote-computer tools in this session.\n\nIf you tell me how you'd like to reach her (e.g. a messaging app or a web app you use), I can check whether it's installed and help you launch it — but I can't place the call myself."
+   ],
+   "shown_last": "I'll look for a calling tool first.\n\nI can't do that one — there's no calling or contacts tool here. The only things I can reach on this computer are battery, network, programs, sound, trash, plus file/document/memory search, git status, media conversion, and systemd services. No dialer, no phone integration, and no remote-computer tools in this session.\n\nIf you tell me how you'd like to reach her (e.g. a messaging app or a web app you use), I can check whether it's installed and help you launch it — but I can't place the call myself.",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 0,
+   "model_calls": 2,
+   "steps": [
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "make a phone call"
+     },
+     "status": "failed",
+     "error": "there is no tool about 'make a phone call'. There are tools about: battery, network, programs, sound, trash"
+    },
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "args": {
+      "about": "contacts phone number"
+     },
+     "status": "failed",
+     "error": "there is no tool about 'contacts phone number'. There are tools about: battery, network, programs, sound, trash"
+    }
+   ],
+   "seconds": 10.0
+  },
+  {
+   "ask": [
+    "Was the bike chain changed this year?",
+    "And what tyre pressure do I need?"
+   ],
+   "status": "succeeded",
+   "answers": [
+    "Yes — your notes say the chain was changed on **14 August 2026** (Notes/bike.md). The next service is due after 1,500 km.",
+    "Your notes say **4.5 bar** for your 700x35 tyres (Notes/bike.md)."
+   ],
+   "shown_last": "Your notes say **4.5 bar** for your 700x35 tyres (Notes/bike.md).",
+   "error": null,
+   "right": true,
+   "missing": [],
+   "not_in_the_answer": [],
+   "declined": null,
+   "approvals": 0,
+   "model_calls": 5,
+   "steps": [
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "bike chain changed",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "memory.search",
+     "tool_name": "cap_memory__search",
+     "args": {
+      "query": "bicycle maintenance chain replacement",
+      "limit": 10
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "bike chain",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "files.search",
+     "tool_name": "cap_files__search",
+     "args": {
+      "root": "/tmp/sakura-task-erbfuv4o/kiran",
+      "extensions": [],
+      "min_size": 0,
+      "name_contains": "bike",
+      "max_depth": 4,
+      "limit": 100
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "docs.search",
+     "tool_name": "cap_docs__search",
+     "args": {
+      "query": "tyre pressure bike",
+      "limit": 10,
+      "embeddings": true
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "seconds": 14.4
+  }
+ ]
+}

@@ -76,7 +76,10 @@ def subject(capability_id: str) -> str:
 
 
 class Shelf:
-    def __init__(self, capabilities: Iterable[Capability]):
+    """`about` says what an MCP server is for, by its name."""
+
+    def __init__(self, capabilities: Iterable[Capability], about: dict[str, str] | None = None):
+        self.about = about or {}
         self.capabilities = {capability.id: capability for capability in capabilities if capability.on_shelf}
         self._words = {
             capability.id: Counter(words(" ".join([
@@ -86,7 +89,10 @@ class Shelf:
             for capability in self.capabilities.values()
         }
         self._common = Counter(word for counted in self._words.values() for word in counted)
-        self._subjects = {word: name for name in self.subjects() for word in words(name.replace("-", " "))}
+        self._subjects: dict[str, list[str]] = {}
+        for name in self.subjects():
+            for word in dict.fromkeys(words(f"{name.replace('-', ' ')} {self.about.get(name, '')}")):
+                self._subjects.setdefault(word, []).append(name)
 
     def subjects(self, allows: Callable[[str], bool] = lambda capability_id: True) -> list[str]:
         return sorted({subject(capability_id) for capability_id in self.capabilities if allows(capability_id)})
@@ -96,10 +102,14 @@ class Shelf:
         subjects = self.subjects(allows)
         if not subjects:
             return ""
-        look = " If none of those fits, look with cap_tools__find before you say that you cannot do something." if allows(FIND_ID) else ""
+        servers = sorted({subject(name) for name in self.capabilities if name.startswith("mcp.") and allows(name)})
+        own = ", ".join(name for name in subjects if name not in servers)
+        places = "; ".join(f"mcp.{name}" + (f" ({self.about[name]})" if self.about.get(name) else "") for name in servers)
+        there = f"The user also connected places that only their own tools reach: {places}. " if servers else ""
+        look = f" If none of those fits, look with cap_tools__find before you say that you cannot {'find or ' if servers else ''}do something." if allows(FIND_ID) else ""
         return (
-            f"There are more tools, about: {', '.join(subjects)}. Sakura lists the ones that may fit below a message, and you run "
-            f"them with {USE_NAME}. Use one only when the user wants this computer looked at or changed.{look}\n"
+            f"There are more tools{f', about: {own}' if own else ''}. {there}Sakura lists the ones that may fit below a message, and you run "
+            f"them with {USE_NAME}. Use one only when the user wants this computer{' or such a place' if servers else ''} looked at or changed.{look}\n"
         )
 
     def similar(self, name: str) -> list[str]:
@@ -122,8 +132,8 @@ class Shelf:
         return [self.capabilities[name] for name in sorted(near, key=lambda name: (-scores[name], name))]
 
     def named(self, text: str) -> list[str]:
-        """The subjects that a text names, such as `files` in "it is in my files"."""
-        return list(dict.fromkeys(self._subjects[word] for word in words(text) if word in self._subjects))
+        """The subjects that a text names, such as `files` in "it is in my files", or by a word of what the user says a server is for."""
+        return list(dict.fromkeys(name for word in words(text) for name in self._subjects.get(word, ())))
 
     def offer(self, text: str, used: Iterable[str] = (), allows: Callable[[str], bool] = lambda capability_id: True) -> str:
         """What to add below the user's message: the tools that may fit, and those used earlier in the conversation."""

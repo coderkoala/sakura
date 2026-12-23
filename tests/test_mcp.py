@@ -123,9 +123,9 @@ class DeclarationTests(unittest.TestCase):
         return load_mcp(self.path)
 
     def test_a_server_is_a_program_and_its_words(self):
-        config = self.load('[servers.files]\ncommand = ["/usr/bin/npx", "-y", "a@1.2.3", "/home/x/My Notes"]\nlooks = ["read"]\nleave_out = ["move"]\nenv = ["A_TOKEN"]\ntimeout_s = 5\n')
+        config = self.load('[servers.files]\nabout = "my lists."\ncommand = ["/usr/bin/npx", "-y", "a@1.2.3", "/home/x/My Notes"]\nlooks = ["read"]\nleave_out = ["move"]\nenv = ["A_TOKEN"]\ntimeout_s = 5\n')
         self.assertEqual(config.problem, "")
-        self.assertEqual(config.servers["files"], McpServer("files", ("/usr/bin/npx", "-y", "a@1.2.3", "/home/x/My Notes"), ("A_TOKEN",), frozenset({"read"}), frozenset({"move"}), 5.0))
+        self.assertEqual(config.servers["files"], McpServer("files", ("/usr/bin/npx", "-y", "a@1.2.3", "/home/x/My Notes"), ("A_TOKEN",), "my lists", frozenset({"read"}), frozenset({"move"}), 5.0))
         self.assertEqual((load_mcp(self.path.with_name("none.toml")).servers, load_mcp(self.path.with_name("none.toml")).problem), ({}, ""))
 
     def test_a_mistake_leaves_all_of_it_out_and_is_named(self):
@@ -143,6 +143,8 @@ class DeclarationTests(unittest.TestCase):
             ('[servers.x]\ncommand = ["/usr/bin/true"]\nlooks = ["a b"]\n', "cannot be the name of a tool"),
             ('[servers.x]\ncommand = ["/usr/bin/true"]\nlooks = ["a"]\nleave_out = ["a"]\n', "cannot be in looks and in leave_out"),
             ('[servers.x]\ncommand = ["/usr/bin/true"]\ntimeout_s = 0\n', "timeout_s must be a number from 1 to 3600"),
+            ('[servers.x]\ncommand = ["/usr/bin/true"]\nabout = """a\nb"""\n', "about must be one line of up to 160 characters"),
+            ('[servers.x]\ncommand = ["/usr/bin/true"]\nabout = ["a"]\n', "about must be one line of up to 160 characters"),
             ('[servers.x]\ncommand = ["/usr/bin/true"]\nurl = "https://example.org"\n', "unknown settings: url"),
             ('[servers.Files]\ncommand = ["/usr/bin/true"]\n', "a name is up to 24 lowercase letters"),
             ("servers = 5\n", "servers must be a table"), ("[server.x]\n", "unknown settings: server"), ("[servers.x\n", "Expected"),
@@ -641,7 +643,23 @@ class UseTests(McpCase):
 
         before = fixed(self.app())
         self.trust()
-        self.assertLessEqual(fixed(self.app()) - before, 20)
+        one = fixed(self.app()) - before
+        path = make_paths(self.tmp).mcp_path
+        facts = json.loads(path.with_name("mcp-tools.json").read_text())
+        path.write_text(path.read_text() + path.read_text().replace("[servers.notes]", "[servers.letters]"))
+        path.with_name("mcp-tools.json").write_text(json.dumps({"servers": {"letters": facts["servers"]["notes"], **facts["servers"]}}))
+        app = self.app()
+        self.assertEqual(len([each for each in app.registry.list() if each.id.startswith("mcp.")]), 20)
+        self.assertLessEqual(fixed(app) - before, 40, f"one server costs {one}")
+
+    def test_the_owner_says_what_it_is_for(self):
+        """The model reads that all the time, and a message that has one of these words is offered the server's tools."""
+        self.trust(more='about = "my travel diary and letters"')
+        app = self.app()
+        self.assertIn("places that only their own tools reach: mcp.notes (my travel diary and letters)", app.planner._tools(None, "local")[1])
+        self.assertIn("- mcp.notes has more, ", app.planner.shelf.offer("what does my diary say about Pokhara?"))
+        self.assertIn("about: my travel diary and letters", "\n".join(mcp_lines(app.mcp)))
+        self.assertNotIn("mcp.notes", app.planner.shelf.rule(lambda name: not name.startswith("mcp.")))
 
     def test_a_message_shows_what_a_tool_does_and_not_its_manual(self):
         """Real servers describe a tool in ten lines. Its first sentence finds it, and is what the model reads below a message."""

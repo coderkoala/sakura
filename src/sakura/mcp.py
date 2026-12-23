@@ -42,7 +42,7 @@ SILENT_S = 5.0  # an older server may say nothing before it was greeted
 END_S = 1.5
 MOST_BYTES = 8 * 1024 * 1024  # of one message
 MOST_TOOLS, MOST_PAGES = 200, 20
-MOST_ARGS, MOST_DEFINITION, MOST_TEXT = 64 * 1024, 24 * 1024, 12_000
+MOST_ARGS, MOST_DEFINITION, MOST_TEXT, MOST_ABOUT = 64 * 1024, 24 * 1024, 12_000, 160
 TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # What every program needs, and nothing that could be a secret.
@@ -54,6 +54,7 @@ TEMPLATE = """\
 # After a change: `sakura mcp trust NAME` starts one, shows its tools and asks you. Until then Sakura does not use it.
 
 [servers.files]
+about = "my documents: letters, lists, trips"                  # what it is for, in your words. This is how the model knows when to use it
 # The whole path of the program (`command -v npx`), then one word each, there is no shell. npx downloads a package at its first start. Name the version:
 # without one, it runs whatever is newest today.
 command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
@@ -81,6 +82,7 @@ class McpServer:
     name: str
     command: tuple[str, ...]
     env: tuple[str, ...] = ()
+    about: str = ""  # what it is for, in the owner's words
     looks: frozenset[str] = frozenset()
     leave_out: frozenset[str] = frozenset()
     timeout_s: float = 60.0
@@ -109,7 +111,10 @@ def _server(name: str, value: Any) -> McpServer:
     if not NAME.fullmatch(name):
         raise DeclarationError(f"{where}: {NAME_RULE}")
     table = declared.table(value, where)
-    declared.only_keys(table, {"command", "env", "looks", "leave_out", "timeout_s"}, where)
+    declared.only_keys(table, {"about", "command", "env", "looks", "leave_out", "timeout_s"}, where)
+    about = table.get("about", "")
+    if not isinstance(about, str) or CONTROL.search(about) or len(about) > MOST_ABOUT:
+        raise DeclarationError(f"{where}: about must be one line of up to {MOST_ABOUT} characters")
     command = table.get("command")
     if not isinstance(command, list) or not command or not all(isinstance(word, str) and word for word in command):
         raise DeclarationError(f'{where}: command must be a list of words, for example ["/usr/bin/npx", "-y", "a-server@1.2.3"]')
@@ -132,7 +137,7 @@ def _server(name: str, value: Any) -> McpServer:
             raise DeclarationError(f"{where}: {each!r} cannot be the name of a tool")
     if looks & leave_out:
         raise DeclarationError(f"{where}: {', '.join(sorted(looks & leave_out))} cannot be in looks and in leave_out")
-    return McpServer(name, tuple(command), tuple(names), looks, leave_out, declared.seconds(table.get("timeout_s", 60), 1, 3600, f"{where}: timeout_s"))
+    return McpServer(name, tuple(command), tuple(names), about.strip().rstrip("."), looks, leave_out, declared.seconds(table.get("timeout_s", 60), 1, 3600, f"{where}: timeout_s"))
 
 
 def _texts(table: dict[str, Any], key: str, where: str) -> list[str]:
@@ -674,6 +679,7 @@ def mcp_lines(access: McpAccess) -> list[str]:
         state = access.state(server)
         lines.append(f"{server.name}: " + (f"{state}. To see its tools and decide: sakura mcp trust {server.name}" if state else f"{len(tools)} tools, trusted"))
         lines.append(f"  {' '.join(server.command)}")
+        lines.append(f"  about: {server.about}" if server.about else "  mcp.toml does not say what it is for. With `about` the model knows when to use it")
         for name in tools:
             lines.append(f"  {capability_id(server.name, name).partition('.')[2]}  ({'only looks' if name in server.looks else 'asks every time'})")
         unknown = sorted((server.looks | server.leave_out) - set(access.trusted(server))) if tools else []

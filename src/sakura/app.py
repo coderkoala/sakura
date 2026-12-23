@@ -89,7 +89,7 @@ class SakuraApp:
         on_shelf = [*library.capabilities, *mcp_capabilities(mcp)]
         for capability in on_shelf:
             registry.register(capability)
-        shelf = Shelf(on_shelf)
+        shelf = Shelf(on_shelf, {name: server.about for name, server in mcp.config.servers.items()})
         if on_shelf:
             registry.register(find_capability(shelf))
         web = WebAccess(config)
