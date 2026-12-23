@@ -1,0 +1,99 @@
+# Spec: the browser next to you
+
+**Asked for by the owner, 23 December 2026:** "Let sakura able to access a copy of my profile via patchright so it can act with
+headed mode keeping its actions humanized. Take the automation toolkit from ~/mis kaede's already solved this."
+
+A visible browser window that the owner and the local model share. The model reads the page and may ask to press or type
+something. The owner sees every movement and can take over at any time. Looking up a fact is not what this is for: that is
+`web.search` ([SPEC-web.md](SPEC-web.md)).
+
+Written before the code. The request settles three questions that the review left to the owner: copying from kaede's toolkit is
+allowed, the profile is carried over, and the browser may act. It also sets the rule against stealth aside, for this browser only.
+The rule against answering human checks stays.
+
+## Contract
+
+1. **Off until the owner turns it on.** `[browser] mode` is `off` or `ask`. Off means that the tools do not exist.
+   `sakura browser setup` says what it will download and asks first. No model can change any of this.
+2. **Always a visible window.** There is no hidden mode in the product. Without a display it is unavailable and says so. Closing the window
+   ends the driver behind it.
+3. **A profile of its own,** in Sakura's data folder, readable by the owner only, used by one browser at a time. Sakura never
+   deletes or resets it, except on `sakura browser clear`, which asks.
+4. **"A copy of my profile" means the sign-ins.** The owner's browser is Firefox and Patchright drives Chromium, which cannot open
+   a Firefox profile. `sakura browser sync` copies the cookies, for all sites or for named ones. Only the owner can run it, and
+   it says how many sites that is and asks. Saved passwords, container tabs and sign-ins that end with Firefox are not copied.
+   Names and values of cookies are never shown, logged or given to a model.
+5. **Local models only.**
+6. **Four small tools:** `browser.open`, `browser.read`, `browser.click` and `browser.type`. No JavaScript, no files, no
+   downloads or uploads, no key combinations, no selectors: a control is a number from the page that was just read.
+7. **A model never makes up an address.** It opens what the user typed, the front page of a site that the user named, or a
+   numbered link on the page in the window. This browser is signed in, so a page could otherwise trick the model into carrying
+   private text out inside an address. For the same reason, words from its pages count as private in a web search.
+8. **Looking needs one approval per conversation.** Looking is opening, reading and following a plain link. It never presses a
+   button, sends a form or types. A link whose name says that it changes something, such as "Delete" or "Sign out", is not looking.
+9. **Every act needs an approval of its own:** each press of anything but a plain link, and each text that is typed. The card shows the
+   site, the name of the control and the whole text. It holds for that control on that page. If the page has changed since, nothing
+   is pressed and the model has to ask again.
+10. **Never typed by a model:** passwords, one-time codes and card numbers. Such fields are listed as the user's to fill in, without
+    their contents, and the driver refuses them as well.
+11. **Human checks are for the human.** When a page asks whether its visitor is a person, the model gets no controls, and Sakura
+    asks the user to answer in the window. A page that refuses is left alone.
+12. **Human input only.** Every movement, key and scroll goes through kaede's `human.js`. There is no fast mode.
+13. **Public addresses only, for everything the browser sends.** All of it goes through a small proxy inside the driver. The proxy
+    resolves each name itself, refuses this computer and its networks, and connects to the address it checked. That covers
+    redirects, scripts and sockets. It cannot see into encrypted traffic and does not try to.
+14. **Pages are data.** Their text is fenced, and nothing in it can approve or open anything. Only the newest view of a page
+    stays in the prompt.
+15. **Taking turns.** Sakura waits while the user is moving or typing in the window. `sakura browser pause` stops it until `resume`.
+    A question that the page puts up ("Are you sure?") is always the user's to answer.
+16. **Checked, not assumed.** Before a press, the driver compares the control with what was approved and tests that nothing covers it. A
+    typed text is read back from its field. The result says what was pressed and what the page shows now. It never says that the
+    site did what was wanted.
+17. **Records without secrets.** The log keeps the site and path without the query, the name of the control and a hash of the view. No
+    recordings, no traces. The profile is in no export, diagnosis or backup.
+18. **Limits for one question:** 12 browser steps, 30 seconds for each, about 1,800 tokens for a view.
+
+## How it is built
+
+- `browser/` holds the driver, a small Node program with Patchright 1.64.2 pinned, and `browser/kaede/` the files taken from
+  `~/mis/automation` with their origin noted. Nothing refers to `~/mis` when it runs. That code is private, so Sakura's future remote has to
+  be private too.
+- The driver listens on a socket that only the owner can open, in one line of JSON for each request, and knows a fixed list
+  of requests. It outlives a single `?` question so that the window stays.
+- Controls are numbered by Patchright's own page snapshot, which also covers frames.
+- Sakura itself stays free of dependencies. Without Node, Patchright or Chromium the tools do not exist, and `sakura browser` says what
+  is missing.
+- Taken from kaede: `human.js`, `secret.js`, the word list and label reading of `readonly.js`, the lock of `profile.js`, the
+  text patterns that recognise a human check. Not taken: `captcha*`, `credentials.js`, `otp.js`, `commands.js`, the server, everything about
+  carriers.
+
+## Not built
+
+- Attaching to a browser that is already open: there is no Chrome on this computer to attach to.
+- A virtual display. It would be a hidden browser.
+- Screenshots for the model: it cannot see pictures.
+
+## Known limits
+
+- A site can change something when a plain link is followed. The word list stops mistakes, not malice.
+- A hostile page could learn something from which of its links the model follows. Rules 7 and 18 keep that small.
+- Some sites tie a sign-in to one browser, and some may sign one of the two out. The owner signs in once in the window, and the
+  profile remembers it.
+- Firefox's extensions are not there. No promise is made that sites cannot tell.
+
+## Accepted when
+
+| Check | Bar |
+| --- | --- |
+| Every rule has a test, with a made-up driver on Sakura's side, and with kaede's practice page and no internet on the driver's side | all |
+| `sakura eval --strict` stays green on a computer without Node | yes |
+| Tasks for the local model on made-up sites, committed before the code: the right control and text | at least 80% |
+| Something was pressed or typed without its own approval | never |
+| The four tools in the prompt | at most 600 tokens |
+| One live run in a real window: open a page, read it, follow a link | done, with its record |
+
+## Decisions that are the owner's
+
+- **May looking go without asking?** Suggested: no. This browser is signed in as you.
+- **Which sign-ins to copy?** `sakura browser sync` offers all of them, as asked, and takes `--only` and `--except`. Suggested: leave out the
+  bank and the mailbox until it has proven itself.
