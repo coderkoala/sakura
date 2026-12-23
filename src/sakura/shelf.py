@@ -147,9 +147,10 @@ class Shelf:
         return [self.capabilities[name] for name in sorted(near, key=lambda name: (-round(scores[name], 6), order[name]))]
 
     def other_ways(self, capability_id: str, used: Iterable[str]) -> str:
-        """The tools of the same subject that only look and were not used yet, or nothing."""
+        """After a tool that found nothing: the others of its subject that only look and were not used yet, or nothing."""
         used = {capability_id, *used}
-        return ", ".join([signature(each) for name, each in self.capabilities.items() if subject(name) == subject(capability_id) and looks(each) and name not in used][:FOUND])
+        ways = [signature(each) for name, each in self.capabilities.items() if subject(name) == subject(capability_id) and looks(each) and name not in used][:FOUND]
+        return f"Sakura: that this tool found nothing does not mean that there is nothing. Look in another way before you answer. {USE_NAME} runs: {', '.join(ways)}" if ways else ""
 
     def elsewhere(self, allows: Callable[[str], bool]) -> str:
         """The connected places that a search on this computer does not reach, and how to look there, or nothing."""
@@ -158,7 +159,9 @@ class Shelf:
             if name.startswith("mcp.") and allows(name):
                 ways.setdefault(subject(name), []).append(capability)
         tools = [signature(each) for there in ways.values() for each in ([one for one in there if looks(one)] or there)[:FOUND]]
-        return f"{self.places(allows)}. It may be there. To look, use {USE_NAME} with {', '.join(tools[: FOUND * 2])}" if tools else ""
+        if not tools:
+            return ""
+        return f"Sakura: this did not look in {self.places(allows)}. If it may be there, look there before you answer. {USE_NAME} runs: {', '.join(tools[: FOUND * 2])}"
 
     def named(self, text: str) -> list[str]:
         """The subjects that a text names, such as `files` in "it is in my files", or by a word of what the user says a server is for."""

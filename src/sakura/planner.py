@@ -1045,19 +1045,18 @@ class Planner:
                 further |= tried.add(self.registry.get(capability_id), args, result) or capability_id in BROWSER_IDS
                 if lookups is not None and capability_id not in (*LOOKUP_IDS, FIND_ID):
                     lookups.took([result.output, result.error], origin(capability_id), args)
-                given = result.for_model()
+                note = ""
                 if capability_id in SEARCHES_HERE and result.status == "succeeded" and not result.output.get("results"):
-                    elsewhere = self.shelf.elsewhere(self._allows(session_runtime))
-                    given |= {"not searched": elsewhere} if elsewhere else {}
+                    note = self.shelf.elsewhere(self._allows(session_runtime))
                 elif origin(capability_id) and result.status == "succeeded" and found_nothing(result.output["text"]):
-                    others = self.shelf.other_ways(capability_id, [step.get("capability_id") for step in steps])
-                    given |= {"other ways to look": f"this tool found nothing, but it may be there. Try {others}"} if others else {}
+                    note = self.shelf.other_ways(capability_id, [step.get("capability_id") for step in steps])
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",
-                    given,
+                    result.for_model(),
                     self.config.max_tool_output_chars,
                     newest_only="view" if capability_id in BROWSER_IDS else "",
+                    note=note,
                 )
             max_steps = min(most_steps, max_steps + further)
             slowest_s = max(slowest_s, time.monotonic() - started)

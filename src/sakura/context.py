@@ -257,8 +257,9 @@ class Prompt:
         ids = [call["id"] for call in reply["tool_calls"]]
         del reply["tool_calls"][ids.index(call_id) + 1:]
 
-    def add_result(self, call_id: str, source: str, payload: Any, max_chars: int, *, newest_only: str = "") -> None:
-        """`newest_only` names a field of the output that only the newest result with one keeps: a page that was left says nothing any more."""
+    def add_result(self, call_id: str, source: str, payload: Any, max_chars: int, *, newest_only: str = "", note: str = "") -> None:
+        """`newest_only` names a field of the output that only the newest result with one keeps: a page that was left says nothing any more.
+        `note` is what Sakura says about the result. It stands outside the fence, so nothing of the result may be in it."""
         text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, default=str)
         view = newest_only if newest_only and newest_only in (payload.get("output") or {}) else ""
         for older in self._results if view else ():
@@ -283,6 +284,7 @@ class Prompt:
             "message": {"role": "tool", "tool_call_id": call_id, "content": ""},
             "payload": payload,
             "view": view,
+            "note": f"\n{note}" if note else "",
         }
         self._results.append(result)
         self._write(result)
@@ -301,7 +303,7 @@ class Prompt:
     @staticmethod
     def _write(result: dict[str, Any]) -> None:
         text = fence_untrusted(result["source"], result["text"], max_chars=result["chars"])
-        result["message"]["content"] = text + result.get("note", "")
+        result["message"]["content"] = text + result["note"]
 
     def shrink(self) -> bool:
         """Make the request smaller after the server refused it. False when nothing can go."""

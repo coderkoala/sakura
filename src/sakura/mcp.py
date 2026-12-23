@@ -44,6 +44,7 @@ MOST_BYTES = 8 * 1024 * 1024  # of one message
 MOST_TOOLS, MOST_PAGES = 200, 20
 MOST_ARGS, MOST_DEFINITION, MOST_TEXT, MOST_ABOUT = 64 * 1024, 24 * 1024, 12_000, 160
 TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+ARGUMENT_NAME = re.compile(r"[A-Za-z0-9_.$-]{1,64}")
 VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # What every program needs, and nothing that could be a secret.
 ENVIRONMENT = ("HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "USER", "LOGNAME", "SHELL", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME")
@@ -441,12 +442,12 @@ def _dict(value: Any) -> dict[str, Any]:
 
 
 def usable(tool: Any) -> bool:
-    """Whether this can be a tool at all: a name, arguments that are an object with names that anybody can read, and nothing of an unreasonable size."""
+    """Whether this can be a tool at all: a name, arguments that are an object with plain names, and nothing of an unreasonable size."""
     return (
         isinstance(tool, dict) and isinstance(tool.get("name"), str) and TOOL_NAME.fullmatch(tool["name"]) is not None
         and isinstance(tool.get("inputSchema"), dict) and tool["inputSchema"].get("type", "object") == "object"
         and isinstance(tool.get("description", ""), str) and len(json.dumps(tool, default=str)) <= MOST_DEFINITION
-        and all(len(key) <= 100 and "\n" not in key and visible(key) == key for key in _dict(tool["inputSchema"].get("properties")))
+        and all(ARGUMENT_NAME.fullmatch(key) for key in _dict(tool["inputSchema"].get("properties")))  # Sakura repeats these in its own words
     )
 
 
