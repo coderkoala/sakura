@@ -733,7 +733,7 @@ class UseTests(McpCase):
         (self.tmp / "tomatoes.md").write_text("x")
         self.ask(app, "how are the tomatoes?")
         self.assertEqual(hints(), [0, 0])
-        self.declare()
+        make_paths(self.tmp).mcp_path.unlink()
         app = self.start(tool("cap_memory__search", {"query": "xylophone"}), answer("done"))
         self.ask(app, "where is the xylophone?")
         self.assertNotIn("not searched", self.told())
