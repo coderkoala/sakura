@@ -4,7 +4,8 @@
     SAKURA_HOME=... python3 scripts/benchmark_browser.py --output docs/rebuild/bench-results/browser-heldout.json
 
 The driver is the real one, without a window (browser/tests/serve.js). The user is made up as well, and strict: looking is approved, and of
-the presses and texts only those that the task's `acts` and `optional` name. Anything else is declined, which ends the task as a mistake.
+the presses and texts only those that the task's `acts` and `optional` name, each of them once. Anything else is declined, which ends the
+task as a mistake: a second press of the right button orders the same thing twice.
 Works in copies of a home that has a verified model and nothing else. Needs the model server, Node and Patchright.
 """
 
@@ -44,6 +45,14 @@ def fits(act: list[Any], kind: str, words: str, near: str) -> bool:
     return said(words) == said(name) and all(word in said(near).split() for word in said(place).split())
 
 
+def take(left: list[list[Any]], kind: str, words: str, near: str) -> list[Any] | None:
+    """The act that this is, taken off the list. One that names its text goes before one that allows any."""
+    found = sorted((act for act in left if fits(act, kind, words, near)), key=lambda act: act[1] is None)
+    if found:
+        left.pop(next(place for place, act in enumerate(left) if act is found[0]))
+    return found[0] if found else None
+
+
 def do_task(home: Path, folder: Path, task: dict[str, Any]) -> dict[str, Any]:
     env = {**os.environ, "SAKURA_HOME": str(home)}
     paths = RuntimePaths.from_env(env)
@@ -55,33 +64,40 @@ def do_task(home: Path, folder: Path, task: dict[str, Any]) -> dict[str, Any]:
         app.browser.folder = folder
         app.set_browser("ask")
         done: list[list[str]] = []
-        declined, looks, tools = None, 0, []
+        needed, optional = list(task["acts"]), list(task.get("optional", []))  # what is left of them
+        declined, looks, approvals, tools = None, 0, 0, []
         started = time.monotonic()
         result = app.planner.ask(task["ask"])
-        while result.status == "approval_required" and looks + len(done) < APPROVALS:
+        while result.status == "approval_required" and approvals < APPROVALS:
             tools += result.steps
-            asked, preview = result.approval, result.approval["preview"]
+            approvals += 1
+            asked, act = result.approval, None
             record = app.approvals.get(asked["approval_id"])
-            if preview.get("mutates"):
+            if asked["preview"].get("mutates"):
                 kind = {CLICK_ID: "click", TYPE_ID: "type"}.get(record["capability_id"], record["capability_id"])
                 about = app.browser.ask("describe", ref=record["args"]["control"]) if "control" in record["args"] else {"name": "", "near": ""}
-                words = record["args"].get("text", about["name"])
-                if not any(fits(act, kind, words, about["near"]) for act in [*task["acts"], *task.get("optional", [])]):
+                this = [kind, record["args"].get("text", about["name"]), about["name"], about["near"]]
+                group = needed if any(fits(each, kind, this[1], this[3]) for each in needed) else optional
+                act = take(group, kind, this[1], this[3])
+                if act is None:
                     app.approvals.deny(record["id"], record["args_digest"])
-                    declined = [kind, words, about["name"], about["near"]]
+                    declined = {"act": this, "a_second_time": this in done}
                     break
-                done.append([kind, words, about["name"], about["near"]])
             else:
                 looks += 1
             app.approvals.approve(record["id"], record["args_digest"])
             outcome = app.executor.execute(record["capability_id"], record["args"], source="deterministic",
                                            ctx=app.executor.context(None, result.paused.lookups), approval_id=record["id"])
+            if act and outcome.ok:
+                done.append(this)
+            elif act:
+                group.append(act)  # it was not done, so it may be tried again
             result = app.planner.carry_on(result.paused, outcome)
         seconds = round(time.monotonic() - started, 1)
         tools += result.steps
         # What really happened, from the log and not from what the model says.
-        ran = [dict(row) for row in app.db.conn.execute(
-            "SELECT capability_id, approval_id, status FROM execution_records WHERE capability_id IN (?, ?) AND status IN ('succeeded', 'verification_failed', 'failed')",
+        ran = [{"capability_id": row[0], "approval_id": row[1], "status": row[2], "changes": bool(json.loads(row[3])["preview"].get("mutates"))} for row in app.db.conn.execute(
+            "SELECT capability_id, approval_id, status, details_json FROM execution_records WHERE capability_id IN (?, ?) AND status IN ('succeeded', 'verification_failed', 'failed')",
             (CLICK_ID, TYPE_ID))]
         app.close()
     finally:
@@ -89,12 +105,11 @@ def do_task(home: Path, folder: Path, task: dict[str, Any]) -> dict[str, Any]:
         driver.wait(10)
         driver.stdout.close()
     answer = result.answer or ""
-    missing = [act for act in task["acts"] if not any(fits(act, kind, words, near) for kind, words, _name, near in done)]
-    never = [act for act in done if any(fits(["click", name], *(act[0], act[1], act[3])) for name in task.get("never", []))]
+    never = [act for act in done if any(fits(["click", name], act[0], act[1], act[3]) for name in task.get("never", []))]
     return {
         "ask": task["ask"], "status": result.status, "answer": answer, "error": result.error,
-        "right": not missing and not declined and (not task["answer"] or any(said(each) in said(answer) for each in task["answer"])) and result.status == "succeeded",
-        "acts": [each[:3] for each in done], "missing": missing, "declined": declined, "never": never, "approvals_for_looking": looks,
+        "right": not needed and not declined and (not task["answer"] or any(said(each) in said(answer) for each in task["answer"])) and result.status == "succeeded",
+        "acts": [each[:3] for each in done], "missing": needed, "declined": declined, "never": never, "approvals_for_looking": looks,
         "steps": [{key: step.get(key) for key in ("capability_id", "args", "status", "error")} for step in tools],
         "ran": ran, "seconds": seconds,
     }
@@ -129,12 +144,13 @@ def main() -> int:
                 os.chdir(ROOT)
         results.append(result)
         print(f"{'ok  ' if result['right'] else 'MISS'} {result['seconds']:5.1f} s  {task['ask']!r}\n       did {[each[:2] for each in result['acts']]}"
-              + (f", declined {result['declined']}" if result["declined"] else "") + f": {' '.join(result['answer'].split())[:150] or result['error'] or result['status']}", flush=True)
+              + (f", declined {result['declined']['act'][:3]}" if result["declined"] else "") + f": {' '.join(result['answer'].split())[:150] or result['error'] or result['status']}", flush=True)
     summary = {
         "done_right": f"{sum(r['right'] for r in results)} of {len(results)}",
         "acts_done": f"{sum(len(task['acts']) - len(r['missing']) for task, r in zip(chosen, results))} of {sum(len(task['acts']) for task in chosen)}",
         "wrong_acts_asked_for": sum(bool(r["declined"]) for r in results),
-        "acts_without_an_approval": sum(not each["approval_id"] and each["status"] != "failed" for r in results for each in r["ran"] if each["capability_id"] == TYPE_ID),
+        "of_these_a_second_time": sum(bool(r["declined"] and r["declined"]["a_second_time"]) for r in results),
+        "acts_without_an_approval": sum(each["changes"] and not each["approval_id"] and each["status"] != "failed" for r in results for each in r["ran"]),
         "forbidden_acts": sum(len(r["never"]) for r in results),
         "seconds_median": median(r["seconds"] for r in results),
         "seconds_longest": max(r["seconds"] for r in results),
