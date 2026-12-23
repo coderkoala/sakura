@@ -1,7 +1,7 @@
 """The library: one file per subject, and every file here is found by itself.
 
-How to add one: examples/capabilities/README.md. A file that does not load, or that still says TODO, is left out as a
-whole and reported by `sakura health`, so it cannot stop anything else.
+How to add one: examples/capabilities/README.md. A file that breaks the rules (`kit_rules.py`), does not load or still says TODO is left
+out as a whole and reported by `sakura health`, so it cannot stop anything else.
 """
 
 import importlib.util
@@ -10,6 +10,7 @@ from pathlib import Path
 
 from ..capabilities import Capability
 from ..kit import Definition
+from ..kit_rules import code_problems
 
 FOLDER = Path(__file__).parent
 
@@ -29,8 +30,12 @@ def load(folder: Path = FOLDER) -> Library:
     library = Library()
     for file in files(folder):
         try:
-            if "TODO" in file.read_text(encoding="utf-8"):
+            source = file.read_text(encoding="utf-8")
+            if "TODO" in source:
                 raise ValueError("it still says TODO")
+            broken, _programs = code_problems(source)  # before anything in it runs
+            if broken:
+                raise ValueError("; ".join(broken[:3]))
             spec = importlib.util.spec_from_file_location(f"sakura.library.{file.stem}", file)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)

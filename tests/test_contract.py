@@ -306,6 +306,21 @@ class SearchCheckTests(ContractTests):
             self.assertFalse(capability.verify_fn(context, done.args, output).passed, name)
 
 
+class LibraryLoadTests(ContractTests):
+    def test_a_file_that_breaks_the_rules_is_never_loaded(self):
+        """Its rules were only checked by `sakura kit check`, and a file that nobody had checked could be used all the same."""
+        good = (library.FOLDER / "battery.py").read_text()
+        for name, line, why in (("imports", "import os\n", "it may not import os"), ("opens", "\nSECRETS = open('/dev/null')\n", "it may not use open")):
+            folder, ran = self.tmp / name, self.tmp / f"{name}-ran"
+            folder.mkdir()
+            (folder / "battery.py").write_text(good + line + f"\nPath({str(ran)!r}).touch()\n" if name == "opens" else line + good)
+            found = library.load(folder)
+            self.assertEqual((found.capabilities, list(found.problems)), ([], ["battery.py"]))
+            self.assertIn(why, found.problems["battery.py"])
+            self.assertFalse(ran.exists())
+        self.assertEqual(library.load().problems, {})
+
+
 class CardTests(ContractTests):
     def test_wide_characters_keep_the_frame_straight(self):
         card = make_card("title", ["नेपाल 日本語 " * 9, "plain", "日" * 200], width=60)
