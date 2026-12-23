@@ -11,29 +11,26 @@ it ended, and Sakura says so.
 
 import hashlib
 import json
-import os
 import re
 import secrets
 import shlex
-import stat
 import time
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 
+from . import declared
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .declared import CONTROL, NAME, NAME_RULE, DeclarationError
 from .policy import PATH_ARG_KEYS
 from .privacy import redact_secrets
 from .proc import run_process
 from .verify import VerificationResult
 
 ENVIRONMENTS = ("development", "staging", "production")
-NAME = re.compile(r"[a-z][a-z0-9-]{0,23}")
 ARG_NAME = re.compile(r"[a-z][a-z0-9_]{0,23}")
 SSH_TARGET = re.compile(r"(?:ssh://)?[A-Za-z0-9_][A-Za-z0-9_.@:%-]{0,252}")
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)\}")
-CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 # The word after one of these is a program in some language. An argument placed in it would become code.
 CODE_FLAG = re.compile(r"-[A-Za-z]*c|-e|-E|-exec|--(?:command|eval|exec|execute)")
 CODE_FLAG_WITH_TEXT = re.compile(r"--(?:command|eval|exec|execute)=.*")  # the same in one word
@@ -92,10 +89,6 @@ ref = "[0-9a-f]{7,40}"                            # every argument needs the exa
 """
 
 
-class RemoteConfigError(ValueError):
-    pass
-
-
 @dataclass(frozen=True)
 class RemoteCommand:
     name: str
@@ -136,90 +129,68 @@ class RemoteConfig:
 def load_remote(path: Path) -> RemoteConfig:
     """The declared hosts. A file with any mistake in it gives no hosts at all, and says why."""
     try:
-        info = os.stat(path)
-    except FileNotFoundError:
-        return RemoteConfig(path)
-    except OSError as exc:
-        return RemoteConfig(path, problem=f"cannot read it: {exc.strerror}")
-    try:
-        if info.st_uid not in (0, os.getuid()):
-            raise RemoteConfigError("it belongs to another user")
-        if stat.S_IMODE(info.st_mode) & 0o002:
-            raise RemoteConfigError("every user of this computer can change it: chmod o-w")
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-        _only_keys(data, {"hosts"}, "the file")
-        hosts = _table(data.get("hosts", {}), "hosts")
+        data = declared.read(path) or {}
+        declared.only_keys(data, {"hosts"}, "the file")
+        hosts = declared.table(data.get("hosts", {}), "hosts")
         return RemoteConfig(path, {name: _host(name, value) for name, value in hosts.items()})
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, RemoteConfigError) as exc:
+    except DeclarationError as exc:
         return RemoteConfig(path, problem=str(exc))
-
-
-def _table(value: Any, where: str) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise RemoteConfigError(f"{where} must be a table")
-    return value
-
-
-def _only_keys(table: dict[str, Any], known: set[str], where: str) -> None:
-    unknown = sorted(set(table) - known)
-    if unknown:
-        raise RemoteConfigError(f"{where} has unknown settings: {', '.join(unknown)}")
 
 
 def _host(name: str, value: Any) -> RemoteHost:
     where = f"host {name!r}"
     if not NAME.fullmatch(name):
-        raise RemoteConfigError(f"{where}: a name is up to 24 lowercase letters, digits and hyphens")
-    table = _table(value, where)
-    _only_keys(table, {"ssh", "environment", "commands"}, where)
+        raise DeclarationError(f"{where}: {NAME_RULE}")
+    table = declared.table(value, where)
+    declared.only_keys(table, {"ssh", "environment", "commands"}, where)
     target = table.get("ssh", name)
     if not isinstance(target, str) or not SSH_TARGET.fullmatch(target):
-        raise RemoteConfigError(f"{where}: ssh must be a Host from ~/.ssh/config or user@address")
+        raise DeclarationError(f"{where}: ssh must be a Host from ~/.ssh/config or user@address")
     environment = table.get("environment", "production")
     if environment not in ENVIRONMENTS:
-        raise RemoteConfigError(f"{where}: environment must be one of {', '.join(ENVIRONMENTS)}")
-    commands = _table(table.get("commands", {}), f"{where}: commands")
+        raise DeclarationError(f"{where}: environment must be one of {', '.join(ENVIRONMENTS)}")
+    commands = declared.table(table.get("commands", {}), f"{where}: commands")
     return RemoteHost(name, target, environment, {key: _command(name, key, item) for key, item in commands.items()})
 
 
 def _command(host: str, name: str, value: Any) -> RemoteCommand:
     where = f"{host}.{name}"
     if not NAME.fullmatch(name):
-        raise RemoteConfigError(f"command {where}: a name is up to 24 lowercase letters, digits and hyphens")
+        raise DeclarationError(f"command {where}: {NAME_RULE}")
     if name == "status":
-        raise RemoteConfigError(f"command {where}: status is built in, choose another name")
-    table = _table(value, where)
-    _only_keys(table, {"args", "changes", "check", "check_wait_s", "description", "expect", "run", "timeout_s"}, where)
+        raise DeclarationError(f"command {where}: status is built in, choose another name")
+    table = declared.table(value, where)
+    declared.only_keys(table, {"args", "changes", "check", "check_wait_s", "description", "expect", "run", "timeout_s"}, where)
     changes = table.get("changes", True)
     if not isinstance(changes, bool):
-        raise RemoteConfigError(f"{where}: changes must be true or false")
+        raise DeclarationError(f"{where}: changes must be true or false")
 
-    patterns = _table(table.get("args", {}), f"{where}: args")
+    patterns = declared.table(table.get("args", {}), f"{where}: args")
     for arg, pattern in patterns.items():
         if not ARG_NAME.fullmatch(arg):
-            raise RemoteConfigError(f"{where}: argument {arg!r} must be lowercase letters, digits and underscores")
+            raise DeclarationError(f"{where}: argument {arg!r} must be lowercase letters, digits and underscores")
         if arg in PATH_ARG_KEYS:
-            raise RemoteConfigError(f"{where}: argument {arg!r} would be taken for a path on this computer, rename it")
+            raise DeclarationError(f"{where}: argument {arg!r} would be taken for a path on this computer, rename it")
         if _matches_nothing(pattern, f"{where}: argument {arg!r}"):
-            raise RemoteConfigError(f"{where}: argument {arg!r} may not be allowed to be empty")
+            raise DeclarationError(f"{where}: argument {arg!r} may not be allowed to be empty")
 
     run = _words(table.get("run"), patterns, f"{where}: run")
     check = _words(table["check"], patterns, f"{where}: check") if "check" in table else ()
     if changes and not check:
-        raise RemoteConfigError(f"{where}: a command that changes something needs check, a second command that shows it worked")
+        raise DeclarationError(f"{where}: a command that changes something needs check, a second command that shows it worked")
     expect = table.get("expect", "")
     if not isinstance(expect, str) or (expect and not check):
-        raise RemoteConfigError(f"{where}: expect is text that the output of check must match")
+        raise DeclarationError(f"{where}: expect is text that the output of check must match")
     _known_placeholders(expect, patterns, f"{where}: expect")
     if expect and _matches_nothing(PLACEHOLDER.sub("x", expect), f"{where}: expect"):
-        raise RemoteConfigError(f"{where}: expect matches an empty line, so it proves nothing")
+        raise DeclarationError(f"{where}: expect matches an empty line, so it proves nothing")
     unused = sorted(set(patterns) - {arg for word in run for arg in PLACEHOLDER.findall(word)})
     if unused:
-        raise RemoteConfigError(f"{where}: run does not use argument {', '.join(unused)}")
+        raise DeclarationError(f"{where}: run does not use argument {', '.join(unused)}")
 
     description = table.get("description", f"Run {shlex.join(run)}")
     if not isinstance(description, str) or CONTROL.search(description):
-        raise RemoteConfigError(f"{where}: description must be one line of text")
+        raise DeclarationError(f"{where}: description must be one line of text")
     _known_placeholders(description, patterns, f"{where}: description")
     return RemoteCommand(
         name=name,
@@ -229,8 +200,8 @@ def _command(host: str, name: str, value: Any) -> RemoteCommand:
         args=dict(patterns),
         check=check,
         expect=expect,
-        timeout_s=_seconds(table.get("timeout_s", 600 if changes else 60), 1, 3600, f"{where}: timeout_s"),
-        check_wait_s=_seconds(table.get("check_wait_s", 0), 0, 600, f"{where}: check_wait_s"),
+        timeout_s=declared.seconds(table.get("timeout_s", 600 if changes else 60), 1, 3600, f"{where}: timeout_s"),
+        check_wait_s=declared.seconds(table.get("check_wait_s", 0), 0, 600, f"{where}: check_wait_s"),
     )
 
 
@@ -238,24 +209,24 @@ def _matches_nothing(pattern: Any, where: str) -> bool:
     try:
         return re.fullmatch(pattern, "") is not None
     except (re.error, TypeError) as exc:
-        raise RemoteConfigError(f"{where} must be a regular expression: {exc}") from exc
+        raise DeclarationError(f"{where} must be a regular expression: {exc}") from exc
 
 
 def _known_placeholders(text: str, patterns: dict[str, str], where: str) -> None:
     unknown = sorted(set(PLACEHOLDER.findall(text)) - set(patterns))
     if unknown:
-        raise RemoteConfigError(f"{where} uses {{{unknown[0]}}}, which is not under args")
+        raise DeclarationError(f"{where} uses {{{unknown[0]}}}, which is not under args")
 
 
 def _words(value: Any, patterns: dict[str, str], where: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not value or not all(isinstance(word, str) and word for word in value):
-        raise RemoteConfigError(f'{where} must be a list of words, for example ["systemctl", "restart", "app"]')
+        raise DeclarationError(f'{where} must be a list of words, for example ["systemctl", "restart", "app"]')
     previous, interpreter = "", False
     for word in value:
         if CONTROL.search(word):
-            raise RemoteConfigError(f"{where} may not contain line breaks or control characters")
+            raise DeclarationError(f"{where} may not contain line breaks or control characters")
         if word in SHELL_WORDS or word.startswith("~"):
-            raise RemoteConfigError(
+            raise DeclarationError(
                 f"{where}: {word!r} means something only to a shell, and there is none. Commands start in the home folder "
                 "of the login; for anything longer, put a script on the host"
             )
@@ -265,18 +236,12 @@ def _words(value: Any, patterns: dict[str, str], where: str) -> tuple[str, ...]:
             # `python3 -c{x}` reads it as code too. Which short flags do that is the interpreter's business, so none may have an argument attached.
             attached = CODE_FLAG_WITH_TEXT.fullmatch(before) or (interpreter and before.startswith("-") and not before.startswith("--"))
             if attached or CODE_FLAG.fullmatch(previous):
-                raise RemoteConfigError(f"{where}: an argument after {before if attached else previous} would be run as code; pass it as a word of its own")
+                raise DeclarationError(f"{where}: an argument after {before if attached else previous} would be run as code; pass it as a word of its own")
         interpreter = interpreter or bool(INTERPRETER.fullmatch(word.rsplit("/", 1)[-1]))
         previous = word
     if PLACEHOLDER.search(value[0]):
-        raise RemoteConfigError(f"{where}: the program itself may not be an argument")
+        raise DeclarationError(f"{where}: the program itself may not be an argument")
     return tuple(value)
-
-
-def _seconds(value: Any, low: int, high: int, where: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
-        raise RemoteConfigError(f"{where} must be a number from {low} to {high}")
-    return float(value)
 
 
 def remote_lines(config: RemoteConfig) -> list[str]:
