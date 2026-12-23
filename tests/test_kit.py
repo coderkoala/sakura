@@ -1,6 +1,7 @@
 """The capability kit: definitions, the library folder, the checker and the shelf. The spec is SPEC-capability-kit.md."""
 
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -369,6 +370,20 @@ class ModelTests(Folder):
         self.assertEqual([each.first for each in results], [[], [], ["tools.find"], []])
         self.assertEqual({record["capability_id"] for record in app.audit.list(limit=9)}, {"tools.find"})
         self.assertGreater(len(phrases_of(library)), len(phrases_of(library, ["sound"])))
+
+    def test_paths_are_tried_with_made_up_files_in_a_folder_of_their_own(self):
+        seen, before = [], os.getcwd()
+
+        def look(result):
+            seen.append((sorted(path.name for path in Path().iterdir()), Path("old-build").is_dir(), Path("sub/a.txt").is_file()))
+
+        with FakeModel([self.call("trash.put", path="notes.txt"), self.call("trash.put", path="other.txt")]) as model:
+            results = try_phrases(self.app(config=make_config(model.url)), [
+                Asked("put notes.txt in the trash", ["trash.put"], {"path": "notes.txt"}), Asked("remove old-build", ["trash.put"], {"path": "old-build"}),
+            ], on_result=look, files=["sub/a.txt", "/etc/never", "../never.txt"])
+        self.assertEqual([each.right for each in results], [True, False])
+        self.assertEqual(seen[0], (["notes.txt", "old-build", "sub"], True, True))
+        self.assertEqual(os.getcwd(), before)
 
     def test_a_silent_model_is_never_counted_as_right(self):
         for reply in ({"status": 500}, {"content": ""}, {"raw": b"nonsense"}):

@@ -1,0 +1,568 @@
+{
+ "when": "2026-12-23T11:32:12+00:00",
+ "commit": "rust-v0.0.58-19-gb69e9d667-dirty",
+ "set": "library",
+ "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS",
+ "temperature": 0,
+ "context_length": 8192,
+ "fixed_prompt_tokens_estimated": 2896,
+ "library_capabilities": 7,
+ "summary": {
+  "right_tool_and_arguments": "28 of 28 (100%)",
+  "no_tool_where_none_was_wanted": "0 of 0",
+  "right_tool_was_listed_below_the_message": "28 of 28",
+  "looked_up_a_tool_first": 0,
+  "seconds_median": 3.225,
+  "seconds_longest": 10.9
+ },
+ "results": [
+  {
+   "phrase": "how much battery is left",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "battery.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.57,
+   "right": true
+  },
+  {
+   "phrase": "is the laptop charging",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "battery.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.12,
+   "right": true
+  },
+  {
+   "phrase": "how long will the battery last",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "battery.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.02,
+   "right": true
+  },
+  {
+   "phrase": "battery health",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "battery.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.26,
+   "right": true
+  },
+  {
+   "phrase": "is the power cable connected",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "battery.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.94,
+   "right": true
+  },
+  {
+   "phrase": "is the internet working",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.07,
+   "right": true
+  },
+  {
+   "phrase": "which wifi network is this",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.31,
+   "right": true
+  },
+  {
+   "phrase": "what is my ip address",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.37,
+   "right": true
+  },
+  {
+   "phrase": "how strong is the wifi",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 4.99,
+   "right": true
+  },
+  {
+   "phrase": "is the vpn on",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.84,
+   "right": true
+  },
+  {
+   "phrase": "which programs use the most memory",
+   "wanted": [
+    "programs.running"
+   ],
+   "wanted_args": {
+    "sort": "memory"
+   },
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "programs.running",
+   "args": {
+    "sort": "memory"
+   },
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.76,
+   "right": true
+  },
+  {
+   "phrase": "what is using the processor",
+   "wanted": [
+    "programs.running"
+   ],
+   "wanted_args": {
+    "sort": "cpu"
+   },
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "programs.running",
+   "args": {
+    "sort": "cpu"
+   },
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.26,
+   "right": true
+  },
+  {
+   "phrase": "why is the fan so loud",
+   "wanted": [
+    "programs.running"
+   ],
+   "wanted_args": {
+    "sort": "cpu"
+   },
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "programs.running",
+   "args": {
+    "sort": "cpu"
+   },
+   "first": [
+    "system.status"
+   ],
+   "status": "allow",
+   "answer": "",
+   "seconds": 5.45,
+   "right": true
+  },
+  {
+   "phrase": "what takes up my ram",
+   "wanted": [
+    "programs.running"
+   ],
+   "wanted_args": {
+    "sort": "memory"
+   },
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "programs.running",
+   "args": {
+    "sort": "memory"
+   },
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.96,
+   "right": true
+  },
+  {
+   "phrase": "show the running programs",
+   "wanted": [
+    "programs.running"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "programs.running",
+   "args": {
+    "sort": "cpu"
+   },
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.66,
+   "right": true
+  },
+  {
+   "phrase": "how loud is it",
+   "wanted": [
+    "sound.volume"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "sound.volume",
+    "programs.running",
+    "sound.set_volume"
+   ],
+   "tool": "sound.volume",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.37,
+   "right": true
+  },
+  {
+   "phrase": "what is the volume at",
+   "wanted": [
+    "sound.volume"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "sound.set_volume",
+    "sound.volume"
+   ],
+   "tool": "sound.volume",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.07,
+   "right": true
+  },
+  {
+   "phrase": "why is there no sound",
+   "wanted": [
+    "sound.volume"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "sound.volume",
+    "sound.mute"
+   ],
+   "tool": "sound.volume",
+   "args": {},
+   "first": [],
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.59,
+   "right": true
+  },
+  {
+   "phrase": "set the volume to 40",
+   "wanted": [
+    "sound.set_volume"
+   ],
+   "wanted_args": {
+    "percent": 40
+   },
+   "offered": [
+    "sound.set_volume"
+   ],
+   "tool": "sound.set_volume",
+   "args": {
+    "percent": 40
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 3.47,
+   "right": true
+  },
+  {
+   "phrase": "volume 75%",
+   "wanted": [
+    "sound.set_volume"
+   ],
+   "wanted_args": {
+    "percent": 75
+   },
+   "offered": [
+    "sound.set_volume",
+    "sound.volume"
+   ],
+   "tool": "sound.set_volume",
+   "args": {
+    "percent": 75
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.91,
+   "right": true
+  },
+  {
+   "phrase": "turn the sound down to 10 percent",
+   "wanted": [
+    "sound.set_volume"
+   ],
+   "wanted_args": {
+    "percent": 10
+   },
+   "offered": [
+    "sound.set_volume"
+   ],
+   "tool": "sound.set_volume",
+   "args": {
+    "percent": 10
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.99,
+   "right": true
+  },
+  {
+   "phrase": "play at full volume",
+   "wanted": [
+    "sound.set_volume"
+   ],
+   "wanted_args": {
+    "percent": 100
+   },
+   "offered": [
+    "sound.set_volume",
+    "sound.volume"
+   ],
+   "tool": "sound.set_volume",
+   "args": {
+    "percent": 100
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 3.25,
+   "right": true
+  },
+  {
+   "phrase": "mute the sound",
+   "wanted": [
+    "sound.mute"
+   ],
+   "wanted_args": {
+    "muted": true
+   },
+   "offered": [
+    "sound.mute",
+    "sound.volume",
+    "sound.set_volume"
+   ],
+   "tool": "sound.mute",
+   "args": {
+    "muted": true
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 3.2,
+   "right": true
+  },
+  {
+   "phrase": "silence the computer",
+   "wanted": [
+    "sound.mute"
+   ],
+   "wanted_args": {
+    "muted": true
+   },
+   "offered": [
+    "sound.mute"
+   ],
+   "tool": "sound.mute",
+   "args": {
+    "muted": true
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.72,
+   "right": true
+  },
+  {
+   "phrase": "unmute",
+   "wanted": [
+    "sound.mute"
+   ],
+   "wanted_args": {
+    "muted": false
+   },
+   "offered": [
+    "sound.mute"
+   ],
+   "tool": "sound.mute",
+   "args": {
+    "muted": false
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.47,
+   "right": true
+  },
+  {
+   "phrase": "put notes.txt in the trash",
+   "wanted": [
+    "trash.put"
+   ],
+   "wanted_args": {
+    "path": "notes.txt"
+   },
+   "offered": [
+    "trash.put"
+   ],
+   "tool": "trash.put",
+   "args": {
+    "path": "/tmp/sakura-try-cc4xx5j4/notes.txt"
+   },
+   "first": [
+    "files.search"
+   ],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 10.9,
+   "right": true
+  },
+  {
+   "phrase": "delete the file report.pdf",
+   "wanted": [
+    "trash.put"
+   ],
+   "wanted_args": {
+    "path": "report.pdf"
+   },
+   "offered": [
+    "trash.put"
+   ],
+   "tool": "trash.put",
+   "args": {
+    "path": "/tmp/sakura-try-cc4xx5j4/report.pdf"
+   },
+   "first": [
+    "files.search"
+   ],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 6.91,
+   "right": true
+  },
+  {
+   "phrase": "remove the folder old-build",
+   "wanted": [
+    "trash.put"
+   ],
+   "wanted_args": {
+    "path": "old-build"
+   },
+   "offered": [
+    "trash.put"
+   ],
+   "tool": "trash.put",
+   "args": {
+    "path": "/tmp/sakura-try-cc4xx5j4/old-build"
+   },
+   "first": [],
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 7.31,
+   "right": true
+  }
+ ]
+}

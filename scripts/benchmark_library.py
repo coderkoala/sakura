@@ -48,11 +48,6 @@ def main() -> int:
         os.environ.setdefault("SAKURA_HOME", home)
         os.environ["SAKURA_REMOTE"] = f"{home}/none.toml"  # the same tools on every computer
         questions = json.loads(args.questions.read_text())
-        work = Path(home) / "work"
-        work.mkdir()
-        for name in questions["files"]:
-            (work / name).write_text("made up\n")
-        os.chdir(work)
         app = SakuraApp.create()
         try:
             app.model_packages.require_role(app.config.default_role)
@@ -66,9 +61,8 @@ def main() -> int:
         resolved = app.models.resolve(app.config.default_role)
         tools, rules = app.planner._tools(None, "local")
         fixed = estimate_tokens(app.planner._system_prompt(resolved, None, rules)) + estimate_tokens(json.dumps(tools))
-        results = try_phrases(app, asked, on_result=lambda result: print(report(result), flush=True))
+        results = try_phrases(app, asked, on_result=lambda result: print(report(result), flush=True), files=questions["files"])
         app.close()
-        os.chdir(ROOT)
     wanted = [result for result in results if result.wanted]
     none = [result for result in results if not result.wanted]
     seconds = [result.seconds for result in results]

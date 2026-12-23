@@ -60,3 +60,21 @@ tools are not listed in the prompt. Three things take their place:
 
 - Whether library capabilities may use the network, once web access is decided.
 - Which of the ideas in `examples/capabilities/IDEAS.md` to build, and in which order. The list is a proposal.
+
+## Results, 23 December 2026
+
+Local model: Qwen4 35B IQ3_XXS, 8K context, temperature 0. Harness: `scripts/benchmark_library.py`. Every phrase, answer and
+time is in `bench-results/`.
+
+| Set | Right tool and arguments | Left alone where no tool was wanted | Middle time | File |
+| --- | --- | --- | --- | --- |
+| Unseen phrases, very first run | 17 of 20 (85%) | 10 of 10 | 2.5 s | `library-heldout-first-run.json` |
+| Unseen phrases | 19 of 20 (95%) | 10 of 10 | 3.0 s | `library-heldout.json` |
+| The library's own phrases | 28 of 28 | | 3.2 s | `library-phrases.json` |
+
+Between the first and the second row only the harness changed: the files that the questions name were missing, so the model
+looked for them and the trial had already ended. The one miss left: for "make it a bit quieter, like 25%" the model first
+asks how loud it is. The trial counts the first library tool, so that is a miss.
+
+Limits of this evidence: the same agent wrote the library and the unseen phrases, though the phrases came first. 30 phrases
+are few, and only 7 tools compete. Measure again when the library has grown.

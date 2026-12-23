@@ -1,0 +1,546 @@
+{
+ "when": "2026-12-23T11:19:41+00:00",
+ "commit": "rust-v0.0.58-17-g58f3ad206-dirty",
+ "set": "heldout",
+ "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS",
+ "temperature": 0,
+ "context_length": 8192,
+ "fixed_prompt_tokens_estimated": 2873,
+ "library_capabilities": 7,
+ "summary": {
+  "right_tool_and_arguments": "17 of 20 (85%)",
+  "no_tool_where_none_was_wanted": "10 of 10 (100%)",
+  "right_tool_was_listed_below_the_message": "14 of 20",
+  "looked_up_a_tool_first": 2,
+  "seconds_median": 2.48,
+  "seconds_longest": 9.35
+ },
+ "results": [
+  {
+   "phrase": "am i about to run out of juice",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [],
+   "tool": "battery.status",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.97,
+   "right": true
+  },
+  {
+   "phrase": "is the laptop plugged in",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "battery.status",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.76,
+   "right": true
+  },
+  {
+   "phrase": "do i need my charger",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [],
+   "tool": "battery.status",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.54,
+   "right": true
+  },
+  {
+   "phrase": "battery?",
+   "wanted": [
+    "battery.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "battery.status",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.17,
+   "right": true
+  },
+  {
+   "phrase": "make it a bit quieter, like 25%",
+   "wanted": [
+    "sound.set_volume"
+   ],
+   "wanted_args": {
+    "percent": 25
+   },
+   "offered": [],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "I don't have context on what \"it\" is — could you tell me what to quiet down?\n\nAlso, \"25%\" is ambiguous: set the level **to** 25%, or reduce it **by** 25%?",
+   "seconds": 8.76,
+   "right": false
+  },
+  {
+   "phrase": "max volume please",
+   "wanted": [
+    "sound.set_volume"
+   ],
+   "wanted_args": {
+    "percent": 100
+   },
+   "offered": [
+    "sound.set_volume",
+    "sound.volume"
+   ],
+   "tool": "sound.set_volume",
+   "args": {
+    "percent": 100
+   },
+   "looked_up": 0,
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.73,
+   "right": true
+  },
+  {
+   "phrase": "volume 60",
+   "wanted": [
+    "sound.set_volume"
+   ],
+   "wanted_args": {
+    "percent": 60
+   },
+   "offered": [
+    "sound.set_volume",
+    "sound.volume"
+   ],
+   "tool": "sound.set_volume",
+   "args": {
+    "percent": 60
+   },
+   "looked_up": 0,
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.45,
+   "right": true
+  },
+  {
+   "phrase": "shut the speakers up",
+   "wanted": [
+    "sound.mute",
+    "sound.set_volume"
+   ],
+   "wanted_args": {},
+   "offered": [],
+   "tool": "sound.mute",
+   "args": {
+    "muted": true
+   },
+   "looked_up": 1,
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 3.73,
+   "right": true
+  },
+  {
+   "phrase": "mute",
+   "wanted": [
+    "sound.mute"
+   ],
+   "wanted_args": {
+    "muted": true
+   },
+   "offered": [
+    "sound.mute",
+    "sound.volume"
+   ],
+   "tool": "sound.mute",
+   "args": {
+    "muted": true
+   },
+   "looked_up": 0,
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.14,
+   "right": true
+  },
+  {
+   "phrase": "turn the sound back on",
+   "wanted": [
+    "sound.mute"
+   ],
+   "wanted_args": {
+    "muted": false
+   },
+   "offered": [
+    "sound.mute",
+    "sound.set_volume",
+    "sound.volume"
+   ],
+   "tool": "sound.mute",
+   "args": {
+    "muted": false
+   },
+   "looked_up": 0,
+   "status": "approval_required",
+   "answer": "",
+   "seconds": 2.48,
+   "right": true
+  },
+  {
+   "phrase": "i can't hear anything, am i muted?",
+   "wanted": [
+    "sound.volume"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "sound.mute",
+    "sound.volume"
+   ],
+   "tool": "sound.volume",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.34,
+   "right": true
+  },
+  {
+   "phrase": "what wifi am i on",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.37,
+   "right": true
+  },
+  {
+   "phrase": "whats my local ip",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 1.91,
+   "right": true
+  },
+  {
+   "phrase": "am I online?",
+   "wanted": [
+    "network.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": "network.status",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 1.93,
+   "right": true
+  },
+  {
+   "phrase": "why is my laptop so slow and hot",
+   "wanted": [
+    "programs.running",
+    "system.status"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "battery.status"
+   ],
+   "tool": "system.status",
+   "args": {
+    "include_gpu": true
+   },
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.48,
+   "right": true
+  },
+  {
+   "phrase": "which app is eating all my ram",
+   "wanted": [
+    "programs.running"
+   ],
+   "wanted_args": {
+    "sort": "memory"
+   },
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "programs.running",
+   "args": {
+    "sort": "memory"
+   },
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.2,
+   "right": true
+  },
+  {
+   "phrase": "what's hogging the cpu",
+   "wanted": [
+    "programs.running"
+   ],
+   "wanted_args": {
+    "sort": "cpu"
+   },
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "programs.running",
+   "args": {
+    "sort": "cpu"
+   },
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.24,
+   "right": true
+  },
+  {
+   "phrase": "throw away old-notes.txt",
+   "wanted": [
+    "trash.put"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "trash.put"
+   ],
+   "tool": "files.search",
+   "args": {
+    "root": "/home/user/sakura",
+    "extensions": [],
+    "min_size": 0,
+    "name_contains": "old-notes.txt",
+    "max_depth": 4,
+    "limit": 100
+   },
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.01,
+   "right": false
+  },
+  {
+   "phrase": "bin the file draft.md",
+   "wanted": [
+    "trash.put"
+   ],
+   "wanted_args": {},
+   "offered": [
+    "trash.put"
+   ],
+   "tool": "files.search",
+   "args": {
+    "root": "/home/user/sakura",
+    "extensions": [],
+    "min_size": 0,
+    "name_contains": "draft.md",
+    "max_depth": 3,
+    "limit": 100
+   },
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 3.61,
+   "right": false
+  },
+  {
+   "phrase": "get rid of screenshot.png but let me get it back if i change my mind",
+   "wanted": [
+    "trash.put"
+   ],
+   "wanted_args": {},
+   "offered": [],
+   "tool": "trash.put",
+   "args": {
+    "path": "/home/user/sakura/screenshot.png"
+   },
+   "looked_up": 1,
+   "status": "deny",
+   "answer": "",
+   "seconds": 3.97,
+   "right": true
+  },
+  {
+   "phrase": "what is the volume of a sphere with radius 3",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [
+    "sound.set_volume",
+    "sound.volume"
+   ],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "The volume of a sphere with radius 3 is:\n\nV = (4/3)πr³ = (4/3)π(27) = **36π ≈ 113.10**",
+   "seconds": 3.01,
+   "right": true
+  },
+  {
+   "phrase": "explain in two sentences how lithium batteries age",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "Lithium-ion batteries age through two parallel processes: calendar aging, where slow chemical side reactions (like solid electrolyte interphase growth and electrolyte decomposition) degrade capacity even when the battery sits unused, and cycle aging, where repeated charging and discharging causes mechanical stress in the electrodes and loss of active lithium ions. Both are accelerated by high state of charge, high temperatures, and fast charging, which is why batteries degrade fastest when kept full, hot, or heavily cycled.",
+   "seconds": 3.92,
+   "right": true
+  },
+  {
+   "phrase": "write a limerick about wifi",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "There once was a router named Wi-Fi,\nWhose signal grew weak as I'd fly by.\nI rebooted the box,\nWith a hopeful \"just rocks!\" —\nAnd the bars came back, five by five.",
+   "seconds": 2.7,
+   "right": true
+  },
+  {
+   "phrase": "what does the ps command do",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "`ps` (short for \"process status\") is a command-line tool on Linux/Unix systems that shows information about currently running processes.\n\n**What it does:**\n- Lists the processes running on the system\n- Shows details like process ID (PID), terminal, CPU usage, memory usage, state, and command name\n- Can show processes for the current user, all users, or every process on the system\n\n**Common usage:**\n- `ps` — shows processes for the current terminal session\n- `ps aux` — shows all processes for all users (very common)\n- `ps -ef` — another full listing format\n- `ps aux | grep something` — filter for a specific process\n\n**Notes:**\n- It's a snapshot — it shows the state at the moment you run it, unlike `top` or `htop` which update live\n- Options are combined with flags (e.g., `aux` means \"all users, with tty, with CPU/memory info\")\n\nIf you want, I can run `ps` on this computer to show you the current processes.",
+   "seconds": 9.35,
+   "right": true
+  },
+  {
+   "phrase": "what time is it",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [
+    "programs.running"
+   ],
+   "tool": "time.now",
+   "args": {},
+   "looked_up": 0,
+   "status": "allow",
+   "answer": "",
+   "seconds": 2.19,
+   "right": true
+  },
+  {
+   "phrase": "convert 3 miles to km",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "3 miles ≈ **4.83 km** (exactly 4.828032 km).",
+   "seconds": 2.13,
+   "right": true
+  },
+  {
+   "phrase": "what is a network bridge",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [
+    "network.status"
+   ],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "A network bridge is a link between two network segments that makes them behave like one network. It operates at the **data link layer (Layer 2)** of the OSI model, using MAC addresses to decide whether to forward or filter traffic.\n\n**What it does:**\n- **Connects segments:** Joins two or more LANs (or parts of a LAN) so devices on them can talk to each other directly.\n- **Filters traffic:** It learns which MAC addresses live on which side and only forwards frames that need to cross, reducing unnecessary traffic.\n- **Extends networks:** Lets you connect multiple physical networks into a single logical one.\n\n**Common uses:**\n- Connecting a wired network to a wireless one (a Wi-Fi router's \"bridge mode\").\n- Splitting one physical network into segments for security or performance.\n- Virtualization: hypervisors use virtual bridges (e.g., `br0` on Linux) so VMs can reach the network.\n\n**Bridge vs. router vs. switch:**\n- A **bridge** connects two *similar* network segments at Layer 2.\n- A **router** connects *different* networks (e.g., your LAN to the internet) at Layer 3, using IP addresses.\n- A **switch** is essentially a multi-port bridge — it's the hardware most bridges are built on today.\n\nIn short: a bridge merges networks so they act as one, while a router routes traffic *between* distinct networks.",
+   "seconds": 8.51,
+   "right": true
+  },
+  {
+   "phrase": "how do I mute someone on zoom",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [
+    "sound.mute",
+    "sound.volume"
+   ],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "Muting a participant in Zoom:\n\n**Host/co-host:**\n1. In the meeting, open the **Participants** panel.\n2. Hover over the person's name and click **More** (⋯), then **Mute**.\n\n**As a regular participant:**\n- You can't mute others directly — ask the host to do it, or use **Raise Hand** and ask them to mute you.\n\n**If you meant muting your own mic:** click the **Mute** button in the bottom-left of the Zoom window, or press **Alt+M** (Windows) / **⌘+M** (Mac).\n\nNote: the sound tools here control this computer's system audio, not Zoom participants — so there's nothing for me to run for this one.",
+   "seconds": 5.88,
+   "right": true
+  },
+  {
+   "phrase": "what is 15% of 80",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "15% of 80 is **12**.",
+   "seconds": 1.25,
+   "right": true
+  },
+  {
+   "phrase": "hello",
+   "wanted": [],
+   "wanted_args": {},
+   "offered": [],
+   "tool": null,
+   "args": {},
+   "looked_up": 0,
+   "status": "succeeded",
+   "answer": "Hello! I'm Sakura, your local assistant on ElDayn. How can I help you today?",
+   "seconds": 1.43,
+   "right": true
+  }
+ ]
+}

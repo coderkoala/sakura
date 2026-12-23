@@ -1,14 +1,18 @@
 """Does the local model find the right tool? It is asked each phrase and stopped at its first choice from the library.
 
 Nothing from the library is run, and nothing is changed. Built-in tools that only look do run, so that a model which first
-looks for a file can go on.
+looks for a file can go on. All of it happens in a folder of its own, with made-up files for the paths that are asked about.
 """
 
 import copy
+import os
+import tempfile
 import time
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from .capabilities import PATH_ARGUMENT_KEYS, resolve_path_arguments
 from .library import Library
 from .shelf import Shelf
 
@@ -75,8 +79,31 @@ def phrases_of(library: Library, subjects: Iterable[str] = ()) -> list[Asked]:
     ]
 
 
-def try_phrases(app: Any, asked: list[Asked], on_result: Callable[[Result], None] = lambda result: None) -> list[Result]:
+def _make_up(names: Iterable[str]) -> None:
+    """Files for the paths that are asked about, and a folder where the name has no ending."""
+    for name in map(Path, names):
+        if name.is_absolute() or ".." in name.parts:
+            continue
+        name.parent.mkdir(parents=True, exist_ok=True)
+        name.write_text("made up\n") if name.suffix else name.mkdir(exist_ok=True)
+
+
+def try_phrases(
+    app: Any, asked: list[Asked], on_result: Callable[[Result], None] = lambda result: None, files: Iterable[str] = ()
+) -> list[Result]:
     """Raises `ModelMissing` as soon as the model fails to answer: silence must never count as a right answer."""
+    before = os.getcwd()
+    paths = [value for each in asked for name, value in each.args.items() if name in PATH_ARGUMENT_KEYS and name != "output"]
+    with tempfile.TemporaryDirectory(prefix="sakura-try-") as folder:
+        os.chdir(folder)
+        try:
+            _make_up([*files, *paths])
+            return _try_phrases(app, asked, on_result)
+        finally:
+            os.chdir(before)
+
+
+def _try_phrases(app: Any, asked: list[Asked], on_result: Callable[[Result], None]) -> list[Result]:
     shelf: Shelf = app.planner.shelf
     results = []
     for each in asked:
@@ -94,7 +121,8 @@ def try_phrases(app: Any, asked: list[Asked], on_result: Callable[[Result], None
             pass
         result.seconds = round(time.monotonic() - started, 2)
         if each.tools:
-            result.right = result.tool in each.tools and all(result.args.get(name) == value for name, value in each.args.items())
+            wanted = resolve_path_arguments(each.args, os.getcwd())
+            result.right = result.tool in each.tools and all(result.args.get(name) == value for name, value in wanted.items())
         else:
             result.right = result.tool not in shelf.capabilities
         results.append(result)
