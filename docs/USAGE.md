@@ -1134,7 +1134,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 node --test browser/tests/*.test.js
 
 # Whether those tests notice a broken rule: each rule is taken out of a copy, one at a time
-python3 scripts/break_browser_rules.py . "$(mktemp -d)"
+python3 scripts/break_rules.py . "$(mktemp -d)"
 
 # Syntax/compile check
 python3 -m compileall -q src tests

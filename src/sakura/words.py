@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+import unicodedata
 from collections import Counter
 
 STOP_WORDS = frozenset(
@@ -25,6 +26,11 @@ def stem(word: str) -> str:
 
 def words(text: str) -> list[str]:
     return [stem(word) for word in re.findall(r"[^\W_]+", RIGHT_NOW.sub("", text.lower())) if word not in STOP_WORDS and not word.isdigit()]
+
+
+def visible(text: str) -> str:
+    """Without the characters that nobody sees and a model reads. The two that join letters or keep them apart stay: Nepali is written with them."""
+    return "".join(each for each in text if each in "\n\t\u200c\u200d" or unicodedata.category(each) not in ("Cc", "Cf", "Cn", "Co", "Cs"))
 
 
 def nearest(conn: sqlite3.Connection, table: str, text: str, limit: int, among: set[int]) -> tuple[str, list[int]]:

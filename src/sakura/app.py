@@ -19,6 +19,7 @@ from .library import Library
 from .library import load as load_library
 from .manifest import ManifestLoad, load_manifest
 from .manifest_bridge import ManifestBridge, build_manifest_bridge
+from .mcp import McpAccess, load_mcp, mcp_capabilities
 from .memory import MemoryStore
 from .model_packages import ModelPackages
 from .models import ModelRegistry
@@ -56,6 +57,7 @@ class SakuraApp:
     documents: DocumentIndex
     sessions: SessionManager
     remote: RemoteConfig
+    mcp: McpAccess
     library: Library
     web: WebAccess
     browser: BrowserAccess
@@ -83,10 +85,12 @@ class SakuraApp:
         for capability in remote_capabilities(remote):
             registry.register(capability)
         library = library or load_library()
-        for capability in library.capabilities:
+        mcp = McpAccess(load_mcp(paths.mcp_path), paths.data_dir / "mcp-tools.json")
+        on_shelf = [*library.capabilities, *mcp_capabilities(mcp)]
+        for capability in on_shelf:
             registry.register(capability)
-        shelf = Shelf(library.capabilities)
-        if library.capabilities:
+        shelf = Shelf(on_shelf)
+        if on_shelf:
             registry.register(find_capability(shelf))
         web = WebAccess(config)
         browser = BrowserAccess(config, paths.data_dir / "browser", paths.repo_root / "browser")
@@ -164,6 +168,7 @@ class SakuraApp:
             documents=documents,
             sessions=sessions,
             remote=remote,
+            mcp=mcp,
             library=library,
             web=web,
             browser=browser,
@@ -202,4 +207,5 @@ class SakuraApp:
         return build_manifest_bridge(self.manifest(max_age_days=max_age_days))
 
     def close(self) -> None:
+        self.mcp.close()
         self.db.close()

@@ -119,8 +119,12 @@ class ArgSpec:
     max_value: int | float | None = None
     pattern: str | None = None
     max_items: int | None = None
+    schema: Any = None  # for "json", an argument of somebody else's tool: what that tool says about it,
+    root: Any = None  # and the whole of what it says about its arguments
 
     def validate(self, name: str, value: Any) -> Any:
+        if self.type == "json":  # checked as a whole, by `normalize_fn`
+            return value
         if self.type == "str":
             if not isinstance(value, str):
                 raise ArgValidationError(f"argument {name!r} must be a string")
@@ -182,6 +186,8 @@ class ArgSpec:
                 schema["maximum"] = self.max_value
         elif self.type == "bool":
             schema["type"] = "boolean"
+        elif self.type == "json":
+            return {**(self.schema if isinstance(self.schema, dict) else {}), **({"description": self.description} if self.description else {})}
         elif self.type == "list[str]":
             schema["type"] = "array"
             schema["items"] = {"type": "string"}
@@ -231,6 +237,10 @@ class Capability:
     binding_fn: Callable[[dict[str, Any], CapabilityContext], str] | None = None
     # Only as a request of its own, while the user looks on: never as a step of a plan or a task, and never in a job.
     alone: bool = False
+    # Whether arguments called path, root, input and output are files on this computer. For somebody else's tool they may be anything.
+    paths: bool = True
+    # The owner declared that it only looks, although it may reach outside this computer (`looks` in mcp.toml).
+    only_looks: bool = False
     # What the log keeps of the arguments, the preview, the output and an error. Without it, all of them.
     log_fn: Callable[[Any], Any] | None = None
     # For the library (kit.py): what a user would type to get this, and that a model finds it on the shelf (shelf.py).
@@ -263,6 +273,15 @@ class Capability:
             elif spec.default is not None:
                 normalized[name] = spec.default
         return self.normalize_fn(normalized) if self.normalize_fn else normalized
+
+    @property
+    def changes(self) -> bool:
+        return bool(self.risk & {"modify", "destructive", "privileged", "irreversible"})
+
+    def prepare(self, args: Any, cwd: str) -> dict[str, Any]:
+        """The checked arguments, with paths made whole, as approvals are bound to them."""
+        values = self.validate(args)
+        return resolve_path_arguments(values, cwd) if self.paths else values
 
     def steps(self, args: dict[str, Any], ctx: CapabilityContext) -> "list[tuple[Capability, dict[str, Any]]]":
         return self.steps_fn(args, ctx) if self.steps_fn else []

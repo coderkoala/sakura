@@ -1,0 +1,684 @@
+"""Tools from MCP servers: programs that the owner named in `mcp.toml`, and whose tools they have seen.
+
+The rules are in docs/rebuild/SPEC-mcp.md. In short: nothing starts that is not in that file, no tool exists that was not shown to the owner, every call
+asks unless the owner said that the tool only looks, and what comes back is data.
+
+The protocol (modelcontextprotocol.io) has two ways to begin. Since version 2026-07-28 there is no greeting: every request says which version it speaks.
+Before that, a connection began with `initialize`. `Connection` tries the new way first, as the specification asks for.
+"""
+
+import hashlib
+import json
+import os
+import re
+import select
+import signal
+import subprocess
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+from urllib.parse import unquote
+
+from . import __version__, declared
+from .capabilities import ArgSpec, ArgValidationError, Capability, CapabilityContext, CapabilityError, is_sensitive_path
+from .declared import CONTROL, NAME, NAME_RULE, DeclarationError
+from .db import utc_now
+from .privacy import redact_secrets, write_private_json
+from .proc import CancelToken
+from .schema import problem
+from .verify import VerificationResult
+from .words import visible
+
+NEWEST = "2026-07-28"
+WITH_GREETING = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+OTHER_VERSION, NO_SUCH_METHOD = -32022, -32601
+CLIENT = {"name": "sakura", "version": __version__}
+START_S = 60.0  # npx may have to fetch the server first
+SILENT_S = 5.0  # an older server may say nothing before it was greeted
+END_S = 1.5
+MOST_BYTES = 8 * 1024 * 1024  # of one message
+MOST_TOOLS, MOST_PAGES = 200, 20
+MOST_ARGS, MOST_DEFINITION, MOST_TEXT = 64 * 1024, 24 * 1024, 12_000
+TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# What every program needs, and nothing that could be a secret.
+ENVIRONMENT = ("HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "USER", "LOGNAME", "SHELL", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME")
+PINNED = ("name", "title", "description", "inputSchema", "annotations")  # of a tool: what the owner sees and what the model is told
+
+TEMPLATE = """\
+# Programs that give Sakura more tools, over the Model Context Protocol (MCP). Each one runs on this computer with your rights.
+# After a change: `sakura mcp trust NAME` starts one, shows its tools and asks you. Until then Sakura does not use it.
+
+[servers.files]
+# One word each, there is no shell. Name the version of a package: without one, npx runs whatever is newest today.
+command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@VERSION", "/home/you/Documents"]
+looks = ["read_text_file", "list_directory", "search_files"]   # tools that only look. They run without asking, all others ask every time.
+leave_out = ["move_file"]                                      # tools that Sakura does not get
+env = []                                                       # names of variables to pass on, such as "GITHUB_TOKEN". Their values stay in your environment.
+timeout_s = 60                                                 # for one call
+"""
+
+
+class McpError(CapabilityError):
+    """A server could not be used. `code` is the number it gave for that, if any."""
+
+    def __init__(self, message: str, code: int | None = None, data: Any = None):
+        super().__init__(message)
+        self.code, self.data = code, data
+
+
+# ---------------------------------------------------------------------------
+# mcp.toml
+
+
+@dataclass(frozen=True)
+class McpServer:
+    name: str
+    command: tuple[str, ...]
+    env: tuple[str, ...] = ()
+    looks: frozenset[str] = frozenset()
+    leave_out: frozenset[str] = frozenset()
+    timeout_s: float = 60.0
+
+
+@dataclass(frozen=True)
+class McpConfig:
+    path: Path
+    servers: dict[str, McpServer] = field(default_factory=dict)
+    problem: str = ""  # why the file was ignored
+
+
+def load_mcp(path: Path) -> McpConfig:
+    """The declared servers. A file with any mistake in it gives no servers at all, and says why."""
+    try:
+        data = declared.read(path) or {}
+        declared.only_keys(data, {"servers"}, "the file")
+        servers = declared.table(data.get("servers", {}), "servers")
+        return McpConfig(path, {name: _server(name, value) for name, value in servers.items()})
+    except DeclarationError as exc:
+        return McpConfig(path, problem=str(exc))
+
+
+def _server(name: str, value: Any) -> McpServer:
+    where = f"server {name!r}"
+    if not NAME.fullmatch(name):
+        raise DeclarationError(f"{where}: {NAME_RULE}")
+    table = declared.table(value, where)
+    declared.only_keys(table, {"command", "env", "looks", "leave_out", "timeout_s"}, where)
+    command = table.get("command")
+    if not isinstance(command, list) or not command or not all(isinstance(word, str) and word for word in command):
+        raise DeclarationError(f'{where}: command must be a list of words, for example ["/usr/bin/npx", "-y", "a-server@1.2.3"]')
+    if not command[0].startswith("/"):
+        raise DeclarationError(f"{where}: the program needs its whole path, such as /usr/bin/npx")
+    for word in command:
+        if CONTROL.search(word):
+            raise DeclarationError(f"{where}: command may not contain line breaks or control characters")
+        if word.startswith("~") or re.search(r"\$\{?[A-Za-z_]", word):
+            raise DeclarationError(f"{where}: {word!r} means something only to a shell, and there is none. Write it out")
+        if redact_secrets(word)[1]:
+            raise DeclarationError(f"{where}: command seems to hold a secret, which every program here could read. Pass it on with env")
+    names = _texts(table, "env", where)
+    for each in names:
+        if not VARIABLE.fullmatch(each):
+            raise DeclarationError(f"{where}: env has the names of variables only. Their values stay in your environment")
+    looks, leave_out = frozenset(_texts(table, "looks", where)), frozenset(_texts(table, "leave_out", where))
+    for each in looks | leave_out:
+        if not TOOL_NAME.fullmatch(each):
+            raise DeclarationError(f"{where}: {each!r} cannot be the name of a tool")
+    if looks & leave_out:
+        raise DeclarationError(f"{where}: {', '.join(sorted(looks & leave_out))} cannot be in looks and in leave_out")
+    return McpServer(name, tuple(command), tuple(names), looks, leave_out, declared.seconds(table.get("timeout_s", 60), 1, 3600, f"{where}: timeout_s"))
+
+
+def _texts(table: dict[str, Any], key: str, where: str) -> list[str]:
+    value = table.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(each, str) for each in value):
+        raise DeclarationError(f"{where}: {key} must be a list of names")
+    return value
+
+
+# ---------------------------------------------------------------------------
+# one running server
+
+
+class Connection:
+    """One server that was started. A thread takes in what it writes, and each request waits for its own answer."""
+
+    def __init__(self, server: McpServer, cancel: CancelToken | None = None):
+        self.server = server
+        self.version = ""
+        self.says = {}  # what the server calls itself
+        self.tools: dict[str, dict[str, Any]] = {}
+        self.tools_may_have_changed = False
+        self._silent = False  # it let a request run out of time and has said nothing since
+        self._began = time.monotonic()
+        try:
+            self._spawn()
+            self._agree(cancel)
+            self.list_tools(cancel)
+        except BaseException:
+            self.close()
+            raise
+
+    # ---- the program ------------------------------------------------------
+
+    def _spawn(self) -> None:
+        env = {name: os.environ[name] for name in (*ENVIRONMENT, *self.server.env) if name in os.environ}
+        lacking = [name for name in self.server.env if name not in env]
+        if lacking:
+            raise McpError(f"{self.server.name} needs {', '.join(lacking)} in the environment, and it is not set")
+        try:
+            self._process = subprocess.Popen(
+                self.server.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=Path.home(), start_new_session=True,
+            )
+        except OSError as exc:
+            raise McpError(f"{self.server.name} could not be started: {self.server.command[0]}: {exc.strerror}") from exc
+        self._answers: dict[int, dict[str, Any]] = {}
+        self._news = threading.Condition()
+        self._writing = threading.Lock()
+        self._number = 0
+        self._ended = ""  # why nothing more will come
+        self._errors: deque[str] = deque(maxlen=40)
+        os.set_blocking(self._process.stdin.fileno(), False)
+        self._readers = [
+            (threading.Thread(target=read, args=(stream,), daemon=True), stream)
+            for read, stream in ((self._take_in, self._process.stdout), (self._take_errors, self._process.stderr))
+        ]
+        for reader, _ in self._readers:
+            reader.start()
+
+    def _take_errors(self, stream: Any) -> None:
+        for line in iter(lambda: stream.readline(4096), b""):
+            self._errors.append(line.decode("utf-8", "replace").rstrip())
+
+    def _take_in(self, stream: Any) -> None:
+        why = "it ended"
+        for line in iter(lambda: stream.readline(MOST_BYTES + 1), b""):
+            if len(line) > MOST_BYTES:
+                why = f"it sent more than {MOST_BYTES // 1024 // 1024} MB at once"
+                self._signal(signal.SIGTERM)
+                break
+            try:
+                message = json.loads(line)
+            except (ValueError, RecursionError):
+                continue  # some servers print a greeting for people
+            for each in message if isinstance(message, list) else [message]:
+                if isinstance(each, dict):
+                    self._handle(each)
+        with self._news:
+            self._ended = why
+            self._news.notify_all()
+
+    def _handle(self, message: dict[str, Any]) -> None:
+        number, method, self._silent = message.get("id"), message.get("method"), False
+        if method is None:
+            with self._news:
+                if isinstance(number, int) and ("result" in message or "error" in message):
+                    self._answers[number] = message
+                    self._news.notify_all()
+        elif number is None:
+            self.tools_may_have_changed |= method == "notifications/tools/list_changed"
+        else:  # it wants something from Sakura: to ask the model, to ask the user, to know folders
+            refusal = {"error": {"code": NO_SUCH_METHOD, "message": "Sakura does not offer this"}}
+            try:
+                self._write({"jsonrpc": "2.0", "id": number, **({"result": {}} if method == "ping" else refusal)})
+            except McpError:
+                pass
+
+    def _write(self, message: dict[str, Any], within_s: float = 5.0) -> None:
+        data, deadline = json.dumps(message, ensure_ascii=False).encode() + b"\n", time.monotonic() + within_s
+        with self._writing:
+            while data:
+                try:
+                    data = data[os.write(self._process.stdin.fileno(), data):]
+                except BlockingIOError:
+                    if time.monotonic() > deadline:
+                        raise McpError(f"{self.server.name} does not read what it is sent") from None
+                    select.select([], [self._process.stdin], [], 0.05)
+                except (OSError, ValueError) as exc:
+                    raise McpError(self._why_it_ended()) from exc
+
+    def _why_it_ended(self) -> str:
+        said = redact_secrets(" / ".join(line for line in list(self._errors)[-3:] if line))[0]
+        return f"{self.server.name} does not run any more: {self._ended or 'it ended'}" + (f". It said: {said[:400]}" if said else "")
+
+    def _signal(self, which: int) -> None:
+        try:
+            os.killpg(self._process.pid, which)  # with everything it started
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    @property
+    def alive(self) -> bool:
+        """Whether to ask it again. One that hangs is started anew: it was told that nobody waits for that answer any more."""
+        return not self._ended and not self._silent and self._process.poll() is None
+
+    def close(self) -> None:
+        """Its input ends, which tells it to end as well. What does not listen is stopped."""
+        if not hasattr(self, "_process"):
+            return
+        try:
+            self._process.stdin.close()
+        except OSError:
+            pass
+        for which in (None, signal.SIGTERM, signal.SIGKILL):
+            if which is not None:
+                self._signal(which)
+            try:
+                self._process.wait(END_S)
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        for which in (signal.SIGTERM, signal.SIGKILL):  # what it left behind. Its output ends when the last of them has
+            self._signal(which)
+            for reader, stream in self._readers:
+                reader.join(END_S / 3)
+                if not reader.is_alive():
+                    stream.close()
+            if all(stream.closed for _, stream in self._readers):
+                break
+
+    # ---- the protocol -------------------------------------------------------
+
+    def _send(self, method: str, params: dict[str, Any]) -> int:
+        with self._news:
+            self._number += 1
+            number = self._number
+        if self.version in ("", NEWEST) and method != "initialize":
+            params = {**params, "_meta": {
+                "io.modelcontextprotocol/protocolVersion": NEWEST, "io.modelcontextprotocol/clientInfo": CLIENT, "io.modelcontextprotocol/clientCapabilities": {},
+            }}
+        self._write({"jsonrpc": "2.0", "id": number, "method": method, "params": params})
+        return number
+
+    def _wait(self, numbers: Iterable[int], within_s: float, cancel: CancelToken | None) -> tuple[int, dict[str, Any]] | None:
+        """The first of these requests that is answered. None when the time is over."""
+        numbers, deadline = tuple(numbers), time.monotonic() + within_s
+        with self._news:
+            while True:
+                for number in numbers:
+                    if number in self._answers:
+                        return number, self._answers.pop(number)
+                if self._ended:
+                    raise McpError(self._why_it_ended())
+                if cancel is not None and cancel.is_cancelled():
+                    self._no_longer_wanted(numbers, "cancelled")
+                    raise McpError("cancelled")
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return None
+                self._news.wait(min(left, 0.05))
+
+    def _no_longer_wanted(self, numbers: Iterable[int], why: str) -> None:
+        for number in numbers:
+            try:
+                self._write({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": number, "reason": why}}, 0.5)
+            except McpError:
+                return
+
+    def _result(self, message: dict[str, Any]) -> dict[str, Any]:
+        error, result = message.get("error"), message.get("result")
+        if error is not None:
+            facts = error if isinstance(error, dict) else {}
+            said = " ".join(redact_secrets(str(facts.get("message") or "no reason given"))[0].split())
+            raise McpError(f"{self.server.name} refused: {said[:400]}", facts.get("code"), facts.get("data"))
+        if not isinstance(result, dict):
+            raise McpError(f"{self.server.name} gave an answer that is not one")
+        kind = result.get("resultType", "complete")
+        if kind == "input_required":
+            raise McpError(f"{self.server.name} wants to ask something back first, and Sakura does not offer that")
+        if kind != "complete":
+            raise McpError(f"{self.server.name} gave an answer of an unknown kind: {str(kind)[:40]!r}")
+        return result
+
+    def request(self, method: str, params: dict[str, Any], within_s: float, cancel: CancelToken | None = None) -> dict[str, Any]:
+        number = self._send(method, params)
+        answer = self._wait([number], within_s, cancel)
+        if answer is None:
+            self._silent = True
+            self._no_longer_wanted([number], "no answer in time")
+            raise McpError(f"{self.server.name} did not answer within {within_s:g} seconds. What it was asked to do may still happen")
+        return self._result(answer[1])
+
+    def _left(self) -> float:
+        return max(0.0, self._began + START_S - time.monotonic())
+
+    def _agree(self, cancel: CancelToken | None) -> None:
+        """Find out which version the server speaks. The old way of beginning is only for a server that does not know the new one."""
+        asked = self._send("server/discover", {})
+        try:
+            answer = self._wait([asked], min(SILENT_S, self._left()), cancel)
+        except McpError:
+            if cancel is not None and cancel.is_cancelled():
+                raise
+            self.close()  # an old one may end at a first word that it does not know
+            self._spawn()
+            return self._greet([], cancel)
+        if answer is None:  # slow to start, or old and silent. Whichever answer comes first settles it
+            return self._greet([asked], cancel)
+        return self._settle(answer[1], cancel)
+
+    def _settle(self, message: dict[str, Any], cancel: CancelToken | None) -> None:
+        """What the answer to `server/discover` says."""
+        try:
+            result = self._result(message)
+            versions = result.get("supportedVersions")
+        except McpError as exc:
+            if exc.code != OTHER_VERSION:
+                return self._greet([], cancel)
+            versions = exc.data.get("supported") if isinstance(exc.data, dict) else None
+            result = {}
+        versions = [str(each) for each in versions] if isinstance(versions, list) else []
+        if result and NEWEST in versions:
+            self.version, self.says = NEWEST, _dict((result.get("_meta") or {}).get("io.modelcontextprotocol/serverInfo"))
+        elif set(versions) & set(WITH_GREETING):
+            self._greet([], cancel)
+        else:
+            raise McpError(f"{self.server.name} speaks no version that Sakura knows: {', '.join(versions)[:200] or 'it names none'}")
+
+    def _greet(self, also: list[int], cancel: CancelToken | None) -> None:
+        greeted = self._send("initialize", {"protocolVersion": WITH_GREETING[0], "capabilities": {}, "clientInfo": CLIENT})
+        while True:
+            answer = self._wait([*also, greeted], self._left(), cancel)
+            if answer is None:
+                raise McpError(f"{self.server.name} did not say anything within {START_S:g} seconds")
+            if answer[0] == greeted:
+                break
+            if "result" in answer[1]:  # it was only slow, and it knows the new way
+                return self._settle(answer[1], cancel)
+            also = []
+        result = self._result(answer[1])
+        version = str(result.get("protocolVersion"))
+        if version not in WITH_GREETING:
+            raise McpError(f"{self.server.name} speaks no version that Sakura knows: {version[:40]}")
+        self.version, self.says = version, _dict(result.get("serverInfo"))
+        self._write({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    # ---- tools ----------------------------------------------------------------
+
+    def list_tools(self, cancel: CancelToken | None = None) -> None:
+        self.tools_may_have_changed = False
+        found: dict[str, dict[str, Any]] = {}
+        cursor: dict[str, Any] = {}
+        for _ in range(MOST_PAGES):
+            result = self.request("tools/list", cursor, max(5.0, self._left()), cancel)
+            for tool in result.get("tools") if isinstance(result.get("tools"), list) else ():
+                if usable(tool) and len(found) < MOST_TOOLS:
+                    found.setdefault(tool["name"], {name: tool[name] for name in PINNED if name in tool})
+            if result.get("nextCursor") is None:
+                break
+            cursor = {"cursor": result["nextCursor"]}
+        self.tools = found
+
+    def call(self, name: str, args: dict[str, Any], cancel: CancelToken | None = None) -> dict[str, Any]:
+        return self.request("tools/call", {"name": name, "arguments": args}, self.server.timeout_s, cancel)
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def usable(tool: Any) -> bool:
+    """Whether this can be a tool at all: a name, arguments that are an object, and nothing of an unreasonable size."""
+    return (
+        isinstance(tool, dict) and isinstance(tool.get("name"), str) and TOOL_NAME.fullmatch(tool["name"]) is not None
+        and isinstance(tool.get("inputSchema"), dict) and tool["inputSchema"].get("type", "object") == "object"
+        and isinstance(tool.get("description", ""), str) and len(json.dumps(tool, default=str)) <= MOST_DEFINITION
+    )
+
+
+# ---------------------------------------------------------------------------
+# what the owner has seen
+
+
+class McpAccess:
+    """The owner's servers, what they trusted of each, and those that run now."""
+
+    def __init__(self, config: McpConfig, seen: Path):
+        self.config = config
+        self.seen = seen  # the file with the tools as they were shown
+        self._running: dict[str, Connection] = {}
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict[str, Any]:
+        try:
+            return _dict(_dict(json.loads(self.seen.read_text(encoding="utf-8"))).get("servers"))
+        except (OSError, ValueError):
+            return {}
+
+    def trusted(self, server: McpServer) -> dict[str, dict[str, Any]]:
+        """The tools as the owner saw them, by name. None of them when the program is another one now."""
+        facts = _dict(self._load().get(server.name))
+        if facts.get("command") != list(server.command) or facts.get("env") != list(server.env):
+            return {}
+        return {tool["name"]: tool for tool in facts.get("tools") or () if usable(tool)}
+
+    def state(self, server: McpServer) -> str:
+        """What keeps a server from being used, or nothing."""
+        if server.name not in self._load():
+            return "not trusted yet"
+        return "" if self.trusted(server) else "not trusted: its command, its variables or its tools are others now"
+
+    def trust(self, server: McpServer, connection: Connection) -> None:
+        servers = {**self._load(), server.name: {
+            "command": list(server.command), "env": list(server.env), "when": utc_now(), "version": connection.version, "tools": list(connection.tools.values()),
+        }}
+        write_private_json(self.seen, {"servers": servers})
+
+    def forget(self, name: str) -> bool:
+        servers = self._load()
+        if servers.pop(name, None) is None:
+            return False
+        write_private_json(self.seen, {"servers": servers})
+        return True
+
+    def connection(self, server: McpServer, cancel: CancelToken | None = None) -> Connection:
+        """The running server, started at the first use."""
+        with self._lock:
+            running = self._running.get(server.name)
+            if running is not None and not running.alive:
+                running.close()
+                running = None
+            if running is None:
+                running = self._running[server.name] = Connection(server, cancel)
+            if running.tools_may_have_changed:
+                running.list_tools(cancel)
+            return running
+
+    def call(self, server: McpServer, tool: dict[str, Any], args: dict[str, Any], cancel: CancelToken | None) -> dict[str, Any]:
+        connection = self.connection(server, cancel)
+        now = connection.tools.get(tool["name"])
+        if now != tool:
+            what = "does not offer this tool any more" if now is None else "describes this tool in other words than those you trusted"
+            raise McpError(f"{server.name} {what}, so nothing was run. The user can look at it: sakura mcp trust {server.name}")
+        return connection.call(tool["name"], args, cancel)
+
+    def close(self) -> None:
+        with self._lock:
+            for connection in self._running.values():
+                connection.close()
+            self._running.clear()
+
+
+# ---------------------------------------------------------------------------
+# capabilities
+
+
+def in_short(text: str, most: int = 240) -> str:
+    """The beginning of a description, up to the end of a sentence."""
+    text = " ".join(visible(text).split())
+    if len(text) <= most:
+        return text
+    cut = text[:most]
+    end = max(cut.rfind(mark) for mark in (". ", "! ", "? "))
+    return cut[: end + 1] if end > most // 3 else cut.rsplit(" ", 1)[0] + " ..."
+
+
+def origin(capability_id: str) -> str:
+    """The server that a capability belongs to, as in mcp.github. What it returned is no secret to itself."""
+    return ".".join(capability_id.split(".")[:2]) if capability_id.startswith("mcp.") else ""
+
+
+def not_typed(capability: Capability, args: dict[str, Any], ctx: CapabilityContext) -> list[str]:
+    """The words that such a request would carry out of here, although the user did not type them."""
+    return ctx.web.private_words(" ".join(strings(args)), origin(capability.id)) if ctx.web is not None else []
+
+
+def capability_id(server: str, tool: str) -> str:
+    """`createIssue` of the server github is mcp.github.create_issue."""
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", tool).lower().replace(".", "_")
+    return f"mcp.{server}.{name if name[0].isalpha() else 't' + name}"
+
+
+def mcp_capabilities(access: McpAccess) -> Iterator[Capability]:
+    taken: set[str] = set()
+    for server in access.config.servers.values():
+        for tool in access.trusted(server).values():
+            name = capability_id(server.name, tool["name"])
+            if tool["name"] not in server.leave_out and name not in taken:
+                taken.add(name)
+                yield _capability(access, server, tool, name)
+
+
+def strings(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, each in value.items():
+            yield str(key)
+            yield from strings(each)
+    elif isinstance(value, list):
+        for each in value:
+            yield from strings(each)
+
+
+def names_a_secret(text: str) -> str:
+    """The path to keys or passwords in an argument: all of it, or one of its words, as in `cat ~/.ssh/id_rsa`."""
+    text = unquote(text)
+    words = [word for word in re.split(r"[\s\"'`,;:=()<>|&]+", text) if "/" in word]
+    for word in [text, *words]:
+        try:
+            whole = Path(word).expanduser()
+            if is_sensitive_path(whole) or word is text and is_sensitive_path(whole.resolve()):
+                return word[:200]
+        except (RuntimeError, ValueError, OSError):  # not a path at all
+            continue
+    return ""
+
+
+def as_text(result: dict[str, Any]) -> tuple[str, list[str]]:
+    """What a tool returned, as text, and what of it cannot be shown as text."""
+    parts, left_out = [], []
+    for item in result.get("content") if isinstance(result.get("content"), list) else ():
+        kind, inner = _dict(item).get("type"), _dict(_dict(item).get("resource"))
+        if kind == "text":
+            parts.append(str(item.get("text", "")))
+        elif kind == "resource" and "text" in inner:
+            parts.append(f"{inner.get('uri', '')}\n{inner['text']}")
+        elif kind == "resource_link":
+            parts.append(f"{item.get('name', '')}: {item.get('uri', '')}")
+        else:
+            left_out.append(f"{str(kind)[:20]} ({str(_dict(item).get('mimeType') or inner.get('mimeType') or 'unknown kind')[:60]})")
+    if not any(part.strip() for part in parts) and "structuredContent" in result:
+        parts = [json.dumps(result["structuredContent"], ensure_ascii=False)]
+    text = redact_secrets(visible("\n".join(parts)))[0]
+    return text if len(text) <= MOST_TEXT else text[:MOST_TEXT] + f"\n...[{len(text) - MOST_TEXT:,} more characters]", left_out
+
+
+def _capability(access: McpAccess, server: McpServer, tool: dict[str, Any], name: str) -> Capability:
+    looks, schema = tool["name"] in server.looks, tool["inputSchema"]
+    properties = _dict(schema.get("properties"))
+    required = schema.get("required") if isinstance(schema.get("required"), list) else []
+
+    def check(args: dict[str, Any]) -> dict[str, Any]:
+        said = problem(args, schema)
+        if said:
+            raise ArgValidationError(f"{tool['name']}: {said}")
+        try:
+            size = len(json.dumps(args, allow_nan=False))
+        except (TypeError, ValueError) as exc:
+            raise ArgValidationError(f"{tool['name']}: {exc}") from exc
+        if size > MOST_ARGS:
+            raise ArgValidationError(f"{tool['name']}: more than {MOST_ARGS // 1024} kB of arguments")
+        for text in strings(args):
+            secret = names_a_secret(text)
+            if secret:
+                raise ArgValidationError(f"refusing sensitive path: {secret}")
+        return args
+
+    def preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+        return {
+            "mutates": not looks,
+            "effect": f"use {tool['name']} of the MCP server {server.name}: {in_short(tool.get('description', ''), 160) or 'it does not say what that does'}",
+            "on": f"the program {Path(server.command[0]).name} here. Sakura cannot see what it sends elsewhere",
+        }
+
+    def binding(args: dict[str, Any], ctx: CapabilityContext) -> str:
+        """An approval is void when the program or what the owner saw of the tool is another one."""
+        return hashlib.sha256(json.dumps([server.command, server.env, tool], sort_keys=True).encode()).hexdigest()
+
+    def run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+        result = access.call(server, tool, args, ctx.cancel_token)
+        text, left_out = as_text(result)
+        output = {"server": server.name, "text": text, **({"not shown": left_out} if left_out else {})}
+        if result.get("isError"):
+            raise CapabilityError(f"{server.name} reported an error: {' '.join(text.split())[:400] or 'without a word'}", output)
+        return output
+
+    return Capability(
+        id=name,
+        description=in_short(tool.get("description", "")) or f"{tool['name']} of {server.name}",
+        args={
+            key: ArgSpec("json", in_short(str(_dict(each).get("description") or ""), 200), required=key in required, schema=each, root=schema)
+            for key, each in properties.items()
+        },
+        risk=frozenset({"external"} if looks else {"external", "modify"}),
+        permission=f"use the MCP server {server.name}, a program that runs with your rights",
+        idempotency="not known to Sakura",
+        rollback="not known to Sakura",
+        preview_fn=preview,
+        run_fn=run,
+        verify_fn=lambda ctx, args, output: VerificationResult(True, f"{server.name} reported no error. Sakura cannot check what it did"),
+        timeout_s=server.timeout_s + START_S,
+        normalize_fn=check,
+        binding_fn=binding,
+        on_shelf=True,
+        paths=False,
+        only_looks=looks,
+    )
+
+
+# ---------------------------------------------------------------------------
+# for people
+
+
+def mcp_lines(access: McpAccess) -> list[str]:
+    """What is declared and what of it Sakura uses."""
+    config = access.config
+    if config.problem:
+        return [f"error: {config.path} is ignored: {config.problem}"]
+    if not config.servers:
+        return [f"No MCP servers are declared in {config.path}.", "An example to start from: sakura mcp template"]
+    lines = []
+    for server in config.servers.values():
+        tools = [name for name in access.trusted(server) if name not in server.leave_out]
+        state = access.state(server)
+        lines.append(f"{server.name}: " + (f"{state}. To see its tools and decide: sakura mcp trust {server.name}" if state else f"{len(tools)} tools, trusted"))
+        lines.append(f"  {' '.join(server.command)}")
+        for name in tools:
+            lines.append(f"  {capability_id(server.name, name).partition('.')[2]}  ({'only looks' if name in server.looks else 'asks every time'})")
+        unknown = sorted((server.looks | server.leave_out) - set(access.trusted(server))) if tools else []
+        if unknown:
+            lines.append(f"  mcp.toml names tools that it does not have: {', '.join(unknown)}")
+    return lines
+
+
+def mcp_problem(access: McpAccess) -> str:
+    """One sentence for `sakura health`, or nothing."""
+    if access.config.problem:
+        return f"{access.config.path} is ignored: {access.config.problem}"
+    waiting = [server.name for server in access.config.servers.values() if access.state(server)]
+    return f"not used until you trust them: {', '.join(waiting)} (sakura mcp trust NAME)" if waiting else ""

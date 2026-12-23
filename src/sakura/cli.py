@@ -41,6 +41,9 @@ from .manifest_bridge import (
     format_bridge_catalog,
     format_bridge_payload,
 )
+from .mcp import mcp_problem
+from .mcp_cli import ACTIONS as MCP_ACTIONS
+from .mcp_cli import add_parser as add_mcp_parser
 from .memory import MemoryError
 from .model_packages import ModelPackageError
 from .namespace import NAMESPACES, route_argv
@@ -85,6 +88,7 @@ SUBCOMMANDS = [
     "audit",
     "manifest",
     "remote",
+    "mcp",
     "web",
     "browser",
     "status",
@@ -2034,6 +2038,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
     manifest = app.manifest()
     checks["manifest"] = {"status": manifest.status, "warnings": manifest.warnings}
     checks["remote"] = {"hosts": len(app.remote.hosts), "problem": app.remote.problem}
+    checks["mcp"] = {"servers": len(app.mcp.config.servers), "problem": mcp_problem(app.mcp)}
     checks["web"] = {"mode": app.web.mode, "problem": app.web.problem() if app.web.enabled else ""}
     checks["browser"] = {"mode": app.browser.mode, "problem": app.browser.missing() if app.browser.enabled else ""}
     checks["model_roles"] = {
@@ -2092,6 +2097,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
         for error in privacy.get("errors", []):
             print(f"  - [{error['code']}] {error['message']}")
         print(f"other computers: {f'{app.remote.path} is ignored: {app.remote.problem}' if app.remote.problem else len(app.remote.hosts)}")
+        print(f"mcp servers: {checks['mcp']['servers']}" + (f", {checks['mcp']['problem']}" if checks["mcp"]["problem"] else ""))
         for name in ("web", "browser"):
             print(f"{name}: {checks[name]['mode']}" + (f", but {checks[name]['problem']}" if checks[name]["problem"] else ""))
         print(f"manifest: {manifest.status}")
@@ -2562,6 +2568,8 @@ def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
             candidates.extend(["list", "show", "approve", "deny"])
         elif sub == "remote":
             candidates.extend(app.remote.hosts if prior[-1] == "check" else ["list", "check", "template"])
+        elif sub == "mcp":
+            candidates.extend(app.mcp.config.servers if prior[-1] in ("check", "trust", "forget") else MCP_ACTIONS)
         elif sub == "web":
             candidates.extend(WEB_MODES)
         elif sub == "browser":
@@ -2710,6 +2718,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_caps.set_defaults(func=_cmd_capabilities)
 
     add_kit_parser(sub)
+    add_mcp_parser(sub)
     add_web_parser(sub)
     add_browser_parser(sub)
 

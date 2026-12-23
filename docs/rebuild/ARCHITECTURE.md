@@ -584,7 +584,7 @@ capabilities. A JSON Schema is shipped at `schemas/machine-profile.v1.schema.jso
   `sakura eval --category web`).
 - Browser: absent by default, for cloud models and without its driver; an approval for every press and text, for that control on that
   page; no password, code or card number; no controls on a page with a human check; public addresses only, also for scripts and
-  sockets (`tests/test_browser.py`, `browser/tests/`, `sakura eval --category browser`). `scripts/break_browser_rules.py` takes the rules out one by one
+  sockets (`tests/test_browser.py`, `browser/tests/`, `sakura eval --category browser`). `scripts/break_rules.py` takes the rules out one by one
   and checks that a test notices.
 - Memory separation/no implicit ingestion; jobs persist across new processes; logs and
   cancellation recorded; audit hash-chain detects tampering.

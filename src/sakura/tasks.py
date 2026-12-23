@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .approvals import ApprovalError
-from .capabilities import CapabilityContext, CapabilityError, resolve_path_arguments
+from .capabilities import CapabilityContext, CapabilityError
 from .db import Database, utc_now
 from .executor import Executor
 from .proc import CancelToken
@@ -271,7 +271,7 @@ class TaskManager:
                 capability = self.executor.registry.get(capability_id)
                 if capability.steps_fn is not None:
                     raise TaskError("a task may not contain a plan: give its steps to the task")
-                normalized = resolve_path_arguments(capability.validate(args), work_cwd)
+                normalized = capability.prepare(args, work_cwd)
             except (CapabilityError, ValueError, TypeError) as exc:
                 raise TaskError(f"step {step_id!r} is invalid: {exc}") from exc
             decision = self.executor.policy.evaluate(

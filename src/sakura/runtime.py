@@ -15,6 +15,7 @@ class RuntimePaths:
     db_path: Path
     manifest_path: Path
     remote_path: Path
+    mcp_path: Path
     systemd_user_dir: Path
     repo_root: Path
 
@@ -42,6 +43,7 @@ class RuntimePaths:
             )
         ).expanduser()
         remote_path = Path(env.get("SAKURA_REMOTE", config_dir / "remote.toml")).expanduser()
+        mcp_path = Path(env.get("SAKURA_MCP", config_dir / "mcp.toml")).expanduser()
         systemd_user_dir = Path(
             env.get("SAKURA_SYSTEMD_DIR", home / ".config" / "systemd" / "user")
         ).expanduser()
@@ -53,6 +55,7 @@ class RuntimePaths:
             db_path=db_path,
             manifest_path=manifest_path,
             remote_path=remote_path,
+            mcp_path=mcp_path,
             systemd_user_dir=systemd_user_dir,
             repo_root=repo_root,
         )

@@ -35,6 +35,7 @@ from .manifest_bridge import (
     format_bridge_catalog,
     format_bridge_payload,
 )
+from .mcp import mcp_lines, mcp_problem
 from .memory import MemoryError as NoteError
 from .namespace import NAMESPACES, note_to_remember, route_argv, route_text
 from .planner import Paused, PlanResult
@@ -85,6 +86,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "help": ("all",),
     "jobs": ("cancel", "logs", "status"),
     "manifest": ("bridge", "commands", "namespaces", "resolve", "show", "status"),
+    "mcp": ("list",),
     "memory": ("add", "delete", "list", "search"),
     "models": (),
     "new": (),
@@ -107,7 +109,7 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
   Look       status, models, capabilities, docs search WORDS
   Act        ?sysadmin restart nginx    ?files find large PDFs
              ?git status                ?music convert a.mp3 to opus
-  Elsewhere  ssh to HOST, then COMMAND, then COMMAND    remote
+  Elsewhere  ssh to HOST, then COMMAND, then COMMAND    remote, mcp
   Approve    approve, approvals, permissions
   Web        web, web on, web off
   Browser    browser, browser open, browser pause
@@ -253,9 +255,14 @@ class Gateway:
             f"Active role/model: primary ({model_text})",
             f"Capabilities: {len(self.app.registry.list())}  Memory items: {self.app.memory.count()}  Jobs: {len(self.app.jobs.list(limit=100))}",
             f"Optional machine manifest: {manifest.status}",
-            *([f"warning: {self.app.remote.path} is ignored: {self.app.remote.problem}"] if self.app.remote.problem else []),
+            *(f"warning: {problem}" for problem in self._ignored()),
             "Works offline. Type 'help' for commands, 'quit' to exit.",
         ]
+
+    def _ignored(self) -> list[str]:
+        """What the owner declared and Sakura does not use."""
+        remote, servers = self.app.remote, mcp_problem(self.app.mcp)
+        return [f"{remote.path} is ignored: {remote.problem}"] * bool(remote.problem) + [f"MCP servers: {servers}"] * bool(servers)
 
     def welcome(self) -> list[str]:
         """The banner for a real terminal: what is running, where, and what is waiting."""
@@ -274,11 +281,10 @@ class Gateway:
         ]
         facts = [clean(folder), datetime.now().strftime("%a %-d %b %H:%M")]
         facts += [f"{count} {one if count == 1 else many}" for count, one, many in counts if count]
-        remote = self.app.remote
         return [
             theme("accent", "✿ Sakura") + f" {__version__}  " + theme("dim", model + where),
             theme("dim", "  " + ", ".join(facts)),
-            *([theme("warn", clean(f"  {remote.path} is ignored: {remote.problem}"))] if remote.problem else []),
+            *(theme("warn", clean(f"  {problem}")) for problem in self._ignored()),
             theme("dim", "  Ask anything, or type help. Ctrl-C stops an answer, Ctrl-D leaves."),
         ]
 
@@ -881,6 +887,9 @@ class Gateway:
         if command == "remote":
             self.emit_block(remote_lines(self.app.remote))
             return True
+        if command == "mcp":
+            self.emit_block(mcp_lines(self.app.mcp))
+            return True
         if command == "browser":
             try:
                 self.emit_block(browser_lines(self.app, tokens[1:]))
@@ -1018,6 +1027,7 @@ class Gateway:
                 "  approvals                pending/decided approvals",
                 "  approve [ID]             review a waiting request and decide",
                 "  remote                   other computers and what Sakura may run there",
+                "  mcp                      tools from other programs (MCP servers), and which of them you trust",
                 "  web [off|ask|on]         whether Sakura may look things up on the web, and what it looked up",
                 "  ssh to <host>, then <command>, then ...  run declared remote commands in order",
                 "  manifest [status|commands|namespaces|bridge|resolve CMD OP [args]]  optional manifest bridge (read-only)",

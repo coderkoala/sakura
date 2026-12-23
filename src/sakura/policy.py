@@ -8,6 +8,7 @@ from typing import Any
 
 from .browser import BROWSER_IDS
 from .capabilities import Capability, CapabilityContext, is_sensitive_path, resolve_path
+from .mcp import not_typed
 from .web import LOOKUP_IDS, SEARCH_ID, WebAccess
 
 PATH_ARG_KEYS = frozenset({"input", "output", "root", "path"})
@@ -62,14 +63,21 @@ class Policy:
     def __init__(self, web: WebAccess | None = None):
         self.web = web  # the owner's setting for looking things up
 
-    def _allowed_beforehand(self, capability: Capability, args: dict[str, Any], ctx: CapabilityContext, risks: set[str]) -> tuple[bool, str]:
+    def _allowed_beforehand(self, capability: Capability, args: dict[str, Any], ctx: CapabilityContext, risks: set[str], source: str) -> tuple[bool, str]:
         """Whether something the user agreed to earlier covers this request, and the reason for the records.
 
-        There are two such permissions. `[web] mode` is for the two capabilities that look things up. It never covers words that the
-        user did not type and that are from here. The other one is an approval to look at pages in the browser window for the rest of a
-        conversation. Both waive the approval that `external` needs, and nothing else.
+        There are three such permissions. `[web] mode` is for the two capabilities that look things up, and `looks` in `mcp.toml` for the tools
+        that it names. They never cover words that the user did not type and that are from here. The third is an approval to look at pages in
+        the browser window for the rest of a conversation. All of them waive the approval that `external` needs, and nothing else.
         """
         plain = f"external ({APPROVAL_RISKS['external']})"
+        if capability.only_looks and risks == {"external"}:
+            if source == "model" and ctx.web is None:
+                return False, "external (Sakura cannot tell whose words these are)"
+            private = not_typed(capability, args, ctx)
+            if private:
+                return False, f"external (you did not type these words, they are from your notes, files or computer: {', '.join(private[:20])})"
+            return True, "allowed beforehand: you declared that this tool only looks"
         if capability.id in BROWSER_IDS:
             looks = risks == {"external"} and ctx.web is not None and ctx.web.window_allowed
             return looks, "allowed beforehand: looking in the browser window was approved for this conversation" if looks else plain
@@ -106,7 +114,7 @@ class Policy:
         path_denials = [
             reason
             for target, values in [(capability, args), *capability.steps(args, ctx)]
-            for reason in self._check_paths(target.id, values, ctx, actor)
+            for reason in (self._check_paths(target.id, values, ctx, actor) if target.paths else ())
         ]
         if path_denials:
             return PolicyDecision(
@@ -120,7 +128,7 @@ class Policy:
         required_risks: set[str] = set()
         for risk in sorted(risks & APPROVAL_RISKS.keys()):
             if risk == "external":
-                allowed, reason = self._allowed_beforehand(capability, args, ctx, risks)
+                allowed, reason = self._allowed_beforehand(capability, args, ctx, risks, source)
                 reasons.append(reason)
                 if not allowed:
                     required_risks.add(risk)

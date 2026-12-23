@@ -11,6 +11,7 @@ from typing import Any, Callable, Iterable
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .context import estimate_tokens
+from .schema import in_short
 from .verify import VerificationResult
 from .words import words
 
@@ -40,6 +41,9 @@ CLOSE_ENOUGH = 0.35  # of the best match's score
 
 
 def argument(name: str, spec: ArgSpec) -> str:
+    if spec.type == "json":
+        about = spec.description[:80]
+        return f"{name}{'' if spec.required else '?'}: {in_short(spec.schema, spec.root)}" + (f" ({about})" if about else "")
     if spec.choices:
         kind = "|".join(spec.choices)
     elif spec.type == "int":
@@ -52,8 +56,14 @@ def argument(name: str, spec: ArgSpec) -> str:
 def line(capability: Capability) -> str:
     """One tool on one line, short enough to list several."""
     args = ", ".join(argument(name, spec) for name, spec in capability.args.items())
-    asks = "" if capability.risk == {"read"} else ". Asks the user first"
+    asks = "" if capability.risk == {"read"} or capability.only_looks else ". Asks the user first"
     return f"- {capability.id} {{{args}}}: {capability.description}{asks}"
+
+
+def subject(capability_id: str) -> str:
+    """`battery` for battery.status. A tool of an MCP server goes by the name of the server."""
+    first, _, rest = capability_id.partition(".")
+    return rest.partition(".")[0] if first == "mcp" else first
 
 
 class Shelf:
@@ -69,7 +79,7 @@ class Shelf:
         self._common = Counter(word for counted in self._words.values() for word in counted)
 
     def subjects(self, allows: Callable[[str], bool] = lambda capability_id: True) -> list[str]:
-        return sorted({capability_id.partition(".")[0] for capability_id in self.capabilities if allows(capability_id)})
+        return sorted({subject(capability_id) for capability_id in self.capabilities if allows(capability_id)})
 
     def rule(self, allows: Callable[[str], bool]) -> str:
         """What the fixed prompt says about the shelf: the subjects, not the tools."""
@@ -84,8 +94,7 @@ class Shelf:
 
     def similar(self, name: str) -> list[str]:
         """What a wrong name may have meant."""
-        subject = name.partition(".")[0]
-        same = [each for each in self.capabilities if each.partition(".")[0] == subject]
+        same = [each for each in self.capabilities if subject(each) == subject(name)]
         return same or [each.id for each in self.find(name)[:3]]
 
     def find(self, text: str, allows: Callable[[str], bool] = lambda capability_id: True) -> list[Capability]:
@@ -120,8 +129,8 @@ def find_capability(shelf: Shelf) -> Capability:
     """`tools.find`: what else there is. It reads Sakura's own list and nothing else."""
 
     def look(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-        subject = [each for each in shelf.capabilities.values() if each.id.partition(".")[0] in args["about"].lower().split()]
-        found = list(dict.fromkeys([each.id for each in [*subject, *shelf.find(args["about"])]]))[:8]
+        named = [each for each in shelf.capabilities.values() if subject(each.id) in args["about"].lower().split()]
+        found = list(dict.fromkeys([each.id for each in [*named, *shelf.find(args["about"])]]))[:8]
         if not found:
             raise CapabilityError(f"there is no tool about {args['about']!r}. There are tools about: {', '.join(shelf.subjects())}")
         return {"tools": [line(shelf.capabilities[name])[2:] for name in found]}

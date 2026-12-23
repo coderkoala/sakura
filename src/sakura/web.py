@@ -168,10 +168,10 @@ class Lookups:
         self.shown: list[int] = []  # the numbers of the pages that text was taken from
         self._heard = ""  # what the user typed in this conversation
         self._typed: set[str] = set()  # the addresses in it
-        self._private: set[str] = set()  # words from notes, files and this computer
+        self._private: dict[str, set[str]] = {}  # words from notes, files and this computer, and where each was seen
         self._documents: dict[str, Document] = {}
         self._snippets: dict[str, str] = {}  # what the search service said about a page, squashed
-        self.used_local = False  # whether something else than the web was used to answer
+        self.came_from: set[str] = set()  # what else than the web was used to answer: the name of an MCP server, or "" for this computer
         self._saved: dict[int, dict[str, Any]] = {}  # the pages of earlier questions, as they are in the conversation
         self._done: set[Any] = set()
         self._lock = threading.Lock()
@@ -183,18 +183,24 @@ class Lookups:
         self._heard += " \n" + text
         self._typed.update(addresses_in(text))
 
-    def hide(self, data: Any) -> None:
-        """This came from a note, a file or this computer. Its words are not searched for without the user's approval."""
+    def hide(self, data: Any, origin: str = "") -> None:
+        """This came from a note, a file or this computer. Its words do not leave without the user's approval, except to where they came from."""
         for text in _values(data):
-            self._private.update(terms(text))
+            for term in terms(text):
+                self._private.setdefault(term, set()).add(origin)
 
-    def private_words(self, query: str) -> list[str]:
-        """The words of a search that are from here and that the user did not type."""
+    def took(self, data: Any, origin: str) -> None:
+        """A result that the answer is made from, and that is not from the web."""
+        self.hide(data, origin)
+        self.came_from.add(origin)
+
+    def private_words(self, query: str, to: str = "") -> list[str]:
+        """The words of a request that are from here and that the user did not type."""
         years = {str(datetime.now().year + offset) for offset in (-1, 0, 1)}
-        free = COMMON | years | set(terms(self._heard))
+        free, known_there = COMMON | years | set(terms(self._heard)), {to} if to else set()
         return [
             word for word in dict.fromkeys(terms(query))
-            if word in self._private and word not in free and not (word.isdigit() and len(word) < 3)
+            if self._private.get(word, set()) - known_there and word not in free and not (word.isdigit() and len(word) < 3)
         ]
 
     # ---- pages and their numbers --------------------------------------------

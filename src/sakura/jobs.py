@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .approvals import ApprovalError
-from .capabilities import CapabilityContext, resolve_path_arguments
+from .capabilities import CapabilityContext
 from .db import Database, utc_now
 from .executor import Executor
 from .privacy import redact_secrets
@@ -251,7 +251,7 @@ class JobManager:
         if actor != "user":
             raise JobError("only user CLI may schedule jobs; model-proposed actions need explicit approval")
         capability = self.executor.registry.get(capability_id)
-        normalized = resolve_path_arguments(capability.validate(args), os.getcwd())
+        normalized = capability.prepare(args, os.getcwd())
         ctx = CapabilityContext(cwd=os.getcwd(), memory=self.executor.memory_store)
         decision = self.executor.policy.evaluate(
             capability, normalized, ctx, actor="user", source="job"

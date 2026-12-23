@@ -21,6 +21,7 @@ from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, n
 from .conversations import ConversationStore
 from .db import Database, utc_now
 from .executor import ExecutionResult, Executor
+from .mcp import origin
 from .model_packages import ModelPackageVerificationError
 from .models import ModelRegistry, ModelResolutionError
 from .plans import PLAN_ID
@@ -58,7 +59,7 @@ class Tried:
             if result.status not in ("timed_out", "cancelled"):  # those may work the next time
                 self._failed[call] = result.error or result.status
             return False
-        done = self._looked if capability.risk == {"read"} else self._changed
+        done = self._changed if capability.changes else self._looked
         new = call not in done
         if done is self._changed:  # what was seen before may look different now, and what failed may work
             self._looked.clear()
@@ -339,7 +340,8 @@ class Planner:
 
     def _lookups(self, messages: list[dict[str, Any]], text: str, notes: list[str], saved: bool) -> Lookups | None:
         """What the web and the browser may be asked for this question, as far as the conversation up to now decides it."""
-        if self.web is None or not (self.web.enabled or (self.browser is not None and self.browser.enabled)):
+        reaches_out = any(capability.only_looks for capability in self.registry.list())
+        if self.web is None or not (self.web.enabled or reaches_out or (self.browser is not None and self.browser.enabled)):
             return None
         lookups = Lookups(self.web, saved=saved)
         lookups.hide([socket.gethostname(), os.getcwd(), local_timezone_name(), notes])
@@ -350,11 +352,11 @@ class Planner:
             elif "approval_id" in facts:
                 approval = self._approval(facts["approval_id"])
                 if approval is None or approval["capability_id"] not in LOOKUP_IDS:
-                    lookups.hide([message["content"], self._approval_outcome(facts["approval_id"])])
+                    lookups.hide([message["content"], self._approval_outcome(facts["approval_id"])], origin(approval["capability_id"]) if approval else "")
                 lookups.allowed |= self._holds_on(approval)
                 lookups.window_allowed |= self._holds_on(approval, BROWSER_IDS)
             elif not facts.get("public"):
-                lookups.hide(message["content"])
+                lookups.hide(message["content"], facts.get("origin", ""))
             lookups.restore(facts.get("pages") or [])
         lookups.hear(text)
         return lookups
@@ -643,8 +645,7 @@ class Planner:
                 lookups.allowed |= self._holds_on(self._approval(paused.approval_id))
                 lookups.window_allowed |= self._holds_on(self._approval(paused.approval_id), BROWSER_IDS)
                 if approved.capability_id not in LOOKUP_IDS:
-                    lookups.hide([approved.output, approved.error])
-                    lookups.used_local = True
+                    lookups.took([approved.output, approved.error], origin(approved.capability_id))
             prompt.add_result(
                 paused.call_id,
                 f"capability:{approved.capability_id}",
@@ -895,7 +896,8 @@ class Planner:
                 answer = "\n\n".join([*prompt.said(), answer])
                 sources = cited(answer, lookups.pages, lookups.shown) if lookups is not None else []
                 about_web = {
-                    **({"public": True} if not lookups.used_local else {}),
+                    **({"public": True} if not lookups.came_from else {}),
+                    **({"origin": min(lookups.came_from)} if len(lookups.came_from) == 1 and lookups.came_from != {""} else {}),
                     **({"pages": lookups.new_pages} if lookups.new_pages else {}),
                 } if lookups is not None else {}
                 if save and self.conversations and conv_id:
@@ -1033,9 +1035,8 @@ class Planner:
                         **base_meta,
                     )
                 further |= tried.add(self.registry.get(capability_id), args, result) or capability_id in BROWSER_IDS
-                if lookups is not None and capability_id not in LOOKUP_IDS:
-                    lookups.hide([result.output, result.error])
-                    lookups.used_local = True
+                if lookups is not None and capability_id not in (*LOOKUP_IDS, FIND_ID):
+                    lookups.took([result.output, result.error], origin(capability_id))
                 prompt.add_result(
                     call.id,
                     f"capability:{capability_id}",

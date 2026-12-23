@@ -14,7 +14,6 @@ from .capabilities import (
     CapabilityError,
     CapabilityRegistry,
     VerificationError,
-    resolve_path_arguments,
 )
 from .db import utc_now
 from .policy import Policy, canonical_args_json, request_digest
@@ -316,7 +315,7 @@ class Executor:
                 )
 
         try:
-            normalized = resolve_path_arguments(capability.validate(args), ctx.cwd)
+            normalized = capability.prepare(args, ctx.cwd)
             planned = capability.steps(normalized, ctx)
             digest = request_digest(capability, normalized, ctx)
         except CapabilityError as exc:

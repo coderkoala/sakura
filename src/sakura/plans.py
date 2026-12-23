@@ -98,7 +98,7 @@ def _what_happened(state: str, done: list[dict[str, Any]]) -> str:
 def plan_capability(registry: CapabilityRegistry, tasks: TaskManager) -> Capability:
     def steps(args: dict[str, Any], ctx: CapabilityContext) -> list[tuple[Capability, dict[str, Any]]]:
         parsed = [parse_step(text, registry) for text in args["steps"]]
-        return [(capability, resolve_path_arguments(values, ctx.cwd)) for capability, values in parsed]
+        return [(capability, resolve_path_arguments(values, ctx.cwd) if capability.paths else values) for capability, values in parsed]
 
     def normalize(args: dict[str, Any]) -> dict[str, Any]:
         if not args["steps"]:
