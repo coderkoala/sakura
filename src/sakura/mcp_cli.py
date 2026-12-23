@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import shutil
 import sys
 import textwrap
 from typing import Any
@@ -121,7 +122,7 @@ def facts(app: Any) -> dict[str, Any]:
 def _mcp(app: Any, args: argparse.Namespace) -> int:
     try:
         if args.action == "template":
-            print(TEMPLATE, end="")
+            print(TEMPLATE.replace('"/usr/bin/npx"', json.dumps(shutil.which("npx") or "/usr/bin/npx")), end="")
         elif args.action == "trust":
             if len(args.names) != 1:
                 raise CapabilityError("name one server: sakura mcp trust NAME")

@@ -1,7 +1,7 @@
 """Break one rule at a time in a copy, and see whether the tests notice: browser|mcp REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py or tests/test_mcp.py, one to the browser's driver on repeats.test.js and links.test.js in
-browser/tests.
+browser/tests. The repo is copied once, at the start.
 """
 import shutil
 import subprocess
@@ -130,7 +130,11 @@ MCP = {
  "a schema that names itself": ("schema.py", "if not isinstance(schema, dict) or depth > 4:", "if not isinstance(schema, dict):"),
  "arguments give orders": ("schema.py", '" ".join(visible(_short(schema, schema if root is None else root, 0)).split())', "_short(schema, schema if root is None else root, 0)"),
 }
-area, root, out = {"browser": BROWSER, "mcp": MCP}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+area, repo, out = {"browser": BROWSER, "mcp": MCP}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
+for part in ("src", "tests", "browser"):
+    shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
+(root / "browser/node_modules").symlink_to(repo / "browser/node_modules")
 
 
 def run(item):

@@ -263,7 +263,7 @@ sakura mcp forget files      # Sakura does not use it any more
 about = "my documents: letters, lists, trips"     # what it is for, in your words
 command = ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/home/you/Documents"]
 looks = ["read_text_file", "read_multiple_files", "list_directory", "directory_tree", "search_files", "list_allowed_directories"]
-leave_out = ["read_file", "delete_file"]          # Sakura does not get these
+leave_out = ["read_file", "delete_file", "delete_directory"]    # Sakura does not get these
 ```
 
 Then ask as usual: "what is on my shopping list", "add rice to it".
@@ -280,7 +280,7 @@ Then ask as usual: "what is on my shopping list", "add rice to it".
 | Key | Meaning | Left out |
 | --- | --- | --- |
 | `about` | what it is for, in your words, up to 160 characters. The model reads this all the time: without it, it often does not think of the server | nothing |
-| `command` | the program with its whole path (`command -v npx` shows it) and its words, one each. There is no shell, so no `~` and no `$HOME` | required |
+| `command` | the program with its whole path (`command -v npx` shows it, and the template has it already) and its words, one each. When a path has a version in it, as with `mise`, take the one that stays the same after an update: `~/.local/share/mise/shims/npx`, written out. There is no shell, so no `~` and no `$HOME` | required |
 | `looks` | tools that only look, by the names that the server gives them | none: all of them ask |
 | `leave_out` | tools that Sakura does not get | none |
 | `env` | names of variables that it gets from your environment, such as `"GITHUB_TOKEN"`. Never a value | only the usual ones, such as `HOME` and `PATH` |

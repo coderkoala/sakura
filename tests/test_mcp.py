@@ -485,6 +485,12 @@ class TrustTests(McpCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(self.run_cli("template")[1])
         self.assertEqual(load_mcp(path).problem, "", "the example is a good file")
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}):  # `npx` is not at the same place everywhere
+            self.assertIn('["/usr/bin/npx", ', self.run_cli("template")[1])
+            npx = self.tmp / "npx"
+            npx.write_text("")
+            npx.chmod(0o700)
+            self.assertIn(f'["{npx}", ', self.run_cli("template")[1])
         self.trust(more='looks = ["look", "lok"]')
         text = self.run_cli()[1]
         for part in ("notes: 10 tools, trusted", "notes.look  (only looks)", "notes.write_note  (asks every time)", "names tools that it does not have: lok"):
