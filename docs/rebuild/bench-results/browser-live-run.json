@@ -1,0 +1,111 @@
+{
+ "when": "2026-12-23 20:09",
+ "commit": "rust-v0.0.58-40-gee2756419-dirty",
+ "ask": "Open example.org in the browser window, follow the link on that page, and tell me in one sentence what the page behind it is about.",
+ "seconds": 24.3,
+ "approvals": 1,
+ "window": {
+  "url": "https://www.iana.org/help/example-domains",
+  "title": "Example Domains",
+  "tabs": 1,
+  "display": {
+   "processes": 11,
+   "started hidden": false,
+   "drawn by": [
+    "Wayland"
+   ]
+  },
+  "socket": "0o600",
+  "profile": "0o700"
+ },
+ "shown": [
+  "Open example.org in the browser window, follow the link on that page, and tell me in one sentence what the page behind it is about.\n? Sakura wants to run browser.open example.org on your browser window\n  Nothing has run. To see exactly what would, and decide: type approve\n\nsakura> ",
+  "approve\n╭ Approval required: browser.open ─────────────────────────────────────────────────────╮\n│ Open https://example.org/                                                            │\n│                                                                                      │\n│ arguments:  {\"address\": \"example.org\"}                                               │\n│ afterwards: in this conversation Sakura opens and reads pages there without asking   │\n│             again, signed in as you where that window is. It still asks before it    │\n│             presses or types anything                                                │\n│ on:         your browser window                                                      │\n│ scope:      conversation                                                             │\n│ risk:       external                                                                 │\n│ undo:       none; the site has seen the visit                                        │\n│ asked by:   the model                                                                │\n│ reasons:    external (it acts outside this computer)                                 │\n│ expires:    20:19:02                                                                 │\n│ digest:     b964a57ddbbaa2fdc44f7c855813a39ef2efa33d9c562d172c7823bcc950f346         │\n╰──────────────────────────────────────────────────────────────────────────────────────╯\nApprove these exact arguments? [y/N] ",
+  "y\n✓ browser.open example.org  2.4 s\n  the window shows example.org\n✓ browser.click e13  6.9 s\n\nThe page behind the link is IANA's \"Example Domains\" page, which explains that domains\nlike example.com and example.org are reserved for documentation and illustrative\nexamples and cannot be registered or transferred.\n13.0 s to the first words, 14.4 s in all, 75 tokens\n\nsakura> "
+ ],
+ "log": [
+  {
+   "what": "browser.open",
+   "status": "approval_required",
+   "details": {
+    "stage": "approval",
+    "reasons": [
+     "external (it acts outside this computer)"
+    ],
+    "approval_id": "apr_d559d9a0b8294138",
+    "args_digest": "b964a57ddbbaa2fdc44f7c855813a39ef2efa33d9c562d172c7823bcc950f346",
+    "error": "approval required; approve with exact digest",
+    "model_package": {
+     "catalog_entry": "qwen4-35b-a3b",
+     "package_digest": "7d6b936993bd894defb8a3c09d3ae2a9fea97ef8f3c421bea234ed9730c4f103",
+     "license": "Apache-2.0",
+     "status": "verified",
+     "verified_at": "2026-12-23T14:06:33+00:00"
+    }
+   }
+  },
+  {
+   "what": "browser.open",
+   "status": "succeeded",
+   "details": {
+    "stage": "execution",
+    "reasons": [
+     "external (it acts outside this computer)"
+    ],
+    "preview": {
+     "effect": "open https://example.org/",
+     "mutates": false,
+     "on": "your browser window",
+     "scope": "conversation",
+     "afterwards": "in this conversation Sakura opens and reads pages there without asking again, signed in as you where that window is. It still asks before it presses or types anything",
+     "capability": "browser.open",
+     "risk": [
+      "external"
+     ],
+     "permission": "browser",
+     "idempotency": "changes nothing in Sakura; safe to repeat",
+     "rollback": "none; the site has seen the visit"
+    },
+    "approved_by": "user"
+   }
+  },
+  {
+   "what": "browser.click",
+   "status": "succeeded",
+   "details": {
+    "stage": "execution",
+    "reasons": [
+     "allowed beforehand: looking in the browser window was approved for this conversation"
+    ],
+    "preview": {
+     "effect": "follow the link 'Learn more' on example.org",
+     "mutates": false,
+     "leads to": "https://iana.org/help/example-domains",
+     "on": "your browser window",
+     "scope": "conversation",
+     "afterwards": "in this conversation Sakura opens and reads pages there without asking again, signed in as you where that window is. It still asks before it presses or types anything",
+     "capability": "browser.click",
+     "risk": [
+      "external"
+     ],
+     "permission": "browser",
+     "idempotency": "not safe to repeat",
+     "rollback": "none; what the site did stays done"
+    },
+    "model_package": {
+     "catalog_entry": "qwen4-35b-a3b",
+     "package_digest": "7d6b936993bd894defb8a3c09d3ae2a9fea97ef8f3c421bea234ed9730c4f103",
+     "license": "Apache-2.0",
+     "status": "verified",
+     "verified_at": "2026-12-23T14:06:33+00:00"
+    }
+   }
+  }
+ ],
+ "log_is_whole": {
+  "ok": true,
+  "records": 3,
+  "first_bad_id": null,
+  "message": "audit hash chain intact"
+ }
+}

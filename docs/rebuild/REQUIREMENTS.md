@@ -678,10 +678,12 @@ The owner asked for it on 23 December 2026: "Why doesn't sakura able to have MCP
 old model with outdated training data". Contract, results and open decisions: [SPEC-web.md](SPEC-web.md). It replaces the rule "no
 web/hosted tools" in `AGENTS.md`. MCP servers are still to come.
 
-### `R20` The browser next to the user — **IN PROGRESS**
+### `R20` The browser next to the user — **IMPLEMENTED**, off until the owner sets it up, one bar missed
 
 Asked for on the same day: "Let sakura able to access a copy of my profile via patchright so it can act with headed mode keeping its
-actions humanized." Contract, written before the code: [SPEC-browser.md](SPEC-browser.md).
+actions humanized." Contract, written before the code, with results and open decisions: [SPEC-browser.md](SPEC-browser.md). The unseen tasks gave 9 of 12, and the bar
+was 80%. Of the three misses, two were right acts that the task file named too narrowly, and one was a needless question of Sakura's, since corrected. Whether that is
+good enough is the owner's to say.
 
 ### Pending candidate requirements (from research brainstorm)
 
@@ -707,7 +709,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R17` | Shell/UX | The gateway at a real terminal, conversations and notes | **Implemented** |
 | `R18` | Capabilities | A kit, an example folder and a library, so that many capabilities can be added quickly and safely | **Implemented** |
 | `R19` | Web | Looking things up through the owner's own search service, with sources, and a note on what was not checked | **Implemented**, off by default |
-| `R20` | Browser | A visible, signed-in browser that the owner and the local model share | In progress |
+| `R20` | Browser | A visible, signed-in browser that the owner and the local model share | **Implemented**, off by default, 9 of 12 where 10 were wanted |
 
 Smaller ideas, not scheduled:
 
