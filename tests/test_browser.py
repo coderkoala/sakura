@@ -114,7 +114,7 @@ class OffUntilTurnedOnTests(BrowserCase):  # rule 1
         self.assertFalse([capability.id for capability in app.registry.list() if "browser" in capability.id])
         asked = app.planner.ask(f"open {LIBRARY}")
         self.assertEqual((asked.steps[0]["status"], self.window.asked), ("unknown_capability", []))
-        self.assertNotIn("browser", json.dumps(self.model.requests[0]))
+        self.assertNotIn("browser", json.dumps(self.model.requests[0]).replace(os.getcwd(), ""))  # whatever this folder is called
 
     def test_only_two_modes_and_two_browsers(self):
         for wrong in ({"mode": "on"}, {"mode": True}, {"mode": ""}, {"mode": None}, {"channel": "firefox"}, {"channel": "/usr/bin/x"}):

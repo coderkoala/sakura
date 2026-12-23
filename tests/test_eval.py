@@ -220,22 +220,31 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(evals._run_check(evals.Check("jobs.x", "jobs", "x", boom)), ("failed", "KeyError: 'x'"))
 
     def test_cli_passes_and_touches_nothing_of_the_user(self):
+        """Every check, through the command line. In two halves at once, because a whole run takes 20 seconds."""
+        slow = ("egress", "offline")
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "sakura-home"
             env = {**os.environ, "PYTHONPATH": str(SRC_DIR), "SAKURA_HOME": str(home), "http_proxy": "http://192.0.2.1:9"}
-            cwd_before = sorted(Path(tmp).iterdir())
             # A broken config must not matter: eval never opens it.
             (Path(tmp) / "broken.toml").write_text("bad = [", encoding="utf-8")
-            proc = subprocess.run(
-                [sys.executable, "-m", "sakura", "--config", str(Path(tmp) / "broken.toml"), "eval", "--json"],
-                capture_output=True, text=True, env=env, cwd=tmp, timeout=120,
-            )
-            report = json.loads(proc.stdout)
-            self.assertEqual([c for c in report["checks"] if c["status"] == "failed"], [])
-            self.assertEqual((proc.returncode, report["schema"], report["ok"]), (0, "sakura.eval/v1", True))
-            self.assertEqual(len(report["checks"]), len(evals.CHECKS))
+            halves = [
+                subprocess.Popen(
+                    [sys.executable, "-m", "sakura", "--config", str(Path(tmp) / "broken.toml"), "eval", "--json",
+                     *[word for name in evals.CATEGORIES if (name in slow) == half for word in ("--category", name)]],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, cwd=tmp,
+                )
+                for half in (True, False)
+            ]
+            ran = []
+            for proc in halves:
+                out, _err = proc.communicate(timeout=120)
+                report = json.loads(out)
+                self.assertEqual([c for c in report["checks"] if c["status"] == "failed"], [])
+                self.assertEqual((proc.returncode, report["schema"], report["ok"]), (0, "sakura.eval/v1", True))
+                ran += [c["id"] for c in report["checks"]]
+            self.assertEqual(sorted(ran), sorted(item.id for item in evals.CHECKS))
             self.assertFalse(home.exists())
-            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), [p.name for p in cwd_before] + ["broken.toml"])
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["broken.toml"])
 
     def test_cli_exit_code_and_category_filter(self):
         from contextlib import redirect_stdout
