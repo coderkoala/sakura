@@ -70,6 +70,29 @@ a fallback for facts. It is not the browser that the owner asked for: that has a
 | Middle time for a question that needs a search | under 20 seconds |
 | Harness, answers, sources and times are committed | `docs/rebuild/bench-results/` |
 
+## Results
+
+First and only run on the unseen questions, on 23 December 2026, from the clean commit `95fb659b0`:
+
+```
+SAKURA_HOME=<an empty one with a verified model> python3 scripts/benchmark_web.py --output docs/rebuild/bench-results/web-heldout.json
+```
+
+| | Result | Bar |
+| --- | --- | --- |
+| Looked up when it should | 12 of 12 | 90% |
+| Left alone when it should be | 8 of 8 | 90% |
+| The known answer is in the answer | 16 of 16 | 80% |
+| Middle time with a search, and the longest | 13.6 s, 35.0 s | under 20 s |
+| Numbers in a cited sentence that stand on the cited page | 99 of 102 | none set |
+
+Twenty questions are few: this says that it works, not how often it fails. All answers were read by hand as well. One gives credit to the
+wrong page: "WIRED's best budget Android pick" cites a page of another site. The check of the numbers cannot see that.
+One run before this one stopped at its own safety check, and two more at a mistake in the script, before the first question.
+
+Where the model's knowledge ends: `bench-results/web-knowledge-end.json`. It knows events up to 21 October 2025 and not the one of
+4 November. The file counts 11 of 14 as right, but two of those only name the favourites and say that they do not know the result.
+
 ## Decisions that are the owner's
 
 - Words that may always be sent, such as the town for the weather. Today a search with the town from the time zone or a note

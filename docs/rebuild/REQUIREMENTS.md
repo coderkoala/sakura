@@ -659,7 +659,7 @@ Tests are in `tests/test_contract.py` unless another place is named, and each fa
 
 | Finding | Decision | Now, and the proof |
 | --- | --- | --- |
-| 1.1 The browser is missing, and web search is not it | Accepted | Written down as `SPEC-browser.md` before any of it is built. Web search is a fallback, off until the owner turns it on |
+| 1.1 The browser is missing, and web search is not it | Accepted | [SPEC-browser.md](SPEC-browser.md) was written before any of its code. Web search is a fallback, off until the owner turns it on (`R19`) |
 | 1.2 An empty session allowlist meant no limit | Accepted | It allows nothing, and so does one that cannot be read. `EmptyAllowlistTests`, eval `approval.empty_allowlist_allows_nothing` |
 | 1.3 A cloud model could call local tools and read notes | Accepted | It has no tools: `model_local_only` is the default. `CloudTests`, eval `egress.cloud_has_no_tools` |
 | 1.4 `docs.search` failed as a job; command jobs had their own process code | Accepted | One process runner. Logs are bounded, free of known secrets and readable while the command runs. `JobTests` |
@@ -671,6 +671,17 @@ Tests are in `tests/test_contract.py` unless another place is named, and each fa
 | 1.10 Checks were shallower than the documents said | Accepted | A citation's text and lines are looked up in the index: `test_docs_search_capability_citations_policy_and_local_only_registry`. The first fix came without this test, and compared the lines but not the text. `IMPLEMENTED` no longer reads as accepted by the owner |
 | 1.11 Contract drift; `cli.py` and `gateway.py` too long | Accepted, partly open | Rules and code agree again. Splitting the two files is still to be done |
 | 1.12 Cards with wide characters; the unit file is `0644` | First accepted, second declined | `CardTests`. A unit file holds paths, no secrets, and systemd expects it to be readable |
+
+### `R19` Looking things up on the web — **IMPLEMENTED**, off until the owner turns it on
+
+The owner asked for it on 23 December 2026: "Why doesn't sakura able to have MCPs/web access properly?", and for "ways for the
+old model with outdated training data". Contract, results and open decisions: [SPEC-web.md](SPEC-web.md). It replaces the rule "no
+web/hosted tools" in `AGENTS.md`. MCP servers are still to come.
+
+### `R20` The browser next to the user — **IN PROGRESS**
+
+Asked for on the same day: "Let sakura able to access a copy of my profile via patchright so it can act with headed mode keeping its
+actions humanized." Contract, written before the code: [SPEC-browser.md](SPEC-browser.md).
 
 ### Pending candidate requirements (from research brainstorm)
 
@@ -695,6 +706,8 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R16` | Remote | "ssh to X, then Y, then deploy": declared hosts and commands, one plan, exact approval, checked results | **Implemented** |
 | `R17` | Shell/UX | The gateway at a real terminal, conversations and notes | **Implemented** |
 | `R18` | Capabilities | A kit, an example folder and a library, so that many capabilities can be added quickly and safely | **Implemented** |
+| `R19` | Web | Looking things up through the owner's own search service, with sources, and a note on what was not checked | **Implemented**, off by default |
+| `R20` | Browser | A visible, signed-in browser that the owner and the local model share | In progress |
 
 Smaller ideas, not scheduled:
 

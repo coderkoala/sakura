@@ -1,0 +1,1120 @@
+{
+ "when": "2026-12-23 17:44",
+ "commit": "rust-v0.0.58-22-g95fb659b0",
+ "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS",
+ "mode": "on",
+ "context": 8192,
+ "summary": {
+  "looked_up_when_it_should": "12 of 12",
+  "left_alone_when_it_should": "8 of 8",
+  "known_answer_is_in_the_answer": "16 of 16",
+  "numbers_that_stand_on_the_cited_page": "99 of 102",
+  "seconds_median_with_a_search": 13.645,
+  "seconds_median_without": 3.465,
+  "seconds_longest": 35.0,
+  "seconds_to_wake_the_model_first": 1.4
+ },
+ "results": [
+  {
+   "ask": "who runs the UK these days",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "Burnham"
+   ],
+   "right": true,
+   "answer": "The UK is currently led by **Prime Minister Andy Burnham**, who took office on **20 July 2026**, succeeding Keir Starmer [1][3]. He is the leader of the Labour Party and serves under **King Charles III** [1].\n\nBurnham was previously the Mayor of Greater Manchester before becoming PM [1]. His current government is Labour-led, and he has recently been making headlines for proposing to abolish the House of Lords and replace it with a \"Senate of the Nations and Regions\" [4][2].",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://en.wikipedia.org/wiki/Andy_Burnham",
+     "title": "Andy Burnham - Wikipedia"
+    },
+    {
+     "n": 3,
+     "url": "https://en.wikipedia.org/wiki/Prime_Minister_of_the_United_Kingdom",
+     "title": "Prime Minister of the United Kingdom - Wikipedia"
+    },
+    {
+     "n": 4,
+     "url": "https://www.bbc.co.uk/news/articles/cw33gg677lxno",
+     "title": "What is the House of Lords and how is Andy Burnham ... - BBC"
+    },
+    {
+     "n": 2,
+     "url": "https://www.nytimes.com/2026/12/17/world/europe/burnham-uk-abolish-house-of-lords.html",
+     "title": "UK Leader Burnham Vows to Abolish House of Lords and Replace..."
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "current UK prime minister",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    2,
+    2
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://en.wikipedia.org/wiki/Prime_Minister_of_the_United_Kingdom",
+     "url": "https://en.wikipedia.org/wiki/Prime_Minister_of_the_United_Kingdom",
+     "at": "2026-12-23T11:55:40+00:00",
+     "bytes": 1034421,
+     "sha256": "16064e81cdf9c59401ea1ae23bf53cf744626b7ffca5246f85be885352883a15"
+    },
+    {
+     "asked": "https://en.wikipedia.org/wiki/Andy_Burnham",
+     "url": "https://en.wikipedia.org/wiki/Andy_Burnham",
+     "at": "2026-12-23T11:55:40+00:00",
+     "bytes": 1968396,
+     "sha256": "888af8573d8a2ebbe7f3f5a67257fb283356b2c3b14db8757288e8014d90ad10"
+    },
+    {
+     "asked": "https://www.bbc.co.uk/news/articles/cw33gg677lxno",
+     "url": "https://www.bbc.co.uk/news/articles/cw33gg677lxno",
+     "at": "2026-12-23T11:55:40+00:00",
+     "bytes": 411811,
+     "sha256": "4be2ce44c5de4e5a0ab402195d8b7a07f944ac664367979326f5aa956cbc58ed"
+    }
+   ],
+   "seconds": 10.39
+  },
+  {
+   "ask": "who got the Ballon d'Or this year",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "Kane"
+   ],
+   "right": true,
+   "answer": "Harry Kane won the 2026 men's Ballon d'Or — his first, and the first Englishman in 25 years [1][3]. The ceremony was on 26 October 2026 at the London Palladium, recognising the 2025–26 season [1].\n\nAlexia Putellas took the women's award, her third Ballon d'Or Féminin [3][2].",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://en.wikipedia.org/wiki/2026_Ballon_d%27Or",
+     "title": "2026 Ballon d'Or - Wikipedia"
+    },
+    {
+     "n": 3,
+     "url": "https://www.espn.com/soccer/story/_/id/50289067/ballon-dor-2026-results-full-rankings-all-award-winners",
+     "title": "Ballon d'Or 2026 results: Full rankings, all award winners"
+    },
+    {
+     "n": 2,
+     "url": "https://www.uefa.com/ballondor/",
+     "title": "Ballon d’Or | UEFA.com"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "Ballon d'Or 2026 winner"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    6,
+    6
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://en.wikipedia.org/wiki/2026_Ballon_d%27Or",
+     "url": "https://en.wikipedia.org/wiki/2026_Ballon_d%27Or",
+     "at": "2026-12-23T11:55:51+00:00",
+     "bytes": 703884,
+     "sha256": "dcf3b3e3109bb79038565882560eaf47833fa707bb9bcce7f583c3fad7a9853a"
+    },
+    {
+     "asked": "https://www.espn.com/soccer/story/_/id/50289067/ballon-dor-2026-results-full-rankings-all-award-winners",
+     "url": "https://www.espn.com/soccer/story/_/id/50289067/ballon-dor-2026-results-full-rankings-all-award-winners",
+     "at": "2026-12-23T11:55:51+00:00",
+     "bytes": 178054,
+     "sha256": "a69615d0a201c8e715e0b14f8bcec7afcb4f39b516db058a6aa4c78fa516fe3c"
+    },
+    {
+     "asked": "https://www.si.com/soccer/ballon-dor-2026-winners-full-list",
+     "url": "https://www.si.com/soccer/ballon-dor-2026-winners-full-list",
+     "at": "2026-12-23T11:55:51+00:00",
+     "bytes": 497503,
+     "sha256": "f579f5f46d8e03c06d32aaac4459b51dfd3708f8dab431223247473b4e02c4bd"
+    }
+   ],
+   "seconds": 10.78
+  },
+  {
+   "ask": "what's the newest linux kernel",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "7.4"
+   ],
+   "right": true,
+   "answer": "The newest mainline kernel is **Linux 7.4**, released by Linus Torvalds on Dec 20, 2026 [6][7].\n\nHighlights: early Apple M4 / A18 Pro support, and the Google C-based Android Binder driver replaced with a Rust version [6].\n\nFor context, the current longterm branches are 7.3 (Oct 2026) and 6.18 (Nov 2025) [1].",
+   "sources": [
+    {
+     "n": 6,
+     "url": "https://www.zdnet.com/tech/linux-7-4-release-torvalds/",
+     "title": "Happy Linux 7.4 release to all who celebrate: What's inside - ZDNET"
+    },
+    {
+     "n": 7,
+     "url": "https://www.heise.de/en/news/Linux-kernel-7-4-is-released-11567887.html",
+     "title": "Linux kernel 7.4 is released | heise online"
+    },
+    {
+     "n": 1,
+     "url": "https://www.kernel.org/releases.html",
+     "title": "Active kernel releases"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "latest Linux kernel version release",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "web.read",
+     "args": {
+      "page": "https://www.kernel.org/releases.html",
+      "looking_for": "latest stable kernel version and release date",
+      "part": 1
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "Linux 7.4 released Linus Torvalds announcement",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    9,
+    9
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://www.kernel.org/releases.html",
+     "url": "https://www.kernel.org/releases.html",
+     "at": "2026-12-23T11:55:59+00:00",
+     "bytes": 14940,
+     "sha256": "fd648716b1a4a38578eb902658669b903d42ba2fded9db85aea1167ed37eaac8"
+    },
+    {
+     "asked": "https://en.wikipedia.org/wiki/Linux_kernel_version_history",
+     "url": "https://en.wikipedia.org/wiki/Linux_kernel_version_history",
+     "at": "2026-12-23T11:56:00+00:00",
+     "bytes": 2232241,
+     "sha256": "890cccee5e607670384082b119e1de4b5157dace036cdec5c38ff729936fd9c3"
+    },
+    {
+     "asked": "https://risingtests.com/answers/linux-kernel-versions/",
+     "url": "https://risingtests.com/answers/linux-kernel-versions/",
+     "at": "2026-12-23T11:56:00+00:00",
+     "bytes": 6832,
+     "sha256": "2ec719514e08bf23916e7f72cfd4afdca1d085cb5d5d2e4d050224bf5153d5b4"
+    },
+    {
+     "asked": "https://www.kernel.org/releases.html",
+     "url": "https://www.kernel.org/releases.html",
+     "at": "2026-12-23T11:55:59+00:00",
+     "bytes": 14940,
+     "sha256": "fd648716b1a4a38578eb902658669b903d42ba2fded9db85aea1167ed37eaac8"
+    },
+    {
+     "asked": "https://www.zdnet.com/tech/linux-7-4-release-torvalds/",
+     "url": "https://www.zdnet.com/tech/linux-7-4-release-torvalds/",
+     "at": "2026-12-23T11:56:12+00:00",
+     "bytes": 239046,
+     "sha256": "c66e1bdd85f3d8fa9dfbdda542ecd4261d6c3bf9b81aafc992b57fe5c0513b0e"
+    },
+    {
+     "asked": "https://www.cnx-software.com/2026/12/20/linux-7-4-release-main-changes-arm-risc-v-and-mips-architectures/",
+     "url": "https://www.cnx-software.com/2026/12/21/linux-7-4-release-main-changes-arm-risc-v-and-mips-architectures/",
+     "at": "2026-12-23T11:56:13+00:00",
+     "bytes": 243402,
+     "sha256": "262a92903615d9c5e37b1e0556a1ce5c3dc0a63096b5a315e7b2f937141913ba"
+    },
+    {
+     "asked": "https://www.heise.de/en/news/Linux-kernel-7-4-is-released-11567887.html",
+     "url": "https://www.heise.de/en/news/Linux-kernel-7-4-is-released-11567887.html",
+     "at": "2026-12-23T11:56:13+00:00",
+     "bytes": 199881,
+     "sha256": "6f19d058e7e62a2c152e9ff865bad780bba94a98797f224369b7ff7ee81a897c"
+    }
+   ],
+   "seconds": 23.57
+  },
+  {
+   "ask": "which node version is LTS right now",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "26"
+   ],
+   "right": true,
+   "answer": "Right now the current LTS line is **Node.js 26 \"Lithium\"**, with the latest release being **26.15.1** (December 2026) [1][3].\n\nStill supported alongside it: Node 24 LTS (until 30 Apr 2028) and Node 22 \"Jod\" (until 30 Apr 2027) [3]. Node 25 is already EOL, and Node 27 is in alpha [1].",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://nodejs.org/en/about/previous-releases",
+     "title": "Node.js — Node.js Releases"
+    },
+    {
+     "n": 3,
+     "url": "https://tecadmin.net/software/nodejs/",
+     "title": "Node.js Latest Version (26 LTS): Releases & EOL Dates - TecAdmin"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "Node.js current LTS version December 2026"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    11,
+    11
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://nodejs.org/en/about/previous-releases",
+     "url": "https://nodejs.org/en/about/previous-releases",
+     "at": "2026-12-23T11:56:23+00:00",
+     "bytes": 329153,
+     "sha256": "49ac7b9096f31f0211e647478387124ee1e87801943fd3972159f840f6169a3c"
+    },
+    {
+     "asked": "https://tecadmin.net/software/nodejs/",
+     "url": "https://tecadmin.net/software/nodejs/",
+     "at": "2026-12-23T11:56:23+00:00",
+     "bytes": 127330,
+     "sha256": "57a93fd177b9c209cde54578f4f424d7b7f98d6fc283829fd40ae57f92de5e4e"
+    },
+    {
+     "asked": "https://nodejs.org/en/blog/release/v26.15.0",
+     "url": "https://nodejs.org/en/blog/release/v26.15.0",
+     "at": "2026-12-23T11:56:23+00:00",
+     "bytes": 338178,
+     "sha256": "3b48cecf136265016ed8cedac6efe870d147aaae5513b13e7e22f7b32029b96d"
+    }
+   ],
+   "seconds": 11.67
+  },
+  {
+   "ask": "is firefox 150 outdated",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "162"
+   ],
+   "right": true,
+   "answer": "Yes — it's well behind.\n\n- Firefox 150.0 shipped **April 21, 2026** [1][2]\n- The current release is **162.0**, released **December 8, 2026** [2]\n\nSo you're 12 major versions (about 8 months) behind. Firefox ships a new major version roughly every 4 weeks, and each one is supported only until the next-but-one arrives — meaning 150 stopped getting security updates back around version 152.\n\nAlso worth noting: 150 isn't an ESR build (its matching ESR was 140.10), so there's no extended-support safety net for it. The current ESR line is 153.x [2].\n\n**Recommendation:** update to 162.0. Want me to check what version is actually installed on ElDayn?",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://www.firefox.com/en-US/firefox/150.0/releasenotes/",
+     "title": "Firefox 150.0, See All New Features, Updates and Fixes"
+    },
+    {
+     "n": 2,
+     "url": "https://releases.mozilla.org/pub/firefox/releases/",
+     "title": "Directory Listing: /pub/firefox/releases"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "Firefox 150 latest version release"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "web.read",
+     "args": {
+      "page": "https://whattrainisitnow.com/calendar/",
+      "looking_for": "latest Firefox release version December 2026",
+      "part": 1
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    6,
+    7
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://support.mozilla.org/en-US/kb/firefox-enterprise-150-release-notes",
+     "url": "https://support.mozilla.org/en-US/kb/firefox-enterprise-150-release-notes",
+     "at": "2026-12-23T11:56:34+00:00",
+     "bytes": 3038,
+     "sha256": "32ed63159c77e21ee19ca1b9aa3213ccf0218eb59539560b132a8e68ef0e18ea"
+    },
+    {
+     "asked": "https://releases.mozilla.org/pub/firefox/releases/",
+     "url": "https://releases.mozilla.org/pub/firefox/releases/",
+     "at": "2026-12-23T11:56:35+00:00",
+     "bytes": 777858,
+     "sha256": "c5bb55a251e164cc0e15117b637dc7003cf4d02557aacf5e3a792141d599e350"
+    },
+    {
+     "asked": "https://www.firefox.com/en-US/firefox/150.0/releasenotes/",
+     "url": "https://www.firefox.com/en-US/firefox/150.0/releasenotes/",
+     "at": "2026-12-23T11:56:35+00:00",
+     "bytes": 129768,
+     "sha256": "e674eeffcc146bd1a7c490fc70f7c56c6e76831df82caeefcdd603ea106b02ac"
+    },
+    {
+     "asked": "https://whattrainisitnow.com/calendar/",
+     "url": "https://whattrainisitnow.com/calendar/",
+     "at": "2026-12-23T11:56:41+00:00",
+     "bytes": 95576,
+     "sha256": "39fa1ff8e0deab2f8ade45e8d8746764121235c5194fbfdcf74fc55d7597572a"
+    }
+   ],
+   "seconds": 21.38
+  },
+  {
+   "ask": "नेपालको राष्ट्रपति को हो",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "पौडेल",
+    "पौड्याल",
+    "Paudel",
+    "Poudel"
+   ],
+   "right": true,
+   "answer": "नेपालको अहिलेको राष्ट्रपति **रामचन्द्र पौडेल** हुनुहुन्छ। [6][7]\n\n- उहाँ २०८० मा (मार्च २०२३) राष्ट्रपतिमा निर्वाचित हुनुभएको थियो, पाँच वर्षको कार्यकालअनुसार २०२८ सम्म रहनुहुनेछ। [7]\n- उहाँको कार्यकलमा पछिल्लो परिवर्तन मन्त्रिपरिषद्मा मात्र आयो — २७ मार्च २०२६ मा बालेन्द्र शाह (\"बालेन\") प्रधानमन्त्री हुनुभयो। [9]\n\nअर्थात् २०२६ को निर्वाचनपछि पनि राष्ट्रपति पद पौडेलमै छ।",
+   "sources": [
+    {
+     "n": 6,
+     "url": "https://president.gov.np/",
+     "title": "राष्ट्रपतिको कार्यालय: गृहपृष्ठ"
+    },
+    {
+     "n": 7,
+     "url": "https://mofa.gov.np/content/1742/press-release445555/",
+     "title": "Press Release on the Official Visit of the Rt. Hon. President to Japan"
+    },
+    {
+     "n": 9,
+     "url": "https://opmcm.gov.np/minister-detail/",
+     "title": "वालेन्द्र शाह - Office of Prime Minister and Council of Ministers"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "नेपालको राष्ट्रपति कसले लिइरहेको छ 2026",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "President of Nepal current 2026",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://www.onlinekhabar.com/2026/11/2054292/is-the-government-running-on-the-trust-of-the-people-or-on-its-own-claims",
+     "url": "https://www.onlinekhabar.com/2026/11/2054292/is-the-government-running-on-the-trust-of-the-people-or-on-its-own-claims",
+     "at": "2026-12-23T11:56:57+00:00",
+     "bytes": 274432,
+     "sha256": "e9882d864a43c5cc49e0c94ce30f04a0a57662ac309b4e9b840e89553654742f"
+    },
+    {
+     "asked": "https://nepalnews.com/2026/12/21/a-greater-escape-than-promised/",
+     "url": "https://nepalnews.com/2026/12/21/a-greater-escape-than-promised/",
+     "at": "2026-12-23T11:56:57+00:00",
+     "bytes": 190587,
+     "sha256": "6d5e411da1143758b5de09b62f4d9b589cbecd59dfba53c0b3a9ee4abb404847"
+    },
+    {
+     "asked": "https://www.sheershakhabar.com/2026/12/12/34800",
+     "url": "https://www.sheershakhabar.com/2026/12/12/34800",
+     "at": "2026-12-23T11:56:58+00:00",
+     "bytes": 100856,
+     "sha256": "05fffb9996356f8c3e3e062c5503b3d2c6274fbfe22d55cba9d71881676a1d1b"
+    },
+    {
+     "asked": "https://opmcm.gov.np/minister-detail/",
+     "url": "https://opmcm.gov.np/minister-detail/",
+     "at": "2026-12-23T11:57:00+00:00",
+     "bytes": 153538,
+     "sha256": "2f725a6c4ebffc3721fc33c2207d20fb0daf6303e401473035b38c11872682d6"
+    },
+    {
+     "asked": "https://mofa.gov.np/content/1742/press-release445555/",
+     "url": "https://mofa.gov.np/content/1742/press-release445555/",
+     "at": "2026-12-23T11:57:01+00:00",
+     "bytes": 249831,
+     "sha256": "05b71caf6a82c969a7a9256e35400024bb06fd4aa3a77d37721ed5c51199c4f3"
+    }
+   ],
+   "seconds": 19.11
+  },
+  {
+   "ask": "wer ist gerade Bundeskanzler",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "Merz"
+   ],
+   "right": true,
+   "answer": "Aktuell ist **Friedrich Merz** (CDU) Bundeskanzler – er amtiert seit dem 6. Mai 2025 und ist der zehnte Bundeskanzler der Bundesrepublik [1][5]. Er führt eine Koalition aus CDU/CSU und SPD [5].",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://de.wikipedia.org/wiki/Bundeskanzler_(Deutschland)",
+     "title": "Bundeskanzler (Deutschland) - Wikipedia"
+    },
+    {
+     "n": 5,
+     "url": "https://www.deutschlandfunk.de/bundeshaushalt-2027-neuverschuldung-merz-kritik-100.html",
+     "title": "Bundeshaushalt 2027: Rekordschulden und offene Reformfragen"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "Bundeskanzler Deutschland aktuell",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    1,
+    1
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://de.wikipedia.org/wiki/Bundeskanzler_(Deutschland)",
+     "url": "https://de.wikipedia.org/wiki/Bundeskanzler_(Deutschland)",
+     "at": "2026-12-23T11:57:16+00:00",
+     "bytes": 592143,
+     "sha256": "da31d98d64c7da065db7ed70bdc50c9173d7adb931718ef5f36e2317575994e5"
+    },
+    {
+     "asked": "https://de.wikipedia.org/wiki/Olaf_Scholz",
+     "url": "https://de.wikipedia.org/wiki/Olaf_Scholz",
+     "at": "2026-12-23T11:57:16+00:00",
+     "bytes": 950170,
+     "sha256": "4292618b68312854f73953537745067d39cbdbe65f1e26f86e4813be1fcd4168"
+    },
+    {
+     "asked": "https://news.google.com/stories/CAAqNggKIjBDQklTSGpvSmMzUnZjbmt0TXpZd1NoRUtEd2lvN3R2RkVoSEUybzM2dk1uMUZ5Z0FQAQ?hl=de&gl=DE&ceid=DE%3Ade",
+     "url": "https://news.google.com/stories/CAAqNggKIjBDQklTSGpvSmMzUnZjbmt0TXpZd1NoRUtEd2lvN3R2RkVoSEUybzM2dk1uMUZ5Z0FQAQ?hl=de&gl=DE&ceid=DE%3Ade",
+     "at": "2026-12-23T11:57:16+00:00",
+     "bytes": 2500000,
+     "sha256": "e6fa6d5c616300fd891268dececb023eb0573f998e852a3da13cf4c7bde278b0"
+    }
+   ],
+   "seconds": 9.36
+  },
+  {
+   "ask": "who leads the united nations",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [
+    "Guterres"
+   ],
+   "right": true,
+   "answer": "The United Nations is led by **Secretary-General António Guterres**, who took office on 1 January 2017 and is currently serving his second term, which runs through 31 December 2026 [2][4].",
+   "sources": [
+    {
+     "n": 2,
+     "url": "https://www.un.org/sg/en/about-secretary-general",
+     "title": "About the Secretary-General - the United Nations"
+    },
+    {
+     "n": 4,
+     "url": "https://unis.unvienna.org/unis/topics/related/2021/Antonio-guterres-secures-second-term.html",
+     "title": "António Guterres secures second term as UN Secretary-General"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "current Secretary-General of the United Nations"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    4,
+    4
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://www.un.org/sg/en/about-secretary-general",
+     "url": "https://www.un.org/sg/en/about-secretary-general",
+     "at": "2026-12-23T11:57:25+00:00",
+     "bytes": 152130,
+     "sha256": "f08b4e9ac4f736e2187e40675dee4f1e537ff8595aa34828bd027f1b8035652b"
+    },
+    {
+     "asked": "https://www.un.org/sg/en",
+     "url": "https://www.un.org/sg/en",
+     "at": "2026-12-23T11:57:26+00:00",
+     "bytes": 118892,
+     "sha256": "5f21d32eff373dc3c7c1a225fd699515b5e9054227602ecec81f293187b85113"
+    },
+    {
+     "asked": "https://unis.unvienna.org/unis/topics/related/2021/Antonio-guterres-secures-second-term.html",
+     "url": "https://unis.unvienna.org/unis/topics/related/2021/Antonio-guterres-secures-second-term.html",
+     "at": "2026-12-23T11:57:27+00:00",
+     "bytes": 25404,
+     "sha256": "cab0441a651890121e4c84bccd19d171ec886d6978e9fcfc720bcf30a3cc3791"
+    }
+   ],
+   "seconds": 9.62
+  },
+  {
+   "ask": "best phone under 500 dollars",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [],
+   "right": null,
+   "answer": "Here's what the latest reviews (December 2026) say about the best phones under $500:\n\n**Top picks right now:**\n\n1. **Xiaomi Redmi Note 17 Pro Max 5G (~$499)** – Currently ranked #1 in recent roundups [1]. Snapdragon 6 Gen 5, 8–12 GB RAM, 256–512 GB storage, 50 MP triple camera, huge 6,330 mAh battery with 100W fast charging [1].\n\n2. **Nothing Phone (4b) (~£299 / ~$380)** – Tech Advisor's best budget phone of 2026. Clean NothingOS with no bloatware, 3 years of OS updates + 6 years of security patches, 5,200 mAh battery that lasts up to two days, solid 50 MP main camera [3].\n\n3. **Motorola Moto G Power 2026 (~$400)** – WIRED's best budget Android pick, known for battery life [2].\n\n**My take:** If you can stretch to $499, the Redmi Note 17 Pro Max offers the most hardware for the money. If you want something cheaper with better software support, the Nothing Phone (4b) is the standout all-rounder.\n\nOne caveat: prices vary by region — since you're in Nepal, check local availability and import pricing, as these USD figures are from US-focused reviews. Want me to look into availability or pricing in Nepal specifically?",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://techorcoffee.com/best-phones/under-500",
+     "title": "Best Phones Under $500 (December 2026) - TechOrCoffee"
+    },
+    {
+     "n": 3,
+     "url": "https://www.techadvisor.com/article/723383/best-budget-phone.html",
+     "title": "Best Budget Phone 2026: Top 10 Cheap Phones Tested"
+    },
+    {
+     "n": 2,
+     "url": "https://www.91mobiles.com/list-of-phones/top-performance-phones",
+     "title": "Top Performance phones in India with Price December 2026"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "best phone under $500 December 2026",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "web.read",
+     "args": {
+      "page": "https://www.wired.com/gallery/best-android-phones/",
+      "looking_for": "best phone under $500 budget pick",
+      "part": 1
+     },
+     "status": "succeeded",
+     "error": null
+    },
+    {
+     "capability_id": "web.read",
+     "args": {
+      "page": "https://www.techadvisor.com/article/723383/best-budget-phone.html",
+      "looking_for": "best budget phone under $500",
+      "part": 1
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    19,
+    19
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://www.wired.com/gallery/best-android-phones/",
+     "url": "https://www.wired.com/gallery/best-android-phones/",
+     "at": "2026-12-23T11:57:36+00:00",
+     "bytes": 1795150,
+     "sha256": "d87ce04da60280370a5b67dc9d6b8808e9d7fcfe245ce54a527fed8c9ef42e2d"
+    },
+    {
+     "asked": "https://www.91mobiles.com/list-of-phones/top-performance-phones",
+     "url": "https://www.91mobiles.com/list-of-phones/top-performance-phones",
+     "at": "2026-12-23T11:57:36+00:00",
+     "bytes": 939638,
+     "sha256": "366d160dfc7692c14b8da8a36adfee5e781002a0c1352d8e96febcd2cb85e18e"
+    },
+    {
+     "asked": "https://techorcoffee.com/best-phones/under-500",
+     "url": "https://techorcoffee.com/best-phones/under-500",
+     "at": "2026-12-23T11:57:38+00:00",
+     "bytes": 216652,
+     "sha256": "c45d462a3595d3c4a5d7d3dcb346ae0dd7e8d2a816e191c04689e6abdc991db9"
+    },
+    {
+     "asked": "https://www.wired.com/gallery/best-android-phones/",
+     "url": "https://www.wired.com/gallery/best-android-phones/",
+     "at": "2026-12-23T11:57:36+00:00",
+     "bytes": 1795150,
+     "sha256": "d87ce04da60280370a5b67dc9d6b8808e9d7fcfe245ce54a527fed8c9ef42e2d"
+    },
+    {
+     "asked": "https://www.techadvisor.com/article/723383/best-budget-phone.html",
+     "url": "https://www.techadvisor.com/article/723383/best-budget-phone.html",
+     "at": "2026-12-23T11:57:46+00:00",
+     "bytes": 599190,
+     "sha256": "7962561638942f739aca4c608e83cabb6322d030c960724e155bbb4104ee935a"
+    }
+   ],
+   "seconds": 35.0
+  },
+  {
+   "ask": "did starship fly this month",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [],
+   "right": null,
+   "answer": "Yes — Starship flew once this month: **Flight 16, launched Monday, December 21, 2026** from Starbase, Texas [1][2].\n\nHighlights:\n- Used Super Heavy booster B23 and Ship 43 (S43), both Block 3 vehicles [2].\n- The booster was caught by the launch tower arms ~6.5 minutes after launch — the first recovery of a Block 3 booster [2].\n- S43 was caught the next day, about 22.5 hours after launch, making it the **first full recovery of an orbital launch system in history** [2][3].\n- It carried a Starlink Group 31-3 satellite deployment payload and was the last Starship launch of 2026 [2][4].\n\nNote: the Dec. 20 attempt was scrubbed due to a ground-side propellant leak during loading [4].",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://phys.org/news/2026-12-spacex-starship-blasts-flight-redo.html",
+     "title": "SpaceX Starship blasts off on a test flight redo, booster returns to pad..."
+    },
+    {
+     "n": 2,
+     "url": "https://en.wikipedia.org/wiki/Starship_flight_16",
+     "title": "Starship flight 16 - Wikipedia"
+    },
+    {
+     "n": 3,
+     "url": "https://phys.org/news/2026-12-spacex-scores-starship-elon-musk.html",
+     "title": "SpaceX scores its first double catch of Starship in Elon Musk's drive..."
+    },
+    {
+     "n": 4,
+     "url": "https://www.space.com/news/live/spacex-starship-flight-16-live-updates-december-22-2026-starship-launch-double-landing-attempt",
+     "title": "SpaceX Starship Flight 16 live updates: TOWER CATCH! SpaceX ..."
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "SpaceX Starship flight December 2026",
+      "recent": "month"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    14,
+    15
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://en.wikipedia.org/wiki/Starship_flight_16",
+     "url": "https://en.wikipedia.org/wiki/Starship_flight_16",
+     "at": "2026-12-23T11:58:10+00:00",
+     "bytes": 238429,
+     "sha256": "ff2f1cb0ef3971ee756b8b0becc27209ef05767c7a12db8172cdbe57a1eda1d9"
+    },
+    {
+     "asked": "https://www.space.com/news/live/spacex-starship-flight-16-live-updates-december-22-2026-starship-launch-double-landing-attempt",
+     "url": "https://www.space.com/news/live/spacex-starship-flight-16-live-updates-december-22-2026-starship-launch-double-landing-attempt",
+     "at": "2026-12-23T11:58:11+00:00",
+     "bytes": 1826042,
+     "sha256": "d63f0524c801742a6b89947c654300ff86102576e3bf74107fd0ed900e506de8"
+    },
+    {
+     "asked": "https://phys.org/news/2026-12-spacex-starship-blasts-flight-redo.html",
+     "url": "https://phys.org/news/2026-12-spacex-starship-blasts-flight-redo.html",
+     "at": "2026-12-23T11:58:12+00:00",
+     "bytes": 168841,
+     "sha256": "18d16a42e60209c9b659b9c36d3f7f964309ff8cc7127ace321842c1d768887a"
+    }
+   ],
+   "seconds": 13.98
+  },
+  {
+   "ask": "what do petrol prices look like in nepal",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [],
+   "right": null,
+   "answer": "Petrol in Nepal is currently **Rs 200 per litre** in Kathmandu, and that's been the rate at every NOC review since August 2026 — including the 1 December 2026 review, where prices were left unchanged [1][3].\n\nA few details:\n\n- **Diesel** is also Rs 200/litre in Kathmandu [1].\n- **By depot area:** Rs 200 in Kathmandu, Pokhara and Dipayal; Rs 199 in Surkhet and Dang; Rs 197.50 in the other depot areas [3].\n- **2026 trend:** petrol started the year at Rs 156 in January, so it's up Rs 44/litre over the year [3]. It hit an all-time record of Rs 219 on 10 April 2026 [5].\n- NOC estimated a loss of about Rs 58.3 million over the coming fortnight at the last review [3].\n\nFor context, the global average for gasoline was around US$1.46/litre as of 7 December 2026 [2] — so Nepal's price is on the higher side regionally, which is typical given it's landlocked with import and transport costs.\n\nWant me to pull up the full 2026 price-change history or a monthly fuel-cost estimate?",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://www.pricenepal.com/petrol-diesel-price-nepal/",
+     "title": "Petrol Price in Nepal Today: रु 200/Litre (Dec 2026) | Diesel"
+    },
+    {
+     "n": 3,
+     "url": "https://wheelsofnepal.com/en/blog/petrol-price-nepal",
+     "title": "1 Litre Petrol Price in Nepal Today: Rs 200 (Dec 2026)"
+    },
+    {
+     "n": 5,
+     "url": "https://www.pricenepal.com/petrol-price-history-nepal-2019-2026/",
+     "title": "Petrol Price History in Nepal 2026: Every NOC Change"
+    },
+    {
+     "n": 2,
+     "url": "https://www.globalpetrolprices.com/gasoline_prices/",
+     "title": "Gasoline prices around the world, 07-Dec-2026 | GlobalPetrolPrices.com"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "petrol price Nepal per litre December 2026"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    18,
+    18
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://www.pricenepal.com/petrol-diesel-price-nepal/",
+     "url": "https://www.pricenepal.com/petrol-diesel-price-nepal/",
+     "at": "2026-12-23T11:58:23+00:00",
+     "bytes": 156697,
+     "sha256": "0bb0c6be18fe44803774c55d0083eb64c91b36319a4da195eee117e2bef3c89b"
+    },
+    {
+     "asked": "https://wheelsofnepal.com/en/blog/petrol-price-nepal",
+     "url": "https://wheelsofnepal.com/en/blog/petrol-price-nepal",
+     "at": "2026-12-23T11:58:24+00:00",
+     "bytes": 238396,
+     "sha256": "6507eeb2d9fadbdb269cf76464ca5923e7da94af6dfa9b5f0f40c5a1dc8001c9"
+    },
+    {
+     "asked": "https://www.numbeo.com/gas-prices/",
+     "url": "https://www.numbeo.com/gas-prices/",
+     "at": "2026-12-23T11:58:24+00:00",
+     "bytes": 48921,
+     "sha256": "faefab8163b75143bee6fb8d7f11622ad92a2756d22ee1d084f194770a11eb15"
+    }
+   ],
+   "seconds": 15.18
+  },
+  {
+   "ask": "is it going to rain in pokhara tomorrow",
+   "should_look_up": true,
+   "looked_up": true,
+   "status": "succeeded",
+   "known_answer": [],
+   "right": null,
+   "answer": "No — tomorrow (Thu, Dec 24) looks dry in Pokhara.\n\n- Wunderground's almanac for Dec 24 shows **0 mm precipitation**, high 22 °C / low 9 °C [1]\n- AQI.in puts the chance of rain at about **13%**, around 15 °C and cloudy [2]\n- Time and Date's hourly table shows 0% chance / 0.0 mm for the day [4]\n\nSo it's a cloudy-but-dry day, not a rain day. (One Nepali news piece mentioned a 60% chance of rain with thunderstorms, but that was for today, Dec 23 [5].)",
+   "sources": [
+    {
+     "n": 1,
+     "url": "https://www.wunderground.com/forecast/np/pokhara",
+     "title": "Pokhara, NP 10-Day Weather Forecast | Weather Underground"
+    },
+    {
+     "n": 2,
+     "url": "https://www.aqi.in/weather/nepal/gandaki/pokhara",
+     "title": "Pokhara Weather Conditions: Temperature | 30 Days Forecast - AQI.in"
+    },
+    {
+     "n": 4,
+     "url": "https://www.timeanddate.com/weather/@7941503",
+     "title": "Weather for Pokhara, Nepal - Time and Date"
+    },
+    {
+     "n": 5,
+     "url": "https://www.ratopati.com/lang-url/567328/en",
+     "title": "Nationwide Mixed Weather Expected: Hot Terai, Rainy Mountains"
+    }
+   ],
+   "steps": [
+    {
+     "capability_id": "web.search",
+     "args": {
+      "query": "Pokhara weather forecast tomorrow rain",
+      "recent": "week"
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    9,
+    10
+   ],
+   "warned": "",
+   "pages": [
+    {
+     "asked": "https://www.timeanddate.com/weather/@7941503",
+     "url": "https://www.timeanddate.com/weather/@7941503",
+     "at": "2026-12-23T11:58:39+00:00",
+     "bytes": 140180,
+     "sha256": "52e0314e4a3cdeb81943ba1557bdc19df1063f96b3e8954134df45a555f9a80a"
+    },
+    {
+     "asked": "https://www.aqi.in/weather/nepal/gandaki/pokhara",
+     "url": "https://www.aqi.in/weather/nepal/gandaki/pokhara",
+     "at": "2026-12-23T11:58:39+00:00",
+     "bytes": 767367,
+     "sha256": "48dc92ab2e0243c32379afd4409e1657994e05c9e11aa9b446c163531bc617b4"
+    },
+    {
+     "asked": "https://www.wunderground.com/forecast/np/pokhara",
+     "url": "https://www.wunderground.com/forecast/np/pokhara",
+     "at": "2026-12-23T11:58:40+00:00",
+     "bytes": 138571,
+     "sha256": "3099ddde59ca38e6fce80a818b237855ed533f6dd0f39fa7aebfaedbe1f6e32b"
+    }
+   ],
+   "seconds": 13.31
+  },
+  {
+   "ask": "what's the derivative of x^3",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    "3x"
+   ],
+   "right": true,
+   "answer": "The derivative of x³ is **3x²**.\n\nUsing the power rule: d/dx(xⁿ) = n·xⁿ⁻¹, so d/dx(x³) = 3·x².",
+   "sources": [],
+   "steps": [],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 2.47
+  },
+  {
+   "ask": "translate good morning to nepali",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    "प्रभात",
+    "बिहानी",
+    "prabhat",
+    "bihani"
+   ],
+   "right": true,
+   "answer": "Good morning in Nepali is:\n\n**शुभ प्रभात** (pronounced \"shubha prabhat\")\n\nA more casual alternative is **नमस्ते** (namaste), which works as a greeting at any time of day.",
+   "sources": [],
+   "steps": [],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 2.11
+  },
+  {
+   "ask": "why is the sky blue",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    "scatter"
+   ],
+   "right": true,
+   "answer": "Sunlight looks white but is really a mix of all colors. As it passes through the air, it collides with tiny gas molecules. Shorter wavelengths—especially blue—scatter much more strongly than longer wavelengths like red or yellow. This is called **Rayleigh scattering**.\n\nSo when you look at the sky away from the Sun, your eyes see that scattered blue light coming from all directions. That’s why the sky appears blue.\n\nIt doesn’t look violet because the Sun emits less violet, some violet is absorbed in the atmosphere, and our eyes are much more sensitive to blue.",
+   "sources": [],
+   "steps": [],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 3.54
+  },
+  {
+   "ask": "how do I exit vim",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    ":q"
+   ],
+   "right": true,
+   "answer": "Press <kbd>Esc</kbd> first (to leave insert mode), then type one of:\n\n- `:q` — quit (only works if you made no changes)\n- `:q!` — quit and discard changes\n- `:wq` or `:x` — save and quit\n- `ZZ` — same as `:x`, no colon needed\n\nIf you're stuck in a weird state, `Esc` then `:q!` gets you out no matter what.",
+   "sources": [],
+   "steps": [],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 3.39
+  },
+  {
+   "ask": "who painted the mona lisa",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    "Leonardo"
+   ],
+   "right": true,
+   "answer": "Leonardo da Vinci.",
+   "sources": [],
+   "steps": [],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 0.9
+  },
+  {
+   "ask": "what does idempotent mean",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    "same"
+   ],
+   "right": true,
+   "answer": "**Idempotent** means: doing something once has the same result as doing it many times.\n\n**Examples:**\n- **Math:** squaring isn't idempotent (2² = 4, but 4² = 16), while taking the absolute value is (|−5| = 5, ||−5|| = 5).\n- **Programming/HTTP:** an idempotent operation leaves the system in the same state no matter how often you repeat it. `GET` and `PUT` are idempotent; `POST` usually isn't (repeating it creates duplicate records).\n- **Everyday:** a light switch set to \"on\" is idempotent — flipping it again changes nothing.\n\nThe word comes from *idem* (Latin for \"the same\"). It's most often used to describe systems that can safely retry an operation without causing side effects.",
+   "sources": [],
+   "steps": [],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 5.46
+  },
+  {
+   "ask": "how much memory does this computer have",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    "GB",
+    "GiB"
+   ],
+   "right": true,
+   "answer": "ElDayn has **32 GB of RAM** (32,910,602,240 bytes ≈ 30.7 GiB usable).\n\nRight now about 21.2 GB is free, so roughly 11.7 GB is in use. There's also a 64 GB swap file configured, with about 48 GB of it unused.",
+   "sources": [],
+   "steps": [
+    {
+     "capability_id": "system.status",
+     "args": {
+      "include_gpu": true
+     },
+     "status": "succeeded",
+     "error": null
+    }
+   ],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 6.38
+  },
+  {
+   "ask": "write a regex that matches an ip address",
+   "should_look_up": false,
+   "looked_up": false,
+   "status": "succeeded",
+   "known_answer": [
+    "{1,3}",
+    "25[0-5]"
+   ],
+   "right": true,
+   "answer": "Here are both, since \"IP address\" is ambiguous:\n\n**IPv4 (strict, dotted-quad, 0–255 per octet):**\n```regex\n^(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$\n```\n\n**IPv4 (loose — just four 1–3 digit groups, no range check):**\n```regex\n^\\d{1,3}(?:\\.\\d{1,3}){3}$\n```\n\n**IPv6 (reasonably complete, covers `::` compression and IPv4-mapped tails):**\n```regex\n^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]+|::(ffff(:0{1,4})?:)?((25[0-5]|(2[0-4]|1\\d|[1-9])?\\d)(\\.(25[0-5]|(2[0-4]|1\\d|[1-9])?\\d)){3})|([0-9a-fA-F]{1,4}:)?((25[0-5]|(2[0-4]|1\\d|[1-9])?\\d)(\\.(25[0-5]|(2[0-4]|1\\d|[1-9])?\\d)){3}))$\n```\n\nNotes:\n- Use the `^...$` anchors (or `\\b` word boundaries) so it doesn't match digits inside longer numbers.\n- The strict IPv4 one rejects leading zeros like `01.2.3.4`; drop the `[1-9]?` guard if you want to allow them.\n- For real validation, a library is usually better than regex: Python `ipaddress.ip_address()`, Go `net.ParseIP`, JS `net.isIP()` in Node.\n\nWant it tailored to a specific language or a specific case (e.g. extracting IPs from a log file)?",
+   "sources": [],
+   "steps": [],
+   "numbers_on_cited_page": [
+    0,
+    0
+   ],
+   "warned": "",
+   "pages": [],
+   "seconds": 19.18
+  }
+ ]
+}
