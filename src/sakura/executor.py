@@ -657,6 +657,7 @@ class Executor:
             memory=ctx.memory,
             documents=ctx.documents,
             web=ctx.web,
+            seen=ctx.seen,
             max_output_chars=ctx.max_output_chars,
             actor=actor,
             approval_id=approval_record["id"] if approval_record else None,

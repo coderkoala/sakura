@@ -27,6 +27,7 @@ from .providers import ChatRequest, ContextOverflow, ProviderError
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
 from .system import local_timezone_name
+from .browser import BROWSER_IDS, BROWSER_RULE, OPEN_ID, STEPS, BrowserAccess
 from .web import EXTRA_STEPS, LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, may_be_outdated, month_name
 
 
@@ -112,7 +113,7 @@ PLAN_TOOL = "cap_" + PLAN_ID.replace(".", "__")
 PLAN_RULE = f"""When a request has several steps and any of them changes something, put all of its steps, in order, into one {PLAN_TOOL} call. The user then approves once.
 """
 SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID})  # an answer after these is still from memory
-SEARCH_TOOL = "cap_" + SEARCH_ID.replace(".", "__")
+SEARCH_TOOL, BROWSER_TOOL = ("cap_" + name.replace(".", "__") for name in (SEARCH_ID, OPEN_ID))
 SEARCH_RULE = f"""Your own knowledge is old and often wrong about the present. Anything that may have changed (who holds an office or a job, prices, rates, weather, news, sports, versions, releases, laws, whether something still exists) needs {SEARCH_TOOL} first, even when you feel sure. Never answer such a question from memory. Answer from the pages, trust the newest, and put the number of the page after each fact, like [1]. If they do not settle it, say so. What does not change (how something works, meanings, maths, history) needs no search.
 """
 NO_SEARCH_RULE = """Your own knowledge is old, and nothing here can look up what has changed. If an answer may have changed since (who holds an office, prices, versions, news), start by saying that it is from memory and from when. Never call it current.
@@ -164,6 +165,7 @@ class Planner:
         memory: Any = None,
         shelf: Shelf | None = None,
         web: WebAccess | None = None,
+        browser: BrowserAccess | None = None,
     ):
         self.config = config
         self.models = models
@@ -176,6 +178,7 @@ class Planner:
         self.memory = memory
         self.shelf = shelf or Shelf([])
         self.web = web
+        self.browser = browser
 
     def _record_model_call(
         self,
@@ -228,7 +231,7 @@ class Planner:
                     continue
             tools.append(tool)
         names = {tool["function"]["name"] for tool in tools}
-        rules = (PLAN_RULE if PLAN_TOOL in names else "") + (REMOTE_LEFT_OUT if left_out else "")
+        rules = (PLAN_RULE if PLAN_TOOL in names else "") + (REMOTE_LEFT_OUT if left_out else "") + (BROWSER_RULE if BROWSER_TOOL in names else "")
         if locality != "local":
             return tools, rules
         shelf_rule = self.shelf.rule(self._allows(session_runtime))
@@ -277,8 +280,8 @@ class Planner:
         )
 
     def _lookups(self, messages: list[dict[str, Any]], text: str, notes: list[str], saved: bool) -> Lookups | None:
-        """What the web may be asked for this question, as far as the conversation up to now decides it."""
-        if self.web is None or not self.web.enabled:
+        """What the web and the browser may be asked for this question, as far as the conversation up to now decides it."""
+        if self.web is None or not (self.web.enabled or (self.browser is not None and self.browser.enabled)):
             return None
         lookups = Lookups(self.web, saved=saved)
         lookups.hide([socket.gethostname(), os.getcwd(), local_timezone_name(), notes])
@@ -290,8 +293,7 @@ class Planner:
                 approval = self._approval(facts["approval_id"])
                 if approval is None or approval["capability_id"] not in LOOKUP_IDS:
                     lookups.hide([message["content"], self._approval_outcome(facts["approval_id"])])
-                elif self._holds_on(approval):
-                    lookups.allowed = True
+                self._hold_on(approval, lookups)
             elif not facts.get("public"):
                 lookups.hide(message["content"])
             lookups.restore(facts.get("pages") or [])
@@ -299,12 +301,11 @@ class Planner:
         return lookups
 
     @staticmethod
-    def _holds_on(approval: dict[str, Any] | None) -> bool:
-        """Whether the user approved looking things up for the rest of the conversation. Only their used approval says so."""
-        return bool(
-            approval and approval["status"] == "used" and approval["capability_id"] in LOOKUP_IDS
-            and (approval["preview"] or {}).get("scope") == "conversation"
-        )
+    def _hold_on(approval: dict[str, Any] | None, lookups: Lookups) -> None:
+        """Note what the user approved for the rest of the conversation. Only their used approval says so, and only for what it was about."""
+        if approval and approval["status"] == "used" and (approval["preview"] or {}).get("scope") == "conversation":
+            lookups.allowed |= approval["capability_id"] in LOOKUP_IDS
+            lookups.window_allowed |= approval["capability_id"] in BROWSER_IDS
 
     def _unchecked(self, question: str, answer: str, steps: list[dict[str, Any]], entry: Any, lookups: Lookups | None) -> str:
         """What the user is told under an answer that may be out of date, because nothing current was looked at."""
@@ -315,7 +316,7 @@ class Planner:
         failed = next((step.get("error") for step in steps if step.get("capability_id") in LOOKUP_IDS), None)
         if failed:
             why = f"Looking it up failed: {failed}."
-        elif lookups is not None:
+        elif lookups is not None and self.web is not None and self.web.enabled:
             why = "To have it checked, ask Sakura to look it up."
         elif self.web is not None and self.web.enabled:
             why = "A cloud model cannot look things up here."
@@ -576,7 +577,7 @@ class Planner:
             paused, approved = after
             prompt, lookups = paused.prompt, paused.lookups
             if lookups is not None:
-                lookups.allowed |= self._holds_on(self._approval(paused.approval_id))
+                self._hold_on(self._approval(paused.approval_id), lookups)
                 if approved.capability_id not in LOOKUP_IDS:
                     lookups.hide([approved.output, approved.error])
                     lookups.used_local = True
@@ -585,6 +586,7 @@ class Planner:
                 f"capability:{approved.capability_id}",
                 approved.for_model(),
                 self.config.max_tool_output_chars,
+                newest_only="view" if approved.capability_id in BROWSER_IDS else "",
             )
         else:
             turns, messages, used = [], [], []
@@ -618,7 +620,9 @@ class Planner:
 
         usage_total: dict[str, Any] = {}
         max_steps = self.config.planner_max_steps
-        most_steps = max_steps + (EXTRA_STEPS if lookups is not None else 0)
+        most_steps = max_steps
+        if lookups is not None:
+            most_steps += STEPS if self.browser is not None and self.browser.enabled else EXTRA_STEPS
         step_index = -1
         while (step_index := step_index + 1) < max_steps:
             if cancel_token is not None and cancel_token.is_cancelled():
@@ -950,8 +954,9 @@ class Planner:
                     f"capability:{capability_id}",
                     result.for_model(),
                     self.config.max_tool_output_chars,
+                    newest_only="view" if capability_id in BROWSER_IDS else "",
                 )
-            if all(each["capability_id"] in LOOKUP_IDS for each in steps[-len(response.tool_calls):]):
+            if all(each["capability_id"] in LOOKUP_IDS | BROWSER_IDS for each in steps[-len(response.tool_calls):]):
                 max_steps = min(most_steps, max_steps + 1)
         error = f"planner reached max steps ({max_steps}) without a final answer"
         return PlanResult(

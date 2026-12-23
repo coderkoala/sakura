@@ -5,8 +5,9 @@ from pathlib import Path
 
 from .approvals import ApprovalStore
 from .audit import AuditLog
+from .browser import BrowserAccess, browser_capabilities
 from .builtins import default_registry
-from .capabilities import CapabilityContext, CapabilityRegistry
+from .capabilities import Capability, CapabilityContext, CapabilityRegistry
 from .config import Config, load_config
 from .conversations import ConversationStore
 from .data import DataManager
@@ -57,6 +58,7 @@ class SakuraApp:
     remote: RemoteConfig
     library: Library
     web: WebAccess
+    browser: BrowserAccess
     config_file: Path
 
     @classmethod
@@ -87,6 +89,7 @@ class SakuraApp:
         if library.capabilities:
             registry.register(find_capability(shelf))
         web = WebAccess(config)
+        browser = BrowserAccess(config, paths.data_dir / "browser", paths.repo_root / "browser")
         policy = Policy(web)
         approvals = ApprovalStore(db)
         audit = AuditLog(db)
@@ -128,6 +131,7 @@ class SakuraApp:
             memory=memory,
             shelf=shelf,
             web=web,
+            browser=browser,
         )
         jobs = JobManager(
             db,
@@ -162,19 +166,29 @@ class SakuraApp:
             remote=remote,
             library=library,
             web=web,
+            browser=browser,
             config_file=Path(config_path).expanduser() if config_path is not None else paths.config_file,
         )
         app.set_web(config.web_mode)
+        app.set_browser(config.browser_mode)
         return app
+
+    def _offer(self, capabilities: list[Capability], enabled: bool) -> None:
+        for capability in capabilities:
+            if self.registry.has(capability.id) and not enabled:
+                self.registry.remove(capability.id)
+            elif enabled and not self.registry.has(capability.id):
+                self.registry.register(capability)
 
     def set_web(self, mode: str) -> None:
         """Let this running Sakura look things up, or not. While it may not, the tools for it do not exist."""
         self.web.mode = mode
-        for capability in web_capabilities(self.web):
-            if self.registry.has(capability.id) and not self.web.enabled:
-                self.registry.remove(capability.id)
-            elif self.web.enabled and not self.registry.has(capability.id):
-                self.registry.register(capability)
+        self._offer(web_capabilities(self.web), self.web.enabled)
+
+    def set_browser(self, mode: str) -> None:
+        """The same for the browser window."""
+        self.browser.mode = mode
+        self._offer(browser_capabilities(self.browser), self.browser.enabled)
 
     def context(self) -> CapabilityContext:
         return CapabilityContext(

@@ -159,6 +159,10 @@ class Lookups:
         self.web = web
         self.saved = saved  # part of a conversation that goes on, so an approval can hold for the rest of it
         self.allowed = allowed  # the user approved looking things up in this conversation
+        # For the browser window (browser.py), where the same rule says which addresses a model may open.
+        self.window_allowed = False  # the user approved looking at pages there in this conversation
+        self.visited: set[str] = set()  # pages the window has shown for this question
+        self.browsed = 0  # steps taken there
         self.pages: list[Found] = []
         self.shown: list[int] = []  # the numbers of the pages that text was taken from
         self._heard = ""  # what the user typed in this conversation
@@ -216,11 +220,11 @@ class Lookups:
         return page
 
     def may_open(self, url: str) -> bool:
-        """Whether a model may go to this address: it was found, the user typed it, or it is the front page of a site they named.
+        """Whether a model may go to this address: it was found or shown, the user typed it, or it is the front page of a site they named.
 
         Nothing more of a named site, since the rest of an address can carry something out.
         """
-        if url in self._typed or any(page.url == url for page in self.pages):
+        if url in self._typed or url in self.visited or any(page.url == url for page in self.pages):
             return True
         parts = urlsplit(url)
         return parts.path in ("", "/") and not parts.query and names_site(self._heard, parts.hostname or "")

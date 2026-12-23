@@ -35,6 +35,8 @@ PREFERRED_MODEL_PATH = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs
 PROVIDER_TYPES = ("llama_cpp", "openai_compatible", "cloud_openai_compatible")
 LOCALITIES = ("local", "cloud")
 WEB_MODES = ("off", "ask", "on")
+BROWSER_MODES = ("off", "ask")
+BROWSER_CHANNELS = ("chromium", "chrome")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Verified package metadata for the default Qwen4 catalog entries (from the neutral
@@ -181,6 +183,8 @@ def _default_dict() -> dict[str, Any]:
         "gateway": {"page_lines": 20, "width": 88, "style": "auto", "preload_model": True},
         # Looking things up: "off", "ask" (one approval for each conversation) or "on". Searches go to a SearXNG on this computer.
         "web": {"mode": "off", "search_url": "http://127.0.0.1:8888"},
+        # The window next to the user (sakura browser setup): "off" or "ask". Patchright's Chromium, or an installed Google Chrome.
+        "browser": {"mode": "off", "channel": "chromium"},
         "session": {
             "allow_capabilities": [],
             "max_model_calls_per_ask": 0,
@@ -281,6 +285,8 @@ class Config:
     gateway_preload_model: bool = True
     web_mode: str = "off"
     web_search_url: str = "http://127.0.0.1:8888"
+    browser_mode: str = "off"
+    browser_channel: str = "chromium"
     session_defaults: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, compare=False, hash=False)
 
@@ -366,6 +372,7 @@ class Config:
                 "preload_model": self.gateway_preload_model,
             },
             "web": {"mode": self.web_mode, "search_url": self.web_search_url},
+            "browser": {"mode": self.browser_mode, "channel": self.browser_channel},
             "session": dict(self.session_defaults),
         }
 
@@ -630,6 +637,11 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         raise ConfigError(f"web.mode must be one of: {', '.join(WEB_MODES)}")
     if not isinstance(web_search_url, str) or not is_loopback_url(web_search_url):
         raise ConfigError("web.search_url must be a search service on this computer, for example http://127.0.0.1:8888")
+    browser_mode, browser_channel = merged["browser"].get("mode"), merged["browser"].get("channel")
+    if browser_mode not in BROWSER_MODES:
+        raise ConfigError(f"browser.mode must be one of: {', '.join(BROWSER_MODES)}")
+    if browser_channel not in BROWSER_CHANNELS:
+        raise ConfigError(f"browser.channel must be one of: {', '.join(BROWSER_CHANNELS)}")
     allow_caps_raw = session_raw.get("allow_capabilities", [])
     if not isinstance(allow_caps_raw, list) or not all(
         isinstance(item, str) and item.strip() for item in allow_caps_raw
@@ -678,6 +690,8 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         gateway_preload_model=gateway_preload_model,
         web_mode=web_mode,
         web_search_url=web_search_url.rstrip("/"),
+        browser_mode=browser_mode,
+        browser_channel=browser_channel,
         session_defaults=session_defaults,
         raw=merged,
     )

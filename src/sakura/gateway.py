@@ -63,6 +63,8 @@ from .terminal import (
     last_lines,
     paint_prompt,
 )
+from .browser_cli import in_gateway
+from .capabilities import CapabilityError
 from .web_cli import status as web_status
 from .web_cli import status_lines, switch
 
@@ -91,6 +93,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "status": (),
     "tasks": ("cancel", "list", "pause", "resume", "retry", "run", "show"),
     "web": WEB_MODES,
+    "browser": ("ask", "close", "off", "open", "pause", "resume"),
 }
 ALIASES = {"caps": "capabilities", "convs": "conversations", "policy": "permissions"}
 REMOTE_LINES = 20  # of a remote command's output on the screen
@@ -865,6 +868,12 @@ class Gateway:
             return True
         if command == "remote":
             self.emit_block(remote_lines(self.app.remote))
+            return True
+        if command == "browser":
+            try:
+                self.emit_block(in_gateway(self.app, tokens[1:]))
+            except (CapabilityError, ConfigError, OSError) as exc:
+                self.write(f"error: {exc}")
             return True
         if command == "web":
             try:

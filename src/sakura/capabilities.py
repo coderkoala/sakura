@@ -190,6 +190,7 @@ class CapabilityContext:
     memory: Any = None
     documents: Any = None
     web: Any = None  # what the question that is being answered may look up (web.Lookups)
+    seen: dict[str, Any] = field(default_factory=dict)  # what this one request has looked at, so that approval and run mean the same
     max_output_chars: int = 12000
     # Set by the executor for the run itself.
     actor: str = ""

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .browser import BROWSER_IDS
 from .capabilities import Capability, CapabilityContext, is_sensitive_path, resolve_path
 from .web import LOOKUP_IDS, SEARCH_ID, WebAccess
 
@@ -61,13 +62,17 @@ class Policy:
     def __init__(self, web: WebAccess | None = None):
         self.web = web  # the owner's setting for looking things up
 
-    def _allowed_beforehand(self, capability: Capability, args: dict[str, Any], ctx: CapabilityContext) -> tuple[bool, str]:
-        """Whether the owner's standing permission covers this request, and the reason for the records.
+    def _allowed_beforehand(self, capability: Capability, args: dict[str, Any], ctx: CapabilityContext, risks: set[str]) -> tuple[bool, str]:
+        """Whether something the user agreed to earlier covers this request, and the reason for the records.
 
-        There is one such permission: `[web] mode`, for the two capabilities that look things up. It waives the approval that
-        `external` needs, and nothing else. It never covers words that the user did not type and that are from here.
+        There are two such permissions. `[web] mode` is for the two capabilities that look things up. It never covers words that the
+        user did not type and that are from here. The other one is an approval to look at pages in the browser window for the rest of a
+        conversation. Both waive the approval that `external` needs, and nothing else.
         """
         plain = f"external ({APPROVAL_RISKS['external']})"
+        if capability.id in BROWSER_IDS:
+            looks = risks == {"external"} and ctx.web is not None and ctx.web.window_allowed
+            return looks, "allowed beforehand: looking in the browser window was approved for this conversation" if looks else plain
         if self.web is None or not self.web.enabled or capability.id not in LOOKUP_IDS:
             return False, plain
         private = ctx.web.private_words(args["query"]) if capability.id == SEARCH_ID and ctx.web is not None else []
@@ -114,7 +119,7 @@ class Policy:
         required_risks: set[str] = set()
         for risk in sorted(risks & APPROVAL_RISKS.keys()):
             if risk == "external":
-                allowed, reason = self._allowed_beforehand(capability, args, ctx)
+                allowed, reason = self._allowed_beforehand(capability, args, ctx, risks)
                 reasons.append(reason)
                 if not allowed:
                     required_risks.add(risk)

@@ -31,6 +31,7 @@ from .executor import ExecutionResult
 from .gateway import Gateway, ask_on_screen
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
 from .kit_cli import add_parser as add_kit_parser
+from .browser_cli import add_parser as add_browser_parser
 from .web_cli import add_parser as add_web_parser
 from .manifest import load_manifest
 from .manifest_bridge import (
@@ -84,6 +85,7 @@ SUBCOMMANDS = [
     "manifest",
     "remote",
     "web",
+    "browser",
     "status",
     "shell",
     "config",
@@ -2559,6 +2561,8 @@ def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
             candidates.extend(app.remote.hosts if prior[-1] == "check" else ["list", "check", "template"])
         elif sub == "web":
             candidates.extend(WEB_MODES)
+        elif sub == "browser":
+            candidates.extend(["setup", "sync", "open", "pause", "resume", "close", "clear", "ask", "off"])
         elif sub == "manifest":
             candidates.extend(["show", "validate", "commands", "bridge", "namespaces", "resolve"])
         elif sub == "diagnostics":
@@ -2704,6 +2708,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_kit_parser(sub)
     add_web_parser(sub)
+    add_browser_parser(sub)
 
     p_perm = sub.add_parser("permissions", help="show policy/approval rules")
     _add_json(p_perm)
