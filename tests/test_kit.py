@@ -274,6 +274,13 @@ class ShelfTests(Folder):
         self.assertIn("part7 ", shelf.offer("show part7 please").splitlines()[1])
         self.assertLessEqual(estimate_tokens(shelf.rule(lambda name: True)), 90 + 8 * len(shelf.subjects()))
 
+    def test_words_without_a_subject_do_not_decide(self):
+        """`right` in "right now" is rare among the tools, and once it weighed more than what was asked about."""
+        shelf = Shelf(load().capabilities)
+        for text, wanted in (("How loud is it right now?", "sound.volume"), ("No sound again, why not?", "sound."), ("What is using most of my CPU right now?", "programs.running")):
+            with self.subTest(text=text):
+                self.assertTrue(shelf.find(text)[0].id.startswith(wanted), [each.id for each in shelf.find(text)])
+
     def test_nothing_is_listed_when_nothing_fits(self):
         shelf = Shelf(load().capabilities)
         for text in ("hello", "what is 15% of 80", "", "???", "write a poem about the sea"):

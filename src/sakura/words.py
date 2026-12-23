@@ -5,10 +5,11 @@ import sqlite3
 from collections import Counter
 
 STOP_WORDS = frozenset(
-    "a about all am an and any are as at be been but by can could do does for from get give has have hello hey hi how i if in is it its "
-    "just let like make me my not now of off on or out please show so some tell that the their them then there these they this to too up us "
-    "want was we what whats when where which who why will with would you your".split()
+    "a about again all also am an and any are as at be been but by can could do does for from get give has have hello hey hi how i if in is it "
+    "its just let like make me more most much my no not now of off on only or other out please same show so some tell than that the their them "
+    "then there these they this to too up us very want was we what whats when where which who why will with would you your".split()
 )
+RIGHT_NOW = re.compile(r"\bright (?=now\b|away\b)")  # about the time, and "right" alone is not
 ENDINGS = ("ing", "ed", "es", "s", "e")
 FOUND_SOME = "nothing has all of these words. These have some of them"
 MOST_WORDS = 12  # of one search
@@ -23,7 +24,7 @@ def stem(word: str) -> str:
 
 
 def words(text: str) -> list[str]:
-    return [stem(word) for word in re.findall(r"[^\W_]+", text.lower()) if word not in STOP_WORDS and not word.isdigit()]
+    return [stem(word) for word in re.findall(r"[^\W_]+", RIGHT_NOW.sub("", text.lower())) if word not in STOP_WORDS and not word.isdigit()]
 
 
 def nearest(conn: sqlite3.Connection, table: str, text: str, limit: int, among: set[int]) -> tuple[str, list[int]]:
