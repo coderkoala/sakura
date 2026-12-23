@@ -4,6 +4,7 @@ Each implementation uses fixed argv lists (shell=False) or Python APIs, validate
 paths, provides a non-mutating preview and independently verifies the post-condition.
 """
 
+import difflib
 import math
 import os
 import re
@@ -23,6 +24,7 @@ from .capabilities import (
     VerificationError,
     check_sensitive_path,
     is_sensitive_path,
+    missing,
     resolve_path,
 )
 from .documents import citation_text
@@ -247,13 +249,16 @@ def _media_paths(args: dict[str, Any], ctx: CapabilityContext) -> tuple[Path, Pa
 def _media_convert_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     input_path, output_path = _media_paths(args, ctx)
     spec = MEDIA_FORMATS[args["format"]]
+    if not input_path.is_file():
+        raise CapabilityError(missing(input_path))
+    if output_path.exists() and not args["force"]:
+        raise CapabilityError(f"{output_path} is there already. With force it would be overwritten")
     return {
         "mutates": True,
         "input": str(input_path),
         "output": str(output_path),
         "format": args["format"],
         "output_exists": output_path.exists(),
-        "will_refuse_overwrite": output_path.exists() and not args["force"],
         "argv_template": [
             "ffmpeg",
             "-hide_banner",
@@ -445,7 +450,9 @@ def _files_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
     limit = int(args["limit"])
     name_contains = (args.get("name_contains") or "").casefold()
     matches: list[dict[str, Any]] = []
-    truncated = False
+    folders: list[str] = []
+    names: dict[str, list[str]] = {}  # of every file, for what comes close
+    truncated = deeper = False
     for current, dirs, files in os.walk(root, followlinks=False):
         try:
             rel = Path(current).relative_to(root)
@@ -453,9 +460,12 @@ def _files_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
         except ValueError:
             dirs[:] = []
             continue
-        if depth >= max_depth:
-            dirs[:] = []
         dirs[:] = sorted(d for d in dirs if not is_sensitive_path(Path(current) / d))
+        if name_contains:
+            folders += [str(Path(current) / d) for d in dirs if name_contains in d.casefold()]
+        if depth >= max_depth:
+            deeper |= bool(dirs)
+            dirs[:] = []
         for filename in sorted(files):
             path = Path(current) / filename
             if is_sensitive_path(path):
@@ -468,6 +478,7 @@ def _files_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
                     resolved.relative_to(root)
                 except ValueError:
                     continue
+                names.setdefault(filename, []).append(str(path))
                 if extensions and path.suffix.lower().lstrip(".") not in extensions:
                     continue
                 if name_contains and name_contains not in filename.casefold():
@@ -493,6 +504,11 @@ def _files_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
         matches = matches[:limit]
         truncated = True
     matches.sort(key=lambda item: (-item["size_bytes"], item["path"]))
+    close = []
+    if name_contains and not matches:
+        by_name = {name.casefold(): name for name in names}
+        near = [by_name[name] for name in by_name if name_contains in name] or [by_name[name] for name in difflib.get_close_matches(name_contains, by_name, n=5)]
+        close = [path for name in near for path in names[name]][:5]
     return {
         "root": str(root),
         "filters": {
@@ -504,6 +520,9 @@ def _files_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
         "total": len(matches),
         "truncated": truncated,
         "results": matches,
+        **({"folders": folders[:20]} if folders else {}),
+        **({"close": close} if close else {}),
+        **({"not searched": f"folders deeper than {max_depth}"} if deeper and not matches else {}),
     }
 
 
@@ -547,6 +566,10 @@ def _files_search_verify(
                 return VerificationResult(False, f"search result escaped root: {p}", {})
         except OSError as exc:
             return VerificationResult(False, f"search result unreadable: {exc}", {"path": str(p)})
+    for name, exists in (("folders", Path.is_dir), ("close", Path.is_file)):
+        for path in map(Path, output.get(name, ())):
+            if is_sensitive_path(path) or not exists(path) or root not in path.parents:
+                return VerificationResult(False, f"not a real one under {root}: {path}", {})
     return VerificationResult(
         True,
         f"verified {len(results)} search result(s) under {root}",
@@ -927,7 +950,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(
         Capability(
             id="files.search",
-            description="Search files on this computer by extension, size, name and depth.",
+            description="Search files on this computer by extension, size, name and depth, and folders by name.",
             args={
                 "root": ArgSpec("str", "search root directory", default="."),
                 "extensions": ArgSpec(
@@ -940,7 +963,7 @@ def default_registry() -> CapabilityRegistry:
                 "min_size": ArgSpec(
                     "int", "minimum file size in bytes", default=0, min_value=0
                 ),
-                "name_contains": ArgSpec("str", "substring matched case-insensitively in file name"),
+                "name_contains": ArgSpec("str", "substring matched case-insensitively in a file's or folder's name"),
                 "max_depth": ArgSpec("int", "maximum directory depth", default=4, min_value=1, max_value=20),
                 "limit": ArgSpec("int", "maximum results", default=100, min_value=1, max_value=1000),
             },

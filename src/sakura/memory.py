@@ -17,6 +17,7 @@ from typing import Any
 
 from .db import Database, utc_now
 from .privacy import write_private_json
+from .words import nearest
 
 MEMORY_EXPORT_SCHEMA = "sakura.memory-export/v2"
 MEMORY_EXPORT_SCHEMAS = ("sakura.memory-export/v1", "sakura.memory-export/v2")
@@ -318,6 +319,11 @@ class MemoryStore:
             """
             try:
                 rows = self.db.conn.execute(sql, [match, *params, limit]).fetchall()
+                if not rows:  # none has all of the words
+                    allowed = {row[0] for row in self.db.conn.execute(f"SELECT m.id FROM memories m WHERE 1{extra}", params)}
+                    some, ids = nearest(self.db.conn, "memories_fts", query, 200, allowed)
+                    near = self.db.conn.execute(sql, [some, *params, 200]).fetchall() if ids else []
+                    rows = sorted((row for row in near if row["id"] in ids), key=lambda row: ids.index(row["id"]))[:limit]
             except Exception:
                 rows = None
         if rows is None:

@@ -7,7 +7,7 @@ reads it first.
 import ast
 
 KIT = frozenset(
-    "capability number choice yes_no text path run read find wait Fail".split()
+    "capability number choice yes_no text path run read find wait missing Fail".split()
 )
 MODULES = frozenset(
     "calendar collections configparser csv dataclasses datetime decimal enum fractions functools hashlib itertools json math "

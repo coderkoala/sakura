@@ -49,7 +49,7 @@ def put(ctx, path):
 @put.preview
 def _(ctx, path):
     if not Path(path).exists():
-        raise kit.Fail(f"there is no {path}")
+        raise kit.Fail(kit.missing(Path(path)))
     return f"move {in_words(Path(path))} to the trash"
 
 

@@ -5,6 +5,7 @@ planning. It declares typed arguments, risk flags, preview/dry-run behavior, tim
 structured execution, independent verification and idempotency/rollback metadata.
 """
 
+import difflib
 import os
 import re
 from dataclasses import dataclass, field
@@ -69,6 +70,16 @@ def is_sensitive_path(path: Path | str) -> bool:
         if rel in text.replace("\\", "/"):
             return True
     return False
+
+
+def missing(path: Path) -> str:
+    """That something is not there, and what is there under nearly the same name."""
+    try:
+        names = [each.name for each in path.parent.iterdir() if not is_sensitive_path(each)]
+    except OSError:
+        names = []
+    near = difflib.get_close_matches(path.name, names, n=3)
+    return f"there is no {path}" + (f". Close to it: {', '.join(near)}" if near else "")
 
 
 def resolve_path(raw: str, cwd: str) -> Path:

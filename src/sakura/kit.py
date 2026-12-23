@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
-from .capabilities import PATH_ARGUMENT_KEYS, RISK_FLAGS, ArgSpec, Capability, CapabilityContext, CapabilityError
+from .capabilities import PATH_ARGUMENT_KEYS, RISK_FLAGS, ArgSpec, Capability, CapabilityContext, CapabilityError, missing  # noqa: F401
 from .proc import run_process
 from .verify import VerificationResult, tool_available
 

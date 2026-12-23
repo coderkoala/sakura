@@ -111,6 +111,7 @@ class CapabilityRegistryTests(unittest.TestCase):
         self.addCleanup(self.app.close)
 
     def test_required_capability_contract_and_metadata(self):
+        (self.tmp / "a.mp3").write_bytes(b"ID3")
         registry = self.app.registry
         ids = {cap.id for cap in registry.list()}
         for required in (
@@ -558,7 +559,8 @@ class ExecutorPolicyApprovalTests(unittest.TestCase):
             source="deterministic",
             ctx=ctx,
         )
-        self.assertEqual(refused.status, "failed")
+        self.assertEqual(refused.status, "denied")
+        self.assertIn("is there already", refused.error)
         self.assertEqual(output_path.read_bytes(), old)
 
         # Force is destructive/irreversible and needs exact approval.

@@ -19,7 +19,7 @@ def call(capability_id, **args):
     return tool("cap_" + capability_id.replace(".", "__"), args)
 
 
-class LoopTests(unittest.TestCase):
+class LoopCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -65,6 +65,8 @@ class LoopTests(unittest.TestCase):
         """What the model was given after its newest call, in this request."""
         return self.model.requests[number]["messages"][-1]["content"]
 
+
+class LoopTests(LoopCase):
     # ---- going on, and stopping ---------------------------------------------
 
     def test_it_goes_on_as_long_as_it_gets_further(self):
@@ -166,6 +168,96 @@ case "$1" in get-volume) printf 'Volume: 0.%s\n' "$(cat "$f")";; set-volume) ech
         done = self.ask(app)
         self.assertEqual((done.status, done.answer, len(done.steps)), ("succeeded", "Eleven folders.", app_rounds))
         self.assertEqual([request.get("tool_choice") for request in self.model.requests[-2:]], ["none", "none"])
+
+
+class FindingTests(LoopCase):
+    """A search that finds nothing is where a small model gives up. It has to say what comes close, and what was not looked at."""
+
+    def run_as_model(self, app, capability_id, **args):
+        done = app.executor.execute(capability_id, args, actor="model", source="model")
+        self.assertEqual(done.status, "succeeded", done.error)
+        return done.output
+
+    def names(self, paths):
+        return sorted(str(Path(path).relative_to(self.tmp)) for path in paths)
+
+    def test_a_note_is_found_by_some_of_the_words(self):
+        app, notes = self.start(answer("")), self.tmp / "notes"
+        notes.mkdir()
+        (notes / "evenings.md").write_text("After nine in the evening the music stays at 25 percent, because of the neighbours.\n")
+        (notes / "bike.md").write_text("The chain was changed in the evening. The next service is due after 1,500 km.\n")
+        (notes / "event.md").write_text("The events at the library are better than the music.\n")
+        app.documents.add(notes)
+        for query, wanted in (("music volume evening loud", ["evenings.md"]), ("how loud may music be in the evenings", ["evenings.md"]), ("changing chains", ["bike.md"])):
+            found = self.run_as_model(app, "docs.search", query=query)
+            self.assertEqual([Path(item["path"]).name for item in found["results"]], wanted, query)
+            self.assertIn("some of them", found["note"])
+        exact = self.run_as_model(app, "docs.search", query="music evening")
+        self.assertEqual(([Path(item["path"]).name for item in exact["results"]], exact.get("note")), (["evenings.md"], None))
+        for nothing in ("volcano eruption", "what is the of", "!!! library OR (events"):
+            found = app.documents.search(nothing)
+            self.assertEqual([Path(item["path"]).name for item in found["results"]], ["event.md"] if "library" in nothing else [], nothing)
+
+    def test_a_remembered_note_too(self):
+        app = self.start(answer(""))
+        app.memory.add("user", "Maya is allergic to peanuts", source="cli")
+        app.memory.add("user", "The spare key is with Maya's brother", source="cli")
+        found = self.run_as_model(app, "memory.search", query="is Maya allergic to anything")
+        self.assertEqual([row["content"] for row in found["results"]], ["Maya is allergic to peanuts"])
+        app.memory.add("user", "Maya's allergic code for the clinic door is 4711", source="cli", sensitivity="sensitive")
+        found = app.memory.search("Maya's code for the clinic")
+        self.assertEqual({row["sensitivity"] for row in found}, {"normal"}, "a sensitive note stays out, and pushes no other out")
+
+    def test_folders_are_found_by_name(self):
+        for name in ("projects/kite/.git", "projects/atlas/.git", "Music/live", "a/b/c/d/e/f"):
+            (self.tmp / name).mkdir(parents=True)
+        (self.tmp / "Music" / "intro.wav").write_text("x")
+        app = self.start(answer(""))
+        self.assertEqual(self.names(self.run_as_model(app, "files.search", name_contains=".git")["folders"]), ["projects/atlas/.git", "projects/kite/.git"])
+        found = self.run_as_model(app, "files.search", name_contains="music", extensions=["wav"])
+        self.assertEqual((self.names(found["folders"]), found["results"]), (["Music"], []))
+        self.assertNotIn("folders", self.run_as_model(app, "files.search"))
+
+    def test_a_search_says_what_comes_close_and_what_it_left_out(self):
+        for name in ("Music/intro.wav", "Music/rain.wav", "Documents/rent.pdf"):
+            (self.tmp / name).parent.mkdir(exist_ok=True)
+            (self.tmp / name).write_text("x")
+        app = self.start(answer(""))
+        found = self.run_as_model(app, "files.search", name_contains="intro.mp3")
+        self.assertEqual((found["results"], self.names(found["close"])), ([], ["Music/intro.wav"]))
+        found = self.run_as_model(app, "files.search", name_contains="intro", extensions=["mp3"])
+        self.assertEqual((found["results"], self.names(found["close"])), ([], ["Music/intro.wav"]))
+        found = self.run_as_model(app, "files.search", name_contains="intro")
+        self.assertEqual((len(found["results"]), "close" in found, "not searched" in found), (1, False, False))
+        (self.tmp / "a/b/c/d/e").mkdir(parents=True)
+        self.assertIn("deeper than 4", self.run_as_model(app, "files.search", name_contains="deep")["not searched"])
+        (self.tmp / ".ssh").mkdir()
+        (self.tmp / ".ssh" / "introduction.mp3").write_text("x")
+        found = self.run_as_model(app, "files.search", name_contains="introduction.mp3")
+        self.assertNotIn(".ssh", str(found))
+
+    def test_its_check_looks_at_those_too(self):
+        (self.tmp / "Music").mkdir()
+        (self.tmp / "intro.wav").write_text("x")
+        app = self.start(answer(""))
+        capability, context = app.registry.get("files.search"), app.executor.context()
+        for args, name in (({"name_contains": "music"}, "folders"), ({"name_contains": "intro.mp3"}, "close")):
+            done = app.executor.execute("files.search", args, actor="user", source="cli")
+            self.assertTrue(capability.verify_fn(context, done.args, done.output).passed)
+            for wrong in ([str(self.tmp / "gone")], ["/etc"], done.output[name] * 2 + ["/usr"]):
+                self.assertFalse(capability.verify_fn(context, done.args, {**done.output, name: wrong}).passed, (name, wrong))
+
+    def test_a_missing_file_is_answered_with_its_neighbours(self):
+        (self.tmp / "intro.wav").write_text("x")
+        app = self.start(answer(""))
+        asked = app.executor.execute("media.convert", {"input": "intro.mp3", "format": "opus"}, actor="model", source="model")
+        self.assertIn("intro.wav", asked.error)
+
+    def test_the_folder_that_a_model_may_use_is_named(self):
+        app = self.start(answer(""))
+        denied = app.executor.execute("files.search", {"root": "/usr"}, actor="model", source="model")
+        self.assertEqual(denied.status, "denied")
+        self.assertIn(str(self.tmp), denied.error)
 
 
 if __name__ == "__main__":

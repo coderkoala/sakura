@@ -164,6 +164,7 @@ class Policy:
                     resolved.relative_to(cwd)
                 except ValueError:
                     denials.append(
-                        f"model-proposed path argument {key!r} is outside the current workspace"
+                        f"model-proposed path argument {key!r} is outside the current workspace, {cwd}. Only the user can choose "
+                        "another one, by opening Sakura there"
                     )
         return denials

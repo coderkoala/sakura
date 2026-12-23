@@ -13,6 +13,7 @@ import math
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import urllib.error
 import urllib.request
@@ -24,6 +25,7 @@ from .config import is_loopback_url
 from .db import Database, utc_now
 from .net import open_url
 from .proc import run_process
+from .words import FOUND_SOME, nearest
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 200_000
@@ -1035,23 +1037,34 @@ class DocumentIndex:
         extra = (" AND " + " AND ".join(clauses)) if clauses else ""
         match = " AND ".join('"' + token.replace('"', '""') + '"' for token in tokens)
         results: dict[int, dict[str, Any]] = {}
-        try:
-            rows = self.db.conn.execute(
+        note = ""
+
+        def found(match: str, only: str = "") -> list[sqlite3.Row]:
+            return self.db.conn.execute(
                 f"""SELECT c.id AS chunk_id, c.document_id, c.chunk_index,
                            c.start_line, c.end_line, c.content,
                            d.path, d.source_kind, d.sha256, d.indexed_at,
                            r.root_path,
-                           snippet(doc_chunks_fts, 0, '[', ']', '...', 12) AS snippet,
+                           snippet(doc_chunks_fts, 0, '[', ']', '...', 40) AS snippet,
                            bm25(doc_chunks_fts) AS rank
                     FROM doc_chunks_fts
                     JOIN doc_chunks c ON c.id = doc_chunks_fts.rowid
                     JOIN doc_documents d ON d.id = c.document_id
                     JOIN doc_roots r ON r.id = d.root_id
-                    WHERE doc_chunks_fts MATCH ?{extra}
+                    WHERE doc_chunks_fts MATCH ?{extra}{only}
                     ORDER BY bm25(doc_chunks_fts), c.id
                     LIMIT ?""",
                 [match, *params, candidate_limit],
             ).fetchall()
+
+        try:
+            rows = found(match)
+            if not rows:
+                here = self.db.conn.execute(
+                    f"SELECT c.id FROM doc_chunks c JOIN doc_documents d ON d.id = c.document_id JOIN doc_roots r ON r.id = d.root_id WHERE 1{extra}", params)
+                some, ids = nearest(self.db.conn, "doc_chunks_fts", query, candidate_limit, {row[0] for row in here})
+                rows = sorted(found(some, f" AND c.id IN ({','.join(map(str, ids))})"), key=lambda row: ids.index(row["chunk_id"])) if ids else []
+                note = FOUND_SOME if rows else ""
             for position, row in enumerate(rows):
                 item = dict(row)
                 chunk_id = int(item["chunk_id"])
@@ -1203,6 +1216,7 @@ class DocumentIndex:
             "limit": limit,
             "mode": "hybrid" if embeddings_info.get("used") else "fts",
             "embeddings": embeddings_info,
+            **({"note": note} if note and ordered else {}),
             "results": ordered,
             "returned": len(ordered),
         }

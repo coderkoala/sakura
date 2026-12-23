@@ -6,13 +6,13 @@ looks up others. Which one to run is the model's choice; whether it may run is d
 """
 
 import math
-import re
 from collections import Counter
 from typing import Any, Callable, Iterable
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .context import estimate_tokens
 from .verify import VerificationResult
+from .words import words
 
 FIND_ID = "tools.find"
 USE_NAME = "cap_use"
@@ -37,25 +37,6 @@ OFFERED = 6  # tools listed below a message, at most
 OFFER_TOKENS = 350  # and what they may cost
 OFFER_TITLE = "[Tools that may fit, listed by Sakura and not by the user:]"
 CLOSE_ENOUGH = 0.35  # of the best match's score
-STOP_WORDS = frozenset(
-    "a about all am an and any are as at be been but by can could do does for from get give has have hello hey hi how i if in is it its "
-    "just let like make me my not now of off on or out please show so some tell that the their them then there these they this to too up us "
-    "want was we what whats when where which who why will with would you your".split()
-)
-
-
-def words(text: str) -> list[str]:
-    """The words that say what a text is about, without their endings: charging and charge are one word."""
-    found = []
-    for word in re.findall(r"[^\W_]+", text.lower()):
-        if word in STOP_WORDS or word.isdigit():
-            continue
-        for ending in ("ing", "ed", "es", "s", "e"):
-            if word.endswith(ending) and len(word) - len(ending) >= 3:
-                word = word[: -len(ending)]
-                break
-        found.append(word)
-    return found
 
 
 def argument(name: str, spec: ArgSpec) -> str:

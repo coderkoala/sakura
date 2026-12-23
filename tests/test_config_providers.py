@@ -341,6 +341,7 @@ class ConfigProviderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / "work"
             work.mkdir()
+            (work / "a.mp3").write_bytes(b"ID3")
             responses = [
                 chat_tool_call(
                     "cap_media__convert",

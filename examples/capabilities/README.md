@@ -64,6 +64,7 @@ Which `risk`? `read` looks. `modify` can be undone. `destructive` loses data, `i
 | `kit.read("/sys/...")`, `kit.find("/sys/.../BAT*")` | system files |
 | `kit.wait(ctx, lambda: ..., seconds)` | looks again until it is so |
 | `kit.Fail("why")` | what went wrong |
+| `kit.missing(Path(path))` | "there is no ...", with what is there under nearly the same name: `raise kit.Fail(kit.missing(Path(path)))` |
 
 An argument with a default may be left out. Your function gets `ctx` and then the arguments by name, `check` gets `ctx`,
 the output and the arguments, and `preview` gets `ctx` and the arguments.
