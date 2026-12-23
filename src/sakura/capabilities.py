@@ -216,6 +216,9 @@ class Capability:
     normalize_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     # Anything besides the arguments that decides what would happen. An approval is void when it changes.
     binding_fn: Callable[[dict[str, Any], CapabilityContext], str] | None = None
+    # For the library (kit.py): what a user would type to get this, and that a model finds it on the shelf (shelf.py).
+    phrases: tuple[str, ...] = ()
+    on_shelf: bool = False
     # For a capability that only runs others: which, with which arguments. Policy judges it by them.
     steps_fn: Callable[[dict[str, Any], CapabilityContext], "list[tuple[Capability, dict[str, Any]]]"] | None = None
 
@@ -333,14 +336,26 @@ class CapabilityRegistry:
             )
         return self._capabilities[capability_id]
 
+    def has(self, capability_id: str) -> bool:
+        return capability_id in self._capabilities
+
     def list(self) -> list[Capability]:
         return [self._capabilities[key] for key in sorted(self._capabilities)]
 
+    def search(self, text: str) -> "list[Capability]":
+        """Those that have every word of a text in their name, description or phrases. All of them for no text."""
+        wanted = text.lower().split()
+        return [
+            capability for capability in self.list()
+            if all(word in " ".join([capability.id, capability.description, *capability.phrases]).lower() for word in wanted)
+        ]
+
     def model_tools(self, *, locality: str | None = None) -> list[dict[str, Any]]:
+        """The tools that are always in the prompt. The others are found on the shelf."""
         return [
             cap.model_tool()
             for cap in self.list()
-            if not (cap.model_local_only and locality not in (None, "local"))
+            if not cap.on_shelf and not (cap.model_local_only and locality not in (None, "local"))
         ]
 
     def capability_for_tool_name(

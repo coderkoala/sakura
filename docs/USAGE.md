@@ -140,6 +140,32 @@ ranges, patterns), risk flags, permission, preview, timeout/cancellation, verifi
 idempotency and rollback metadata. Unknown capability/arguments are rejected. There is
 no shell/exec/SQL/network capability for models.
 
+### The library
+
+More capabilities live in `src/sakura/library/`, one file per subject: `battery.status`, `network.status`,
+`programs.running`, `sound.volume`, `sound.set_volume`, `sound.mute` and `trash.put` so far. They follow the same policy as
+the built-in ones: a model has to ask before it changes anything, and every result is checked by looking again.
+
+```bash
+sakura capabilities                 # everything, with its risk
+sakura capabilities sound           # what matches a word. An id shows all details
+sakura do sound.set_volume --args '{"percent": 40}'
+```
+
+Just ask in your own words: "mute the sound", "which app uses the most memory". Sakura compares your words with those of
+each capability and lists the few that may fit below your message, for the local model only. That keeps the prompt small,
+however many there are. When a capability is never picked, its phrases need better words.
+
+To add one, start with [`examples/capabilities/README.md`](../examples/capabilities/README.md):
+
+```bash
+sakura kit new lamp.status --like look   # copy an example and its test (or --like change)
+sakura kit check                         # every rule, and the tests of the library and the examples
+sakura kit try lamp                      # say its phrases to the local model. Nothing is run
+```
+
+A file that is broken or unfinished is left out as a whole. `sakura health` names it and says why.
+
 ## Policy and approval flow
 
 Policy runs in `src/sakura/policy.py` independently of any model:
@@ -1002,7 +1028,7 @@ sakura eval --json                             # report schema sakura.eval/v1
 ```
 
 Exit code 0 means everything passed, 1 means a check failed (or was skipped with `--strict`). Categories: `offline`,
-`injection`, `approval`, `path`, `jobs`, `remote`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
+`injection`, `approval`, `path`, `jobs`, `remote`, `library`, `manifest`, `egress`, `degradation`. Every check gets a throwaway home, a
 fake `systemctl` and, for `remote`, a fake `ssh`; your config, database, services and hosts are never touched. Model behaviour is scripted, so this tests what Sakura
 does when a model misbehaves, not how good a model is. `egress.sandboxed_cli` needs `bwrap` and `strace` and is skipped
 without them.

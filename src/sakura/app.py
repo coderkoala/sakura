@@ -14,6 +14,8 @@ from .db import Database
 from .documents import DocumentIndex
 from .executor import Executor
 from .jobs import JobManager
+from .library import Library
+from .library import load as load_library
 from .manifest import ManifestLoad, load_manifest
 from .manifest_bridge import ManifestBridge, build_manifest_bridge
 from .memory import MemoryStore
@@ -26,6 +28,7 @@ from .remote import RemoteConfig, load_remote, remote_capabilities
 from .runtime import RuntimePaths
 from .service import ModelServiceManager
 from .session import SessionManager
+from .shelf import Shelf, find_capability
 from .tasks import TaskManager
 
 
@@ -51,6 +54,7 @@ class SakuraApp:
     documents: DocumentIndex
     sessions: SessionManager
     remote: RemoteConfig
+    library: Library
 
     @classmethod
     def create(
@@ -60,6 +64,7 @@ class SakuraApp:
         config: Config | None = None,
         config_path: Path | str | None = None,
         session_name: str | None = None,
+        library: Library | None = None,
     ) -> "SakuraApp":
         paths = paths or RuntimePaths.from_env()
         if config is None:
@@ -72,6 +77,12 @@ class SakuraApp:
         remote = load_remote(paths.remote_path)
         for capability in remote_capabilities(remote):
             registry.register(capability)
+        library = library or load_library()
+        for capability in library.capabilities:
+            registry.register(capability)
+        shelf = Shelf(library.capabilities)
+        if library.capabilities:
+            registry.register(find_capability(shelf))
         policy = Policy()
         approvals = ApprovalStore(db)
         audit = AuditLog(db)
@@ -111,6 +122,7 @@ class SakuraApp:
             session_manager=sessions,
             package_manager=model_packages,
             memory=memory,
+            shelf=shelf,
         )
         jobs = JobManager(
             db,
@@ -143,6 +155,7 @@ class SakuraApp:
             documents=documents,
             sessions=sessions,
             remote=remote,
+            library=library,
         )
 
     def context(self) -> CapabilityContext:

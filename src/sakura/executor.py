@@ -372,7 +372,7 @@ class Executor:
             preview = None
             if decision.decision != "deny":
                 decision.decision = "deny"
-                decision.reasons.append(f"preview failed: {exc}")
+                decision.reasons = [str(exc) if isinstance(exc, CapabilityError) else f"preview failed: {type(exc).__name__}: {exc}"]
 
         if dry_run:
             return ExecutionResult(

@@ -67,6 +67,12 @@ def make_card(title: str, lines: Iterable[str], *, width: int | None = None) -> 
     return [top, *body, bottom]
 
 
+def capability_lines(capabilities: list[Any]) -> list[str]:
+    """One line for each capability, in columns."""
+    names = max(len(capability.id) for capability in capabilities)
+    return [f"{capability.id:{names}} [{','.join(sorted(capability.risk))}] {capability.description}" for capability in capabilities]
+
+
 def json_block(payload: Any, *, sort_keys: bool = True) -> list[str]:
     return json.dumps(
         payload,

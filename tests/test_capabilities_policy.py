@@ -129,13 +129,15 @@ class CapabilityRegistryTests(unittest.TestCase):
             self.assertTrue(described["idempotency"])
             self.assertTrue(described["rollback"])
             self.assertGreater(described["timeout_s"], 0)
+            if cap.on_shelf:  # tests/library tries these on a made-up computer
+                continue
             preview = cap.preview(cap.validate({} if not self._required(cap) else self._valid_args(cap.id)), CapabilityContext(cwd=str(self.tmp)))
             self.assertIn("capability", preview)
             self.assertIn("mutates", preview)
         tools = registry.model_tools()
         names = {tool["function"]["name"] for tool in tools}
         for cap in registry.list():
-            self.assertIn(cap.model_tool_name(), names)
+            self.assertEqual(cap.model_tool_name() in names, not cap.on_shelf)
             self.assertEqual(registry.capability_for_tool_name(cap.model_tool_name()), cap.id)
         # No generic shell capability exists.
         self.assertNotIn("shell", ids)
@@ -154,6 +156,7 @@ class CapabilityRegistryTests(unittest.TestCase):
             "media.convert": {"input": "a.mp3", "format": "opus"},
             "memory.search": {"query": "x"},
             "docs.search": {"query": "x"},
+            "tools.find": {"about": "sound"},
             "files.search": {},
             "system.status": {},
             "git.status": {},

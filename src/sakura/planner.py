@@ -24,6 +24,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, ProviderError
 from .session import SessionError, SessionLimitError
+from .shelf import USE_NAME, USE_TOOL, Shelf
 
 
 @dataclass
@@ -107,6 +108,14 @@ REMOTE_LEFT_OUT = """You are not shown every remote command. The user can list t
 REMOTE_SHARE = 0.25  # of the context, at most, for the tools of other computers
 
 
+class BadCall(ValueError):
+    """A tool call that names nothing Sakura has, or whose arguments are not an object."""
+
+    def __init__(self, status: str, message: str):
+        super().__init__(message)
+        self.status = status
+
+
 class _TextParts:
     """Pass streamed text on, with a blank line between the parts written around tool calls."""
 
@@ -139,6 +148,7 @@ class Planner:
         session_manager: Any = None,
         package_manager: Any = None,
         memory: Any = None,
+        shelf: Shelf | None = None,
     ):
         self.config = config
         self.models = models
@@ -149,6 +159,7 @@ class Planner:
         self.session_manager = session_manager
         self.package_manager = package_manager
         self.memory = memory
+        self.shelf = shelf or Shelf([])
 
     def _record_model_call(
         self,
@@ -201,7 +212,38 @@ class Planner:
                     continue
             tools.append(tool)
         planned = any(tool["function"]["name"] == PLAN_TOOL for tool in tools)
-        return tools, (PLAN_RULE if planned else "") + (REMOTE_LEFT_OUT if left_out else "")
+        rules = (PLAN_RULE if planned else "") + (REMOTE_LEFT_OUT if left_out else "")
+        shelf_rule = self.shelf.rule(self._allows(session_runtime)) if locality == "local" else ""
+        if shelf_rule:
+            tools.append(USE_TOOL)
+        return tools, rules + shelf_rule
+
+    @staticmethod
+    def _allows(session_runtime: Any) -> Callable[[str], bool]:
+        return session_runtime.allows if session_runtime is not None else lambda capability_id: True
+
+    def _called(self, name: str, arguments: str, locality: str) -> tuple[str, dict[str, Any]]:
+        """The capability a tool call is for, and its arguments. `cap_use` is only a wrapper around another call.
+
+        Raises `BadCall`, with words that tell the model what it could do instead.
+        """
+        try:
+            args = json.loads(arguments)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise BadCall("invalid_arguments", f"invalid JSON arguments: {exc}") from exc
+        if name == USE_NAME and locality == "local" and isinstance(args, dict):
+            name, args = str(args.get("tool") or ""), args.get("args") or {}
+            capability_id = name if self.registry.has(name) else self.registry.capability_for_tool_name(name, locality=locality)
+            if capability_id is None:
+                similar = self.shelf.similar(name)
+                raise BadCall("unknown_capability", f"there is no tool {name!r}" + (f". There are: {', '.join(similar)}" if similar else ""))
+        else:
+            capability_id = self.registry.capability_for_tool_name(name, locality=locality)
+        if capability_id is None:
+            raise BadCall("unknown_capability", f"unknown capability tool {name!r}")
+        if not isinstance(args, dict):
+            raise BadCall("invalid_arguments", "tool arguments must be a JSON object")
+        return capability_id, args
 
     def _system_prompt(self, resolved: Any, session_runtime: Any, rules: str) -> str:
         locality = resolved.provider_config.locality
@@ -471,9 +513,12 @@ class Planner:
                 self.config.max_tool_output_chars,
             )
         else:
-            turns = []
+            turns, used = [], []
             if local and conversation_id and self.conversations:
-                turns = earlier_turns(self.conversations.get_messages(conversation_id), self._approval_outcome)
+                rows = self.conversations.get_messages(conversation_id)
+                turns = earlier_turns(rows, self._approval_outcome)
+                used = [name for row in rows for name in (row.get("metadata") or {}).get("tools", ())]
+            offer = self.shelf.offer(text, used, self._allows(session_runtime)) if local else ""
             if save and self.conversations and conv_id:
                 self.conversations.append(
                     conv_id, "user", text, {"role": role}, created_at=now.isoformat()
@@ -481,7 +526,7 @@ class Planner:
             prompt = Prompt(
                 system=self._system_prompt(resolved, session_runtime, rules),
                 # The rest of the time facts are in the system prompt, which a cloud model does not get.
-                user=f"{stamp(now)} {text}" if local else text,
+                user=f"{stamp(now)} {text}" + (f"\n\n{offer}" if offer else "") if local else text,
                 tools=tools,
                 context_length=context_length,
                 turns=turns,
@@ -489,6 +534,12 @@ class Planner:
         if on_text is not None:
             on_text = _TextParts(on_text)
         steps: list[dict[str, Any]] = []
+
+        def used_tools() -> dict[str, list[str]]:
+            """Saved with the answer, so that these tools are listed again when the conversation goes on."""
+            names = [step["capability_id"] for step in steps if step.get("capability_id") in self.shelf.capabilities]
+            return {"tools": list(dict.fromkeys(names))} if names else {}
+
         usage_total: dict[str, Any] = {}
         max_steps = self.config.planner_max_steps
         for step_index in range(max_steps):
@@ -694,6 +745,7 @@ class Planner:
                             "model": resolved.entry.model,
                             "locality": resolved.provider_config.locality,
                             **({"truncated": True} if truncated else {}),
+                            **used_tools(),
                         },
                     )
                 return PlanResult(
@@ -732,19 +784,10 @@ class Planner:
                     "ttft_ms": response.ttft_ms,
                     "streamed": response.streamed,
                 }
-                capability_id = self.registry.capability_for_tool_name(
-                    call.name, locality=resolved.provider_config.locality
-                )
-                if capability_id is None:
-                    tool_error(step, call.id, "unknown_capability", f"unknown capability tool {call.name!r}")
-                    continue
                 try:
-                    args = json.loads(call.arguments_json)
-                except (TypeError, json.JSONDecodeError) as exc:
-                    tool_error(step, call.id, "invalid_arguments", f"invalid JSON arguments: {exc}")
-                    continue
-                if not isinstance(args, dict):
-                    tool_error(step, call.id, "invalid_arguments", "tool arguments must be a JSON object")
+                    capability_id, args = self._called(call.name, call.arguments_json, resolved.provider_config.locality)
+                except BadCall as exc:
+                    tool_error(step, call.id, exc.status, str(exc))
                     continue
                 notify("tool", capability_id=capability_id, args=args)
                 tool_started = time.monotonic()
@@ -779,7 +822,7 @@ class Planner:
                             conv_id,
                             "assistant",
                             f"Approval required for {capability_id} ({result.approval_id}, digest {result.args_digest})",
-                            {"approval_id": result.approval_id, "status": "approval_required"},
+                            {"approval_id": result.approval_id, "status": "approval_required", **used_tools()},
                         )
                     prompt.end_calls_at(call.id)
                     return PlanResult(

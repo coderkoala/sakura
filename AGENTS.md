@@ -18,6 +18,8 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   validation, preview/run/verify/idempotency/rollback metadata and built-ins
   (`service.restart`, `service.status`, `media.convert`, `files.search`, `system.status`,
   `git.status`, `memory.search`).
+- `src/sakura/library/` — more capabilities, one file per subject, written with `kit.py`. The guide is
+  `examples/capabilities/README.md`, the rules are code in `kit_check.py`, and `shelf.py` is how a model finds one.
 - `src/sakura/policy.py` — model-independent allow/approval/deny rules, canonical args
   digest, path/sensitive-location/workspace restrictions.
 - `src/sakura/approvals.py` — exact-args SHA-256 approval requests, approve/deny/consume
@@ -141,6 +143,11 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required.
   changes. Production is approved by typing the host's name. Cloud models are not told that other computers exist.
 - Every preview says which computer it is about (`on`). The model once asked to restart a service here when told to
   restart it on another host; the card is what lets the user notice.
+- A library capability runs programs through `kit.run` only, uses no network, and checks a change by looking again.
+  `sakura kit check` has to pass. Never loosen a rule to get a file through, and never load capabilities from outside the
+  repository.
+- `cap_use` is unpacked before policy. Approval cards, session limits and the log always name the real capability.
+- Never copy phrases from `scripts/questions/` into the library: they measure whether it works for words it has not seen.
 - After `ssh to HOST` only commands declared for that host are steps. A capability of this computer named there is refused.
 - An approved request is recorded under whoever asked for it (`actor`, `source`), with `approved_by`. A model's request
   stays a model's request.
@@ -211,6 +218,7 @@ shellcheck shell/sakura.bash scripts/install.sh
 
 # Run offline from checkout
 ./bin/sakura capabilities
+./bin/sakura kit check
 ./bin/sakura status
 ./bin/sakura gateway
 ./bin/sakura dispatch -- ?files find large PDFs

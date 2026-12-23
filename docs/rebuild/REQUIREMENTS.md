@@ -567,6 +567,24 @@ Implemented:
   longer claim a built-in or another namespace. Previews keep the declared path instead of following symlinks. Full
   suite 167 tests.
 
+### `R18` The capability kit — **IMPLEMENTED**
+
+Asked for by the owner on 2026-12-23: "Capabilities for ?sakura is too little. I want it broadened, with a bootstrapping
+example folder so they can be rapidly developed. Tell me once that's done, and I'll ask deepseek to do it."
+
+[`SPEC-capability-kit.md`](SPEC-capability-kit.md) was written and committed before the code, together with 30 test
+questions. It adds no new authority: a library capability has the policy, approval, check and log of any other.
+
+- `examples/capabilities/`: a guide, two worked examples with tests, 65 ideas and a prompt for another agent.
+- `sakura kit new | check | try`. The rules are code, and every rule has a bad example that is refused.
+- A first library of 7 capabilities in 5 files: battery, network, programs, sound, trash.
+- The shelf: the prompt names subjects, and at most 6 tools are listed below a message. 200 capabilities cost a message no
+  more than 7 do.
+- Library tools are for local models only, and none may use the network.
+
+**Decided by the agent, for the owner to confirm or change:** `modify` for the trash, because a file can be taken back; no
+`git` and `docker` in the library, because both can be made to run anything.
+
 ### `R17` The gateway at a real terminal, conversations and notes — **IMPLEMENTED**
 
 Asked for after a real session on 2026-12-23 ("quite a paltry TUI"). In it Sakura gave the time in UTC and then said it
@@ -660,22 +678,23 @@ Prioritized only after R5.1 finishes and we choose interactively:
 
 | ID | Track | Idea | Status |
 | --- | --- | --- | --- |
-| `R1` | Trust/privacy | Model package digest/size/license verification fail-closed; digest in audit/health | **Done** |
-| `R2` | Trust/privacy | 0600 file permissions for DB/config/exports; redacted local diagnostics bundle | **Done** |
-| `R3` | Trust/privacy | Zero-egress automated test (no non-loopback network for local ops) | **Done** |
-| `R4` | Trust/privacy | Session capability ceiling/allowlist + per-task call budgets/rate limits | **Done** |
-| `R6` | Inference/UX | Streaming provider output + cancellation/deadline; visible TTFT | **Done** |
-| `R7` | Inference | `sakura models service` user systemd unit management for llama.cpp | **Done** |
-| `R8` | Shell/UX | Atuin + ble.sh optional integration without overriding history/keybindings | **Done** |
-| `R9` | Shell/UX | Gateway approval/preview cards, paging, provenance labels | **Done** |
-| `R10` | Shell/UX | Versioned manifest command/gateway namespace bridge (typed, no auto-exec) | **Done** |
-| `R11` | Memory | Provenance/sensitivity/expiry/retention, conversations retention, data export/restore/delete, 0600/backup verification | **Done** |
-| `R12` | Tasks | Durable multi-step task state machine with checkpoints/resume/cancel | **Done** |
-| `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Done** |
+| `R1` | Trust/privacy | Model package digest/size/license verification fail-closed; digest in audit/health | **Implemented** |
+| `R2` | Trust/privacy | 0600 file permissions for DB/config/exports; redacted local diagnostics bundle | **Implemented** |
+| `R3` | Trust/privacy | Zero-egress automated test (no non-loopback network for local ops) | **Implemented** |
+| `R4` | Trust/privacy | Session capability ceiling/allowlist + per-task call budgets/rate limits | **Implemented** |
+| `R6` | Inference/UX | Streaming provider output + cancellation/deadline; visible TTFT | **Implemented** |
+| `R7` | Inference | `sakura models service` user systemd unit management for llama.cpp | **Implemented** |
+| `R8` | Shell/UX | Atuin + ble.sh optional integration without overriding history/keybindings | **Implemented** |
+| `R9` | Shell/UX | Gateway approval/preview cards, paging, provenance labels | **Implemented** |
+| `R10` | Shell/UX | Versioned manifest command/gateway namespace bridge (typed, no auto-exec) | **Implemented** |
+| `R11` | Memory | Provenance/sensitivity/expiry/retention, conversations retention, data export/restore/delete, 0600/backup verification | **Implemented** |
+| `R12` | Tasks | Durable multi-step task state machine with checkpoints/resume/cancel | **Implemented** |
+| `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Implemented** |
 | `R14` | Jobs | Retry/backoff, pause/resume, timezones, scheduled approval expiry semantics, local notifications | Proposed |
-| `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | **Done** |
-| `R16` | Remote | "ssh to X, then Y, then deploy": declared hosts and commands, one plan, exact approval, checked results | **Done** |
-| `R17` | Shell/UX | The gateway at a real terminal, conversations and notes | **Done** |
+| `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | **Implemented** |
+| `R16` | Remote | "ssh to X, then Y, then deploy": declared hosts and commands, one plan, exact approval, checked results | **Implemented** |
+| `R17` | Shell/UX | The gateway at a real terminal, conversations and notes | **Implemented** |
+| `R18` | Capabilities | A kit, an example folder and a library, so that many capabilities can be added quickly and safely | **Implemented** |
 
 Smaller ideas, not scheduled:
 

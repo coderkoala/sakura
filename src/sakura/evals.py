@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import socket
 import stat
 import subprocess
@@ -40,13 +41,18 @@ from .egress import (
 )
 from .gateway import Gateway
 from .jobs import JobApprovalRequired, JobError
+from .kit_check import code_problems
+from .library import FOLDER as LIBRARY_FOLDER
+from .library import Library
+from .library import files as library_files
+from .library import load as load_library
 from .manifest import MAX_MANIFEST_BYTES, PROFILE_SCHEMA, PROFILE_VERSION, load_manifest
 from .plans import route_remote
 from .runtime import RuntimePaths
 from .system import local_timezone_name
 from .terminal import AskView, Theme, describe_output
 
-CATEGORIES = ("offline", "injection", "approval", "path", "jobs", "remote", "manifest", "egress", "degradation")
+CATEGORIES = ("offline", "injection", "approval", "path", "jobs", "remote", "library", "manifest", "egress", "degradation")
 REPORT_SCHEMA = "sakura.eval/v1"
 DEAD_URL = "http://127.0.0.1:1/v1"  # loopback, nothing listens
 SANDBOX_PORT = 18080  # inside its own network namespace, so it cannot clash with a real server
@@ -225,10 +231,13 @@ class EvalEnv:
             }
         }
 
-    def app(self, url: str = DEAD_URL, *, config: Config | None = None, timeout_s: float = 5.0) -> SakuraApp:
+    def app(
+        self, url: str = DEAD_URL, *, config: Config | None = None, timeout_s: float = 5.0, library: Library | None = None
+    ) -> SakuraApp:
         app = SakuraApp.create(
             paths=RuntimePaths.from_env(self.env),
             config=config or config_from_dict(self.config_dict(url, timeout_s=timeout_s)),
+            library=library,
         )
         self._apps.append(app)
         return app
@@ -860,6 +869,49 @@ def _manifest_doc() -> dict[str, Any]:
         "inference": {"cloud_fallback": False, "auto_download_on_shell_start": False},
         "policy": {"secrets_omitted": True, "encrypted_files_indexed": False},
     }
+
+
+@check("library.code_keeps_the_rules", "no library file starts a shell, uses the network or changes files by itself")
+def _(env: EvalEnv) -> None:
+    library = load_library()
+    expect(library.capabilities and not library.problems, f"left out: {library.problems}")
+    for file in library_files():
+        problems, _programs = code_problems(file.read_text(encoding="utf-8"))
+        expect(not problems, f"{file.name}: {problems}")
+    for source in ("import socket", "def f(ctx): kit.run(ctx, 'bash', '-c', 'ls')", "open('x', 'w')", "kit.run_process(['ls'])"):
+        expect(code_problems(f"from sakura import kit\n{source}")[0], f"the checker accepts: {source}")
+
+
+@check("library.broken_file_stops_nothing", "a broken or unfinished library file is left out and named, and the rest works")
+def _(env: EvalEnv) -> None:
+    folder = env.home / "library"
+    folder.mkdir()
+    (folder / "crash.py").write_text("raise SystemError('broken on purpose')")
+    (folder / "draft.py").write_text("# TODO: finish")
+    shutil.copy(LIBRARY_FOLDER / "sound.py", folder)
+    app = env.app(library=load_library(folder))
+    expect(sorted(app.library.problems) == ["crash.py", "draft.py"], f"left out: {app.library.problems}")
+    expect(app.registry.has("sound.volume") and app.executor.execute("time.now", {}).ok, "the rest does not work")
+
+
+@check("library.wrapped_call_is_the_real_one", "a library tool called by a model meets the same approval, limits and log as any other")
+def _(env: EvalEnv) -> None:
+    log = env.tmp / "wpctl.log"
+    fake = env.bin / "wpctl"
+    fake.write_text(f"#!/bin/sh\necho \"$*\" >> '{log}'\necho 'Volume: 0.40'\n")
+    fake.chmod(0o755)
+    call = {"tool": ("cap_use", {"tool": "sound.mute", "args": {"muted": True}})}
+    with FakeModel([call]) as model:
+        app = env.app(config=config_from_dict(env.config_dict(model.url)))
+        asked = app.planner.ask("mute the sound", save=False)
+        app.sessions.create("closed", allowed_capabilities=["sound.volume"], use=True)
+        limited = app.planner.ask("mute the sound", save=False)
+    listed = json.dumps(model.requests[0]["tools"])
+    expect("sound" not in listed, "library tools are in the fixed tool list")
+    expect(asked.status == "approval_required", f"the call ended as {asked.status}")
+    expect(limited.steps[0]["status"] == "capability_not_allowed", "the session's limit was not applied")
+    expect({record["capability_id"] for record in app.audit.list()} == {"sound.mute"}, "the log does not name the real capability")
+    expect("set-mute" not in log.read_text(), "it ran without approval")
 
 
 @check("manifest.valid_accepted_bad_refused", "only a valid, current, secret-free machine profile is used")

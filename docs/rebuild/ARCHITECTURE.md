@@ -75,6 +75,10 @@ src/sakura/
   system.py                    Read-only host facts (CPU/RAM/disk/GPU/OS) for system.status/gateway/bench
   cli.py                       Argparse CLI, deterministic offline behavior, exit codes, JSON output
   builtins.py                  Built-in capabilities (service.restart/status, media.convert, files.search, system.status, git.status, memory.search)
+  kit.py                       What a library capability is written with: arguments, running a program, looking again
+  library/                     One file per subject, found by itself; a broken file is left out and named
+  shelf.py                     How a model finds one library tool among many: listed below a message, looked up, run by `cap_use`
+  kit_check.py, kit_try.py, kit_cli.py  The library's rules checked by code, its phrases said to the local model, `sakura kit`
   proc.py                      Fixed-argv subprocess runner with timeout + cancellation token; SIGINT ask-cancel handler
   app.py                       Composition root wiring config, DB, registry, executor, models, jobs
   runtime.py                   RuntimePaths / env overrides (SAKURA_HOME / XDG)
@@ -394,6 +398,12 @@ Built-ins:
 | `memory.search` | read | SQLite FTS5 over explicit memory scopes | result schema invariant |
 | `remote.HOST.COMMAND` | external, modify (or read) | declared argv over `ssh`, arguments quoted for the remote shell | declared `check` command and what it must print |
 | `plan.run` | its steps' | the steps, in order, as a task | each step's own verification, from the audit log |
+
+Library capabilities (`library/`) are written with `kit.py` and become ordinary `Capability` objects. They are not in the
+model's tool list. The prompt names their subjects, `shelf.py` lists the few that may fit below the newest message (at most
+6 tools and 350 tokens, local models only), and the model runs one with the fixed tool `cap_use`. The planner unpacks that
+call before the executor sees it, so policy, approval, session limits and the log work on the real capability. See
+[`SPEC-capability-kit.md`](SPEC-capability-kit.md).
 
 A capability may also declare `binding_fn` (what else an approval must cover, such as an address), `normalize_fn` (checks
 and rewrites arguments) and `steps_fn` (the capabilities it runs, by which policy judges it). Every preview says which

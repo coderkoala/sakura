@@ -38,6 +38,7 @@ from .proc import CancelToken, sigint_cancel
 from .remote import remote_lines
 from .render import (
     Renderer,
+    capability_lines,
     json_block,
     provenance_documents,
     provenance_execution,
@@ -328,7 +329,7 @@ class Gateway:
         app = self.app
         if not before:
             options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin"]
-        elif before[0] in ("capability", "do", "preview") and len(before) == 1:
+        elif before[0] in ("capabilities", "capability", "do", "preview") and len(before) == 1:
             options = [cap.id for cap in app.registry.list()]
         elif before[0] == "approve":
             options = [item["id"] for item in app.approvals.list("pending")]
@@ -813,7 +814,10 @@ class Gateway:
                 self.write_help()
             return True
         if command == "capabilities":
-            self.write_capabilities()
+            if self.app.registry.has(tokens[-1]):
+                self.write_capability(tokens[-1])
+            else:
+                self.write_capabilities(" ".join(tokens[1:]))
             return True
         if command == "capability" and len(tokens) >= 2:
             self.write_capability(tokens[1])
@@ -903,6 +907,8 @@ class Gateway:
         following = tokens[1].lower()
         if command in ("capability", "do", "preview"):
             return bool(CAPABILITY_ID.fullmatch(following)) or not reads_like_a_question(tokens)
+        if command == "capabilities":
+            return not reads_like_a_question(tokens)
         if command == "forget":
             return following.lstrip("#").isdigit() and len(tokens) == 2
         if command in ("approve", "resume"):
@@ -961,7 +967,7 @@ class Gateway:
                 "provenance: local command discovery (deterministic help)",
                 "Commands:",
                 "  help                     this help",
-                "  capabilities [id]        list/inspect typed capabilities",
+                "  capabilities [WORDS|ID]  list, find or inspect what Sakura can do",
                 "  permissions              show policy and approval rules",
                 "  models                   show model roles and availability (local-only by default)",
                 "  jobs [status|logs ID|cancel ID]  persistent jobs/reminders",
@@ -1010,12 +1016,12 @@ class Gateway:
                 )
         self.emit_block(lines)
 
-    def write_capabilities(self) -> None:
-        lines = ["provenance: local typed capability registry (policy enforced)"]
-        for cap in self.app.registry.list():
-            risk = ",".join(sorted(cap.risk))
-            lines.append(f"{cap.id:18} [{risk}] {cap.description}")
-        self.emit_block(lines)
+    def write_capabilities(self, text: str = "") -> None:
+        found = self.app.registry.search(text)
+        if not found:
+            self.write(f"No capability matches {text!r}. To see them all: capabilities")
+            return
+        self.emit_block(["provenance: local typed capability registry (policy enforced)", *capability_lines(found)])
 
     def write_capability(self, capability_id: str) -> None:
         try:

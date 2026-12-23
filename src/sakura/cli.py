@@ -30,6 +30,7 @@ from .evals import CATEGORIES, run_evals
 from .executor import ExecutionResult
 from .gateway import Gateway, ask_on_screen
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
+from .kit_cli import add_parser as add_kit_parser
 from .manifest import load_manifest
 from .manifest_bridge import (
     bridge_provenance,
@@ -47,6 +48,7 @@ from .proc import CancelToken, sigint_cancel
 from .remote import TEMPLATE as REMOTE_TEMPLATE
 from .remote import remote_facts, remote_lines
 from .render import (
+    capability_lines,
     provenance_documents,
     provenance_execution,
     provenance_memory,
@@ -65,6 +67,7 @@ SUBCOMMANDS = [
     "do",
     "preview",
     "capabilities",
+    "kit",
     "permissions",
     "approvals",
     "models",
@@ -451,23 +454,19 @@ def _cmd_do(app: SakuraApp, args, *, force_preview: bool = False) -> int:
 
 
 def _cmd_capabilities(app: SakuraApp, args) -> int:
-    if args.id:
-        try:
-            cap = app.registry.get(args.id)
-        except Exception as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 1
-        if args.json:
-            _emit_json(cap.describe())
-        else:
-            print(json.dumps(cap.describe(), indent=2, ensure_ascii=False))
+    text = " ".join(args.words)
+    if app.registry.has(text):
+        described = app.registry.get(text).describe()
+        _emit_json(described) if args.json else print(json.dumps(described, indent=2, ensure_ascii=False))
         return 0
-    caps = app.registry.list()
+    found = app.registry.search(text)
+    if not found:
+        print(f"error: no capability matches {text!r}", file=sys.stderr)
+        return 1
     if args.json:
-        _emit_json([cap.describe() for cap in caps])
+        _emit_json([cap.describe() for cap in found])
     else:
-        for cap in caps:
-            print(f"{cap.id:18} [{','.join(sorted(cap.risk))}] {cap.description}")
+        print("\n".join(capability_lines(found)))
     return 0
 
 
@@ -2011,6 +2010,7 @@ def _cmd_health(app: SakuraApp, args) -> int:
     checks["database"] = str(app.paths.db_path)
     checks["inference_profile"] = app.config.inference_profile
     checks["capabilities"] = len(app.registry.list())
+    checks["library"] = {"capabilities": len(app.library.capabilities), "left_out": app.library.problems}
     checks["memory_items"] = app.memory.count()
     checks["conversations"] = len(app.conversations.list_conversations())
     checks["jobs"] = len(app.jobs.list(limit=1000))
@@ -2068,6 +2068,11 @@ def _cmd_health(app: SakuraApp, args) -> int:
         print(f"database: {checks['database']}")
         print(f"inference profile: {checks['inference_profile']}")
         print(f"capabilities: {checks['capabilities']}")
+        left_out = app.library.problems
+        count = f", {len(left_out)} file{'s' if len(left_out) > 1 else ''} left out" if left_out else ""
+        print(f"library: {len(app.library.capabilities)} capabilities{count}")
+        for file, problem in left_out.items():
+            print(f"  - {file}: {problem}")
         print(f"memory items: {checks['memory_items']}  conversations: {checks['conversations']}  jobs: {checks['jobs']}  tasks: {checks['tasks']}")
         docs = checks["documents"]
         print(f"documents: roots={docs['roots']} documents={docs['documents']} chunks={docs['chunks']} vectors={docs['vectors']}")
@@ -2683,10 +2688,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json(p_preview)
     p_preview.set_defaults(func=lambda app, args: _cmd_do(app, args, force_preview=True))
 
-    p_caps = sub.add_parser("capabilities", help="list/inspect typed capabilities")
-    p_caps.add_argument("id", nargs="?")
+    p_caps = sub.add_parser("capabilities", help="list, find or inspect what Sakura can do")
+    p_caps.add_argument("words", nargs="*", help="one id for its details, or words to look for")
     _add_json(p_caps)
     p_caps.set_defaults(func=_cmd_capabilities)
+
+    add_kit_parser(sub)
 
     p_perm = sub.add_parser("permissions", help="show policy/approval rules")
     _add_json(p_perm)
