@@ -738,7 +738,7 @@ Records: `bench-results/tasks-heldout-old-loop.json` and `tasks-heldout-new-loop
 
 Asked for in the same sentence as `R19`. Contract, results and open decisions: [SPEC-mcp.md](SPEC-mcp.md).
 
-### `R23` Text piped into a question — **DONE**, on branch `piped-text`, not merged
+### `R23` Text piped into a question — **DONE**
 
 `make 2>&1 | ? why did this fail`. The owner's note of 21 December asks for it, the old Sakura had it, and a reviewer found on 24 December that this Sakura ignores the text
 without a word. With a bare `?` it was worse: each line of it was taken for something the user had typed. A log with the line `remember that ...` saved a note, and one with
