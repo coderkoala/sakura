@@ -7,7 +7,7 @@ The owner had this put here on 24 December 2026 so that DeepSeek can begin. Deep
 2. `git -C ~/sakura worktree add ~/sakura-calc -b calc sakura-next`, and work only there. The owner runs `~/sakura`.
 3. Do step 1, then stop and report to the owner. Step 2 does not depend on it and may follow on a branch of its own. Steps 3 to 8 wait for the owner's answers below.
 
-- **The owner has not answered the numbered decisions one by one.** Building steps 1 and 2 on branches is fine. Every merge, every push, the private repository and any change to old commits need their word.
+- **The owner has not answered the numbered decisions one by one.** Building steps 1 and 2 on branches is fine. Every merge, every push, the private repository and any change to old commits need their word. DeepSeek initiates these when needed, by asking the owner.
 - **Never push `~/sakura`:** its only remote is the public Open Interpreter repo. Commits carry the owner's git identity only, no co-author lines.
 - Never use the owner's database or run `sakura browser sync`. Leave `claude.remarks` and other agents' processes alone.
 - Before a merge: `scripts/check.sh` is green, and `scripts/break_rules.py` has the new rules. A missed bar is reported as it is.
