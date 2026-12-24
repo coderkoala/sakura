@@ -774,7 +774,8 @@ brought no point. It brought time: half of the practice answers came within 9.7 
 
 A review by another agent on 24 December found that the count of rule 3 stayed at the first request's when the server found that one too long: 121 lines were claimed, and the
 request that was answered had 60. Looking at it brought up three more: a count was claimed when no model had answered at all, a short text was sent again as it was after a
-refusal, and a smaller version can have a line that the one before had no room for, whose words were then not private. All four are fixed and have a test.
+refusal, and a smaller version can have a line that the one before had no room for, whose words were then not private. All four are fixed and have a test. The real server
+refuses seldom, because the estimate has a margin. Lines of emoji cost 2.8 times the estimate and bring it about: 55 lines were claimed where 27 had been sent, and now 25 and 25.
 
 One limit is left. For a question about the present, such as who holds an office, Sakura itself warns when an answer is from the model's memory. With piped text it does not,
 because the answer is mostly in that text. Three questions that had nothing to do with the text were tried, and the model said each time that it answers from memory, and from when.
