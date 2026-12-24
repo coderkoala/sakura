@@ -51,6 +51,7 @@ src/sakura/
   diagnostics.py               Redacted local diagnostics bundle (`sakura diagnostics`), allowlisted metadata, recursive redaction, 0600 atomic output
   manifest_bridge.py           Read-only typed bridge for manifest commands/namespaces: validation, `?ns` previews, gateway/CLI discovery, zero execution
   capabilities.py              Capability contract, typed schemas, built-in capability registry
+  calc.py, calc_child.py       `calc.run`: model-written Python in a seccomp-walled child (no files/programs/network; 3 s, 400 MB, 4 KB output), parent clock/output limits and number doubts
   policy.py                    Model-external risk/permission rules, path/argument guards, approval requirements
   approvals.py                 Approval store (SQLite): preview -> request -> digest-bound single-use decision
   executor.py                  Deterministic executor: validate -> policy -> approval -> execute -> verify -> audit
@@ -478,6 +479,7 @@ Built-ins:
 | `media.convert` | modify (destructive if overwriting) | fixed `ffmpeg -y/-n -i <in> ... <out>` with validated format whitelist; refuses overwrite unless explicit force which requires approval | output exists, non-zero, `ffprobe` confirms target format/codec (fallback magic check only if ffprobe unavailable) |
 | `files.search` | read | Python `os.walk` bounded root/depth, extension/min-size/name filters; no shell | structured result invariants (root exists, paths/sizes/types validated, bounded count) |
 | `system.status` | read | local `/proc`, `os`, `shutil.disk_usage`, optional `nvidia-smi` query | structured facts sanity/invariants |
+| `calc.run` | read | `python3 -I -S -B` child behind a seccomp wall (`calc_child.py`): no files, programs, network, signals or threads; 3 s CPU/wall, 400 MB, 4 KB output; local models only | result text within the output limit; what ran is in the audit log |
 | `git.status` | read | fixed `git -C <validated-dir> status --porcelain=v1` | result parses as status entries / invariant check |
 | `service.status` | read | fixed `systemctl is-active`/`show` query | parsed state invariant |
 | `memory.search` | read | SQLite FTS5 over explicit memory scopes | result schema invariant |

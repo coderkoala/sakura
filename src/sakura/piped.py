@@ -39,11 +39,13 @@ def incoming(stream: Any = None, *, sockets: bool = False) -> int | None:
     Some programs give those they start a socket for a pipe, and often leave it open for good."""
     try:
         fd = (stream or sys.stdin).fileno()
+        if isinstance(fd, bool) or not isinstance(fd, int):
+            return None
         info = os.fstat(fd)
         if stat.S_ISREG(info.st_mode):
             return fd if os.lseek(fd, 0, os.SEEK_CUR) < info.st_size else None
         return fd if stat.S_ISFIFO(info.st_mode) or sockets and stat.S_ISSOCK(info.st_mode) else None
-    except (AttributeError, OSError, ValueError):  # closed, or not a real file
+    except (AttributeError, OSError, TypeError, ValueError):  # closed, or not a real file
         return None
 
 

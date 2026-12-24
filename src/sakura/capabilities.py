@@ -121,6 +121,7 @@ class ArgSpec:
     max_items: int | None = None
     schema: Any = None  # for "json", an argument of somebody else's tool: what that tool says about it,
     root: Any = None  # and the whole of what it says about its arguments
+    max_length: int | None = None  # characters, for "str" and "text"
 
     def validate(self, name: str, value: Any) -> Any:
         if self.type == "json":  # checked as a whole, by `normalize_fn`
@@ -130,7 +131,24 @@ class ArgSpec:
                 raise ArgValidationError(f"argument {name!r} must be a string")
             if "\x00" in value or "\n" in value or "\r" in value:
                 raise ArgValidationError(f"argument {name!r} contains control characters")
+            if self.max_length is not None and len(value) > self.max_length:
+                raise ArgValidationError(f"argument {name!r} must be at most {self.max_length} characters")
             if self.pattern is not None and re.fullmatch(self.pattern, value) is None:
+                raise ArgValidationError(f"argument {name!r} has invalid format")
+            if self.choices is not None and value not in self.choices:
+                raise ArgValidationError(
+                    f"argument {name!r} must be one of: {', '.join(self.choices)}"
+                )
+            return value
+        if self.type == "text":
+            if not isinstance(value, str):
+                raise ArgValidationError(f"argument {name!r} must be text")
+            if "\x00" in value or any(ord(char) < 32 and char not in "\n\r\t" for char in value):
+                raise ArgValidationError(f"argument {name!r} contains control characters")
+            value = value.replace("\r\n", "\n").replace("\r", "\n")
+            if self.max_length is not None and len(value) > self.max_length:
+                raise ArgValidationError(f"argument {name!r} must be at most {self.max_length} characters")
+            if self.pattern is not None and re.fullmatch(self.pattern, value, re.DOTALL) is None:
                 raise ArgValidationError(f"argument {name!r} has invalid format")
             if self.choices is not None and value not in self.choices:
                 raise ArgValidationError(
@@ -172,12 +190,14 @@ class ArgSpec:
 
     def json_schema(self) -> dict[str, Any]:
         schema: dict[str, Any] = {"description": self.description}
-        if self.type == "str":
+        if self.type in ("str", "text"):
             schema["type"] = "string"
             if self.choices:
                 schema["enum"] = list(self.choices)
             if self.pattern:
                 schema["pattern"] = self.pattern
+            if self.max_length is not None:
+                schema["maxLength"] = self.max_length
         elif self.type == "int":
             schema["type"] = "integer"
             if self.min_value is not None:
@@ -329,6 +349,7 @@ class Capability:
                     "choices": list(spec.choices) if spec.choices else None,
                     "min_value": spec.min_value,
                     "max_value": spec.max_value,
+                    "max_length": spec.max_length,
                     "description": spec.description,
                 }
                 for name, spec in self.args.items()

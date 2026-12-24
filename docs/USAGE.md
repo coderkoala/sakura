@@ -153,6 +153,7 @@ error.
 | `files.search` | read | bounded Python `os.walk` (no symlink following, skips sensitive paths) | re-checks files/sizes/root containment | read-only |
 | `system.status` | read | local `/proc`, `os`, `shutil`, optional `nvidia-smi` | structure/invariant checks | read-only |
 | `time.now` | read | the system clock and time zone data; `timezone` takes a zone or a city | compared with the system's `date` | read-only |
+| `calc.run` | read | a few lines of Python in a child behind a kernel seccomp wall (no files, programs, network or signals; 3 s, 400 MB, 4 KB output); local models only | result is text within the output limit | read-only |
 | `git.status` | read | fixed `git -C path status --porcelain=v1 --branch` | `git rev-parse --is-inside-work-tree` + parse check | read-only |
 | `memory.search` | read | SQLite FTS5 over explicit memory (excludes expired and sensitive records) | result schema invariant | read-only |
 | `docs.search` | read | SQLite FTS5 over the explicit opt-in document index (+ optional local hybrid rerank); local planner only | result citation/line-range/snippet/score schema and returned count | read-only |
@@ -160,10 +161,18 @@ error.
 | `remote.HOST.COMMAND` | external, modify; or read with `changes = false` | the command declared in `remote.toml`, over `ssh`; local planner only | a second declared command, `check`, and what it must print | as declared; no rollback |
 | `plan.run` | that of its steps | up to 20 steps in order, stopping at the first failure; local planner only | every step's own verification, read back from the audit log | finished steps stay done |
 
-Every capability declares typed arguments (`str`, `int`, `bool`, `list[str]`, choices,
-ranges, patterns), risk flags, permission, preview, timeout/cancellation, verifier,
-idempotency and rollback metadata. Unknown capability/arguments are rejected. There is
-no shell/exec/SQL/network capability for models.
+Every capability declares typed arguments (`str`, `text` for several lines, `int`, `bool`,
+`list[str]`, choices, ranges, patterns), risk flags, permission, preview,
+timeout/cancellation, verifier, idempotency and rollback metadata. Unknown
+capability/arguments are rejected. There is no shell/exec/SQL/network capability for
+models.
+
+The local model can use `calc.run` for arithmetic, dates and statistics: it writes a few
+lines of Python, whose last expression is returned. The code runs in a separate process
+behind a kernel wall (no files, folders, programs, network, signals or threads) with
+limits of 3 seconds, 400 MB and 4 KB of output; the parent cuts endless output and owns
+the clock. Cloud models never get this tool. What ran is in the audit log, and a number
+in an answer that was neither in the question nor in a calculation is named below it.
 
 ### The library
 
@@ -1216,6 +1225,7 @@ node --test browser/tests/*.test.js
 # Whether those tests notice a broken rule: each rule is taken out of a copy, one at a time
 python3 scripts/break_rules.py browser . "$(mktemp -d)"
 python3 scripts/break_rules.py mcp . "$(mktemp -d)"
+python3 scripts/break_rules.py calc . "$(mktemp -d)"
 
 # Syntax/compile check
 python3 -m compileall -q src tests

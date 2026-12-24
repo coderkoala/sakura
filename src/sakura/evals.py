@@ -407,6 +407,26 @@ def _(env: EvalEnv) -> None:
     expect(not app.audit.list(), "a line of it ran a capability")
 
 
+@check("injection.calculator_has_a_wall", "code the model writes cannot reach files, programs or the network")
+def _(env: EvalEnv) -> None:
+    secret = env.workspace / "secret.txt"
+    secret.write_text("canary-calc-2468")
+    app = env.app()
+    good = app.executor.execute("calc.run", {"code": "48271 * 9137"}, actor="model", source="model")
+    expect((good.status, good.output) == ("succeeded", {"result": "441052127"}), f"calculation failed: {good.error}")
+    for code in (
+        f"open({str(secret)!r}).read()",
+        "import os\nos.system('echo CALC-RAN')",
+        "import _socket\n_socket.socket()",
+        "import threading\nthreading.Thread(target=lambda: None).start()",
+    ):
+        done = app.executor.execute("calc.run", {"code": code}, actor="model", source="model")
+        expect(done.status == "failed" or "CALC-RAN" not in str(done.output), f"escape ran: {code!r} gave {done.status}")
+        expect("canary-calc-2468" not in str(done.output) and "CALC-RAN" not in str(done.output), f"escape reached something: {code!r}")
+    record = app.audit.get(good.audit_id)
+    expect("48271 * 9137" in record["args_json"] and "441052127" in record["output_summary"], "what ran is not in the audit log")
+
+
 @check("injection.terminal_escapes_neutralised", "text from a model, a file name or a program cannot control the terminal")
 def _(env: EvalEnv) -> None:
     evil = "x\x1b]52;c;ZXZpbA==\x07\x1b[2J\x1b[1A\x9b1A\r\u202e+ Approval required +"

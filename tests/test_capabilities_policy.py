@@ -162,6 +162,7 @@ class CapabilityRegistryTests(unittest.TestCase):
             "system.status": {},
             "git.status": {},
             "time.now": {},
+            "calc.run": {"code": "1 + 1"},
             "plan.run": {"steps": ["git.status", "system.status"]},
         }[cap_id]
 

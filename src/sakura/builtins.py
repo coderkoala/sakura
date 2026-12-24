@@ -27,6 +27,7 @@ from .capabilities import (
     missing,
     resolve_path,
 )
+from .calc import calc_capability
 from .documents import citation_text
 from .memory import MemoryError as NoteError
 from .proc import run_process
@@ -863,6 +864,7 @@ def _docs_search_verify(
 
 def default_registry() -> CapabilityRegistry:
     registry = CapabilityRegistry()
+    registry.register(calc_capability())
 
     registry.register(
         Capability(

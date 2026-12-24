@@ -58,7 +58,7 @@ def argument(name: str, spec: ArgSpec, brief: bool = False) -> str:
     elif spec.type == "int":
         kind = f"{spec.min_value} to {spec.max_value}"
     else:
-        kind = {"bool": "true|false", "list[str]": "list of text"}.get(spec.type, "text")
+        kind = {"bool": "true|false", "list[str]": "list of text", "text": "several lines of text"}.get(spec.type, "text")
     return f"{name}{'' if spec.required else '?'}: {kind} ({spec.description})"
 
 
