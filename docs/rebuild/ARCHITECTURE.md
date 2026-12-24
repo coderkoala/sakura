@@ -51,6 +51,7 @@ src/sakura/
   diagnostics.py               Redacted local diagnostics bundle (`sakura diagnostics`), allowlisted metadata, recursive redaction, 0600 atomic output
   manifest_bridge.py           Read-only typed bridge for manifest commands/namespaces: validation, `?ns` previews, gateway/CLI discovery, zero execution
   capabilities.py              Capability contract, typed schemas, built-in capability registry
+  instant.py, instant_caps.py  Instant answers without a model: strict example/word matching over read-only capabilities; ports, installed programs, lookup, media command hints and numbers
   policy.py                    Model-external risk/permission rules, path/argument guards, approval requirements
   approvals.py                 Approval store (SQLite): preview -> request -> digest-bound single-use decision
   executor.py                  Deterministic executor: validate -> policy -> approval -> execute -> verify -> audit
@@ -126,7 +127,10 @@ bash: `?files find large PDFs` / `sakura files find large PDFs` / `sakura do id 
   -> namespace.route(request)
        known deterministic forms -> capability_id + typed args
        `?sakura` / bare `sakura` -> gateway.run()
-       unknown -> deterministic discovery/help + model status (or planner if model requested/available)
+       unknown question -> route_remote, then instant answers (read-only capability examples)
+             fit exactly one capability -> execute it and print its short answer
+             one unexplained word / more than one fit / nothing found -> planner or model status
+             `sakura ask` always goes straight to the planner
   -> executor.execute(capability_id, args, actor="user", source="deterministic")
        capabilities.get(id) -> validate typed args (unknown keys/types rejected)
        policy.evaluate(request) -> allow | approval_required(reasons) | deny(reason)

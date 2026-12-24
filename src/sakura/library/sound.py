@@ -18,7 +18,24 @@ def in_words(facts: dict) -> str:
 @kit.capability(
     "sound.volume",
     "Show how loud this computer plays and whether it is muted",
-    says=["how loud is it", "what is the volume at", "why is there no sound"],
+    says=[
+        "how loud is it",
+        "how loud is the sound",
+        "what is the volume at",
+        "what is the volume",
+        "volume level",
+        "is it muted",
+        "is the sound muted",
+        "why is there no sound",
+        "what is the current volume",
+        "is the sound on",
+        "is the volume muted",
+        "what volume is it",
+        "what is the volume level",
+        "how loud is the volume",
+        "is the volume on",
+    ],
+    words={"volume": "sound"},
     needs=NEEDS,
 )
 def volume(ctx):
@@ -28,6 +45,13 @@ def volume(ctx):
 @volume.check
 def _(ctx, output):
     return now(ctx) == output, f"the sound is at {in_words(now(ctx))}"
+
+
+@volume.answer
+def _(ctx, output):
+    if output.get("muted"):
+        return f"Sound: {output['percent']}% and muted."
+    return f"Sound: {output['percent']}%."
 
 
 @kit.capability(

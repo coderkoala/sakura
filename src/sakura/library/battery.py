@@ -29,11 +29,27 @@ def amount(*names: str) -> int:
     "Show how full the battery is, whether it is charging and how long it lasts",
     says=[
         "how much battery is left",
+        "how much battery do i have",
+        "how full is the battery",
+        "battery left",
         "is the laptop charging",
-        "how long will the battery last",
-        "battery health",
+        "is it charging",
+        "is the laptop plugged in",
         "is the power cable connected",
+        "how long will the battery last",
+        "how long does the battery last",
+        "battery health",
+        "battery level",
+        "battery percentage",
+        "what is my battery percentage",
+        "what is the battery percentage",
+        "how much charge is left",
+        "what is the battery level",
+        "is the battery full",
+        "is the battery charging",
+        "is it plugged in",
     ],
+    words={"charge": "charging", "charger": "power"},
 )
 def status(ctx):
     left, drain = amount("energy_now", "charge_now"), amount("power_now", "current_now")
@@ -52,3 +68,15 @@ def _(ctx, output):
     percent = int(kit.read(f"{battery()}/capacity"))
     same = abs(percent - output["percent"]) <= 1 and plugged_in() == output["plugged_in"]
     return same, f"the kernel says {percent}%, {'plugged in' if plugged_in() else 'not plugged in'}"
+
+
+@status.answer
+def _(ctx, output):
+    text = f"Battery: {output['percent']}% ({output['state']})"
+    if "hours_left" in output:
+        text += f", about {output['hours_left']} hours left"
+    if output.get("plugged_in"):
+        text += ", plugged in"
+    if "full_charge_compared_to_new_percent" in output:
+        text += f", health {output['full_charge_compared_to_new_percent']}% of new"
+    return text + "."

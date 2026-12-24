@@ -153,6 +153,11 @@ error.
 | `files.search` | read | bounded Python `os.walk` (no symlink following, skips sensitive paths) | re-checks files/sizes/root containment | read-only |
 | `system.status` | read | local `/proc`, `os`, `shutil`, optional `nvidia-smi` | structure/invariant checks | read-only |
 | `time.now` | read | the system clock and time zone data; `timezone` takes a zone or a city | compared with the system's `date` | read-only |
+| `ports.port`, `ports.listening` | read | read `/proc/net/tcp*` and process fd links; hidden owners are not named | port/process schema checks | read-only |
+| `programs.installed` | read | `shutil.which` on PATH | path exists/executable and not-installed re-check | read-only |
+| `lookup.find` | read | bounded file-name/line walk (skips hidden, VCS, cache and sensitive paths), memory notes, indexed documents | every path/line/note/citation re-checked | read-only |
+| `media.suggest` | read | lists media files in the current folder and prints a quoted `?music convert` command; runs nothing | files/citation/command invariants | read-only |
+| `numbers.*` | read | exact arithmetic, percentages, sums, letter/word counts, date differences, unit conversions | result arithmetic/format checks | read-only |
 | `git.status` | read | fixed `git -C path status --porcelain=v1 --branch` | `git rev-parse --is-inside-work-tree` + parse check | read-only |
 | `memory.search` | read | SQLite FTS5 over explicit memory (excludes expired and sensitive records) | result schema invariant | read-only |
 | `docs.search` | read | SQLite FTS5 over the explicit opt-in document index (+ optional local hybrid rerank); local planner only | result citation/line-range/snippet/score schema and returned count | read-only |
@@ -164,6 +169,35 @@ Every capability declares typed arguments (`str`, `int`, `bool`, `list[str]`, ch
 ranges, patterns), risk flags, permission, preview, timeout/cancellation, verifier,
 idempotency and rollback metadata. Unknown capability/arguments are rejected. There is
 no shell/exec/SQL/network capability for models.
+
+### Instant answers without a model
+
+A question in your own words sent with `?` or in the gateway is tried before the model.
+It answers under a second, also when no model server is running, using only capabilities
+that change nothing and declare example questions and a short answer:
+
+```text
+? how much disk space is free        disk, other file systems, memory, swap and GPU
+? what is using port 8080            ports read from /proc (hidden owners are not guessed)
+? is nginx running                   systemd service state
+? is git installed                   installed programs on PATH
+? which branch is this               git state
+? where is my cv                     file names, notes and indexed document lines
+? find notes about deploy            the same lookup, with paths and line numbers
+? what time is it in Tokyo           the clock, including other time zones
+? how many letters are in strawberry numbers: counting, sums, percentages, units, days
+? convert this file                  names convertible files and prints a quoted command; runs nothing
+```
+
+A capability brings example questions with the arguments they should produce in `says`,
+other words for the same thing (`words={"ram": "memory"}`), and an `@answer` that formats a
+few lines. Matching is strict by design: every content word must belong to the capability
+or fill an argument, more than one capability must not fit, a free name is at most four
+words and never contains `and` or `because`, and a command needs a declared short form.
+Anything else (including "why", "how", "not", "can", "if", "was" and ambiguous look-alikes
+such as "what is a port" or "what is 9/11") goes to the model. A lookup that finds nothing
+also goes to the model. `sakura ask` always asks the model, and is the way out of a wrong
+instant answer. Instant answers still go through the executor, session limits and audit log.
 
 ### The library
 
@@ -1216,6 +1250,7 @@ node --test browser/tests/*.test.js
 # Whether those tests notice a broken rule: each rule is taken out of a copy, one at a time
 python3 scripts/break_rules.py browser . "$(mktemp -d)"
 python3 scripts/break_rules.py mcp . "$(mktemp -d)"
+python3 scripts/break_rules.py instant . "$(mktemp -d)"
 
 # Syntax/compile check
 python3 -m compileall -q src tests

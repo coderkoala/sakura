@@ -1,0 +1,391 @@
+"""Instant answers without a model: match a typed capability's declared examples, run it, format its short answer.
+
+The rules are in docs/rebuild/PLAN.md and in the R23 entry of the build notes. A capability only takes part when
+it changes nothing, declares example questions with their arguments, and has a plain answer. One unexplained word
+sends the question to the model; so does more than one capability fitting, or nothing found by a lookup.
+"""
+
+import re
+import time
+import unicodedata
+from dataclasses import dataclass
+from typing import Any, Iterable
+
+from .capabilities import ArgSpec, Capability, CapabilityError
+
+# About fifty words that cannot change what is asked. "why", "how", "not", "can", "if" and "was" are not here.
+FILLER = frozenset(
+    """
+    a an the this that these those my mine our your yours his her hers its their theirs
+    me you i we they us them it please now currently just really quite very only also too
+    still even some any all there here ever what whats
+    """.split()
+)
+QUESTION_STARTS = frozenset(
+    """
+    what whats how where which who whom whose when why is are am do does did can could
+    would should will shall may might have has had was were
+    """.split()
+)
+CONTRACTIONS = {
+    "what's": "what is",
+    "how's": "how is",
+    "where's": "where is",
+    "who's": "who is",
+    "when's": "when is",
+    "it's": "it is",
+    "that's": "that is",
+    "there's": "there is",
+    "whats": "what is",
+    "i'm": "i am",
+    "don't": "do not",
+    "doesn't": "does not",
+    "isn't": "is not",
+    "aren't": "are not",
+    "can't": "can not",
+    "cannot": "can not",
+    "won't": "will not",
+    "didn't": "did not",
+    "wasn't": "was not",
+    "weren't": "were not",
+    "i've": "i have",
+    "i'll": "i will",
+    "let's": "let us",
+}
+NO_FREE = frozenset({"and", "because"})
+MOST_WORDS = 4  # in a free name
+
+
+class TemplateError(ValueError):
+    pass
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", str(text)).lower().replace("’", "'").replace("‘", "'")
+    for old, new in sorted(CONTRACTIONS.items(), key=lambda item: -len(item[0])):
+        text = re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", f" {new} ", text)
+    text = re.sub(r"\b([a-z])'s\b", r"\1", text)
+    text = text.replace("'", "")
+    text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    text = text.replace("×", " times ").replace("÷", " divided by ")
+    text = text.replace("+", " plus ").replace("*", " times ")
+    text = re.sub(r"\s-+\s", " minus ", text)
+    text = re.sub(r"(?<!\d)/", " ", text)
+    text = re.sub(r"/(?!\d)", " ", text)
+    return text
+
+
+def tokens_of(text: str) -> list[str]:
+    return re.findall(r"[\w]+(?:[./-][\w]+)*%?", normalize(text))
+
+
+def _canonical_factory(capability: Capability):
+    raw = {str(key).lower(): str(value).lower() for key, value in capability.aliases}
+
+    def canon(token: str) -> str:
+        seen = set()
+        while token in raw and token not in seen:
+            seen.add(token)
+            token = raw[token]
+        return token
+
+    return canon
+
+
+def _value_tokens(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, bool):
+        return tokens_of("true" if value else "false")
+    if isinstance(value, (int, float)):
+        return tokens_of(str(value))
+    if isinstance(value, str):
+        return tokens_of(value)
+    return []
+
+
+def _find_span(haystack: list[str], needle: list[str], used: set[int]) -> int | None:
+    if not needle:
+        return None
+    for start in range(0, len(haystack) - len(needle) + 1):
+        if any(index in used for index in range(start, start + len(needle))):
+            continue
+        if haystack[start : start + len(needle)] == needle:
+            return start
+    return None
+
+
+@dataclass
+class Unit:
+    kind: str  # "literal" or "slot"
+    text: str = ""
+    name: str = ""
+    spec: ArgSpec | None = None
+    leading_filler: bool = False
+
+
+@dataclass
+class Template:
+    phrase: str
+    units: list[Unit]
+    fixed: dict[str, Any]
+    question_like: bool
+
+
+@dataclass(frozen=True)
+class Match:
+    capability: Capability
+    args: dict[str, Any]
+    example: str
+    coverage: float
+    matched_units: int = 0
+    rank: tuple[int, int, int] = (0, 0, 0)
+
+
+def compile_example(capability: Capability, phrase: str, example_args: dict[str, Any]) -> Template:
+    raw_tokens = tokens_of(phrase)
+    canon = _canonical_factory(capability)
+    slots: dict[int, tuple[str, ArgSpec, int, bool]] = {}
+    fixed: dict[str, Any] = {}
+    used: set[int] = set()
+    for name, spec in capability.args.items():
+        if name not in example_args:
+            continue
+        value = example_args[name]
+        wanted = _value_tokens(value)
+        start = _find_span(raw_tokens, wanted, used)
+        if start is None:
+            if wanted:
+                canonical_tokens = [canon(token) for token in raw_tokens]
+                canonical_wanted = [canon(token) for token in wanted]
+                start = _find_span(canonical_tokens, canonical_wanted, used)
+        if start is None:
+            fixed[name] = value
+            continue
+        for index in range(start, start + len(wanted)):
+            used.add(index)
+        leading_filler = bool(wanted) and (wanted[0] in FILLER or canon(wanted[0]) in FILLER)
+        slots[start] = (name, spec, len(wanted), leading_filler)
+    units: list[Unit] = []
+    index = 0
+    while index < len(raw_tokens):
+        if index in slots:
+            name, spec, length, leading_filler = slots[index]
+            units.append(Unit("slot", name=name, spec=spec, leading_filler=leading_filler))
+            index += length
+            continue
+        token = canon(raw_tokens[index])
+        if token not in FILLER:
+            units.append(Unit("literal", text=token))
+        index += 1
+    phrase_tokens = raw_tokens
+    question_like = bool(phrase_tokens and phrase_tokens[0] in QUESTION_STARTS) or phrase.strip().endswith("?")
+    if not any(unit.kind == "slot" or unit.text not in FILLER for unit in units):
+        raise TemplateError(f"example {phrase!r} has nothing to match")
+    return Template(phrase, units, fixed, question_like)
+
+
+def _slot_values(spec: ArgSpec, segment: list[str], canon) -> Any:
+    if spec.type == "int":
+        raw = segment[0].replace(",", "").replace("%", "")
+        if not re.fullmatch(r"[+-]?\d+", raw):
+            return None
+        return int(raw)
+    if spec.type == "bool":
+        raw = segment[0]
+        if raw in ("true", "yes", "1"):
+            return True
+        if raw in ("false", "no", "0"):
+            return False
+        return None
+    if spec.choices:
+        token = canon(segment[0])
+        for choice in spec.choices:
+            if canon(str(choice).lower()) == token:
+                return choice
+        return None
+    return " ".join(segment)
+
+
+def match_template(
+    capability: Capability,
+    template: Template,
+    raw_tokens: list[str],
+    canon,
+    *,
+    command: bool,
+) -> tuple[dict[str, Any], float] | None:
+    if not template.units:
+        return None
+    q = [canon(token) for token in raw_tokens]
+    filler = [token in FILLER or canon(token) in FILLER for token in raw_tokens]
+    units = template.units
+    literal_total = sum(1 for unit in units if unit.kind == "literal")
+    memo: dict[tuple[int, int], tuple[tuple[int, int, int], dict[str, Any]] | None] = {}
+
+    def parse_slot(unit: Unit, qi: int) -> list[tuple[int, Any]]:
+        spec = unit.spec
+        assert spec is not None
+        if qi >= len(q):
+            return []
+        if spec.type == "int" or spec.type == "bool" or spec.choices:
+            value = _slot_values(spec, raw_tokens[qi : qi + 1], canon)
+            return [(1, value)] if value is not None else []
+        if filler[qi] and not unit.leading_filler:
+            return []
+        options: list[tuple[int, Any]] = []
+        for length in range(1, min(MOST_WORDS, len(q) - qi) + 1):
+            segment = raw_tokens[qi : qi + length]
+            if any(token.lower() in NO_FREE or canon(token).lower() in NO_FREE for token in segment):
+                break
+            value = _slot_values(spec, segment, canon)
+            if value is not None:
+                options.append((length, value))
+        return options
+
+    def solve(qi: int, ti: int) -> tuple[tuple[int, int, int], dict[str, Any]] | None:
+        key = (qi, ti)
+        if key in memo:
+            return memo[key]
+        if qi == len(q):
+            answer: tuple[tuple[int, int, int], dict[str, Any]] | None = ((0, 0, 0), {})
+            memo[key] = answer
+            return answer
+        if ti == len(units):
+            answer = ((0, 0, 0), {}) if all(filler[qi:]) else None
+            memo[key] = answer
+            return answer
+        unit = units[ti]
+        best: tuple[tuple[int, int, int], dict[str, Any]] | None = None
+
+        def consider(candidate: tuple[tuple[int, int, int], dict[str, Any]] | None) -> None:
+            nonlocal best
+            if candidate is None:
+                return
+            if best is None or candidate[0] > best[0]:
+                best = candidate
+
+        if unit.kind == "slot":
+            for length, value in parse_slot(unit, qi):
+                rest = solve(qi + length, ti + 1)
+                if rest is not None:
+                    consider(((rest[0][0] + 1, rest[0][1], rest[0][2] + length), {unit.name: value, **rest[1]}))
+        elif qi < len(q) and q[qi] == unit.text:
+            rest = solve(qi + 1, ti + 1)
+            if rest is not None:
+                consider(((rest[0][0] + 1, rest[0][1] + 1, rest[0][2]), rest[1]))
+        if filler[qi]:
+            consider(solve(qi + 1, ti))
+        # skipping a template unit reduces coverage; a command short form must be complete
+        if not command:
+            consider(solve(qi, ti + 1))
+        memo[key] = best
+        return best
+
+    solved = solve(0, 0)
+    if solved is None:
+        return None
+    (matched, literal_matched, slot_tokens), extracted = solved
+    total = len(units)
+    if command and matched != total:
+        return None
+    coverage = matched / total
+    if coverage <= 0.5:
+        return None
+    if literal_total and literal_matched / literal_total <= 0.8:
+        return None
+    args = {**template.fixed, **extracted}
+    try:
+        checked = capability.validate(args)
+    except CapabilityError:
+        return None
+    return checked, coverage, (matched, literal_matched, slot_tokens)
+
+
+def _compiled(capability: Capability) -> list[Template]:
+    templates = []
+    for phrase, args in capability.examples:
+        try:
+            templates.append(compile_example(capability, phrase, dict(args or {})))
+        except TemplateError:
+            continue
+    return templates
+
+
+def find_match(text: str, capabilities: Iterable[Capability], *, require_ready: bool = True) -> Match | None:
+    raw_tokens = tokens_of(text)
+    if not raw_tokens:
+        return None
+    command = raw_tokens[0] not in QUESTION_STARTS and not str(text).strip().endswith("?")
+    candidates: list[Match] = []
+    for capability in capabilities:
+        if require_ready and (capability.answer_fn is None or capability.risk != frozenset({"read"})):
+            continue
+        if not capability.examples:
+            continue
+        canon = _canonical_factory(capability)
+        best: Match | None = None
+        for template in _compiled(capability):
+            if command and template.question_like:
+                continue
+            found = match_template(capability, template, raw_tokens, canon, command=command)
+            if found is None:
+                continue
+            args, coverage, rank = found
+            if best is None or (coverage, rank) > (best.coverage, best.rank):
+                best = Match(capability, args, template.phrase, coverage, rank[0], rank)
+        if best is not None:
+            candidates.append(best)
+    if len(candidates) != 1:
+        return None
+    return candidates[0]
+
+
+@dataclass
+class InstantAnswer:
+    capability_id: str
+    args: dict[str, Any]
+    answer: str
+    lines: list[str]
+    result: Any
+    matched_example: str = ""
+    elapsed_ms: int = 0
+
+    @property
+    def provenance(self) -> str:
+        return f"provenance: deterministic capability ({self.capability_id})"
+
+
+def answer_now(app: Any, text: str) -> InstantAnswer | None:
+    """Match, run through the executor, and format a short answer. None means: let the model have the question."""
+    started = time.monotonic()
+    match = find_match(text, app.registry.list(), require_ready=True)
+    if match is None:
+        return None
+    capability = match.capability
+    ctx = app.executor.context()
+    result = app.executor.execute(
+        capability.id, match.args, actor="user", source="deterministic", ctx=ctx
+    )
+    if result.status == "succeeded":
+        try:
+            said = capability.answer_fn(ctx, result.args, result.output or {}) if capability.answer_fn else None
+        except Exception:
+            return None
+        if said is None:
+            return None
+        lines = [str(line) for line in said] if isinstance(said, (list, tuple)) else str(said).splitlines()
+        lines = [line for line in lines if str(line).strip()]
+        if not lines:
+            return None
+    else:
+        lines = [result.error or f"could not answer ({result.status})"]
+    return InstantAnswer(
+        capability_id=capability.id,
+        args=result.args,
+        answer="\n".join(lines),
+        lines=lines,
+        result=result,
+        matched_example=match.example,
+        elapsed_ms=int((time.monotonic() - started) * 1000),
+    )

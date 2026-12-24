@@ -56,7 +56,8 @@ Which `risk`? `read` looks. `modify` can be undone. `destructive` loses data, `i
 
 | | |
 | --- | --- |
-| `kit.capability(id, does, says=, args=, risk=, undo=, needs=, timeout_s=)` | defines one. `does` is one line for the user and the model |
+| `kit.capability(id, does, says=, args=, risk=, undo=, needs=, words=, timeout_s=)` | defines one. `does` is one line for the user and the model; `words` maps other words for the same thing (`{"ram": "memory"}`) |
+| `@look.answer` | for a read-only capability: a short plain answer for instant answers, or `None` to fall back to the model (must be present on every read-only capability) |
 | `kit.number(about, low, high, default)` | a whole number |
 | `kit.choice(about, "a", "b", default=)` | one of a few words |
 | `kit.yes_no(about, default)`, `kit.text(about, longest)`, `kit.path(about)` | the other arguments |
@@ -93,6 +94,7 @@ a capability is ever used.
 - Write what a person types, in their words: "why is there no sound", not "query audio state".
 - Give three to six that differ from each other. Name the thing in several ways: ram and memory, processor and cpu.
 - For arguments, give the values that should come out: `("volume 75%", {"percent": 75})`.
+- Every phrase is also an example for instant answers without a model: `kit check` makes sure each example reaches its own capability with the declared arguments and no other capability. Write natural questions, and add other words for the same thing with `words={"ram": "memory"}`. A read-only capability needs `@capability.answer` with a short plain answer; return `None` when there is nothing to say so the model gets the question.
 - `kit try lamp` says your phrases to the local model and shows what it picks. Nothing is run. It takes about three
   seconds each, and needs `./bin/sakura models verify primary` once.
 - Never copy phrases from `scripts/questions/`. They test whether the library works for words it has not seen.

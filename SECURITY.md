@@ -15,6 +15,9 @@ command output as untrusted data.
   and passwords in every argument, and treats what a server says, also about its own tools, as untrusted data.
 - Text that is piped into a question is data, never input that somebody typed: no line of it is run, saved or approved.
   Only a model on this computer gets it, and it is not kept.
+- Instant answers without a model run only registered read-only capabilities through the same executor, policy, session
+  limits and audit log; they never change anything or use the network. One unexplained word, more than one capability
+  fitting, or nothing found by a lookup sends the question to the model. `sakura ask` always asks the model.
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve

@@ -248,6 +248,11 @@ class Capability:
     # For the library (kit.py): what a user would type to get this, and that a model finds it on the shelf (shelf.py).
     phrases: tuple[str, ...] = ()
     on_shelf: bool = False
+    # Example questions/commands with the arguments they should produce, other words for the same thing,
+    # and a short plain answer for instant answers that need no model.
+    examples: tuple[tuple[str, dict[str, Any]], ...] = ()
+    aliases: tuple[tuple[str, str], ...] = ()
+    answer_fn: Callable[[CapabilityContext, dict[str, Any], dict[str, Any]], Any] | None = None
     # For a capability that only runs others: which, with which arguments. Policy judges it by them.
     steps_fn: Callable[[dict[str, Any], CapabilityContext], "list[tuple[Capability, dict[str, Any]]]"] | None = None
 

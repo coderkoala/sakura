@@ -28,6 +28,7 @@ from .capabilities import (
     resolve_path,
 )
 from .documents import citation_text
+from .instant_caps import instant_capabilities
 from .memory import MemoryError as NoteError
 from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
@@ -96,6 +97,18 @@ def _service_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[st
 
 def _service_status_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     return {"mutates": False, "argv": _service_show_argv(args["scope"], args["service"])}
+
+
+def _service_status_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    service = output.get("service") or args.get("service")
+    state = output.get("active_state", "unknown")
+    substate = output.get("sub_state", "")
+    load = output.get("load_state", "")
+    if output.get("active"):
+        return f"{service} is active" + (f" ({substate})." if substate else ".")
+    if load == "not-found":
+        return f"There is no {service} service here."
+    return f"{service} is {state}" + (f" ({substate})." if substate else ".")
 
 
 def _service_status_verify(
@@ -589,6 +602,54 @@ def _system_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str
     return collect_status(env=ctx.env, include_gpu=args["include_gpu"])
 
 
+def _human_bytes(value: Any) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "unknown"
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if abs(number) < 1024 or unit == "TiB":
+            return f"{number:.0f} {unit}" if unit == "B" else f"{number:.1f} {unit}"
+        number /= 1024
+    return f"{number:.1f} TiB"
+
+
+def _system_status_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    filesystems = output.get("filesystems") or []
+    if not filesystems and output.get("disk"):
+        disk = output["disk"]
+        filesystems = [{"mount": disk.get("mount", "/"), "total_bytes": disk.get("total_bytes", 0), "free_bytes": disk.get("free_bytes", 0)}]
+    for row in filesystems[:6]:
+        total = row.get("total_bytes") or 0
+        free = row.get("free_bytes") or 0
+        used = row.get("used_bytes", max(0, total - free))
+        percent = round(100 * used / total) if total else 0
+        lines.append(f"Disk {row.get('mount', '/')}: {_human_bytes(free)} free of {_human_bytes(total)} ({percent}% used).")
+    memory = output.get("memory") or {}
+    total = memory.get("total_bytes") or 0
+    available = memory.get("available_bytes") or 0
+    used = max(0, total - available)
+    percent = round(100 * used / total) if total else 0
+    swap_total = memory.get("swap_total_bytes") or 0
+    swap_free = memory.get("swap_free_bytes") or 0
+    swap = f"; swap {_human_bytes(swap_free)} free of {_human_bytes(swap_total)}" if swap_total else "; no swap"
+    lines.append(f"Memory: {_human_bytes(available)} free of {_human_bytes(total)} ({percent}% used){swap}.")
+    gpus = output.get("gpus") or []
+    if gpus:
+        for gpu in gpus[:4]:
+            name = gpu.get("name") or "GPU"
+            total_mib = gpu.get("memory_total_mib") or 0
+            used_mib = gpu.get("memory_used_mib")
+            free_mib = gpu.get("memory_free_mib")
+            if free_mib is None and used_mib is not None:
+                free_mib = total_mib - used_mib
+            lines.append(f"GPU {name}: {free_mib or 0} MiB free of {total_mib} MiB ({used_mib or 0} MiB used).")
+    else:
+        lines.append("No NVIDIA GPU found.")
+    return lines
+
+
 def _system_status_verify(
     ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
 ) -> VerificationResult:
@@ -644,6 +705,18 @@ def _git_status_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, A
         raise CapabilityError(f"git status failed: {res.stderr.strip()[:400]}")
     parsed = _parse_git_status(res.stdout)
     return {"path": str(path), "argv": argv, **parsed}
+
+
+def _git_status_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str | list[str]:
+    header = str(output.get("branch_header") or "")
+    branch = header.split("...")[0].split(" ")[0].strip() if header else "HEAD"
+    entries = output.get("entries") or []
+    if not entries:
+        extra = header[len(branch):].strip()
+        return f"On branch {branch}{(' ' + extra) if extra else ''}: working tree clean."
+    shown = [f"{item.get('status', '??').strip() or '?'} {item.get('path', '')}" for item in entries[:5]]
+    more = f" and {len(entries) - 5} more" if len(entries) > 5 else ""
+    return [f"On branch {branch}: {len(entries)} uncommitted change{'s' if len(entries) != 1 else ''} ({', '.join(shown)}{more})."]
 
 
 def _git_status_verify(
@@ -712,6 +785,13 @@ def _time_now_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any
         "utc_offset": utc_offset(local),
         "utc_time": now.isoformat(),
     }
+
+
+def _time_now_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    local = datetime.fromisoformat(str(output.get("local_time", "")))
+    zone = output.get("timezone") or ""
+    day = output.get("weekday") or local.strftime("%A")
+    return f"It is {local.strftime('%H:%M')} on {day}, {local.strftime('%d %B %Y')}" + (f" ({zone})." if zone else ".")
 
 
 def _time_now_verify(
@@ -863,6 +943,8 @@ def _docs_search_verify(
 
 def default_registry() -> CapabilityRegistry:
     registry = CapabilityRegistry()
+    for capability in instant_capabilities():
+        registry.register(capability)
 
     registry.register(
         Capability(
@@ -887,6 +969,20 @@ def default_registry() -> CapabilityRegistry:
             run_fn=_service_status_run,
             verify_fn=_service_status_verify,
             timeout_s=15.0,
+            examples=(
+                ("is nginx running", {"service": "nginx"}),
+                ("is nginx active", {"service": "nginx"}),
+                ("is the nginx service running", {"service": "nginx"}),
+                ("is the ssh service running", {"service": "ssh"}),
+                ("is ssh running", {"service": "ssh"}),
+                ("what is the status of nginx", {"service": "nginx"}),
+                ("check nginx", {"service": "nginx"}),
+                ("service nginx status", {"service": "nginx"}),
+                ("is the nginx service active", {"service": "nginx"}),
+                ("is nginx service running", {"service": "nginx"}),
+                ("is the ssh service active", {"service": "ssh"}),
+            ),
+            answer_fn=_service_status_answer,
         )
     )
 
@@ -995,6 +1091,86 @@ def default_registry() -> CapabilityRegistry:
             run_fn=_system_status_run,
             verify_fn=_system_status_verify,
             timeout_s=15.0,
+            examples=(
+                ("how much disk space is free", {}),
+                ("how much free disk space is left", {}),
+                ("how much free space is left", {}),
+                ("how much free space is left on my root drive", {}),
+                ("how much free space is left on my root disk", {}),
+                ("disk space", {}),
+                ("disk usage", {}),
+                ("free disk space", {}),
+                ("how full is the disk", {}),
+                ("how full is my disk", {}),
+                ("is the disk full", {}),
+                ("is my disk full", {}),
+                ("how much disk space do i have", {}),
+                ("how much ram is free", {}),
+                ("how much ram do i have left", {}),
+                ("how much memory do i have left", {}),
+                ("how much free memory is left", {}),
+                ("how much memory is free", {}),
+                ("memory usage", {}),
+                ("ram usage", {}),
+                ("is memory full", {}),
+                ("is my memory full", {}),
+                ("how much memory and disk is free", {}),
+                ("how much disk and memory is free", {}),
+                ("how much vram is in use", {}),
+                ("how much vram is free", {}),
+                ("how much gpu memory is free", {}),
+                ("is there a gpu", {}),
+                ("what gpu is in this computer", {}),
+                ("disk/vram free", {}),
+                ("vram usage", {}),
+                ("how much free disk space", {}),
+                ("how much disk space is left", {}),
+                ("how much disk space is there", {}),
+                ("how much free disk space do i have", {}),
+                ("how much free space do i have", {}),
+                ("how much space is left", {}),
+                ("how much space is left on my disk", {}),
+                ("how much space is left on my drive", {}),
+                ("how much space is left on my root drive", {}),
+                ("how much disk space is in use", {}),
+                ("how much memory is there", {}),
+                ("how much ram is there", {}),
+                ("how much memory is in use", {}),
+                ("how much free memory do i have", {}),
+                ("how much free ram do i have", {}),
+                ("how much vram is there", {}),
+                ("how much gpu memory is there", {}),
+                ("how much gpu memory is used", {}),
+                ("how much gpu memory is in use", {}),
+                ("what is my disk usage", {}),
+                ("what is my memory usage", {}),
+                ("how full is my root disk", {}),
+                ("how much ram is used", {}),
+                ("how much memory is used", {}),
+                ("how much vram is used", {}),
+                ("how much memory is available", {}),
+                ("how much ram is available", {}),
+                ("how much space do i have left", {}),
+                ("free space on my drive", {}),
+                ("free space on my disk", {}),
+                ("how much room is left on my disk", {}),
+                ("disk capacity", {}),
+                ("swap usage", {}),
+                ("what gpu do i have", {}),
+                ("what graphics card do i have", {}),
+                ("what graphics card is in this computer", {}),
+            ),
+            aliases=(
+                ("ram", "memory"),
+                ("drive", "disk"),
+                ("storage", "disk"),
+                ("vram", "gpu"),
+                ("room", "space"),
+                ("capacity", "space"),
+                ("available", "free"),
+                ("graphics", "gpu"),
+            ),
+            answer_fn=_system_status_answer,
         )
     )
 
@@ -1011,6 +1187,31 @@ def default_registry() -> CapabilityRegistry:
             run_fn=_git_status_run,
             verify_fn=_git_status_verify,
             timeout_s=20.0,
+            examples=(
+                ("which branch is this", {}),
+                ("which branch am i on", {}),
+                ("what branch am i on", {}),
+                ("any uncommitted changes", {}),
+                ("are there uncommitted changes", {}),
+                ("is there uncommitted changes", {}),
+                ("is the repo clean", {}),
+                ("is this repo clean", {}),
+                ("git status", {}),
+                ("what changed in this repo", {}),
+                ("what changed here", {}),
+                ("status of this repo", {}),
+                ("what branch is this", {}),
+                ("current branch", {}),
+                ("which branch", {}),
+                ("what is git status", {}),
+                ("repository status", {}),
+                ("are there changes", {}),
+                ("are there any uncommitted changes", {}),
+                ("do i have uncommitted changes", {}),
+                ("is the working tree clean", {}),
+                ("is the repository clean", {}),
+            ),
+            answer_fn=_git_status_answer,
         )
     )
 
@@ -1082,6 +1283,35 @@ def default_registry() -> CapabilityRegistry:
             run_fn=_time_now_run,
             verify_fn=_time_now_verify,
             timeout_s=10.0,
+            examples=(
+                ("what time is it", {}),
+                ("what time is it now", {}),
+                ("what's the time", {}),
+                ("what is the time", {}),
+                ("tell me the time", {}),
+                ("what time is it in tokyo", {"timezone": "tokyo"}),
+                ("what time is it in new york", {"timezone": "new york"}),
+                ("what time is it in kathmandu", {"timezone": "kathmandu"}),
+                ("what is the time in tokyo", {"timezone": "tokyo"}),
+                ("what time in tokyo", {"timezone": "tokyo"}),
+                ("what is the date", {}),
+                ("what is the date today", {}),
+                ("what day is it", {}),
+                ("what day is it today", {}),
+                ("what is today's date", {}),
+                ("current time", {}),
+                ("time now", {}),
+                ("what time is it right now", {}),
+                ("what is the current time", {}),
+                ("what is the current date", {}),
+                ("what is today", {}),
+                ("what is the day today", {}),
+                ("current date", {}),
+                ("date now", {}),
+                ("what year is it", {}),
+                ("what month is it", {}),
+            ),
+            answer_fn=_time_now_answer,
         )
     )
 

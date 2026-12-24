@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .capabilities import CapabilityError
 from .context import estimate_tokens
+from .instant import find_match
 from .kit import Definition
 from .kit_rules import code_problems
 from .library import FOLDER, Library, files, load
@@ -31,7 +32,7 @@ class Report:
     problems: list[str] = field(default_factory=list)
 
 
-def definition_problems(definition: Definition, shelf: Shelf) -> list[str]:
+def definition_problems(definition: Definition, shelf: Shelf, others: list | None = None) -> list[str]:
     """What is missing or unclear about one capability."""
     problems = []
     capability = definition.build()
@@ -39,17 +40,29 @@ def definition_problems(definition: Definition, shelf: Shelf) -> list[str]:
         problems.append("what it does has to be one line of 10 to 100 characters, with a capital and no full stop")
     if "external" in definition.risk:
         problems.append("nothing in the library may use the network yet")
+    if definition.risk == frozenset({"read"}) and definition._answer is None:
+        problems.append("a capability that only looks needs an @answer for instant answers")
     if len(definition.phrases) < PHRASES:
         problems.append(f"it needs at least {PHRASES} phrases in `says`")
     if definition.args and sum(args is not None for _phrase, args in definition.phrases) < 2:
         problems.append("at least two phrases in `says` have to give the arguments that should come out of them")
     for phrase, args in definition.phrases:
         try:
-            capability.validate(args)
+            wanted = capability.validate(args or {})
         except CapabilityError as exc:
             problems.append(f"the phrase {phrase!r}: {exc}")
+            wanted = None
         if f"- {definition.id} " not in shelf.offer(phrase):
             problems.append(f"the phrase {phrase!r} does not lead to it. Use words that no other tool has")
+        if wanted is not None:
+            universe = [*(others or []), capability]
+            found = find_match(phrase, universe, require_ready=False)
+            if found is None:
+                problems.append(f"the example {phrase!r} does not reach one capability")
+            elif found.capability.id != definition.id:
+                problems.append(f"the example {phrase!r} reaches {found.capability.id}, not {definition.id}")
+            elif found.args != wanted:
+                problems.append(f"the example {phrase!r} gives {found.args}, not the declared arguments {args or {}}")
     for name, spec in definition.args.items():
         if not spec.description:
             problems.append(f"the argument {name} needs a description")
@@ -91,6 +104,14 @@ def check(folder: Path, tests: Path, support: Path, subjects: list[str] | None =
     loaded = load(folder)
     everything = {capability.id: capability for capability in (library or load(FOLDER)).capabilities}
     everything.update({capability.id: capability for capability in loaded.capabilities})
+    try:
+        from .builtins import default_registry
+
+        for capability in default_registry().list():
+            if capability.examples:
+                everything.setdefault(capability.id, capability)
+    except Exception:
+        pass
     shelf, reports = Shelf(everything.values()), []
     for file in files(folder):
         if subjects and file.stem not in subjects:
@@ -113,8 +134,9 @@ def check(folder: Path, tests: Path, support: Path, subjects: list[str] | None =
                 report.problems.append(f"it runs {program}, which is not in `needs`")
             for program in sorted(declared - programs):
                 report.problems.append(f"{program} is in `needs`, but it is not run")
+        others = [capability for capability in everything.values() if capability.id not in {each.id for each in definitions}]
         for definition in definitions:
-            report.problems += [f"{definition.id}: {problem}" for problem in definition_problems(definition, shelf)]
+            report.problems += [f"{definition.id}: {problem}" for problem in definition_problems(definition, shelf, others)]
         test = tests / f"test_{file.stem}.py"
         if not test.is_file():
             report.problems.append(f"it has no tests: {test} is missing")

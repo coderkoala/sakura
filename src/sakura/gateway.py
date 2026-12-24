@@ -30,6 +30,7 @@ from .capabilities import CapabilityError
 from .config import WEB_MODES, ConfigError
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
+from .instant import InstantAnswer, answer_now
 from .manifest_bridge import (
     bridge_provenance,
     format_bridge_catalog,
@@ -795,13 +796,20 @@ class Gateway:
             self.write(route.message or "Unknown request")
             self.write("Type 'help' for deterministic commands and capability discovery.")
 
+    def _print_instant(self, instant: InstantAnswer) -> None:
+        self.emit_block([*instant.lines, instant.provenance])
+
     def _ask(self, text: str) -> None:
         """A line in the user's own words. "ssh to HOST, then ..." needs no model when all of it is declared."""
         route = route_remote(text, self.app.registry, self.app.remote)
         if route:
             self._route(route)
         else:
-            self._ask_planner(text)
+            instant = answer_now(self.app, text)
+            if instant is not None:
+                self._print_instant(instant)
+            else:
+                self._ask_planner(text)
 
     # ---- command dispatch ------------------------------------------------
 

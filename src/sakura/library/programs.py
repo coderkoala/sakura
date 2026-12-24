@@ -30,12 +30,30 @@ def names(ctx) -> dict[str, str]:
     "Show which running programs use the most processor time or memory right now",
     says=[
         ("which programs use the most memory", {"sort": "memory"}),
+        ("which programs use the most cpu", {"sort": "cpu"}),
+        ("what is using the most memory", {"sort": "memory"}),
+        ("what is using memory", {"sort": "memory"}),
+        ("what is using the cpu", {"sort": "cpu"}),
         ("what is using the processor", {"sort": "cpu"}),
+        ("what is eating my memory", {"sort": "memory"}),
         ("why is the fan so loud", {"sort": "cpu"}),
         ("what takes up my ram", {"sort": "memory"}),
-        "show the running programs",
+        ("show the running programs", {}),
+        ("what programs are running", {"sort": "cpu"}),
+        ("top processes", {"sort": "cpu"}),
+        ("what is using cpu", {"sort": "cpu"}),
+        ("what is using the most cpu", {"sort": "cpu"}),
+        ("which process uses the most memory", {"sort": "memory"}),
+        ("which process uses the most cpu", {"sort": "cpu"}),
+        ("what is using all my ram", {"sort": "memory"}),
+        ("what is using all my memory", {"sort": "memory"}),
+        ("what is taking up memory", {"sort": "memory"}),
+        ("show top processes", {"sort": "cpu"}),
+        ("what programs are using memory", {"sort": "memory"}),
+        ("which apps use the most memory", {"sort": "memory"}),
     ],
     args={"sort": kit.choice("what to sort by", "cpu", "memory", default="cpu")},
+    words={"ram": "memory", "eating": "using", "eats": "using", "takes": "using", "processor": "cpu", "processes": "programs", "apps": "programs", "uses": "using"},
     needs={"top": "procps", "ps": "procps"},
 )
 def running(ctx, sort):
@@ -66,3 +84,15 @@ def _(ctx, output, sort):
     there = set(names(ctx).values())
     still = [program for program in output["programs"] if program["name"] in there]
     return 2 * len(still) >= len(output["programs"]) > 0, f"{len(still)} of {len(output['programs'])} are still running"
+
+
+@running.answer
+def _(ctx, output, sort):
+    programs = output.get("programs") or []
+    if not programs:
+        return "No running programs stood out."
+    if sort == "memory":
+        text = ", ".join(f"{each['name']} {each['memory_mb']} MB" for each in programs[:3])
+        return f"Most memory: {text}."
+    text = ", ".join(f"{each['name']} {each['cpu_percent']}%" for each in programs[:3])
+    return f"Most processor time: {text}."

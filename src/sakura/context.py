@@ -236,9 +236,13 @@ class Prompt:
         self.piped_text, self.piped = "", None  # what the request has of it now, and {"lines": all of them, "shown": those in the request}
 
     def _free(self) -> int:
-        """Tokens left for history and tool results, once the answer has its share."""
+        """Tokens left for history and tool results, once the answer has its share.
+
+        A sixth of a small context is kept for the answer, so that another built-in tool does not push all
+        earlier turns out of a 4K prompt.
+        """
         used = self._tools_tokens + MARGIN_TOKENS + sum(map(message_tokens, [self.system, *self.current]))
-        return self.limit - used - min(ANSWER_TOKENS, self.limit // 5)
+        return self.limit - used - min(ANSWER_TOKENS, self.limit // 6)
 
     def messages(self) -> list[dict[str, Any]]:
         budget = min(int(self.limit * HISTORY_SHARE), self._free())

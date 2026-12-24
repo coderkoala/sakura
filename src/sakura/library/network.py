@@ -18,7 +18,34 @@ def signal(ctx) -> int | None:
 @kit.capability(
     "network.status",
     "Show whether this computer is online, its network connections and its addresses",
-    says=["is the internet working", "which wifi network is this", "what is my ip address", "how strong is the wifi", "is the vpn on"],
+    says=[
+        "is the internet working",
+        "is the internet up",
+        "am i online",
+        "which wifi network is this",
+        "which network am i on",
+        "what is my ip address",
+        "what is my ip",
+        "what is my ipv4 address",
+        "how strong is the wifi",
+        "is the vpn on",
+        "is the vpn up",
+        "is the internet down",
+        "is the internet connected",
+        "am i connected to the internet",
+        "do i have internet",
+        "is my internet working",
+        "is wifi working",
+        "is the wifi connected",
+        "what is my local ip",
+        "what is my ipv4",
+        "what ip do i have",
+        "what is my wifi",
+        "what wifi am i on",
+        "which wifi am i on",
+        "what network am i connected to",
+    ],
+    words={"net": "internet", "web": "internet", "wifi": "wifi"},
     needs={"nmcli": "network-manager", "ip": "iproute2"},
 )
 def status(ctx):
@@ -48,3 +75,18 @@ def _(ctx, output):
     if missing:
         return False, f"the kernel does not know the address of {', '.join(missing)}"
     return True, f"online: {output['online']}, {len(output['connections'])} connections"
+
+
+@status.answer
+def _(ctx, output):
+    lines = [f"Network: {output['online']}."]
+    for item in output.get("connections", []):
+        line = f"{item.get('kind', 'connection')}: {item.get('name', '?')} on {item.get('device', '?')}"
+        if item.get("address"):
+            line += f", {item['address']}"
+        if item.get("signal_percent") is not None:
+            line += f", signal {item['signal_percent']}%"
+        lines.append(line + ".")
+    if not output.get("connections"):
+        lines.append("No active network connections.")
+    return lines

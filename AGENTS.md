@@ -19,7 +19,13 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/capabilities.py` + `builtins.py` — typed capability contract, `ArgSpec`
   validation, preview/run/verify/idempotency/rollback metadata and built-ins
   (`service.restart`, `service.status`, `media.convert`, `files.search`, `system.status`,
-  `git.status`, `memory.search`).
+  `git.status`, `memory.search`, `time.now`, plus instant capabilities from `instant_caps.py`).
+- `src/sakura/instant.py` + `instant_caps.py` — instant answers without a model: matches a
+  question against each read-only capability's declared examples (`says` with arguments),
+  other words and filler words; one unexplained word, more than one capability fitting, or
+  nothing found hands it to the model. `instant_caps.py` has ports, installed programs,
+  lookup, media command suggestions and numbers (arithmetic, percentages, sums, counting,
+  dates, units). `sakura ask` always asks the model.
 - `src/sakura/library/` — more capabilities, one file per subject, written with `kit.py`. The guide is
   `examples/capabilities/README.md`, the rules are code in `kit_check.py`, and `shelf.py` is how a model finds one.
 - `src/sakura/browser.py` + `browser/` — the browser window that the owner shares with the local model, and its Node driver. Both sides check
@@ -139,7 +145,11 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 ## Invariants
 
 - No generic shell/SQL/network/filesystem capability for models; no model-generated shell
-  strings; subprocesses use fixed argv and `shell=False`.
+  strings; subprocesses use fixed argv and `shell=False`. Instant answers without a model
+  use only read-only capabilities with declared examples and answers, through the executor,
+  policy, session limits and audit log; one unexplained word, more than one fitting
+  capability, or nothing found hands the question to the model. `sakura ask` always asks
+  the model.
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.
