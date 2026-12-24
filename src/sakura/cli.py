@@ -47,6 +47,7 @@ from .mcp_cli import add_parser as add_mcp_parser
 from .memory import MemoryError
 from .model_packages import ModelPackageError
 from .namespace import NAMESPACES, route_argv
+from .piped import NO_QUESTION, Piped, PipedError, incoming, left_unread, take_in
 from .planner import PlanResult
 from .plans import route_remote
 from .privacy import create_private_folders, ensure_private_dir, write_private_json, write_private_text
@@ -66,7 +67,7 @@ from .session import SessionError
 from .profiles import PROFILES, get_profile
 from .providers import LlamaCppProvider
 from .tasks import TaskError
-from .terminal import Theme, is_screen, safe_output, styled_output
+from .terminal import Theme, clean, is_screen, safe_output, styled_output
 
 SUBCOMMANDS = [
     "gateway",
@@ -259,6 +260,7 @@ def _run_planner_command(
     timeout_s: float | None = None,
     stream: bool = True,
     json_output: bool = False,
+    piped: Piped | None = None,
 ) -> int:
     if stream and not json_output and app.config.gateway_style == "auto" and is_screen(sys.stdout):
         theme = Theme(not os.environ.get("NO_COLOR"))
@@ -270,9 +272,11 @@ def _run_planner_command(
             save=save,
             extended_context=extended_context,
             timeout_s=timeout_s,
+            piped=piped,
         )
         with styled_output():
             result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="open ?sakura and type approve")
+            _print_trouble(result, piped)
         return _plan_exit_code(result)
     token = CancelToken()
     printed_chunks = False
@@ -296,6 +300,7 @@ def _run_planner_command(
             on_text=on_text,
             cancel_token=token,
             timeout_s=timeout_s,
+            piped=piped,
         )
     if printed_chunks:
         sys.stdout.write("\n")
@@ -310,12 +315,30 @@ def _run_planner_command(
         "max_steps_exceeded",
     ):
         print(_ask_metrics_line(result), file=sys.stderr)
-    return _print_plan(
+    code = _print_plan(
         result,
         json_output,
         suppress_answer=printed_chunks,
         include_provenance=False,
     )
+    if not json_output:
+        _print_trouble(result, piped)
+    return code
+
+
+def _print_trouble(result: PlanResult, piped: Piped | None) -> None:
+    """Without a model, what was piped in is not for nothing: the lines that look like the reason."""
+    if piped is None or result.status not in ("model_unavailable", "model_verification_failed"):
+        return
+    where = piped.trouble
+    if where:
+        print("No model has read it. These lines look like trouble:")
+        for at in where[:8]:
+            print(f"  {piped.numbers[at]}: {clean(piped.lines[at])[:200]}")
+        if len(where) > 8:
+            print(f"  and {len(where) - 8} more")
+    else:
+        print("No model has read it, and no line of it looks like trouble.")
 
 
 def _toml_value(value: Any) -> str:
@@ -364,15 +387,33 @@ def _open_gateway(app: SakuraApp, *, interactive: bool) -> int:
         return Gateway(app, interactive=interactive).run()
 
 
+def _ask_about(app: SakuraApp, text: str, fd: int, **options: Any) -> int:
+    """Ask about what is piped in, or say why there is no use in asking."""
+    try:
+        piped = take_in(fd, lambda: print("Waiting for what is piped in. Ctrl-C stops.", file=sys.stderr) if sys.stderr.isatty() else None)
+    except PipedError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Stopped.", file=sys.stderr)
+        return 130
+    return _run_planner_command(app, text, piped=piped, **options)
+
+
 def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_id: str | None, json_output: bool) -> int:
     if tokens and tokens[0] == "--":
         tokens = tokens[1:]
     bridge = app.manifest_bridge()
     route = route_argv(tokens, cwd=os.getcwd(), manifest_bridge=bridge)
-    if route.kind == "gateway":
-        return _open_gateway(app, interactive=sys.stdin.isatty() and not json_output)
     if route.kind == "ask":
         route = route_remote(route.text or "", app.registry, app.remote) or route
+    if route.kind in ("gateway", "ask") and (fd := incoming()) is not None:
+        # Never the gateway: that would take each line for something the user typed.
+        return _ask_about(app, route.text or NO_QUESTION, fd, json_output=json_output)
+    if left_unread(or_coming=True):
+        print(f"{tokens[0] if tokens and tokens[0] != '?' else 'This'} does not read what is piped in. To ask about it: ... | ? your question", file=sys.stderr)
+    if route.kind == "gateway":
+        return _open_gateway(app, interactive=sys.stdin.isatty() and not json_output)
     if route.kind == "message":
         _emit_json(route.to_dict()) if json_output else print(route.message)
         return 1
@@ -429,9 +470,7 @@ def _cmd_dispatch(app: SakuraApp, args) -> int:
 
 def _cmd_ask(app: SakuraApp, args) -> int:
     text = " ".join(args.text).strip()
-    return _run_planner_command(
-        app,
-        text,
+    options = dict(
         role=args.role,
         explicit_provider=args.provider,
         save=not args.no_save,
@@ -440,6 +479,15 @@ def _cmd_ask(app: SakuraApp, args) -> int:
         stream=not getattr(args, "no_stream", False),
         json_output=bool(args.json),
     )
+    if args.piped:
+        fd = incoming(sockets=True)
+        if fd is not None:
+            return _ask_about(app, text, fd, **options)
+        print("error: --piped, and nothing is piped in", file=sys.stderr)
+        return 1
+    if left_unread():  # a program may have an input that never ends, or that is the rest of a loop
+        print("There is text on the input that was not read. To ask about it: sakura ask --piped ...", file=sys.stderr)
+    return _run_planner_command(app, text, **options)
 
 
 def _cmd_do(app: SakuraApp, args, *, force_preview: bool = False) -> int:
@@ -2655,6 +2703,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  sakura                                  open discoverable interactive gateway\n"
             "  sakura capabilities                     list typed capabilities (works offline)\n"
             "  sakura status                           local system status (read-only)\n"
+            "  make 2>&1 | ? why did this fail          in the shell: ask about what a command says\n"
             "  sakura dispatch -- ?files find large PDFs\n"
             "  sakura dispatch -- ?music convert podcast.mp3 to opus\n"
             "  sakura dispatch -- ?sysadmin restart nginx   (approval required)\n"
@@ -2692,6 +2741,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--extended-context", action="store_true", help="explicit 16K context mode (default is 8K)")
     p_ask.add_argument("--timeout", type=float, help="overall ask deadline in seconds (default: planner.ask_timeout_s)")
     p_ask.add_argument("--no-stream", action="store_true", help="disable SSE streaming (blocking request)")
+    p_ask.add_argument("--piped", action="store_true", help="also read what is piped in, to its end, as the text that the question is about")
     _add_json(p_ask)
     p_ask.add_argument("text", nargs="+")
     p_ask.set_defaults(func=_cmd_ask)
@@ -3167,6 +3217,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(raw_argv)
     if not getattr(args, "command", None):
         if args.json or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            if left_unread():
+                print("What is piped in was not read. To ask about it: ... | sakura ask --piped your question", file=sys.stderr)
             parser.print_help()
             return 0
         args = parser.parse_args([*raw_argv, "gateway"])

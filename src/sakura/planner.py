@@ -24,6 +24,7 @@ from .executor import ExecutionResult, Executor
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
 from .models import ModelRegistry, ModelResolutionError
+from .piped import Piped
 from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, ProviderError
@@ -102,6 +103,7 @@ class PlanResult:
     truncated: bool = False  # the answer stopped at the length limit
     sources: list[dict[str, Any]] = field(default_factory=list)  # the web pages behind the answer
     unchecked: str = ""  # why the answer may be out of date, when nothing current was looked at, or which numbers are not on the pages it names
+    piped: dict[str, int] | None = None  # how many lines were piped in, and how many of them the model saw
     paused: "Paused | None" = field(default=None, repr=False)  # with approval_required: where to go on. Never stored.
 
     @property
@@ -130,6 +132,7 @@ class PlanResult:
             "truncated": self.truncated,
             "sources": self.sources,
             "unchecked": self.unchecked,
+            **({"piped": self.piped} if self.piped else {}),
         }
         if self.status == "model_unavailable":
             payload["hint"] = (
@@ -455,12 +458,13 @@ class Planner:
         timeout_s: float | None = None,
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
         after: tuple[Paused, ExecutionResult] | None = None,
+        piped: Piped | None = None,
     ) -> PlanResult:
         """Answer one request. A `conversation_id` that already has messages is continued.
 
         `on_event` hears about progress: "model" before each model call, "thinking" with what the model is
         thinking, then "tool" and "tool_done" around each capability. Thinking is never stored.
-        `after` is for `carry_on`.
+        `after` is for `carry_on`. `piped` is text that the user handed over with the request. It is not saved.
         """
         started = time.monotonic()
         timing: dict[str, Any] = {"streamed": False, "ttft_ms": None}
@@ -478,6 +482,7 @@ class Planner:
             timing=timing,
             on_event=on_event,
             after=after,
+            piped=piped,
         )
         result.elapsed_ms = int((time.monotonic() - started) * 1000)
         result.streamed = bool(timing.get("streamed", False))
@@ -508,6 +513,7 @@ class Planner:
         timing: dict[str, Any],
         on_event: Callable[[str, dict[str, Any]], None] | None,
         after: tuple[Paused, ExecutionResult] | None,
+        piped: Piped | None,
     ) -> PlanResult:
         role = role or self.config.default_role
         if not isinstance(text, str) or not text.strip():
@@ -558,6 +564,8 @@ class Planner:
             model=resolved.entry.model,
             context_length=context_length,
         )
+        if piped and resolved.provider_config.locality != "local":
+            return PlanResult("invalid_request", error="what is piped in is for a model on this computer only. Nothing was sent", **base_meta)
         package_info = None
         package_digest = None
         if self.package_manager is not None and resolved.provider_config.locality == "local":
@@ -669,8 +677,9 @@ class Planner:
             notes = self._notes(resolved.provider_config.locality, session_runtime)
             lookups = self._lookups(messages, text, notes, bool(save and self.conversations)) if local else None
             if save and self.conversations and conv_id:
+                handed_over = f"\n[{piped.count} lines were piped in with this. They are not kept.]" if piped else ""
                 self.conversations.append(
-                    conv_id, "user", text, {"role": role}, created_at=now.isoformat()
+                    conv_id, "user", text + handed_over, {"role": role}, created_at=now.isoformat()
                 )
             prompt = Prompt(
                 system=self._system_prompt(resolved, rules, notes),
@@ -680,6 +689,11 @@ class Planner:
                 context_length=context_length,
                 turns=turns,
             )
+            if piped:
+                seen, lines = prompt.add_piped(piped)
+                base_meta["piped"] = {"lines": piped.count, "shown": lines}
+                if lookups is not None:
+                    lookups.took(seen, "", {})
         if on_text is not None:
             on_text = _TextParts(on_text)
         steps: list[dict[str, Any]] = []
@@ -928,7 +942,7 @@ class Planner:
                     answer=answer,
                     truncated=truncated,
                     sources=sources,
-                    unchecked=doubts(lookups.not_on_page(answer)) if sources else self._unchecked(text, answer, steps, resolved.entry, lookups),
+                    unchecked=doubts(lookups.not_on_page(answer)) if sources else "" if piped else self._unchecked(text, answer, steps, resolved.entry, lookups),
                     steps=steps,
                     conversation_id=conv_id,
                     usage=usage_total,

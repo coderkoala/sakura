@@ -13,6 +13,7 @@ The canonical command is **`sakura`**. The single assistant namespace in Bash is
 ?files find large PDFs             # read-only typed files.search
 ?git status                        # read-only typed git.status
 ? ssh to staging, then deploy abc1234   # commands you declared for other computers, approved once
+make 2>&1 | ? why did this fail    # the local model reads what a command said; no line of it is ever run
 ?sakura                            # discoverable interactive gateway
 sakura                             # same gateway
 ```

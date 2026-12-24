@@ -30,6 +30,7 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?git status` | `git.status` | none (read-only) |
 | `? ssh to staging, then status, then deploy abc1234` | commands you declared for other computers | one approval for the whole plan |
 | `? ask a question` | optional local model planner | risky capabilities still need approval |
+| `make 2>&1 \| ? why did this fail` | the local model, with what the command said | risky capabilities still need approval |
 
 Completion is installed for `sakura`, `?`, and the `?` namespaces via `sakura complete`.
 Sakura never writes its own shell history file, sets shell history/prompt/preexec variables,
@@ -54,6 +55,27 @@ source ~/.config/sakura/sakura.bash
 [[ ! ${BLE_VERSION-} ]] || ble-attach
 ```
 
+### Asking about what a command says
+
+```bash
+make 2>&1 | ? why did this fail      # 2>&1, because errors do not come through a pipe without it
+journalctl -u nginx -n 500 | ? is anything wrong here
+? which port does the front listen on < server.conf
+dmesg | ?                            # no question: what is this and, if something went wrong, why
+```
+
+Sakura reads all of it, up to the end, so the answer comes when the command is done. The line below the answer says how many lines came in and how many of
+them the model saw: a small model has no room for a long log, so it gets the start, the end and the first lines that look like trouble, with the numbers of
+the lines that are left out.
+
+- What is piped in is something to look at. It is never taken for something you typed: no line of it is run, saved as a note, approved or opened.
+- Only a model on this computer gets it. With `--provider` for a cloud model, Sakura stops before anything is sent. A web search with a word from it asks first.
+- It is not kept. The conversation has your question, how many lines came with it, and the answer. Known kinds of secrets are taken out before the model sees it.
+- When nothing comes in, or something that is not text, Sakura says so and asks no model. Without a model, it shows the lines that look like trouble as they are.
+- `?files`, `?git` and the others do not read a pipe, and say so.
+- In a `while read` loop, `?` would take the rest of the loop's input, as `ssh` does. Write `? question < /dev/null` there.
+- Programs use `... | sakura ask --piped QUESTION`. Without `--piped`, `sakura ask` never reads its input, because a program may leave it open for good.
+
 `sakura shell status [--json]` reports read-only diagnostics for the current session:
 line editor, history backend, Atuin installed/active/config local-only posture, ble.sh
 installed/active/version, owned keybindings (none for Sakura) and actionable warnings such
@@ -72,7 +94,7 @@ sakura permissions [--json]              policy/approval rules
 sakura preview ID [--args JSON | --arg key=value]
 sakura do ID [--args JSON | --arg key=value] [--approval-id ID] [--dry-run]
 sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
-sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--no-stream] TEXT...
+sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--no-stream] [--piped] TEXT...
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
 sakura mcp [list]|check [NAME]|trust NAME|forget NAME|template [--json]   tools from other programs (MCP servers)

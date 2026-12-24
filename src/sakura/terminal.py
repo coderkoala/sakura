@@ -18,6 +18,8 @@ from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdo
 from itertools import groupby
 from typing import Any, Callable, Iterable, Iterator
 
+from .piped import counts
+
 # Colours come from the terminal's own palette, so they follow the user's theme.
 STYLES = {
     "accent": "95",
@@ -666,6 +668,8 @@ class AskView:
             tokens = result.usage.get("completion_tokens") if isinstance(result.usage, dict) else None
             if isinstance(tokens, int):
                 parts.append(f"{tokens} tokens")
+            if result.piped:
+                parts.append(counts(result.piped))
             self._write(self.theme("dim", ", ".join(parts)) + "\n")
 
 

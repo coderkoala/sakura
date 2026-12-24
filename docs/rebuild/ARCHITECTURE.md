@@ -58,6 +58,7 @@ src/sakura/
   namespace.py                 Deterministic offline natural-language -> capability router and `?` dispatcher
   planner.py                   Optional planning loop: streamed/cancelled/deadline-bounded tool calls, TTFT, conversation continuation, progress events
   context.py                   What the model is shown: session facts, clock stamps, notes, earlier turns, approval outcomes, untrusted-data fencing, fitting it all in the context
+  piped.py                     Text that is piped into a question: reading it, cleaning it, and which lines of a long one the model sees
   gateway.py                   Line-oriented gateway: questions, commands, notes, approving, paging, Ctrl-C
   terminal.py                  The gateway at a real terminal: colour, live status, streaming markdown, gauges, line editing; neutralises control characters
   memory.py                    Explicit user/project memory CRUD, FTS5, sensitivity/expiry/provenance; no implicit ingestion

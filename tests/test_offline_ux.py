@@ -248,7 +248,7 @@ speech = "local-embed"
             [sys.executable, "-m", "sakura", *args],
             env=env,
             cwd=str(self.work),
-            input=input_text,
+            **({"stdin": subprocess.DEVNULL} if input_text is None else {"input": input_text}),
             text=True,
             capture_output=True,
             timeout=30,

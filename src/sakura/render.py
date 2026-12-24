@@ -9,6 +9,7 @@ import re
 import textwrap
 from typing import Any, Callable, Iterable
 
+from .piped import counts
 from .terminal import text_width
 
 DEFAULT_WIDTH = 88
@@ -186,6 +187,8 @@ def provenance_plan(result: Any) -> str:
         base += " + tool steps: " + ", ".join(tool_ids)
     else:
         base += "; no tool calls"
+    if getattr(result, "piped", None):
+        base += f" + stdin: {counts(result.piped)}"
     if getattr(result, "streamed", False):
         base += "; streamed"
     if status in ("cancelled", "timed_out"):

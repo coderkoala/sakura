@@ -349,18 +349,24 @@ def visible(raw):
     return "\n".join(line.rstrip() for line in lines)
 
 
+def configure(tmp, url, gateway=None):
+    """A Sakura of its own in `tmp`, whose model answers at `url`."""
+    home = tmp / "sakura-home"
+    home.mkdir(exist_ok=True)
+    roles = "\n".join(f'{role} = "m"' for role in ("primary", "coding", "fast", "heavy", "embeddings", "vision", "speech"))
+    extra = "\n".join(f"{key} = {json.dumps(value)}" for key, value in (gateway or {}).items())
+    (home / "config.toml").write_text(
+        f'[models.providers.fake]\ntype = "openai_compatible"\nbase_url = "{url}"\nlocality = "local"\n'
+        f'[models.catalog.m]\nprovider = "fake"\nmodel = "model-a"\ncontext_length = 4096\ncontext_extended = 8192\n'
+        f"[models.roles]\n{roles}\n[gateway]\npreload_model = false\n{extra}\n",
+        encoding="utf-8",
+    )
+    return home
+
+
 class Terminal:
     def __init__(self, tmp, url, *args, env=None, gateway=None, size=(40, 100), stdin=None, cwd=None):
-        home = tmp / "sakura-home"
-        home.mkdir(exist_ok=True)
-        roles = "\n".join(f'{role} = "m"' for role in ("primary", "coding", "fast", "heavy", "embeddings", "vision", "speech"))
-        extra = "\n".join(f"{key} = {json.dumps(value)}" for key, value in (gateway or {}).items())
-        (home / "config.toml").write_text(
-            f'[models.providers.fake]\ntype = "openai_compatible"\nbase_url = "{url}"\nlocality = "local"\n'
-            f'[models.catalog.m]\nprovider = "fake"\nmodel = "model-a"\ncontext_length = 4096\ncontext_extended = 8192\n'
-            f"[models.roles]\n{roles}\n[gateway]\npreload_model = false\n{extra}\n",
-            encoding="utf-8",
-        )
+        home = configure(tmp, url, gateway)
         fake = tmp / "bin"
         fake.mkdir(exist_ok=True)
         write_executable(fake / "systemctl", SYSTEMCTL)

@@ -13,6 +13,8 @@ command output as untrusted data.
   see what it does or sends elsewhere. Sakura therefore starts none before the owner has looked at its tools, runs no
   tool that has changed since, asks for every call except those the owner named as only looking, refuses paths to keys
   and passwords in every argument, and treats what a server says, also about its own tools, as untrusted data.
+- Text that is piped into a question is data, never input that somebody typed: no line of it is run, saved or approved.
+  Only a model on this computer gets it, and it is not kept.
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve
