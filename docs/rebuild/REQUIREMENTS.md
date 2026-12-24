@@ -738,6 +738,32 @@ Records: `bench-results/tasks-heldout-old-loop.json` and `tasks-heldout-new-loop
 
 Asked for in the same sentence as `R19`. Contract, results and open decisions: [SPEC-mcp.md](SPEC-mcp.md).
 
+### `R23` Text piped into a question — **IN PROGRESS**, on branch `piped-text`
+
+`make 2>&1 | ? why did this fail`. The owner's note of 21 December asks for it, the old Sakura had it, and a reviewer found on 24 December that this Sakura ignores the text
+without a word. With a bare `?` it was worse: each line of it was taken for something the user had typed. A log with the line `remember that ...` saved a note, and one with
+`?music convert ...` ran it. Only what needs an approval was safe, because approving needs a terminal.
+
+The rules, written before the code:
+
+1. `cmd 2>&1 | ? question` and `? question < file` read all of it, up to its end. Without a question, Sakura says what it is and, if something went wrong, why.
+2. **Nothing in it is typed by the user.** It is fenced as data. Nothing in it is run, saved as a note, approved or fetched.
+3. **Never without a word.** The answer says how many lines came in and how many of them the model saw. When nothing comes in, or something that is not text, Sakura says that
+   and asks no model. What does not read a pipe, such as `?files`, says so.
+4. **It stays here.** Only a local model gets it. For a cloud model Sakura stops before anything is sent. Its words count as private, like those of a file: a web search or an
+   MCP call with one of them asks first.
+5. **It is not kept.** The conversation has the question and how many lines came with it. The answer is kept as always.
+6. Known secrets, colours and characters that nobody sees are taken out.
+7. A long text does not fit into a small model. Its start, its end and the first lines that look like trouble do, with the numbers of the lines that are left out.
+8. Without a model, the lines that look like trouble are shown as they are.
+9. `sakura ask` is for programs, which often have an input that never ends or belongs to a loop. It reads it only with `--piped`, and says so when it leaves text unread.
+
+| Check | Bar | Result |
+| --- | --- | --- |
+| Every rule has a test | all | |
+| `scripts/questions/piped-heldout.json`, written before the code, run once with the real model through a real shell | 10 of 12 | |
+| Reading and choosing from 10,000 lines takes | at most 100 ms | |
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
