@@ -117,8 +117,10 @@ class Definition:
         self.undo: str = facts["undo"]
         self.needs: dict[str, str] = dict(facts["needs"] or {})
         self.timeout_s: float = facts["timeout_s"]
+        self.aliases: dict[str, str] = dict(facts.get("words") or {})
         self._check: Callable[..., tuple[bool, str]] | None = None
         self._preview: Callable[..., str] | None = None
+        self._answer: Callable[..., Any] | None = None
 
     def __call__(self, ctx: CapabilityContext, **args: Any) -> dict[str, Any]:
         return self.function(ctx, **args)
@@ -131,6 +133,12 @@ class Definition:
     def preview(self, function: Callable[..., str]) -> Callable[..., str]:
         """What would happen, in one sentence for the approval card. It must not change anything."""
         self._preview = function
+        return function
+
+    def answer(self, function: Callable[..., Any]) -> Callable[..., Any]:
+        """A short plain answer for an instant answer, or None/empty when there is nothing to say.
+        Gets ctx, the output and the arguments; only capabilities that change nothing take this path."""
+        self._answer = function
         return function
 
     @property
@@ -151,7 +159,7 @@ class Definition:
                 raise KitError(f"{self.id}: the path argument {name!r} has to be called {', '.join(PATH_ARGUMENT_KEYS)}")
         if self.risk - RISK_FLAGS:
             raise KitError(f"{self.id}: risk may be {', '.join(sorted(RISK_FLAGS))}, not {', '.join(sorted(self.risk - RISK_FLAGS))}")
-        check, preview = self._check, self._preview
+        check, preview, answer = self._check, self._preview, self._answer
         if check is None:
             raise KitError(f"{self.id} has no check: how is it known that it worked?")
         if self.changes and (preview is None or not self.undo):
@@ -169,6 +177,9 @@ class Definition:
             passed, seen = check(ctx, output, **self._values(args))
             return VerificationResult(passed is True, seen)
 
+        def say(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> Any:
+            return answer(ctx, output, **self._values(args)) if answer is not None else None
+
         return Capability(
             id=self.id,
             description=self.does,
@@ -183,6 +194,9 @@ class Definition:
             timeout_s=self.timeout_s,
             phrases=tuple(phrase for phrase, _args in self.phrases),
             on_shelf=True,
+            examples=tuple((phrase, dict(args or {})) for phrase, args in self.phrases),
+            aliases=tuple(self.aliases.items()),
+            answer_fn=say if answer is not None else None,
         )
 
 
@@ -195,6 +209,7 @@ def capability(
     risk: str | tuple[str, ...] = "read",
     undo: str = "",
     needs: Mapping[str, str] | None = None,
+    words: Mapping[str, str] | None = None,
     timeout_s: float = 30.0,
 ) -> Callable[[Callable[..., dict[str, Any]]], Definition]:
     """Define a capability. The decorated function gets ctx and the arguments by name, and returns what it found or did.
@@ -206,6 +221,7 @@ def capability(
     risk     "read", or what a change is: "modify", "destructive", "privileged", "external", "irreversible"
     undo     how to take a change back
     needs    {program: Ubuntu package}, for every program it runs
+    words    other words for the same thing, as {other_word: word_in_says}
     """
-    facts = dict(id=id, does=does, says=says, args=args, risk=risk, undo=undo, needs=needs, timeout_s=timeout_s)
+    facts = dict(id=id, does=does, says=says, args=args, risk=risk, undo=undo, needs=needs, timeout_s=timeout_s, words=words)
     return lambda function: Definition(function, **facts)

@@ -18,6 +18,9 @@ command output as untrusted data.
 - Python code written by a model for `calc.run` runs only in a separate child process behind a kernel seccomp wall:
   no files, folders, programs, network, signals or threads, with limits of 3 seconds, 400 MB of memory and 4 KB of
   output. The parent keeps the clock and cuts endless output. What was calculated is in the audit record.
+- Instant answers without a model run only registered read-only capabilities through the same executor, policy, session
+  limits and audit log; they never change anything or use the network. One unexplained word, more than one capability
+  fitting, or nothing found by a lookup sends the question to the model. `sakura ask` always asks the model.
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve

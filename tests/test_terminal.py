@@ -449,7 +449,7 @@ class ScreenTests(unittest.TestCase):
         banner = terminal.expect("sakura>")
         self.assertIn("Sakura 0.1.0  model-a, on this computer", banner)
         self.assertNotIn("Active role/model", banner)
-        shown = terminal.say("what time is it?")
+        shown = terminal.say("please look at the clock")
         self.assertRegex(shown, r"One moment\.\n✓ time\.now  0\.\d s\n\nIt is noon\.\n\n• one\n.*to the first words.*12 tokens\n")
         self.assertNotIn("thinking", shown)
         self.assertNotIn("provenance", shown)
@@ -678,14 +678,14 @@ class ScreenTests(unittest.TestCase):
 
         terminal, _ = self.open(reply)
         terminal.expect("sakura>")
-        shown = terminal.say("time?")
+        shown = terminal.say("tell me a story")
         self.assertRegex(terminal.raw, "thinking  Let me \ufffd\\[2Jlook at the clock")
         self.assertNotIn("\x1b[2J", terminal.raw)
         self.assertNotIn("clock", shown)
         self.assertIn("\nnoon\n", shown)
 
     def test_one_line_questions_from_the_shell(self):
-        terminal, _ = self.open(lambda body, n: answer("It is **noon**."), "dispatch", "--", "?", "what", "time")
+        terminal, _ = self.open(lambda body, n: answer("It is **noon**."), "dispatch", "--", "?", "why", "is", "my", "disk", "full")
         terminal.process.wait(timeout=8)
         while terminal.read(0.2) and "tokens" not in terminal.raw:
             pass
@@ -693,11 +693,19 @@ class ScreenTests(unittest.TestCase):
         self.assertNotIn("provenance", terminal.raw)
 
     def test_one_line_questions_with_input_from_elsewhere(self):
-        terminal, _ = self.open(lambda body, n: answer("It is **noon**."), "dispatch", "--", "?", "what", "time", stdin=subprocess.DEVNULL)
+        terminal, _ = self.open(lambda body, n: answer("It is **noon**."), "dispatch", "--", "?", "why", "is", "my", "disk", "full", stdin=subprocess.DEVNULL)
         terminal.process.wait(timeout=8)
         while terminal.read(0.2) and "tokens" not in terminal.raw:
             pass
         self.assertIn("It is noon.\n", visible(terminal.raw))
+
+    def test_one_line_instant_answer_asks_no_model(self):
+        terminal, model = self.open(lambda body, n: answer("should not be asked"), "dispatch", "--", "?", "what", "time", "is", "it")
+        terminal.process.wait(timeout=8)
+        terminal.read(0.4)
+        self.assertIn("It is ", visible(terminal.raw))
+        self.assertNotIn("provenance", terminal.raw)
+        self.assertEqual(len(model.requests), 0)
 
     def test_one_line_notes_from_the_shell(self):
         for words, expected in ((("I", "like", "tea"), "Saved as note 1. To remove it: sakura memory delete 1"), (("-----BEGIN", "PRIVATE", "KEY-----"), "error: ")):

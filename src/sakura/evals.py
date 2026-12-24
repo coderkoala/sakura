@@ -328,6 +328,18 @@ def _(env: EvalEnv) -> None:
         expect(proc.returncode == 0, f"`sakura {' '.join(command)}` exited {proc.returncode}: {proc.stderr.strip()[-300:]}")
 
 
+@check("offline.instant_answers_without_model", "everyday questions answer at once with no model, while a look-alike still asks the model")
+def _(env: EvalEnv) -> None:
+    config = env.config_file()
+    quick = env.cli("dispatch", "--", "?", "what", "time", "is", "it", config=config)
+    expect(quick.returncode == 0 and "It is" in quick.stdout, f"the clock did not answer at once: {quick.stderr.strip()[-200:]}")
+    expect("model_unavailable" not in quick.stdout, "the clock went to the model")
+    look = env.cli("dispatch", "--", "?", "why", "is", "my", "disk", "full", config=config)
+    expect(look.returncode == 3 and "model_unavailable" in look.stdout, "a question with an unexplained word did not go to the model")
+    asked = env.cli("ask", "what time is it", "--json", config=config)
+    expect(asked.returncode == 3 and "model_unavailable" in asked.stdout, "sakura ask did not ask the model")
+
+
 @check("offline.cli_ask_is_honest", "ask without a model says so and invents nothing")
 def _(env: EvalEnv) -> None:
     proc = env.cli("ask", "--json", "what is the capital of Nepal")

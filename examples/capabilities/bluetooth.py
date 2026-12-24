@@ -33,3 +33,11 @@ def _(ctx, output):
         if "Connected: yes" not in kit.run(ctx, "bluetoothctl", "info", device["address"]):
             return False, f"{device['name']} is not connected"
     return is_on(ctx) == output["bluetooth_on"], f"{len(output['devices'])} connected"
+
+
+@connected.answer
+def _(ctx, output):
+    if not output.get("bluetooth_on"):
+        return "Bluetooth is off."
+    devices = [device["name"] for device in output.get("devices", [])]
+    return ("Connected: " + ", ".join(devices) + ".") if devices else "No Bluetooth devices are connected."

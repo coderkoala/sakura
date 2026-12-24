@@ -103,19 +103,74 @@ def _number(value: str):
         return None
 
 
+def _filesystems() -> list[dict[str, Any]]:
+    """Real mounted file systems, the root first. A separate /home or data disk is shown too."""
+    rows: list[dict[str, Any]] = []
+    seen_mounts: set[str] = set()
+    seen_devices: set[str] = set()
+
+    def add(mount: str, device: str, fstype: str) -> None:
+        if mount in seen_mounts or (device and device in seen_devices and device != "overlay"):
+            return
+        try:
+            usage = os.statvfs(mount)
+        except OSError:
+            return
+        total = usage.f_blocks * usage.f_frsize
+        free = usage.f_bavail * usage.f_frsize
+        used = max(0, (usage.f_blocks - usage.f_bfree) * usage.f_frsize)
+        if total <= 0:
+            return
+        rows.append(
+            {
+                "mount": mount,
+                "device": device,
+                "fstype": fstype,
+                "total_bytes": total,
+                "free_bytes": free,
+                "used_bytes": used,
+            }
+        )
+        seen_mounts.add(mount)
+        if device:
+            seen_devices.add(device)
+
+    add("/", "", "root")
+    real_types = {"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "vfat", "ntfs", "ntfs3", "f2fs", "exfat"}
+    try:
+        with open("/proc/mounts", "r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                device, mount, fstype = parts[0], parts[1].replace("\\040", " "), parts[2]
+                if mount == "/" or mount.startswith(("/snap/", "/proc", "/sys", "/dev", "/run")):
+                    continue
+                if device.startswith("/dev/") or fstype in real_types:
+                    add(mount, device, fstype)
+    except OSError:
+        pass
+    return rows
+
+
 def collect_status(env: dict[str, str] | None = None, include_gpu: bool = True) -> dict[str, Any]:
     env = dict(os.environ if env is None else env)
     mem = _meminfo()
+    filesystems = _filesystems()
+    first = next((row for row in filesystems if row["mount"] == "/"), None)
     disk = None
-    try:
-        usage = os.statvfs("/")
-        disk = {
-            "mount": "/",
-            "total_bytes": usage.f_blocks * usage.f_frsize,
-            "free_bytes": usage.f_bavail * usage.f_frsize,
-        }
-    except OSError:
-        pass
+    if first is not None:
+        disk = {"mount": "/", "total_bytes": first["total_bytes"], "free_bytes": first["free_bytes"]}
+    else:
+        try:
+            usage = os.statvfs("/")
+            disk = {
+                "mount": "/",
+                "total_bytes": usage.f_blocks * usage.f_frsize,
+                "free_bytes": usage.f_bavail * usage.f_frsize,
+            }
+        except OSError:
+            pass
     uptime = _read_text("/proc/uptime").split()
     load = list(os.getloadavg()) if hasattr(os, "getloadavg") else []
     now = datetime.now(timezone.utc)
@@ -132,5 +187,6 @@ def collect_status(env: dict[str, str] | None = None, include_gpu: bool = True) 
         "uptime_seconds": float(uptime[0]) if uptime else None,
         "memory": mem,
         "disk": disk,
+        "filesystems": filesystems,
         "gpus": _gpu_status(env) if include_gpu else [],
     }

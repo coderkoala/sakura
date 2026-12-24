@@ -203,7 +203,30 @@ CALC = {
  "small numbers are doubted": ("calc.py", "        if _is_small(token):", "        if False:"),
  "code blocks are read": ("calc.py", '    prose = URL.sub(" ", CODE.sub("", answer))', '    prose = URL.sub(" ", answer)'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+INSTANT = {
+ "an unexplained word is ignored": ("instant.py", "    a an the this that these those my mine our your yours his her hers its their theirs", "    why a an the this that these those my mine our your yours his her hers its their theirs"),
+ "free names allow and": ("instant.py", '            if any(token.lower() in NO_FREE or canon(token).lower() in NO_FREE for token in segment):\n                break', "            if False:\n                break"),
+ "free names have no word limit": ("instant.py", "MOST_WORDS = 4", "MOST_WORDS = 40"),
+ "two capabilities fitting are answered": ("instant.py", "    if len(candidates) != 1:\n        return None", "    if not candidates:\n        return None"),
+ "any wording covers an example": ("instant.py", "    if literal_total and literal_matched / literal_total <= 0.8:\n        return None", "    if False:\n        return None"),
+ "nothing found is still answered": ("instant.py", "        if said is None:\n            return None", '        if said is None:\n            said = "nothing found"'),
+ "instant answers are not audited as deterministic": ("instant.py", 'capability.id, match.args, actor="user", source="deterministic", ctx=ctx', 'capability.id, match.args, actor="user", source="cli", ctx=ctx'),
+ "other words for the same thing do not count": ("instant.py", "    raw = {str(key).lower(): str(value).lower() for key, value in capability.aliases}", "    raw = {}"),
+ "commands may use question examples": ("instant.py", "            if command and template.question_like:\n                continue", "            if False:\n                continue"),
+ "ports ignores listening state": ("instant_caps.py", 'if len(parts) < 10 or parts[3] != "0A":  # 0A is TCP LISTEN', "if len(parts) < 10:"),
+ "a hidden port says nothing": ("instant_caps.py", '        return f"Port {port} is listening, but the process that owns it is not visible."', '        return f"Nothing is listening on port {port}."'),
+ "a missing program is placed on PATH": ("instant_caps.py", '    path = shutil.which(program, path=ctx.env.get("PATH"))', '    path = shutil.which(program, path=ctx.env.get("PATH")) or "/bin/" + program'),
+ "sensitive lookup results are shown": ("instant_caps.py", "                if is_sensitive_path(path) or is_sensitive_path(resolved):\n                    continue", "                if False:\n                    continue"),
+ "media command is not quoted": ("instant_caps.py", "        quoted = json.dumps(path.name)", "        quoted = path.name"),
+ "9/11 is a sum": ("instant.py", '    text = re.sub(r"\\s-+\\s", " minus ", text)\n', '    text = re.sub(r"\\s-+\\s", " minus ", text).replace("/", " times ")\n'),
+ "another time zone is not named": ("builtins.py", '    zone = output.get("timezone") or ""', '    zone = ""'),
+ "no NVIDIA is not said": ("builtins.py", '        lines.append("No NVIDIA GPU found.")', '        lines.append("GPU unavailable.")'),
+ "separate file systems are hidden": ("builtins.py", "    for row in filesystems[:6]:", "    for row in filesystems[:1]:"),
+ "sakura ask takes the instant path": ("cli.py", "    return _run_planner_command(app, text, **options)", "    instant = answer_now(app, text)\n    if instant is not None:\n        return _print_instant(instant, bool(args.json))\n    return _run_planner_command(app, text, **options)"),
+ "dispatch takes no instant path": ("cli.py", '    if route.kind == "ask":\n        instant = answer_now(app, route.text or "")\n        if instant is not None:\n            return _print_instant(instant, json_output)', '    if False:\n        instant = answer_now(app, route.text or "")\n        if instant is not None:\n            return _print_instant(instant, json_output)'),
+ "gateway takes no instant path": ("gateway.py", "            instant = answer_now(self.app, text)\n            if instant is not None:", "            instant = None\n            if instant is not None:"),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

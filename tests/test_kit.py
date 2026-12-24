@@ -36,6 +36,11 @@ def status(ctx):
 @status.check
 def _(ctx, output):
     return kit.run(ctx, "lampctl", "show").strip() == output["lamp"], "looked again"
+
+
+@status.answer
+def _(ctx, output):
+    return f"Lamp is {output['lamp']}."
 '''
 GOOD_TEST = '''from pathlib import Path
 from library_case import LibraryCase
@@ -178,6 +183,7 @@ class RuleTests(Folder):
             ("Show whether the lamp shines", "Show whether the lamp shines.", "10 to 100 characters"),
             ('"lamp"], needs', "], needs", "at least 3 phrases"),
             ('"lamp"], needs', '"what is it"], needs', "does not lead to it"),
+            ('"lamp"], needs', '"what time is it", "is the lamp on"], needs', "does not reach one capability"),
             ('needs={"lampctl": "lamps"}', "", "not in `needs`"),
             ('"lampctl": "lamps"}', '"lampctl": "lamps", "wpctl": "sound"}', "is not run"),
             ("needs=", 'risk="external", undo="none", needs=', "a preview"),
@@ -189,6 +195,10 @@ class RuleTests(Folder):
             if "side" in new:
                 source = source.replace("(ctx)", "(ctx, side)").replace("(ctx, output)", "(ctx, output, side)")
             self.assertIn(why, self.problems(source), new)
+
+    def test_a_look_capability_needs_an_answer(self):
+        source = GOOD.split("@status.answer")[0]
+        self.assertIn("needs an @answer", self.problems(source))
 
     def test_tests_that_show_nothing_are_refused(self):
         self.assertIn("never tested", self.problems(test=GOOD_TEST.replace('self.looks("lamp.status")', "pass")))

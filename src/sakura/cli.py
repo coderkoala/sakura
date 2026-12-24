@@ -31,6 +31,7 @@ from .documents import DocumentError
 from .evals import CATEGORIES, run_evals
 from .executor import ExecutionResult
 from .gateway import Gateway, ask_on_screen
+from .instant import InstantAnswer, answer_now
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds, parse_when
 from .kit_cli import add_parser as add_kit_parser
 from .web_cli import add_parser as add_web_parser
@@ -235,6 +236,29 @@ def _print_plan(
     return _plan_exit_code(result)
 
 
+def _print_instant(instant: InstantAnswer, json_output: bool) -> int:
+    ok = instant.result.status == "succeeded"
+    if json_output:
+        _emit_json(
+            {
+                "kind": "instant",
+                "status": instant.result.status,
+                "ok": ok,
+                "capability_id": instant.capability_id,
+                "args": instant.args,
+                "answer": instant.answer,
+                "lines": instant.lines,
+                "provenance": instant.provenance,
+                "elapsed_ms": instant.elapsed_ms,
+                "audit_id": getattr(instant.result, "audit_id", None),
+            }
+        )
+    else:
+        for line in instant.lines:
+            print(line)
+    return 0 if ok else 1
+
+
 def _plan_exit_code(result: PlanResult) -> int:
     codes = {"succeeded": 0, "approval_required": 2, "model_unavailable": 3, "cancelled": 130, "timed_out": 124}
     return codes.get(result.status, 1)
@@ -414,6 +438,10 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
         print(f"{tokens[0] if tokens and tokens[0] != '?' else 'This'} does not read what is piped in. To ask about it: ... | ? your question", file=sys.stderr)
     if route.kind == "gateway":
         return _open_gateway(app, interactive=sys.stdin.isatty() and not json_output)
+    if route.kind == "ask":
+        instant = answer_now(app, route.text or "")
+        if instant is not None:
+            return _print_instant(instant, json_output)
     if route.kind == "message":
         _emit_json(route.to_dict()) if json_output else print(route.message)
         return 1
