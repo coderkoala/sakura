@@ -58,8 +58,9 @@ SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required. On
   `?files`, `?git`, `?sakura` and CLI dispatch; no shell evaluation.
 - `src/sakura/gateway.py` — discoverable line-oriented interactive gateway (`sakura` / `?sakura`).
 - `src/sakura/memory.py` + `conversations.py` + `data.py` + `privacy.py` — explicit
-  user/project memory with FTS5, provenance/sensitivity/opt-in expiry, separate local
-  conversations with explicit prune, versioned memory/conversation data bundle
+  user/project memory with FTS5, provenance/sensitivity/opt-in expiry, live gateway
+  conversations in memory only (not persisted by default; `ask --save` opts in, prune/export
+  for saved rows), versioned memory/conversation data bundle
   export/restore/delete/verify, owner-only 0700/0600 atomic storage, secure delete/VACUUM;
   no implicit ingestion/auto-deletion/auto-export.
 - `src/sakura/jobs.py` — persistent single-shot jobs/reminders, worker, logs,

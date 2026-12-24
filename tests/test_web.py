@@ -160,22 +160,22 @@ class PermissionTests(WebCase):  # rules 1 to 3 and 5
             search("leader of Ruritania"), read("1"), {"content": "Asha Rana [1]"},
             search("Asha Rana age"), {"content": "Not found."}, search("leader of Ruritania"),
         ], mode="ask")
-        asked = app.planner.ask("who leads Ruritania?")
+        asked = app.planner.ask("who leads Ruritania?", save=True)
         self.assertEqual(asked.status, "approval_required")
         self.assertEqual(asked.approval["preview"]["scope"], "conversation")
         self.assertEqual(self.web.searches, [])
         self.assertFalse(asked.paused.lookups.allowed)
         finished = app.planner.carry_on(asked.paused, self.approve(app, asked))
         self.assertEqual((finished.status, finished.sources[0]["url"]), ("succeeded", NEWS), finished.error)
-        followed = app.planner.ask("how old?", conversation_id=asked.conversation_id)
+        followed = app.planner.ask("how old?", conversation_id=asked.conversation_id, save=True)
         self.assertEqual((followed.status, len(self.web.searches)), ("succeeded", 2))
         self.assertEqual(app.planner.ask("who leads Ruritania?").status, "approval_required")
 
     def test_a_refusal_or_a_request_of_another_kind_opens_nothing(self):
         app = self.app([search("leader of Ruritania")], mode="ask")
-        asked = app.planner.ask("who leads Ruritania?")
+        asked = app.planner.ask("who leads Ruritania?", save=True)
         app.approvals.deny(asked.approval["approval_id"], asked.approval["args_digest"])
-        self.assertEqual(app.planner.ask("please?", conversation_id=asked.conversation_id).status, "approval_required")
+        self.assertEqual(app.planner.ask("please?", conversation_id=asked.conversation_id, save=True).status, "approval_required")
         app.approvals.expire_stale()
         approved = {"status": "used", "capability_id": "web.search", "preview": {"scope": "conversation"}}
         self.assertTrue(app.planner._holds_on(approved))
@@ -185,13 +185,13 @@ class PermissionTests(WebCase):  # rules 1 to 3 and 5
     def test_words_from_here_need_approval_even_when_it_is_on(self):
         app = self.app([search("diabetes diet Maya"), {"content": "done"}, search("diabetes insulin Maya")])
         app.memory.add("user", "My sister Maya has diabetes and lives in Bhaktapur", source="cli")
-        asked = app.planner.ask("what should my sister eat?")
+        asked = app.planner.ask("what should my sister eat?", save=True)
         self.assertEqual((asked.status, self.web.searches), ("approval_required", []))
         self.assertEqual(asked.approval["preview"]["not typed by you"], "diabete, maya")
         self.assertNotIn("scope", asked.approval["preview"])
         finished = app.planner.carry_on(asked.paused, self.approve(app, asked))
         self.assertEqual((finished.status, [each["q"] for each in self.web.searches]), ("succeeded", ["diabetes diet Maya"]))
-        again = app.planner.ask("and what helps?", conversation_id=asked.conversation_id)
+        again = app.planner.ask("and what helps?", conversation_id=asked.conversation_id, save=True)
         self.assertEqual(again.status, "approval_required", "the approval was for those words only")
 
     def test_words_the_user_typed_are_theirs_to_send(self):
@@ -205,16 +205,16 @@ class PermissionTests(WebCase):  # rules 1 to 3 and 5
         app = self.app(calls)
         app.registry.get("system.status").run_fn = lambda ctx, args: {"model": "Zephyrbook 9000", "kernel": "7.0.0"}
         app.registry.get("system.status").verify_fn = lambda ctx, args, output: web.VerificationResult(True, "ok")
-        first = app.planner.ask("what computer is this?")
+        first = app.planner.ask("what computer is this?", save=True)
         self.assertEqual(first.status, "succeeded")
-        asked = app.planner.ask("find me a new battery", conversation_id=first.conversation_id)
+        asked = app.planner.ask("find me a new battery", conversation_id=first.conversation_id, save=True)
         self.assertEqual(asked.status, "approval_required")
         self.assertIn("zephyrbook", asked.approval["preview"]["not typed by you"])
 
     def test_words_from_pages_and_from_the_model_itself_may_be_searched(self):
         app = self.app([search("leader of Ruritania"), {"content": "Asha Rana [1]"}, search("Asha Rana party"), {"content": "done"}])
-        first = app.planner.ask("who leads Ruritania?")
-        self.assertEqual(app.planner.ask("which party?", conversation_id=first.conversation_id).status, "succeeded")
+        first = app.planner.ask("who leads Ruritania?", save=True)
+        self.assertEqual(app.planner.ask("which party?", conversation_id=first.conversation_id, save=True).status, "succeeded")
 
     def test_a_key_is_never_searched_for(self):
         app = self.app([search("what is ghp_" + "a1B2" * 9), {"content": "done"}])
@@ -526,13 +526,13 @@ class EvidenceTests(WebCase):  # rule 11
 class ConversationTests(WebCase):  # rule 12
     def test_numbers_last_as_long_as_the_conversation(self):
         app = self.app([search("leader of Ruritania"), {"content": "Asha Rana [2]"}, read("2"), {"content": "Since March [2]"}])
-        first = app.planner.ask("who leads Ruritania?")
+        first = app.planner.ask("who leads Ruritania?", save=True)
         self.assertEqual(first.sources, [{"n": 2, "url": WIKI, "title": "Leader of Ruritania"}])
         app.close()
         later = make_app(self.tmp, config=app.config)
         self.addCleanup(later.close)
         later.web.resolve = self.web.resolve
-        second = later.planner.ask("since when?", conversation_id=first.conversation_id)
+        second = later.planner.ask("since when?", conversation_id=first.conversation_id, save=True)
         self.assertEqual((second.steps[0]["status"], second.sources[0]["url"]), ("succeeded", WIKI), second.steps)
         other = later.planner.ask("since when?")
         self.assertEqual(other.steps, [])

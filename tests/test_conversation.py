@@ -105,6 +105,7 @@ class ConversationTestCase(unittest.TestCase):
         return app, model
 
     def ask(self, app, text, **kwargs):
+        kwargs.setdefault("save", True)
         return app.planner.ask(text, conversation_id=self.conversation, **kwargs)
 
 
@@ -165,6 +166,49 @@ class HistoryTests(ConversationTestCase):
         text = json.dumps(sent)
         for private in ("private local question", "4711", os.getcwd(), context.socket.gethostname(), "time zone"):
             self.assertNotIn(private, text)
+
+
+class SessionPrivacyTests(ConversationTestCase):
+    """Sessions are live only: nothing goes into the conversation store without an explicit request."""
+
+    def test_planner_does_not_save_by_default(self):
+        app, model = self.start(lambda body, n: answer("ok"))
+        result = app.planner.ask("hello")
+        self.assertTrue(result.ok, result.error)
+        self.assertIsNone(result.conversation_id)
+        self.assertEqual(app.conversations.list_conversations(), [])
+
+    def test_gateway_keeps_turns_in_memory_and_does_not_save_them(self):
+        app, model = self.start(lambda body, n: answer(f"answer {n}"))
+        gateway = Gateway(app, input_fn=lambda prompt: "", output_fn=lambda text: None, interactive=False)
+        gateway.handle_line("my name is Asha")
+        gateway.handle_line("what is my name?")
+        self.assertEqual([m["role"] for m in model.requests[1]["messages"]], ["system", "user", "assistant", "user"])
+        self.assertIn("my name is Asha", json.dumps(model.requests[1]["messages"]))
+        self.assertEqual(app.conversations.list_conversations(), [])
+
+        fresh = Gateway(app, input_fn=lambda prompt: "", output_fn=lambda text: None, interactive=False)
+        fresh.handle_line("hello again")
+        self.assertNotIn("my name is Asha", json.dumps(model.requests[2]["messages"]))
+        self.assertEqual(app.conversations.list_conversations(), [])
+
+    def test_remember_saves_a_note_not_the_session(self):
+        app, _ = self.start(lambda body, n: answer("ok"))
+        gateway = Gateway(app, input_fn=lambda prompt: "", output_fn=lambda text: None, interactive=False)
+        gateway.handle_line("remember that I like tea")
+        self.assertEqual(app.memory.count(), 1)
+        self.assertEqual(app.conversations.list_conversations(), [])
+
+    def test_gateway_resume_loads_a_saved_conversation_without_saving_new_turns(self):
+        app, model = self.start(lambda body, n: answer("ok"))
+        cid = "conv_saved"
+        app.conversations.append(cid, "user", "the old question")
+        app.conversations.append(cid, "assistant", "the old answer")
+        gateway = Gateway(app, input_fn=lambda prompt: "", output_fn=lambda text: None, interactive=False)
+        gateway.resume(cid)
+        gateway.handle_line("a new follow-up")
+        self.assertIn("the old question", json.dumps(model.requests[0]["messages"]))
+        self.assertEqual(len(app.conversations.get_messages(cid)), 2)
 
 
 class FactsTests(ConversationTestCase):

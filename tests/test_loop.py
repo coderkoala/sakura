@@ -179,9 +179,9 @@ case "$1" in get-volume) printf 'Volume: 0.%s\n' "$(cat "$f")";; set-volume) ech
             tool("cap_media__convert", {"input": "song.wav", "format": "opus"}, listed),
             answer("That one is no sound."), answer("The PDF."),
         )
-        _, done = self.approve(app, self.ask(app, "List the big files, then convert the song to opus"))
+        _, done = self.approve(app, self.ask(app, "List the big files, then convert the song to opus", save=True))
         self.assertEqual(done.answer, f"{listed}\n\nThat one is no sound.", "and not the line that only says what comes next")
-        self.ask(app, "Which one is left?", conversation_id=done.conversation_id)
+        self.ask(app, "Which one is left?", conversation_id=done.conversation_id, save=True)
         self.assertIn("manual.pdf", json.dumps(self.model.requests[-1]["messages"]))
 
 

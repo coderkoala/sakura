@@ -357,8 +357,8 @@ class ModelTests(Folder):
     def test_what_was_used_stays_at_hand(self):
         with FakeModel([self.call("battery.status"), {"content": "80%"}, {"content": "still 80%"}]) as model:
             app = self.app(config=make_config(model.url))
-            first = app.planner.ask("is the battery full")
-            app.planner.ask("and now?", conversation_id=first.conversation_id)
+            first = app.planner.ask("is the battery full", save=True)
+            app.planner.ask("and now?", conversation_id=first.conversation_id, save=True)
             self.assertIn("- battery.status", model.requests[-1]["messages"][-1]["content"])
             self.assertNotIn("listed by Sakura", json.dumps(app.conversations.get_messages(first.conversation_id)))
 

@@ -141,7 +141,16 @@ class AskTests(unittest.TestCase):
         return app
 
     def ask(self, app, text, question="why did this fail", **options):
+        options.setdefault("save", True)
         return app.planner.ask(question, piped=Piped(text.encode()), stream=False, extended_context=True, **options)
+
+    def test_a_piped_question_is_not_saved_by_default(self):
+        app = self.start(answer("ok"))
+        done = app.planner.ask("why did this fail", piped=Piped(b"one\ntwo\n"), stream=False, extended_context=True)
+        self.assertEqual(done.status, "succeeded")
+        self.assertIsNone(done.conversation_id)
+        self.assertEqual(app.conversations.list_conversations(), [])
+        self.assertEqual(app.conversations.get_messages("none"), [])
 
     def test_the_model_sees_it_below_the_question_and_it_is_not_kept(self):
         app = self.start(answer("The zebra file is missing."))

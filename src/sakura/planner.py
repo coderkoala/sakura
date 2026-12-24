@@ -449,8 +449,9 @@ class Planner:
         *,
         role: str | None = None,
         explicit_provider: str | None = None,
-        save: bool = True,
+        save: bool = False,
         conversation_id: str | None = None,
+        conversation_store: Any | None = None,
         extended_context: bool | None = None,
         stream: bool = True,
         on_text: Callable[[str], None] | None = None,
@@ -465,6 +466,8 @@ class Planner:
         `on_event` hears about progress: "model" before each model call, "thinking" with what the model is
         thinking, then "tool" and "tool_done" around each capability. Thinking is never stored.
         `after` is for `carry_on`. `piped` is text that the user handed over with the request. It is not saved.
+        Nothing is written to the conversation store unless `save=True`; `conversation_store` can supply an
+        in-memory transcript (the gateway's live session) instead of the saved database store.
         """
         started = time.monotonic()
         timing: dict[str, Any] = {"streamed": False, "ttft_ms": None}
@@ -474,6 +477,7 @@ class Planner:
             explicit_provider=explicit_provider,
             save=save,
             conversation_id=conversation_id,
+            conversation_store=conversation_store,
             extended_context=extended_context,
             stream=stream,
             on_text=on_text,
@@ -505,6 +509,7 @@ class Planner:
         explicit_provider: str | None,
         save: bool,
         conversation_id: str | None,
+        conversation_store: Any | None,
         extended_context: bool | None,
         stream: bool,
         on_text: Callable[[str], None] | None,
@@ -645,7 +650,8 @@ class Planner:
                     ),
                     **base_meta,
                 )
-        conv_id = conversation_id or (ConversationStore.new_id() if save else None)
+        store = conversation_store if conversation_store is not None else (self.conversations if save else None)
+        conv_id = conversation_id or (ConversationStore.new_id() if store is not None else None)
         now = datetime.now(timezone.utc).replace(microsecond=0)
         local = resolved.provider_config.locality == "local"
         tools, rules = self._tools(session_runtime, resolved.provider_config.locality)
@@ -669,16 +675,16 @@ class Planner:
             )
         else:
             turns, messages, used = [], [], []
-            if local and conversation_id and self.conversations:
-                messages = self.conversations.get_messages(conversation_id)
+            if local and conversation_id and store:
+                messages = store.get_messages(conversation_id)
                 turns = earlier_turns(messages, self._approval_outcome)
                 used = [name for row in messages for name in (row.get("metadata") or {}).get("tools", ())]
             offer = self.shelf.offer(text, used, self._allows(session_runtime)) if local else ""
             notes = self._notes(resolved.provider_config.locality, session_runtime)
-            lookups = self._lookups(messages, text, notes, bool(save and self.conversations)) if local else None
-            if save and self.conversations and conv_id:
+            lookups = self._lookups(messages, text, notes, bool(store)) if local else None
+            if store is not None and conv_id:
                 handed_over = f"\n[{piped.count} lines were piped in with this. They are not kept.]" if piped else ""
-                self.conversations.append(
+                store.append(
                     conv_id, "user", text + handed_over, {"role": role}, created_at=now.isoformat()
                 )
             prompt = Prompt(
@@ -923,8 +929,8 @@ class Planner:
                     **({"origin": only} if only else {"known_to": known} if known else {}),
                     **({"pages": lookups.new_pages} if lookups.new_pages else {}),
                 } if lookups is not None else {}
-                if save and self.conversations and conv_id:
-                    self.conversations.append(
+                if store is not None and conv_id:
+                    store.append(
                         conv_id,
                         "assistant",
                         answer,
@@ -1018,8 +1024,8 @@ class Planner:
                 )
                 steps.append(step)
                 if result.status == "approval_required":
-                    if save and self.conversations and conv_id:
-                        self.conversations.append(
+                    if store is not None and conv_id:
+                        store.append(
                             conv_id,
                             "assistant",
                             f"Approval required for {capability_id} ({result.approval_id}, digest {result.args_digest})",
@@ -1047,6 +1053,7 @@ class Planner:
                                 "explicit_provider": explicit_provider,
                                 "save": save,
                                 "conversation_id": conv_id,
+                                "conversation_store": store,
                                 "extended_context": extended_context,
                             },
                             lookups,

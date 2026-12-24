@@ -594,9 +594,10 @@ seconds, showed raw `**bold**` and ended each answer with two long technical lin
 - **Look:** colour, a live line with what the model is thinking and which tool runs, markdown while it streams, gauges for
   `status`, one short line after an answer. This changes R9's "no colour" at a real terminal only. Pipes, scripts,
   `TERM=dumb` and `[gateway] style = "plain"` get the R9 output unchanged.
-- **Typing:** history from the saved conversations (no history file), tab completion, pasting several lines as one
-  message, Ctrl-C to stop an answer or clear the line. Keys typed during an answer appear at the next prompt.
-- **Conversation:** earlier messages are sent to a local model. `new` and `resume` switch.
+- **Typing:** history from this run and explicitly saved conversations (no history file), tab completion,
+  pasting several lines as one message, Ctrl-C to stop an answer or clear the line. Keys typed during an answer appear
+  at the next prompt.
+- **Conversation:** earlier messages are sent to a local model. `new` and `resume` switch. Sessions are live in memory only and are not persisted by default; only explicit `remember` notes persist (owner decision 24 Dec 2026). `sakura ask --save` is explicit opt-in for saved conversation records; `resume` loads saved records into a live session without persisting new turns.
 - **Notes:** `remember TEXT` and `forget ID`. Only the user can save one. The model is shown the notes typed by the user,
   never sensitive, imported or other projects' notes.
 - **Approving:** `approve` shows the exact command for what the model asked, then asks. The model learns the outcome from
@@ -752,7 +753,7 @@ The rules, written before the code:
    from a model, that is none. When nothing comes in, or something that is not text, Sakura says that and asks no model. What does not read a pipe, such as `?files`, says so.
 4. **It stays here.** Only a local model gets it. For a cloud model Sakura stops before anything is sent. Its words count as private, like those of a file: a web search or an
    MCP call with one of them asks first.
-5. **It is not kept.** The conversation has the question and how many lines came with it. The answer is kept as always.
+5. **It is not kept.** If the conversation is explicitly saved (`sakura ask --save` / `save=True`), the record has the question and how many lines came with it; the piped text itself is never kept. Sessions are not saved by default.
 6. Known secrets, colours and characters that nobody sees are taken out.
 7. A long text does not fit into a small model. Its start, its end and the first lines that look like trouble do, with the numbers of the lines that are left out.
 8. Without a model, the lines that look like trouble are shown as they are.

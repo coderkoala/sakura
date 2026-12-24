@@ -70,7 +70,7 @@ the lines that are left out.
 
 - What is piped in is something to look at. It is never taken for something you typed: no line of it is run, saved as a note, approved or opened.
 - Only a model on this computer gets it. With `--provider` for a cloud model, Sakura stops before anything is sent. A web search with a word from it asks first.
-- It is not kept. The conversation has your question, how many lines came with it, and the answer. Known kinds of secrets are taken out before the model sees it.
+- It is not kept. If the conversation is explicitly saved (`sakura ask --save` / `save=True`), the record has your question, how many lines came with it, and the answer — never the piped text. Known kinds of secrets are taken out before the model sees it.
 - When nothing comes in, or something that is not text, Sakura says so and asks no model. Without a model, it shows the lines that look like trouble as they are.
 - `?files`, `?git` and the others do not read a pipe, and say so.
 - In a `while read` loop, `?` would take the rest of the loop's input, as `ssh` does. Write `? question < /dev/null` there.
@@ -94,7 +94,7 @@ sakura permissions [--json]              policy/approval rules
 sakura preview ID [--args JSON | --arg key=value]
 sakura do ID [--args JSON | --arg key=value] [--approval-id ID] [--dry-run]
 sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
-sakura ask [--role ROLE] [--provider PROVIDER_ID] [--no-save] [--timeout S] [--no-stream] [--piped] TEXT...
+sakura ask [--role ROLE] [--provider PROVIDER_ID] [--save] [--timeout S] [--no-stream] [--piped] TEXT...
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
 sakura mcp [list]|check [NAME]|trust NAME|forget NAME|template [--json]   tools from other programs (MCP servers)
@@ -643,11 +643,18 @@ sakura ask --no-stream "blocking request"             # non-streaming (streamed=
   `[privacy] memory_default_ttl_days = 0`, `conversation_retention_days = 0`; set a
   positive TTL to give new memories a default expiry. `data prune` uses expired memories
   and, when configured, `conversation_retention_days` as the conversation cutoff.
-- **Conversations:** stored separately (`conversations` + FTS) for local `ask` turns;
-  `conversations list|show|delete|export`, `conversations prune --older-than 30d
-  [--apply]`, and `sakura ask --no-save`. Prune deletes messages older than the cutoff;
+- **Conversations are ephemeral by default:** `?sakura`/gateway turns live only in the
+  running process's memory; current and earlier turns are not written to SQLite. Nothing
+  from a session persists unless you explicitly ask Sakura to `remember` something (a
+  note in `memories`, shown in later conversations; `? remember TEXT`). `sakura ask`
+  also stores nothing by default; `--save` opts a single ask into the local
+  `conversations` + FTS store. Saved conversation records remain inspectable with
+  `conversations list|show|delete|export` and removable with `conversations prune
+  --older-than 30d [--apply]`. Prune deletes messages older than the cutoff; saved
   conversations are never auto-promoted to memory. All prune/delete commands preview by
-  default and require `--apply` to delete.
+  default and require `--apply` to delete. Existing saved conversations from before this
+  change are not deleted automatically by the code; `sakura data delete --scope
+  conversations --apply` removes them.
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
@@ -1005,24 +1012,27 @@ page_lines = 20        # shortest page before `-- more --`; a taller terminal ge
 width = 88             # widest line, 40 to 200
 ```
 
-**Talking.** Anything that is not a command goes to the model. Follow-up questions work, because the model is shown
-the earlier messages of the conversation. While it works you see how long it has been thinking and about what, then
-each tool it uses. Ctrl-C stops an answer. What you type meanwhile appears at the next prompt. Text pasted over several
-lines is one message.
+**Talking.** Anything that is not a command goes to the model. Follow-up questions work within the running session,
+because the model is shown the earlier messages held in memory. The session is **not saved to disk**: closing `?sakura`
+forgets the turns. To keep a fact for later sessions, type `remember <text>`; that note is stored in `memories` and shown
+to later conversations. (`sakura ask --save` is the explicit opt-in for storing one CLI question/answer in the
+`conversations` table; the gateway never saves its transcript.) While the model works you see how long it has been
+thinking and about what, then each tool it uses. Ctrl-C stops an answer. What you type meanwhile appears at the next
+prompt. Text pasted over several lines is one message.
 
 | Type | To |
 | --- | --- |
-| `new` | start a new conversation |
-| `resume`, `resume ID` | go back to the last conversation, or to one from `conversations` |
-| `remember TEXT` | save a note that later conversations are shown (`? remember TEXT` in the shell) |
+| `new` | start a new conversation; clears the current run's turns, nothing is saved |
+| `resume`, `resume ID` | load an explicitly saved conversation from `conversations` into this run (new turns stay unsaved) |
+| `remember TEXT` | save a note that later conversations are shown (`? remember TEXT` in the shell); the only default persistence |
 | `memory`, `forget ID` | list your notes, delete one |
 | `approve`, `approve ID` | see what the model asked to run, then answer y or n |
 | `ssh to HOST, then ...` | run commands you declared on another computer (see above); `remote` lists them |
 | `status`, `models`, `jobs`, `tasks`, `docs`, `audit` | look at things without the model |
 | `help`, `help all` | the short list, or every command |
 
-Tab completes commands, IDs and paths. The up arrow brings back earlier questions. They come from the saved
-conversations; no history file is written.
+Tab completes commands, IDs and paths. The up arrow brings back earlier questions in this run; on startup the line
+editor preloads questions from explicitly saved conversations, if any. No history file is written by Sakura.
 
 **What the model is shown.** Its own name, this computer's name, the current folder, the time zone, the time of each
 message, the earlier messages, and the notes you typed yourself. It never gets notes marked sensitive, notes for another

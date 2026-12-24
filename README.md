@@ -3,7 +3,7 @@
 Sakura is a local-first personal assistant with a shell-primary interface. It is not a
 full-screen TUI, terminal emulator, or coding-agent engine. It works with every LLM
 server stopped: deterministic typed capabilities, discovery, the interactive gateway,
-memory, persistent jobs and audit records are local Python + SQLite functionality.
+memory, persistent jobs and audit records are local Python + SQLite functionality. `?sakura` sessions are held in memory only; only `remember` notes (and explicitly saved/imported records) persist.
 
 The canonical command is **`sakura`**. The single assistant namespace in Bash is **`?`**:
 

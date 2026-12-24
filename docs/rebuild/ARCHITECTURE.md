@@ -62,7 +62,7 @@ src/sakura/
   gateway.py                   Line-oriented gateway: questions, commands, notes, approving, paging, Ctrl-C
   terminal.py                  The gateway at a real terminal: colour, live status, streaming markdown, gauges, line editing; neutralises control characters
   memory.py                    Explicit user/project memory CRUD, FTS5, sensitivity/expiry/provenance; no implicit ingestion
-  conversations.py             Local conversation store (separate from memory) with inspect/delete/export/prune
+  conversations.py             Local conversation store (separate from memory), optional/in-memory; inspect/delete/export/prune
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes
@@ -171,9 +171,10 @@ cli `sakura ask "..."` or `/ask` in gateway
 A tool result starts with status, error and verification, then the output, because a long result is cut at its end.
 Ids, digests and the preview stay in the records; they cost about 400 tokens per call and tell the model nothing.
 
-Conversation messages are stored locally in `conversations` (separate from explicit
-memory) and can be inspected/deleted/exported; they are never automatically promoted to
-memory. No shell history or arbitrary files are ingested into memory.
+Live `?sakura`/gateway conversation turns are held in memory only by default. Explicitly
+saved conversations (`sakura ask --save`, imports) live in `conversations` (separate from
+explicit memory) and can be inspected/deleted/exported; they are never automatically
+promoted to memory. No shell history or arbitrary files are ingested into memory.
 
 ### 2c. Looking things up on the web (off by default)
 
@@ -181,7 +182,7 @@ The rules, limits and decisions are in `SPEC-web.md`. How they are kept:
 
 ```
 sakura web on|ask|off  -> config.toml [web] mode; the two capabilities are registered only when it is not "off"
-planner  -> Lookups: made for every question from the saved conversation. Holds what the user typed, which words are from
+planner  -> Lookups: made for every question from the live/saved conversation. Holds what the user typed, which words are from
             notes, files and this computer, the numbered pages, the budget. Shared with no other question
 policy   -> `external` needs approval, unless the owner's setting covers it. A search with words from here is never covered
 web.search -> the owner's SearXNG on loopback -> the best pages are fetched by Sakura itself
@@ -518,8 +519,9 @@ allow/deny/approval:
 
 Separate tables per concern (FTS5 where searchable):
 
-- `conversations` + `conversations_fts`: local model/assistant turns; inspectable,
-  exportable, deletable, never auto-promoted to memory.
+- `conversations` + `conversations_fts`: explicitly saved (`ask --save`) or imported
+  model/assistant turns; inspectable, exportable, deletable, never auto-promoted to
+  memory. Live gateway turns stay in memory and are not written here by default.
 - `memories` + `memories_fts`: explicit `scope` (`user` or `project`), optional
   `project_path`, content, timestamps, `source` provenance, `sensitivity`
   (`normal|sensitive`, migration v2) and optional `expires_at`; sensitive/expired records

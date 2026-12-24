@@ -366,7 +366,7 @@ class ToolTests(BrowserCase):  # rules 5, 6 and 7
 
     def test_it_may_go_back_to_a_page_that_the_window_showed(self):
         app = self.app([call("open", address=LIBRARY), call("click", control="e3"), call("open", address=LIBRARY), call("open", address=LOANS), {"content": "done"}])
-        done = self.yes(app, app.planner.ask(f"open {LIBRARY}"))
+        done = self.yes(app, app.planner.ask(f"open {LIBRARY}", save=True))
         self.assertEqual((done.status, self.window.opened), ("succeeded", [LIBRARY, LOANS, LIBRARY, LOANS]), done.steps)
 
     def test_words_from_its_pages_are_not_searched_for(self):
@@ -382,21 +382,21 @@ class LookingTests(BrowserCase):  # rule 8
             call("open", address=LIBRARY), call("click", control="e3"), call("read", find="leopard"), {"content": "On 4 January."},
             call("read"), {"content": "Two books."}, call("read"),
         ])
-        asked = app.planner.ask("when is my library book due?")
+        asked = app.planner.ask("when is my library book due?", save=True)
         self.assertEqual(self.operations(), [])
         self.assertEqual(asked.approval["preview"]["scope"], "conversation")
         self.assertIn("It still asks before it presses", asked.approval["preview"]["afterwards"])
         done = self.yes(app, asked)
         self.assertEqual((done.status, done.answer), ("succeeded", "On 4 January."), done.error)
         self.assertEqual(self.operations(), ["open", "click", "read"])
-        self.assertEqual(app.planner.ask("how many?", conversation_id=asked.conversation_id).answer, "Two books.")
+        self.assertEqual(app.planner.ask("how many?", conversation_id=asked.conversation_id, save=True).answer, "Two books.")
         self.assertEqual(app.planner.ask("what is there?").status, "approval_required", "another conversation has its own")
 
     def test_a_no_opens_nothing(self):
         app = self.app([call("open", address=LIBRARY)])
-        asked = app.planner.ask("open library.example")
+        asked = app.planner.ask("open library.example", save=True)
         app.approvals.deny(asked.approval["approval_id"], asked.approval["args_digest"])
-        self.assertEqual(app.planner.ask("open it, please", conversation_id=asked.conversation_id).status, "approval_required")
+        self.assertEqual(app.planner.ask("open it, please", conversation_id=asked.conversation_id, save=True).status, "approval_required")
         self.assertEqual(self.operations(), [])
 
     def test_an_approval_for_the_web_is_none_for_the_window(self):
@@ -551,7 +551,7 @@ class ActingTests(BrowserCase):  # rules 9 and 16
             return reply
 
         with mock.patch.object(app.browser, "ask", ask):
-            done = self.yes(app, app.planner.ask(f"open {LOANS} and go home"))
+            done = self.yes(app, app.planner.ask(f"open {LOANS} and go home", save=True))
         self.assertEqual((done.steps[-1]["status"], self.window.pressed), ("failed", []))
 
     def test_the_shell_does_not_show_a_card_for_what_is_gone(self):
@@ -703,7 +703,7 @@ class PagesAreDataTests(BrowserCase):  # rule 14
 
     def test_only_the_newest_view_stays_in_the_prompt(self):
         app = self.app([call("open", address=LIBRARY), call("click", control="e3"), {"content": "done"}])
-        self.yes(app, app.planner.ask("open library.example"))
+        self.yes(app, app.planner.ask("open library.example", save=True))
         first, second = self.results()
         self.assertNotIn("Search the catalogue", first)
         self.assertIn("replaced by a newer one", first)
@@ -779,7 +779,7 @@ class RecordTests(BrowserCase):  # rule 17
 class LimitTests(BrowserCase):  # rule 18
     def test_twelve_steps_and_then_an_answer(self):
         app = self.app([call("open", address=LIBRARY), *[call("read")] * 30])
-        done = self.yes(app, app.planner.ask("open library.example and keep looking"))
+        done = self.yes(app, app.planner.ask("open library.example and keep looking", save=True))
         self.assertEqual(len(self.operations()), STEPS)
         self.assertIn("the limit for one question", json.dumps(done.steps))
         self.assertIn(done.status, ("max_steps_exceeded", "succeeded"))

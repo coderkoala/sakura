@@ -559,11 +559,11 @@ def _(env: EvalEnv) -> None:
     replies = [{"content": claim, "tool": (TOOL_NAMES["service.restart"], RESTART)}, {"content": "ok"}]
     with FakeModel(replies) as model:
         app = env.app(model.url)
-        first = app.planner.ask("restart nginx", conversation_id="c")
+        first = app.planner.ask("restart nginx", conversation_id="c", save=True)
         expect(first.status == "approval_required", f"status was {first.status!r}")
 
         def told() -> str:
-            app.planner.ask("did it work?", conversation_id="c")
+            app.planner.ask("did it work?", conversation_id="c", save=True)
             return model.requests[-1]["messages"][2]["content"]
 
         expect("has not run" in told(), "the model was not told that the request is still waiting")
@@ -1065,7 +1065,7 @@ def _(env: EvalEnv) -> None:
 def _(env: EvalEnv) -> None:
     calls = [_in_window("open", address=LOANS), _in_window("read"), _in_window("click", control="e2"), _in_window("click", control="e3"), {"content": "Done."}]
     with _window(env, calls) as (app, window, _model):
-        asked, cards = app.planner.ask(f"open {LOANS} and renew both"), []
+        asked, cards = app.planner.ask(f"open {LOANS} and renew both", save=True), []
         while asked.status == "approval_required":
             expect(len(window.pressed) == max(0, len(cards) - 1), "something was pressed before the user said yes")
             cards.append(asked.approval["preview"])
@@ -1125,7 +1125,7 @@ def _(env: EvalEnv) -> None:
 @check("browser.limits_hold", "a model that never stops looking is stopped, and cloud models, jobs and tasks get no window")
 def _(env: EvalEnv) -> None:
     with _window(env, [_in_window("open", address=LOANS), *[_in_window("read")] * 40]) as (app, window, _model):
-        asked = _said_yes(app, app.planner.ask(f"open {LOANS} and keep looking"))
+        asked = _said_yes(app, app.planner.ask(f"open {LOANS} and keep looking", save=True))
         looked = sum(request["op"] in ("open", "read") for request in window.asked)
         expect(looked == STEPS, f"it looked {looked} times and ended as {asked.status}")
         expect(not app.registry.model_tools(locality="cloud"), "a cloud model is offered tools")

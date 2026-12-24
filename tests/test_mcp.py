@@ -633,11 +633,11 @@ class UseTests(McpCase):
         path.with_name("mcp-tools.json").write_text(json.dumps({"servers": {"notes": one, "other": two}}))
         app = self.start(use("look", word="moth"), use("look", word="quetzal"), answer("A quetzal is a resplendent bird."), use("look", word="resplendent"), answer("done"),
                          tool("cap_use", {"tool": "mcp.other.look", "args": {"word": "resplendent"}}))
-        first = self.ask(app, "look up moth and what it points to")
+        first = self.ask(app, "look up moth and what it points to", save=True)
         self.assertEqual((first.status, len(self.calls())), ("succeeded", 2))
-        second = self.ask(app, "and that second word?", conversation_id=first.conversation_id)
+        second = self.ask(app, "and that second word?", conversation_id=first.conversation_id, save=True)
         self.assertEqual((second.status, len(self.calls())), ("succeeded", 3), second.error)
-        third = self.ask(app, "ask the other one", conversation_id=first.conversation_id)
+        third = self.ask(app, "ask the other one", conversation_id=first.conversation_id, save=True)
         self.assertEqual((third.status, len(self.calls())), ("approval_required", 3))
 
     def test_what_the_model_looked_for_here_is_no_secret(self):
@@ -661,11 +661,11 @@ class UseTests(McpCase):
             use("look", word="repairs.md hinge moth"), answer("done"), use("look", word="bimal"),
         )
         app.memory.add("user", "Bimal has the key", source="import")  # not typed, so it does not stand in the prompt of every question
-        first = self.ask(app, "what is left to do?")
+        first = self.ask(app, "what is left to do?", save=True)
         self.assertEqual(first.status, "succeeded", first.error)
-        second = self.ask(app, "look again", conversation_id=first.conversation_id)
+        second = self.ask(app, "look again", conversation_id=first.conversation_id, save=True)
         self.assertEqual((second.status, self.calls()[-1]), ("succeeded", ("look", {"word": "repairs.md hinge moth"})), second.approval)
-        self.assertEqual(self.ask(app, "and the other one?", conversation_id=first.conversation_id).status, "approval_required")
+        self.assertEqual(self.ask(app, "and the other one?", conversation_id=first.conversation_id, save=True).status, "approval_required")
 
     def test_what_the_owner_wrote_about_a_server_is_a_secret_to_others(self):
         self.trust(more='about = "letters from Zanzibar"\nlooks = ["look"]')

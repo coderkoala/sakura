@@ -210,3 +210,82 @@ class ConversationStore:
 
     def export_to(self, path: str | Path, conversation_id: str | None = None) -> Path:
         return write_private_json(path, self.export_data(conversation_id))
+
+
+class MemoryConversationStore:
+    """A conversation kept only in this process, for one live session; nothing is written to disk."""
+
+    def __init__(self) -> None:
+        self._messages: dict[str, list[dict[str, Any]]] = {}
+        self._next_id = 1
+
+    @staticmethod
+    def new_id() -> str:
+        return ConversationStore.new_id()
+
+    def seed(self, conversation_id: str, messages: list[dict[str, Any]]) -> None:
+        """Load an earlier saved conversation into memory so it can be continued for this process only."""
+        self._messages[conversation_id] = [dict(message) for message in messages]
+        for message in self._messages[conversation_id]:
+            try:
+                self._next_id = max(self._next_id, int(message.get("id") or 0) + 1)
+            except (TypeError, ValueError):
+                pass
+
+    def append(
+        self,
+        conversation_id: str,
+        role: str,
+        content: str,
+        metadata: dict[str, Any] | None = None,
+        *,
+        created_at: str | None = None,
+    ) -> int:
+        if not conversation_id or not isinstance(conversation_id, str):
+            raise ValueError("conversation_id is required")
+        if role not in ROLES:
+            raise ValueError(f"invalid conversation role: {role!r}")
+        if not isinstance(content, str):
+            content = json.dumps(content, ensure_ascii=False)
+        timestamp = _normalize_timestamp(created_at) if created_at else utc_now()
+        metadata_json = json.dumps(metadata, ensure_ascii=False) if metadata else None
+        row: dict[str, Any] = {
+            "id": self._next_id,
+            "conversation_id": conversation_id,
+            "role": role,
+            "content": content,
+            "created_at": timestamp,
+        }
+        if metadata_json is not None:
+            row["metadata_json"] = metadata_json
+            row["metadata"] = metadata
+        self._messages.setdefault(conversation_id, []).append(row)
+        self._next_id += 1
+        return int(row["id"])
+
+    def get_messages(self, conversation_id: str) -> list[dict[str, Any]]:
+        return [dict(row) for row in self._messages.get(conversation_id, [])]
+
+    def list_conversations(self, limit: int = 50) -> list[dict[str, Any]]:
+        items = []
+        for conversation_id, rows in self._messages.items():
+            if not rows:
+                continue
+            items.append(
+                {
+                    "conversation_id": conversation_id,
+                    "messages": len(rows),
+                    "started_at": min(row["created_at"] for row in rows),
+                    "last_at": max(row["created_at"] for row in rows),
+                }
+            )
+        items.sort(key=lambda item: item["last_at"], reverse=True)
+        return items[: int(limit)]
+
+    def recent_questions(self, limit: int = 200) -> list[str]:
+        rows = [row for rows in self._messages.values() for row in rows if row["role"] == "user"]
+        rows.sort(key=lambda row: row["id"])
+        return [row["content"] for row in rows[-int(limit):]]
+
+    def delete(self, conversation_id: str, *, vacuum: bool = True) -> int:
+        return len(self._messages.pop(conversation_id, []))

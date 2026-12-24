@@ -255,7 +255,7 @@ def _run_planner_command(
     *,
     role: str | None = None,
     explicit_provider: str | None = None,
-    save: bool = True,
+    save: bool = False,
     extended_context: bool | None = None,
     timeout_s: float | None = None,
     stream: bool = True,
@@ -473,7 +473,7 @@ def _cmd_ask(app: SakuraApp, args) -> int:
     options = dict(
         role=args.role,
         explicit_provider=args.provider,
-        save=not args.no_save,
+        save=bool(getattr(args, "save", False)),
         extended_context=True if getattr(args, "extended_context", False) else None,
         timeout_s=getattr(args, "timeout", None),
         stream=not getattr(args, "no_stream", False),
@@ -2737,7 +2737,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask = sub.add_parser("ask", help="ask optional local model to plan over typed capabilities")
     p_ask.add_argument("--role", choices=list(ROLE_NAMES), default=None)
     p_ask.add_argument("--provider", default=None, help="explicit provider id (required to invoke a cloud provider)")
-    p_ask.add_argument("--no-save", action="store_true")
+    save_group = p_ask.add_mutually_exclusive_group()
+    save_group.add_argument("--save", action="store_true", help="store this question and answer in the local conversation log (off by default)")
+    save_group.add_argument("--no-save", action="store_true", help="kept for compatibility: conversations are not saved by default")
     p_ask.add_argument("--extended-context", action="store_true", help="explicit 16K context mode (default is 8K)")
     p_ask.add_argument("--timeout", type=float, help="overall ask deadline in seconds (default: planner.ask_timeout_s)")
     p_ask.add_argument("--no-stream", action="store_true", help="disable SSE streaming (blocking request)")

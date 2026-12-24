@@ -28,7 +28,7 @@ from .browser_cli import IN_GATEWAY
 from .browser_cli import in_gateway as browser_lines
 from .capabilities import CapabilityError
 from .config import WEB_MODES, ConfigError
-from .conversations import ConversationStore
+from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
 from .manifest_bridge import (
     bridge_provenance,
@@ -105,7 +105,7 @@ CAPABILITY_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+")
 HELP = """Ask in your own words. Sakura picks a tool, and asks before changing anything.
 
   Remember   remember TEXT, memory, forget ID
-  Talk       new, resume, conversations
+  Talk       new, resume, conversations (sessions are not saved; remember saves notes)
   Look       status, models, capabilities, docs search WORDS
   Act        ?sysadmin restart nginx    ?files find large PDFs
              ?git status                ?music convert a.mp3 to opus
@@ -186,6 +186,7 @@ class Gateway:
             width=app.config.gateway_width,
         )
         self.conversation_id: str | None = None
+        self.history = MemoryConversationStore()  # this gateway's live turns; never written to disk
         self._waiting: str | None = None  # the approval the model asked for last
         self._paused: Paused | None = None  # and the question that led to it, until another one is asked
 
@@ -687,7 +688,7 @@ class Gateway:
     def _ask_planner(self, text: str) -> None:
         if self.conversation_id is None:
             self.conversation_id = ConversationStore.new_id()
-        self._run_planner(partial(self.app.planner.ask, text, conversation_id=self.conversation_id))
+        self._run_planner(partial(self.app.planner.ask, text, conversation_id=self.conversation_id, conversation_store=self.history))
 
     def _run_planner(self, ask: Callable[..., PlanResult]) -> None:
         if self.screen:
@@ -825,7 +826,8 @@ class Gateway:
             return False
         if command == "new":
             self.conversation_id = self._waiting = self._paused = None
-            self.write("New conversation. The last one is kept: resume brings it back.")
+            self.history = MemoryConversationStore()
+            self.write("New conversation. This run's earlier turns are cleared; nothing is saved unless you ask Sakura to remember it.")
             return True
         if command == "resume":
             self.resume(tokens[1] if len(tokens) > 1 else None)
@@ -987,6 +989,8 @@ class Gateway:
             self.write(f"There is no conversation {wanted}." if wanted else "There is no earlier conversation.")
             return
         self.conversation_id, self._waiting, self._paused = wanted, None, None
+        self.history = MemoryConversationStore()
+        self.history.seed(wanted, messages)
         asked = [message for message in messages if message["role"] == "user"]
         when = datetime.fromisoformat(messages[-1]["created_at"]).astimezone().strftime("%a %-d %b %H:%M")
         self.write(f"Back in the conversation of {when} ({len(asked)} question{'s' if len(asked) != 1 else ''}).")
@@ -1018,9 +1022,9 @@ class Gateway:
                 "  tasks [list|show ID|run ID|resume ID|pause ID|cancel ID|retry ID]  durable multi-step tasks",
                 "  docs [list|status|search QUERY|verify]  opt-in local document index",
                 "  memory [search Q|add SCOPE TEXT|delete ID]  explicit user/project memory",
-                "  conversations [show ID|resume ID|delete ID]  local conversation records",
-                "  new                      start a new conversation",
-                "  resume [ID]              go back to an earlier conversation",
+                "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
+                "  new                      start a new conversation (cleared, never saved)",
+                "  resume [ID]              load a saved conversation into this session",
                 "  remember <text>          save a note for later conversations",
                 "  forget <id>              delete a note",
                 "  audit [verify|show ID]   independent execution records and hash chain",

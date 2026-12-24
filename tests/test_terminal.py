@@ -605,13 +605,18 @@ class ScreenTests(unittest.TestCase):
         terminal, model = self.open(lambda body, n: answer("ok"))
         terminal.expect("sakura>")
         terminal.say("a memorable question")
+        terminal.send("\x1b[A\r")  # up, within this run
+        terminal.expect("sakura>")
+        self.assertEqual(len(model.requests), 2)
+        self.assertIn("a memorable question", model.requests[-1]["messages"][-1]["content"])
         terminal.send("\x04")
         terminal.process.wait(timeout=5)
         again, model = self.open(lambda body, n: answer("ok"), size=(90, 100))
         again.expect("sakura>")
-        self.assertIn("ok", again.say("\x1b[A"))  # up, from the last run
-        self.assertIn("a memorable question", model.requests[-1]["messages"][-1]["content"])
         self.assertIn("files.search", again.say("preview file\t"))
+        again.send("\x1b[A\r")  # no saved history from the last run
+        again.expect("sakura>")
+        self.assertEqual(model.requests, [])
         self.assertFalse([path for path in self.tmp.rglob("*history*") if path.is_file()])
 
     def test_plain_when_asked_or_when_the_terminal_is_simple(self):

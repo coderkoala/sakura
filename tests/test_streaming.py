@@ -719,6 +719,22 @@ ask_timeout_s = {ask_timeout}
         self.assertFalse(no_stream["streamed"])
         self.assertIsNone(no_stream["ttft_ms"])
 
+    def test_cli_ask_is_ephemeral_by_default_and_save_opts_in(self):
+        server = self.start_server(lambda body, n: json_text("ok"))
+        self.write_config(server.base_url)
+        res = self.run_cli("ask", "hello", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        listed = self.run_cli("conversations", "list", "--json")
+        self.assertEqual(json.loads(listed.stdout), [])
+        res = self.run_cli("ask", "hello", "--save", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        listed = self.run_cli("conversations", "list", "--json")
+        self.assertEqual(len(json.loads(listed.stdout)), 1)
+        self.assertEqual(json.loads(listed.stdout)[0]["messages"], 2)
+        res = self.run_cli("ask", "hello", "--no-save", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(len(json.loads(self.run_cli("conversations", "list", "--json").stdout)), 1)
+
     def test_cli_timeout_returns_124_json_and_sigint_returns_130(self):
         server = self.start_server(lambda body, n: slow_events())
         self.write_config(server.base_url)

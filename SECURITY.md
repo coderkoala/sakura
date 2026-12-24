@@ -26,6 +26,7 @@ command output as untrusted data.
   or used as fallback; they require explicit configuration and explicit invocation.
 - Success requires independent verification after execution. A zero exit code alone is
   never reported as success.
+- `?sakura`/gateway sessions live in memory and are not persisted by default; only explicit `remember` notes persist. `sakura ask --save` opts one CLI exchange into the local conversation store.
 - Memory is explicit and separated from conversations, jobs and hash-chained audit
   records. There is no shell-history or arbitrary-file ingestion.
 - The optional dotfiles machine profile is untrusted JSON data (never sourced/executed),
