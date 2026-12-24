@@ -738,7 +738,7 @@ Records: `bench-results/tasks-heldout-old-loop.json` and `tasks-heldout-new-loop
 
 Asked for in the same sentence as `R19`. Contract, results and open decisions: [SPEC-mcp.md](SPEC-mcp.md).
 
-### `R23` Text piped into a question — **IN PROGRESS**, on branch `piped-text`
+### `R23` Text piped into a question — **DONE**, on branch `piped-text`, not merged
 
 `make 2>&1 | ? why did this fail`. The owner's note of 21 December asks for it, the old Sakura had it, and a reviewer found on 24 December that this Sakura ignores the text
 without a word. With a bare `?` it was worse: each line of it was taken for something the user had typed. A log with the line `remember that ...` saved a note, and one with
@@ -760,9 +760,14 @@ The rules, written before the code:
 
 | Check | Bar | Result |
 | --- | --- | --- |
-| Every rule has a test | all | |
-| `scripts/questions/piped-heldout.json`, written before the code, run once with the real model through a real shell | 10 of 12 | |
-| Reading and choosing from 10,000 lines takes | at most 100 ms | |
+| Every rule has a test | all | 27 tests and two evals. Each of 43 parts of the code was taken out on its own (`scripts/break_rules.py piped`), and a test noticed every one |
+| `scripts/questions/piped-heldout.json`, written before the code, run once with the real model through a real shell | 10 of 12 | **12 of 12** at `b8978bde7`, half of them in 11.5 s or less, the longest 22.1 s (`bench-results/piped-heldout.json`) |
+| Reading and choosing from 10,000 lines takes | at most 100 ms | 61 ms |
+
+The score looks for words. Read by hand, all twelve answers are right in what was asked, but two have a wrong remark on the side: number 3 explains the underscore in
+`deflateInit_` with macOS, and number 4 also names a trailing comma, for which Python has another message. A small model does that, and nothing here prevents it.
+
+Practice went from 11 to 12 of 12, and half of the answers came within 9.7 s instead of 16.3 s, once the model was told to answer from the text before it looks for tools.
 
 ### Pending candidate requirements (from research brainstorm)
 
