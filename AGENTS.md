@@ -5,6 +5,8 @@ Interpreter/Codex checkout. The Rust/Codex engine and all upstream build/install
 paths are intentionally removed. Runtime code is standard-library Python 3.11+ with
 SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required. Only the optional browser window (`browser/`) uses Node.
 
+What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
+
 ## Architecture map
 
 - `src/sakura/runtime.py` — XDG paths and env overrides (`SAKURA_HOME`, `SAKURA_CONFIG`,
