@@ -206,7 +206,7 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   visible. One approval in a conversation for looking, one for every press and every text. Passwords, codes, card numbers and
   human checks are the owner's: never solve, fill in or work around one. All input goes through `browser/kaede/human.js`, all traffic through
   `fence.js`. Never read, log or print a cookie. Never run `sakura browser sync`: it copies the owner's sign-ins.
-- `browser/kaede/` comes from a private project. Sakura's code must never go to a public remote.
+- `browser/kaede/` comes from a private project, but on the owner's express word (24 December 2026) `coderkoala/sakura` is the public target remote (`sakura`). Never push to `origin` (Open Interpreter).
 - Memory is explicit only; conversations/jobs/audit are separate tables. No shell history
   or arbitrary file ingestion. Sensitive memories are hidden/redacted and excluded from
   model search/default exports unless explicitly revealed/included; expiry/retention is
