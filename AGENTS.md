@@ -19,7 +19,11 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/capabilities.py` + `builtins.py` — typed capability contract, `ArgSpec`
   validation, preview/run/verify/idempotency/rollback metadata and built-ins
   (`service.restart`, `service.status`, `media.convert`, `files.search`, `system.status`,
-  `git.status`, `memory.search`).
+  `git.status`, `memory.search`, `time.now`, `calc.run`).
+- `src/sakura/calc.py` + `calc_child.py` — `calc.run`: a model's Python calculation in a
+  child behind a seccomp wall (no files, programs or network; 3 s, 400 MB, 4 KB output),
+  parent-owned clock and output limit, and the line naming numbers in an answer that
+  were neither in the question nor calculated.
 - `src/sakura/library/` — more capabilities, one file per subject, written with `kit.py`. The guide is
   `examples/capabilities/README.md`, the rules are code in `kit_check.py`, and `shelf.py` is how a model finds one.
 - `src/sakura/browser.py` + `browser/` — the browser window that the owner shares with the local model, and its Node driver. Both sides check
@@ -139,7 +143,8 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 ## Invariants
 
 - No generic shell/SQL/network/filesystem capability for models; no model-generated shell
-  strings; subprocesses use fixed argv and `shell=False`.
+  strings; subprocesses use fixed argv and `shell=False`. Model-written code may run only
+  through `calc.run` inside the seccomp/limit wall, never by loosening `kit_rules.py`.
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.

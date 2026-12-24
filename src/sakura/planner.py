@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from .approvals import ApprovalError
 from .browser import BROWSER_IDS, BROWSER_RULE, OPEN_ID, STEPS, BrowserAccess
+from .calc import doubts as calc_doubts
 from .capabilities import Capability
 from .config import Config
 from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, notes_for_prompt, stamp, system_prompt
@@ -80,6 +81,7 @@ class Paused:
     lookups: Lookups | None = None
     tried: Tried = field(default_factory=Tried)
     args: dict[str, Any] = field(default_factory=dict)  # what the model asked for, as it wrote it
+    calculations: list[dict[str, Any]] = field(default_factory=list)  # what calc.run was given and returned before the pause
 
 
 @dataclass
@@ -155,7 +157,7 @@ PLAN_TOOL = "cap_" + PLAN_ID.replace(".", "__")
 PLAN_RULE = f"""When a request has several steps and any of them changes something, put all of its steps, in order, into one {PLAN_TOOL} call. The user then approves once.
 """
 SEARCHES_HERE = frozenset({"memory.search", "docs.search", "files.search"})  # none of them reaches what an MCP server has
-SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID})  # an answer after these is still from memory
+SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID, "calc.run"})  # an answer after these is still from memory
 SEARCH_TOOL, BROWSER_TOOL = ("cap_" + name.replace(".", "__") for name in (SEARCH_ID, OPEN_ID))
 SEARCH_RULE = f"""Your own knowledge is old and often wrong about the present. Anything that may have changed (who holds an office or a job, prices, rates, weather, news, sports, versions, releases, laws, whether something still exists) needs {SEARCH_TOOL} first, even when you feel sure. Never answer such a question from memory. Answer from the pages, trust the newest, and put the number of the page after each fact, like [1]. If they do not settle it, say so. What does not change (how something works, meanings, maths, history) needs no search.
 """
@@ -656,9 +658,11 @@ class Planner:
         local = resolved.provider_config.locality == "local"
         tools, rules = self._tools(session_runtime, resolved.provider_config.locality)
         tried = Tried()
+        calculations: list[dict[str, Any]] = []
         if after:
             paused, approved = after
             prompt, lookups, tried = paused.prompt, paused.lookups, paused.tried
+            calculations = list(paused.calculations)
             if self.registry.has(approved.capability_id):
                 tried.add(self.registry.get(approved.capability_id), paused.args, approved)
             if lookups is not None:
@@ -922,6 +926,14 @@ class Planner:
                     )
                 answer = "\n\n".join([*prompt.said(), answer])
                 sources = cited(answer, lookups.pages, lookups.shown) if lookups is not None else []
+                calc_note = calc_doubts(text, answer, calculations)
+                if sources:
+                    unchecked = doubts(lookups.not_on_page(answer))
+                elif piped:
+                    unchecked = ""
+                else:
+                    unchecked = self._unchecked(text, answer, steps, resolved.entry, lookups)
+                unchecked = " ".join(part for part in (unchecked, calc_note) if part)
                 only = min(lookups.came_from) if lookups is not None and len(lookups.came_from) == 1 else ""
                 known = lookups.known_to(answer) if lookups is not None and not only else {}
                 about_web = {
@@ -949,7 +961,7 @@ class Planner:
                     answer=answer,
                     truncated=truncated,
                     sources=sources,
-                    unchecked=doubts(lookups.not_on_page(answer)) if sources else "" if piped else self._unchecked(text, answer, steps, resolved.entry, lookups),
+                    unchecked=unchecked,
                     steps=steps,
                     conversation_id=conv_id,
                     usage=usage_total,
@@ -1023,6 +1035,13 @@ class Planner:
                     }
                 )
                 steps.append(step)
+                if capability_id == "calc.run":
+                    calculations.append(
+                        {
+                            "code": result.args.get("code", args.get("code", "")),
+                            "result": (result.output or {}).get("result", "") if result.status == "succeeded" else "",
+                        }
+                    )
                 if result.status == "approval_required":
                     if store is not None and conv_id:
                         store.append(
@@ -1059,6 +1078,7 @@ class Planner:
                             lookups,
                             tried,
                             args,
+                            calculations=list(calculations),
                         ),
                         conversation_id=conv_id,
                         usage=usage_total,

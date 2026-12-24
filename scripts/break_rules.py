@@ -179,7 +179,31 @@ PIPED = {
  "counts are not shown": ("render.py", '    if getattr(result, "piped", None):', "    if False:"),
  "nor at a terminal": ("terminal.py", "            if result.piped:", "            if False:"),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+CALC = {
+ "another architecture runs": ("calc_child.py", "add(0x06, 0, 0, KILL)", "add(0x06, 0, 0, ALLOW)"),
+ "write reaches output two": ("calc_child.py", "add(0x15, 0, 1, 1)", "add(0x06, 0, 0, ALLOW)"),
+ "everything else refused": ("calc_child.py", "add(0x06, 0, 0, REFUSE)  # everything else", "add(0x06, 0, 0, ALLOW)  # everything else"),
+ "no wall installed": ("calc_child.py", "if libc.prctl(38, 1, 0, 0, 0) or libc.prctl(22, 2, ctypes.byref(program), 0, 0):", "if False:"),
+ "random seed not fixed": ("calc_child.py", "random.seed(0)", "random.seed(1)"),
+ "today not passed": ("calc_child.py", '"today": datetime.date.fromisoformat(sys.argv[2]),', '"today": None,'),
+ "memory limit gone": ("calc_child.py", "(resource.RLIMIT_AS, 400 << 20)", "(resource.RLIMIT_AS, 4 << 30)"),
+ "an error is a success": ("calc_child.py", "    emit(f\"error: {type(exc).__name__}: {str(exc)[:160]}\")\n    raise SystemExit(1)", "    emit(f\"error: {type(exc).__name__}: {str(exc)[:160]}\")\n    raise SystemExit(0)"),
+ "parent does not cut output": ("calc.py", "if len(out) + len(err) + len(data) > OUTPUT_BYTES:", "if len(out) + len(err) + len(data) > 100 * OUTPUT_BYTES:"),
+ "parent does not keep the clock": ("calc.py", "if remaining <= 0:\n                timed_out = True\n                break", "if remaining <= -100:\n                timed_out = True\n                break"),
+ "cancelling does nothing": ("calc.py", "if cancel_token is not None and cancel_token.is_cancelled():\n                cancelled = True\n                break", "if False:\n                cancelled = True\n                break"),
+ "exit zero is the result": ("calc.py", "    if returncode == 0:\n        return stdout.strip()", "    if returncode == 0:\n        return \"\""),
+ "not local only": ("calc.py", "        model_local_only=True,", "        model_local_only=False,"),
+ "not read only": ("calc.py", '        risk=frozenset({"read"}),', '        risk=frozenset({"modify"}),'),
+ "code is one line": ("calc.py", '                "text",', '                "str",'),
+ "empty code allowed": ("calc.py", '    if not args["code"].strip():', "    if False:"),
+ "the capability is not registered": ("builtins.py", "    registry.register(calc_capability())", "    pass"),
+ "uncalculated numbers are not named": ("planner.py", '                unchecked = " ".join(part for part in (unchecked, calc_note) if part)', "                unchecked = unchecked"),
+ "the question numbers are forgotten": ("calc.py", "    known = {_canon(token) for token in _tokens(question)}", "    known = set()"),
+ "a calculation counts as looking": ("planner.py", 'SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID, "calc.run"})', 'SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID})'),
+ "small numbers are doubted": ("calc.py", "        if _is_small(token):", "        if False:"),
+ "code blocks are read": ("calc.py", '    prose = URL.sub(" ", CODE.sub("", answer))', '    prose = URL.sub(" ", answer)'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

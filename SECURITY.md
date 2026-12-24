@@ -15,6 +15,9 @@ command output as untrusted data.
   and passwords in every argument, and treats what a server says, also about its own tools, as untrusted data.
 - Text that is piped into a question is data, never input that somebody typed: no line of it is run, saved or approved.
   Only a model on this computer gets it, and it is not kept.
+- Python code written by a model for `calc.run` runs only in a separate child process behind a kernel seccomp wall:
+  no files, folders, programs, network, signals or threads, with limits of 3 seconds, 400 MB of memory and 4 KB of
+  output. The parent keeps the clock and cuts endless output. What was calculated is in the audit record.
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve
