@@ -1,7 +1,7 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped REPO EMPTY_FOLDER [NAME...]
 
-A change to Sakura's side is tried on tests/test_browser.py or tests/test_mcp.py, one to the browser's driver on repeats.test.js and links.test.js in
-browser/tests. The repo is copied once, at the start.
+A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
+links.test.js in browser/tests. The repo is copied once, at the start.
 """
 import shutil
 import subprocess
@@ -130,9 +130,54 @@ MCP = {
  "a schema that names itself": ("schema.py", "if not isinstance(schema, dict) or depth > 4:", "if not isinstance(schema, dict):"),
  "arguments give orders": ("schema.py", '" ".join(visible(_short(schema, schema if root is None else root, 0)).split())', "_short(schema, schema if root is None else root, 0)"),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+PIPED = {
+ "a pipe opens the gateway": ("cli.py", 'if route.kind in ("gateway", "ask") and (fd := incoming())', 'if route.kind == "ask" and (fd := incoming())'),
+ "the question alone is asked": ("cli.py", 'if route.kind in ("gateway", "ask") and (fd := incoming())', 'if route.kind == "gateway" and (fd := incoming())'),
+ "other forms say nothing": ("cli.py", "    if left_unread(or_coming=True):", "    if False:"),
+ "only what is there counts": ("cli.py", "    if left_unread(or_coming=True):", "    if left_unread():"),
+ "programs wait for the input": ("cli.py", "    if args.piped:\n", "    if incoming() is not None:\n"),
+ "programs are not told": ("cli.py", "    if left_unread():  # a program", "    if False:  # a program"),
+ "help says nothing": ("cli.py", "            if left_unread():\n", "            if False:\n"),
+ "no trouble without a model": ("cli.py", "    if piped is None or result.status not in", "    if True or result.status not in"),
+ "none for an unverified model": ("cli.py", 'not in ("model_unavailable", "model_verification_failed")', 'not in ("model_unavailable",)'),
+ "waiting is not said": ("piped.py", "    if waiting is not None and not select", "    if False and not select"),
+ "stopping shows a traceback": ("cli.py", '    except KeyboardInterrupt:\n        print("Stopped.", file=sys.stderr)\n        return 130\n', ""),
+ "a cloud model gets it": ("planner.py", 'if piped and resolved.provider_config.locality != "local":', "if False:"),
+ "it is kept": ("planner.py", "text + handed_over", 'text + (piped.shown(900)[0] if piped else "")'),
+ "the conversation does not know": ("planner.py", "text + handed_over", "text"),
+ "its words are free": ("planner.py", '                    lookups.took(seen, "", {})', "                    pass"),
+ "it counts as typed": ("planner.py", '                    lookups.took(seen, "", {})', "                    lookups.hear(seen)"),
+ "an old date is doubted": ("planner.py", ' else "" if piped else ', " else "),
+ "no fence": ("context.py", "{fence_untrusted('pipe', text, max_chars=len(text))}", "{text}"),
+ "what is left out is not said": ("context.py", "        if lines < piped.count:", "        if False:"),
+ "2>&1 is not explained": ("context.py", "        if not piped.trouble:", "        if False:"),
+ "tools first": ("context.py", '"Answer from this text. Use a tool only for something that the answer needs and that is not in it."', '"Look around."'),
+ "no room for results": ("context.py", "PIPED_SHARE = 0.7", "PIPED_SHARE = 1.0"),
+ "too long stays too long": ("context.py", "        if self._piped and self._piped_tokens > 60 and", "        if False and"),
+ "binary is asked about": ("piped.py", 'if b"\\0" in first or b"\\0" in last:', "if False:"),
+ "nothing is asked about": ("piped.py", "        if not any(line.strip() for line in self.lines):", "        if False:"),
+ "secrets are shown": ("piped.py", "redact_secrets(text)[0]", "text"),
+ "colours are shown": ("piped.py", 'ESCAPES.sub("", data', '(lambda _, text: text)("", data'),
+ "progress is shown": ("piped.py", 'TYPED_OVER.sub("", ', "(lambda _, text: text)(None, "),
+ "hidden characters are shown": ("piped.py", 'return visible("\\n".join(text))', 'return "\\n".join(text)'),
+ "trouble is not looked for": ("piped.py", "wanted = set(self.trouble)", "wanted = set()"),
+ "options are trouble": ("piped.py", "(?<!-)(?:errors?", "(?:errors?"),
+ "no errors are trouble": ("piped.py", "(?<!\\b0 )", ""),
+ "names are no trouble": ("piped.py", " or NAMED.search(line)", ""),
+ "the start has no room": ("piped.py", "take(range(len(pieces)), START_SHARE)", "pass"),
+ "the end has no share": ("piped.py", "            take(reversed(range(len(pieces))), END_SHARE)\n            take(near", "            take(near"),
+ "one long line fills it": ("piped.py", "if cost > left or number and cost > room:", "if False:"),
+ "wrong numbers after a gap": ("piped.py", "self.count - len(end) + 1, self.count + 1", "len(start) + 1, len(start) + len(end) + 1"),
+ "nothing is dropped": ("piped.py", "while size - len(last[0]) >= KEPT_BYTES:", "while False:"),
+ "a file at its end counts": ("piped.py", "return fd if os.lseek(fd, 0, os.SEEK_CUR) < info.st_size else None", "return fd"),
+ "a socket is a pipe": ("piped.py", "or sockets and stat.S_ISSOCK", "or stat.S_ISSOCK"),
+ "a socket is nothing": ("piped.py", "or sockets and stat.S_ISSOCK", "or False and stat.S_ISSOCK"),
+ "counts are not shown": ("render.py", '    if getattr(result, "piped", None):', "    if False:"),
+ "nor at a terminal": ("terminal.py", "            if result.piped:", "            if False:"),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
-for part in ("src", "tests", "browser"):
+for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
 (root / "browser/node_modules").symlink_to(repo / "browser/node_modules")
 
@@ -148,7 +193,7 @@ def run(item):
         (copy / "browser/node_modules").symlink_to(root / "browser/node_modules")
         target, command = copy / "browser" / file, ["node", "--test", "--test-reporter=tap", "browser/tests/repeats.test.js", "browser/tests/links.test.js"]
     else:
-        for part in ("src", "tests"):
+        for part in ("src", "tests", "bin", "shell"):
             shutil.copytree(root / part, copy / part, ignore=shutil.ignore_patterns("__pycache__"))
         (copy / "browser").mkdir()
         shutil.copy(root / "browser/main.js", copy / "browser/main.js")
