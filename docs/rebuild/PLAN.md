@@ -1,11 +1,11 @@
 # Plan: Sakura calculates, answers at once and looks after this computer
 
-The owner had this put here on 24 December 2026 so that DeepSeek can begin. "I" is the Claude Code session that wrote it. It covers the reviewer's ideas, your note of 21 December and the open backlog.
+The owner had this put here on 24 December 2026 so that DeepSeek can begin. DeepSeek owns all of it, this plan included, and asks the owner directly. "I" is the Claude Code session that wrote it and has stepped down. It covers the reviewer's ideas, your note of 21 December and the open backlog.
 
 ## For the agent who builds: start here
 1. Read `AGENTS.md`, `SECURITY.md` and `~/dotfiles/HANDOFF-sakura.md` (boundaries and traps).
 2. `git -C ~/sakura worktree add ~/sakura-calc -b calc sakura-next`, and work only there. The owner runs `~/sakura`.
-3. Do step 1, then stop and report on `~/.slag.workflow`. Step 2 does not depend on it and may follow on a branch of its own. Steps 3 to 8 wait for the owner's answers below.
+3. Do step 1, then stop and report to the owner. Step 2 does not depend on it and may follow on a branch of its own. Steps 3 to 8 wait for the owner's answers below.
 
 - **The owner has not answered the numbered decisions one by one.** Building steps 1 and 2 on branches is fine. Every merge, every push, the private repository and any change to old commits need their word.
 - **Never push `~/sakura`:** its only remote is the public Open Interpreter repo. Commits carry the owner's git identity only, no co-author lines.
@@ -30,7 +30,7 @@ The owner had this put here on 24 December 2026 so that DeepSeek can begin. "I" 
 
 ## How every step goes
 - Rules and practice questions first, then the code, on its own branch and never inside `~/sakura`.
-- Whoever builds a step does not write its final test questions. DeepSeek builds, so another agent writes them. They run once, after the code is committed.
+- Whoever builds a step does not write its final test questions. DeepSeek decides with the owner who writes them. They run once, after the code is committed.
 - Every rule gets a test, and I take each rule out once to see that a test notices.
 - You decide on every merge and every push.
 - Piped text took two hours from the written rules to the merge. I expect steps 1 and 2 to take about that each. I have no basis yet for the later ones.
