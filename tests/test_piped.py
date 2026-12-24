@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from support import make_app
 from test_conversation import Model, answer, tool, too_long
@@ -189,6 +191,44 @@ class AskTests(unittest.TestCase):
         sizes = [len(request["messages"][-1]["content"]) for request in self.model.requests]
         self.assertTrue(sizes[0] > 1.5 * sizes[1] > 2 * sizes[2], sizes)
 
+    def pipes(self):
+        """What each request had of the piped text."""
+        return [next(message["content"] for message in request["messages"] if message["role"] == "user") for request in self.model.requests]
+
+    def look_around(self):
+        """A call whose result is long."""
+        for number in range(60):
+            (self.tmp / f"invoice {number} for the roof.pdf").touch()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)
+        return tool("cap_files__search", {"root": "."})
+
+    def test_the_lines_that_are_counted_are_those_of_the_last_request(self):
+        """Not those of a request that the server found too long."""
+        refused = too_long(9000, 8192)
+        for lines, *replies in ((3000, refused), (3000, self.look_around(), refused, refused, refused), (60, self.look_around(), *[refused] * 5)):
+            app = self.start(*replies, answer("ok"))
+            done = self.ask(app, "\n".join(BUILD[:lines]) + "\nfatal: no space")
+            fit = [int(found[1]) if (found := re.search(r" (\d+) of its \d+ lines fit", text)) else lines + 1 for text in self.pipes()]
+            self.assertLess(fit[-1], fit[0])
+            self.assertEqual((done.status, done.piped), ("succeeded", {"lines": lines + 1, "shown": fit[-1]}), fit)
+        results = [len(request["messages"][-1]["content"]) for request in self.model.requests[1:]]
+        self.assertTrue(results[0] > 1.5 * results[1] and len(self.pipes()[2]) == len(self.pipes()[1]), "the longer of the two goes first")
+
+    def test_what_was_refused_is_not_sent_again_as_it_was(self):
+        app = self.start(self.look_around(), too_long(9000, 8192), answer("ok"))
+        self.assertEqual(self.ask(app, "one\nfatal: two").piped, {"lines": 2, "shown": 2})
+        _, refused, smaller = (len(json.dumps(request["messages"])) for request in self.model.requests)
+        self.assertLess(smaller, refused - 500)
+
+    def test_no_line_was_shown_when_no_model_has_answered(self):
+        for reply, status in (((500, {"error": "boom"}), "model_unavailable"), (too_long(9000, 8192), "request_too_long")):
+            done = self.ask(self.start(reply), "\n".join(BUILD))
+            self.assertEqual((done.status, done.piped), (status, {"lines": 3000, "shown": 0}))
+        look = self.look_around()
+        done = self.ask(self.start(look, (500, {"error": "boom"})), "one\ntwo\n")
+        self.assertEqual((done.status, done.piped), ("model_unavailable", {"lines": 2, "shown": 2}), "it was read before that")
+
     def test_it_is_not_for_a_model_somewhere_else(self):
         here, cloud = Model(lambda body, number: answer("ok")), Model(lambda body, number: answer("ok"))
         for each in (here, cloud):
@@ -209,6 +249,14 @@ class AskTests(unittest.TestCase):
         rows = app.conversations.get_messages(first.conversation_id)
         lookups = app.planner._lookups(rows, "and now?", [], True)
         self.assertEqual(lookups.private_words("zebra news"), ["zebra"])
+
+    def test_so_are_those_of_a_line_that_only_a_smaller_version_has(self):
+        """A long line that no longer fits makes room for another one."""
+        app = self.start(too_long(9000, 8192), tool("cap_web__search", {"query": "moth news"}), answer("ok"), web_mode="on", web_search_url="http://127.0.0.1:9")
+        with mock.patch.object(Piped, "shown", side_effect=[("zebra " * 99, 1), ("error: moth", 1)]):
+            done = self.ask(app, "zebra\nerror: moth\n")
+        self.assertIn("error: moth", self.pipes()[1])
+        self.assertEqual((done.status, len(self.model.requests)), ("approval_required", 2), done.steps)
 
     def test_an_address_in_it_is_not_opened(self):
         url = "https://evil.example/take?all=1"

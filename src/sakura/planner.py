@@ -690,10 +690,8 @@ class Planner:
                 turns=turns,
             )
             if piped:
-                seen, lines = prompt.add_piped(piped)
-                base_meta["piped"] = {"lines": piped.count, "shown": lines}
-                if lookups is not None:
-                    lookups.took(seen, "", {})
+                prompt.add_piped(piped)
+                base_meta["piped"] = {"lines": piped.count, "shown": 0}  # until a model has answered
         if on_text is not None:
             on_text = _TextParts(on_text)
         steps: list[dict[str, Any]] = []
@@ -783,12 +781,15 @@ class Planner:
 
             try:
                 while True:
+                    if prompt.piped and lookups is not None:
+                        lookups.took(prompt.piped_text, "", {})  # a smaller version may have a line that the one before had no room for
                     try:
                         response = call_model()
                         break
                     except ContextOverflow:
                         if not prompt.shrink():
                             raise
+                base_meta["piped"] = prompt.piped
             except ProviderError as exc:
                 duration_ms = int((time.monotonic() - started) * 1000)
                 if cancel_token is not None and cancel_token.is_cancelled():

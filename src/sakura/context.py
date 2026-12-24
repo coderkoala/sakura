@@ -233,6 +233,7 @@ class Prompt:
         self._results: list[dict[str, Any]] = []
         self._piped: tuple[Any, str] | None = None  # a `piped.Piped`, and the question above it
         self._piped_tokens = 0
+        self.piped_text, self.piped = "", None  # what the request has of it now, and {"lines": all of them, "shown": those in the request}
 
     def _free(self) -> int:
         """Tokens left for history and tool results, once the answer has its share."""
@@ -247,21 +248,22 @@ class Prompt:
         used = self._tools_tokens + MARGIN_TOKENS + sum(map(message_tokens, messages))
         return max(256, min(MAX_ANSWER_TOKENS, self.limit - used))
 
-    def add_piped(self, piped: Any) -> tuple[str, int]:
-        """Put text that the user piped in below their question, as much of it as fits. What the model sees of it, and how many lines that is."""
+    def add_piped(self, piped: Any) -> None:
+        """Put text that the user piped in below their question, as much of it as fits."""
         self._piped, self._piped_tokens = (piped, self.current[0]["content"]), max(MIN_RESULT_TOKENS, int(self._free() * PIPED_SHARE))
-        return self._write_piped()
+        self._write_piped()
 
-    def _write_piped(self) -> tuple[str, int]:
+    def _write_piped(self) -> None:
         piped, question = self._piped
         text, lines = piped.shown(self._piped_tokens)
+        self.piped_text, self.piped = text, {"lines": piped.count, "shown": lines}
+        self._piped_tokens = min(self._piped_tokens, estimate_tokens(text))  # a short one does not use its room, and half of the room would not be less
         notes = ["Answer from this text. Use a tool only for something that the answer needs and that is not in it."]
         if lines < piped.count:
             notes.append(f"{lines} of its {piped.count} lines fit: the start, the end, and lines that look like trouble.")
         if not piped.trouble:
             notes.append("No line of it looks like an error. If the user asks about one: errors come through a pipe only with 2>&1 before the |, and you do not have them.")
         self.current[0]["content"] = f"{question}\n\nThe user piped this in with the question:\n{fence_untrusted('pipe', text, max_chars=len(text))}\nSakura: {' '.join(notes)}"
-        return text, lines
 
     def add_calls(self, text: str, calls: list[dict[str, Any]]) -> None:
         self.current.append({"role": "assistant", "content": text, "tool_calls": calls})

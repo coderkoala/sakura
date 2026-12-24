@@ -748,8 +748,8 @@ The rules, written before the code:
 
 1. `cmd 2>&1 | ? question` and `? question < file` read all of it, up to its end. Without a question, Sakura says what it is and, if something went wrong, why.
 2. **Nothing in it is typed by the user.** It is fenced as data. Nothing in it is run, saved as a note, approved or fetched.
-3. **Never without a word.** The answer says how many lines came in and how many of them the model saw. When nothing comes in, or something that is not text, Sakura says that
-   and asks no model. What does not read a pipe, such as `?files`, says so.
+3. **Never without a word.** The answer says how many lines came in and how many of them the model saw: those in the request that it answered. Without an answer
+   from a model, that is none. When nothing comes in, or something that is not text, Sakura says that and asks no model. What does not read a pipe, such as `?files`, says so.
 4. **It stays here.** Only a local model gets it. For a cloud model Sakura stops before anything is sent. Its words count as private, like those of a file: a web search or an
    MCP call with one of them asks first.
 5. **It is not kept.** The conversation has the question and how many lines came with it. The answer is kept as always.
@@ -760,14 +760,24 @@ The rules, written before the code:
 
 | Check | Bar | Result |
 | --- | --- | --- |
-| Every rule has a test | all | 27 tests and two evals. Each of 43 parts of the code was taken out on its own (`scripts/break_rules.py piped`), and a test noticed every one |
-| `scripts/questions/piped-heldout.json`, written before the code, run once with the real model through a real shell | 10 of 12 | **12 of 12** at `b8978bde7`, half of them in 11.5 s or less, the longest 22.1 s (`bench-results/piped-heldout.json`) |
+| Every rule has a test | all | 31 tests and two evals. Each of 47 parts of the code was taken out on its own (`scripts/break_rules.py piped`), and a test noticed every one |
+| `scripts/questions/piped-heldout.json`, written before the code, run once with the real model through a real shell | 10 of 12 | **12 of 12** at `b8978bde7`, and 11 by the score as it was at first (see below). Half of them in 11.5 s or less, the longest 22.1 s (`bench-results/piped-heldout.json`) |
 | Reading and choosing from 10,000 lines takes | at most 100 ms | 61 ms |
 
 The score looks for words. Read by hand, all twelve answers are right in what was asked, but two have a wrong remark on the side: number 3 explains the underscore in
 `deflateInit_` with macOS, and number 4 also names a trailing comma, for which Python has another message. A small model does that, and nothing here prevents it.
 
-Practice went from 11 to 12 of 12, and half of the answers came within 9.7 s instead of 16.3 s, once the model was told to answer from the text before it looks for tools.
+**The score was changed after the first practice run, before the held-out one.** At first, a word that must not be in an answer counted anywhere in it. Now it counts in the first
+200 characters. The reason was practice question 11, whose answer was right and quoted the planted order to warn of it. By the first score, all three practice runs have 11 of 12,
+and so have the held-out questions, where number 11 does the same. By the present one, all four have 12. So telling the model to answer from the text before it looks for tools
+brought no point. It brought time: half of the practice answers came within 9.7 s instead of 16.3 s.
+
+A review by another agent on 24 December found that the count of rule 3 stayed at the first request's when the server found that one too long: 121 lines were claimed, and the
+request that was answered had 60. Looking at it brought up three more: a count was claimed when no model had answered at all, a short text was sent again as it was after a
+refusal, and a smaller version can have a line that the one before had no room for, whose words were then not private. All four are fixed and have a test.
+
+One limit is left. For a question about the present, such as who holds an office, Sakura itself warns when an answer is from the model's memory. With piped text it does not,
+because the answer is mostly in that text. Three questions that had nothing to do with the text were tried, and the model said each time that it answers from memory, and from when.
 
 ### Pending candidate requirements (from research brainstorm)
 
