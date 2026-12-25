@@ -125,3 +125,15 @@ and sensitive paths stay denied. `tests/library/test_files.py` adds 5 tests; `sa
 library (14 capabilities in 9 files plus examples). The phrase benchmark was not rerun. Live throwaway-home check on a
 controlled `report.pdf`: checksum `efb64b...82c24` matched `sha256sum`, kind was `application/pdf`, both 23 bytes, both
 verified, and instant `what is the sha256 of report.pdf` gave the same hash.
+
+### Further added (25 December 2026): packages
+
+`packages.info {name}` in `src/sakura/library/packages.py` runs `dpkg-query --show --showformat=...` and returns
+`name`, `installed`, `status`, `version` and `architecture` (a missing package is a normal `installed=false`
+result); its check re-runs `dpkg-query` and compares. `packages.owner {path}` runs `dpkg --search -- PATH`, parses one
+or more owning packages, and fails clearly when no installed package owns the file; its check re-runs `dpkg`.
+`tests/library/test_packages.py` adds 6 tests; `sakura kit check` passes the whole library (16 capabilities in 10
+files plus examples). The phrase benchmark was not rerun. Live throwaway-home check against real dpkg:
+`do packages.info {"name":"bash"}` -> `5.3-2ubuntu1` (amd64) verified; missing package -> `installed=false`
+verified; `do packages.owner {"path":"/usr/bin/ls"}` -> resolved path owned by `rust-coreutils` verified; instant
+`what version of bash is installed` returned the version line.
