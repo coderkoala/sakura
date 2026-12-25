@@ -70,3 +70,31 @@ hybrid ranking, refresh and removal code paths all ran against that live loopbac
   `docs list` was empty, `docs search quantum` returned 0 and `docs verify` stayed `ok=True` with roots/documents/
   chunks/vectors all 0.
 - The loopback service logged 9 requests, all model `local-embed-v1` on `/v1/embeddings`.
+
+### Real embedding-model live check (25 December 2026, KDE Plasma Wayland)
+
+A real neural embedding model, `bge-small-en-v1.5` Q8_0 GGUF (35 MB, SHA-256
+`f046db1dc724cf4f6f0a0c5917e922823b73eb1d27b8f9a9c2797f7866974804`, from `ggml-org/bge-small-en-v1.5-Q8_0-GGUF`),
+was downloaded into the throwaway `/tmp/opencode/sakura-real-embed` folder and served by the pinned llama.cpp binary
+with `--embedding --host 127.0.0.1 --port 18082 --alias bge-small-en-v1.5 --ctx-size 512 --threads 4 --no-webui`.
+The server returned normalized 384-dimensional embeddings (`/health {"status":"ok"}`, model `bge-small-en-v1.5`).
+A fresh throwaway Sakura config pointed `[models.providers.embed-real]` at `http://127.0.0.1:18082/v1`, catalog
+`embed-real-model` at model `bge-small-en-v1.5`, and `[models.roles] embeddings = "embed-real-model"`.
+
+- `sakura docs add ROOT --embeddings --json`: indexed 5 documents, `vectors=5`, `vectors_added=5`,
+  `embeddings_enabled=true`, `warnings=[]`; `docs status` showed configured model `bge-small-en-v1.5`, provider
+  `embed-real`, `vector_models={"bge-small-en-v1.5": 5}`; `docs verify` was `ok=True` with 5 roots/documents/chunks/
+  fts_rows/vectors.
+- **Real semantic-only queries:** with zero FTS matches (`--no-embeddings` returned 0), hybrid search ranked the right
+  note first using `matches=["vector"]`:
+  - `feline pet care` → `cats.md` (document: cats need water/sleep/vaccinations)
+  - `personal finance` → `finance.md` (document: quarterly budget, income, invoices, tax receipts)
+  - `growing vegetables at home` → `garden.md` (document: tomato plants, compost, soil)
+- **Refresh with real embeddings:** editing `cats.md` (new “Adopted kittens…”), deleting `finance.md`, and adding
+  `rabbit.md` gave `indexed=1 updated=1 unchanged=3 removed=1 documents=5 vectors=5 vectors_added=2
+  embeddings_enabled=true warnings=[]`; `docs verify` stayed ok. `feline pet care` still ranked `cats.md` first via
+  vector, `adopted` found only `cats.md` through FTS, `bunny housing and diet` ranked `rabbit.md` first via vector, and
+  `personal finance` no longer returned `finance.md`.
+- **Removal:** `docs remove ROOT --json` reported `documents_removed=5 chunks_removed=5 vectors_removed=5`; roots
+  became empty, search returned 0 and `docs verify` was ok with all counts 0.
+- The throwaway embedding server was stopped afterwards; the owner's model store and config were not changed.
