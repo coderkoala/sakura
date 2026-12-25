@@ -36,9 +36,32 @@ Tests: `tests/test_hotkey.py` (core session instant/approval/deny/production con
 approved calls, kdialog argv/approval/question/loop, PyQt6 approval/question dialogs offscreen, status line,
 instructions, toolkit choice); `scripts/break_rules.py hotkey`.
 
-## Live smoke check (25 December 2026, KDE Plasma Wayland)
+## Live smoke checks (25 December 2026, KDE Plasma Wayland)
 
 `QT_QPA_PLATFORM=wayland` was verified to create and show a PyQt6 widget (`platform wayland`, `visible True`, exit 0).
 `bin/sakura hotkey --toolkit qt` with a throwaway `SAKURA_HOME` and unreachable test model stayed alive for 4 seconds
-(exit 124 under `timeout`), wrote no stdout/stderr and opened on the Wayland platform without a traceback. The
-in-window input/approval/question dialogs were exercised by the offscreen PyQt6 and kdialog tests.
+(exit 124 under `timeout`), wrote no stdout/stderr and opened on the Wayland platform without a traceback.
+
+### Live end-to-end flow with the local model
+
+A throwaway `SAKURA_HOME` with config `[web] mode = "ask"`, `models verify primary` run inside that home and one
+declared MCP server (`notes`, tool `input`, form question `Really delete this test item?` with boolean `confirm` and
+text `reason`) was driven through the real `sakura hotkey` window on `QT_QPA_PLATFORM=wayland` against the running
+local llama.cpp model:
+
+1. Status line: `ElDayn: RAM 19.0 GiB free of 30.7 GiB, ...; model primary huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS (llama-cpp-local, local); web ask; pending approvals 0`.
+2. Typed quick prompt (`What is 17 + 25? Reply with just the number.`) streamed `42` into the transcript.
+3. The model called `memory.save` with `Sakura hotkey live approval smoke 7801`. The approval dialog showed
+   `Approval required: memory.save` with exact arguments, preview, risk, approval id, expiry and digest
+   (`c31cc9af...c22`). Clicking **Approve** marked that approval `used`, ran the save once and the transcript said
+   `Saved — note 1: "Sakura hotkey live approval smoke 7801".`
+4. The model called `mcp.notes.input`. The question dialog `MCP server question: notes` showed the message and fields
+   `confirm` (boolean, required, default true) and `reason` (text, optional). Clicking **Accept** with
+   `confirm=true`, `reason="live smoke"` returned `{"inputResponses": {"a": {"action": "accept", "content": {"confirm": true, "reason": "live smoke"}}}, "requestState": "live-state-7801"}`
+   to the server and the transcript showed the result.
+5. Closing the window exited 0. The throwaway database had one `used` approval, one model-sourced memory note, one
+   `succeeded` MCP record and `conversations` count `0` (the hotkey conversation stayed in memory only).
+
+A fresh throwaway home without `models verify primary` refused the model call with the clear message
+`[model_verification_failed: model package is not verified; run: sakura models verify primary]`; verification in the
+home is required (and is what the owner's real home already has).

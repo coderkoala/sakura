@@ -799,7 +799,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R11` | Memory | Provenance/sensitivity/expiry/retention, conversations retention, data export/restore/delete, 0600/backup verification | **Implemented** |
 | `R12` | Tasks | Durable multi-step task state machine with checkpoints/resume/cancel | **Implemented** |
 | `R13` | Documents | Explicit opt-in local document index (FTS5 + optional local embeddings), citations, delete/rebuild | **Implemented** |
-| `R14` | Jobs | Retry/backoff, pause/resume, timezones, scheduled approval expiry semantics, local notifications | Proposed |
+| `R14` | Jobs | Retry/backoff, pause/resume, timezones, scheduled approval expiry semantics, local notifications | **Implemented** ([SPEC-step7.md](SPEC-step7.md)) |
 | `R15` | Evaluation | `sakura eval`/CI suite for offline, injection, approval bypass, path, jobs, manifest, egress, degradation | **Implemented** |
 | `R16` | Remote | "ssh to X, then Y, then deploy": declared hosts and commands, one plan, exact approval, checked results | **Implemented** |
 | `R17` | Shell/UX | The gateway at a real terminal, conversations and notes | **Implemented** |
@@ -809,19 +809,19 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R21` | Planner | The loop around the model: goes on while it gets further, does not repeat what failed, always ends with an answer | **Implemented**, 12 of 12 held-out tasks where the old loop had 8 |
 | `R22` | MCP | Tools from programs that the owner declared and whose tools they have seen, with an approval for each call | **Implemented**, none by default |
 
-Smaller ideas, not scheduled:
+Smaller ideas (all now built; kept here as a record):
 
-| Idea | Why |
-| --- | --- |
-| Commands on this computer, declared like the remote ones | `deploy`, `backup` or `make test` here with the same check and approval |
-| `on_failure` for a declared command | A deploy that fails its check could go back by itself, inside the same approval |
-| A plan on a schedule | "deploy at 22:00" needs R14's rules for approvals that wait |
-| Continue a conversation from the shell (`sakura ask --conversation ID`, or the last one) | `? and tomorrow?` starts from nothing today |
-| Show the model the results of commands the user ran | "why did that fail?" after `?git status` needs a repeat today |
-| Notes proposed by the model, saved only after `approve` | Less typing, and still nothing is saved without the user |
-| Convert any time between zones, not only now | "what is 15:00 Berlin here?" is left to the model's arithmetic |
-| A private git remote for `~/sakura` | CI, a second device and backup all wait for it |
-| Show the question of an MCP server on the approval card | A server that wants to ask "really delete this?" is refused today, so such a tool does not work |
+| Idea | Why | Status |
+| --- | --- | --- |
+| Commands on this computer, declared like the remote ones | `deploy`, `backup` or `make test` here with the same check and approval | **Implemented**: `local.toml`, `local.NAME` capabilities, `sakura local` ([SPEC-step7.md](SPEC-step7.md)) |
+| `on_failure` for a declared command | A deploy that fails its check could go back by itself, inside the same approval | **Implemented**: `local.NAME` `on_failure` argv runs inside the same approval ([SPEC-step7.md](SPEC-step7.md)) |
+| A plan on a schedule | "deploy at 22:00" needs R14's rules for approvals that wait | **Implemented**: named routines are schedulable as jobs and scheduled approvals last 24 h ([SPEC-step7.md](SPEC-step7.md), [SPEC-decisions.md](SPEC-decisions.md)) |
+| Continue a conversation from the shell (`sakura ask --conversation ID`, or the last one) | `? and tomorrow?` starts from nothing today | **Implemented**: `sakura ask --conversation ID|last` ([SPEC-backlog.md](SPEC-backlog.md)) |
+| Show the model the results of commands the user ran | "why did that fail?" after `?git status` needs a repeat today | **Implemented**: guarded Bash `PROMPT_COMMAND` hook exports only the last command and exit status ([SPEC-decisions.md](SPEC-decisions.md)) |
+| Notes proposed by the model, saved only after `approve` | Less typing, and still nothing is saved without the user | **Implemented**: `memory.save` with exact approval ([SPEC-step4.md](SPEC-step4.md)) |
+| Convert any time between zones, not only now | "what is 15:00 Berlin here?" is left to the model's arithmetic | **Implemented**: `time.convert` ([SPEC-backlog.md](SPEC-backlog.md)) |
+| A private git remote for `~/sakura` | CI, a second device and backup all wait for it | **Implemented**: private remote `sakura` (`coderkoala/sakura`), `sakura-next` branch |
+| Show the question of an MCP server on the approval card | A server that wants to ask "really delete this?" needs a way to ask before such a tool can work | **Implemented** as a separate Sakura question card/dialog (gateway, CLI and hotkey) with schema validation before the tool runs ([SPEC-mcp.md](SPEC-mcp.md), [SPEC-hotkey.md](SPEC-hotkey.md)) |
 
 ## Interactive decision log
 
