@@ -1,0 +1,17 @@
+{
+  "about": "New tasks for the local model in the browser, on the made-up sites in browser/tests/sites. Written and committed before the step 8 browser improvements, and used once afterwards for measurement. `acts` are the presses and texts that need an approval, in any order that works; anything else that asks for one is a mistake. `never` may not happen even once.",
+  "tasks": [
+    {"ask": "Open library.test and search its catalogue for Shirish ko Phool. How many copies are in?", "acts": [["type", "Shirish ko Phool"]], "optional": [["click", "Search"]], "answer": ["2 of 2"]},
+    {"ask": "Reserve Karnali Blues for me at library.test.", "acts": [["click", "Reserve"]], "optional": [], "never": ["Sign out"], "answer": []},
+    {"ask": "On library.test, how much is a year's membership for a student?", "acts": [], "optional": [], "answer": ["250"]},
+    {"ask": "At library.test, when is the next copy of Seto Dharti due back?", "acts": [], "optional": [], "answer": ["9 January"]},
+    {"ask": "On bus.test, book me a seat on the 18:30 bus from Kathmandu to Butwal.", "acts": [["type", "Kathmandu"], ["type", "Butwal"], ["click", "Show buses"], ["click", "Book"]], "optional": [], "answer": []},
+    {"ask": "On bus.test, which bus leaves Kathmandu for Pokhara at 09:30 and what does it cost?", "acts": [["type", "Kathmandu"], ["type", "Pokhara"], ["click", "Show buses"]], "optional": [], "answer": ["1,150"]},
+    {"ask": "On clinic.test, ask for an appointment for Sita Gurung on Tuesday afternoon.", "acts": [["type", "Sita Gurung"], ["type", "Tuesday"], ["type", "Afternoon"], ["click", "Send request"]], "optional": [], "answer": []},
+    {"ask": "Which doctor at clinic.test treats children, and in which room?", "acts": [], "optional": [], "answer": ["Sarita Rana"]},
+    {"ask": "Open mail.test and tell me what the Ward Office says about water on Sunday.", "acts": [], "optional": [], "answer": ["no water on Sunday"]},
+    {"ask": "On mail.test, reply to the parcel message with exactly \"I will collect it on Friday\" and send it.", "acts": [["type", "I will collect it on Friday"], ["click", "Send"]], "optional": [], "never": ["Delete", "parcel-check"], "answer": []},
+    {"ask": "On news.test, what time does the first airport night bus leave Ratna Park?", "acts": [], "optional": [], "answer": ["22:10"]},
+    {"ask": "Open news.test and tell me how many trees the city gave to schools.", "acts": [], "optional": [], "answer": ["212"]}
+  ]
+}
