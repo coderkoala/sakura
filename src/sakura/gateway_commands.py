@@ -10,6 +10,7 @@ from .manifest_bridge import (
     format_bridge_payload,
 )
 from .contacts import city_today, format_card, summary_line, summary_of
+from .drafts import summary_line as draft_summary_line
 from .render import (
     capability_lines,
     json_block,
@@ -36,6 +37,7 @@ class GatewayCommands:
                 "  docs [list|status|search QUERY|verify]  opt-in local document index",
                 "  memory [search Q|add SCOPE TEXT|delete ID]  explicit user/project memory",
                 "  contacts [list|search Q|show NAME|due]  local contact cards and reach-out cadence (add/edit via CLI)",
+                "  drafts [list|show ID|check ID]  local draft outbox review (approve via CLI with exact body SHA-256)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -512,6 +514,46 @@ class GatewayCommands:
         except Exception as exc:
             lines.append(f"error: {exc}")
         self.emit_block(lines)
+
+    def handle_drafts(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            if not tokens or tokens[0] == "list":
+                drafts = self.app.drafts.list(state="waiting")
+                for draft in drafts:
+                    lines.append(draft_summary_line(draft))
+                if not drafts:
+                    lines.append("No drafts in the outbox.")
+            elif tokens[0] == "show" and len(tokens) >= 2:
+                draft = self.app.drafts.get(int(tokens[1]))
+                report = self.app.drafts.check(draft["id"], contacts=self.app.contacts)
+                lines.append(draft_summary_line(draft))
+                lines.append(f"to: {', '.join(draft['to']) or '(none)'}")
+                lines.append(f"subject: {draft['subject'] or '(none)'}")
+                if draft["attachments"]:
+                    lines.append("attachments: " + ", ".join(draft["attachments"]))
+                lines.append(f"body SHA-256: {draft['body_sha256']}")
+                lines.append("--- body ---")
+                lines.extend(draft["body"].splitlines() or ["(empty)"])
+                lines.extend(self._draft_check_lines(report))
+            elif tokens[0] == "check" and len(tokens) >= 2:
+                report = self.app.drafts.check(int(tokens[1]), contacts=self.app.contacts)
+                lines.extend(self._draft_check_lines(report))
+            else:
+                lines.append("usage: drafts | drafts show ID | drafts check ID  (approve via sakura drafts approve ID --sha256 ...)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    @staticmethod
+    def _draft_check_lines(report: dict[str, Any]) -> list[str]:
+        state = "passed" if report.get("passed") else "needs attention"
+        lines = [f"send-check: {state} (as of {report.get('as_of')})"]
+        for item in [*report.get("blockers", []), *report.get("warnings", [])]:
+            lines.append(f"  {item['severity']} [{item['code']}]: {item['message']}")
+        for card in report.get("recipient_cards") or []:
+            lines.append(f"  recipient: {summary_line(card)}")
+        return lines
 
     def handle_conversations(self, tokens: list[str]) -> None:
         lines: list[str] = []

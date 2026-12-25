@@ -46,7 +46,7 @@ def site():
     return {
         LIBRARY: {"title": "Town library", "tree": [
             heading("Town library"), field("e1", "Search the catalogue"), button("e2", "Search"), link("e3", "My loans", LOANS),
-            link("e4", "Sign out", LIBRARY + "logout", plain=False), field("e5", "PIN", "9182", secret=True), button("e6", "Pay", disabled=True)]},
+            link("e4", "Sign out", LIBRARY + "logout", plain=False), field("e5", "PIN", "PIN-9182-Z", secret=True), button("e6", "Pay", disabled=True)]},
         LOANS: {"title": "My loans", "tree": [
             heading("My loans"), row("The Snow Leopard", "due 4 January", button("e11", "Renew", renew)),
             row("Palpasa Cafe", "due 9 January", button("e12", "Renew", renew)), link("e13", "Home", LIBRARY)]},
@@ -662,8 +662,8 @@ class ActingTests(BrowserCase):  # rules 9 and 16
 
 class TheUsersTests(BrowserCase):  # rules 10, 11 and 15
     def test_secrets_are_the_users_to_fill_in(self):
-        app = self.app([call("open", address=LIBRARY), call("type", control="e5", text="9182"), {"content": "Please type your PIN."}])
-        done = self.yes(app, app.planner.ask("open library.example and sign in with 9182"))
+        app = self.app([call("open", address=LIBRARY), call("type", control="e5", text="PIN-9182-Z"), {"content": "Please type your PIN."}])
+        done = self.yes(app, app.planner.ask("open library.example and sign in with PIN-9182-Z"))
         self.assertEqual((done.steps[-1]["status"], done.status), ("denied", "succeeded"))
         self.assertIn("Only the user fills that in", done.steps[-1]["error"])
         self.assertEqual((self.window.typed, "type" in self.operations()), ([], False))
@@ -761,7 +761,7 @@ class RecordTests(BrowserCase):  # rule 17
             asked = self.yes(app, asked)
         self.assertEqual((asked.status, self.window.typed), ("succeeded", [("Search the catalogue", "Zanzibar")]))
         log = self.records(app)
-        for kept_out in ("Snow Leopard", "Zanzibar", "canary4711", "Renewed until", "9182"):
+        for kept_out in ("Snow Leopard", "Zanzibar", "canary4711", "Renewed until", "PIN-9182-Z"):
             self.assertNotIn(kept_out, log)
         for kept in ("https://library.example/loans", "Renew", "Search the catalogue", "browser.type", self.window._hash):
             self.assertIn(kept, log)

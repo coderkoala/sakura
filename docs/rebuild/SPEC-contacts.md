@@ -77,8 +77,9 @@ matcher normalizes tokens to lowercase); contact lookups remain case-insensitive
 
 ## Data lifecycle
 
-- `sakura data export` now writes `sakura.data-export/v2` with `contacts` added alongside
-  memories and conversations; `v1` backups are still accepted on verify/restore.
+- `sakura data export` at this slice wrote `sakura.data-export/v2` with `contacts` added
+  alongside memories and conversations (R25 later bumped it to `v3` for drafts; `v1`/`v2`
+  backups remain accepted on verify/restore).
 - `data restore` merge skips identical contacts; replace requires `--confirm-replace` and
   removes contacts not in the bundle. Invalid contact entries fail validation atomically
   before any writes.
