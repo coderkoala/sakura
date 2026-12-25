@@ -47,3 +47,26 @@ In the throwaway-homed gateway run recorded in `SPEC-step5.md`, a user note adde
 local-model question from a neutral working folder: the answer contained the note's launch code, the output listed
 `local sources: note 1 (user)` with its date, provenance showed the local `llama-cpp-local` model and no tool calls,
 and no unrelated project files were shown.
+
+### Document-index embeddings, refresh and removal live check (25 December 2026)
+
+No neural embedding model is installed on this machine and the running llama.cpp server rejects embeddings, so a
+real local loopback OpenAI-compatible embeddings service was configured in a fresh throwaway config
+(`[models.providers.embed-local]` at `127.0.0.1:18081/v1`, catalog `local-embed-v1`, role `embeddings =
+"local-embed-v1"`) with deterministic synonym-group vectors. Sakura's real HTTP client, batching, vector storage,
+hybrid ranking, refresh and removal code paths all ran against that live loopback endpoint:
+
+- `sakura docs add ROOT --embeddings --json`: indexed 2 documents, vectors 2, `vectors_added=2`,
+  `embeddings_enabled=true`, `warnings=[]`. `docs status` showed `configured=true`, model `local-embed-v1`,
+  `vector_models={"local-embed-v1": 2}`; `docs verify` was `ok=True` (2 roots/documents/chunks/vectors).
+- **Hybrid search:** query `quantum` returned 1 result (`nebula.md`) with `mode=hybrid`, `embeddings.used=true`,
+  `status=ok`, `matches=["vector"]` despite no shared FTS word; the same query with `--no-embeddings` returned 0
+  (`mode=fts`).
+- **Refresh:** after editing `nebula.md` (new token `QUASARFRESH`, old `dusk` removed), deleting `garden.md` and adding
+  `orchid.md`, `sakura docs refresh --json` reported `indexed=1 updated=1 unchanged=0 removed=1 documents=2 vectors=2
+  vectors_added=2 embeddings_enabled=true warnings=[]`; `docs verify` passed; searches returned `QUASARFRESH=1`,
+  `dusk=0`, `tulip=0`, and hybrid `quantum` again found updated `nebula.md`.
+- **Removal:** `sakura docs remove ROOT --json` reported `documents_removed=2 chunks_removed=2 vectors_removed=2`;
+  `docs list` was empty, `docs search quantum` returned 0 and `docs verify` stayed `ok=True` with roots/documents/
+  chunks/vectors all 0.
+- The loopback service logged 9 requests, all model `local-embed-v1` on `/v1/embeddings`.
