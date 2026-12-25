@@ -89,6 +89,7 @@ src/sakura/
   wellbeing.py, wellbeing_cli.py Explicit local daily wellbeing check-ins (mood/energy/sleep/stress/note), deterministic trend summaries with previous-window deltas and streak, verified wellbeing.trends capability; data bundle v10 / migration 18
   voice.py, voice_cli.py       Explicit local voice/phone memo transcripts (text/SRT/VTT/stdin + caption cleanup, optional local speech transcription), deterministic action suggestions, explicit accept into commitments/captures/calendar; verified voice.memos/voice.actions capabilities; data bundle v11 / migration 19
   speech.py                    Optional local audio transcription via configured loopback speech role (/audio/transcriptions multipart); audio kept in memory only, cloud/non-loopback refused
+  brief.py, brief_cli.py       Read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified brief.daily capability + CLI
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes

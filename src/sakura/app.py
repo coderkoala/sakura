@@ -53,6 +53,7 @@ from .ledger import ledger_capabilities
 from .wellbeing import WellbeingStore, wellbeing_capabilities
 from .privacy_status import privacy_capabilities
 from .voice import VoiceStore, voice_capabilities
+from .brief import brief_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -232,6 +233,7 @@ class SakuraApp:
             *wellbeing_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
+            *brief_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),

@@ -1312,6 +1312,50 @@ are refused. No schema or bundle change (stays migration 19 / data bundle v11). 
   commitment and reminder job, 5 file/cloud refusal paths + 3 server-error paths, v11
   export voice_memos=2 verified FILE/live, delete 2, restore 2 with transcript intact.
 
+### `R40` Read-only deterministic daily brief — **IMPLEMENTED** (26 December 2026)
+
+Seventeenth PA slice: a strictly read-only deterministic daily brief aggregating local
+calendar, active reminders, open commitments, active goals, waiting replies, renewal
+radar, unread mail triage, capture inbox, watched-folder events, wellbeing trends and
+pending approvals for today and a short upcoming window. No schema or bundle change
+(stays migration 19 / data bundle v11). Details: [SPEC-brief.md](SPEC-brief.md).
+
+- New `src/sakura/brief.py`: `build_daily_brief(stores/app, today, days=3)` validates
+  days 1–14 and local date window `today..today+days-1`; sections: calendar events
+  overlapping window sorted with `today_count`/`is_today`; active reminders (queued/
+  scheduled/running/approval_required/paused, kind reminder) classified by local due date
+  overdue/today/upcoming; commitments open overdue/due today/upcoming; goals active
+  overdue/due today/due_next; waiting open/overdue/items; renewals radar due/expired;
+  mail unread triage counts + needs-you top items/total (no body/excerpt); captures inbox
+  count + summaries; watchers folder count/pending/new events; wellbeing 7-day trend
+  (`checked_in_today`, streak, count, averages, latest scores only — no notes); approvals
+  raw read-only pending rows by stored status (no expiry cleanup/mutation). Lists cap at
+  10 with totals; `focus` orders actionable lines (approvals, overdue goals/commitments/
+  waiting/renewals/reminders, today's events, due today/next goals/commitments/reminders,
+  mail/captures/watchers counts) capped at 12 with `focus_total`.
+- Capability `brief.daily {on?, days?}`: read-only local-only shelf capability, preview
+  `mutates: false`, verification re-runs with recorded `as_of`/`window.days` and fails if
+  inputs changed. Human `brief_lines` starts with `Daily brief — Sat 26 Dec 2026
+  (window FROM..TO, N day(s))`, then `Focus:` and bounded per-section detail lines.
+- CLI `sakura brief [--on YYYY-MM-DD] [--days N] [--json]` (`src/sakura/brief_cli.py`)
+  through the executor with provenance/verification; gateway read-only `brief` (default
+  3 days), `brief today` (1), `brief week` (7), `brief DAYS` (1–14) in command table/help;
+  instant examples `daily brief`, `morning brief`, `show my daily brief`,
+  `what should I do today`, `what is on today`, `brief me`, `start my day`,
+  `what is on my plate today`.
+- `tests/test_brief.py` adds 3 tests (full seeded aggregation/focus/human lines/
+  read-only approval+note privacy/validation; empty brief + verified capability/preview/
+  verify-fails-on-change/invalid args; all instant examples + CLI JSON/human/errors +
+  gateway forms/usage). Live throwaway-home smoke with `TZ=Asia/Kathmandu` seeded via CLI
+  (calendar, commitments, goals, waiting, renewals, 4 mail categories, captures, watcher
+  new file, wellbeing, reminders, pending approval): verified `brief --on 2026-12-26
+  --days 3` showed window, approvals 1, calendar 2 (1 today), reminders 4 active (1/1/1),
+  commitments 3 (1/1/1), goals 3 (1/1/1), waiting 1 (1 overdue), renewals 2, mail 4
+  unread (1/1/1/1), captures 2, watchers 1/1, wellbeing checked-in/streak 3/latest scores,
+  focus_total 17 shown 12, no private wellbeing note; human sections + verification
+  passed; days=1 window; 4 instant answers; pending approval stayed pending and data
+  verify ok; 3 error paths exit 1; temp home cleaned.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1355,6 +1399,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R37` | Personal assistant | Age-encrypted data exports (`data export --encrypt --recipient`; verify/restore `--identity`), read-only privacy/encryption boundary view (`privacy.status`), instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-privacy-boundaries.md](SPEC-privacy-boundaries.md)) |
 | `R38` | Personal assistant | Explicit local voice/phone memo transcripts (text/SRT/VTT/stdin import + caption cleanup), deterministic action suggestions, explicit accept into commitments/captures/jobs/memory/calendar/expenses, verified `voice.memos`/`voice.actions` capabilities, instant/CLI/gateway, data bundle v11 / migration 19 | **Implemented** ([SPEC-voice.md](SPEC-voice.md)) |
 | `R39` | Personal assistant | Optional local audio transcription (`voice transcribe AUDIO`) through the configured loopback speech role's `/audio/transcriptions`, audio kept in memory only, cloud/non-loopback refused, transcript stored as normal voice memo, no schema/bundle change | **Implemented** ([SPEC-voice-audio.md](SPEC-voice-audio.md)) |
+| `R40` | Personal assistant | Read-only deterministic daily brief aggregating calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified `brief.daily` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-brief.md](SPEC-brief.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1512,6 +1557,13 @@ Smaller ideas (all now built; kept here as a record):
   download/install, service management or microphone recording; no schema/bundle change
   (stays v11/migration 19), no new capabilities or privacy-status fields, and no owner
   real-home setup changed; running a local speech server remains optional owner setup.
+- R40: daily brief is strictly read-only deterministic aggregation of existing local
+  stores; no schema/bundle change (stays v11/migration 19), no model/network/notification/
+  automatic action, no approval expiry cleanup (pending approvals read by stored status);
+  lists cap at 10 with totals and focus caps at 12 with `focus_total`; verification
+  re-runs recorded `as_of`/`days` and fails if inputs changed; wellbeing note text and
+  mail body/excerpt are excluded; default window is 3 local days (`days=1` today only,
+  max 14); no change to weekly review or owner setup.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1705,6 +1757,18 @@ model package where a model was used; evidence and exact output are in the linke
   empty transcript) exited 1 leaving memo count unchanged; v11 export voice_memos=2
   commitments=1 captures=1 verified FILE/live, delete scope voice 2, restore added 2 with
   transcript intact; server stopped, temp home cleaned, owner homes untouched.
+- **Read-only daily brief** (`SPEC-brief.md`): tests in `tests/test_brief.py` (3 tests)
+  and live throwaway-home smoke with `TZ=Asia/Kathmandu` seeded via CLI: `brief --on
+  2026-12-26 --days 3` verified window 2026-12-26..2026-12-28 with approvals 1,
+  calendar 2 events (1 today), reminders 4 active (1 overdue/1 today/1 upcoming),
+  commitments 3 open (1/1/1), goals 3 active (1/1/1), waiting 1 open/1 overdue,
+  renewals 2, mail 4 unread (needs-you/waiting/fyi/junk 1 each), captures 2, watchers 1
+  folder/1 pending, wellbeing checked in today/streak 3/latest 2026-12-26 scores
+  (private note absent), focus_total 17 with 12 shown; human output showed Daily brief
+  heading, Focus and all sections plus verification passed; `--days 1` window/cal count/
+  due-today verified; 4 instant questions answered; pending approval stayed pending,
+  data verify ok and commitments unchanged; 3 bad-argument paths exited 1; temp home
+  cleaned, owner homes untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

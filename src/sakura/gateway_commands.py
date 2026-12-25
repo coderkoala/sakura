@@ -24,6 +24,7 @@ from .goals import format_goal, goals_lines, review_lines
 from .ledger import ledger_lines, trust_lines
 from .wellbeing import format_checkin, trend_lines
 from .privacy_status import privacy_lines
+from .brief import brief_lines
 from .voice import (
     extract_voice_suggestions,
     format_memo,
@@ -74,6 +75,7 @@ class GatewayCommands:
                 "  wellbeing [list|show DATE|trend [DAYS]]  local self-reported check-ins and trend summaries (add/edit via CLI)",
                 "  privacy                  read-only privacy/encryption boundaries: storage modes, egress, secrets, guardrails",
                 "  voice [list [DAYS]|show ID|actions [DAYS]]  local voice/phone transcripts and deterministic action suggestions (add/import/transcribe/accept via CLI)",
+                "  brief [today|week|DAYS]  read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, mail, captures, watchers and wellbeing",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -997,6 +999,33 @@ class GatewayCommands:
                 )
         except Exception as exc:
             lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_brief(self, tokens: list[str]) -> None:
+        payload: dict[str, Any] = {}
+        if tokens:
+            if len(tokens) > 1:
+                self.emit_block(["usage: brief | brief today | brief week | brief DAYS"])
+                return
+            sub = tokens[0].lower()
+            if sub == "today":
+                payload["days"] = 1
+            elif sub == "week":
+                payload["days"] = 7
+            elif sub.isdigit() and 1 <= int(sub) <= 14:
+                payload["days"] = int(sub)
+            else:
+                self.emit_block(["usage: brief | brief today | brief week | brief DAYS"])
+                return
+        result = self.app.executor.execute("brief.daily", payload, actor="user", source="cli")
+        if result.status == "succeeded" and result.output:
+            lines = brief_lines(result.output)
+            if result.verification:
+                lines.append(
+                    "verification: passed" if result.verification.get("passed") else "verification: failed"
+                )
+        else:
+            lines = [f"error: {result.error or result.status}"]
         self.emit_block(lines)
 
     def handle_privacy(self, tokens: list[str]) -> None:

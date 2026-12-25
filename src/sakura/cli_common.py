@@ -70,6 +70,7 @@ SUBCOMMANDS = [
     "wellbeing",
     "privacy",
     "voice",
+    "brief",
     "conversations",
     "data",
     "jobs",
