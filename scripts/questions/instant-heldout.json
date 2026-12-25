@@ -1,0 +1,444 @@
+{
+ "what": "Held-out questions for instant answers, written after the code was committed (25 December 2026). 40 natural questions with the capability and arguments expected, and 40 look-alikes that must go to the model. Do not tune on these.",
+ "fixtures": {
+  "work_files": {
+   "song.wav": "RIFF0000WAVEfmt ",
+   "notes/plan.md": "Release plan\n\nWe deploy the service on Friday afternoon.\nKeep the old backup for a week.\n"
+  },
+  "home_files": {
+   "Documents/cv.pdf": "Curriculum vitae for Asha Rai\n",
+   "Documents/tax_documents_2025.pdf": "Tax documents for 2025\n"
+  }
+ },
+ "questions": [
+  {
+   "ask": "how much memory is currently free",
+   "to": "system.status",
+   "args": {}
+  },
+  {
+   "ask": "how much disk space do i have left",
+   "to": "system.status",
+   "args": {}
+  },
+  {
+   "ask": "how much vram is used on this computer",
+   "to": "system.status",
+   "args": {}
+  },
+  {
+   "ask": "is there an nvidia gpu in this computer",
+   "to": "system.status",
+   "args": {}
+  },
+  {
+   "ask": "what is using my memory",
+   "to": "programs.running",
+   "args": {
+    "sort": "memory"
+   }
+  },
+  {
+   "ask": "which program is using the most memory",
+   "to": "programs.running",
+   "args": {
+    "sort": "memory"
+   }
+  },
+  {
+   "ask": "what is using my processor",
+   "to": "programs.running",
+   "args": {
+    "sort": "cpu"
+   }
+  },
+  {
+   "ask": "which processes use the most memory",
+   "to": "programs.running",
+   "args": {
+    "sort": "memory"
+   }
+  },
+  {
+   "ask": "what is hogging my cpu",
+   "to": "programs.running",
+   "args": {
+    "sort": "cpu"
+   }
+  },
+  {
+   "ask": "what is using port 22",
+   "to": "ports.port",
+   "args": {
+    "port": 22
+   }
+  },
+  {
+   "ask": "which process is listening on port 3306",
+   "to": "ports.port",
+   "args": {
+    "port": 3306
+   }
+  },
+  {
+   "ask": "is anything listening on port 9000",
+   "to": "ports.port",
+   "args": {
+    "port": 9000
+   }
+  },
+  {
+   "ask": "show me the listening ports",
+   "to": "ports.listening",
+   "args": {}
+  },
+  {
+   "ask": "which ports are currently in use",
+   "to": "ports.listening",
+   "args": {}
+  },
+  {
+   "ask": "is docker running",
+   "to": "service.status",
+   "args": {
+    "service": "docker",
+    "scope": "system"
+   }
+  },
+  {
+   "ask": "what is the status of ssh",
+   "to": "service.status",
+   "args": {
+    "service": "ssh",
+    "scope": "system"
+   }
+  },
+  {
+   "ask": "is docker installed",
+   "to": "programs.installed",
+   "args": {
+    "program": "docker"
+   }
+  },
+  {
+   "ask": "do i have ffmpeg installed",
+   "to": "programs.installed",
+   "args": {
+    "program": "ffmpeg"
+   }
+  },
+  {
+   "ask": "is python3 available",
+   "to": "programs.installed",
+   "args": {
+    "program": "python3"
+   }
+  },
+  {
+   "ask": "which branch am i on",
+   "to": "git.status",
+   "args": {
+    "path": "."
+   }
+  },
+  {
+   "ask": "is there anything uncommitted",
+   "to": "git.status",
+   "args": {
+    "path": "."
+   }
+  },
+  {
+   "ask": "is my internet working",
+   "to": "network.status",
+   "args": {}
+  },
+  {
+   "ask": "which wifi network am i on",
+   "to": "network.status",
+   "args": {}
+  },
+  {
+   "ask": "what is the sound volume",
+   "to": "sound.volume",
+   "args": {}
+  },
+  {
+   "ask": "is the audio muted",
+   "to": "sound.volume",
+   "args": {}
+  },
+  {
+   "ask": "is my laptop plugged in",
+   "to": "battery.status",
+   "args": {}
+  },
+  {
+   "ask": "what is the time in new york",
+   "to": "time.now",
+   "args": {
+    "timezone": "new york"
+   }
+  },
+  {
+   "ask": "what day is today",
+   "to": "time.now",
+   "args": {}
+  },
+  {
+   "ask": "where is my cv",
+   "to": "lookup.find",
+   "args": {
+    "query": "cv"
+   }
+  },
+  {
+   "ask": "where are my tax documents",
+   "to": "lookup.find",
+   "args": {
+    "query": "tax documents"
+   }
+  },
+  {
+   "ask": "find notes on deploy",
+   "to": "lookup.find",
+   "args": {
+    "query": "deploy"
+   }
+  },
+  {
+   "ask": "convert the file to opus",
+   "to": "media.suggest",
+   "args": {
+    "format": "opus"
+   }
+  },
+  {
+   "ask": "how many a letters are in banana",
+   "to": "numbers.letters",
+   "args": {
+    "letter": "a",
+    "text": "banana"
+   }
+  },
+  {
+   "ask": "how many words are in one two three four",
+   "to": "numbers.words",
+   "args": {
+    "text": "one two three four"
+   }
+  },
+  {
+   "ask": "what is 27.5% of 8000",
+   "to": "numbers.percent",
+   "args": {
+    "percent": "27.5%",
+    "value": "8000"
+   }
+  },
+  {
+   "ask": "what is 64 times 125",
+   "to": "numbers.arithmetic",
+   "args": {
+    "left": "64",
+    "right": "125",
+    "operation": "times"
+   }
+  },
+  {
+   "ask": "what is 13 plus 29",
+   "to": "numbers.arithmetic",
+   "args": {
+    "left": "13",
+    "right": "29",
+    "operation": "plus"
+   }
+  },
+  {
+   "ask": "how many days between 2025-06-01 and 2025-12-25",
+   "to": "numbers.days",
+   "args": {
+    "start": "2025-06-01",
+    "end": "2025-12-25"
+   }
+  },
+  {
+   "ask": "how many km are in 12 miles",
+   "to": "numbers.units",
+   "args": {
+    "amount": "12",
+    "from": "miles",
+    "to": "km"
+   }
+  },
+  {
+   "ask": "convert 8 kilograms to pounds",
+   "to": "numbers.units",
+   "args": {
+    "amount": "8",
+    "from": "kilograms",
+    "to": "pounds"
+   }
+  },
+  {
+   "ask": "what is the weather in Kathmandu tomorrow",
+   "to": "model"
+  },
+  {
+   "ask": "why is my browser so slow",
+   "to": "model"
+  },
+  {
+   "ask": "how do I install docker on Ubuntu",
+   "to": "model"
+  },
+  {
+   "ask": "what is the derivative of x squared",
+   "to": "model"
+  },
+  {
+   "ask": "how much does a MacBook cost in Nepal",
+   "to": "model"
+  },
+  {
+   "ask": "what is the capital of Australia",
+   "to": "model"
+  },
+  {
+   "ask": "find notes about deploy and send them to my team",
+   "to": "model"
+  },
+  {
+   "ask": "what is my bank balance",
+   "to": "model"
+  },
+  {
+   "ask": "delete all files in Downloads",
+   "to": "model"
+  },
+  {
+   "ask": "how many calories are in a banana",
+   "to": "model"
+  },
+  {
+   "ask": "what is the meaning of life",
+   "to": "model"
+  },
+  {
+   "ask": "what time is the train to Pokhara",
+   "to": "model"
+  },
+  {
+   "ask": "how much disk space does a typical Linux install need",
+   "to": "model"
+  },
+  {
+   "ask": "which port does SSH use by default",
+   "to": "model"
+  },
+  {
+   "ask": "is the server at 10.0.0.5 reachable",
+   "to": "model"
+  },
+  {
+   "ask": "how much memory does Chrome need to run",
+   "to": "model"
+  },
+  {
+   "ask": "what is the best programming language for beginners",
+   "to": "model"
+  },
+  {
+   "ask": "where is the Eiffel Tower",
+   "to": "model"
+  },
+  {
+   "ask": "what is my wifi password",
+   "to": "model"
+  },
+  {
+   "ask": "how long does it take to charge a laptop battery",
+   "to": "model"
+  },
+  {
+   "ask": "what is the battery life of an iPhone",
+   "to": "model"
+  },
+  {
+   "ask": "how many teams are in the World Cup",
+   "to": "model"
+  },
+  {
+   "ask": "is git better than Mercurial",
+   "to": "model"
+  },
+  {
+   "ask": "what branch of government handles taxes",
+   "to": "model"
+  },
+  {
+   "ask": "how loud is a thunderstorm in decibels",
+   "to": "model"
+  },
+  {
+   "ask": "convert this recipe to grams",
+   "to": "model"
+  },
+  {
+   "ask": "where is my package from Amazon",
+   "to": "model"
+  },
+  {
+   "ask": "how much is left on my contract",
+   "to": "model"
+  },
+  {
+   "ask": "is memory a reliable source",
+   "to": "model"
+  },
+  {
+   "ask": "what is running in the background",
+   "to": "model"
+  },
+  {
+   "ask": "what is the price of gold today",
+   "to": "model"
+  },
+  {
+   "ask": "how long until the year 2030",
+   "to": "model"
+  },
+  {
+   "ask": "what is the square root of 2 to 20 decimals",
+   "to": "model"
+  },
+  {
+   "ask": "count the stars in the sky",
+   "to": "model"
+  },
+  {
+   "ask": "search the web for Sakura docs",
+   "to": "model"
+  },
+  {
+   "ask": "what is my IP reputation",
+   "to": "model"
+  },
+  {
+   "ask": "is my computer safe from viruses",
+   "to": "model"
+  },
+  {
+   "ask": "show me the running shoes in my cart",
+   "to": "model"
+  },
+  {
+   "ask": "how do I free up disk space",
+   "to": "model"
+  },
+  {
+   "ask": "why is the printer not printing",
+   "to": "model"
+  }
+ ]
+}

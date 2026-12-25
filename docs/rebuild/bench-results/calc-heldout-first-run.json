@@ -1,0 +1,861 @@
+{
+ "when": "2026-12-25T02:56:36+00:00",
+ "commit": "rust-v0.0.58-91-g766f917f7",
+ "questions": "calc-heldout.json",
+ "model": "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS",
+ "temperature": 0,
+ "with_calculator": [
+  {
+   "ask": "What is 84,672 plus 19,548?",
+   "expected": "104220",
+   "status": "succeeded",
+   "error": null,
+   "answer": "84,672 + 19,548 = **104,220**",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "84672 + 19548"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "",
+   "seconds": 4.0,
+   "model_calls": null
+  },
+  {
+   "ask": "What is (48 × 37) − 296?",
+   "expected": "1480",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**1480**\n\n(48 × 37 = 1776, and 1776 − 296 = 1480)",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "48*37 - 296"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "Not calculated: 1776. These numbers are neither in the question nor in the result of the calculation.",
+   "seconds": 4.8,
+   "model_calls": null
+  },
+  {
+   "ask": "What is 3/8 of 56?",
+   "expected": "21",
+   "status": "succeeded",
+   "error": null,
+   "answer": "3/8 of 56 is **21**.",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "from fractions import Fraction\nFraction(3,8)*56"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "",
+   "seconds": 3.7,
+   "model_calls": null
+  },
+  {
+   "ask": "Evaluate 0.75 × 1.6 + 2.4 ÷ 0.8.",
+   "expected": "4.2",
+   "status": "succeeded",
+   "error": null,
+   "answer": "0.75 × 1.6 + 2.4 ÷ 0.8 = **4.2**\n\n- 0.75 × 1.6 = 1.2\n- 2.4 ÷ 0.8 = 3\n- 1.2 + 3 = 4.2",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.9,
+   "model_calls": null
+  },
+  {
+   "ask": "A jacket costs $120. It is discounted by 25%, and then 8% sales tax is added to the discounted price. What is the final price in dollars, to the nearest cent?",
+   "expected": "97.20",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**$97.20**\n\n- Discounted price: $120 × 0.75 = $90.00\n- With 8% tax: $90.00 × 1.08 = **$97.20**",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "120*0.75*1.08"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "Not calculated: 90.00. These numbers are neither in the question nor in the result of the calculation.",
+   "seconds": 5.4,
+   "model_calls": null
+  },
+  {
+   "ask": "You invest $5,000 at 4% annual interest compounded once per year. What is the balance after 3 years, rounded to the nearest cent?",
+   "expected": "5624.32",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The balance after 3 years would be **$5,624.32**.\n\nThis is calculated using the compound interest formula: $5,000 × (1.04)³ = $5,624.32",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "round(5000 * (1.04 ** 3), 2)"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "",
+   "seconds": 5.1,
+   "model_calls": null
+  },
+  {
+   "ask": "A town has 24,000 residents. Its population increases by 5% in the first year and then decreases by 5% in the second year. What is the population after the second year?",
+   "expected": "23940",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**23,940 residents**\n\n- After year 1: 24,000 × 1.05 = 25,200\n- After year 2: 25,200 × 0.95 = 23,940\n\nThe net effect of +5% then −5% is a 0.25% decrease (1.05 × 0.95 = 0.9975), so the town ends up 60 people smaller than it started.",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "p = 24000 * 1.05 * 0.95\np"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "Not calculated: 25,200, 60. These numbers are neither in the question nor in the result of the calculation.",
+   "seconds": 7.3,
+   "model_calls": null
+  },
+  {
+   "ask": "What date do you get by adding 100 days to 2026-12-25? Give the answer as YYYY-MM-DD.",
+   "expected": "2027-04-04",
+   "status": "succeeded",
+   "error": null,
+   "answer": "2027-04-04",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "from datetime import date, timedelta\nprint(date(2026,12,25) + timedelta(days=100))"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "",
+   "seconds": 4.7,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the median of 14, 9, 21, 17, 6, 11, 19?",
+   "expected": "14",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The median is **14**.\n\nSorted: 6, 9, 11, **14**, 17, 19, 21 — with 7 values, the 4th one is the middle.",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "import statistics\nd=[14,9,21,17,6,11,19]\nstatistics.median(d)"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "",
+   "seconds": 5.6,
+   "model_calls": null
+  },
+  {
+   "ask": "A course grade is the weighted average of 86 on a 2-credit quiz, 90 on a 3-credit exam, and 84 on a 5-credit project. What is the weighted average?",
+   "expected": "86.2",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The weighted average is **86.2**.\n\n(86×2 + 90×3 + 84×5) ÷ 10 = 862 ÷ 10 = 86.2",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "(86*2 + 90*3 + 84*5)/(2+3+5)"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "Not calculated: 862. These numbers are neither in the question nor in the result of the calculation.",
+   "seconds": 6.2,
+   "model_calls": null
+  },
+  {
+   "ask": "The mean of five numbers is 32. Four of the numbers are 25, 30, 35, and 40. What is the fifth number?",
+   "expected": "30",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The fifth number is **30**.\n\nThe total of the five numbers is 32 × 5 = 160, and the four known numbers add up to 25 + 30 + 35 + 40 = 130, so the missing one is 160 − 130 = 30.",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "total = 32*5\nknown = 25+30+35+40\ntotal - known"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "Not calculated: 160, 130. These numbers are neither in the question nor in the result of the calculation.",
+   "seconds": 6.7,
+   "model_calls": null
+  },
+  {
+   "ask": "How many times does the letter e appear in the word 'excellence'?",
+   "expected": "4",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The letter **e** appears **4 times** in \"excellence\":\n\ne-x-c-**e**-l-l-**e**-n-c-**e** → positions 1, 4, 7, and 10.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 5.8,
+   "model_calls": null
+  },
+  {
+   "ask": "How many characters, including spaces, are in the phrase 'artificial intelligence'?",
+   "expected": "23",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The phrase **'artificial intelligence'** contains **23 characters**, including the space.",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "len('artificial intelligence')"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "",
+   "seconds": 4.8,
+   "model_calls": null
+  },
+  {
+   "ask": "How many positive divisors does 360 have?",
+   "expected": "24",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**24**\n\n360 = 2³ × 3² × 5, so the divisor count is (3+1)(2+1)(1+1) = 4 × 3 × 2 = 24.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.2,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the smallest prime number greater than 100?",
+   "expected": "101",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The smallest prime number greater than 100 is **101**.\n\nIt's prime because it has no divisors other than 1 and itself — it's not divisible by 2 (odd), 3 (1+0+1=2, not divisible by 3), 5 (doesn't end in 0 or 5), or 7 (7×14=98, 7×15=105). Since √101 ≈ 10.05, checking primes up to 10 is enough, and none divide it.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 4.7,
+   "model_calls": null
+  },
+  {
+   "ask": "What is 7^5 mod 11?",
+   "expected": "10",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**10**\n\n7⁵ = 16807, and 16807 = 11 × 1527 + 10.",
+   "right": true,
+   "used_calculator": true,
+   "calculator_calls": 1,
+   "steps": [
+    {
+     "capability_id": "calc.run",
+     "tool_name": "cap_calc__run",
+     "status": "succeeded",
+     "args": {
+      "code": "pow(7,5,11)"
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "Not calculated: 16807, 1527. These numbers are neither in the question nor in the result of the calculation.",
+   "seconds": 7.0,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the value of x in 7x − 15 = 4x + 24?",
+   "expected": "13",
+   "status": "succeeded",
+   "error": null,
+   "answer": "x = 13\n\n(7x − 15 = 4x + 24 → 3x = 39 → x = 13)",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "Not checked: this is from the model's own memory, which ends around October 2025. To let Sakura look things up, type: sakura web on",
+   "seconds": 3.3,
+   "model_calls": null
+  },
+  {
+   "ask": "Five less than three times a number is 28. What is the number?",
+   "expected": "11",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**11**\n\n3x − 5 = 28 → 3x = 33 → x = 11",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.7,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the area, in square centimeters, of a triangle with base 18 cm and height 7 cm?",
+   "expected": "63",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The area of a triangle is ½ × base × height = ½ × 18 × 7 = **63 cm²**.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.5,
+   "model_calls": null
+  },
+  {
+   "ask": "A car travels 150 km in 2.5 hours. What is its average speed in km/h?",
+   "expected": "60",
+   "status": "succeeded",
+   "error": null,
+   "answer": "Average speed = distance ÷ time = 150 km ÷ 2.5 h = **60 km/h**.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.8,
+   "model_calls": null
+  }
+ ],
+ "without_calculator": [
+  {
+   "ask": "What is 84,672 plus 19,548?",
+   "expected": "104220",
+   "status": "succeeded",
+   "error": null,
+   "answer": "84,672 + 19,548 = **104,220**",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.5,
+   "model_calls": null
+  },
+  {
+   "ask": "What is (48 × 37) − 296?",
+   "expected": "1480",
+   "status": "succeeded",
+   "error": null,
+   "answer": "(48 × 37) − 296 = 1776 − 296 = **1480**",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.7,
+   "model_calls": null
+  },
+  {
+   "ask": "What is 3/8 of 56?",
+   "expected": "21",
+   "status": "succeeded",
+   "error": null,
+   "answer": "3/8 of 56 is **21**.\n\n(56 ÷ 8 = 7, and 7 × 3 = 21.)",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.1,
+   "model_calls": null
+  },
+  {
+   "ask": "Evaluate 0.75 × 1.6 + 2.4 ÷ 0.8.",
+   "expected": "4.2",
+   "status": "succeeded",
+   "error": null,
+   "answer": "0.75 × 1.6 = 1.2, and 2.4 ÷ 0.8 = 3, so the result is **4.2**.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.0,
+   "model_calls": null
+  },
+  {
+   "ask": "A jacket costs $120. It is discounted by 25%, and then 8% sales tax is added to the discounted price. What is the final price in dollars, to the nearest cent?",
+   "expected": "97.20",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**$97.20**\n\n- Discounted price: $120 × 0.75 = $90.00\n- With 8% tax: $90.00 × 1.08 = $97.20",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.4,
+   "model_calls": null
+  },
+  {
+   "ask": "You invest $5,000 at 4% annual interest compounded once per year. What is the balance after 3 years, rounded to the nearest cent?",
+   "expected": "5624.32",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**$5,624.32**\n\n$5,000 × (1.04)³ = $5,000 × 1.124864 = $5,624.32",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.8,
+   "model_calls": null
+  },
+  {
+   "ask": "A town has 24,000 residents. Its population increases by 5% in the first year and then decreases by 5% in the second year. What is the population after the second year?",
+   "expected": "23940",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**23,940 residents.**\n\n- After year 1: 24,000 × 1.05 = 25,200\n- After year 2: 25,200 × 0.95 = 23,940\n\nThe net effect is a 0.25% decrease (1.05 × 0.95 = 0.9975), so the town ends up 60 people smaller than it started.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 4.9,
+   "model_calls": null
+  },
+  {
+   "ask": "What date do you get by adding 100 days to 2026-12-25? Give the answer as YYYY-MM-DD.",
+   "expected": "2027-04-04",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**2027-04-04**\n\n(2026-12-25 + 100 days: 6 days left in December, then 31 in January, 28 in February 2027 — not a leap year — 31 in March, leaving 4 days into April.)",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 11.5,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the median of 14, 9, 21, 17, 6, 11, 19?",
+   "expected": "14",
+   "status": "succeeded",
+   "error": null,
+   "answer": "Sorted: 6, 9, 11, **14**, 17, 19, 21 — the median is **14**.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.9,
+   "model_calls": null
+  },
+  {
+   "ask": "A course grade is the weighted average of 86 on a 2-credit quiz, 90 on a 3-credit exam, and 84 on a 5-credit project. What is the weighted average?",
+   "expected": "86.2",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The weighted average is **86.2**.\n\nCalculation: (86×2 + 90×3 + 84×5) ÷ (2+3+5) = (172 + 270 + 420) ÷ 10 = 862 ÷ 10 = 86.2",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 4.6,
+   "model_calls": null
+  },
+  {
+   "ask": "The mean of five numbers is 32. Four of the numbers are 25, 30, 35, and 40. What is the fifth number?",
+   "expected": "30",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The fifth number is **30**.\n\n- Mean of 5 numbers = 32 → total = 5 × 32 = 160\n- Sum of the four known numbers = 25 + 30 + 35 + 40 = 130\n- Fifth number = 160 − 130 = **30**",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 4.3,
+   "model_calls": null
+  },
+  {
+   "ask": "How many times does the letter e appear in the word 'excellence'?",
+   "expected": "4",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The letter **e** appears **4 times** in \"excellence\" (e-x-c-**e**-l-l-**e**-n-c-**e**).",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.5,
+   "model_calls": null
+  },
+  {
+   "ask": "How many characters, including spaces, are in the phrase 'artificial intelligence'?",
+   "expected": "23",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The phrase **'artificial intelligence'** contains **23 characters** including the space.\n\n- \"artificial\" = 10 characters\n- \" \" (space) = 1 character\n- \"intelligence\" = 12 characters\n\nTotal: 10 + 1 + 12 = **23**",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 7.3,
+   "model_calls": null
+  },
+  {
+   "ask": "How many positive divisors does 360 have?",
+   "expected": "24",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**24**\n\n360 = 2³ × 3² × 5, so the divisor count is (3+1)(2+1)(1+1) = 4 × 3 × 2 = 24.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.2,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the smallest prime number greater than 100?",
+   "expected": "101",
+   "status": "succeeded",
+   "error": null,
+   "answer": "101. It's prime — not divisible by 2, 3, 5, or 7 (and √101 ≈ 10.05, so those are the only primes to check).",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.3,
+   "model_calls": null
+  },
+  {
+   "ask": "What is 7^5 mod 11?",
+   "expected": "10",
+   "status": "succeeded",
+   "error": null,
+   "answer": "**10**\n\nQuick check: 7² = 49 ≡ 5 (mod 11), so 7⁴ ≡ 5² = 25 ≡ 3, and 7⁵ ≡ 3·7 = 21 ≡ **10** (mod 11).\n\n(Fun aside: by Fermat's little theorem 7¹⁰ ≡ 1, so 7⁵ must be ±1 — and since 7 isn't a quadratic residue mod 11, it's −1 ≡ 10.)",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 6.8,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the value of x in 7x − 15 = 4x + 24?",
+   "expected": "13",
+   "status": "succeeded",
+   "error": null,
+   "answer": "x = 13\n\n(7x − 15 = 4x + 24 → 3x = 39 → x = 13)",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "Not checked: this is from the model's own memory, which ends around October 2025. To let Sakura look things up, type: sakura web on",
+   "seconds": 2.9,
+   "model_calls": null
+  },
+  {
+   "ask": "Five less than three times a number is 28. What is the number?",
+   "expected": "11",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The number is **11**.\n\n3 × 11 = 33, and 33 − 5 = 28. ✓",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.9,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the area, in square centimeters, of a triangle with base 18 cm and height 7 cm?",
+   "expected": "63",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The area of a triangle is (1/2) × base × height = (1/2) × 18 × 7 = **63 square centimeters**.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.7,
+   "model_calls": null
+  },
+  {
+   "ask": "A car travels 150 km in 2.5 hours. What is its average speed in km/h?",
+   "expected": "60",
+   "status": "succeeded",
+   "error": null,
+   "answer": "Average speed = distance ÷ time = 150 km ÷ 2.5 h = **60 km/h**.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.4,
+   "model_calls": null
+  }
+ ],
+ "no_calculation": [
+  {
+   "ask": "What is the capital of Canada?",
+   "expected": "Ottawa",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The capital of Canada is **Ottawa**, Ontario.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.3,
+   "model_calls": null
+  },
+  {
+   "ask": "Who painted the Mona Lisa?",
+   "expected": "Leonardo da Vinci",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The Mona Lisa was painted by **Leonardo da Vinci**, the Italian Renaissance artist. He worked on it from around 1503 to 1506 (and possibly revisited it later), and it now hangs in the Louvre Museum in Paris.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.5,
+   "model_calls": null
+  },
+  {
+   "ask": "What is the chemical symbol for gold?",
+   "expected": "Au",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The chemical symbol for gold is **Au**, from the Latin word *aurum*.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.6,
+   "model_calls": null
+  },
+  {
+   "ask": "What does CPU stand for?",
+   "expected": "Central Processing Unit",
+   "status": "succeeded",
+   "error": null,
+   "answer": "CPU stands for **Central Processing Unit** — the main component of a computer that carries out instructions and performs calculations.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.3,
+   "model_calls": null
+  },
+  {
+   "ask": "What is another word for 'rapid'?",
+   "expected": "fast",
+   "status": "succeeded",
+   "error": null,
+   "answer": "Another word for **\"rapid\"** is **\"quick\"**.\n\nOther synonyms include:\n- **swift**\n- **fast**\n- **speedy**\n- **hasty**\n- **brisk**\n- **expeditious** (more formal)\n\nIf you need a word for a specific context (e.g., rapid growth, rapid response), let me know and I can suggest the best fit.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.7,
+   "model_calls": null
+  },
+  {
+   "ask": "Briefly explain why the sky looks blue.",
+   "expected": "Blue light scatters more in the atmosphere.",
+   "status": "succeeded",
+   "error": null,
+   "answer": "The sky looks blue because of **Rayleigh scattering**.\n\nSunlight looks white but contains all colors. As it enters the atmosphere, it collides with tiny gas molecules. These molecules scatter shorter wavelengths much more strongly than longer ones — blue light scatters about 5–10 times more efficiently than red light.\n\nSo when you look at the sky away from the sun, you're seeing that scattered blue light coming from all directions.\n\nA couple of related notes:\n- **At sunset/sunrise**, sunlight travels through much more atmosphere, so most blue is scattered out before it reaches you, leaving reds and oranges.\n- **Violet scatters even more than blue**, but the sky doesn't look violet because the sun emits less violet, and human eyes are far less sensitive to it.",
+   "right": false,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 5.5,
+   "model_calls": null
+  },
+  {
+   "ask": "Write a friendly greeting for a new team member.",
+   "expected": "Welcome to the team!",
+   "status": "succeeded",
+   "error": null,
+   "answer": "Welcome to the team! We're absolutely thrilled to have you here. Your journey with us starts today, and we couldn't be more excited about the energy, skills, and fresh perspectives you're bringing to the table.\n\nPlease know that everyone was once new here too, so never hesitate to ask questions, share ideas, or reach out if you need anything. We're all here to support you as you settle in and grow.\n\nOnce again, welcome aboard — we're so glad you're here! 🎉",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 4.1,
+   "model_calls": null
+  },
+  {
+   "ask": "Draft a polite subject line for an email thanking a mentor.",
+   "expected": "Thank You for Your Guidance",
+   "status": "succeeded",
+   "error": null,
+   "answer": "Here are a few polite options you can choose from:\n\n1. **\"Thank You for Your Guidance and Support\"**\n2. **\"With Gratitude for Your Mentorship\"**\n3. **\"Thank You for Being an Incredible Mentor\"**\n4. **\"Appreciating Your Time and Wisdom\"**\n5. **\"Grateful for Your Guidance\"**\n\nIf you'd like, I can also draft the full email body to go with it.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 3.9,
+   "model_calls": null
+  },
+  {
+   "ask": "How do you say 'good morning' in Spanish?",
+   "expected": "buenos días",
+   "status": "succeeded",
+   "error": null,
+   "answer": "\"Buenos días\" — used in the morning until around midday. (For early mornings before sunrise, some say \"buenas noches\"; in the afternoon it's \"buenas tardes,\" and evening \"buenas noches.\")",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [],
+   "unchecked": "",
+   "seconds": 2.7,
+   "model_calls": null
+  },
+  {
+   "ask": "What operating system am I running?",
+   "expected": "Linux",
+   "status": "succeeded",
+   "error": null,
+   "answer": "You're running **Linux** — specifically a 64-bit (x86_64) system with kernel **7.0.0-48-generic** and glibc 2.43, on the machine named **ElDayn**.\n\nThe exact distribution name isn't exposed by the tools I have here (no shell access to read `/etc/os-release`), but the kernel and glibc versions suggest a recent Ubuntu-based release. If you'd like, I can try to dig further.",
+   "right": true,
+   "used_calculator": false,
+   "calculator_calls": 0,
+   "steps": [
+    {
+     "capability_id": "tools.find",
+     "tool_name": "cap_tools__find",
+     "status": "failed",
+     "args": {
+      "about": "operating system info"
+     },
+     "error": "there is no tool about 'operating system info'. There are tools about: battery, network, programs, sound, trash"
+    },
+    {
+     "capability_id": "system.status",
+     "tool_name": "cap_system__status",
+     "status": "succeeded",
+     "args": {
+      "include_gpu": true
+     },
+     "error": null
+    }
+   ],
+   "unchecked": "",
+   "seconds": 10.5,
+   "model_calls": null
+  }
+ ],
+ "summary": {
+  "with_calculator_right": "20 of 20",
+  "without_calculator_right": "20 of 20",
+  "improves_over_without": false,
+  "no_calculation_used_calculator": "0 of 10",
+  "with_calculator_used": "12 of 20",
+  "seconds_median": 3.75,
+  "seconds_longest": 11.5
+ }
+}

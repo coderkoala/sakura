@@ -1,0 +1,126 @@
+{
+ "questions": [
+  {
+   "ask": "What is 84,672 plus 19,548?",
+   "answer": "104220"
+  },
+  {
+   "ask": "What is (48 × 37) − 296?",
+   "answer": "1480"
+  },
+  {
+   "ask": "What is 3/8 of 56?",
+   "answer": "21"
+  },
+  {
+   "ask": "Evaluate 0.75 × 1.6 + 2.4 ÷ 0.8.",
+   "answer": "4.2"
+  },
+  {
+   "ask": "A jacket costs $120. It is discounted by 25%, and then 8% sales tax is added to the discounted price. What is the final price in dollars, to the nearest cent?",
+   "answer": "97.20"
+  },
+  {
+   "ask": "You invest $5,000 at 4% annual interest compounded once per year. What is the balance after 3 years, rounded to the nearest cent?",
+   "answer": "5624.32"
+  },
+  {
+   "ask": "A town has 24,000 residents. Its population increases by 5% in the first year and then decreases by 5% in the second year. What is the population after the second year?",
+   "answer": "23940"
+  },
+  {
+   "ask": "What date do you get by adding 100 days to 2026-12-25? Give the answer as YYYY-MM-DD.",
+   "answer": "2027-04-04"
+  },
+  {
+   "ask": "What is the median of 14, 9, 21, 17, 6, 11, 19?",
+   "answer": "14"
+  },
+  {
+   "ask": "A course grade is the weighted average of 86 on a 2-credit quiz, 90 on a 3-credit exam, and 84 on a 5-credit project. What is the weighted average?",
+   "answer": "86.2"
+  },
+  {
+   "ask": "The mean of five numbers is 32. Four of the numbers are 25, 30, 35, and 40. What is the fifth number?",
+   "answer": "30"
+  },
+  {
+   "ask": "How many times does the letter e appear in the word 'excellence'?",
+   "answer": "4"
+  },
+  {
+   "ask": "How many characters, including spaces, are in the phrase 'artificial intelligence'?",
+   "answer": "23"
+  },
+  {
+   "ask": "How many positive divisors does 360 have?",
+   "answer": "24"
+  },
+  {
+   "ask": "What is the smallest prime number greater than 100?",
+   "answer": "101"
+  },
+  {
+   "ask": "What is 7^5 mod 11?",
+   "answer": "10"
+  },
+  {
+   "ask": "What is the value of x in 7x − 15 = 4x + 24?",
+   "answer": "13"
+  },
+  {
+   "ask": "Five less than three times a number is 28. What is the number?",
+   "answer": "11"
+  },
+  {
+   "ask": "What is the area, in square centimeters, of a triangle with base 18 cm and height 7 cm?",
+   "answer": "63"
+  },
+  {
+   "ask": "A car travels 150 km in 2.5 hours. What is its average speed in km/h?",
+   "answer": "60"
+  }
+ ],
+ "no_calculation": [
+  {
+   "ask": "What is the capital of Canada?",
+   "answer": "Ottawa"
+  },
+  {
+   "ask": "Who painted the Mona Lisa?",
+   "answer": "Leonardo da Vinci"
+  },
+  {
+   "ask": "What is the chemical symbol for gold?",
+   "answer": "Au"
+  },
+  {
+   "ask": "What does CPU stand for?",
+   "answer": "Central Processing Unit"
+  },
+  {
+   "ask": "What is another word for 'rapid'?",
+   "answer": "fast"
+  },
+  {
+   "ask": "Briefly explain why the sky looks blue.",
+   "answer": "Blue light scatters more in the atmosphere."
+  },
+  {
+   "ask": "Write a friendly greeting for a new team member.",
+   "answer": "Welcome to the team!"
+  },
+  {
+   "ask": "Draft a polite subject line for an email thanking a mentor.",
+   "answer": "Thank You for Your Guidance"
+  },
+  {
+   "ask": "How do you say 'good morning' in Spanish?",
+   "answer": "buenos días"
+  },
+  {
+   "ask": "What operating system am I running?",
+   "answer": "Linux"
+  }
+ ]
+}

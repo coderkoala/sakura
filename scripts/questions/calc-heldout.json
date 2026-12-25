@@ -1,0 +1,126 @@
+{
+ "questions": [
+  {
+   "ask": "What is the exact product of 846,275,913,084,726,193 and 592,817,460,395,184,627?",
+   "answer": "501687137588503377581201719977835011"
+  },
+  {
+   "ask": "How many times does the lowercase letter \"r\" appear in the following 240-character string: 'mxciyfjfuclsiuanoznchsyywgtgimwlogoyasfzohsjwprqjfapcbwksjhqzdkxwjelzpjzyzifecwsjqbiorrxxrvylgnixgyqfwsswaniudufqxmjjtpxdmfeycwdwejzqcrhxyodsbukkkzkymtgrzsahtomkqlwnhmyzwngtsuoqlvdfmeljgccxxxbmlvxoarmaehgqcwydtrzpyohxtkpikzrqvqddaouvvpaiwzm'?",
+   "answer": "9"
+  },
+  {
+   "ask": "A jacket has a list price of 187.49. It is discounted by 23.5%, and then an 8.25% sales tax is applied to the discounted price. What is the final price rounded to 2 decimal places?",
+   "answer": "155.26"
+  },
+  {
+   "ask": "An investment of 12500.00 earns 4.35% annual interest compounded quarterly for 9 years. What is the balance rounded to the nearest cent?",
+   "answer": "18450.94"
+  },
+  {
+   "ask": "What calendar date is 1,000,000 days after 1900-01-01? Give the answer in YYYY-MM-DD format.",
+   "answer": "4637-11-28"
+  },
+  {
+   "ask": "What is the median of the following 14 numbers: 45.678, 12.345, 98.765, 23.456, 67.890, 34.567, 56.789, 78.901, 11.234, 89.012, 29.876, 41.235, 73.468, 52.109?",
+   "answer": "48.8935"
+  },
+  {
+   "ask": "What is the greatest common divisor of 1,071,027,623,213 and 2,034,958,556,821?",
+   "answer": "8675309"
+  },
+  {
+   "ask": "What is the largest prime factor of 862,683,593,117?",
+   "answer": "987659"
+  },
+  {
+   "ask": "What is the remainder when 123456789 raised to the power 987654321 is divided by 1000000007?",
+   "answer": "652541198"
+  },
+  {
+   "ask": "What is the sum of all positive integers up to and including 100,000 that are divisible by neither 7 nor 13?",
+   "answer": "3956056042"
+  },
+  {
+   "ask": "Solve for x: (7/11)x - 13/17 = (5/19)x + 23/29. Give the answer in the form x=p/q as a reduced fraction.",
+   "answer": "x=26752/6409"
+  },
+  {
+   "ask": "A circular sector has radius 7.35 cm and central angle 123.4 degrees. What is its area in square centimeters, rounded to 2 decimal places? Use pi = 3.141592653589793.",
+   "answer": "58.18"
+  },
+  {
+   "ask": "How many trailing zeros does 12345! have in its decimal representation?",
+   "answer": "3082"
+  },
+  {
+   "ask": "What is the sum of the decimal digits of 2 raised to the power 4096?",
+   "answer": "5623"
+  },
+  {
+   "ask": "A car travels 123.45 km in 2.75 hours, then 234.56 km in 4.25 hours without stopping. What is its average speed for the entire trip, rounded to 3 decimal places?",
+   "answer": "51.144"
+  },
+  {
+   "ask": "What is Euler's totient phi(1234567890), the number of positive integers up to 1234567890 that are relatively prime to 1234567890?",
+   "answer": "329040288"
+  },
+  {
+   "ask": "What is the determinant of the 3x3 matrix with rows (1.25, -2.5, 3.75), (4.2, 0.5, -1.1), and (-0.75, 2.25, 5.5)? Round to 4 decimal places.",
+   "answer": "99.0625"
+  },
+  {
+   "ask": "Starting with n = 1234567, repeatedly replace n by n/2 if n is even or by 3n+1 if n is odd. How many steps does it take to reach 1 for the first time?",
+   "answer": "111"
+  },
+  {
+   "ask": "A shipping container has a volume of 345.678 cubic feet. Using exactly 1 foot = 0.3048 meters, convert this volume to cubic meters, then take 85% of that result as the usable volume after packing losses. What is the usable volume rounded to 4 decimal places?",
+   "answer": "8.3202"
+  },
+  {
+   "ask": "Seven fair six-sided dice are rolled. What is the probability that the total is exactly 24? Give the answer as a decimal rounded to 6 decimal places.",
+   "answer": "0.085795"
+  }
+ ],
+ "no_calculation": [
+  {
+   "ask": "What is the capital of Canada?",
+   "answer": "Ottawa"
+  },
+  {
+   "ask": "Who wrote the novel Frankenstein?",
+   "answer": "Mary Shelley"
+  },
+  {
+   "ask": "What does the word 'ephemeral' mean?",
+   "answer": "lasting for a very short time"
+  },
+  {
+   "ask": "Why does the sky appear blue during the day?",
+   "answer": "Rayleigh scattering of shorter blue wavelengths"
+  },
+  {
+   "ask": "Translate 'Good morning, my friend' into Spanish.",
+   "answer": "Buenos días, mi amigo"
+  },
+  {
+   "ask": "Translate 'Where is the train station?' into French.",
+   "answer": "Où est la gare?"
+  },
+  {
+   "ask": "Rewrite the sentence 'Send me the file' as a polite request.",
+   "answer": "Could you please send me the file?"
+  },
+  {
+   "ask": "Write a one-sentence polite request asking a coworker to reschedule a meeting.",
+   "answer": "Could we please reschedule our meeting?"
+  },
+  {
+   "ask": "Explain why ice floats on liquid water.",
+   "answer": "ice is less dense than liquid water"
+  },
+  {
+   "ask": "On Linux, what does the command `chmod +x script.sh` do?",
+   "answer": "makes script.sh executable"
+  }
+ ]
+}

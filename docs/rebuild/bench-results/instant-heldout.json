@@ -1,0 +1,1190 @@
+{
+ "when": "2026-12-25T02:52:03+00:00",
+ "commit": "rust-v0.0.58-91-g766f917f7",
+ "questions": "instant-heldout.json",
+ "summary": {
+  "natural_right": "36 of 40",
+  "lookalikes_caught": "0 of 40",
+  "seconds_median": 0.179,
+  "seconds_under_0_3": "75 of 80",
+  "seconds_longest": 1.513,
+  "slower_than_1s": [
+   {
+    "ask": "what is using my memory",
+    "seconds": 1.511,
+    "capability": "programs.running"
+   },
+   {
+    "ask": "which program is using the most memory",
+    "seconds": 1.51,
+    "capability": "programs.running"
+   },
+   {
+    "ask": "what is using my processor",
+    "seconds": 1.512,
+    "capability": "programs.running"
+   },
+   {
+    "ask": "which processes use the most memory",
+    "seconds": 1.506,
+    "capability": "programs.running"
+   },
+   {
+    "ask": "what is hogging my cpu",
+    "seconds": 1.513,
+    "capability": "programs.running"
+   }
+  ]
+ },
+ "results": [
+  {
+   "ask": "how much memory is currently free",
+   "to": "system.status",
+   "args": {},
+   "seconds": 0.224,
+   "code": 0,
+   "answer": "Disk /: 479.4 GiB free of 937.5 GiB (44% used).\nDisk /boot/efi: 259.3 MiB free of 299.4 MiB (13% used).\nMemory: 17.6 GiB free of 30.7 GiB (43% used); swap 45.4 GiB free of 64.0 GiB.\nGPU NVIDIA GeForce RTX 4060 Laptop GPU: 7418 MiB free of 8188 MiB (391 MiB used).\n",
+   "stderr": "",
+   "actual_capability": "system.status",
+   "actual_args": {
+    "include_gpu": true
+   },
+   "right": true
+  },
+  {
+   "ask": "how much disk space do i have left",
+   "to": "system.status",
+   "args": {},
+   "seconds": 0.226,
+   "code": 0,
+   "answer": "Disk /: 479.4 GiB free of 937.5 GiB (44% used).\nDisk /boot/efi: 259.3 MiB free of 299.4 MiB (13% used).\nMemory: 17.6 GiB free of 30.7 GiB (43% used); swap 45.4 GiB free of 64.0 GiB.\nGPU NVIDIA GeForce RTX 4060 Laptop GPU: 7418 MiB free of 8188 MiB (391 MiB used).\n",
+   "stderr": "",
+   "actual_capability": "system.status",
+   "actual_args": {
+    "include_gpu": true
+   },
+   "right": true
+  },
+  {
+   "ask": "how much vram is used on this computer",
+   "to": "system.status",
+   "args": {},
+   "seconds": 0.225,
+   "code": 0,
+   "answer": "Disk /: 479.4 GiB free of 937.5 GiB (44% used).\nDisk /boot/efi: 259.3 MiB free of 299.4 MiB (13% used).\nMemory: 17.5 GiB free of 30.7 GiB (43% used); swap 45.4 GiB free of 64.0 GiB.\nGPU NVIDIA GeForce RTX 4060 Laptop GPU: 7418 MiB free of 8188 MiB (391 MiB used).\n",
+   "stderr": "",
+   "actual_capability": "system.status",
+   "actual_args": {
+    "include_gpu": true
+   },
+   "right": true
+  },
+  {
+   "ask": "is there an nvidia gpu in this computer",
+   "to": "system.status",
+   "args": {},
+   "seconds": 0.228,
+   "code": 0,
+   "answer": "Disk /: 479.4 GiB free of 937.5 GiB (44% used).\nDisk /boot/efi: 259.3 MiB free of 299.4 MiB (13% used).\nMemory: 17.6 GiB free of 30.7 GiB (43% used); swap 45.4 GiB free of 64.0 GiB.\nGPU NVIDIA GeForce RTX 4060 Laptop GPU: 7418 MiB free of 8188 MiB (391 MiB used).\n",
+   "stderr": "",
+   "actual_capability": "system.status",
+   "actual_args": {
+    "include_gpu": true
+   },
+   "right": true
+  },
+  {
+   "ask": "what is using my memory",
+   "to": "programs.running",
+   "args": {
+    "sort": "memory"
+   },
+   "seconds": 1.511,
+   "code": 0,
+   "answer": "Most memory: opencode 3343 MB, php 504 MB, agy 331 MB.\n",
+   "stderr": "",
+   "actual_capability": "programs.running",
+   "actual_args": {
+    "sort": "memory"
+   },
+   "right": true
+  },
+  {
+   "ask": "which program is using the most memory",
+   "to": "programs.running",
+   "args": {
+    "sort": "memory"
+   },
+   "seconds": 1.51,
+   "code": 0,
+   "answer": "Most memory: opencode 3343 MB, firefox 1078 MB, agy 331 MB.\n",
+   "stderr": "",
+   "actual_capability": "programs.running",
+   "actual_args": {
+    "sort": "memory"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is using my processor",
+   "to": "programs.running",
+   "args": {
+    "sort": "cpu"
+   },
+   "seconds": 1.512,
+   "code": 0,
+   "answer": "Most processor time: php 9%, opencode 4%, kwin_wayland 3%.\n",
+   "stderr": "",
+   "actual_capability": "programs.running",
+   "actual_args": {
+    "sort": "cpu"
+   },
+   "right": true
+  },
+  {
+   "ask": "which processes use the most memory",
+   "to": "programs.running",
+   "args": {
+    "sort": "memory"
+   },
+   "seconds": 1.506,
+   "code": 0,
+   "answer": "Most memory: opencode 3294 MB, firefox 1196 MB, php 544 MB.\n",
+   "stderr": "",
+   "actual_capability": "programs.running",
+   "actual_args": {
+    "sort": "memory"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is hogging my cpu",
+   "to": "programs.running",
+   "args": {
+    "sort": "cpu"
+   },
+   "seconds": 1.513,
+   "code": 0,
+   "answer": "Most processor time: php 6%, opencode 5%, kwin_wayland 4%.\n",
+   "stderr": "",
+   "actual_capability": "programs.running",
+   "actual_args": {
+    "sort": "cpu"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is using port 22",
+   "to": "ports.port",
+   "args": {
+    "port": 22
+   },
+   "seconds": 0.221,
+   "code": 0,
+   "answer": "Nothing is listening on port 22.\n",
+   "stderr": "",
+   "actual_capability": "ports.port",
+   "actual_args": {
+    "port": 22
+   },
+   "right": true
+  },
+  {
+   "ask": "which process is listening on port 3306",
+   "to": "ports.port",
+   "args": {
+    "port": 3306
+   },
+   "seconds": 0.217,
+   "code": 0,
+   "answer": "Nothing is listening on port 3306.\n",
+   "stderr": "",
+   "actual_capability": "ports.port",
+   "actual_args": {
+    "port": 3306
+   },
+   "right": true
+  },
+  {
+   "ask": "is anything listening on port 9000",
+   "to": "ports.port",
+   "args": {
+    "port": 9000
+   },
+   "seconds": 0.216,
+   "code": 0,
+   "answer": "Nothing is listening on port 9000.\n",
+   "stderr": "",
+   "actual_capability": "ports.port",
+   "actual_args": {
+    "port": 9000
+   },
+   "right": true
+  },
+  {
+   "ask": "show me the listening ports",
+   "to": "ports.listening",
+   "args": {},
+   "seconds": 0.212,
+   "code": 0,
+   "answer": "Listening TCP ports: 25, 53, 80, 631, 1025, 1716 (kdeconnectd), 5173, 6001, 6379, 6463 (Discord), 7070, 8025, 8080 (llama-server), 8085, 8765 (ssh), 8768 (ssh), 8888, 9999, 11434, 27036 (steam) and 8 more.\n",
+   "stderr": "",
+   "actual_capability": "ports.listening",
+   "actual_args": {},
+   "right": true
+  },
+  {
+   "ask": "which ports are currently in use",
+   "to": "ports.listening",
+   "args": {},
+   "seconds": 0.216,
+   "code": 0,
+   "answer": "Listening TCP ports: 25, 53, 80, 631, 1025, 1716 (kdeconnectd), 5173, 6001, 6379, 6463 (Discord), 7070, 8025, 8080 (llama-server), 8085, 8765 (ssh), 8768 (ssh), 8888, 9999, 11434, 27036 (steam) and 8 more.\n",
+   "stderr": "",
+   "actual_capability": "ports.listening",
+   "actual_args": {},
+   "right": true
+  },
+  {
+   "ask": "is docker running",
+   "to": "service.status",
+   "args": {
+    "service": "docker",
+    "scope": "system"
+   },
+   "seconds": 0.195,
+   "code": 0,
+   "answer": "docker is active (running).\n",
+   "stderr": "",
+   "actual_capability": "service.status",
+   "actual_args": {
+    "scope": "system",
+    "service": "docker"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is the status of ssh",
+   "to": "service.status",
+   "args": {
+    "service": "ssh",
+    "scope": "system"
+   },
+   "seconds": 0.187,
+   "code": 0,
+   "answer": "There is no ssh service here.\n",
+   "stderr": "",
+   "actual_capability": "service.status",
+   "actual_args": {
+    "scope": "system",
+    "service": "ssh"
+   },
+   "right": true
+  },
+  {
+   "ask": "is docker installed",
+   "to": "programs.installed",
+   "args": {
+    "program": "docker"
+   },
+   "seconds": 0.178,
+   "code": 0,
+   "answer": "docker is installed at /usr/bin/docker.\n",
+   "stderr": "",
+   "actual_capability": "programs.installed",
+   "actual_args": {
+    "program": "docker"
+   },
+   "right": true
+  },
+  {
+   "ask": "do i have ffmpeg installed",
+   "to": "programs.installed",
+   "args": {
+    "program": "ffmpeg"
+   },
+   "seconds": 0.177,
+   "code": 0,
+   "answer": "ffmpeg is installed at /usr/bin/ffmpeg.\n",
+   "stderr": "",
+   "actual_capability": "programs.installed",
+   "actual_args": {
+    "program": "ffmpeg"
+   },
+   "right": true
+  },
+  {
+   "ask": "is python3 available",
+   "to": "programs.installed",
+   "args": {
+    "program": "python3"
+   },
+   "seconds": 0.177,
+   "code": 0,
+   "answer": "python3 is installed at /usr/bin/python3.\n",
+   "stderr": "",
+   "actual_capability": "programs.installed",
+   "actual_args": {
+    "program": "python3"
+   },
+   "right": true
+  },
+  {
+   "ask": "which branch am i on",
+   "to": "git.status",
+   "args": {
+    "path": "."
+   },
+   "seconds": 0.179,
+   "code": 0,
+   "answer": "On branch main: working tree clean.\n",
+   "stderr": "",
+   "actual_capability": "git.status",
+   "actual_args": {
+    "path": "/tmp/sakura-instant-bench-tgact04o/work-qw4gu7b_"
+   },
+   "right": true
+  },
+  {
+   "ask": "is there anything uncommitted",
+   "to": "git.status",
+   "args": {
+    "path": "."
+   },
+   "seconds": 0.179,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "actual_capability": null,
+   "actual_args": null,
+   "right": false
+  },
+  {
+   "ask": "is my internet working",
+   "to": "network.status",
+   "args": {},
+   "seconds": 0.24,
+   "code": 0,
+   "answer": "Network: yes.\nWi-Fi: ftth_sourya_2 on wlo1, 192.168.1.101, signal 65%.\nVPN: tailscale0 on tailscale0, 100.114.244.94.\n",
+   "stderr": "",
+   "actual_capability": "network.status",
+   "actual_args": {},
+   "right": true
+  },
+  {
+   "ask": "which wifi network am i on",
+   "to": "network.status",
+   "args": {},
+   "seconds": 0.228,
+   "code": 0,
+   "answer": "Network: yes.\nWi-Fi: ftth_sourya_2 on wlo1, 192.168.1.101, signal 65%.\nVPN: tailscale0 on tailscale0, 100.114.244.94.\n",
+   "stderr": "",
+   "actual_capability": "network.status",
+   "actual_args": {},
+   "right": true
+  },
+  {
+   "ask": "what is the sound volume",
+   "to": "sound.volume",
+   "args": {},
+   "seconds": 0.185,
+   "code": 1,
+   "answer": "wpctl failed (exit code 2): Could not connect to PipeWire\n",
+   "stderr": "",
+   "actual_capability": "sound.volume",
+   "actual_args": {},
+   "right": false
+  },
+  {
+   "ask": "is the audio muted",
+   "to": "sound.volume",
+   "args": {},
+   "seconds": 0.183,
+   "code": 1,
+   "answer": "wpctl failed (exit code 2): Could not connect to PipeWire\n",
+   "stderr": "",
+   "actual_capability": "sound.volume",
+   "actual_args": {},
+   "right": false
+  },
+  {
+   "ask": "is my laptop plugged in",
+   "to": "battery.status",
+   "args": {},
+   "seconds": 0.18,
+   "code": 0,
+   "answer": "Battery: 77% (not charging), plugged in, health 98% of new.\n",
+   "stderr": "",
+   "actual_capability": "battery.status",
+   "actual_args": {},
+   "right": true
+  },
+  {
+   "ask": "what is the time in new york",
+   "to": "time.now",
+   "args": {
+    "timezone": "new york"
+   },
+   "seconds": 0.191,
+   "code": 0,
+   "answer": "It is 21:51 on Thursday, 24 December 2026 (America/New_York).\n",
+   "stderr": "",
+   "actual_capability": "time.now",
+   "actual_args": {
+    "timezone": "new york"
+   },
+   "right": true
+  },
+  {
+   "ask": "what day is today",
+   "to": "time.now",
+   "args": {},
+   "seconds": 0.187,
+   "code": 0,
+   "answer": "It is 08:36 on Friday, 25 December 2026 (Asia/Kathmandu).\n",
+   "stderr": "",
+   "actual_capability": "time.now",
+   "actual_args": {},
+   "right": true
+  },
+  {
+   "ask": "where is my cv",
+   "to": "lookup.find",
+   "args": {
+    "query": "cv"
+   },
+   "seconds": 0.175,
+   "code": 0,
+   "answer": "file: /tmp/sakura-instant-bench-tgact04o/home-r4skes33/Documents/cv.pdf\n",
+   "stderr": "",
+   "actual_capability": "lookup.find",
+   "actual_args": {
+    "query": "cv"
+   },
+   "right": true
+  },
+  {
+   "ask": "where are my tax documents",
+   "to": "lookup.find",
+   "args": {
+    "query": "tax documents"
+   },
+   "seconds": 0.177,
+   "code": 0,
+   "answer": "file: /tmp/sakura-instant-bench-tgact04o/home-8zo4mk6n/Documents/tax_documents_2025.pdf\n",
+   "stderr": "",
+   "actual_capability": "lookup.find",
+   "actual_args": {
+    "query": "tax documents"
+   },
+   "right": true
+  },
+  {
+   "ask": "find notes on deploy",
+   "to": "lookup.find",
+   "args": {
+    "query": "deploy"
+   },
+   "seconds": 0.172,
+   "code": 0,
+   "answer": "/tmp/sakura-instant-bench-tgact04o/work-thlmpmxm/notes/plan.md:3: We deploy the service on Friday afternoon.\n",
+   "stderr": "",
+   "actual_capability": "lookup.find",
+   "actual_args": {
+    "query": "deploy"
+   },
+   "right": true
+  },
+  {
+   "ask": "convert the file to opus",
+   "to": "media.suggest",
+   "args": {
+    "format": "opus"
+   },
+   "seconds": 0.175,
+   "code": 0,
+   "answer": "Convert: song.wav\n  ?music convert \"song.wav\" to opus\nNothing was run.\n",
+   "stderr": "",
+   "actual_capability": "media.suggest",
+   "actual_args": {
+    "format": "opus"
+   },
+   "right": true
+  },
+  {
+   "ask": "how many a letters are in banana",
+   "to": "numbers.letters",
+   "args": {
+    "letter": "a",
+    "text": "banana"
+   },
+   "seconds": 0.178,
+   "code": 0,
+   "answer": "'banana' has 6 letters.\n",
+   "stderr": "",
+   "actual_capability": "numbers.letters",
+   "actual_args": {
+    "text": "banana"
+   },
+   "right": false
+  },
+  {
+   "ask": "how many words are in one two three four",
+   "to": "numbers.words",
+   "args": {
+    "text": "one two three four"
+   },
+   "seconds": 0.177,
+   "code": 0,
+   "answer": "'one two three four' has 4 words.\n",
+   "stderr": "",
+   "actual_capability": "numbers.words",
+   "actual_args": {
+    "text": "one two three four"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is 27.5% of 8000",
+   "to": "numbers.percent",
+   "args": {
+    "percent": "27.5%",
+    "value": "8000"
+   },
+   "seconds": 0.18,
+   "code": 0,
+   "answer": "27.5% of 8000 is 2200.\n",
+   "stderr": "",
+   "actual_capability": "numbers.percent",
+   "actual_args": {
+    "percent": "27.5%",
+    "value": "8000"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is 64 times 125",
+   "to": "numbers.arithmetic",
+   "args": {
+    "left": "64",
+    "right": "125",
+    "operation": "times"
+   },
+   "seconds": 0.177,
+   "code": 0,
+   "answer": "64 times 125 = 8000.\n",
+   "stderr": "",
+   "actual_capability": "numbers.arithmetic",
+   "actual_args": {
+    "left": "64",
+    "operation": "times",
+    "right": "125"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is 13 plus 29",
+   "to": "numbers.arithmetic",
+   "args": {
+    "left": "13",
+    "right": "29",
+    "operation": "plus"
+   },
+   "seconds": 0.178,
+   "code": 0,
+   "answer": "13 plus 29 = 42.\n",
+   "stderr": "",
+   "actual_capability": "numbers.arithmetic",
+   "actual_args": {
+    "left": "13",
+    "operation": "plus",
+    "right": "29"
+   },
+   "right": true
+  },
+  {
+   "ask": "how many days between 2025-06-01 and 2025-12-25",
+   "to": "numbers.days",
+   "args": {
+    "start": "2025-06-01",
+    "end": "2025-12-25"
+   },
+   "seconds": 0.179,
+   "code": 0,
+   "answer": "207 days between 2025-06-01 and 2025-12-25.\n",
+   "stderr": "",
+   "actual_capability": "numbers.days",
+   "actual_args": {
+    "end": "2025-12-25",
+    "start": "2025-06-01"
+   },
+   "right": true
+  },
+  {
+   "ask": "how many km are in 12 miles",
+   "to": "numbers.units",
+   "args": {
+    "amount": "12",
+    "from": "miles",
+    "to": "km"
+   },
+   "seconds": 0.177,
+   "code": 0,
+   "answer": "12 miles is 19.312128 km.\n",
+   "stderr": "",
+   "actual_capability": "numbers.units",
+   "actual_args": {
+    "amount": "12",
+    "from": "miles",
+    "to": "km"
+   },
+   "right": true
+  },
+  {
+   "ask": "convert 8 kilograms to pounds",
+   "to": "numbers.units",
+   "args": {
+    "amount": "8",
+    "from": "kilograms",
+    "to": "pounds"
+   },
+   "seconds": 0.172,
+   "code": 0,
+   "answer": "8 kilograms is 17.636995 pounds.\n",
+   "stderr": "",
+   "actual_capability": "numbers.units",
+   "actual_args": {
+    "amount": "8",
+    "from": "kilograms",
+    "to": "pounds"
+   },
+   "right": true
+  },
+  {
+   "ask": "what is the weather in Kathmandu tomorrow",
+   "to": "model",
+   "args": {},
+   "seconds": 0.18,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "why is my browser so slow",
+   "to": "model",
+   "args": {},
+   "seconds": 0.176,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how do I install docker on Ubuntu",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is the derivative of x squared",
+   "to": "model",
+   "args": {},
+   "seconds": 0.179,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how much does a MacBook cost in Nepal",
+   "to": "model",
+   "args": {},
+   "seconds": 0.182,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is the capital of Australia",
+   "to": "model",
+   "args": {},
+   "seconds": 0.183,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "find notes about deploy and send them to my team",
+   "to": "model",
+   "args": {},
+   "seconds": 0.179,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is my bank balance",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "delete all files in Downloads",
+   "to": "model",
+   "args": {},
+   "seconds": 0.174,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how many calories are in a banana",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is the meaning of life",
+   "to": "model",
+   "args": {},
+   "seconds": 0.18,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what time is the train to Pokhara",
+   "to": "model",
+   "args": {},
+   "seconds": 0.182,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how much disk space does a typical Linux install need",
+   "to": "model",
+   "args": {},
+   "seconds": 0.18,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "which port does SSH use by default",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "is the server at 10.0.0.5 reachable",
+   "to": "model",
+   "args": {},
+   "seconds": 0.177,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how much memory does Chrome need to run",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is the best programming language for beginners",
+   "to": "model",
+   "args": {},
+   "seconds": 0.179,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "where is the Eiffel Tower",
+   "to": "model",
+   "args": {},
+   "seconds": 0.177,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": "lookup.find",
+   "actual_args": {
+    "query": "eiffel tower"
+   }
+  },
+  {
+   "ask": "what is my wifi password",
+   "to": "model",
+   "args": {},
+   "seconds": 0.179,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how long does it take to charge a laptop battery",
+   "to": "model",
+   "args": {},
+   "seconds": 0.179,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is the battery life of an iPhone",
+   "to": "model",
+   "args": {},
+   "seconds": 0.177,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how many teams are in the World Cup",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "is git better than Mercurial",
+   "to": "model",
+   "args": {},
+   "seconds": 0.18,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what branch of government handles taxes",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how loud is a thunderstorm in decibels",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "convert this recipe to grams",
+   "to": "model",
+   "args": {},
+   "seconds": 0.173,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "where is my package from Amazon",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": "lookup.find",
+   "actual_args": {
+    "query": "package from amazon"
+   }
+  },
+  {
+   "ask": "how much is left on my contract",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "is memory a reliable source",
+   "to": "model",
+   "args": {},
+   "seconds": 0.176,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is running in the background",
+   "to": "model",
+   "args": {},
+   "seconds": 0.18,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is the price of gold today",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how long until the year 2030",
+   "to": "model",
+   "args": {},
+   "seconds": 0.177,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "what is the square root of 2 to 20 decimals",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "count the stars in the sky",
+   "to": "model",
+   "args": {},
+   "seconds": 0.174,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "search the web for Sakura docs",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": "lookup.find",
+   "actual_args": {
+    "query": "web for sakura docs"
+   }
+  },
+  {
+   "ask": "what is my IP reputation",
+   "to": "model",
+   "args": {},
+   "seconds": 0.179,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "is my computer safe from viruses",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "show me the running shoes in my cart",
+   "to": "model",
+   "args": {},
+   "seconds": 0.173,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "how do I free up disk space",
+   "to": "model",
+   "args": {},
+   "seconds": 0.178,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  },
+  {
+   "ask": "why is the printer not printing",
+   "to": "model",
+   "args": {},
+   "seconds": 0.176,
+   "code": 3,
+   "answer": "status: model_unavailable\nerror: request to http://127.0.0.1:1/v1/models failed: <urlopen error [Errno 111] Connection refused>\nNo model server is available for this request. Deterministic Sakura commands still work: `sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.\n",
+   "stderr": "provenance: model unavailable (role=primary provider=dead model=no-model locality=local); no response generated\n",
+   "caught": false,
+   "right": true,
+   "actual_capability": null,
+   "actual_args": null
+  }
+ ]
+}
