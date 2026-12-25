@@ -150,6 +150,7 @@ sakura renewals add ITEM --kind KIND --expires YYYY-MM-DD [--lead-days N] [--ref
 sakura mail import PATH... [--mailbox inbox|sent|archive|spam] [--read|--unread]|add --from-email EMAIL [--from-name NAME] [--to EMAIL ...] [--cc EMAIL ...] [--subject TEXT] [--body TEXT|--body-file F] [--received DATE|ISO] [--message-id ID] [--in-reply-to ID] [--mailbox ...] [--read|--unread]|list [--mailbox ...] [--read|--unread] [--limit N]|triage [--limit N]|show ID|thread REF|search QUERY... [--limit N]|read ID|unread ID|label ID CATEGORY|auto|delete ID
 sakura capture TEXT...|add TEXT... [--source S]|inbox [--limit N]|list [--state inbox|triaged|dropped|all]|show ID|accept ID|route ID todo|reminder|note|event|expense [overrides]|drop ID|delete ID|expenses [--limit N]|hotkey [--toolkit auto|qt|kdialog] [--instructions]
 sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
+sakura self-health [--grace-seconds N] [--lookback-days N] [--json]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
 sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
@@ -1053,6 +1054,42 @@ sakura contacts show Priya
 sakura contacts due
 sakura contacts edit Priya --last-contacted today --clear notes
 ```
+
+## PA self-health and silent-failure detection
+
+`sakura self-health` (also gateway `self-health` and instant `is my assistant healthy` /
+`is my pa alive`) is a read-only red/green check that the assistant itself is alive and
+running scheduled work:
+
+- **jobs_timer:** `sakura-jobs.timer`/`.service` installed in the user systemd dir and
+  systemctl reports active + enabled (missing/inactive -> red with exact setup commands).
+- **jobs_worker:** the jobs worker records `jobs.worker.last_seen` heartbeat in
+  `session_state` on every `sakura jobs worker` run; green when last seen <= 180s ago.
+- **model_server / embedding_server:** probes configured primary/embeddings roles through
+  the normal model registry; green when reachable, red with model/base URL/detail when
+  unavailable (embedding role unconfigured is green optional).
+- **jobs_overdue:** active queued/scheduled/approval_required jobs past `due_at` by more
+  than `--grace-seconds` (default 120) or running past timeout+grace are listed.
+- **jobs_failed:** failed / verification_failed / approval_invalid jobs within
+  `--lookback-days` (default 7) are listed with ids, labels and errors.
+- **reminders_delivered:** every due reminder is checked for actual delivery evidence:
+  succeeded requires reminder log matching the message + passed verification + (when
+  notify expected) a local notification record; overdue/failed/missing-log/missing-
+  notification/stuck-running are reported as silent failures with codes
+  `reminder_overdue`, `reminder_failed`, `reminder_not_delivered`,
+  `reminder_not_notified`, `reminder_stuck`.
+
+```bash
+sakura self-health
+sakura self-health --json
+sakura self-health --grace-seconds 300 --lookback-days 14
+sakura jobs worker --once                # records the worker heartbeat
+```
+
+Exit code is 0 only when all seven checks are green; red prints `PA self-health: RED ...`
+with the failing checks and next steps. The underlying read-only capability is
+`pa.health {grace_seconds?, lookback_days?}`, verified by re-running against its recorded
+`as_of`; red results still verify because they accurately report the current state.
 
 ## Unified capture inbox
 

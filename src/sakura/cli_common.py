@@ -60,6 +60,7 @@ SUBCOMMANDS = [
     "renewals",
     "mail",
     "capture",
+    "self-health",
     "conversations",
     "data",
     "jobs",

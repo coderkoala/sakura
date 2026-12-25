@@ -16,6 +16,7 @@ from .contacts import city_today, format_card, summary_line, summary_of
 from .drafts import summary_line as draft_summary_line
 from .mail import mail_summary, triage_lines
 from .renewals import format_renewal, radar_lines
+from .selfhealth import health_lines
 from .waiting import waiting_summary
 from .render import (
     capability_lines,
@@ -50,6 +51,7 @@ class GatewayCommands:
                 "  renewals [list|radar|show ID]  renewals and document-expiry metadata with lead-time alerts (add/edit via CLI)",
                 "  mail [triage|list|show ID|thread REF]  local mail index and unread triage queue (import/add via CLI)",
                 "  capture [inbox|show ID]  quick-capture inbox and triage suggestions (add/accept via CLI or hotkey)",
+                "  self-health              PA self-health: timer/worker, model endpoints, overdue/failed jobs, reminder delivery",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -722,6 +724,14 @@ class GatewayCommands:
                 lines.append("usage: capture | capture inbox | capture show ID  (add/accept/route via CLI or sakura hotkey --capture)")
         except Exception as exc:
             lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_self_health(self, tokens: list[str]) -> None:
+        result = self.app.executor.execute("pa.health", {}, actor="user", source="cli")
+        if result.status == "succeeded" and result.output:
+            lines = health_lines(result.output)
+        else:
+            lines = [f"error: {result.error or result.status}"]
         self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:

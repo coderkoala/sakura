@@ -1100,6 +1100,9 @@ class Gateway(GatewayCommands):
         if command == "capture":
             self.handle_capture(tokens[1:])
             return True
+        if command == "self-health":
+            self.handle_self_health(tokens[1:])
+            return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])
             return True
