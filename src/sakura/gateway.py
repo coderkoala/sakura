@@ -40,6 +40,7 @@ from .mcp import mcp_lines, mcp_problem
 from .memory import MemoryError as NoteError
 from .namespace import NAMESPACES, note_to_remember, remember_this, route_argv, route_text
 from .planner import Paused, PlanResult
+from .personas import command_lines as persona_lines
 from .plans import PLAN_ID, route_remote
 from .proc import CancelToken, sigint_cancel
 from .remote import remote_lines
@@ -351,7 +352,7 @@ class Gateway(GatewayCommands):
     def _complete(self, text: str, before: list[str]) -> list[str]:
         app = self.app
         if not before:
-            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?checkup", "?disk", "?backup", "?project", "?log", "?compare"]
+            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?persona", "?checkup", "?disk", "?backup", "?project", "?log", "?compare"]
         elif before[0] in ("capabilities", "capability", "do", "preview") and len(before) == 1:
             options = [cap.id for cap in app.registry.list()]
         elif before[0] == "approve":
@@ -793,6 +794,9 @@ class Gateway(GatewayCommands):
             self._ask(route.text or "")
         elif route.kind == "report":
             self.emit_block(report_lines(self.app, route.text or ""))
+        elif route.kind == "persona":
+            lines, _ok = persona_lines(self.app, route.text or "")
+            self.emit_block(lines)
         elif route.kind == "remember_last":
             self.remember_last(route.text or None)
         elif route.kind == "continue":

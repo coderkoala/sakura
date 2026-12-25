@@ -41,7 +41,7 @@ and an installed local llama.cpp service is started once; with web search off, a
 Sakura also searches normal notes, indexed documents and project files (path, line, date) and shows the local sources; a
 model-suggested note is saved only after approval, `remember this` saves the previous answer as a search-only note,
 `?continue` resumes the last conversation, `remember secret` stores credentials age-encrypted in the dotfiles secrets
-store (never in `sakura.db` or model context), and `[assistant]` sets style, English/Nepali language and active projects.
+store (never in `sakura.db` or model context), and `[assistant]` sets style, English/Nepali language, active projects and a default persona. Installed local personas/skills (`~/.agents/skills`, `~/.config/sakura/personas`) are listed and selected with `?persona` or used for one ask with `sakura ask --persona NAME`; only the local model prompt receives the selected persona (cloud never does), legacy external-tool sections are stripped, and persona text never overrides Sakura's rules or approvals.
 Read-only check-ups (`?checkup`, `?disk`, `?backup`, `?project`, `?log`, `?compare`) give a verdict first, at most five findings and a next step, check whether a backup can be read, and compare documents or spreadsheets without changing anything. In pipes and scripts it prints plain text with
 ASCII cards and provenance labels (deterministic capability, local/explicit-cloud model,
 tool/verification/doc/memory source). Persistent named sessions add opt-in

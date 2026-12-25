@@ -18,6 +18,7 @@ from .browser import BROWSER_IDS, BROWSER_RULE, OPEN_ID, STEPS, BrowserAccess
 from .calc import doubts as calc_doubts
 from .capabilities import Capability
 from .config import Config
+from . import personas as persona_library
 from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, notes_for_prompt, stamp, system_prompt
 from .conversations import ConversationStore
 from .db import Database, utc_now
@@ -353,13 +354,20 @@ class Planner:
             return []
         return notes_for_prompt(self.memory.list(include_sensitive=False), os.getcwd())
 
-    def _system_prompt(self, resolved: Any, rules: str, notes: list[str]) -> str:
+    def _persona_prompt(self, override: str | None = None) -> dict[str, Any] | None:
+        persona = persona_library.active_persona(self.db, self.config, override=override)
+        return persona.as_prompt() if persona is not None else None
+
+    def _system_prompt(
+        self, resolved: Any, rules: str, notes: list[str], *, persona: str | None = None
+    ) -> str:
         locality, knows_until = resolved.provider_config.locality, resolved.entry.knows_until
         return system_prompt(
             SYSTEM_PROMPT + rules if locality == "local" else CLOUD_PROMPT, model=resolved.entry.model, locality=locality,
             cwd=os.getcwd(), notes=notes, knows_until=month_name(knows_until) if knows_until else "",
             language=self.config.assistant_language, style=self.config.assistant_style,
             active_projects=self.config.assistant_active_projects,
+            persona=self._persona_prompt(persona) if locality == "local" else None,
         )
 
     def _lookups(self, messages: list[dict[str, Any]], text: str, notes: list[str], saved: bool) -> Lookups | None:
@@ -536,6 +544,7 @@ class Planner:
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
         after: tuple[Paused, ExecutionResult] | None = None,
         piped: Piped | None = None,
+        persona: str | None = None,
     ) -> PlanResult:
         """Answer one request. A `conversation_id` that already has messages is continued.
 
@@ -563,6 +572,7 @@ class Planner:
             on_event=on_event,
             after=after,
             piped=piped,
+            persona=persona,
         )
         result.elapsed_ms = int((time.monotonic() - started) * 1000)
         result.streamed = bool(timing.get("streamed", False))
@@ -595,10 +605,16 @@ class Planner:
         on_event: Callable[[str, dict[str, Any]], None] | None,
         after: tuple[Paused, ExecutionResult] | None,
         piped: Piped | None,
+        persona: str | None = None,
     ) -> PlanResult:
         role = role or self.config.default_role
         if not isinstance(text, str) or not text.strip():
             return PlanResult("invalid_request", error="request text must be non-empty", role=role)
+        if persona is not None and persona.strip().lower() not in ("", "off", "none"):
+            try:
+                persona_library.PersonaStore().get(persona)
+            except persona_library.PersonaError as exc:
+                return PlanResult("invalid_request", error=str(exc), role=role)
         try:
             overall_timeout = float(
                 timeout_s if timeout_s is not None else self.config.ask_timeout_s
@@ -811,7 +827,7 @@ class Planner:
             if offer:
                 user_text += f"\n\n{offer}"
             prompt = Prompt(
-                system=self._system_prompt(resolved, rules, notes),
+                system=self._system_prompt(resolved, rules, notes, persona=persona),
                 # The rest of the time facts are in the system prompt, which a cloud model does not get.
                 user=user_text,
                 tools=tools,
@@ -1195,6 +1211,7 @@ class Planner:
                                 "conversation_id": conv_id,
                                 "conversation_store": store,
                                 "extended_context": extended_context,
+                                "persona": persona,
                             },
                             lookups,
                             tried,

@@ -33,6 +33,7 @@ from .compare import compare_capabilities
 from .documents import citation_text
 from .instant_caps import instant_capabilities
 from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
+from .personas import persona_capabilities
 from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .verify import (
@@ -995,7 +996,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(calc_capability())
     for capability in instant_capabilities():
         registry.register(capability)
-    for capability in (*checkup_capabilities(), *compare_capabilities()):
+    for capability in (*checkup_capabilities(), *compare_capabilities(), *persona_capabilities()):
         registry.register(capability)
 
     registry.register(

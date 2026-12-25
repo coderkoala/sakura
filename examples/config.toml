@@ -91,6 +91,7 @@ conversation_retention_days = 0
 language = "auto"                   # "auto", "english" or "nepali"
 style = "concise"                   # "concise", "normal" or "detailed"
 active_projects = []                # absolute (or ~) project folders, at most 20
+persona = ""                        # installed persona/skill name, e.g. "data-analyst"; empty = none
 
 [gateway]
 page_lines = 20
