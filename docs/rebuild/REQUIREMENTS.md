@@ -586,8 +586,11 @@ questions. It adds no new authority: a library capability has the policy, approv
   (`src/sakura/library/temperature.py`, 3 tests), read CPU/GPU/NVMe/board temperatures and fan speeds from
   `/sys/class/hwmon` with invalid/out-of-range values skipped and a clear failure when no sensors exist. Added
   `files.checksum` (SHA-256 + byte size via `sha256sum`, independently re-checked with `hashlib`) and `files.kind`
-  (MIME type + byte size via `file`, re-checked) in `src/sakura/library/files.py` with 5 tests. Library is now
-  14 capabilities in 9 files and `sakura kit check` says all fine.
+  (MIME type + byte size via `file`, re-checked) in `src/sakura/library/files.py` with 5 tests. Added `packages.info`
+  (installed status/version/architecture from `dpkg-query`, missing package reported clearly) and `packages.owner`
+  (owning package(s) from `dpkg --search`, resolved file path, clear no-owner failure) in
+  `src/sakura/library/packages.py` with 6 tests. Library is now 16 capabilities in 10 files and `sakura kit check`
+  says all fine.
 - The shelf: the prompt names subjects, and at most 6 tools are listed below a message. 200 capabilities cost a message no
   more than 7 do.
 - Library tools are for local models only, and none may use the network.
@@ -953,6 +956,13 @@ model package where a model was used; evidence and exact output are in the linke
   efb64b...` matching the system `sha256sum` (23 bytes); `do files.kind` succeeded verified
   `the file type is application/pdf` (23 bytes); instant `what is the sha256 of report.pdf` answered with the same
   SHA-256 and byte count.
+- **Packages info/owner capability** (`src/sakura/library/packages.py`): tests in `tests/library/test_packages.py`
+  cover installed/removed/missing packages, invalid names, owning package, no-owner failure and missing programs;
+  `sakura kit check packages` and `tests/library` passed. Live throwaway-home check against real dpkg:
+  `do packages.info {"name":"bash"}` returned installed `5.3-2ubuntu1` (amd64) verified; missing package
+  `no-such-package-xyz` returned `installed=false` verified; `do packages.owner {"path":"/usr/bin/ls"}` resolved to
+  `/usr/lib/cargo/bin/coreutils/ls` and returned `rust-coreutils` verified; instant `what version of bash is
+  installed` answered `Package bash: version 5.3-2ubuntu1 (amd64) installed.`
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

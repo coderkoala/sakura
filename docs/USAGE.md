@@ -474,10 +474,10 @@ forget secret github-token                            # delete the encrypted fil
 ### The library
 
 More capabilities live in `src/sakura/library/`, one file per subject: `battery.status`, `files.checksum`,
-`files.kind`, `network.status`, `power.profile`, `power.set_profile`, `programs.running`, `screen.brightness`,
-`screen.set_brightness`, `sound.volume`, `sound.set_volume`, `sound.mute`, `temperature.now` and `trash.put` so far.
-They follow the same policy as the built-in ones: a model has to ask before it changes anything, and every result is
-checked by looking again.
+`files.kind`, `network.status`, `packages.info`, `packages.owner`, `power.profile`, `power.set_profile`,
+`programs.running`, `screen.brightness`, `screen.set_brightness`, `sound.volume`, `sound.set_volume`, `sound.mute`,
+`temperature.now` and `trash.put` so far. They follow the same policy as the built-in ones: a model has to ask before it
+changes anything, and every result is checked by looking again.
 
 ```bash
 sakura capabilities                 # everything, with its risk
@@ -489,6 +489,8 @@ sakura preview screen.set_brightness --args '{"percent": 50}'
 sakura do temperature.now           # CPU/GPU/NVMe temperatures and fan speed
 sakura do files.checksum --args '{"path": "report.pdf"}'
 sakura do files.kind --args '{"path": "report.pdf"}'
+sakura do packages.info --args '{"name": "bash"}'
+sakura do packages.owner --args '{"path": "/usr/bin/ls"}'
 sakura do sound.set_volume --args '{"percent": 40}'
 ```
 
