@@ -18,6 +18,7 @@ class RuntimePaths:
     local_path: Path
     routines_path: Path
     mcp_path: Path
+    discord_path: Path
     calendar_path: Path
     systemd_user_dir: Path
     repo_root: Path
@@ -49,6 +50,7 @@ class RuntimePaths:
         local_path = Path(env.get("SAKURA_LOCAL", config_dir / "local.toml")).expanduser()
         routines_path = Path(env.get("SAKURA_ROUTINES", config_dir / "routines.toml")).expanduser()
         mcp_path = Path(env.get("SAKURA_MCP", config_dir / "mcp.toml")).expanduser()
+        discord_path = Path(env.get("SAKURA_DISCORD", config_dir / "discord.toml")).expanduser()
         calendar_path = Path(
             env.get("SAKURA_CALENDAR", data_dir / "calendar.ics")
         ).expanduser()
@@ -66,6 +68,7 @@ class RuntimePaths:
             local_path=local_path,
             routines_path=routines_path,
             mcp_path=mcp_path,
+            discord_path=discord_path,
             calendar_path=calendar_path,
             systemd_user_dir=systemd_user_dir,
             repo_root=repo_root,

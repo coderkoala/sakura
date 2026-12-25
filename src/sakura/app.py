@@ -55,6 +55,7 @@ from .privacy_status import privacy_capabilities
 from .voice import VoiceStore, voice_capabilities
 from .brief import brief_capabilities
 from .spending import spending_capabilities
+from .discord_worker import discord_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -236,6 +237,7 @@ class SakuraApp:
             *voice_capabilities(),
             *brief_capabilities(),
             *spending_capabilities(),
+            *discord_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
