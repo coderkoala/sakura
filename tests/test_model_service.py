@@ -381,13 +381,18 @@ class ModelServiceInstallTests(ModelServiceTestBase):
         self.assertTrue(installed["written"])
         self.assertTrue(installed["changed"])
         self.assertEqual(unit_path.read_text(encoding="utf-8"), installed["unit"])
-        self.assertEqual(stat.S_IMODE(unit_path.stat().st_mode), 0o644)
+        self.assertEqual(stat.S_IMODE(unit_path.stat().st_mode), 0o600)
         self.assertTrue(installed["next_steps"])
 
         again = service.install(directory=custom_dir)
         self.assertFalse(again["written"])
         self.assertFalse(again["changed"])
         self.assertTrue(again["unchanged"])
+        unit_path.chmod(0o644)
+        tightened = service.install(directory=custom_dir)
+        self.assertFalse(tightened["written"])
+        self.assertTrue(tightened["permissions_changed"])
+        self.assertEqual(stat.S_IMODE(unit_path.stat().st_mode), 0o600)
 
         unit_path.write_text("# locally modified\n", encoding="utf-8")
         with self.assertRaises(ModelServiceError) as ctx:

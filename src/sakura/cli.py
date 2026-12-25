@@ -199,6 +199,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = remote_sub.add_parser("check", help="connect to every declared host, or to one, and show its status")
     sp.add_argument("host", nargs="?")
     _add_json(sp)
+    sp = remote_sub.add_parser("fleet", help="read-only status report for every declared computer, verdict first")
+    sp.add_argument("host", nargs="?")
+    _add_json(sp)
     remote_sub.add_parser("template", help="print an example remote.toml")
     p_remote.set_defaults(func=_cmd_remote)
 

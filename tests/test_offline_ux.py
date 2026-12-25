@@ -745,6 +745,38 @@ printf 'REPLY:%s\\n' "${{COMPREPLY[@]}}"
             self.assertIn("REPLY:?sysadmin", res.stdout)
             self.assertIn("REPLY:?music", res.stdout)
 
+    def test_interactive_shell_captures_only_the_last_command_and_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "TERM": "dumb"}
+            script = f"""
+set +e
+PROMPT_COMMAND='true'
+source "{REPO / 'shell' / 'sakura.bash'}"
+source "{REPO / 'shell' / 'sakura.bash'}"
+history -s 'make test' 2>/dev/null || true
+false
+__sakura_remember_last_command
+code=$?
+printf 'CTX=%s|%s|%s\n' "$SAKURA_LAST_COMMAND" "$SAKURA_LAST_STATUS" "$code"
+printf 'HOOKS=%s\n' "$(grep -o __sakura_remember_last_command <<< "$PROMPT_COMMAND" | wc -l)"
+printf 'PROMPT=%s\n' "$PROMPT_COMMAND"
+"""
+            res = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-i", "-c", script],
+                env=env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("CTX=make test|1|1", res.stdout)
+            self.assertIn("HOOKS=1", res.stdout)
+            self.assertIn("PROMPT=__sakura_remember_last_command; true", res.stdout)
+            self.assertNotIn("make test", res.stderr)
+            optout = script.replace("set +e", "set +e\nSAKURA_SHELL_CONTEXT=0")
+            res = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-i", "-c", optout],
+                env=env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertIn("CTX=||1", res.stdout)
+
     def test_bash_syntax_and_optional_shellcheck(self):
         script = REPO / "shell" / "sakura.bash"
         self.assertEqual(

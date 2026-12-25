@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .privacy import redact_secrets
+from . import shell_context
 from .system import collect_status
 from .terminal import clean, human_bytes
 
@@ -74,7 +75,11 @@ def why_lines(app) -> list[str]:
     """Explain the newest recorded failure, from the audit log or a model call."""
     audit = _audit_error(app)
     model = _model_error(app)
+    shell = shell_context.from_env()
+    shell_line = shell_context.why_line(shell)
     if audit is None and model is None:
+        if shell_line:
+            return ["No Sakura error is on record.", shell_line]
         return ["No error is on record."]
     use_model = model is not None and (audit is None or _stamp(model["_at"]) >= _stamp(audit["_at"]))
     if use_model:
@@ -99,7 +104,7 @@ def why_lines(app) -> list[str]:
             )
         else:
             lines.append("Next: check `sakura models status` and retry.")
-        return lines
+        return [*lines, *([shell_line] if shell_line else [])]
     error = audit.get("_error")
     lines = [
         f"Latest error: {audit.get('capability_id') or 'unknown'} ({audit.get('status')}) at {_local_time(audit.get('_at'))}",
@@ -107,7 +112,7 @@ def why_lines(app) -> list[str]:
         f"Error: {_short(error)}",
         f"Next: inspect with `sakura audit show {audit.get('id')}`; fix the cause and try again.",
     ]
-    return lines
+    return [*lines, *([shell_line] if shell_line else [])]
 
 
 def recap_lines(app, *, now: datetime | None = None) -> list[str]:

@@ -120,6 +120,16 @@ class LoopTests(LoopCase):
         app = self.start(answer(f"Qwen writes {markup}, and so on."))  # with tools at hand, it is only something to explain
         self.assertIn("and so on", self.ask(app, "how does Qwen write a call?").answer)
 
+    def test_the_last_shell_command_is_shown_to_the_local_model_without_its_output(self):
+        with mock.patch.dict(os.environ, {"SAKURA_LAST_COMMAND": "make test", "SAKURA_LAST_STATUS": "2"}):
+            app = self.start(answer("Something failed."))
+            done = self.ask(app, "why did that fail?")
+        self.assertEqual(done.status, "succeeded", done.error)
+        user = self.model.requests[0]["messages"][1]["content"]
+        self.assertIn("From Sakura's shell, not the user", user)
+        self.assertIn("the last shell command was 'make test' and exited with code 2", user)
+        self.assertIn("Its output was not shared", user)
+
     # ---- a call that failed ---------------------------------------------------
 
     def test_a_call_that_failed_is_not_run_again(self):

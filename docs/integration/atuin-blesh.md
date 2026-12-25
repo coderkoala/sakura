@@ -12,9 +12,12 @@ source, initialize, or configure either one, and has no runtime dependency on th
   the `?` key, and `--disable-up-arrow` if Up‑arrow should stay plain Bash. Ble.sh/fzf
   bindings belong to the user's config.
 - **History:** Sakura never writes a history file and never sets `HISTFILE`, `HISTSIZE`,
-  `HISTFILESIZE`, `HISTCONTROL`, `HISTIGNORE`, `PROMPT_COMMAND`, `preexec_functions` or
-  `precmd_functions`. Bash history and Atuin remain authoritative; `?` command lines are
-  recorded like any other command by default.
+  `HISTFILESIZE`, `HISTCONTROL`, `HISTIGNORE`, `preexec_functions` or `precmd_functions`.
+  In an interactive Bash shell it prepends one guarded `PROMPT_COMMAND` hook that exports
+  only `SAKURA_LAST_COMMAND` and `SAKURA_LAST_STATUS` for Sakura (never command output;
+  opt out with `SAKURA_SHELL_CONTEXT=0`), preserving any existing `PROMPT_COMMAND` value
+  and exit status. Non-interactive shells are untouched. Bash history and Atuin remain
+  authoritative; `?` command lines are recorded like any other command by default.
 - **Opting out of recording `?` commands:** prefix a single command with a space
   (leading-space ignorespace; with Atuin's bash-preexec fallback it may still appear in
   plain Bash history), or add an Atuin filter. Example in `~/.config/atuin/config.toml`:

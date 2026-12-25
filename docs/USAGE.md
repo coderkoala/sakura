@@ -44,7 +44,7 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?reasoning [show\|display off\|summary\|full\|effort LEVEL\|toggle\|reset]` | reasoning display mode and request effort (gateway also: `reasoning ...`, Ctrl+O panel) | n/a |
 | `?continue [question]` | continue the live/latest explicitly saved conversation | n/a |
 | `remember this [as TITLE]` in gateway | save the previous answer as a search-only note | none |
-| `?why` | explain the latest recorded error (audit/model calls) | none (read-only) |
+| `?why` | explain the latest recorded error (audit/model calls), and the last shell command/exit code when the shell shared it | none (read-only) |
 | `?recap` | what Sakura did today (local date) | none (read-only) |
 | `?status` | one-line host, model role and web-mode summary | none (read-only) |
 | `? ssh to staging, then status, then deploy abc1234` | commands you declared for other computers | one approval for the whole plan |
@@ -52,11 +52,19 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `make 2>&1 \| ? why did this fail` | the local model, with what the command said | risky capabilities still need approval |
 
 Completion is installed for `sakura`, `?`, and the `?` namespaces via `sakura complete`.
-Sakura never writes its own shell history file, sets shell history/prompt/preexec variables,
+Sakura never writes its own shell history file, sets `HIST*`/`preexec_functions`/`precmd_functions`,
 or binds line-editor keys: Bash history and Atuin remain the sole source of truth
-(`SAKURA_HISTORY_BACKEND=atuin|shell` is exported for visibility). `?` command lines are
-recorded like normal commands by default; use a leading space or an Atuin `history_filter`
-such as `'^\?'` to opt out.
+(`SAKURA_HISTORY_BACKEND=atuin|shell` is exported for visibility). In an interactive Bash shell it
+prepends one small `PROMPT_COMMAND` hook (keeping any existing value and its exit status) that exports
+only `SAKURA_LAST_COMMAND` and `SAKURA_LAST_STATUS` for Sakura — never command output. Set
+`SAKURA_SHELL_CONTEXT=0` (or `off`) to turn that off; non-interactive `bash -c`/scripts are untouched.
+`?` command lines are recorded like normal commands by default; use a leading space or an Atuin
+`history_filter` such as `'^\?'` to opt out.
+
+When the shell shared its last command, `?why` shows it and its exit code even if Sakura has no
+error on record, and a local model question is told the last command and exit code without its
+output (cloud models never get it; saved conversations do not store it). For example:
+`make test` fails with exit 2, then `? why did that fail` can see `make test` and exit 2.
 
 Atuin and ble.sh are optional, user-managed integrations with no Sakura runtime dependency
 (neither is bundled or downloaded). Completion works with bash-completion and ble.sh.
@@ -117,7 +125,7 @@ sakura ask [--role ROLE] [--provider PROVIDER_ID] [--persona NAME] [--save] [--t
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura local [list|template]|run NAME [--arg k=v] [--dry-run]   commands on this computer declared in local.toml
 sakura routines [list|show NAME|run NAME [--arg k=v] [--dry-run]|template]   named routines (morning, full-disk, share)
-sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
+sakura remote [list]|check [HOST]|fleet [HOST]|template   other computers: what may run there, test the connection, read-only fleet report, print an example file
 sakura mcp [list]|check [NAME]|trust NAME|forget NAME|template [--json]   tools from other programs (MCP servers)
 sakura web [off|ask|on] [--json]         whether Sakura may look things up on the web, and what it looked up last
 sakura browser [setup|sync|clear|open|pause|resume|close|ask|off] [--json]   the browser window that you share with Sakura
@@ -525,6 +533,7 @@ set it up:
 ```bash
 sakura browser setup       # says what it downloads (Patchright, and its Chromium), asks first, and switches the window on
 sakura browser sync        # copies your sign-ins from Firefox. Says how many sites, asks first. --only SITE..., --except SITE...
+sakura browser sync reddit.com  # copy just this site (or several / full URLs) into the window's profile
 sakura browser             # the mode, whether the window is open, when sign-ins were copied
 sakura browser open lite.example   # your own hand: opens the window without any question
 sakura browser pause       # Sakura touches nothing until: sakura browser resume
@@ -552,8 +561,9 @@ sakura> approve            # pressing 'Add to basket'
 - Only the local model can use it. `sakura audit list` shows which pages were opened and what was pressed, without the text of either.
 
 What to know before `sync`: the model then reads pages as you. A page can contain text that tries to give it orders; that is why
-every press asks. Leave out what must not go wrong, for example `--except mybank.example`. Saved passwords, container tabs and sign-ins that
-end with Firefox are not copied, and a few sites may sign one of the two out.
+every press asks. Leave out what must not go wrong, for example `--except mybank.example`. A site can also be named directly:
+`sakura browser sync reddit.com` (or `https://www.reddit.com/r/nepal`), and it still shows the count and asks before copying.
+Saved passwords, container tabs and sign-ins that end with Firefox are not copied, and a few sites may sign one of the two out.
 
 ### Tools from other programs (MCP servers)
 
@@ -606,6 +616,24 @@ network are not supported.
   on. Answers are not written to the job or command logs. A server that asks for sampling (to use the model), roots,
   resources, prompts or a URL-mode web page is still refused, and a tool that asks with no terminal to answer in fails
   without running. A tool question is separate from the exact-arguments approval of the call itself.
+
+## Free-form shell commands (`shell.run`, exact approval every time)
+
+The owner allowed free-form shell commands only with exact approval every time. The local model can find
+`shell.run` on its tool shelf when no typed tool can do the job (via `cap_use`), and you can run it directly:
+
+```bash
+sakura do shell.run --args '{"command": "df -h && uptime", "cwd": "."}'   # asks with exact command and folder
+```
+
+- **Exact approval every time**, even for your own CLI call: the card shows the complete command, resolved folder,
+  shell (`bash -c`/`sh -c`), timeout and a warning that Sakura cannot undo or verify what changed. The approval is
+  bound to the exact command and folder, single-use, and expires normally. A model can ask for it, never approve it.
+- **One call only:** `shell.run` is `alone=True`; it cannot be put in `plan.run`, a task or a job. Ask again for
+  another command, with its own approval.
+- **Local models only;** cloud models never get this tool. The command runs with your user rights, default timeout
+  120 s (1–600 s allowed), output bounded and secret-redacted; non-zero exit, timeout and cancellation are failures
+  with the output attached. Verification says the command exited 0 and that Sakura cannot check what it changed.
 
 ## Policy and approval flow
 
@@ -826,7 +854,7 @@ provider.
 sakura models service render                       # print generated unit (read-only)
 sakura models service render --profile cpu-moe-8k --port 8090 --json
 sakura models service install --dry-run            # validate paths, show target, write nothing
-sakura models service install                      # write 0644 unit; no daemon-reload/start/enable
+sakura models service install                      # write 0600 unit; no daemon-reload/start/enable
 sakura models service start                        # systemctl --user daemon-reload + start
 sakura models service status                       # unit metadata/state + local endpoint probe
 sakura models service status --no-probe --json
@@ -852,8 +880,9 @@ seconds longer. `sakura health` does not wake it.
   8080). `--alias` defaults to the catalog model id.
 - **Install semantics:** dry-run writes nothing. An existing identical unit is
   idempotent (`written=false`, `changed=false`); an existing different unit is refused
-  unless `--force` is given. Install atomically writes the unit with mode `0644` only;
-  it does not run `systemctl`, start/enable anything, or auto-download. `install`,
+  unless `--force` is given. Install atomically writes the unit with owner-only mode `0600`
+  (and tightens an existing identical unit to `0600`); it does not run `systemctl`,
+  start/enable anything, or auto-download. `install`,
   `start` and `restart` require the model package to be verified first
   (`sakura models verify ROLE`, R1); `render`/`status` report package verification state
   without blocking. Next steps are printed; `start`/`enable` remain explicit commands.
@@ -1096,11 +1125,12 @@ by checking the persisted job log contains the message.
   are available, sends a desktop notification. `--no-notify` (or `notify=False` in API) turns
   this off. Credentials are redacted before notification; job logs stay command output only.
 - **Scheduled approvals:** a capability job needing approval gets an exact-argument approval
-  whose expiry covers the scheduled time plus the normal approval TTL, so "deploy at 22:00"
-  can be approved now and still run at 22:00. An already-approved approval that would expire
-  before the scheduled time is refused with a clear error. If a job's approval expires before
-  execution anyway, the job ends as `approval_invalid`, runs nothing, and notifies. Plans and
-  routines with changing steps require one plan approval, which becomes per-step approvals at run.
+  for one run whose expiry is 24 hours after the scheduled time, so "deploy at 22:00" can be
+  approved now and still run at 22:00. An already-approved approval that would expire before
+  the scheduled time, or less than 24 hours after it, is refused with a clear error. If a job's
+  approval expires before execution anyway, the job ends as `approval_invalid`, runs nothing,
+  and notifies. Plans and routines with changing steps require one plan approval, which becomes
+  per-step approvals at run.
 
 Optional systemd user integration (written only by explicit install, no root):
 
@@ -1305,6 +1335,23 @@ first. Sakura never accepts a new or changed host key, forwards your agent or op
 computer as plain text whatever they contain. A mistake in the file disables the whole file, and `sakura remote` says what
 it is; so does a file that other users can write to. The file is read when Sakura starts. `SAKURA_REMOTE` points to
 another one.
+
+### Read-only report on all your computers
+
+`sakura remote fleet [HOST] [--json]` (gateway: `remote fleet`; local model tool: `remote.fleet`) runs each
+declared host's read-only `status` (load, memory, disk, uptime, failed services) and prints a verdict first, then
+one block per host with at most five findings. It never reads files, secrets or changes anything; an unreachable
+host is named without hiding the others. Example output:
+
+```text
+Fleet report (2 computers): 1 ok, 1 warning, 0 unreachable.
+staging (staging): ok
+  memory: 5.2 GiB free of 15.6 GiB; disk /: 42.1 GiB free of 100.0 GiB
+  load: 0.42 on 8 CPUs; up 2d 4h 10m
+live (production): warning
+  memory: ...
+  ! failed services: backup.service
+```
 
 A plan is not limited to other computers. `sakura do plan.run --args '{"steps": ["git.status", "service.restart service=nginx"]}'`
 works the same way. Each run is kept as a task (`sakura tasks show ID`).

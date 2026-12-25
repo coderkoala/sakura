@@ -1,0 +1,220 @@
+"""Owner decisions: shell context, shell.run, fleet reports and small adjustments."""
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from support import make_app, make_config
+from test_offline_ux import unreachable_config
+
+from sakura import fleet, planner, shell_context
+from sakura.egress import FakeModel
+from sakura.jobs import JobError
+from sakura.plans import parse_step
+from sakura.proc import CancelToken
+from sakura.tasks import TaskError
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+class ShellContextTests(unittest.TestCase):
+    def test_only_command_and_exit_code_are_taken_and_secrets_removed(self):
+        self.assertIsNone(shell_context.from_env({}))
+        self.assertIsNone(shell_context.from_env({"SAKURA_LAST_COMMAND": "   "}))
+        raw = {"SAKURA_LAST_COMMAND": "curl -H 'Authorization: Bearer secret-token'\nhttps://x.test", "SAKURA_LAST_STATUS": "7", "SAKURA_LAST_CWD": "/home/private"}
+        got = shell_context.from_env(raw)
+        self.assertEqual(got["exit_code"], 7)
+        self.assertNotIn("secret-token", got["command"])
+        self.assertNotIn("private", repr(got))
+        self.assertNotIn("\n", got["command"])
+        long = shell_context.from_env({"SAKURA_LAST_COMMAND": "x" * 900, "SAKURA_LAST_STATUS": "bad"})
+        self.assertLessEqual(len(long["command"]), 500)
+        self.assertIsNone(long["exit_code"])
+
+    def test_shell_integration_copy_matches(self):
+        self.assertEqual(
+            (REPO / "shell/sakura.bash").read_text(encoding="utf-8"),
+            (REPO / "src/sakura/sakura.bash").read_text(encoding="utf-8"),
+        )
+
+
+    def test_planner_shows_the_shell_note_only_to_the_local_model(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            with FakeModel([{"content": "done"}]) as model:
+                app = make_app(folder, config=make_config(model.url))
+                try:
+                    with mock.patch.dict(os.environ, {"SAKURA_LAST_COMMAND": "make test", "SAKURA_LAST_STATUS": "2"}):
+                        result = app.planner.ask("why did that fail?", stream=False)
+                finally:
+                    app.close()
+            self.assertEqual(result.status, "succeeded", result.error)
+            user = model.requests[0]["messages"][1]["content"]
+            self.assertIn("From Sakura's shell, not the user", user)
+            self.assertIn("the last shell command was 'make test' and exited with code 2", user)
+            self.assertIn("Its output was not shared", user)
+
+    def test_interactive_shell_hook_chains_prompt_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = f"""
+set +e
+PROMPT_COMMAND='true'
+source "{REPO / 'shell' / 'sakura.bash'}"
+source "{REPO / 'shell' / 'sakura.bash'}"
+history -s 'make test' 2>/dev/null || true
+false
+__sakura_remember_last_command
+printf 'CTX=%s|%s|%s\\n' "$SAKURA_LAST_COMMAND" "$SAKURA_LAST_STATUS" "$?"
+printf 'HOOKS=%s\\n' "$(grep -o __sakura_remember_last_command <<< "$PROMPT_COMMAND" | wc -l)"
+printf 'PROMPT=%s\\n' "$PROMPT_COMMAND"
+"""
+            res = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-i", "-c", script],
+                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": folder, "TERM": "dumb"},
+                text=True, capture_output=True, timeout=15,
+            )
+            self.assertIn("CTX=make test|1|1", res.stdout)
+            self.assertIn("HOOKS=1", res.stdout)
+            self.assertIn("PROMPT=__sakura_remember_last_command; true", res.stdout)
+
+
+class FleetReportTests(unittest.TestCase):
+    def test_evaluate_status_gives_a_verdict_and_at_most_five_findings(self):
+        output = {
+            "hostname": "box", "kernel": "6.0", "cpu_count": 2, "load_average": [9.5, 1.0, 1.0], "uptime_seconds": 90061,
+            "memory": {"total_bytes": 4 * 1024**3, "available_bytes": 100 * 1024**2},
+            "disk": {"total_bytes": 100 * 1024**3, "free_bytes": 512 * 1024**2},
+            "failed_units": ["broken.service"],
+        }
+        got = fleet.evaluate_status("box", "production", output)
+        self.assertEqual(got["verdict"], "warning")
+        self.assertEqual(got["name"], "box")
+        self.assertLessEqual(len(got["findings"]), 5)
+        told = "\n".join(got["findings"])
+        for part in ("failed services: broken.service", "low memory", "low disk space", "high load"):
+            self.assertIn(part, told)
+        healthy = fleet.evaluate_status("box", "staging", {
+            "hostname": "box", "cpu_count": 4, "load_average": [0.5, 0.3, 0.2], "uptime_seconds": 100,
+            "memory": {"total_bytes": 8 * 1024**3, "available_bytes": 4 * 1024**3},
+            "disk": {"total_bytes": 100 * 1024**3, "free_bytes": 50 * 1024**3}, "failed_units": [],
+        })
+        self.assertEqual((healthy["verdict"], healthy["findings"]), ("ok", []))
+        payload = {
+            "path": "/tmp/remote.toml", "problem": "", "verdict": "warning",
+            "summary": {"hosts": 2, "ok": 1, "warning": 1, "unreachable": 0},
+            "hosts": [healthy, got],
+        }
+        text = "\n".join(fleet.lines(payload))
+        self.assertTrue(text.startswith("Fleet report (2 computers): 1 ok, 1 warning, 0 unreachable."))
+        self.assertIn("box (production): warning", text)
+        self.assertIn("failed services: broken.service", text)
+        self.assertEqual(fleet.lines({"path": "/tmp/x", "problem": "bad", "hosts": []}), ["error: /tmp/x is ignored: bad"])
+
+
+class ShellRunTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.tmp = Path(self.folder.name).resolve()
+        self.work = self.tmp / "work"
+        self.work.mkdir()
+        self.app = make_app(self.tmp, config=unreachable_config())
+        self.addCleanup(self.app.close)
+
+    def execute(self, command, **more):
+        dry_run = bool(more.pop("dry_run", False))
+        args = {"command": command, "cwd": str(self.work), **more}
+        return self.app.executor.execute("shell.run", args, actor="user", source="cli", dry_run=dry_run)
+
+    def test_exact_approval_every_time_and_preview(self):
+        cap = self.app.registry.get("shell.run")
+        self.assertTrue(cap.always_approval and cap.alone and cap.model_local_only)
+        preview = self.execute("printf 'ran' > marker", dry_run=True)
+        self.assertEqual(preview.status, "preview", preview.error)
+        self.assertTrue(preview.preview["mutates"])
+        self.assertIn("free-form shell command", preview.preview["effect"])
+        self.assertEqual(preview.preview["command"], "printf 'ran' > marker")
+        self.assertEqual(preview.preview["runs in"], str(self.work))
+        self.assertFalse((self.work / "marker").exists())
+        asked = self.execute("printf 'ran' > marker")
+        self.assertEqual(asked.status, "approval_required", asked.error)
+        self.assertFalse((self.work / "marker").exists())
+        self.app.approvals.approve(asked.approval_id, asked.args_digest)
+        done = self.app.executor.execute(
+            "shell.run", {"command": "printf 'ran' > marker", "cwd": str(self.work)},
+            actor="user", source="cli", approval_id=asked.approval_id,
+        )
+        self.assertEqual(done.status, "succeeded", done.error)
+        self.assertEqual((self.work / "marker").read_text(), "ran")
+        self.assertIn("cannot check what it changed", done.verification["message"])
+        # The same command needs a fresh approval next time.
+        self.assertEqual(self.execute("printf 'ran' > marker").status, "approval_required")
+        # Another folder or command is another digest and cannot use the used approval.
+        other = self.app.executor.execute(
+            "shell.run", {"command": "printf 'ran' > marker", "cwd": str(self.tmp)},
+            actor="user", source="cli", approval_id=asked.approval_id,
+        )
+        self.assertEqual(other.status, "approval_invalid")
+        self.assertFalse((self.tmp / "marker").exists())
+
+    def test_model_can_ask_and_cloud_cannot_see_it(self):
+        asked = self.app.executor.execute("shell.run", {"command": "true"}, actor="model", source="model")
+        self.assertEqual(asked.status, "approval_required")
+        self.assertIn("shell.run", {cap.id for cap in self.app.planner.shelf.find("free-form shell command")})
+        self.assertIsNone(self.app.registry.capability_for_tool_name("cap_shell__run", locality="cloud"))
+        self.assertIn("shell.run", planner.SYSTEM_PROMPT)
+
+    def test_failure_timeout_cancel_and_output_redaction(self):
+        failed = self.app.executor.execute(
+            "shell.run", {"command": "echo out; echo err >&2; exit 3", "cwd": str(self.work)},
+            actor="user", source="cli", interactive_approver=lambda payload: True,
+        )
+        self.assertEqual(failed.status, "failed")
+        self.assertIn("exited 3", failed.error)
+        self.assertEqual((failed.output["returncode"], failed.exit_code), (3, 3))
+        self.assertIn("out", failed.output["stdout"])
+        self.assertIn("err", failed.output["stderr"])
+        timed = self.app.executor.execute(
+            "shell.run", {"command": "sleep 5", "cwd": str(self.work), "timeout_s": 1},
+            actor="user", source="cli", interactive_approver=lambda payload: True,
+        )
+        self.assertEqual(timed.status, "failed")
+        self.assertIn("timed out", timed.error)
+        self.assertLess(timed.duration_ms, 4000)
+        token = CancelToken()
+        token.cancel()
+        stopped = self.app.executor.execute(
+            "shell.run", {"command": "sleep 5", "cwd": str(self.work)},
+            actor="user", source="cli", interactive_approver=lambda payload: True,
+            ctx=self.app.executor.context(token),
+        )
+        self.assertEqual(stopped.status, "cancelled")
+        secret = self.app.executor.execute(
+            "shell.run", {"command": "printf 'token=abc123 ok\\n'; python3 -c \"print('x'*50000)\"", "cwd": str(self.work)},
+            actor="user", source="cli", interactive_approver=lambda payload: True,
+        )
+        self.assertEqual(secret.status, "succeeded", secret.error)
+        told = secret.output["stdout"]
+        self.assertNotIn("abc123", told)
+        self.assertIn("<redacted-secret>", told)
+        self.assertLess(len(told), 17000)
+        self.assertIn("x" * 100, told)
+
+    def test_it_cannot_be_put_in_a_plan_task_or_job(self):
+        with self.assertRaises(Exception) as plan_error:
+            parse_step("shell.run command=true", self.app.registry)
+        self.assertIn("not for plans", str(plan_error.exception))
+        with self.assertRaises(TaskError) as task_error:
+            self.app.tasks.create_plan({"name": "x", "steps": [{"capability_id": "shell.run", "args": {"command": "true"}}]})
+        self.assertIn("while you look on", str(task_error.exception))
+        with self.assertRaises(JobError) as job_error:
+            self.app.jobs.submit_capability("shell.run", {"command": "true"})
+        self.assertIn("while you look on", str(job_error.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

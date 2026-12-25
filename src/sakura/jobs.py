@@ -26,6 +26,8 @@ from .proc import CancelToken, run_process
 from .session import SessionError
 
 TERMINAL_STATES = ("succeeded", "failed", "verification_failed", "cancelled", "denied", "approval_invalid", "approval_required")
+SCHEDULED_APPROVAL_AFTER_SECONDS = 24 * 60 * 60  # an approval for a later run lasts 24 hours after its scheduled time
+SCHEDULED_APPROVAL_SLACK_SECONDS = 10  # covers the truncation to whole seconds between now and due
 MAX_LOG_CHARS = 100_000  # of what a command, or its check, prints
 ACTIVE_STATES = ("queued", "scheduled", "running", "approval_required")
 
@@ -308,6 +310,7 @@ class JobManager:
         now_dt = datetime.now(timezone.utc)
         due_dt = datetime.fromisoformat(parse_when(due_at, now_dt))
         wait_seconds = max(0.0, (due_dt - now_dt).total_seconds())
+        later = wait_seconds > 0
         if decision.requires_approval:
             if approval_id:
                 try:
@@ -324,11 +327,18 @@ class JobManager:
                     raise JobError(f"approval {approval_id} has no valid expiry") from None
                 if expires.tzinfo is None:
                     expires = expires.replace(tzinfo=timezone.utc)
-                if expires <= max(now_dt, due_dt):
+                if later and expires <= due_dt:
                     raise JobError(
                         f"approval {approval_id} expires at {record['expires_at']}, before the scheduled time; "
                         "submit again for a fresh approval"
                     )
+                if later and expires <= due_dt + timedelta(seconds=SCHEDULED_APPROVAL_AFTER_SECONDS):
+                    raise JobError(
+                        f"approval {approval_id} expires at {record['expires_at']}, less than 24 hours after the scheduled time; "
+                        "submit again for a fresh approval"
+                    )
+                if not later and expires <= now_dt:
+                    raise JobError(f"approval {approval_id} expired at {record['expires_at']}; submit again for a fresh approval")
             else:
                 preview = capability.preview(normalized, ctx)
                 pending = self.executor.approvals.create_request(
@@ -338,7 +348,7 @@ class JobManager:
                     actor="user",
                     source="job",
                     preview=preview,
-                    ttl_seconds=self.executor.approval_ttl_seconds + int(wait_seconds) + 1,
+                    ttl_seconds=(int(wait_seconds) + SCHEDULED_APPROVAL_AFTER_SECONDS + SCHEDULED_APPROVAL_SLACK_SECONDS) if later else self.executor.approval_ttl_seconds,
                 )
                 raise JobApprovalRequired(pending["id"], digest, preview)
         session_snapshot = None

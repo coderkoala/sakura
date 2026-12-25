@@ -11,6 +11,7 @@ from typing import Any
 
 from .app import SakuraApp
 from .approvals import approve_command
+from . import fleet as fleet_report
 from .executor import ExecutionResult
 from .gateway import Gateway, ask_on_screen
 from .instant import InstantAnswer, answer_now
@@ -683,6 +684,19 @@ def _cmd_remote(app: SakuraApp, args) -> int:
         print(REMOTE_TEMPLATE, end="")
         return 0
     remote = app.remote
+    if args.remote_command == "fleet":
+        if remote.problem:
+            _emit_json(fleet_report.report(app)) if args.json else print("\n".join(fleet_report.lines(fleet_report.report(app))))
+            return 1
+        if args.host and args.host not in remote.hosts:
+            print(f"error: {args.host} is not declared in {remote.path}", file=sys.stderr)
+            return 1
+        payload = fleet_report.report(app, args.host)
+        if args.json:
+            _emit_json(payload)
+        else:
+            print("\n".join(fleet_report.lines(payload)))
+        return 0 if payload["verdict"] in ("ok", "warning", "empty") else 1
     if args.remote_command != "check" or remote.problem or not remote.hosts:
         _emit_json(remote_facts(remote)) if args.json else print("\n".join(remote_lines(remote)))
         return 1 if remote.problem else 0

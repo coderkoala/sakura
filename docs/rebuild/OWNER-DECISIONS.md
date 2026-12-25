@@ -1,0 +1,24 @@
+# Owner decisions (asked interactively, 25 December 2026)
+
+The owner answered the remaining decisions from `docs/rebuild/PLAN.md` and the step 8 bigger wishes in the
+conversation. This file records them; code and tests that follow them are in the same change.
+
+| # | Decision | Answer | Status |
+| --- | --- | --- | --- |
+| 6 | May Sakura start the local model server by itself? | Yes, once per ask | Already implemented (`Planner` starts an installed, verified llama.cpp user service once when unreachable). |
+| 7 | May the shell tell Sakura the last command and exit code (never output)? | Yes, on by default locally | Interactive Bash chains one `PROMPT_COMMAND` hook that exports `SAKURA_LAST_COMMAND` and `SAKURA_LAST_STATUS` only (opt out with `SAKURA_SHELL_CONTEXT=0`); local planner prompt and `?why` use it; cloud models never see it; non-interactive shells untouched. |
+| 8 | How long does an approval for later count? | One run, ending 24 hours after its scheduled time | Scheduled capability approvals get TTL `due + 24h` (+ small rounding slack), one run; approvals expiring before due or before due+24h are refused; an expired run ends `approval_invalid`. |
+| 9 | Web search: always on, or ask each time? | Ask each time | Mode `ask`: each conversation's search approval is explicit (`sakura web ask`); default remains off until enabled. |
+| 9b | Words/sites that may always be sent? | None — ask for each | No standing allowlist; private words from notes/files/computer still require approval. |
+| 10a | Browser looking | One approval per conversation | Existing conversation-scoped looking approval; every press and typed text still asks. |
+| 10b | Which sign-ins to copy? | Pull specific sites on demand, e.g. `reddit.com` | `sakura browser sync reddit.com` now accepts sites (or full URLs) directly as shorthand for `--only`; it still shows counts and asks first. `--only` / `--except` remain. |
+| 11 | Which MCP servers/folders/tools? | Go deep and thorough; build a real personal assistant | No specific server/folder was named; keep the declared `mcp.toml` trust flow and expand capabilities steadily. Form-mode server questions are already supported. |
+| 12a | Which remote hosts? | Keep current `remote.toml` | No change made to declared hosts. |
+| 12b | Deploy script location | On the remote host | Declare it as a remote command in `remote.toml` with `check`/`expect`. |
+| 12c | Remote approvals | One approval per plan; type production host name | Existing `plan.run` and `remote.*` behaviour. |
+| 13a | Old Sakura/Open Interpreter leftovers? | None needed | No deletions made; old files are ignored. |
+| 13b | Systemd user unit readable by every user? | Owner-only (0600) | `models service install` writes units 0600 and tightens an existing unit of the same content. |
+| 14 | Should the model ever run free-form shell commands again? | Yes, with exact approval every time | New `shell.run` capability on the local model's tool shelf: local models only, `always_approval=True`, `alone=True` (never in plans/tasks/jobs), preview shows exact command and folder; 1–600s timeout, output bounded and secret-redacted; approval is exact arguments digest and single-use. |
+| Step 8 | Reading the screen | Explore design first | Proposal written: `docs/rebuild/PROPOSAL-screen-reading.md`; no code until the owner chooses. |
+| Step 8 | Report on all computers | Read-only status only | `sakura remote fleet [HOST] [--json]`, gateway `remote fleet`, and model tool `remote.fleet`; verdict first, per-host facts/findings (memory, disk, load, uptime, failed services), no files or secrets. |
+| Step 8 | Hotkey window | Design proposal first | Proposal written: `docs/rebuild/PROPOSAL-hotkey-window.md`; no code until the owner chooses. |

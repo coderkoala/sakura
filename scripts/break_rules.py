@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6|reasoning|step7 REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6|reasoning|step7|decisions|model_service REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 BROWSER = {
+ "sync ignores named sites": ('browser_cli.py', '            sites = ([args.address] if args.address else []) + list(getattr(args, "sites", []))', '            sites = []'),
  "browser quoted text is not exact": ("browser.py", '    "user gives. Type quoted text exactly. One tool at a time, never in a plan, without announcing it: the user is asked before each "', '    "user gives. One tool at a time, never in a plan, without announcing it: the user is asked before each "'),
  'looking covers acts': ('policy.py', '        required_risks: set[str] = set()\n        for risk in sorted(risks & APPROVAL_RISKS.keys()):\n            if risk == "external":\n                allowed, reason = self._allowed_beforehand(capability, args, ctx, risks, source)\n                reasons.append(reason)\n                if not allowed:\n                    required_risks.add(risk)\n                continue\n            required_risks.add(risk)\n            reasons.append(f"{risk} ({APPROVAL_RISKS[risk]})")\n        if actor == "model" and "modify" in risks:\n            required_risks.add("modify")\n            reasons.append("modify (a model asked for the change)")', '        required_risks: set[str] = set()\n        if capability.id in BROWSER_IDS and ctx.web is not None and ctx.web.window_allowed:\n            reasons.append("allowed beforehand: looking in the browser window was approved for this conversation")\n        else:\n            for risk in sorted(risks & APPROVAL_RISKS.keys()):\n                if risk == "external":\n                    allowed, reason = self._allowed_beforehand(capability, args, ctx, risks, source)\n                    reasons.append(reason)\n                    if not allowed:\n                        required_risks.add(risk)\n                    continue\n                required_risks.add(risk)\n                reasons.append(f"{risk} ({APPROVAL_RISKS[risk]})")\n            if actor == "model" and "modify" in risks:\n                required_risks.add("modify")\n                reasons.append("modify (a model asked for the change)")'),
  "looking needs no yes": ("policy.py", "ctx.web is not None and ctx.web.window_allowed", "ctx.web is not None"),
@@ -394,12 +395,28 @@ STEP7 = {
  "jobs resume stays paused": ("jobs.py", '        state = "scheduled" if due and not _is_due(due, now_dt) else "queued"', '        state = "paused"'),
  "jobs notifications are not stored": ("jobs.py", '        made = self._notification_text(job_id, status, error)', '        made = None'),
  "jobs ignore no-notify": ("jobs.py", '        if payload.get("notify") is False:\n            return None', '        if False:\n            return None'),
- "scheduled approval TTL is too short": ("jobs.py", '                    ttl_seconds=self.executor.approval_ttl_seconds + int(wait_seconds) + 1,', '                    ttl_seconds=self.executor.approval_ttl_seconds,'),
- "scheduled approval expiry is not checked": ("jobs.py", '                if expires <= max(now_dt, due_dt):', '                if False:'),
+ "scheduled approval TTL is too short": ('jobs.py', '                    ttl_seconds=(int(wait_seconds) + SCHEDULED_APPROVAL_AFTER_SECONDS + SCHEDULED_APPROVAL_SLACK_SECONDS) if later else self.executor.approval_ttl_seconds,', '                    ttl_seconds=(int(wait_seconds) + 60) if later else self.executor.approval_ttl_seconds,'),
+ "scheduled approval expiry is not checked": ('jobs.py', '                if later and expires <= due_dt:', '                if False:'),
  "naive local time is treated as UTC": ("jobs.py", '        parsed = parsed.replace(tzinfo=local.tzinfo)', '        parsed = parsed.replace(tzinfo=timezone.utc)'),
  "local clock times are not parsed": ("jobs.py", '    if clock and (":" in lowered or clock.group(4) or lowered.startswith(("at ", "today ", "tomorrow ", "today at ", "tomorrow at "))):', '    if False:'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING, "step7": STEP7}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+MODEL_SERVICE = {
+ 'service unit is readable by all': ('service.py', '                    os.chmod(tmp_name, 0o600)', '                    os.chmod(tmp_name, 0o644)'),
+}
+
+DECISIONS = {
+ 'shell.run asks no approval': ('builtins.py', '            model_local_only=True,\n            alone=True,\n            always_approval=True,', '            model_local_only=True,\n            alone=True,\n            always_approval=False,'),
+ 'shell.run may be scheduled': ('builtins.py', '            path_args=("cwd",),\n            model_local_only=True,\n            alone=True,', '            path_args=("cwd",),\n            model_local_only=True,\n            alone=False,'),
+ 'shell.run output is not redacted': ('builtins.py', '    stdout, _ = redact_secrets(res.stdout)\n    stderr, _ = redact_secrets(res.stderr)', '    stdout = res.stdout\n    stderr = res.stderr'),
+ 'shell.run exit code is ignored': ('builtins.py', '    if res.returncode != 0:\n        raise CapabilityError(f"shell command exited {res.returncode}", output)', '    if False:\n        raise CapabilityError(f"shell command exited {res.returncode}", output)'),
+ 'shell.run is offered to cloud': ('builtins.py', '            model_local_only=True,\n            alone=True,', '            model_local_only=False,\n            alone=True,'),
+ 'shell context leaks secrets': ('shell_context.py', '    command, _ = redact_secrets(visible(raw))', '    command = visible(raw)'),
+ 'shell context is not shown': ('planner.py', '            shell_note = shell_context.prompt_note(shell_context.from_env()) if local and not after and piped is None else ""', '            shell_note = ""'),
+ 'shell hook is not chained': ('../../shell/sakura.bash', '        PROMPT_COMMAND="__sakura_remember_last_command; ${PROMPT_COMMAND}"', '        PROMPT_COMMAND="${PROMPT_COMMAND}"'),
+ 'fleet hides failed services': ('fleet.py', '    if failed:\n        findings.append("failed services: " + ", ".join(failed))', '    if failed:\n        pass'),
+}
+
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING, "step7": STEP7, "decisions": DECISIONS, "model_service": MODEL_SERVICE}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

@@ -302,6 +302,18 @@ class SignInTests(BrowserCase):  # rule 4
         with self.assertRaises(firefox.FirefoxError):
             firefox.profile_folder(self.tmp / "nobody")
 
+    def test_sync_can_name_sites_directly_or_as_urls(self):
+        self.assertEqual(
+            browser_cli._site_names(["https://www.reddit.com/r/nepal", "news.example", "REDDIT.com", "www.reddit.com"]),
+            ["reddit.com", "news.example"],
+        )
+        from sakura.cli import build_parser
+
+        parsed = build_parser().parse_args(["browser", "sync", "https://www.reddit.com/r/nepal", "news.example"])
+        with mock.patch.object(browser_cli, "sync", return_value=0) as synced:
+            self.assertEqual(browser_cli._browser(None, parsed), 0)
+        synced.assert_called_once_with(None, ["https://www.reddit.com/r/nepal", "news.example"], [])
+
     def test_it_says_how_many_and_asks_and_never_which(self):
         self.firefox(*self.rows())
         app, said, questions = self.app(), [], []

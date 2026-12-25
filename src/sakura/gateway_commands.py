@@ -48,7 +48,7 @@ class GatewayCommands:
                 "  audit [verify|show ID]   independent execution records and hash chain",
                 "  approvals                pending/decided approvals",
                 "  approve [ID]             review a waiting request and decide",
-                "  remote                   other computers and what Sakura may run there",
+                "  remote [fleet]           other computers and what Sakura may run there; fleet = read-only report",
                 "  mcp                      tools from other programs (MCP servers), and which of them you trust",
                 "  web [off|ask|on]         whether Sakura may look things up on the web, and what it looked up",
                 "  ssh to <host>, then <command>, then ...  run declared remote commands in order",

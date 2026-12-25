@@ -444,7 +444,9 @@ class JobScheduleTests(Step7Case):
         pending_id = caught.exception.approval_id
         record = app.approvals.get(pending_id)
         expires = datetime.fromisoformat(record["expires_at"])
-        self.assertGreater((expires - datetime.now(timezone.utc)).total_seconds(), 7000)
+        lifetime = (expires - datetime.now(timezone.utc)).total_seconds()
+        self.assertGreater(lifetime, 26 * 3600 - 300)
+        self.assertLess(lifetime, 27 * 3600 + 300)
         app.approvals.approve(pending_id, caught.exception.digest)
         job = app.jobs.submit_capability(
             "service.restart", {"service": "nginx"}, due_at="+2h", approval_id=pending_id
@@ -460,6 +462,23 @@ class JobScheduleTests(Step7Case):
                 "service.restart", {"service": "nginx"}, due_at="+2h", approval_id=soon_id
             )
         self.assertIn("expires", str(expired.exception))
+        self.assertIn("before the scheduled time", str(expired.exception))
+
+        # An approval that outlives the due time but not the 24 hours after it is refused too.
+        with self.assertRaises(JobApprovalRequired) as caught4:
+            app.jobs.submit_capability("service.restart", {"service": "nginx"})
+        short_id = caught4.exception.approval_id
+        app.approvals.approve(short_id, caught4.exception.digest)
+        app.db.conn.execute(
+            "UPDATE approvals SET expires_at = ? WHERE id = ?",
+            ((datetime.now(timezone.utc) + timedelta(hours=3)).isoformat(timespec="seconds"), short_id),
+        )
+        app.db.conn.commit()
+        with self.assertRaises(JobError) as too_short:
+            app.jobs.submit_capability(
+                "service.restart", {"service": "nginx"}, due_at="+2h", approval_id=short_id
+            )
+        self.assertIn("24 hours", str(too_short.exception))
 
         # An approval that expires before the due run ends with a clear job state and notification.
         with self.assertRaises(JobApprovalRequired) as caught3:

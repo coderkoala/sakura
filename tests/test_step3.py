@@ -116,6 +116,14 @@ primary = "test-model"
         self.assertIn(failed.status, text)
         self.assertIn("sakura audit show", text)
 
+    def test_why_shows_the_last_shell_command_when_the_shell_shared_it(self):
+        app = self.unreachable()
+        with mock.patch.dict(os.environ, {"SAKURA_LAST_COMMAND": "make test", "SAKURA_LAST_STATUS": "2"}):
+            self.assertEqual(
+                why_lines(app),
+                ["No Sakura error is on record.", "Last shell command: make test (exit code 2). Its output was not shared."],
+            )
+
     def test_why_picks_the_newest_model_error(self):
         app = make_app(self.tmp, config=make_config("http://127.0.0.1:1/v1"))
         self.addCleanup(app.close)

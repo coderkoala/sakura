@@ -8,10 +8,13 @@ only select a registered capability and propose typed arguments.
 
 ## Design principles
 
-- **Fixed authority surface:** no generic shell, SQL, filesystem or network execution
-  tool is exposed to models. Every action is a registered typed capability with schema
-  validation, risk/permission classification, preview, timeout/cancellation, structured
-  output, independent verification and idempotency/rollback metadata.
+- **Fixed authority surface:** no generic SQL, filesystem or network execution tool is exposed
+  to models. Every action is a registered typed capability with schema validation, risk/permission
+  classification, preview, timeout/cancellation, structured output, independent verification and
+  idempotency/rollback metadata. Owner decision 14 adds one explicit exception: `shell.run` runs a
+  free-form shell command only for local models, with exact single-use approval every time (exact
+  command + resolved folder), `alone=True` (never in plans/tasks/jobs), bounded/redacted output and
+  an explicit "cannot verify what changed" result.
 - **Policy outside the model:** the model never decides whether an action is allowed.
   `policy.py` evaluates every request independently; destructive, privilege-escalation,
   external-communication and irreversible capabilities require approval bound to exact
@@ -36,7 +39,7 @@ only select a registered capability and propose typed arguments.
 ```
 pyproject.toml                 console script: sakura = sakura.cli:main
 bin/sakura                     source-checkout executable shim (adds src/ to sys.path)
-shell/sakura.bash              Bash `?` namespace, completion, history/keybinding-neutral Atuin+ble.sh diagnostics
+shell/sakura.bash              Bash `?` namespace, completion, interactive last-command+exit-status hook (PROMPT_COMMAND chained once; opt-out), Atuin+ble.sh diagnostics
 scripts/install.sh             user-local source install/links (new Sakura; not old engine installer)
 schemas/machine-profile.v1.schema.json  optional dotfiles manifest JSON Schema (contract v1)
 
@@ -51,6 +54,8 @@ src/sakura/
   diagnostics.py               Redacted local diagnostics bundle (`sakura diagnostics`), allowlisted metadata, recursive redaction, 0600 atomic output
   manifest_bridge.py           Read-only typed bridge for manifest commands/namespaces: validation, `?ns` previews, gateway/CLI discovery, zero execution
   capabilities.py              Capability contract, typed schemas, built-in capability registry
+  shell_context.py             Last shell command/exit code from interactive Bash env, redacted/capped, local prompt note and ?why line (never output)
+  fleet.py                     Read-only verdict-first report across declared remote computers (remote.fleet / sakura remote fleet)
   calc.py, calc_child.py       `calc.run`: model-written Python in a seccomp-walled child (no files/programs/network; 3 s, 400 MB, 4 KB output), parent clock/output limits and number doubts
   instant.py, instant_caps.py  Instant answers without a model: strict example/word matching over read-only capabilities; ports, installed programs, lookup, media command hints and numbers
   policy.py                    Model-external risk/permission rules, path/argument guards, approval requirements
@@ -612,8 +617,10 @@ capabilities. A JSON Schema is shipped at `schemas/machine-profile.v1.schema.jso
 
 ## Security invariants tested
 
-- No model-generated shell execution path exists; runner uses fixed argv with
-  `shell=False` and typed validation.
+- Free-form shell exists only as the local-only `shell.run` with exact approval every time
+  (single-use digest over exact command and resolved folder, `alone=True`, preview, timeout,
+  redacted/bounded output); every other runner uses fixed argv with `shell=False` and typed
+  validation (`tests/test_decisions.py`, `scripts/break_rules.py decisions`).
 - Exact-args approval binding, one-time, expiry, model self-approval rejection, argument
   tampering rejection, path traversal/secret path rejection.
 - Exit code 0 with failed independent verification is reported as failure.

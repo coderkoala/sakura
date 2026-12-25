@@ -173,5 +173,6 @@ The earlier 9 of 12 result remains as measured.
 ## Decisions that are the owner's
 
 - **May looking go without asking?** Suggested: no. This browser is signed in as you.
-- **Which sign-ins to copy?** `sakura browser sync` offers all of them, as asked, and takes `--only` and `--except`. Suggested: leave out the
-  bank and the mailbox until it has proven itself.
+- **Which sign-ins to copy?** Owner decision 10b: pull a named site on demand, e.g. `sakura browser sync reddit.com`
+  (or a full URL); `--only`/`--except` remain, and every copy shows counts and asks first. Leave out the bank and
+  mailbox unless you explicitly name them.

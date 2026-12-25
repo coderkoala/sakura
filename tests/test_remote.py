@@ -278,6 +278,36 @@ class CommandTests(RemoteTestCase):
         self.assertIsInstance(result.output["failed_units"], list)
 
 
+class FleetTests(RemoteTestCase):
+    def test_fleet_report_and_capability_are_read_only(self):
+        from sakura import fleet
+
+        app = self.app()
+        payload = fleet.report(app)
+        self.assertEqual(payload["problem"], "")
+        self.assertTrue(payload["hosts"])
+        self.assertTrue(all(item["verdict"] == "ok" for item in payload["hosts"]), payload)
+        self.assertEqual(payload["summary"]["unreachable"], 0)
+        text = "\n".join(fleet.lines(payload))
+        self.assertIn("Fleet report (", text)
+        self.assertIn("staging (staging): ok", text)
+        self.assertIn("memory:", text)
+        result = app.executor.execute("remote.fleet", {}, actor="model", source="model")
+        self.assertEqual(result.status, "succeeded", result.error)
+        self.assertEqual([item["name"] for item in result.output["hosts"]], list(app.remote.hosts))
+        self.assertEqual(result.verification["message"], f"{len(app.remote.hosts)} of {len(app.remote.hosts)} computers answered with a read-only status")
+        listed = self.env.cli("remote", "fleet", "--json")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertEqual(json.loads(listed.stdout)["summary"]["unreachable"], 0)
+        (self.env.bin / "refuse").write_text("Permission denied (publickey).")
+        report = fleet.report(app, "staging")
+        self.assertEqual(report["hosts"][0]["verdict"], "unreachable")
+        self.assertIn("ssh-add -l", "\n".join(fleet.lines(report)))
+        failed = app.executor.execute("remote.fleet", {}, actor="model", source="model")
+        self.assertEqual(failed.status, "verification_failed")
+        self.assertIn("0 of", failed.verification["message"])
+
+
 class ApprovalTests(RemoteTestCase):
     def test_void_when_ssh_would_go_elsewhere(self):
         app = self.app()
