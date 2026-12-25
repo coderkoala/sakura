@@ -49,6 +49,7 @@ from .undo import UndoStore, undo_capabilities
 from .waiting import WaitingStore, waiting_capabilities
 from .watchers import WatcherStore, watcher_capabilities
 from .goals import GoalStore, goal_capabilities
+from .ledger import ledger_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -216,6 +217,7 @@ class SakuraApp:
             *nepal_capabilities(),
             *watcher_capabilities(),
             *goal_capabilities(),
+            *ledger_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),

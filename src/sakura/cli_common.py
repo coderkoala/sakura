@@ -65,6 +65,8 @@ SUBCOMMANDS = [
     "watchers",
     "goals",
     "review",
+    "ledger",
+    "trust",
     "conversations",
     "data",
     "jobs",

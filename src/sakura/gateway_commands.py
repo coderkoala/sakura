@@ -21,6 +21,7 @@ from .nepal import bs_to_ad, calendar_lines, date_payload, parse_ad, parse_bs
 from .waiting import waiting_summary
 from .watchers import event_line as watcher_event_line, folder_summary_line, inbox_lines as watcher_inbox_lines
 from .goals import format_goal, goals_lines, review_lines
+from .ledger import ledger_lines, trust_lines
 from .render import (
     capability_lines,
     json_block,
@@ -59,6 +60,8 @@ class GatewayCommands:
                 "  watchers [list|inbox [FOLDER]|show NAME]  explicitly watched local folders and pending new/changed files (add/scan via CLI)",
                 "  goals [list|show ID|due]  local goals with progress, target dates and due states (add/update via CLI)",
                 "  review [weekly]          deterministic weekly review of goals, commitments, waiting, renewals, captures, watchers and calendar",
+                "  ledger [today|week|approvals]  read-only action ledger from audit, approvals, undo and jobs records",
+                "  trust                    read-only trust levels: what runs without asking, what needs approval, usage history",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -897,6 +900,41 @@ class GatewayCommands:
         result = self.app.executor.execute("review.weekly", {}, actor="user", source="cli")
         if result.status == "succeeded" and result.output:
             lines = review_lines(result.output)
+            if result.verification:
+                lines.append(
+                    "verification: passed" if result.verification.get("passed") else "verification: failed"
+                )
+        else:
+            lines = [f"error: {result.error or result.status}"]
+        self.emit_block(lines)
+
+    def handle_ledger(self, tokens: list[str]) -> None:
+        sub = tokens[0].lower() if tokens else ""
+        payload: dict[str, Any] = {}
+        if sub == "today":
+            payload["days"] = 1
+        elif sub == "week":
+            payload["days"] = 7
+        elif sub == "approvals":
+            payload["approvals_only"] = True
+        elif tokens:
+            self.emit_block(["usage: ledger | ledger today | ledger week | ledger approvals"])
+            return
+        result = self.app.executor.execute("ledger.actions", payload, actor="user", source="cli")
+        if result.status == "succeeded" and result.output:
+            lines = ledger_lines(result.output)
+            if result.verification:
+                lines.append(
+                    "verification: passed" if result.verification.get("passed") else "verification: failed"
+                )
+        else:
+            lines = [f"error: {result.error or result.status}"]
+        self.emit_block(lines)
+
+    def handle_trust(self, tokens: list[str]) -> None:
+        result = self.app.executor.execute("trust.levels", {}, actor="user", source="cli")
+        if result.status == "succeeded" and result.output:
+            lines = trust_lines(result.output)
             if result.verification:
                 lines.append(
                     "verification: passed" if result.verification.get("passed") else "verification: failed"
