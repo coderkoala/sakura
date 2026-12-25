@@ -1272,6 +1272,46 @@ recorded, transcribed or stored. Details: [SPEC-voice.md](SPEC-voice.md).
   export voice_memos=4 verified FILE/live, delete scope voice 4, restore 4 with
   transcript preserved.
 
+### `R39` Optional local audio transcription through the loopback speech role — **IMPLEMENTED** (26 December 2026)
+
+Sixteenth PA slice: optional `sakura voice transcribe AUDIO` turns an explicit local
+audio file into an ordinary voice memo transcript using the configured local loopback
+speech role's OpenAI-compatible `/audio/transcriptions` endpoint. Audio is kept only in
+memory for the request and never stored/copied; cloud and non-loopback speech providers
+are refused. No schema or bundle change (stays migration 19 / data bundle v11). Details:
+[SPEC-voice-audio.md](SPEC-voice-audio.md).
+
+- New `src/sakura/speech.py`: `speech_target(config)` resolves `[models.roles] speech`
+  -> catalog entry -> provider and refuses missing/empty/unknown roles or providers with
+  non-local locality or non-loopback base URL (defense in depth; no explicit cloud
+  provider override). `read_audio_file` validates explicit paths (sensitive paths,
+  missing/directory/empty/>25 MB/unsupported extensions refused; wav/mp3/m4a/ogg/opus/
+  flac/webm/aac/wma/amr/3gp MIME mapping) and returns bytes in memory.
+  `transcribe_audio` posts multipart/form-data (`model`, `response_format=json`, optional
+  `language`, sanitized filename/MIME/raw bytes, random boundary) to
+  `<base_url>/audio/transcriptions` via `open_url` loopback transport (proxy ignored, no
+  redirects), timeout from provider, optional Bearer header from `api_key_env`, response
+  capped at 4 MiB, strict non-empty string `text` validation; HTTP/unreachable/invalid
+  JSON/empty-text errors fail closed with redacted details.
+- CLI `sakura voice transcribe AUDIO [--title T] [--source S] [--recorded-at WHEN]
+  [--language L] [--duration SECONDS] [--origin O] [--json]`; `--language` is sent as a
+  hint and stored in memo metadata, origin defaults to the audio basename, transcript is
+  cleaned/stored through ordinary `VoiceStore.add` with normal deterministic suggestions.
+  Human output `Transcribed voice memo #ID: ... (source, N chars, M suggestions, from
+  FILE)`; errors exit 1 and save no memo. Voice capabilities/instant/CLI/gateway/bundle
+  v11 unchanged after storage; `sakura models status` already reports speech role
+  reachability. No auto-start, download, install, retry to another provider or microphone
+  capture.
+- `tests/test_speech.py` adds 3 tests (target resolution/refusals + audio validation;
+  multipart/headers/API-key + HTTP 500/invalid JSON/missing/empty text/unreachable errors;
+  CLI transcribe JSON/human, suggestions, no audio markers in SQLite, verified recent/
+  actions, v11 export/verify, error paths leaving memo count unchanged, cloud config
+  refused before any request). Live throwaway-home smoke with a controlled loopback
+  HTTP speech server verified wav/mp3 transcription, multipart fields/bytes, audio absent
+  from SQLite, verified recent 2 / actions 3, instant answer, explicit accepts creating a
+  commitment and reminder job, 5 file/cloud refusal paths + 3 server-error paths, v11
+  export voice_memos=2 verified FILE/live, delete 2, restore 2 with transcript intact.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1314,6 +1354,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R36` | Personal assistant | Explicit local daily wellbeing check-ins (mood/energy/sleep/stress/note), deterministic trend summaries with previous-window deltas and streak, verified `wellbeing.trends` capability, instant/CLI/gateway, data bundle v10 | **Implemented** ([SPEC-wellbeing.md](SPEC-wellbeing.md)) |
 | `R37` | Personal assistant | Age-encrypted data exports (`data export --encrypt --recipient`; verify/restore `--identity`), read-only privacy/encryption boundary view (`privacy.status`), instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-privacy-boundaries.md](SPEC-privacy-boundaries.md)) |
 | `R38` | Personal assistant | Explicit local voice/phone memo transcripts (text/SRT/VTT/stdin import + caption cleanup), deterministic action suggestions, explicit accept into commitments/captures/jobs/memory/calendar/expenses, verified `voice.memos`/`voice.actions` capabilities, instant/CLI/gateway, data bundle v11 / migration 19 | **Implemented** ([SPEC-voice.md](SPEC-voice.md)) |
+| `R39` | Personal assistant | Optional local audio transcription (`voice transcribe AUDIO`) through the configured loopback speech role's `/audio/transcriptions`, audio kept in memory only, cloud/non-loopback refused, transcript stored as normal voice memo, no schema/bundle change | **Implemented** ([SPEC-voice-audio.md](SPEC-voice-audio.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1464,6 +1505,13 @@ Smaller ideas (all now built; kept here as a record):
   suggestions are deterministic regex/parser rules over explicit text; accepted items
   are created only by exact `voice accept MEMO ID INDEX`; data bundle v11/migration 19
   include voice memos, v1–v10 accepted.
+- R39: audio transcription is an explicit CLI-only opt-in through the configured local
+  loopback `speech` role (`/audio/transcriptions`); audio is read into memory, sent only
+  to loopback via `open_url`, never copied/stored/logged, and cloud or non-loopback
+  providers are refused with no explicit override or fallback; no auto-start, model
+  download/install, service management or microphone recording; no schema/bundle change
+  (stays v11/migration 19), no new capabilities or privacy-status fields, and no owner
+  real-home setup changed; running a local speech server remains optional owner setup.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1641,6 +1689,22 @@ model package where a model was used; evidence and exact output are in the linke
   dates), 1 reminder job, 1 note memory, 1 NPR 450 expense and 1 Team sync calendar event,
   10 error paths exited 1, v11 export voice_memos=4 verified FILE/live, delete scope voice
   4, restore added 4 with transcript intact; temp home cleaned, owner homes untouched.
+- **Optional local audio transcription** (`SPEC-voice-audio.md`): tests in
+  `tests/test_speech.py` (3 tests) and live throwaway-home smoke with
+  `TZ=Asia/Kathmandu` and a controlled loopback HTTP speech server: `voice transcribe
+  call.wav --source phone --title "Phone call" --recorded-at 2026-12-26 --language en
+  --duration 12 --json` stored memo #1 (phone, origin call.wav, en, 12s) with 2-line
+  transcript and suggestions todo send report due 2026-12-31 + reminder stretch; server
+  received `/v1/audio/transcriptions` multipart model whisper-test, language en, file
+  call.wav audio/wav and exact bytes; human `voice transcribe memo.mp3` stored memo #2
+  (38 chars, 1 suggestion, origin memo.mp3) with audio/mpeg and no language field; audio
+  markers absent from SQLite; `voice recent --on 2026-12-26 --days 7` verified count 2,
+  `voice actions` verified count 3, instant voice memos answer; accepts created a
+  commitment and reminder job; error paths (missing, unsupported .txt, empty wav,
+  sensitive `.ssh`, cloud speech role refused with zero requests, HTTP 500, invalid JSON,
+  empty transcript) exited 1 leaving memo count unchanged; v11 export voice_memos=2
+  commitments=1 captures=1 verified FILE/live, delete scope voice 2, restore added 2 with
+  transcript intact; server stopped, temp home cleaned, owner homes untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
@@ -1713,3 +1777,9 @@ the assistant. Each is optional; Sakura works without them, and features can be 
    throwaway `sshd`, not real hardware; production changes still require typing the host name.
 9. **Web search (optional mode change).** The owner's current mode is `ask` (approval once per conversation); run
    `sakura web on` only if standing permission is wanted. There is no allowlist by owner decision.
+10. **Optional local speech server (audio transcription).** `sakura voice transcribe AUDIO` uses the configured
+    `[models.roles] speech` provider's loopback `/audio/transcriptions` endpoint; the default catalog points
+    `whisper-local`/`whisper.cpp` at `http://127.0.0.1:8081/v1`. Sakura never installs, downloads or starts a speech
+    server. To enable audio transcription, run any local OpenAI-compatible speech server on loopback (for example a
+    whisper.cpp server exposing `/audio/transcriptions`) and point the role/catalog/provider at it; check
+    `sakura models status`. Without it, `sakura voice add|import` and all other features work unchanged.

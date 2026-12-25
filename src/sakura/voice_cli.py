@@ -8,6 +8,7 @@ from .app import SakuraApp
 from .cli_common import _add_json, _emit_json, provenance_execution
 from .contacts import city_today
 from .db import utc_now
+from .speech import SpeechError, transcribe_audio
 from .voice import (
     MAX_FILE_BYTES,
     VoiceError,
@@ -68,6 +69,13 @@ def add_parser(sub: Any) -> None:
 
     sp = vs.add_parser("import", help="import a UTF-8 transcript file (.txt/.md/.srt/.vtt) or - for stdin")
     sp.add_argument("path", help="transcript file path, or - to read stdin")
+    _add_capture_flags(sp)
+
+    sp = vs.add_parser(
+        "transcribe",
+        help="transcribe an audio file locally via the configured loopback speech role, then save the transcript",
+    )
+    sp.add_argument("path", help="audio file (wav/mp3/m4a/ogg/flac/webm/...)")
     _add_capture_flags(sp)
 
     sp = vs.add_parser("list", help="list voice/phone memos newest first")
@@ -151,7 +159,32 @@ def _cmd_voice(app: SakuraApp, args: Any) -> int:
     try:
         sub = getattr(args, "voice_command", None)
         if sub is None:
-            raise VoiceError("usage: sakura voice add|import|list|show|edit|extract|accept|delete|recent|actions ...")
+            raise VoiceError(
+                "usage: sakura voice add|import|transcribe|list|show|edit|extract|accept|delete|recent|actions ..."
+            )
+        if sub == "transcribe":
+            result = transcribe_audio(
+                app.config, args.path, language=args.language or ""
+            )
+            item = app.voice.add(
+                result["text"],
+                title=args.title or "",
+                source=args.source,
+                recorded_at=_when(args.recorded_at),
+                language=args.language or "",
+                duration_s=args.duration,
+                origin=args.origin or result["filename"],
+            )
+            suggestions = extract_voice_suggestions(item)
+            if args.json:
+                _emit_json({**item, "suggestions": suggestions})
+            else:
+                print(
+                    f"Transcribed voice memo #{item['id']}: {item['title']} "
+                    f"({item['source']}, {len(item['transcript'])} chars, "
+                    f"{len(suggestions)} action suggestion(s), from {item['origin']})"
+                )
+            return 0
         if sub in ("add", "import"):
             if sub == "add":
                 text = " ".join(args.text)
@@ -352,6 +385,6 @@ def _cmd_voice(app: SakuraApp, args: Any) -> int:
                     print(f"error: {result.error}")
             return 0 if result.status in ("succeeded", "preview") else 1
         return 2
-    except (VoiceError, ValueError, OSError) as exc:
+    except (VoiceError, SpeechError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
