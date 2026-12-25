@@ -9,6 +9,7 @@ from .manifest_bridge import (
     format_bridge_catalog,
     format_bridge_payload,
 )
+from .calendar import format_event as calendar_event_lines, availability_lines
 from .contacts import city_today, format_card, summary_line, summary_of
 from .drafts import summary_line as draft_summary_line
 from .render import (
@@ -38,6 +39,7 @@ class GatewayCommands:
                 "  memory [search Q|add SCOPE TEXT|delete ID]  explicit user/project memory",
                 "  contacts [list|search Q|show NAME|due]  local contact cards and reach-out cadence (add/edit via CLI)",
                 "  drafts [list|show ID|check ID]  local draft outbox review (approve via CLI with exact body SHA-256)",
+                "  calendar [list|free [MINUTES]]  local ICS calendar events and free slots (writes via CLI with preview/undo)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -554,6 +556,33 @@ class GatewayCommands:
         for card in report.get("recipient_cards") or []:
             lines.append(f"  recipient: {summary_line(card)}")
         return lines
+
+    def handle_calendar(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            if not tokens or tokens[0] == "list":
+                events = self.app.calendar.list_events(
+                    from_date=tokens[1] if len(tokens) > 1 else None,
+                    to_date=tokens[2] if len(tokens) > 2 else None,
+                )
+                for event in events:
+                    lines.extend(calendar_event_lines(event))
+                if not events:
+                    lines.append("No calendar events.")
+            elif tokens[0] == "free":
+                payload: dict[str, Any] = {"duration_minutes": 60, "period": "this_week"}
+                if len(tokens) > 1 and tokens[1].isdigit():
+                    payload["duration_minutes"] = int(tokens[1])
+                result = self.app.executor.execute("calendar.available", payload, actor="user", source="cli")
+                if result.status == "succeeded" and result.output:
+                    lines.extend(availability_lines(result.output))
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            else:
+                lines.append("usage: calendar | calendar list [FROM TO] | calendar free [MINUTES]  (writes via sakura calendar add/edit/delete)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:
         lines: list[str] = []

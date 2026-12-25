@@ -54,6 +54,7 @@ SUBCOMMANDS = [
     "memory",
     "contacts",
     "drafts",
+    "calendar",
     "conversations",
     "data",
     "jobs",

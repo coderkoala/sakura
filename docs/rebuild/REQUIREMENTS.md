@@ -841,6 +841,35 @@ Second foundational slice from the owner's personal-assistant list (`1.4 Send-ch
   findings, edit reset/hash approval, wrong-hash refusal, mark-sent, instant queue/check,
   v3 export/verify/delete/restore and live verify drafts 1.
 
+### `R26` Local ICS calendar, natural-language availability and event writes — **IMPLEMENTED** (26 December 2026)
+
+Third foundational slice from the owner's personal-assistant list (`2.1 Natural-language
+availability`, `2.4 Local calendar write`). Details: [SPEC-calendar.md](SPEC-calendar.md).
+
+- Private local ICS file (`SAKURA_CALENDAR` / data dir `calendar.ics`, owner-only atomic
+  0600 writes) with standard timed VEVENTs, folding/escaping, UID/DTSTART/DTEND/summary/
+  description/location/timestamps, timezone conversion, validation and malformed-file
+  errors. No ATTENDEE/ORGANIZER properties, no invitations, no network.
+- `CalendarStore.available` finds free slots in work hours (default 09:00–17:00,
+  Mon–Fri, 15-minute buffer, weekends optional), respects existing events and excludes
+  past time today rounded to 5 minutes. Read-only local-only verified capability
+  `calendar.available` plus instant phrases (`when am I free for 90 minutes next week`,
+  `when am I free for 30 minutes tomorrow`, `find me 90 minutes next week`, ...).
+- Modify capabilities `calendar.add_event`, `calendar.edit_event`, `calendar.delete_event`
+  on the model shelf with previews stating no invitations, independent re-read
+  verification, and approval binding to calendar path + file SHA-256 (stale approval
+  returns `approval_invalid`). Model-origin calls require exact approval; owner CLI calls
+  execute directly with `--dry-run` previews and undo.
+- `undo.py` extended with `file_restore` actions (sensitive/non-file/non-text refusal,
+  atomic owner-only restore, byte-hash verification, rollback on failed undo) so
+  `sakura undo` reverses calendar add/edit/delete.
+- CLI `sakura calendar list|show|free|add|edit|delete`, gateway read-only
+  `calendar [list|free [MINUTES]]`, and `data verify` checks existing calendar file mode.
+- `tests/test_calendar.py` adds 5 tests; live throwaway-home smoke passed preview, verified
+  add, 0600 ICS with no attendees/organizers, instant next-week availability, explicit
+  free slot after buffer, model approval gating and exact-digest approval, edit/delete +
+  undo round-trips, and data verify calendar mode 0600.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -870,6 +899,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R22` | MCP | Tools from programs that the owner declared and whose tools they have seen, with an approval for each call | **Implemented**, none by default |
 | `R24` | Personal assistant | Explicit local contacts store, contact cards/pre-send lookup, reach-out cadence, data bundle v2 integration | **Implemented** ([SPEC-contacts.md](SPEC-contacts.md)) |
 | `R25` | Personal assistant | Local draft outbox with exact-body-hash approval, send-check guard, pre-send contact cards, data bundle v3 | **Implemented** ([SPEC-drafts.md](SPEC-drafts.md)) |
+| `R26` | Personal assistant | Local ICS calendar, natural-language free-slot availability, event add/edit/delete with preview/exact approval/undo | **Implemented** ([SPEC-calendar.md](SPEC-calendar.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -945,6 +975,10 @@ Smaller ideas (all now built; kept here as a record):
   connected; `mark-sent` is a local hand-off record; read-only capabilities are local-only
   and verified with the recorded date; editing resets approval; blockers cannot be
   overridden by acknowledgement.
+- R26: calendar is a local ICS file only; no invitations/ATTENDEE/ORGANIZER or network;
+  availability is read-only and verified with recorded `as_of` + calendar hash; writes
+  require model exact-argument approval bound to calendar file hash; undo uses snapshot
+  `file_restore`; no CalDAV/sync in this slice.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1031,6 +1065,11 @@ model package where a model was used; evidence and exact output are in the linke
   blockers/warnings; editing reset approval and fixed checks with recipient card Priya Sharma; wrong-hash approval
   refused; exact-hash approval/mark-sent succeeded; instant queue/check answered; v3 bundle exported/verified with
   drafts 1 and delete/restore round-tripped with live verify ok.
+- **Local calendar/availability** (`SPEC-calendar.md`): tests in `tests/test_calendar.py` (5 tests) and live
+  throwaway-home smoke (TZ Asia/Kathmandu): dry-run preview with no invitations; verified add wrote 0600 ICS with
+  no ATTENDEE/ORGANIZER; instant `when am I free for 90 minutes next week` listed slots; explicit free found
+  10:15+05:45 after buffer; model-origin add required exact approval; approved add succeeded verified; CLI edit +
+  undo restored Team sync; delete + undo restored Team sync; `data verify` ok with calendar mode 0600.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

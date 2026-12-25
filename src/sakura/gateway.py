@@ -1082,6 +1082,9 @@ class Gateway(GatewayCommands):
         if command == "drafts":
             self.handle_drafts(tokens[1:])
             return True
+        if command == "calendar":
+            self.handle_calendar(tokens[1:])
+            return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])
             return True

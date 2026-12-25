@@ -17,6 +17,7 @@ from .evals import CATEGORIES
 from .web_cli import add_parser as add_web_parser
 from .contacts_cli import add_parser as add_contacts_parser
 from .drafts_cli import add_parser as add_drafts_parser
+from .calendar_cli import add_parser as add_calendar_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -151,6 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_web_parser(sub)
     add_contacts_parser(sub)
     add_drafts_parser(sub)
+    add_calendar_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)

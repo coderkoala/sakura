@@ -7,6 +7,7 @@ from .approvals import ApprovalStore
 from .audit import AuditLog
 from .browser import BrowserAccess, browser_capabilities
 from .builtins import default_registry
+from .calendar import CalendarStore, calendar_capabilities
 from .capabilities import Capability, CapabilityContext, CapabilityRegistry
 from .config import Config, load_config
 from .contacts import ContactStore, contact_capabilities
@@ -54,6 +55,7 @@ class SakuraApp:
     memory: MemoryStore
     contacts: ContactStore
     drafts: DraftStore
+    calendar: CalendarStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -112,6 +114,7 @@ class SakuraApp:
         memory = MemoryStore(db, default_ttl_days=config.memory_default_ttl_days)
         contacts = ContactStore(db)
         drafts = DraftStore(db)
+        calendar = CalendarStore(paths.calendar_path)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -134,6 +137,7 @@ class SakuraApp:
             document_store=documents,
             contact_store=contacts,
             draft_store=drafts,
+            calendar_store=calendar,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -165,6 +169,7 @@ class SakuraApp:
             *([registry.get("shell.run")] if registry.has("shell.run") else []),
             *contact_capabilities(),
             *draft_capabilities(),
+            *calendar_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -200,6 +205,7 @@ class SakuraApp:
             memory=memory,
             contacts=contacts,
             drafts=drafts,
+            calendar=calendar,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -256,6 +262,7 @@ class SakuraApp:
             documents=self.documents,
             contacts=self.contacts,
             drafts=self.drafts,
+            calendar=self.calendar,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

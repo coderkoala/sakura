@@ -497,6 +497,7 @@ class DataManager:
             ("database", self.paths.db_path, False),
             ("database_wal", Path(str(self.paths.db_path) + "-wal"), False),
             ("database_shm", Path(str(self.paths.db_path) + "-shm"), False),
+            ("calendar", self.paths.calendar_path, False),
         ]
         seen: set[str] = set()
         for label, raw_path, is_dir in candidates:
