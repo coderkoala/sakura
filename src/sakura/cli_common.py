@@ -68,6 +68,7 @@ SUBCOMMANDS = [
     "ledger",
     "trust",
     "wellbeing",
+    "privacy",
     "conversations",
     "data",
     "jobs",

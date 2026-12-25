@@ -23,6 +23,7 @@ from .watchers import event_line as watcher_event_line, folder_summary_line, inb
 from .goals import format_goal, goals_lines, review_lines
 from .ledger import ledger_lines, trust_lines
 from .wellbeing import format_checkin, trend_lines
+from .privacy_status import privacy_lines
 from .render import (
     capability_lines,
     json_block,
@@ -64,6 +65,7 @@ class GatewayCommands:
                 "  ledger [today|week|approvals]  read-only action ledger from audit, approvals, undo and jobs records",
                 "  trust                    read-only trust levels: what runs without asking, what needs approval, usage history",
                 "  wellbeing [list|show DATE|trend [DAYS]]  local self-reported check-ins and trend summaries (add/edit via CLI)",
+                "  privacy                  read-only privacy/encryption boundaries: storage modes, egress, secrets, guardrails",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -987,6 +989,18 @@ class GatewayCommands:
                 )
         except Exception as exc:
             lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_privacy(self, tokens: list[str]) -> None:
+        result = self.app.executor.execute("privacy.status", {}, actor="user", source="cli")
+        if result.status == "succeeded" and result.output:
+            lines = privacy_lines(result.output)
+            if result.verification:
+                lines.append(
+                    "verification: passed" if result.verification.get("passed") else "verification: failed"
+                )
+        else:
+            lines = [f"error: {result.error or result.status}"]
         self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:

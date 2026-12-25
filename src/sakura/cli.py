@@ -28,6 +28,7 @@ from .watchers_cli import add_parser as add_watchers_parser
 from .goals_cli import add_parser as add_goals_parser
 from .ledger_cli import add_parser as add_ledger_parser
 from .wellbeing_cli import add_parser as add_wellbeing_parser
+from .privacy_cli import add_parser as add_privacy_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -173,6 +174,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_goals_parser(sub)
     add_ledger_parser(sub)
     add_wellbeing_parser(sub)
+    add_privacy_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)
@@ -369,6 +371,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = data_sub.add_parser("export")
     sp.add_argument("--out")
     sp.add_argument("--include-sensitive", action="store_true")
+    sp.add_argument("--encrypt", action="store_true", help="write an age-encrypted export (requires --out and --recipient)")
+    sp.add_argument("--recipient", action="append", default=None, help="age public key recipient age1... (repeatable; requires --encrypt)")
     _add_json(sp)
     sp = data_sub.add_parser("restore")
     sp.add_argument("file")
@@ -376,6 +380,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--replace", action="store_true")
     sp.add_argument("--confirm-replace", action="store_true")
     sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--identity", help="age identity file for an age-encrypted export")
     _add_json(sp)
     sp = data_sub.add_parser("delete")
     sp.add_argument(
@@ -392,6 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json(sp)
     sp = data_sub.add_parser("verify")
     sp.add_argument("file", nargs="?")
+    sp.add_argument("--identity", help="age identity file for an age-encrypted export")
     _add_json(sp)
     p_data.set_defaults(func=_cmd_data)
 
