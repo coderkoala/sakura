@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6 REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6|reasoning REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -348,7 +348,25 @@ STEP6 = {
  "policy ignores inputs path list": ("policy.py", 'PATH_ARG_KEYS = frozenset({"input", "inputs", "output", "root", "path"})', 'PATH_ARG_KEYS = frozenset({"input", "output", "root", "path"})'),
  "tidying capabilities are not registered": ("builtins.py", '    for capability in (\n        *checkup_capabilities(), *compare_capabilities(), *persona_capabilities(),\n        *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),\n    ):', '    for capability in (\n        *checkup_capabilities(), *compare_capabilities(), *persona_capabilities(),\n    ):'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+REASONING = {
+ "control_o is off by default": ("config.py", '            "control_o": True,  # Ctrl+O opens the reasoning panel at a terminal prompt', '            "control_o": False,  # Ctrl+O opens the reasoning panel at a terminal prompt'),
+ "reasoning display is off by default": ("config.py", '            "reasoning": "summary",  # off | summary | full', '            "reasoning": "off",  # off | summary | full'),
+ "config accepts an invalid display": ("config.py", '    if gateway_reasoning not in ("off", "summary", "full"):', '    if False:'),
+ "config accepts an invalid effort": ("config.py", '    if assistant_reasoning_effort not in ("default", "none", "minimal", "low", "medium", "high"):', '    if False:'),
+ "effort override is not sent": ("providers.py", '        if request.extra_body:\n            body.update(request.extra_body)', '        if False:\n            body.update(request.extra_body)'),
+ "provider extra body wins over the request": ("providers.py", '        if request.extra_body:\n            body.update(request.extra_body)', '        if request.extra_body:\n            for key, value in request.extra_body.items():\n                body.setdefault(key, value)'),
+ "full reasoning display is not shown": ("terminal.py", '            if self.reasoning_mode == "full":\n                self._full_thought(data.get("text") or "")\n                return', '            if self.reasoning_mode == "full":\n                return'),
+ "off mode still collects thoughts": ("terminal.py", '            if self.reasoning_mode == "off":\n                return', '            if False:\n                return'),
+ "full reasoning is not cleaned": ("terminal.py", '        out: list[str] = []\n        for char in clean(chunk):', '        out: list[str] = []\n        for char in chunk:'),
+ "Ctrl+O panel does not toggle display": ("gateway.py", '            display = reasoning.set_display(self.app.db, reasoning.cycle_display(display))', '            display = display'),
+ "Ctrl+O panel does not set effort": ("gateway.py", '            effort = reasoning.set_effort(self.app.db, reasoning.cycle_effort(effort))', '            effort = effort'),
+ "typed text is lost after Ctrl+O": ("terminal.py", '                self._pending = line.replace(CONTROL_O_MARKER, "")', '                self._pending = None'),
+ "Ctrl+O stays bound when disabled": ("terminal.py", '        self.control_o = bool(control_o) and readline is not None', '        self.control_o = readline is not None'),
+ "reasoning display is not saved": ("reasoning.py", '    _set(db, DISPLAY_KEY, mode)\n    return mode', '    return mode'),
+ "reasoning reset leaves overrides": ("reasoning.py", '    _delete(db, DISPLAY_KEY)\n    _delete(db, EFFORT_KEY)', '    pass'),
+ "reasoning route is not recognized": ("namespace.py", '    if name == "reasoning":\n        return RouteResult("reasoning", text=" ".join(tokens))', '    if False:\n        return RouteResult("reasoning", text=" ".join(tokens))'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

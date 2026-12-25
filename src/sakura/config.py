@@ -181,12 +181,20 @@ def _default_dict() -> dict[str, Any]:
             "style": "concise",  # concise | normal | detailed
             "active_projects": [],
             "persona": "",  # installed persona/skill name; empty = none
+            "reasoning_effort": "default",  # default | none | minimal | low | medium | high
         },
         "policy": {"approval_ttl_seconds": 600},
         "planner": {"max_steps": 4, "max_tool_output_chars": 12000, "ask_timeout_s": 300.0},
         "jobs": {"poll_interval": 1.0, "default_timeout_s": 300.0},
         "privacy": {"memory_default_ttl_days": 0, "conversation_retention_days": 0},
-        "gateway": {"page_lines": 20, "width": 88, "style": "auto", "preload_model": True},
+        "gateway": {
+            "page_lines": 20,
+            "width": 88,
+            "style": "auto",
+            "preload_model": True,
+            "reasoning": "summary",  # off | summary | full
+            "control_o": True,  # Ctrl+O opens the reasoning panel at a terminal prompt
+        },
         # Looking things up: "off", "ask" (one approval for each conversation) or "on". Searches go to a SearXNG on this computer.
         "web": {"mode": "off", "search_url": "http://127.0.0.1:8888"},
         # The window next to the user (sakura browser setup): "off" or "ask". Patchright's Chromium, or an installed Google Chrome.
@@ -289,10 +297,13 @@ class Config:
     gateway_width: int = 88
     gateway_style: str = "auto"  # "plain" turns colour, live status and markdown off
     gateway_preload_model: bool = True
+    gateway_reasoning: str = "summary"
+    gateway_control_o: bool = True
     assistant_language: str = "auto"
     assistant_style: str = "concise"
     assistant_active_projects: tuple[str, ...] = ()
     assistant_persona: str = ""
+    assistant_reasoning_effort: str = "default"
     web_mode: str = "off"
     web_search_url: str = "http://127.0.0.1:8888"
     browser_mode: str = "off"
@@ -380,12 +391,15 @@ class Config:
                 "width": self.gateway_width,
                 "style": self.gateway_style,
                 "preload_model": self.gateway_preload_model,
+                "reasoning": self.gateway_reasoning,
+                "control_o": self.gateway_control_o,
             },
             "assistant": {
                 "language": self.assistant_language,
                 "style": self.assistant_style,
                 "active_projects": list(self.assistant_active_projects),
                 "persona": self.assistant_persona,
+                "reasoning_effort": self.assistant_reasoning_effort,
             },
             "web": {"mode": self.web_mode, "search_url": self.web_search_url},
             "browser": {"mode": self.browser_mode, "channel": self.browser_channel},
@@ -675,6 +689,17 @@ def config_from_dict(data: dict[str, Any]) -> Config:
     gateway_preload_model = gateway.get("preload_model", True)
     if not isinstance(gateway_preload_model, bool):
         raise ConfigError("gateway.preload_model must be true or false")
+    gateway_reasoning = gateway.get("reasoning", "summary")
+    if gateway_reasoning not in ("off", "summary", "full"):
+        raise ConfigError("gateway.reasoning must be one of: off, summary, full")
+    gateway_control_o = gateway.get("control_o", True)
+    if not isinstance(gateway_control_o, bool):
+        raise ConfigError("gateway.control_o must be true or false")
+    assistant_reasoning_effort = assistant.get("reasoning_effort", "default")
+    if assistant_reasoning_effort not in ("default", "none", "minimal", "low", "medium", "high"):
+        raise ConfigError(
+            "assistant.reasoning_effort must be one of: default, none, minimal, low, medium, high"
+        )
     web = merged["web"]
     web_mode, web_search_url = web.get("mode"), web.get("search_url")
     if web_mode not in WEB_MODES:
@@ -732,10 +757,13 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         gateway_width=gateway_width,
         gateway_style=gateway_style,
         gateway_preload_model=gateway_preload_model,
+        gateway_reasoning=gateway_reasoning,
+        gateway_control_o=gateway_control_o,
         assistant_language=assistant_language,
         assistant_style=assistant_style,
         assistant_active_projects=tuple(active_projects),
         assistant_persona=assistant_persona,
+        assistant_reasoning_effort=assistant_reasoning_effort,
         web_mode=web_mode,
         web_search_url=web_search_url.rstrip("/"),
         browser_mode=browser_mode,

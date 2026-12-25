@@ -4,6 +4,7 @@ import shutil
 import sys
 from typing import Any, Callable
 
+from . import reasoning
 from .app import SakuraApp
 from .browser import BROWSER_IDS
 from .executor import ExecutionResult
@@ -34,7 +35,13 @@ def ask_on_screen(
 ) -> PlanResult:
     """Show a whole exchange with the model at a terminal. `ask` is `Planner.ask` or `carry_on` with its request."""
     token = CancelToken()
-    view = AskView(sys.stdout, theme, min(width, shutil.get_terminal_size().columns), app.registry)
+    view = AskView(
+        sys.stdout,
+        theme,
+        min(width, shutil.get_terminal_size().columns),
+        app.registry,
+        reasoning_mode=reasoning.display_name(app.db, app.config),
+    )
     try:
         with echo(False), sigint_cancel(token):
             result = ask(on_text=view.on_text, on_event=view.on_event, cancel_token=token)

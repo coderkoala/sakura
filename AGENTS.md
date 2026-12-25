@@ -67,8 +67,8 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   callbacks, per-call/overall deadlines, cancellation (partial answer not persisted),
   TTFT/timing fields; fenced untrusted tool results; max steps; no shell capability.
 - `src/sakura/namespace.py` — deterministic offline routing for `?sysadmin`, `?music`,
-  `?files`, `?git`, `?tidy`, `?pdf`, `?undo`, `?persona`, `?checkup`, `?disk`, `?backup`,
-  `?project`, `?log`, `?compare`, `?sakura` and CLI dispatch; no shell evaluation.
+  `?files`, `?git`, `?tidy`, `?pdf`, `?undo`, `?reasoning`, `?persona`, `?checkup`, `?disk`,
+  `?backup`, `?project`, `?log`, `?compare`, `?sakura` and CLI dispatch; no shell evaluation.
 - `src/sakura/gateway.py` — discoverable line-oriented interactive gateway (`sakura` / `?sakura`).
 - `src/sakura/memory.py` + `conversations.py` + `data.py` + `privacy.py` — explicit
   user/project memory with FTS5, provenance/sensitivity/opt-in expiry, live gateway
@@ -122,6 +122,14 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/secrets.py` — owner-invoked age-encrypted credentials in the dotfiles secrets
   store (`remember secret NAME VALUE`, `remember this as secret NAME`, `secrets`,
   `forget secret NAME`); plaintext only via `age` stdin, never in SQLite or model context.
+- `src/sakura/reasoning.py` — reasoning display/effort settings (`session_state` keys
+  `ui.reasoning_display`, `assistant.reasoning_effort`), `?reasoning`/`reasoning` command,
+  request override `reasoning_effort`, and Ctrl+O panel text/cycles. Display `off`/`summary`/`full`
+  (default summary), effort `default|none|minimal|low|medium|high` (default default).
+  `AskView` streams full reasoning dimmed and cleaned without saving it; `LineEditor` binds
+  Ctrl+O by default (`[gateway] control_o`) with a private marker and restores typed text via
+  the readline pre-input hook; Gateway reads one raw key for the panel. Config defaults:
+  `[gateway] reasoning="summary"`, `control_o=true`, `[assistant] reasoning_effort="default"`.
 - `src/sakura/tidy.py` — reversible tidying built-ins with `always_approval=True`, previews,
   plan-binding `binding_fn`, independent verification and `_undo` actions: `tidy.sort`,
   `tidy.clean` (Trash only), `tidy.convert` (batch ffmpeg via temp files), `pdf.merge`,
@@ -225,6 +233,10 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   hidden temporary files are unlinked on failure. `?undo` (`undo.last`) is `alone=True`,
   preflights and verifies every reverse action, and is bound to the newest record for models.
   Path arguments including lists (`inputs`, `left`, `right`) are resolved and checked by policy.
+- Reasoning display/effort: Ctrl+O is on by default at real terminal prompts, reads one key
+  for the panel, preserves typed text, and writes only local session_state; reasoning text
+  is displayed only in `full` mode (cleaned, never saved) and effort override is applied as
+  a per-request `reasoning_effort` without modifying provider config on disk.
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.

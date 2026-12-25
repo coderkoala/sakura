@@ -28,6 +28,7 @@ from .remote import TEMPLATE as REMOTE_TEMPLATE
 from .remote import remote_facts, remote_lines
 from .reports import report_lines
 from .personas import command_lines as persona_lines
+from .reasoning import command_lines as reasoning_lines
 from .render import (
     capability_lines,
     provenance_execution,
@@ -457,6 +458,14 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
         lines, ok = persona_lines(app, route.text or "")
         if json_output:
             _emit_json({"kind": "persona", "ok": ok, "lines": lines})
+        else:
+            for line in lines:
+                print(line)
+        return 0 if ok else 1
+    if route.kind == "reasoning":
+        lines, ok = reasoning_lines(app, route.text or "")
+        if json_output:
+            _emit_json({"kind": "reasoning", "ok": ok, "lines": lines})
         else:
             for line in lines:
                 print(line)

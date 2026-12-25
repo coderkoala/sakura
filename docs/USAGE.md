@@ -41,6 +41,7 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?pdf split IN.pdf [OUTDIR]` | `pdf.split` — split a PDF into page files | required (exact preview) |
 | `?undo` | `undo.last` — take back the last undoable change | none for the owner (model requests need approval) |
 | `?persona [list\|show NAME\|use NAME\|active\|off\|reset]` | list/select local personas/skills for local model answers | n/a |
+| `?reasoning [show\|display off\|summary\|full\|effort LEVEL\|toggle\|reset]` | reasoning display mode and request effort (gateway also: `reasoning ...`, Ctrl+O panel) | n/a |
 | `?continue [question]` | continue the live/latest explicitly saved conversation | n/a |
 | `remember this [as TITLE]` in gateway | save the previous answer as a search-only note | none |
 | `?why` | explain the latest recorded error (audit/model calls) | none (read-only) |
@@ -303,6 +304,38 @@ style = "concise"        # "concise", "normal" or "detailed"
 active_projects = []     # absolute or ~ project folders, at most 20
 persona = ""             # installed persona/skill name, e.g. "data-analyst"; empty = none
 ```
+
+### Reasoning display and Ctrl+O
+
+Model reasoning is never stored in conversations; it is only displayed while the model thinks.
+
+```toml
+[gateway]
+reasoning = "summary"       # off | summary (one live sentence beside the spinner) | full (dimmed stream)
+control_o = true            # Ctrl+O panel at a real terminal prompt; on by default
+
+[assistant]
+reasoning_effort = "default"  # default keeps provider extra_body; or none | minimal | low | medium | high
+```
+
+- At a real terminal gateway prompt, **Ctrl+O** opens the reasoning panel (enabled by default; set
+  `[gateway] control_o = false` to turn the shortcut off). The panel shows the current display and effort and waits
+  for one key: `d` or Enter cycles display `summary -> full -> off`, `e` cycles effort
+  `default -> none -> minimal -> low -> medium -> high`, `r` resets both to config defaults, and `q` or Esc closes.
+  Changes apply to later model calls in this home and are saved in owner-only SQLite `session_state`
+  (`ui.reasoning_display`, `assistant.reasoning_effort`). Typed text on the prompt is preserved across Ctrl+O.
+- `?reasoning` (gateway/shell) shows the current values and their source; `reasoning display full`,
+  `reasoning effort high`, `reasoning toggle`, `reasoning reset` (or `?reasoning ...`) change them. `toggle` cycles
+  display; `reset` clears runtime overrides back to the configured defaults.
+- `display = "off"` shows the `thinking` spinner without thought text; `"summary"` shows the current sentence beside
+  the spinner (the default); `"full"` streams the model's reasoning dimmed above the answer, cleaned of terminal
+  escapes and never included in replies or saved conversations.
+- `effort = "default"` leaves the provider's `extra_body` (the local llama.cpp default uses
+  `reasoning_effort = "low"`); any other level is sent as a per-request `reasoning_effort` override to the
+  provider, overriding the provider's configured value for that request only. Cloud models get the same explicit
+  override only when invoked explicitly.
+- The non-screen gateway and CLI accept the same settings via `?reasoning`; the panel is terminal-only because it
+  reads single keys.
 
 ### Check-ups that only look
 
