@@ -351,7 +351,7 @@ class Gateway(GatewayCommands):
     def _complete(self, text: str, before: list[str]) -> list[str]:
         app = self.app
         if not before:
-            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status"]
+            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?checkup", "?disk", "?backup", "?project", "?log", "?compare"]
         elif before[0] in ("capabilities", "capability", "do", "preview") and len(before) == 1:
             options = [cap.id for cap in app.registry.list()]
         elif before[0] == "approve":
