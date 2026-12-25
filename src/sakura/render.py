@@ -165,6 +165,8 @@ def provenance_plan(result: Any) -> str:
             f"provider={provider_id or '-'} model={getattr(result, 'model', None) or '-'} "
             f"package_digest={package.get('package_digest') or '-'}); no response generated"
         )
+    if getattr(result, "web_handoff", ""):
+        return "provenance: search handoff (web search is off); no model answer was produced"
     locality = getattr(result, "locality", None) or "unknown"
     role = getattr(result, "role", None) or "-"
     provider = provider_id or "-"

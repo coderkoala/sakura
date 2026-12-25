@@ -317,7 +317,9 @@ class CapabilityTests(unittest.TestCase):
             {"tool": ("cap_calc__run", {"code": "21 * 2"})},
             {"content": "The current number is 42."},
         ]) as model:
-            app = make_app(self.tmp, config=config_from_dict(EvalEnv.config_dict(model.url)))
+            config = EvalEnv.config_dict(model.url)
+            config["web"] = {"mode": "on", "search_url": "http://127.0.0.1:9"}
+            app = make_app(self.tmp, config=config_from_dict(config))
             self.addCleanup(app.close)
             asked = app.planner.ask("what is the current version times 2?", stream=False)
         self.assertEqual(asked.status, "succeeded", asked.error)

@@ -29,10 +29,12 @@ from .piped import Piped
 from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, ProviderError
+from .service import ModelServiceError
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
+from .suggestions import examples_for
 from .system import local_timezone_name
-from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, doubts, may_be_outdated, month_name
+from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, doubts, may_be_outdated, month_name, search_words
 
 
 MORE_ROUNDS = 8  # a question may take this many more than `planner.max_steps`, one for each that got it further
@@ -106,6 +108,9 @@ class PlanResult:
     sources: list[dict[str, Any]] = field(default_factory=list)  # the web pages behind the answer
     unchecked: str = ""  # why the answer may be out of date, when nothing current was looked at, or which numbers are not on the pages it names
     piped: dict[str, int] | None = None  # how many lines were piped in, and how many of them the model saw
+    suggestions: list[str] = field(default_factory=list)  # examples to show when the model is unavailable
+    model_start: dict[str, Any] | None = None  # what happened when Sakura tried to start the local model service
+    web_handoff: str = ""  # search words shown instead of a model answer when web search is off
     paused: "Paused | None" = field(default=None, repr=False)  # with approval_required: where to go on. Never stored.
 
     @property
@@ -135,6 +140,9 @@ class PlanResult:
             "sources": self.sources,
             "unchecked": self.unchecked,
             **({"piped": self.piped} if self.piped else {}),
+            **({"suggestions": self.suggestions} if self.suggestions else {}),
+            **({"model_start": self.model_start} if self.model_start else {}),
+            **({"web_handoff": self.web_handoff} if self.web_handoff else {}),
         }
         if self.status == "model_unavailable":
             payload["hint"] = (
@@ -231,6 +239,7 @@ class Planner:
         shelf: Shelf | None = None,
         web: WebAccess | None = None,
         browser: BrowserAccess | None = None,
+        model_service: Any = None,
     ):
         self.config = config
         self.models = models
@@ -244,6 +253,7 @@ class Planner:
         self.shelf = shelf or Shelf([])
         self.web = web
         self.browser = browser
+        self.model_service = model_service
 
     def _record_model_call(
         self,
@@ -378,6 +388,62 @@ class Planner:
         return bool(
             approval and approval["status"] == "used" and approval["capability_id"] in ids
             and (approval["preview"] or {}).get("scope") == "conversation"
+        )
+
+    def _start_local_model(self, resolved: Any) -> dict[str, Any] | None:
+        """Try the installed user service once when a local llama.cpp server is not answering."""
+        if (
+            self.model_service is None
+            or resolved.provider_config.type != "llama_cpp"
+            or resolved.provider_config.locality != "local"
+        ):
+            return None
+        unit = str(getattr(self.model_service, "unit_path", "") or "")
+        try:
+            result = self.model_service.start()
+        except (ModelServiceError, OSError) as exc:
+            return {"attempted": True, "ok": False, "error": str(exc), "unit": unit}
+        return {
+            "attempted": True,
+            "ok": bool(result.get("ok")),
+            "error": result.get("error"),
+            "unit": result.get("unit_name") or unit,
+        }
+
+    def _unavailable_result(
+        self,
+        error: str,
+        resolved: Any,
+        base_meta: dict[str, Any],
+        *,
+        package_digest: str | None,
+        conversation_id: str | None,
+        ask_started: float,
+        start: bool = True,
+    ) -> PlanResult:
+        started = self._start_local_model(resolved) if start else None
+        detail = error
+        if started and started.get("ok"):
+            detail = "the local model server was not running; Sakura started it. Ask again in a moment"
+        elif started and started.get("error"):
+            detail = f"{error}; Sakura could not start the service: {started.get('error')}"
+        self._record_model_call(
+            provider_id=resolved.provider_config.id,
+            model=resolved.entry.model,
+            locality=resolved.provider_config.locality,
+            status="error",
+            duration_ms=int((time.monotonic() - ask_started) * 1000),
+            usage=None,
+            error=detail,
+            conversation_id=conversation_id,
+            package_digest=package_digest,
+        )
+        return PlanResult(
+            "model_unavailable",
+            error=detail,
+            suggestions=examples_for(os.getcwd()),
+            model_start=started,
+            **base_meta,
         )
 
     def _unchecked(self, question: str, answer: str, steps: list[dict[str, Any]], entry: Any, lookups: Lookups | None) -> str:
@@ -558,10 +624,25 @@ class Planner:
         def cancelled_result(**extra: Any) -> PlanResult:
             return PlanResult("cancelled", error="cancelled", **extra)
 
+        if piped is None and (self.web is None or not self.web.enabled) and may_be_outdated(text):
+            query = search_words(text)
+            answer = (
+                f"Search words: {query}\n"
+                "Web search is off. To let Sakura look it up: sakura web on"
+            )
+            if on_text is not None:
+                on_text(answer)
+            return PlanResult("succeeded", answer=answer, role=role, web_handoff=query)
+
         try:
             resolved = self.models.resolve(role, explicit_provider=explicit_provider)
         except (ModelResolutionError, Exception) as exc:
-            return PlanResult("model_unavailable", error=str(exc), role=role)
+            return PlanResult(
+                "model_unavailable",
+                error=str(exc),
+                role=role,
+                suggestions=examples_for(os.getcwd()),
+            )
         provider = resolved.provider
         context_length = self.config.role_context_length(role, extended_context)
         base_meta = dict(
@@ -607,6 +688,7 @@ class Planner:
                     model=resolved.entry.model,
                     context_length=context_length,
                     model_package=failure_info,
+                    suggestions=examples_for(os.getcwd()),
                 )
             if package_proof is not None:
                 package_digest = package_proof.get("package_digest")
@@ -631,26 +713,36 @@ class Planner:
                 return cancelled_result(**base_meta)
             if time.monotonic() >= ask_deadline:
                 return timed_out_result(**base_meta)
-            return PlanResult("model_unavailable", error=str(exc), **base_meta)
+            return self._unavailable_result(
+                str(exc), resolved, base_meta, package_digest=package_digest,
+                conversation_id=conversation_id, ask_started=ask_started,
+            )
         if cancel_token is not None and cancel_token.is_cancelled():
             return cancelled_result(**base_meta)
         if time.monotonic() >= ask_deadline:
             return timed_out_result(**base_meta)
         if not health.ok:
-            return PlanResult("model_unavailable", error=health.detail, **base_meta)
+            return self._unavailable_result(
+                health.detail, resolved, base_meta, package_digest=package_digest,
+                conversation_id=conversation_id, ask_started=ask_started,
+            )
         if health.models:
             model_present = (
                 resolved.entry.model in health.models
                 or resolved.entry.model + ":latest" in health.models
             )
             if not model_present:
-                return PlanResult(
-                    "model_unavailable",
-                    error=(
+                return self._unavailable_result(
+                    (
                         f"configured model {resolved.entry.model!r} is not present on provider "
                         f"{resolved.provider_config.id!r}; no substitution is performed"
                     ),
-                    **base_meta,
+                    resolved,
+                    base_meta,
+                    package_digest=package_digest,
+                    conversation_id=conversation_id,
+                    ask_started=ask_started,
+                    start=False,
                 )
         store = conversation_store if conversation_store is not None else (self.conversations if save else None)
         conv_id = conversation_id or (ConversationStore.new_id() if store is not None else None)

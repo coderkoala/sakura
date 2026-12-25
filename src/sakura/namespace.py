@@ -12,6 +12,7 @@ from typing import Any
 from .builtins import MEDIA_FORMATS, SERVICE_PATTERN
 
 NAMESPACES = ("sakura", "sysadmin", "music", "files", "git")
+REPORTS = ("why", "recap", "status")
 KNOWN_EXTENSIONS = {
     "pdf",
     "doc",
@@ -63,7 +64,7 @@ KNOWN_EXTENSIONS = {
 
 @dataclass
 class RouteResult:
-    kind: str  # gateway | capability | ask | remember | message | unknown | manifest
+    kind: str  # gateway | capability | ask | remember | message | unknown | manifest | report
     capability_id: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
     text: str | None = None
@@ -246,6 +247,10 @@ def route_argv(
     name = name.lower()
     if name == "sakura":
         return RouteResult("gateway")
+    if name in REPORTS:
+        if tokens:
+            return _help_unknown(f"usage: ?{name}")
+        return RouteResult("report", text=name)
     builtin_routes = {
         "sysadmin": _route_sysadmin,
         "music": _route_music,

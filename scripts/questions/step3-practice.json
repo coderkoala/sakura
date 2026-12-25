@@ -1,0 +1,24 @@
+{
+ "what": "Practice questions for step 3, written before the code. Not a held-out set.",
+ "web_off_handoff": [
+  "who is the prime minister of Nepal",
+  "who is the president of Ruritania",
+  "what is the latest Python version",
+  "what is the price of gold today",
+  "what is the weather in Kathmandu tomorrow",
+  "who won the World Cup",
+  "what is the current exchange rate for USD to NPR"
+ ],
+ "stable_for_model": [
+  "why is the sky blue",
+  "how do I exit vim",
+  "what is a monad",
+  "explain how a hash table works",
+  "write a short greeting in Nepali"
+ ],
+ "piped_can_answer": [
+  "why did this fail",
+  "what is the version in this output"
+ ],
+ "status_questions": ["?why", "?recap", "?status"]
+}

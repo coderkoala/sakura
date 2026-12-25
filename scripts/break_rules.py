@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3 REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -131,17 +131,17 @@ MCP = {
  "arguments give orders": ("schema.py", '" ".join(visible(_short(schema, schema if root is None else root, 0)).split())', "_short(schema, schema if root is None else root, 0)"),
 }
 PIPED = {
- "a pipe opens the gateway": ("cli.py", 'if route.kind in ("gateway", "ask") and (fd := incoming())', 'if route.kind == "ask" and (fd := incoming())'),
- "the question alone is asked": ("cli.py", 'if route.kind in ("gateway", "ask") and (fd := incoming())', 'if route.kind == "gateway" and (fd := incoming())'),
- "other forms say nothing": ("cli.py", "    if left_unread(or_coming=True):", "    if False:"),
- "only what is there counts": ("cli.py", "    if left_unread(or_coming=True):", "    if left_unread():"),
- "programs wait for the input": ("cli.py", "    if args.piped:\n", "    if incoming() is not None:\n"),
- "programs are not told": ("cli.py", "    if left_unread():  # a program", "    if False:  # a program"),
+ "a pipe opens the gateway": ("cli_common.py", 'if route.kind in ("gateway", "ask") and (fd := incoming())', 'if route.kind == "ask" and (fd := incoming())'),
+ "the question alone is asked": ("cli_common.py", 'if route.kind in ("gateway", "ask") and (fd := incoming())', 'if route.kind == "gateway" and (fd := incoming())'),
+ "other forms say nothing": ("cli_common.py", "    if left_unread(or_coming=True):", "    if False:"),
+ "only what is there counts": ("cli_common.py", "    if left_unread(or_coming=True):", "    if left_unread():"),
+ "programs wait for the input": ("cli_common.py", "    if args.piped:\n", "    if incoming() is not None:\n"),
+ "programs are not told": ("cli_common.py", "    if left_unread():  # a program", "    if False:  # a program"),
  "help says nothing": ("cli.py", "            if left_unread():\n", "            if False:\n"),
- "no trouble without a model": ("cli.py", "    if piped is None or result.status not in", "    if True or result.status not in"),
- "none for an unverified model": ("cli.py", 'not in ("model_unavailable", "model_verification_failed")', 'not in ("model_unavailable",)'),
+ "no trouble without a model": ("cli_common.py", "    if piped is None or result.status not in", "    if True or result.status not in"),
+ "none for an unverified model": ("cli_common.py", 'not in ("model_unavailable", "model_verification_failed")', 'not in ("model_unavailable",)'),
  "waiting is not said": ("piped.py", "    if waiting is not None and not select", "    if False and not select"),
- "stopping shows a traceback": ("cli.py", '    except KeyboardInterrupt:\n        print("Stopped.", file=sys.stderr)\n        return 130\n', ""),
+ "stopping shows a traceback": ("cli_common.py", '    except KeyboardInterrupt:\n        print("Stopped.", file=sys.stderr)\n        return 130\n', ""),
  "a cloud model gets it": ("planner.py", 'if piped and resolved.provider_config.locality != "local":', "if False:"),
  "it is kept": ("planner.py", "text + handed_over", 'text + (piped.shown(900)[0] if piped else "")'),
  "the conversation does not know": ("planner.py", "text + handed_over", "text"),
@@ -151,7 +151,7 @@ PIPED = {
  "lines count that nobody read": ("planner.py", '{"lines": piped.count, "shown": 0}', "prompt.piped"),
  "the first count stays": ("context.py", 'self.piped_text, self.piped = text, {"lines": piped.count, "shown": lines}', 'self.piped_text, self.piped = text, self.piped or {"lines": piped.count, "shown": lines}'),
  "half of the room is not less": ("context.py", "min(self._piped_tokens, estimate_tokens(text))", "self._piped_tokens"),
- "an old date is doubted": ("planner.py", ' else "" if piped else ', " else "),
+ "an old date is doubted": ("planner.py", '                elif piped:\n                    unchecked = ""', '                elif False:\n                    unchecked = ""'),
  "no fence": ("context.py", "{fence_untrusted('pipe', text, max_chars=len(text))}", "{text}"),
  "what is left out is not said": ("context.py", "        if lines < piped.count:", "        if False:"),
  "2>&1 is not explained": ("context.py", "        if not piped.trouble:", "        if False:"),
@@ -186,7 +186,7 @@ CALC = {
  "no wall installed": ("calc_child.py", "if libc.prctl(38, 1, 0, 0, 0) or libc.prctl(22, 2, ctypes.byref(program), 0, 0):", "if False:"),
  "random seed not fixed": ("calc_child.py", "random.seed(0)", "random.seed(1)"),
  "today not passed": ("calc_child.py", '"today": datetime.date.fromisoformat(sys.argv[2]),', '"today": None,'),
- "memory limit gone": ("calc_child.py", "(resource.RLIMIT_AS, 400 << 20)", "(resource.RLIMIT_AS, 4 << 30)"),
+ "memory limit gone": ("calc_child.py", "(resource.RLIMIT_AS, 400 << 20)", "(resource.RLIMIT_AS, 12 << 30)"),
  "an error is a success": ("calc_child.py", "    emit(f\"error: {type(exc).__name__}: {str(exc)[:160]}\")\n    raise SystemExit(1)", "    emit(f\"error: {type(exc).__name__}: {str(exc)[:160]}\")\n    raise SystemExit(0)"),
  "parent does not cut output": ("calc.py", "if len(out) + len(err) + len(data) > OUTPUT_BYTES:", "if len(out) + len(err) + len(data) > 100 * OUTPUT_BYTES:"),
  "parent does not keep the clock": ("calc.py", "if remaining <= 0:\n                timed_out = True\n                break", "if remaining <= -100:\n                timed_out = True\n                break"),
@@ -222,11 +222,34 @@ INSTANT = {
  "another time zone is not named": ("builtins.py", '    zone = output.get("timezone") or ""', '    zone = ""'),
  "no NVIDIA is not said": ("builtins.py", '        lines.append("No NVIDIA GPU found.")', '        lines.append("GPU unavailable.")'),
  "separate file systems are hidden": ("builtins.py", "    for row in filesystems[:6]:", "    for row in filesystems[:1]:"),
- "sakura ask takes the instant path": ("cli.py", "    return _run_planner_command(app, text, **options)", "    instant = answer_now(app, text)\n    if instant is not None:\n        return _print_instant(instant, bool(args.json))\n    return _run_planner_command(app, text, **options)"),
- "dispatch takes no instant path": ("cli.py", '    if route.kind == "ask":\n        instant = answer_now(app, route.text or "")\n        if instant is not None:\n            return _print_instant(instant, json_output)', '    if False:\n        instant = answer_now(app, route.text or "")\n        if instant is not None:\n            return _print_instant(instant, json_output)'),
+ "sakura ask takes the instant path": ("cli_common.py", "    return _run_planner_command(app, text, **options)", "    instant = answer_now(app, text)\n    if instant is not None:\n        return _print_instant(instant, bool(args.json))\n    return _run_planner_command(app, text, **options)"),
+ "dispatch takes no instant path": ("cli_common.py", '    if route.kind == "ask":\n        instant = answer_now(app, route.text or "")\n        if instant is not None:\n            return _print_instant(instant, json_output)', '    if False:\n        instant = answer_now(app, route.text or "")\n        if instant is not None:\n            return _print_instant(instant, json_output)'),
  "gateway takes no instant path": ("gateway.py", "            instant = answer_now(self.app, text)\n            if instant is not None:", "            instant = None\n            if instant is not None:"),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+STEP3 = {
+ "web off guesses": ("planner.py", '        if piped is None and (self.web is None or not self.web.enabled) and may_be_outdated(text):', '        if False:'),
+ "search words are dropped": ("planner.py", '            query = search_words(text)', '            query = ""'),
+ "stable questions become handoffs": ("planner.py", '        if piped is None and (self.web is None or not self.web.enabled) and may_be_outdated(text):', '        if piped is None and (self.web is None or not self.web.enabled):'),
+ "piped text becomes a handoff": ("planner.py", '        if piped is None and (self.web is None or not self.web.enabled) and may_be_outdated(text):', '        if (self.web is None or not self.web.enabled) and may_be_outdated(text):'),
+ "search handoff provenance is lost": ("render.py", '    if getattr(result, "web_handoff", ""):', '    if False:'),
+ "local model service is not started": ("planner.py", '        started = self._start_local_model(resolved) if start else None', '        started = None'),
+ "absent model on a healthy server is started": ("planner.py", '                    start=False,', '                    start=True,'),
+ "other providers start the service": ("planner.py", '            or resolved.provider_config.type != "llama_cpp"\n            or resolved.provider_config.locality != "local"', '            or resolved.provider_config.locality != "local"'),
+ "start failure is hidden": ("planner.py", '        elif started and started.get("error"):', '        elif False:'),
+ "suggestions disappear when model is off": ("planner.py", '            suggestions=examples_for(os.getcwd()),\n            model_start=started,', '            suggestions=[],\n            model_start=started,'),
+ "health failure is not recorded": ("planner.py", '            status="error",\n            duration_ms=int((time.monotonic() - ask_started) * 1000),', '            status="ok",\n            duration_ms=int((time.monotonic() - ask_started) * 1000),'),
+ "why picks the wrong failure": ("reports.py", '    use_model = model is not None and (audit is None or _stamp(model["_at"]) >= _stamp(audit["_at"]))', '    use_model = False'),
+ "why ignores model errors": ("reports.py", "WHERE status NOT IN ('ok', 'tool_calls')", "WHERE status = 'never' "),
+ "recap includes other days": ("reports.py", '    cutoff = start_local.astimezone(timezone.utc).isoformat(timespec="seconds")', '    cutoff = "1970-01-01T00:00:00+00:00"'),
+ "status is not one line": ("reports.py", '    return (\n        f"{clean(str(facts.get(\'hostname\') or \'unknown\'))}: "', '    return (\n        "\\n" + f"{clean(str(facts.get(\'hostname\') or \'unknown\'))}: "'),
+ "examples ignore the folder": ("suggestions.py", '    if _in_git_folder(folder):', '    if False:'),
+ "examples are not three": ("suggestions.py", '    return [first, "? how much disk space is free", "?status"]', '    return [first, "?status"]'),
+ "tour shows every time": ("suggestions.py", '    if _tour_seen(app):\n        return False', '    if False:\n        return False'),
+ "old users get the tour": ("suggestions.py", '    if app.memory.count() or app.conversations.list_conversations(limit=1) or app.audit.list(limit=1):\n        return False', '    if False:\n        return False'),
+ "reports are not routed": ("namespace.py", '    if name in REPORTS:', '    if False:'),
+ "report routes take arguments": ("namespace.py", '        if tokens:\n            return _help_unknown(f"usage: ?{name}")', '        if False:\n            return _help_unknown(f"usage: ?{name}")'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

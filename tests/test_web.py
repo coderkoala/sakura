@@ -85,12 +85,18 @@ class OffUntilTurnedOnTests(WebCase):  # rule 1
         self.assertEqual(config_from_dict({}).web_mode, "off")
         app = self.app([search("leader of Ruritania"), {"content": "Bo Lama."}], mode="off")
         self.assertFalse(app.registry.has("web.search") or app.registry.has("web.read"))
-        asked = app.planner.ask("who is the president of Ruritania")
-        self.assertEqual(asked.steps[0]["status"], "unknown_capability")
-        self.assertFalse(any("web" in tool["function"]["name"] for tool in self.model.requests[0]["tools"]))
+        handoff = app.planner.ask("who is the president of Ruritania")
+        self.assertEqual(handoff.status, "succeeded")
+        self.assertEqual(handoff.steps, [])
+        self.assertEqual(self.model.requests, [])
+        self.assertIn("Search words:", handoff.answer)
+        self.assertIn("who is the president of Ruritania", handoff.web_handoff)
+        self.assertIn("sakura web on", handoff.answer)
         self.assertEqual((self.web.searches, self.web.visits), ([], []))
-        self.assertIn("Not checked", asked.unchecked)
-        self.assertIn("sakura web on", asked.unchecked)
+        stable = app.planner.ask("why is the sky blue")
+        self.assertEqual(stable.status, "succeeded")
+        self.assertFalse(any("web" in tool["function"]["name"] for tool in self.model.requests[0]["tools"]))
+        self.assertEqual(stable.steps[0]["status"], "unknown_capability")
 
     def test_only_three_modes(self):
         for wrong in ("yes", True, "", None, "ON"):

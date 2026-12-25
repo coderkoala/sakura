@@ -1,0 +1,92 @@
+"""Gateway rendering helpers: terminal ask view, explanations, and result formatting."""
+
+import shutil
+import sys
+from typing import Any, Callable
+
+from .app import SakuraApp
+from .browser import BROWSER_IDS
+from .executor import ExecutionResult
+from .planner import PlanResult
+from .proc import CancelToken, sigint_cancel
+from .terminal import (
+    AskView,
+    Theme,
+    call_text,
+    clean,
+    echo,
+)
+
+
+def reads_like_a_question(tokens: list[str]) -> bool:
+    return len(tokens) >= 4 or tokens[-1].endswith("?")
+
+
+def for_the_user(result: ExecutionResult) -> Any:
+    """What a result has to say to the user. A page is in the window next to them, and names with "_" are Sakura's own notes."""
+    if not isinstance(result.output, dict):
+        return result.output
+    return {} if result.capability_id in BROWSER_IDS else {name: value for name, value in result.output.items() if not name.startswith("_")}
+
+
+def ask_on_screen(
+    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "type approve"
+) -> PlanResult:
+    """Show a whole exchange with the model at a terminal. `ask` is `Planner.ask` or `carry_on` with its request."""
+    token = CancelToken()
+    view = AskView(sys.stdout, theme, min(width, shutil.get_terminal_size().columns), app.registry)
+    try:
+        with echo(False), sigint_cancel(token):
+            result = ask(on_text=view.on_text, on_event=view.on_event, cancel_token=token)
+    finally:
+        view.status.clear()
+    view.finish(result)
+    for line in explain(result, theme, app.registry, decide):
+        print(line)
+    return result
+
+
+def explain(result: PlanResult, theme: Theme, registry: Any, decide: str) -> list[str]:
+    """What the user needs to know when an ask did not simply succeed."""
+    error = clean(result.error or result.status.replace("_", " "))
+    bad = theme("bad", "✗")
+    if result.status == "succeeded":
+        return []
+    if result.status == "cancelled":
+        return [theme("dim", f"Stopped after {(result.elapsed_ms or 0) / 1000:.1f} s.")]
+    if result.status == "approval_required":
+        approval = result.approval or {}
+        preview = approval.get("preview") or {}
+        if preview.get("steps"):
+            lines = [" Sakura wants to run these steps, in this order:"]
+            for number, step in enumerate(preview["steps"], start=1):
+                lines.append(f"  {number}. {theme('bold', clean(step['step']))}  {theme('dim', 'on ' + clean(step['on']))}")
+        else:
+            args = next((step.get("args") for step in reversed(result.steps) if step.get("args")), {})
+            call = call_text(approval.get("capability_id") or "", args, registry)
+            lines = [f" Sakura wants to run {theme('bold', call)} on {clean(preview.get('on') or '?')}"]
+        return [
+            theme("warn", "?") + lines[0],
+            *lines[1:],
+            "  Nothing has run. To see exactly what would, and decide: " + theme("accent", decide),
+        ]
+    if result.status == "model_unavailable":
+        started = result.model_start or {}
+        if started.get("ok"):
+            first = f"{bad} The model was not running; Sakura started it. Ask again in a moment."
+        elif started:
+            first = f"{bad} The model is not answering. Could not start it: {clean(str(started.get('error') or 'unknown error'))}"
+        else:
+            first = f"{bad} The model is not answering. To start it: sakura models service start"
+        lines = [first, theme("dim", "  " + error)]
+        if result.suggestions:
+            lines.append(theme("dim", "  Without the model, these work here: " + " | ".join(result.suggestions)))
+        else:
+            lines.append(theme("dim", "  Commands such as status, ?files, ?git, memory and jobs work without it."))
+        return lines
+    if result.status == "model_verification_failed":
+        lines = [f"{bad} The model's files have not been verified. Run: sakura models verify", theme("dim", "  " + error)]
+        if result.suggestions:
+            lines.append(theme("dim", "  Without the model, these work here: " + " | ".join(result.suggestions)))
+        return lines
+    return [f"{bad} {error[:1].upper()}{error[1:]}"]

@@ -7,6 +7,9 @@
 # `?` forms:
 #   ?                       open the discoverable gateway
 #   ?sakura                 open the discoverable gateway
+#   ?why                    explain the latest recorded error
+#   ?recap                  what Sakura did today
+#   ?status                 one-line host, model role and web-mode summary
 #   ?sysadmin restart nginx deterministic typed capability (service.restart)
 #   ?sysadmin status        deterministic read-only status
 #   ?music convert a.mp3 to opus
@@ -87,7 +90,7 @@ _sakura_completion() {
 if type complete >/dev/null 2>&1; then
     complete -F _sakura_completion sakura 2>/dev/null || true
     complete -F _sakura_completion '?' 2>/dev/null || true
-    for __sakura_ns in '?sakura' '?sysadmin' '?music' '?files' '?git'; do
+    for __sakura_ns in '?sakura' '?sysadmin' '?music' '?files' '?git' '?why' '?recap' '?status'; do
         complete -F _sakura_completion "$__sakura_ns" 2>/dev/null || true
     done
     unset __sakura_ns

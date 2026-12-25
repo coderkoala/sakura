@@ -110,8 +110,14 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   previews, completion): safe identifiers/operation enums/absolute executable checks,
   invalid entries skipped with warnings, built-ins win, strict no-execution (prints
   quoted argv preview only; never subprocess/shell/network/model-visible).
-- `src/sakura/cli.py`, `app.py`, `system.py`, `verify.py` — CLI surface, composition root,
-  read-only host facts and independent verification helpers.
+- `src/sakura/cli.py` + `cli_common.py`, `cli_data.py`, `cli_models.py`, `cli_shell.py`,
+  `cli_system.py`, `cli_tasks.py` — CLI parser/main facade and focused command-handler modules;
+  `src/sakura/gateway.py` + `gateway_commands.py`, `gateway_render.py` — gateway core,
+  command handlers and terminal rendering/explanation helpers; `app.py`, `system.py`,
+  `verify.py` — composition root, read-only host facts and independent verification helpers.
+- `src/sakura/reports.py` — deterministic `?why`, `?recap` and one-line `?status` reports
+  from the local audit/model-call stores and `/proc`; `src/sakura/suggestions.py` — three
+  computer/folder-tailored `?` examples and the once-only first-run tour marker.
 - `shell/sakura.bash` (also packaged as `src/sakura/sakura.bash`) — Bash `?` namespace via
   preserved `command_not_found_handle`, completion, history/keybinding-neutral Atuin/ble.sh
   diagnostics; `sakura shell status` read-only integration checks;
@@ -155,6 +161,16 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   and answers, through the executor, policy, session limits and audit log; one unexplained
   word, more than one fitting capability, or nothing found hands the question to the model.
   `sakura ask` always asks the model.
+- Step 3 never a dead end: when an installed local llama.cpp service is unreachable,
+  `Planner` tries `ModelServiceManager.start()` once (fixed `systemctl --user` argv,
+  installed unit and verified package only; never cloud/other providers or an absent model
+  on a healthy server), returns promptly with the start result and three folder/machine
+  examples, and records the failure in `model_calls` for `?why`. Web mode `off` turns a
+  changing-world question (without piped text) into `Search words: ...` and
+  `sakura web on`, without calling a model; stable and piped questions are unchanged.
+  `?why`, `?recap`, `?status` are deterministic local reports; the tour marker lives in
+  `session_state.ui.tour_seen`; `? and tomorrow?` still waits for the owner's storage
+  decision and is not persisted implicitly.
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.
