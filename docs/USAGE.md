@@ -474,12 +474,15 @@ forget secret github-token                            # delete the encrypted fil
 ### The library
 
 More capabilities live in `src/sakura/library/`, one file per subject: `battery.status`, `network.status`,
-`programs.running`, `sound.volume`, `sound.set_volume`, `sound.mute` and `trash.put` so far. They follow the same policy as
-the built-in ones: a model has to ask before it changes anything, and every result is checked by looking again.
+`power.profile`, `power.set_profile`, `programs.running`, `sound.volume`, `sound.set_volume`, `sound.mute` and
+`trash.put` so far. They follow the same policy as the built-in ones: a model has to ask before it changes anything,
+and every result is checked by looking again.
 
 ```bash
 sakura capabilities                 # everything, with its risk
 sakura capabilities sound           # what matches a word. An id shows all details
+sakura do power.profile             # performance, balanced or power-saver
+sakura preview power.set_profile --args '{"profile":"power-saver"}'
 sakura do sound.set_volume --args '{"percent": 40}'
 ```
 
