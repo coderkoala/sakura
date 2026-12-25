@@ -505,7 +505,7 @@ class JobScheduleTests(Step7Case):
         app = self.make()
         with self.assertRaises(JobApprovalRequired) as caught:
             app.jobs.submit_capability(
-                "plan.run", {"steps": ["local.touch value=planned"]}, due_at="at 22:00"
+                "plan.run", {"steps": ["local.touch value=planned"]}, due_at="+1h"
             )
         app.approvals.approve(caught.exception.approval_id, caught.exception.digest)
         job = app.jobs.submit_capability(
