@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -507,6 +507,45 @@ CREATE TABLE IF NOT EXISTS expenses (
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(spent_on, id);
 """
 
+MIGRATION_16 = """
+CREATE TABLE IF NOT EXISTS watched_folders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  path TEXT NOT NULL,
+  patterns_json TEXT NOT NULL DEFAULT '["*"]',
+  recursive INTEGER NOT NULL DEFAULT 0,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  notes TEXT NOT NULL DEFAULT '',
+  last_scan_at TEXT,
+  last_scan_counts_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS watched_files (
+  folder_name TEXT NOT NULL REFERENCES watched_folders(name) ON UPDATE CASCADE ON DELETE CASCADE,
+  rel_path TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mtime_ns INTEGER NOT NULL,
+  seen_at TEXT NOT NULL,
+  PRIMARY KEY(folder_name, rel_path)
+);
+CREATE INDEX IF NOT EXISTS idx_watched_files_folder ON watched_files(folder_name);
+CREATE TABLE IF NOT EXISTS watcher_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  folder_name TEXT NOT NULL REFERENCES watched_folders(name) ON UPDATE CASCADE ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('new','changed','missing')),
+  rel_path TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size INTEGER,
+  mtime_ns INTEGER,
+  detected_at TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('new','acknowledged','dismissed')),
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_watcher_events_state ON watcher_events(state, detected_at, id);
+CREATE INDEX IF NOT EXISTS idx_watcher_events_folder ON watcher_events(folder_name, rel_path, state);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -523,6 +562,7 @@ MIGRATIONS = [
     (13, MIGRATION_13),
     (14, MIGRATION_14),
     (15, MIGRATION_15),
+    (16, MIGRATION_16),
 ]
 
 

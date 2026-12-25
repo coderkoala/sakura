@@ -34,6 +34,13 @@ from .mail import MailError, MailStore, normalize_mail_entry
 from .memory import MemoryError, MemoryStore
 from .renewals import RenewalError, RenewalStore, normalize_renewal_entry
 from .waiting import WaitingError, WaitingStore, normalize_waiting_entry
+from .watchers import (
+    WatcherError,
+    WatcherStore,
+    normalize_watcher_entry,
+    normalize_watcher_event_entry,
+    normalize_watched_file_entry,
+)
 from .privacy import (
     file_mode,
     is_owner_only,
@@ -41,7 +48,7 @@ from .privacy import (
     write_private_json,
 )
 
-DATA_EXPORT_SCHEMA = "sakura.data-export/v7"
+DATA_EXPORT_SCHEMA = "sakura.data-export/v8"
 DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v1",
     "sakura.data-export/v2",
@@ -50,6 +57,7 @@ DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v5",
     "sakura.data-export/v6",
     "sakura.data-export/v7",
+    "sakura.data-export/v8",
 )
 
 
@@ -182,6 +190,28 @@ def _expense_key(entry: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _watcher_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return (entry.get("name"),)
+
+
+def _watched_file_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return (entry.get("folder"), entry.get("rel_path"))
+
+
+def _watcher_event_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        entry.get("folder"),
+        entry.get("kind"),
+        entry.get("rel_path"),
+        entry.get("path"),
+        entry.get("size"),
+        entry.get("mtime_ns"),
+        entry.get("detected_at"),
+        entry.get("state"),
+        entry.get("note"),
+    )
+
+
 class DataManager:
     def __init__(
         self,
@@ -198,6 +228,7 @@ class DataManager:
         renewals: RenewalStore | None = None,
         mail: MailStore | None = None,
         captures: CaptureStore | None = None,
+        watchers: WatcherStore | None = None,
         conversation_retention_days: int = 0,
     ):
         self.db = db
@@ -212,6 +243,7 @@ class DataManager:
         self.renewals = renewals
         self.mail = mail
         self.captures = captures
+        self.watchers = watchers
         self.conversation_retention_days = int(conversation_retention_days)
 
     # ------------------------------------------------------------------
@@ -228,6 +260,9 @@ class DataManager:
         mail = self.mail.export_data() if self.mail is not None else []
         captures = self.captures.export_data() if self.captures is not None else []
         expenses = self.captures.export_expenses() if self.captures is not None else []
+        watched_folders = self.watchers.export_folders() if self.watchers is not None else []
+        watched_files = self.watchers.export_files() if self.watchers is not None else []
+        watcher_events = self.watchers.export_events() if self.watchers is not None else []
         bundle: dict[str, Any] = {
             "schema_version": DATA_EXPORT_SCHEMA,
             "exported_at": utc_now(),
@@ -244,6 +279,9 @@ class DataManager:
             "mail": mail,
             "captures": captures,
             "expenses": expenses,
+            "watched_folders": watched_folders,
+            "watched_files": watched_files,
+            "watcher_events": watcher_events,
         }
         bundle["integrity"] = {
             "algorithm": "sha256",
@@ -374,6 +412,49 @@ class DataManager:
             ]
         except CaptureError as exc:
             raise DataError(f"invalid expense entry: {exc}", code="backup_invalid_entry") from exc
+        watched_folders_raw = payload.get("watched_folders", [])
+        if not isinstance(watched_folders_raw, list):
+            raise DataError("data export watched_folders must be a list", code="backup_invalid_entry")
+        try:
+            watched_folders = [
+                normalize_watcher_entry(raw, require_timestamps=True) for raw in watched_folders_raw
+            ]
+        except WatcherError as exc:
+            raise DataError(f"invalid watched folder entry: {exc}", code="backup_invalid_entry") from exc
+        watched_files_raw = payload.get("watched_files", [])
+        if not isinstance(watched_files_raw, list):
+            raise DataError("data export watched_files must be a list", code="backup_invalid_entry")
+        try:
+            watched_files = [
+                normalize_watched_file_entry(raw, require_timestamps=True) for raw in watched_files_raw
+            ]
+        except WatcherError as exc:
+            raise DataError(f"invalid watched file entry: {exc}", code="backup_invalid_entry") from exc
+        watcher_events_raw = payload.get("watcher_events", [])
+        if not isinstance(watcher_events_raw, list):
+            raise DataError("data export watcher_events must be a list", code="backup_invalid_entry")
+        try:
+            watcher_events = [
+                normalize_watcher_event_entry(raw, require_timestamps=True)
+                for raw in watcher_events_raw
+            ]
+        except WatcherError as exc:
+            raise DataError(f"invalid watcher event entry: {exc}", code="backup_invalid_entry") from exc
+        folder_names = {entry["name"] for entry in watched_folders}
+        if len(folder_names) != len(watched_folders):
+            raise DataError("duplicate watched folder name in bundle", code="backup_invalid_entry")
+        for entry in watched_files:
+            if entry["folder"] not in folder_names:
+                raise DataError(
+                    f"watched file references an unknown folder: {entry['folder']!r}",
+                    code="backup_invalid_entry",
+                )
+        for entry in watcher_events:
+            if entry["folder"] not in folder_names:
+                raise DataError(
+                    f"watcher event references an unknown folder: {entry['folder']!r}",
+                    code="backup_invalid_entry",
+                )
         return {
             "schema_version": schema_version,
             "exported_at": payload.get("exported_at"),
@@ -390,6 +471,9 @@ class DataManager:
             "mail": mail_items,
             "captures": captures,
             "expenses": expenses,
+            "watched_folders": watched_folders,
+            "watched_files": watched_files,
+            "watcher_events": watcher_events,
         }
 
     def _load_bundle_file(self, path: str | Path) -> dict[str, Any]:
@@ -442,6 +526,9 @@ class DataManager:
         mail_items = validated["mail"]
         captures = validated["captures"]
         expenses = validated["expenses"]
+        watched_folders = validated["watched_folders"]
+        watched_files = validated["watched_files"]
+        watcher_events = validated["watcher_events"]
 
         existing_memory_keys = {
             _memory_key(item)
@@ -493,6 +580,21 @@ class DataManager:
             if self.captures is not None
             else set()
         )
+        existing_watcher_keys = (
+            {_watcher_key(entry) for entry in self.watchers.export_folders()}
+            if self.watchers is not None
+            else set()
+        )
+        existing_watched_file_keys = (
+            {_watched_file_key(entry) for entry in self.watchers.export_files()}
+            if self.watchers is not None
+            else set()
+        )
+        existing_watcher_event_keys = (
+            {_watcher_event_key(entry) for entry in self.watchers.export_events()}
+            if self.watchers is not None
+            else set()
+        )
         if replace:
             memories_to_add = list(memories)
             conversations_to_add = list(conversations)
@@ -504,6 +606,9 @@ class DataManager:
             mail_to_add = list(mail_items)
             captures_to_add = list(captures)
             expenses_to_add = list(expenses)
+            watched_folders_to_add = list(watched_folders)
+            watched_files_to_add = list(watched_files)
+            watcher_events_to_add = list(watcher_events)
         else:
             memories_to_add = [
                 entry for entry in memories if _memory_key(entry) not in existing_memory_keys
@@ -538,6 +643,20 @@ class DataManager:
             ]
             expenses_to_add = [
                 entry for entry in expenses if _expense_key(entry) not in existing_expense_keys
+            ]
+            watched_folders_to_add = [
+                entry for entry in watched_folders if _watcher_key(entry) not in existing_watcher_keys
+            ]
+            added_folder_names = existing_watcher_keys | {_watcher_key(entry) for entry in watched_folders_to_add}
+            watched_files_to_add = [
+                entry for entry in watched_files
+                if _watched_file_key(entry) not in existing_watched_file_keys
+                and (entry["folder"],) in added_folder_names
+            ]
+            watcher_events_to_add = [
+                entry for entry in watcher_events
+                if _watcher_event_key(entry) not in existing_watcher_event_keys
+                and (entry["folder"],) in added_folder_names
             ]
         messages_to_add = sum(len(conv["messages"]) for conv in conversations_to_add)
         result: dict[str, Any] = {
@@ -599,6 +718,21 @@ class DataManager:
                 "to_add": len(expenses_to_add),
                 "skipped_existing": len(expenses) - len(expenses_to_add),
             },
+            "watched_folders": {
+                "in_bundle": len(watched_folders),
+                "to_add": len(watched_folders_to_add),
+                "skipped_existing": len(watched_folders) - len(watched_folders_to_add),
+            },
+            "watched_files": {
+                "in_bundle": len(watched_files),
+                "to_add": len(watched_files_to_add),
+                "skipped_existing": len(watched_files) - len(watched_files_to_add),
+            },
+            "watcher_events": {
+                "in_bundle": len(watcher_events),
+                "to_add": len(watcher_events_to_add),
+                "skipped_existing": len(watcher_events) - len(watcher_events_to_add),
+            },
             "warnings": warnings,
         }
         if not apply:
@@ -617,6 +751,8 @@ class DataManager:
             raise DataError("mail store is not available", code="backup_invalid_entry")
         if (captures_to_add or expenses_to_add) and self.captures is None:
             raise DataError("capture store is not available", code="backup_invalid_entry")
+        if (watched_folders_to_add or watched_files_to_add or watcher_events_to_add) and self.watchers is None:
+            raise DataError("watcher store is not available", code="backup_invalid_entry")
 
         try:
             if replace:
@@ -630,6 +766,9 @@ class DataManager:
                 self.db.conn.execute("DELETE FROM mail_messages")
                 self.db.conn.execute("DELETE FROM captures")
                 self.db.conn.execute("DELETE FROM expenses")
+                self.db.conn.execute("DELETE FROM watcher_events")
+                self.db.conn.execute("DELETE FROM watched_files")
+                self.db.conn.execute("DELETE FROM watched_folders")
             for entry in memories_to_add:
                 self.db.conn.execute(
                     """INSERT INTO memories(
@@ -685,6 +824,15 @@ class DataManager:
             for entry in expenses_to_add:
                 assert self.captures is not None
                 self.captures.insert_expense_normalized(entry, commit=False)
+            for entry in watched_folders_to_add:
+                assert self.watchers is not None
+                self.watchers.insert_normalized(entry, commit=False)
+            for entry in watched_files_to_add:
+                assert self.watchers is not None
+                self.watchers.insert_file_normalized(entry, commit=False)
+            for entry in watcher_events_to_add:
+                assert self.watchers is not None
+                self.watchers.insert_event_normalized(entry, commit=False)
             self.db.conn.commit()
         except Exception:
             self.db.conn.rollback()
@@ -704,6 +852,9 @@ class DataManager:
             "mail": len(mail_to_add),
             "captures": len(captures_to_add),
             "expenses": len(expenses_to_add),
+            "watched_folders": len(watched_folders_to_add),
+            "watched_files": len(watched_files_to_add),
+            "watcher_events": len(watcher_events_to_add),
         }
         return result
 
@@ -745,8 +896,8 @@ class DataManager:
         }
 
     def delete(self, scope: str, *, apply: bool = False) -> dict[str, Any]:
-        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "all"):
-            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail, captures, expenses or all")
+        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "all"):
+            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail, captures, expenses, watchers or all")
         memories_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         )
@@ -779,6 +930,15 @@ class DataManager:
         expenses_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0]
         )
+        watchers_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM watched_folders").fetchone()[0]
+        )
+        watched_files_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM watched_files").fetchone()[0]
+        )
+        watcher_events_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM watcher_events").fetchone()[0]
+        )
         result = {
             "scope": scope,
             "applied": False,
@@ -795,6 +955,9 @@ class DataManager:
             "mail": mail_count if scope in ("mail", "all") else 0,
             "captures": captures_count if scope in ("captures", "all") else 0,
             "expenses": expenses_count if scope in ("expenses", "all") else 0,
+            "watchers": watchers_count if scope in ("watchers", "all") else 0,
+            "watched_files": watched_files_count if scope in ("watchers", "all") else 0,
+            "watcher_events": watcher_events_count if scope in ("watchers", "all") else 0,
         }
         if apply:
             try:
@@ -818,13 +981,17 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM captures")
                 if scope in ("expenses", "all"):
                     self.db.conn.execute("DELETE FROM expenses")
+                if scope in ("watchers", "all"):
+                    self.db.conn.execute("DELETE FROM watcher_events")
+                    self.db.conn.execute("DELETE FROM watched_files")
+                    self.db.conn.execute("DELETE FROM watched_folders")
                 self.db.conn.commit()
             except Exception:
                 self.db.conn.rollback()
                 raise
             if any(
                 result[key]
-                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses")
+                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers")
             ):
                 self.db.secure_vacuum()
             result["applied"] = True
@@ -948,6 +1115,15 @@ class DataManager:
         expenses_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0]
         )
+        watchers_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM watched_folders").fetchone()[0]
+        )
+        watched_files_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM watched_files").fetchone()[0]
+        )
+        watcher_events_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM watcher_events").fetchone()[0]
+        )
         for label, table in (
             ("waiting", "waiting_items"), ("commitments", "commitments"),
             ("renewals", "renewals"), ("mail", "mail_messages"),
@@ -978,6 +1154,21 @@ class DataManager:
                         "message": f"invalid {label} row: {exc}",
                     }
                 )
+        watcher_store = self.watchers or WatcherStore(self.db)
+        try:
+            for entry in watcher_store.export_folders():
+                normalize_watcher_entry(entry, require_timestamps=True)
+            for entry in watcher_store.export_files():
+                normalize_watched_file_entry(entry, require_timestamps=True)
+            for entry in watcher_store.export_events():
+                normalize_watcher_event_entry(entry, require_timestamps=True)
+        except Exception as exc:
+            errors.append(
+                {
+                    "code": "watchers_invalid",
+                    "message": f"invalid watcher row: {exc}",
+                }
+            )
         draft_bad = []
         for row in self.db.conn.execute("SELECT id, body, body_sha256, state, approved_sha256 FROM drafts"):
             digest = hashlib.sha256(str(row["body"]).encode("utf-8")).hexdigest()
@@ -1062,6 +1253,9 @@ class DataManager:
                 "mail": mail_count,
                 "captures": captures_count,
                 "expenses": expenses_count,
+                "watchers": watchers_count,
+                "watched_files": watched_files_count,
+                "watcher_events": watcher_events_count,
             },
         }
         return report
@@ -1161,6 +1355,9 @@ class DataManager:
                 "mail": len(validated["mail"]),
                 "captures": len(validated["captures"]),
                 "expenses": len(validated["expenses"]),
+                "watched_folders": len(validated["watched_folders"]),
+                "watched_files": len(validated["watched_files"]),
+                "watcher_events": len(validated["watcher_events"]),
                 "include_sensitive": validated["include_sensitive"],
                 "omitted_sensitive_memories": validated["omitted_sensitive_memories"],
                 "omitted_expired_memories": validated["omitted_expired_memories"],

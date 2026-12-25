@@ -152,9 +152,10 @@ sakura capture TEXT...|add TEXT... [--source S]|inbox [--limit N]|list [--state 
 sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
 sakura self-health [--grace-seconds N] [--lookback-days N] [--json]
 sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-days N] [--query Q] [--today-only] [--json] | remind EVENT [--days-before N] [--time HH:MM] [--json]
+sakura watchers add NAME PATH [--pattern GLOB]... [--recursive] [--notes TEXT]|list|show REF|edit REF [options]|pause REF|resume REF|delete REF|scan [REF] [--json]|inbox [--folder REF] [--limit N] [--json]|ack ID [ID...]|dismiss ID [ID...]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1135,7 +1136,53 @@ sakura nepal remind dashain --days-before 14 --time 09:00
   09:00). The message includes the countdown, weekday, AD and BS date and marks a
   provisional date. Past lead times, bad times and unknown names fail clearly; the
   existing `sakura jobs worker` delivers it. Nothing is scheduled automatically.
-- No database migration or export schema change; data export remains v7.
+- The Nepal layer itself adds no database migration or export schema change.
+
+## Local folder watchers (metadata-only inbox)
+
+Watch explicit local folders and get a local inbox of files that are new, changed or
+missing. **Nothing runs in the background** — the owner adds folders and runs
+`sakura watchers scan` explicitly (or schedules it as a local job). Scans read directory
+**metadata only** (name, size, mtime); file contents are never opened, hashed or stored.
+Hidden files/folders, symlinks, ignored heavy folders and sensitive paths (`.ssh`,
+`.gnupg`, `.aws`, `.config/sakura`, etc.) are skipped; the filesystem root, the whole home
+folder and system folders are refused; limits are 5000 files and depth 8 per scan.
+
+```bash
+sakura watchers add Downloads ~/Downloads --pattern "*.pdf" --pattern "*.txt"
+sakura watchers scan Downloads         # first scan is a baseline (no events for old files)
+# create/edit/delete files...
+sakura watchers scan                   # records new/changed/missing events
+sakura watchers inbox                  # verified read-only watchers.inbox capability
+sakura watchers ack 1                  # or: sakura watchers dismiss 1
+sakura watchers edit Downloads --notes "tax papers" --recursive
+sakura watchers pause Downloads; sakura watchers resume Downloads
+sakura watchers delete Downloads       # removes folder, snapshot and events (secure vacuum)
+```
+
+- **Scan behavior:** the first scan of a folder records matching files as a baseline with
+  no events. Later scans compare `(size, mtime_ns)` per relative path: unseen path →
+  `new`, changed metadata → `changed`, missing snapshot path → `missing` (size null) and
+  removed from the snapshot; rescanning does not duplicate pending events. Scan-all skips
+  paused folders and reports per-folder errors (specific scan raises); CLI exits 1 on
+  errors. `--recursive` includes subfolders; `--pattern` matches file names (or rel_path
+  when the glob contains `/`).
+- **Events:** states `new`/`acknowledged`/`dismissed`; `watchers inbox` lists pending
+  events via the executor capability (audit + provenance + independent verification);
+  `watchers show REF` shows a folder and its pending events.
+- **Instant answers / capability:** read-only local-only shelf capability
+  `watchers.inbox {folder?, limit?, folders_only?}`, verified by re-reading and comparing
+  the payload. Instant examples: `what new files are in my watched folders`,
+  `what arrived in my watched folders`, `what files changed in my watched folders`,
+  `check my watched folders`, `watcher inbox`, `what are my watched folders`,
+  `list my watched folders`, `what folders am I watching`.
+- **Gateway:** read-only `watchers` / `watchers list`, `watchers inbox [FOLDER]`,
+  `watchers show NAME`.
+- **Data bundle v8:** `data export` adds `watched_folders`, `watched_files` and
+  `watcher_events`; `data delete --scope watchers|all` previews/secure-deletes; restore
+  merges/replaces atomically with validation (duplicate folder names and orphan folder
+  references refused); `data verify` validates watcher rows and reports watcher counts.
+  Migrations are now 16.
 
 ## Unified capture inbox
 
@@ -1174,8 +1221,8 @@ small PyQt6 input dialog with kdialog fallback and saves the typed text to the i
 `source=hotkey`; `--instructions` prints the KDE custom shortcut command
 (`sakura hotkey --capture`). The inbox also answers instantly via `captures.inbox`:
 `what is in my capture inbox`, `show my capture inbox`, `what did I capture`. Gateway
-supports read-only `capture [inbox|show ID]`. Data bundle v7 includes captures and
-expenses.
+supports read-only `capture [inbox|show ID]`. Data bundle v8 includes captures and
+expenses (along with all later stores).
 
 ## Local mail index and triage queue
 
@@ -1391,23 +1438,25 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v7` JSON
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v8` JSON
     bundle of active memories + all conversations + contacts + drafts + waiting items +
-    commitments + renewals + indexed mail + captures + expenses with a canonical SHA-256
-    integrity digest (v1–v6 bundles are still accepted on verify/restore).
+    commitments + renewals + indexed mail + captures + expenses + watched folders/files/
+    events with a canonical SHA-256 integrity digest (v1–v7 bundles are still accepted on
+    verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
     (identical memories, contact records, drafts, waiting items, commitments, renewals,
-    mail, captures, expenses and conversation IDs skipped); `--replace --apply` requires
-    `--confirm-replace`. Validation is atomic and tampered checksums/invalid entries
-    change nothing. Bundle restore preserves provenance, sensitivity, expiry, message
-    timestamps, metadata, contact fields, draft state/approval/sent timestamps, waiting
-    state, commitment status/deadlines, renewal metadata, mail index records, capture
-    state/destinations and expenses.
-  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|all`
+    mail, captures, expenses, watcher folders/files/events and conversation IDs skipped);
+    `--replace --apply` requires `--confirm-replace`. Validation is atomic and tampered
+    checksums/invalid entries change nothing. Bundle restore preserves provenance,
+    sensitivity, expiry, message timestamps, metadata, contact fields, draft
+    state/approval/sent timestamps, waiting state, commitment status/deadlines, renewal
+    metadata, mail index records, capture state/destinations, expenses and watcher
+    snapshots/events.
+  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|all`
     previews by default and requires `--apply`; `data prune` does the same for
     expired/retained data. Live verification includes contacts and mail FTS consistency,
-    draft body/state hash checks, waiting/commitment/renewal/mail/capture/expense row
-    validation, and owner-only permissions on an existing local calendar file.
+    draft body/state hash checks, waiting/commitment/renewal/mail/capture/expense/watcher
+    row validation, and owner-only permissions on an existing local calendar file.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits

@@ -19,6 +19,7 @@ from .renewals import format_renewal, radar_lines
 from .selfhealth import health_lines
 from .nepal import bs_to_ad, calendar_lines, date_payload, parse_ad, parse_bs
 from .waiting import waiting_summary
+from .watchers import event_line as watcher_event_line, folder_summary_line, inbox_lines as watcher_inbox_lines
 from .render import (
     capability_lines,
     json_block,
@@ -54,6 +55,7 @@ class GatewayCommands:
                 "  capture [inbox|show ID]  quick-capture inbox and triage suggestions (add/accept via CLI or hotkey)",
                 "  self-health              PA self-health: timer/worker, model endpoints, overdue/failed jobs, reminder delivery",
                 "  nepal [date [DATE]|calendar [DAYS]|festival NAME|today]  Bikram Sambat dates and Nepal festival calendar (remind via CLI)",
+                "  watchers [list|inbox [FOLDER]|show NAME]  explicitly watched local folders and pending new/changed files (add/scan via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -798,6 +800,51 @@ class GatewayCommands:
                 lines.append(
                     "usage: nepal [date [DATE]|calendar [DAYS]|festival NAME|today]  "
                     "(schedule lead-up reminders with: sakura nepal remind NAME)"
+                )
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_watchers(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            sub = tokens[0] if tokens else "list"
+            if sub == "list":
+                folders = self.app.watchers.list()
+                if not folders:
+                    lines.append("No watched folders. Add one with: sakura watchers add NAME PATH")
+                else:
+                    lines.append("provenance: explicit local watched folders (metadata only; no file contents read)")
+                    for folder in folders:
+                        lines.append(folder_summary_line(folder))
+            elif sub == "inbox":
+                payload: dict[str, Any] = {}
+                if len(tokens) > 1:
+                    payload["folder"] = tokens[1]
+                result = self.app.executor.execute("watchers.inbox", payload, actor="user", source="cli")
+                if result.status == "succeeded" and result.output:
+                    lines = watcher_inbox_lines(result.output)
+                    if result.verification:
+                        lines.append(
+                            "verification: passed" if result.verification.get("passed") else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            elif sub == "show" and len(tokens) > 1:
+                folder = self.app.watchers.get(tokens[1])
+                pending = self.app.watchers.list_events(folder=folder["name"], state="new", limit=100)
+                lines.append("provenance: explicit local watched folders (metadata only; no file contents read)")
+                lines.append(folder_summary_line(folder))
+                if pending:
+                    lines.append(f"Pending events ({len(pending)}):")
+                    for event in pending:
+                        lines.append("  " + watcher_event_line(event))
+                else:
+                    lines.append("No pending events.")
+            else:
+                lines.append(
+                    "usage: watchers | watchers list | watchers inbox [FOLDER] | watchers show NAME  "
+                    "(add/scan/ack via CLI)"
                 )
         except Exception as exc:
             lines.append(f"error: {exc}")
