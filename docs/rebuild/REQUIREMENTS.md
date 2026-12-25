@@ -981,6 +981,31 @@ inbox`, `12.1 One inbox`) plus `12.2` quick-capture hotkey. Details:
   event/expense record, empty inbox after triage, hotkey instructions, and v7
   export/verify/delete/restore with captures=5 expenses=1.
 
+### `R31` PA self-health and silent-failure detector — **IMPLEMENTED** (26 December 2026)
+
+Eighth foundational slice from the owner's personal-assistant list (`14.9 PA self-health`,
+`14.13 Silent-failure detector`). Details: [SPEC-selfhealth.md](SPEC-selfhealth.md).
+
+- `JobManager.worker()` records a `jobs.worker.last_seen` heartbeat in `session_state`
+  (once and daemon modes).
+- Read-only `collect_pa_health` reports one green/red verdict over seven checks:
+  `jobs_timer` (unit files + `systemctl --user show` active/enabled), `jobs_worker`
+  (heartbeat freshness <=180s), `model_server` and `embedding_server` (probe primary/
+  embeddings roles via model registry), `jobs_overdue` (unprocessed due/stuck-running
+  jobs beyond grace), `jobs_failed` (failed/verification_failed/approval_invalid in
+  lookback), `reminders_delivered` (due reminder evidence: reminder job log matches
+  message + passed verification + expected notification; silent codes reminder_overdue/
+  reminder_failed/reminder_not_delivered/reminder_not_notified/reminder_stuck).
+- CLI `sakura self-health [--grace-seconds N] [--lookback-days N] [--json]` through
+  verified capability `pa.health` (exit 0 green/1 red); gateway read-only `self-health`;
+  instant examples `is my assistant healthy`, `check assistant health`, `is my pa alive`,
+  `what failed in my scheduled jobs`, `is my jobs timer running`.
+- `tests/test_selfhealth.py` adds 3 tests with fake loopback model endpoint and injected
+  systemctl/throwaway units; live throwaway smoke with fake model server/systemctl showed
+  green 7/7, red 5/2 on overdue reminder with silent failure, green after worker
+  delivery (1/1 delivered), and red 6/1 on failing command job; owner real systemd
+  units untouched.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1015,6 +1040,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R28` | Personal assistant | Renewals/document-expiry radar with explicit metadata, kind lead-time calculations, document pointers (never read), verified capability, data bundle v5 | **Implemented** ([SPEC-renewals.md](SPEC-renewals.md)) |
 | `R29` | Personal assistant | Local mail index from explicit `.eml`/manual inputs, threading/search, unread needs-you/waiting/fyi/junk triage queue with reasons, verified capability, data bundle v6 | **Implemented** ([SPEC-mail.md](SPEC-mail.md)) |
 | `R30` | Personal assistant | Unified capture inbox + quick-capture CLI/hotkey, deterministic suggestions, triage into todo/reminder/note/event/expense, verified inbox capability, data bundle v7 | **Implemented** ([SPEC-capture.md](SPEC-capture.md)) |
+| `R31` | Personal assistant | PA self-health red/green checks (jobs timer/worker heartbeat, model/embedding endpoints, overdue/failed jobs, reminder delivery evidence/silent failures), verified capability + CLI/gateway | **Implemented** ([SPEC-selfhealth.md](SPEC-selfhealth.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1112,6 +1138,11 @@ Smaller ideas (all now built; kept here as a record):
   accept/route; failed routing leaves inbox unchanged; no voice/phone sync in this slice;
   expenses are local records pending a finance ledger; read-only capability is local-only
   and re-read verified; hotkey capture saves source=hotkey without model/approval.
+- R31: self-health is read-only and does not start/repair timer or model servers; red
+  results are accurate states (verifier passes when reproducible); timer check reads the
+  configured user systemd dir and systemctl show; reminder delivery requires log +
+  verification + expected notification evidence; stuck running threshold derives from
+  jobs default timeout; external sync/backup checks remain future work.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1223,6 +1254,11 @@ model package where a model was used; evidence and exact output are in the linke
   route created real commitment, scheduled reminder job, memory note, ICS event and expense row; inbox empty after;
   hotkey instructions printed; v7 export verified captures=5 expenses=1 mode 0600, delete/restore round-tripped and
   live verify ok.
+- **PA self-health/silent failures** (`SPEC-selfhealth.md`): tests in `tests/test_selfhealth.py` (3 tests) and live
+  throwaway-home smoke with fake loopback model endpoint/fake systemctl: installed throwaway jobs units + worker
+  heartbeat -> green 7/7 verified; overdue queued reminder -> red 5/2 with reminder_overdue silent failure;
+  worker delivery -> green 1/1 delivered; failing `/bin/false` command job -> red 6/1 with jobs_failed; instant
+  `is my assistant healthy` reported RED before delivery; owner real systemd untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

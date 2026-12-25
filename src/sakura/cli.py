@@ -22,6 +22,7 @@ from .followups_cli import add_parser as add_followups_parser
 from .renewals_cli import add_parser as add_renewals_parser
 from .mail_cli import add_parser as add_mail_parser
 from .capture_cli import add_parser as add_capture_parser
+from .selfhealth_cli import add_parser as add_selfhealth_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -161,6 +162,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_renewals_parser(sub)
     add_mail_parser(sub)
     add_capture_parser(sub)
+    add_selfhealth_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)

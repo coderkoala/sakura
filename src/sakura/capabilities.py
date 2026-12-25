@@ -245,6 +245,7 @@ class CapabilityContext:
     actor: str = ""
     approval_id: str | None = None
     on_event: Callable[[str, dict[str, Any]], None] | None = None
+    app: Any = None
 
 
 @dataclass

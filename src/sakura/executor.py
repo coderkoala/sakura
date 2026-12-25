@@ -122,6 +122,7 @@ class Executor:
         self.capture_store = capture_store
         self.session_manager = session_manager
         self.undo_store = undo_store
+        self.app = None
 
     def _context(self, ctx: CapabilityContext | None) -> CapabilityContext:
         return ctx if ctx is not None else self.context()
@@ -144,6 +145,7 @@ class Executor:
             undo_store=self.undo_store,
             ask_user=ask_user,
             cancel_token=cancel_token or CancelToken(),
+            app=self.app,
         )
 
     def _record(
@@ -708,6 +710,7 @@ class Executor:
             actor=actor,
             approval_id=approval_record["id"] if approval_record else None,
             on_event=ctx.on_event,
+            app=ctx.app if ctx.app is not None else self.app,
         )
         output: dict[str, Any] | None = None
         verification: VerificationResult | None = None

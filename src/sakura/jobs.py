@@ -30,6 +30,7 @@ SCHEDULED_APPROVAL_AFTER_SECONDS = 24 * 60 * 60  # an approval for a later run l
 SCHEDULED_APPROVAL_SLACK_SECONDS = 10  # covers the truncation to whole seconds between now and due
 MAX_LOG_CHARS = 100_000  # of what a command, or its check, prints
 ACTIVE_STATES = ("queued", "scheduled", "running", "approval_required")
+WORKER_HEARTBEAT_KEY = "jobs.worker.last_seen"
 
 
 class JobError(RuntimeError):
@@ -589,11 +590,31 @@ class JobManager:
             results.append(result)
         return results
 
+    def worker_last_seen(self) -> str | None:
+        row = self.db.conn.execute(
+            "SELECT value FROM session_state WHERE key = ?", (WORKER_HEARTBEAT_KEY,)
+        ).fetchone()
+        return str(row[0]) if row is not None else None
+
+    def _record_worker_heartbeat(self) -> str:
+        stamp = utc_now()
+        self.db.conn.execute(
+            "INSERT INTO session_state(key, value) VALUES(?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (WORKER_HEARTBEAT_KEY, stamp),
+        )
+        self.db.conn.commit()
+        return stamp
+
     def worker(self, *, once: bool = True, poll_interval: float = 1.0, max_jobs: int | None = None) -> int:
         if once:
-            return len(self.run_pending(max_jobs=max_jobs))
+            self._record_worker_heartbeat()
+            processed = len(self.run_pending(max_jobs=max_jobs))
+            self._record_worker_heartbeat()
+            return processed
         try:
             while True:
+                self._record_worker_heartbeat()
                 did = self.run_once()
                 if did is None:
                     time.sleep(max(0.05, poll_interval))

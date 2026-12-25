@@ -44,6 +44,7 @@ from .personas import persona_capabilities
 from .privacy import redact_secrets
 from .proc import run_process
 from .renewals import renewal_capabilities
+from .selfhealth import health_capabilities
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .tidy import pdf_capabilities, tidy_capabilities
 from .undo import undo_capabilities
@@ -1177,8 +1178,8 @@ def default_registry() -> CapabilityRegistry:
         *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *draft_capabilities(),
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
-        *persona_capabilities(), *tidy_capabilities(), *pdf_capabilities(),
-        *undo_capabilities(),
+        *health_capabilities(), *persona_capabilities(), *tidy_capabilities(),
+        *pdf_capabilities(), *undo_capabilities(),
     ):
         registry.register(capability)
 

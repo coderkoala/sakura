@@ -37,6 +37,7 @@ from .remote import RemoteConfig, load_remote, remote_capabilities
 from .renewals import RenewalStore, renewal_capabilities
 from .routines import RoutineConfig, load_routines, routine_capabilities
 from .screen import ScreenAccess, screen_capabilities
+from .selfhealth import health_capabilities
 from .runtime import RuntimePaths
 from .service import ModelServiceManager
 from .session import SessionManager
@@ -200,6 +201,7 @@ class SakuraApp:
             *renewal_capabilities(),
             *mail_capabilities(),
             *capture_capabilities(),
+            *health_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -263,6 +265,7 @@ class SakuraApp:
             routines=routines,
             config_file=Path(config_path).expanduser() if config_path is not None else paths.config_file,
         )
+        executor.app = app
         app.set_web(config.web_mode)
         app.set_browser(config.browser_mode)
         app.set_screen(config.screen_mode)
