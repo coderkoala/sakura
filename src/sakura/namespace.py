@@ -64,7 +64,7 @@ KNOWN_EXTENSIONS = {
 
 @dataclass
 class RouteResult:
-    kind: str  # gateway | capability | ask | remember | message | unknown | manifest | report
+    kind: str  # gateway | capability | ask | remember | remember_last | continue | message | unknown | manifest | report
     capability_id: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
     text: str | None = None
@@ -95,6 +95,19 @@ def note_to_remember(words: list[str]) -> str | None:
     if words[1].lower() == "to":
         return " ".join(words)
     return " ".join(words[2:] if words[1].lower() == "that" and len(words) > 2 else words[1:])
+
+
+def remember_this(words: list[str]) -> tuple[bool, str | None]:
+    """`remember this` / `remember this as TITLE`: save the previous answer, not literal text."""
+    if len(words) < 2 or words[0].lower() != "remember" or words[1].lower() != "this":
+        return False, None
+    rest = words[2:]
+    if not rest:
+        return True, None
+    if rest[0].lower() == "as" and len(rest) >= 2:
+        title = " ".join(rest[1:]).strip().strip("\"'" )
+        return True, title or None
+    return False, None
 
 
 def _route_sysadmin(tokens: list[str], cwd: str) -> RouteResult:
@@ -232,11 +245,18 @@ def route_argv(
             first = rest[0]
             tokens = rest
         else:
+            matched, title = remember_this(rest)
+            if matched:
+                return RouteResult("remember_last", text=title or "")
+            if rest and rest[0].lower() == "continue":
+                return RouteResult("continue", text=" ".join(rest[1:]) or None)
             note = note_to_remember(rest)
             return RouteResult("remember", text=note) if note else RouteResult("ask", text=" ".join(rest))
     if first.startswith("?"):
         name = first[1:]
         tokens = tokens[1:]
+        if name.lower() == "continue":
+            return RouteResult("continue", text=" ".join(tokens) or None)
     elif first in NAMESPACES:
         name = first
         tokens = tokens[1:]

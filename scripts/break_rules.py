@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4 REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -269,7 +269,23 @@ STEP4 = {
  "active projects are not in the prompt": ("context.py", '    if active_projects:\n        projects = ", ".join', '    if False:\n        projects = ", ".join'),
  "assistant defaults change": ("config.py", '            "language": "auto",  # auto | english | nepali', '            "language": "nepali",  # auto | english | nepali'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+REMEMBER = {
+ "remember this saves literal this": ("gateway.py", '        if tokens and tokens[0].lower() == "remember":', '        if False:'),
+ "remembered answers bloat the fixed prompt": ("gateway.py", '            item = self.app.memory.add("user", content, source="remember")', '            item = self.app.memory.add("user", content, source="gateway")'),
+ "remembered answer is not searchable": ("knowledge.py", '        items = memory.list(include_sensitive=False)', '        items = []'),
+ "remember route does nothing": ("gateway.py", '        elif route.kind == "remember_last":\n            self.remember_last(route.text or None)', '        elif route.kind == "remember_last":\n            pass'),
+ "continue route is not recognized": ("namespace.py", '        if name.lower() == "continue":', '        if False:'),
+ "continue does not load the saved conversation": ("gateway.py", '            self.resume(wanted)', '            pass'),
+}
+SECRETS = {
+ "secret is stored as plaintext": ("secrets.py", '        proc = run_process([age, "-r", recipient, "-o", str(temp)], input_text=value, timeout_s=15.0)', '        temp.write_text(value)\n        proc = type("P", (), {"returncode": 0, "timed_out": False, "error": None, "stderr": "", "stdout": ""})()'),
+ "secret goes into the database": ("gateway.py", '            target = secret_store.save_secret(name, value)', '            self.app.memory.add("user", value, source="cli")\n            target = secret_store.secret_path(name)'),
+ "secret value is echoed": ("gateway.py", '        self.write(f"Saved secret {name} in the age-encrypted dotfiles store ({target}). The value is not in sakura.db and is never sent to a model.")', '        self.write(f"Saved secret {name} = {value} in the age-encrypted dotfiles store ({target}).")'),
+ "forget secret does nothing": ("gateway.py", '                    removed = secret_store.forget_secret(tokens[2])', '                    removed = False'),
+ "secret commands are not routed": ("gateway.py", '        if self._handle_secret_command(stripped):\n            return True', '        if False:\n            return True'),
+ "invalid secret names are accepted": ("secrets.py", '    if not isinstance(name, str) or not NAME_RE.fullmatch(name) or name in (".", ".."):\n        raise SecretError', '    if False:\n        raise SecretError'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

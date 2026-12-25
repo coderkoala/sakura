@@ -78,6 +78,22 @@ def _file_date(path: Path) -> str:
         return ""
 
 
+def _matching_lines(content: str, terms: list[str], limit: int = MAX_SNIPPET) -> str:
+    lines = content.splitlines()
+    scored = []
+    for number, line in enumerate(lines):
+        lowered = line.casefold()
+        score = sum(1 for term in terms if term in lowered)
+        if score:
+            scored.append((score, number, line))
+    if not scored:
+        return _compact(content, limit)
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    picked = sorted(set(number for _, number, _ in scored[:3]))
+    text = " ".join(line.strip() for line in (lines[i] for i in picked) if line.strip())
+    return _compact(text, limit)
+
+
 def _compact(text: Any, limit: int = MAX_SNIPPET) -> str:
     value = " ".join(str(text or "").split())
     value = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", value)
@@ -136,7 +152,7 @@ def _search_notes(memory: Any, terms: list[str], roots: list[Path], limit: int) 
             "scope": item.get("scope"),
             "project_path": item.get("project_path"),
             "date": _date_from_iso(item.get("updated_at") or item.get("created_at")),
-            "snippet": _compact(content),
+            "snippet": _matching_lines(content, terms),
         })
     return results
 
