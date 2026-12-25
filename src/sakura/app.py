@@ -32,6 +32,8 @@ from .service import ModelServiceManager
 from .session import SessionManager
 from .shelf import Shelf, find_capability
 from .tasks import TaskManager
+from .tidy import pdf_capabilities, tidy_capabilities
+from .undo import UndoStore, undo_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -61,6 +63,7 @@ class SakuraApp:
     library: Library
     web: WebAccess
     browser: BrowserAccess
+    undo: UndoStore
     config_file: Path
 
     @classmethod
@@ -89,14 +92,21 @@ class SakuraApp:
         on_shelf = [*library.capabilities, *mcp_capabilities(mcp)]
         for capability in on_shelf:
             registry.register(capability)
-        shelf = Shelf(on_shelf, {name: server.about for name, server in mcp.config.servers.items()})
-        if on_shelf:
+        shelf_caps = [
+            *on_shelf,
+            *tidy_capabilities(),
+            *pdf_capabilities(),
+            *undo_capabilities(),
+        ]
+        shelf = Shelf(shelf_caps, {name: server.about for name, server in mcp.config.servers.items()})
+        if shelf_caps:
             registry.register(find_capability(shelf))
         web = WebAccess(config)
         browser = BrowserAccess(config, paths.data_dir / "browser", paths.repo_root / "browser")
         policy = Policy(web)
         approvals = ApprovalStore(db)
         audit = AuditLog(db)
+        undo = UndoStore(db)
         memory = MemoryStore(db, default_ttl_days=config.memory_default_ttl_days)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
@@ -117,6 +127,7 @@ class SakuraApp:
             memory_store=memory,
             document_store=documents,
             session_manager=sessions,
+            undo_store=undo,
         )
         models = ModelRegistry(config)
         model_packages = ModelPackages(config, db)
@@ -174,6 +185,7 @@ class SakuraApp:
             library=library,
             web=web,
             browser=browser,
+            undo=undo,
             config_file=Path(config_path).expanduser() if config_path is not None else paths.config_file,
         )
         app.set_web(config.web_mode)

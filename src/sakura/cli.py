@@ -30,6 +30,7 @@ from .cli_common import (
     _cmd_do,
     _cmd_permissions,
     _cmd_remote,
+    _cmd_undo,
     _open_gateway,
 )
 from .cli_data import _cmd_conversations, _cmd_data, _cmd_memory
@@ -506,6 +507,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_status = sub.add_parser("status", help="local system status (read-only)")
     _add_json(p_status)
     p_status.set_defaults(func=_cmd_status)
+
+    p_undo = sub.add_parser("undo", help="take back the last undoable change Sakura made")
+    p_undo.add_argument("--dry-run", action="store_true")
+    _add_json(p_undo)
+    p_undo.set_defaults(func=_cmd_undo)
 
     p_health = sub.add_parser("health", help="check installation, storage, roles, tools and manifest")
     _add_json(p_health)

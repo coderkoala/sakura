@@ -1,0 +1,12 @@
+{
+  "note": "Practice material used while building PLAN step 6; not a held-out set.",
+  "routes": [
+    {"command": "?tidy sort ~/Downloads", "expect": "tidy.sort path=~/Downloads by=kind", "approval": "required"},
+    {"command": "?tidy sort ~/Downloads by extension", "expect": "tidy.sort by=extension", "approval": "required"},
+    {"command": "?tidy clean ~/Downloads --older-than 30 --ext tmp,log --max 50", "expect": "tidy.clean", "approval": "required"},
+    {"command": "?tidy convert ~/Music to mp3", "expect": "tidy.convert", "approval": "required"},
+    {"command": "?pdf merge ~/Documents/all.pdf ~/Documents/a.pdf ~/Documents/b.pdf", "expect": "pdf.merge", "approval": "required"},
+    {"command": "?pdf split ~/Documents/report.pdf ~/Documents/pages", "expect": "pdf.split", "approval": "required"},
+    {"command": "?undo", "expect": "undo.last", "approval": "none for the owner; model requests need approval"}
+  ]
+}

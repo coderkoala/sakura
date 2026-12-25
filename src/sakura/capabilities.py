@@ -91,20 +91,22 @@ def resolve_path(raw: str, cwd: str) -> Path:
     return p.resolve(strict=False)
 
 
-PATH_ARGUMENT_KEYS = ("input", "output", "root", "path")
+PATH_ARGUMENT_KEYS = ("input", "inputs", "output", "root", "path")
 
 
-def resolve_path_arguments(args: dict[str, Any], cwd: str) -> dict[str, Any]:
+def resolve_path_arguments(args: dict[str, Any], cwd: str, extra_keys: tuple[str, ...] = ()) -> dict[str, Any]:
     """Resolve relative path arguments against cwd before digest/approval binding.
 
     Approval digests must bind to the effective target, not a relative string that can
     mean a different file under another working directory.
     """
     normalized = dict(args)
-    for key in PATH_ARGUMENT_KEYS:
+    for key in (*PATH_ARGUMENT_KEYS, *extra_keys):
         value = normalized.get(key)
         if isinstance(value, str):
             normalized[key] = str(resolve_path(value, cwd))
+        elif isinstance(value, list) and all(isinstance(item, str) for item in value):
+            normalized[key] = [str(resolve_path(item, cwd)) for item in value]
     return normalized
 
 
@@ -227,6 +229,7 @@ class CapabilityContext:
     memory: Any = None
     documents: Any = None
     web: Any = None  # what the question that is being answered may look up (web.Lookups)
+    undo_store: Any = None  # newest reversible local file changes, for undo.last
     seen: dict[str, Any] = field(default_factory=dict)  # what this one request has looked at, so that approval and run mean the same
     max_output_chars: int = 12000
     # Set by the executor for the run itself.
@@ -265,6 +268,8 @@ class Capability:
     always_approval: bool = False
     # What the owner gave to the program behind it, such as the folder it works in. These words are no secret to it.
     given: str = ""
+    # Extra argument names that hold filesystem paths for just this capability (for example "left"/"right").
+    path_args: tuple[str, ...] = ()
     # What the log keeps of the arguments, the preview, the output and an error. Without it, all of them.
     log_fn: Callable[[Any], Any] | None = None
     # For the library (kit.py): what a user would type to get this, and that a model finds it on the shelf (shelf.py).
@@ -310,7 +315,7 @@ class Capability:
     def prepare(self, args: Any, cwd: str) -> dict[str, Any]:
         """The checked arguments, with paths made whole, as approvals are bound to them."""
         values = self.validate(args)
-        return resolve_path_arguments(values, cwd) if self.paths else values
+        return resolve_path_arguments(values, cwd, self.path_args) if self.paths else values
 
     def steps(self, args: dict[str, Any], ctx: CapabilityContext) -> "list[tuple[Capability, dict[str, Any]]]":
         return self.steps_fn(args, ctx) if self.steps_fn else []

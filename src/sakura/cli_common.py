@@ -61,6 +61,7 @@ SUBCOMMANDS = [
     "web",
     "browser",
     "status",
+    "undo",
     "shell",
     "config",
     "health",
@@ -535,6 +536,17 @@ def _cmd_ask(app: SakuraApp, args) -> int:
     if left_unread():  # a program may have an input that never ends, or that is the rest of a loop
         print("There is text on the input that was not read. To ask about it: sakura ask --piped ...", file=sys.stderr)
     return _run_planner_command(app, text, **options)
+
+
+def _cmd_undo(app: SakuraApp, args) -> int:
+    result = app.executor.execute(
+        "undo.last",
+        {},
+        actor="user",
+        source="deterministic",
+        dry_run=bool(getattr(args, "dry_run", False)),
+    )
+    return _print_execution(result, bool(getattr(args, "json", False)))
 
 
 def _cmd_do(app: SakuraApp, args, *, force_preview: bool = False) -> int:

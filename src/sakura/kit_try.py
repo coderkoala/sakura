@@ -93,7 +93,13 @@ def try_phrases(
 ) -> list[Result]:
     """Raises `ModelMissing` as soon as the model fails to answer: silence must never count as a right answer."""
     before = os.getcwd()
-    paths = [value for each in asked for name, value in each.args.items() if name in PATH_ARGUMENT_KEYS and name != "output"]
+    paths = [
+        item
+        for each in asked
+        for name, value in each.args.items()
+        if name in PATH_ARGUMENT_KEYS and name != "output"
+        for item in ([value] if isinstance(value, str) else value if isinstance(value, (list, tuple)) else [])
+    ]
     with tempfile.TemporaryDirectory(prefix="sakura-try-") as folder:
         os.chdir(folder)
         try:

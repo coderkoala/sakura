@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -302,6 +302,21 @@ CREATE TABLE IF NOT EXISTS model_package_verifications (
 ALTER TABLE model_calls ADD COLUMN package_digest TEXT;
 """
 
+MIGRATION_7 = """
+CREATE TABLE IF NOT EXISTS undo_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  audit_id INTEGER,
+  capability_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  actions_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('active','undone','failed')),
+  undone_at TEXT,
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_undo_records_state ON undo_records(state, id);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -309,6 +324,7 @@ MIGRATIONS = [
     (4, MIGRATION_4),
     (5, MIGRATION_5),
     (6, MIGRATION_6),
+    (7, MIGRATION_7),
 ]
 
 

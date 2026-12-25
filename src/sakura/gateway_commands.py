@@ -71,6 +71,12 @@ class GatewayCommands:
                 "  ?project [PATH]          what is going on in this project (read-only)",
                 "  ?log FILE|APP            what an app's log says (read-only)",
                 "  ?compare FILE1 FILE2     compare two documents or spreadsheets (read-only)",
+                "  ?tidy sort PATH [by kind|extension|date]   sort files into subfolders (approval required)",
+                "  ?tidy clean PATH [--older-than N] [--ext a,b] [--max N]  move old files to the trash (approval required)",
+                "  ?tidy convert PATH to FORMAT               convert many media files (approval required)",
+                "  ?pdf merge OUT.pdf IN1.pdf IN2.pdf ...     merge PDFs (approval required)",
+                "  ?pdf split IN.pdf [OUTDIR]                 split PDF pages (approval required)",
+                "  ?undo                    take back the last undoable change Sakura made",
                 "  ?sakura",
         ]
         bridge = self.app.manifest_bridge()

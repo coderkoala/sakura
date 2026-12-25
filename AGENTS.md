@@ -67,8 +67,8 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   callbacks, per-call/overall deadlines, cancellation (partial answer not persisted),
   TTFT/timing fields; fenced untrusted tool results; max steps; no shell capability.
 - `src/sakura/namespace.py` — deterministic offline routing for `?sysadmin`, `?music`,
-  `?files`, `?git`, `?persona`, `?checkup`, `?disk`, `?backup`, `?project`, `?log`,
-  `?compare`, `?sakura` and CLI dispatch; no shell evaluation.
+  `?files`, `?git`, `?tidy`, `?pdf`, `?undo`, `?persona`, `?checkup`, `?disk`, `?backup`,
+  `?project`, `?log`, `?compare`, `?sakura` and CLI dispatch; no shell evaluation.
 - `src/sakura/gateway.py` — discoverable line-oriented interactive gateway (`sakura` / `?sakura`).
 - `src/sakura/memory.py` + `conversations.py` + `data.py` + `privacy.py` — explicit
   user/project memory with FTS5, provenance/sensitivity/opt-in expiry, live gateway
@@ -122,6 +122,14 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/secrets.py` — owner-invoked age-encrypted credentials in the dotfiles secrets
   store (`remember secret NAME VALUE`, `remember this as secret NAME`, `secrets`,
   `forget secret NAME`); plaintext only via `age` stdin, never in SQLite or model context.
+- `src/sakura/tidy.py` — reversible tidying built-ins with `always_approval=True`, previews,
+  plan-binding `binding_fn`, independent verification and `_undo` actions: `tidy.sort`,
+  `tidy.clean` (Trash only), `tidy.convert` (batch ffmpeg via temp files), `pdf.merge`,
+  `pdf.split` (fixed argv temp + header/pdfinfo/qpdf checks). Included in `app.py`'s shelf list.
+- `src/sakura/undo.py` — `UndoStore` over SQLite `undo_records` (migration v7), freedesktop
+  Trash move/restore under `$HOME/.local/share/Trash`, `undo.last` (`?undo`, `sakura undo`)
+  applying newest active actions in reverse with preflight/check; Executor records `_undo`
+  only after verification passes. Library `trash.put` and `media.convert` also record undo.
 - `src/sakura/personas.py` — local persona/skill access: reads `~/.agents/skills/*/SKILL.md`
   and `~/.config/sakura/personas` (`SAKURA_PERSONAS_DIR` override), strips legacy external-tool
   sections, tracks runtime selection in `session_state['assistant.persona']`, handles
@@ -210,6 +218,13 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   `[assistant] persona` / `?persona use NAME` / `sakura ask --persona NAME` add one installed
   local persona/skill to local prompts only, after stripping stale external-tool sections,
   with an explicit no-override-of-rules/tools/policy rule; cloud prompts never get personas.
+- Step 6 tidying: every `tidy.*`/`pdf.*` capability has a read-only preview, `always_approval=True`
+  (owner approval required too), a binding hash of the current file plan, independent
+  verification and recorded undo actions only after success. User files are never unlinked:
+  cleaning/undo move them to `$HOME/.local/share/Trash` with `.trashinfo`; only Sakura's own
+  hidden temporary files are unlinked on failure. `?undo` (`undo.last`) is `alone=True`,
+  preflights and verifies every reverse action, and is bound to the newest record for models.
+  Path arguments including lists (`inputs`, `left`, `right`) are resolved and checked by policy.
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.

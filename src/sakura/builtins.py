@@ -36,6 +36,8 @@ from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
 from .personas import persona_capabilities
 from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
+from .tidy import pdf_capabilities, tidy_capabilities
+from .undo import undo_capabilities
 from .verify import (
     VerificationResult,
     verify_file_exists_nonempty,
@@ -383,6 +385,7 @@ def _media_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str
         raise CapabilityError(f"output directory does not exist: {output_path.parent}")
     if output_path.exists() and not args["force"]:
         raise CapabilityError(f"output exists (use force with approval to overwrite): {output_path}")
+    existed = output_path.exists()
     tmp_path = output_path.parent / f".sakura-{secrets.token_hex(8)}.{spec['ext']}"
     argv = [
         "ffmpeg",
@@ -424,7 +427,7 @@ def _media_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str
         except OSError:
             pass
         raise
-    return {
+    output = {
         "input": str(input_path),
         "output": str(output_path),
         "format": fmt,
@@ -433,6 +436,10 @@ def _media_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str
         "size_bytes": output_path.stat().st_size,
         "ffmpeg_stderr": res.stderr.strip()[:1000],
     }
+    if not existed:
+        output["_undo"] = [{"kind": "trash", "path": str(output_path)}]
+        output["_undo_summary"] = f"convert {input_path.name} to {output_path.name}"
+    return output
 
 
 def _media_convert_verify(
@@ -996,7 +1003,10 @@ def default_registry() -> CapabilityRegistry:
     registry.register(calc_capability())
     for capability in instant_capabilities():
         registry.register(capability)
-    for capability in (*checkup_capabilities(), *compare_capabilities(), *persona_capabilities()):
+    for capability in (
+        *checkup_capabilities(), *compare_capabilities(), *persona_capabilities(),
+        *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),
+    ):
         registry.register(capability)
 
     registry.register(
