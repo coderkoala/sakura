@@ -115,3 +115,23 @@ Where the model's knowledge ends: `bench-results/web-knowledge-end.json`. It kno
 - Words that may always be sent, such as the town for the weather. Today a search with the town from the time zone or a note
   asks each time, unless the user typed it.
 - The mode on this computer. Suggested: `on`, because `ask` interrupts and only works inside a conversation.
+
+## Live smoke check (25 December 2026, KDE Plasma Wayland)
+
+A fresh throwaway home (model verified in that home) configured `[web] mode = "ask"` and the real local SearXNG at
+`http://127.0.0.1:8888`. `sakura web --json` reported `mode: ask`, `search_url` loopback, `problem: ""` and no recent
+lookups. In the gateway, the local `llama-cpp-local` model was asked:
+
+> Who is the current prime minister of Nepal? Please look it up if you can.
+
+The model proposed `web.search` with `{"query": "current prime minister of Nepal", "recent": "month"}` and the gateway
+showed `Approval required: web.search` (risk external, exact digest, preview with `leaves this computer: these words,
+through http://127.0.0.1:8888 to search engines` and `scope: conversation`). Typing `approve` then `y` recorded the
+approval (`used`, `web.search`, preview scope conversation), executed one search, and the gateway carried on to the
+starter answer. `web.search` succeeded and verified (`5 pages found, 3 opened...`); its audit output kept `_fetched`
+entries for the three opened pages with `asked`, final `url`, `at`, `bytes` and `sha256`. The model's answer named the
+current prime minister (Balendra "Balen" Shah) with `sources:` listing the opened Balen Shah Wikipedia page and a page
+marked `not opened` with only the search service's words. The audit held two `web.search` records (approval request,
+then executed + verified); `sakura web` listed the succeeded search under recent lookups and `sakura audit verify`
+returned `ok: True` (2 records). The execution record's `details_json` showed `approved_by: user` and the live model
+package digest. No `web.read` call was needed because `web.search` opened the best pages itself.

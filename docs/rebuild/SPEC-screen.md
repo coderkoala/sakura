@@ -37,3 +37,22 @@ On the owner's actual KDE Plasma Wayland session (`XDG_CURRENT_DESKTOP=KDE`, `XD
 opened and a throwaway `SAKURA_HOME` app (config `[screen] mode = "ask"`, no owner database) ran `screen.read` with
 `scope: "active"`: status `succeeded`, verification passed, `kept: false`, backend `KDE Spectacle + tesseract`,
 52 characters / 3 lines, marker present, private temp image removed. The result text was not printed.
+
+### Full-screen live check (25 December 2026, KDE Plasma Wayland)
+
+On the same KDE Wayland session (fresh throwaway `SAKURA_HOME`, config `[screen] mode = "ask"`, `TMPDIR` set to an
+empty throwaway folder), a frameless PyQt6 full-screen window on the Wayland platform displayed a white background
+with large black text `SAKURA FULLSCREEN SMOKE 8821` / `full screen OCR check`. `sakura screen --json` reported
+`mode=ask`, `missing=""`, `usable=true`.
+
+1. `sakura do screen.read --args '{"scope":"full"}' --json` without approval exited 2 with `approval_required`,
+   preview `scope=full`, `reads="whole screen"`, `kept="no image; OCR text only, returned to the local model"`,
+   `backend="KDE Spectacle + tesseract"`; the `TMPDIR` stayed empty.
+2. After `sakura approvals approve ID --digest D`, the same call with `--approval-id` exited 0: status `succeeded`,
+   output `scope=full`, `reads="whole screen"`, `kept=false`, `backend="KDE Spectacle + tesseract"`, `chars=50`,
+   `lines=2`, `truncated=false`, marker present in the OCR text (raw OCR text was not printed), verification
+   `OCR text returned and no image was kept; Sakura cannot check what was on the screen` passed, and the `TMPDIR` was
+   empty again (private capture folder removed).
+3. Reusing the same approval for another capture exited 1 with `approval_invalid` (`already used`), the approval stayed
+   `used` with preview `scope=full`, and the `TMPDIR` stayed empty. Audit records for `screen.read` were
+   `approval_required`, `succeeded`, and `approval_invalid`.

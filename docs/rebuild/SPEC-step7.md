@@ -81,3 +81,22 @@ Live results after the fix:
    `approval_invalid`, then attempt 2 succeeded on the same job (attempts 2, verification passed, marker written);
    execution records were `failed`, `approval_invalid` (direct), `succeeded` all tied to the job/approval as expected,
    and notifications were recorded.
+
+### Systemd units and worker live check (25 December 2026, KDE Plasma Wayland)
+
+A fresh throwaway home used `SAKURA_SYSTEMD_DIR` pointing at a temporary unit directory (the owner's real
+`~/.config/systemd/user/sakura-jobs.*` files were snapshotted by size/SHA-256 before and after and were unchanged):
+
+- `sakura jobs systemd render --json` produced `sakura-jobs.service` (`Type=oneshot`,
+  `ExecStart=/home/user/sakura/bin/sakura jobs worker --once`, `Environment=SAKURA_SYSTEMD_RUN=1`) and
+  `sakura-jobs.timer` (`OnCalendar=*:*:00`, `Persistent=true`, `AccuracySec=5s`, `Unit=sakura-jobs.service`,
+  `WantedBy=timers.target`).
+- `sakura jobs systemd install --dry-run --json` reported both destination files and did not create the directory.
+  `sakura jobs systemd install --json` created both files (mode 0644) with contents byte-identical to `render`, and
+  returned the three `systemctl --user ...` next steps without running them.
+- `systemd-analyze verify --man=no` on the installed temporary units exited 0 (stderr only had unrelated warnings from
+  other system units on the machine).
+- The worker command was taken verbatim from the installed service's `ExecStart` (`/home/user/sakura/bin/sakura jobs
+  worker --once`), run with the throwaway `SAKURA_HOME`/`SAKURA_CONFIG` and `SAKURA_SYSTEMD_RUN=1` after submitting a
+  due reminder `systemd worker smoke 9911`. It exited 0 with `Processed 1 job(s).`; the job reached `succeeded`,
+  verification `reminder recorded in job log` passed, and the log held the reminder text.
