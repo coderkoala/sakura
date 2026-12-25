@@ -286,8 +286,19 @@ class Connection:
                     raise McpError(self._why_it_ended()) from exc
 
     def _why_it_ended(self) -> str:
+        # A write can fail with BrokenPipe as soon as the server closes stdin, often before the stderr reader has
+        # collected the server's final words. Give the child and that reader a moment so its own explanation is kept.
+        if hasattr(self, "_readers"):
+            try:
+                self._process.wait(0.5)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+            errors_reader = self._readers[0][0]
+            if errors_reader is not threading.current_thread():
+                errors_reader.join(0.5)
+        ended = self._ended
         said = redact_secrets(visible(" / ".join(line for line in list(self._errors)[-3:] if line)))[0]
-        return f"{self.server.name} does not run any more: {self._ended or 'it ended'}" + (f". It said: {said[:400]}" if said else "")
+        return f"{self.server.name} does not run any more: {ended or 'it ended'}" + (f". It said: {said[:400]}" if said else "")
 
     def _signal(self, which: int) -> None:
         try:

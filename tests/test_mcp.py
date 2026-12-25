@@ -219,6 +219,18 @@ class ConnectionTests(unittest.TestCase):
             Connection(McpServer("notes", ("/bin/sh", "-c", "exec 1>&-; sleep 0.1; echo out of paper >&2"))).close()
         with self.assertRaisesRegex(McpError, r"It said: no ink\[2J$"):  # nothing in it that a terminal obeys or that only a model reads
             Connection(McpServer("notes", ("/bin/sh", "-c", r"printf 'no\342\200\213 ink\033[2J' >&2; exit 3")))
+        with self.assertRaisesRegex(McpError, r"does not run any more: it ended\. It said: last word after closed input$"):
+            # The child closes stdin first, then waits before its last stderr word. Delaying Popen's return until after
+            # stdin is closed makes the handshake write fail with BrokenPipe before that word exists.
+            original = subprocess.Popen
+
+            def delayed(*args, **kwargs):
+                proc = original(*args, **kwargs)
+                time.sleep(0.05)
+                return proc
+
+            with mock.patch("sakura.mcp.subprocess.Popen", side_effect=delayed):
+                Connection(McpServer("notes", ("/bin/sh", "-c", r"exec 0<&-; sleep 0.15; echo 'last word after closed input' >&2; exit 3")))
         with self.assertRaisesRegex(McpError, "refused: Unknown tool: nosuch$"):
             self.connect().call("no\u200bsuch", {})
 

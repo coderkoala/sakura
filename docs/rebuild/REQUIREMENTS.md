@@ -577,7 +577,10 @@ questions. It adds no new authority: a library capability has the policy, approv
 
 - `examples/capabilities/`: a guide, two worked examples with tests, 65 ideas and a prompt for another agent.
 - `sakura kit new | check | try`. The rules are code, and every rule has a bad example that is refused.
-- A first library of 7 capabilities in 5 files: battery, network, programs, sound, trash.
+- A first library of 7 capabilities in 5 files: battery, network, programs, sound, trash. Added 25 December 2026:
+  `power.profile` and `power.set_profile` (`src/sakura/library/power.py`, 5 tests), read/change the laptop power
+  profile with `powerprofilesctl`, preview, exact approval, re-check and undo text; library is now 9 capabilities in
+  6 files and `sakura kit check` says all fine.
 - The shelf: the prompt names subjects, and at most 6 tools are listed below a message. 200 capabilities cost a message no
   more than 7 do.
 - Library tools are for local models only, and none may use the network.
@@ -914,6 +917,13 @@ model package where a model was used; evidence and exact output are in the linke
   `systemctl --user daemon-reload` + `start`, reported "Sakura started it" with three suggestions, status then showed
   active/reachable/model_present, and the next ask succeeded from the started server; forced start failure was
   reported clearly with examples retained; owner real unit/process untouched.
+- **Power profile capability** (`src/sakura/library/power.py`): library tests in `tests/library/test_power.py` cover
+  read, switch with preview/approval/re-check, unknown profile and missing program; `sakura kit check` passes all 8
+  files. Live throwaway-home checks against the real `powerprofilesctl`: `do power.profile` returned
+  `{"profile":"performance"}` with verification passed; instant `which power profile is on` answered
+  `Power profile: performance.`; `preview power.set_profile {"profile":"balanced"}` showed
+  `switch the power profile to balanced. It is performance now` with risk `modify`; the real profile stayed
+  `performance` (no change was approved or made).
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

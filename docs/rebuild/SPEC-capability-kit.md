@@ -78,3 +78,16 @@ asks how loud it is. The trial counts the first library tool, so that is a miss.
 
 Limits of this evidence: the same agent wrote the library and the unseen phrases, though the phrases came first. 30 phrases
 are few, and only 7 tools compete. Measure again when the library has grown.
+
+## Added after the first run (25 December 2026)
+
+`power.profile` (read the active profile) and `power.set_profile` (performance, balanced or power-saver) were added
+from `examples/capabilities/IDEAS.md` in `src/sakura/library/power.py`, with `tests/library/test_power.py`. The change
+capability uses a preview showing the current profile, requires exact approval, re-checks with `powerprofilesctl get`
+and states how to undo it by switching back. `sakura kit check` passes for the whole library (9 capabilities in 6
+files plus both examples) and 5 library tests cover it. The phrase benchmark above was not rerun; it remains the
+record of the earlier 7-tool library (the shelf prompt and token-budget tests still pass).
+
+Live on the owner's machine in a throwaway home: `do power.profile` returned `performance` and verified;
+`which power profile is on` answered instantly; `preview power.set_profile {"profile":"balanced"}` showed the
+preview and `modify` risk; no change was executed and the profile stayed `performance`.

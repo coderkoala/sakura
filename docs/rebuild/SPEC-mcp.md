@@ -31,7 +31,9 @@ The rules were written before the code. What was added while building is marked 
 8. **Paths to keys and passwords are refused** in any argument, whatever the tool, also inside a longer text.
 9. **Started at first use, stopped with Sakura.** Every request has a time limit. A server is told when nobody waits for an answer any more. It ends when
    its input is closed, and if not, it is stopped with everything it started. (added) One that let a request run out of time and has said nothing since is
-   started anew at the next use.
+   started anew at the next use. (added 25 Dec 2026) When writing to a server fails with BrokenPipe because it closed its input or exited, Sakura waits
+   briefly for the child and its stderr reader so the server's final stderr words are included in the error (deterministic fast-exit test in
+   `tests/test_mcp.py`; break rule in `scripts/break_rules.py mcp`).
 10. **A server's own question, and nothing else of the protocol.** (added) Form-mode `elicitation/create` questions are shown
    to the owner on an approval-style card: the gateway card names the server, the tool and the server's message, shows each
    field (title, description, type, choices, default), asks for typed values, validates them against the server's

@@ -139,6 +139,7 @@ MCP = {
  "a schema without end": ("schema.py", "or left[0] < 0", ""),
  "a schema that names itself": ("schema.py", "if not isinstance(schema, dict) or depth > 4:", "if not isinstance(schema, dict):"),
  "arguments give orders": ("schema.py", '" ".join(visible(_short(schema, schema if root is None else root, 0)).split())', "_short(schema, schema if root is None else root, 0)"),
+ "a server's last words are not waited for": ("mcp.py", '        if hasattr(self, "_readers"):\n            try:\n                self._process.wait(0.5)\n            except (subprocess.TimeoutExpired, OSError):\n                pass\n            errors_reader = self._readers[0][0]\n            if errors_reader is not threading.current_thread():\n                errors_reader.join(0.5)', '        if False:\n            pass'),
 }
 PIPED = {
  "a pipe opens the gateway": ("cli_common.py", 'if route.kind in ("gateway", "ask") and (fd := incoming())', 'if route.kind == "ask" and (fd := incoming())'),
