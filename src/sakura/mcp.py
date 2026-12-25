@@ -19,7 +19,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import unquote
 
 from . import __version__, declared
@@ -49,6 +49,13 @@ VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # What every program needs, and nothing that could be a secret.
 ENVIRONMENT = ("HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "USER", "LOGNAME", "SHELL", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME")
 PINNED = ("name", "title", "description", "inputSchema", "annotations")  # of a tool: what the owner sees and what the model is told
+CLIENT_CAPABILITIES = {"elicitation": {"form": {}}}  # modern per-request capability: form questions only
+LEGACY_CAPABILITIES = {"elicitation": {}}  # older handshake: elicitation, form mode
+MOST_QUESTION_ROUNDS = 5
+MOST_QUESTION_FIELDS = 20
+MOST_QUESTION_SCHEMA = 32 * 1024
+MOST_QUESTION_MESSAGE = 1200
+SECRET_FIELD = re.compile(r"pass(word|code)?|secret|token|api[ _-]?key|card|ccv|cvc|cvv|pin\b|one[- ]?time", re.I)
 
 TEMPLATE = """\
 # Programs that give Sakura more tools, over the Model Context Protocol (MCP). Each one runs on this computer with your rights.
@@ -197,6 +204,9 @@ class Connection:
         self._ended = ""  # why nothing more will come
         self._closed = False
         self._errors: deque[str] = deque(maxlen=40)
+        self._elicit_ask: Callable[[dict[str, Any]], Any] | None = None
+        self._elicit_tool = ""
+        self._calling = threading.Lock()
         os.set_blocking(self._process.stdin.fileno(), False)
         self._readers = [
             (threading.Thread(target=read, args=(stream,), daemon=True), stream)
@@ -237,12 +247,30 @@ class Connection:
                     self._news.notify_all()
         elif number is None:
             self.tools_may_have_changed |= method == "notifications/tools/list_changed"
+        elif method == "elicitation/create" and self._elicit_ask is not None:
+            self._answer_elicit(number, message.get("params"))
         else:  # it wants something from Sakura: to ask the model, to ask the user, to know folders
             refusal = {"error": {"code": NO_SUCH_METHOD, "message": "Sakura does not offer this"}}
             try:
                 self._write({"jsonrpc": "2.0", "id": number, **({"result": {}} if method == "ping" else refusal)})
             except McpError:
                 pass
+
+    def _answer_elicit(self, number: Any, params: Any) -> None:
+        """A server of the older kind asks the user directly. The question is shown, and its answer (or refusal) goes back."""
+        ask = self._elicit_ask
+        try:
+            question = elicitation_question(self.server.name, self._elicit_tool, {"method": "elicitation/create", "params": params})
+            given = ask(question) if ask is not None else None
+            response = _validated_answer(question, given)
+            payload: dict[str, Any] = {"jsonrpc": "2.0", "id": number, "result": response}
+        except Exception as exc:  # no questioner, refused question or a bad answer: the server is told, and the turn goes on
+            said = redact_secrets(visible(str(exc) or "Sakura could not show this question"))[0][:400]
+            payload = {"jsonrpc": "2.0", "id": number, "error": {"code": NO_SUCH_METHOD if ask is None else -32602, "message": said}}
+        try:
+            self._write(payload)
+        except McpError:
+            pass
 
     def _write(self, message: dict[str, Any], within_s: float = 5.0) -> None:
         data, deadline = json.dumps(message, ensure_ascii=False).encode() + b"\n", time.monotonic() + within_s
@@ -306,7 +334,8 @@ class Connection:
             number = self._number
         if self.version in ("", NEWEST) and method != "initialize":
             params = {**params, "_meta": {
-                "io.modelcontextprotocol/protocolVersion": NEWEST, "io.modelcontextprotocol/clientInfo": CLIENT, "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/protocolVersion": NEWEST, "io.modelcontextprotocol/clientInfo": CLIENT,
+                "io.modelcontextprotocol/clientCapabilities": CLIENT_CAPABILITIES,
             }}
         self._write({"jsonrpc": "2.0", "id": number, "method": method, "params": params})
         return number
@@ -336,7 +365,7 @@ class Connection:
             except McpError:
                 return
 
-    def _result(self, message: dict[str, Any]) -> dict[str, Any]:
+    def _result(self, message: dict[str, Any], allow_input: bool = False) -> dict[str, Any]:
         error, result = message.get("error"), message.get("result")
         if error is not None:
             facts = error if isinstance(error, dict) else {}
@@ -346,19 +375,24 @@ class Connection:
             raise McpError(f"{self.server.name} gave an answer that is not one")
         kind = result.get("resultType", "complete")
         if kind == "input_required":
+            if allow_input:
+                return result
             raise McpError(f"{self.server.name} wants to ask something back first, and Sakura does not offer that")
         if kind != "complete":
             raise McpError(f"{self.server.name} gave an answer of an unknown kind: {str(kind)[:40]!r}")
         return result
 
-    def request(self, method: str, params: dict[str, Any], within_s: float, cancel: CancelToken | None = None) -> dict[str, Any]:
+    def _request_raw(self, method: str, params: dict[str, Any], within_s: float, cancel: CancelToken | None = None, *, allow_input: bool = False) -> dict[str, Any]:
         number = self._send(method, params)
         answer = self._wait([number], within_s, cancel)
         if answer is None:
             self._silent = True
             self._no_longer_wanted([number], "no answer in time")
             raise McpError(f"{self.server.name} did not answer within {within_s:g} seconds. What it was asked to do may still happen")
-        return self._result(answer[1])
+        return self._result(answer[1], allow_input=allow_input)
+
+    def request(self, method: str, params: dict[str, Any], within_s: float, cancel: CancelToken | None = None) -> dict[str, Any]:
+        return self._request_raw(method, params, within_s, cancel)
 
     def _left(self) -> float:
         return max(0.0, self._began + START_S - time.monotonic())
@@ -397,7 +431,7 @@ class Connection:
             raise McpError(f"{self.server.name} speaks no version that Sakura knows: {', '.join(versions)[:200] or 'it names none'}")
 
     def _greet(self, also: list[int], cancel: CancelToken | None) -> None:
-        greeted = self._send("initialize", {"protocolVersion": WITH_GREETING[0], "capabilities": {}, "clientInfo": CLIENT})
+        greeted = self._send("initialize", {"protocolVersion": WITH_GREETING[0], "capabilities": LEGACY_CAPABILITIES, "clientInfo": CLIENT})
         while True:
             answer = self._wait([*also, greeted], self._left(), cancel)
             if answer is None:
@@ -433,8 +467,43 @@ class Connection:
             cursor = {"cursor": result["nextCursor"]}
         self.tools = found
 
-    def call(self, name: str, args: dict[str, Any], cancel: CancelToken | None = None) -> dict[str, Any]:
-        return self.request("tools/call", {"name": name, "arguments": args}, self.server.timeout_s, cancel)
+    def call(self, name: str, args: dict[str, Any], cancel: CancelToken | None = None, ask: Callable[[dict[str, Any]], Any] | None = None) -> dict[str, Any]:
+        """Call a tool. When it asks the user something first (MCP 2026-07-28 multi round-trip requests, or an older server's
+        direct elicitation request), the question is shown through `ask`, its answer is validated and returned, and the call
+        is tried again with `inputResponses` and the exact `requestState` the server gave."""
+        with self._calling:
+            self._elicit_ask, self._elicit_tool = ask, name
+            try:
+                payload: dict[str, Any] = {"name": name, "arguments": args}
+                asked = 0
+                while True:
+                    result = self._request_raw("tools/call", payload, self.server.timeout_s, cancel, allow_input=True)
+                    kind = result.get("resultType", "complete")
+                    if kind == "complete":
+                        return result
+                    if kind != "input_required":
+                        raise McpError(f"{self.server.name} gave an answer of an unknown kind: {str(kind)[:40]!r}")
+                    asked += 1
+                    if asked > MOST_QUESTION_ROUNDS:
+                        raise McpError(f"{self.server.name} asked too many questions before running {name}")
+                    requests = result.get("inputRequests")
+                    has_state = "requestState" in result
+                    if requests is None and not has_state:
+                        raise McpError(f"{self.server.name} asked for more input without saying what it needs")
+                    responses: dict[str, Any] = {}
+                    if requests is not None:
+                        if not isinstance(requests, dict) or not requests:
+                            raise McpError(f"{self.server.name} asked for more input without saying what it needs")
+                        if ask is None:
+                            raise McpError(f"{self.server.name} wants to ask a question before and there is no terminal here to show it")
+                        questions = [(str(key), elicitation_question(self.server.name, name, request)) for key, request in requests.items()]
+                        for key, question in questions:
+                            responses[key] = _validated_answer(question, ask(question))
+                    payload = {"name": name, "arguments": args, "inputResponses": responses}
+                    if has_state:
+                        payload["requestState"] = result.get("requestState")
+            finally:
+                self._elicit_ask, self._elicit_tool = None, ""
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -509,13 +578,14 @@ class McpAccess:
                 running.list_tools(cancel)
             return running
 
-    def call(self, server: McpServer, tool: dict[str, Any], args: dict[str, Any], cancel: CancelToken | None) -> dict[str, Any]:
+    def call(self, server: McpServer, tool: dict[str, Any], args: dict[str, Any], cancel: CancelToken | None,
+             ask: Callable[[dict[str, Any]], Any] | None = None) -> dict[str, Any]:
         connection = self.connection(server, cancel)
         now = connection.tools.get(tool["name"])
         if now != tool:
             what = "does not offer this tool any more" if now is None else "describes this tool in other words than those you trusted"
             raise McpError(f"{server.name} {what}, so nothing was run. The user can look at it: sakura mcp trust {server.name}")
-        return connection.call(tool["name"], args, cancel)
+        return connection.call(tool["name"], args, cancel, ask=ask)
 
     def close(self) -> None:
         with self._lock:
@@ -650,7 +720,7 @@ def _capability(access: McpAccess, server: McpServer, tool: dict[str, Any], name
         return hashlib.sha256(json.dumps([server.command, server.env, tool], sort_keys=True).encode()).hexdigest()
 
     def run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-        result = access.call(server, tool, args, ctx.cancel_token)
+        result = access.call(server, tool, args, ctx.cancel_token, ask=getattr(ctx, "ask_user", None))
         text, left_out = as_text(result)
         output = {"server": server.name, "text": text, **({"not shown": left_out} if left_out else {})}
         if result.get("isError"):
@@ -679,6 +749,227 @@ def _capability(access: McpAccess, server: McpServer, tool: dict[str, Any], name
         only_looks=looks,
         given=" ".join([*server.command, str(Path.home())]),
     )
+
+
+# ---------------------------------------------------------------------------
+# a server's own question
+
+
+def _question_text(value: Any, most: int) -> str:
+    text = redact_secrets(visible(str(value or "")))[0].strip()
+    return text if len(text) <= most else text[: most - 1].rstrip() + "…"
+
+
+def _choice_value_text(value: Any) -> str:
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def question_choices(spec: dict[str, Any]) -> list[dict[str, Any]]:
+    """Allowed values of a field, as value and label, from enum or oneOf/anyOf with const."""
+    options: Any = spec.get("enum")
+    if not isinstance(options, list):
+        for key in ("oneOf", "anyOf"):
+            ways = spec.get(key)
+            if isinstance(ways, list) and ways and all(isinstance(way, dict) and "const" in way for way in ways):
+                return [{"value": way["const"], "label": _question_text(way.get("title") or _choice_value_text(way["const"]), 120)} for way in ways[:50]]
+        return []
+    return [{"value": value, "label": _question_text(_choice_value_text(value), 120)} for value in options[:50]]
+
+
+def elicitation_question(server: str, tool: str, request: Any) -> dict[str, Any]:
+    """A safe, flattened form of one elicitation/create form request. Anything unsupported is refused by name."""
+    if not isinstance(request, dict):
+        raise McpError(f"{server} asked something that is not a question")
+    method = request.get("method")
+    if method != "elicitation/create":
+        raise McpError(f"{server} asked for {str(method)[:60] or 'something unnamed'}, which Sakura does not offer")
+    params = request.get("params")
+    if not isinstance(params, dict):
+        raise McpError(f"{server} asked a question without its words")
+    mode = params.get("mode", "form")
+    if mode != "form":
+        raise McpError(f"{server} asked to use a web page for a question, which Sakura does not offer")
+    schema = params.get("requestedSchema")
+    if schema is None:
+        schema = {"type": "object", "properties": {}}
+    if not isinstance(schema, dict):
+        raise McpError(f"{server} asked a question with fields Sakura cannot show")
+    try:
+        if len(json.dumps(schema, ensure_ascii=False)) > MOST_QUESTION_SCHEMA:
+            raise ValueError
+    except (TypeError, ValueError, RecursionError):
+        raise McpError(f"{server} asked a question with fields Sakura cannot show") from None
+    properties = schema.get("properties", {})
+    if not isinstance(properties, dict) or len(properties) > MOST_QUESTION_FIELDS:
+        raise McpError(f"{server} asked a question with fields Sakura cannot show")
+    required = schema.get("required") if isinstance(schema.get("required"), list) else []
+    fields: list[dict[str, Any]] = []
+    for name, raw in properties.items():
+        if not isinstance(name, str) or not name.strip() or len(name) > 64 or visible(name) != name or any(ch in name for ch in "\n\r\t"):
+            raise McpError(f"{server} asked a question with a field name Sakura cannot show")
+        if not isinstance(raw, dict):
+            raise McpError(f"{server} asked a question with fields Sakura cannot show")
+        raw_type = raw.get("type")
+        if isinstance(raw_type, list):
+            raw_type = next((kind for kind in raw_type if isinstance(kind, str) and kind != "null"), "json")
+        choices = question_choices(raw)
+        if raw_type == "array":
+            items = raw.get("items") if isinstance(raw.get("items"), dict) else {}
+            choices = question_choices(items)
+            kind = "choices" if choices else "json"
+        elif choices:
+            kind = "choice"
+        elif raw_type in ("string", "integer", "number", "boolean"):
+            kind = raw_type
+        else:
+            kind = "json"
+        title = _question_text(raw.get("title") or name, 160)
+        description = _question_text(raw.get("description") or "", 400)
+        careful = bool(SECRET_FIELD.search(" ".join([name, title, description])))
+        fields.append({
+            "name": name, "title": title, "description": description, "kind": kind, "choices": choices,
+            "required": name in required, "careful": careful,
+            **({"default": raw["default"]} if "default" in raw else {}),
+        })
+    message = _question_text(params.get("message") or "The server asks a question.", MOST_QUESTION_MESSAGE)
+    return {"server": server, "tool": tool, "message": message, "fields": fields, "schema": schema}
+
+
+def _default_text(value: Any) -> str:
+    return _question_text(_choice_value_text(value), 120)
+
+
+def question_lines(question: dict[str, Any]) -> list[str]:
+    lines = [question["message"], "", f"Asked by the MCP server {question['server']} before running {question['tool']}."]
+    if not question["fields"]:
+        lines.append("It asks for a yes or no only.")
+        return lines
+    for field in question["fields"]:
+        need = "required" if field["required"] else "optional"
+        kind = {"choice": "one choice", "choices": "choices, comma separated", "boolean": "true or false", "integer": "whole number", "number": "number", "json": "JSON"}.get(field["kind"], "text")
+        where = field["name"] if field["title"] == field["name"] else f"{field['name']}"
+        label = field["title"] if field["title"] == field["name"] else f"{field['title']} ({where})"
+        careful = "; looks like a secret, answer only if you trust this server" if field.get("careful") else ""
+        lines.append(f"- {label}: {kind}, {need}{careful}")
+        if field["description"]:
+            lines.append(f"    {field['description']}")
+        if field["choices"]:
+            lines.append("    choices: " + " | ".join(choice["label"] for choice in field["choices"]))
+        if "default" in field:
+            lines.append(f"    default: {_default_text(field['default'])}")
+    return lines
+
+
+def _field_value(field: dict[str, Any], raw: str) -> Any:
+    """One typed answer from a line the user typed."""
+    text = raw.strip()
+    method = field["kind"]
+    if not text:
+        if "default" in field:
+            return field["default"]
+        if not field["required"]:
+            return _MISSING
+        raise ValueError("this field is required")
+    choices = field.get("choices") or []
+
+    def pick(piece: str) -> Any:
+        folded = piece.strip().casefold()
+        for choice in choices:
+            if folded == choice["label"].casefold() or folded == _choice_value_text(choice["value"]).casefold():
+                return choice["value"]
+        if not choices:
+            return piece.strip()
+        raise ValueError("choose one of: " + ", ".join(choice["label"] for choice in choices))
+
+    if method == "boolean":
+        lowered = text.casefold()
+        if lowered in ("y", "yes", "true", "1"):
+            return True
+        if lowered in ("n", "no", "false", "0"):
+            return False
+        raise ValueError("answer true or false")
+    if method == "integer":
+        try:
+            if text.lower().startswith("+"):
+                text = text[1:]
+            return int(text)
+        except ValueError:
+            raise ValueError("answer with a whole number") from None
+    if method == "number":
+        try:
+            return int(text) if re.fullmatch(r"[+-]?\d+", text) else float(text)
+        except ValueError:
+            raise ValueError("answer with a number") from None
+    if method == "choice":
+        return pick(text)
+    if method == "choices":
+        return [pick(piece) for piece in text.split(",") if piece.strip()]
+    if method == "json":
+        try:
+            return json.loads(text)
+        except ValueError as exc:
+            raise ValueError(f"answer with JSON: {exc}") from None
+    return text
+
+
+_MISSING = object()
+
+
+def _field_prompt(field: dict[str, Any]) -> str:
+    if field["choices"]:
+        hint = " | ".join(choice["label"] for choice in field["choices"])
+    else:
+        hint = {"boolean": "true/false", "integer": "whole number", "number": "number", "json": "JSON"}.get(field["kind"], "text")
+    default = f" [default: {_default_text(field['default'])}]" if "default" in field else ""
+    optional = "" if field["required"] else " (optional)"
+    return f"  {field['title']} ({hint}){optional}{default}: "
+
+
+def ask_question_terminal(question: dict[str, Any], input_fn: Callable[[str], str], show: Callable[[list[str]], Any], tell: Callable[[str], Any] | None = None) -> dict[str, Any]:
+    """Show the server's question and its fields, ask the user, validate, and return an ElicitResult. A closed input is cancel."""
+    for _attempt in range(3):
+        if show(question_lines(question)) is False:
+            return {"action": "cancel"}
+        content: dict[str, Any] = {}
+        try:
+            if not question["fields"]:
+                answer = input_fn("Accept this answer? [y/N] ").strip().casefold()
+                return {"action": "accept", "content": {}} if answer in ("y", "yes") else {"action": "decline"}
+            for field in question["fields"]:
+                raw = input_fn(_field_prompt(field))
+                value = _field_value(field, raw)
+                if value is not _MISSING:
+                    content[field["name"]] = value
+        except (EOFError, KeyboardInterrupt):
+            return {"action": "cancel"}
+        except ValueError as exc:
+            message = f"That answer did not work: {exc}"
+            (tell or (lambda line: show([line])))(message)
+            continue
+        said = problem(content, question["schema"])
+        if not said:
+            return {"action": "accept", "content": content}
+        (tell or (lambda line: show([line])))(f"That answer did not fit the question: {said}")
+    return {"action": "cancel"}
+
+
+def _validated_answer(question: dict[str, Any], given: Any) -> dict[str, Any]:
+    if given is None:
+        return {"action": "cancel"}
+    if isinstance(given, str):
+        given = {"action": given}
+    if not isinstance(given, dict):
+        raise McpError("the user's answer was not one Sakura could send")
+    action = given.get("action")
+    if action not in ("accept", "decline", "cancel"):
+        raise McpError("the user's answer was not one Sakura could send")
+    if action != "accept":
+        return {"action": action}
+    content = given.get("content") if isinstance(given.get("content"), dict) else {}
+    said = problem(content, question["schema"])
+    if said:
+        raise McpError(f"the answer did not fit {question['server']}'s question: {said}")
+    return {"action": "accept", "content": content}
 
 
 # ---------------------------------------------------------------------------

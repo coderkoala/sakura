@@ -40,10 +40,10 @@ LOOK_S, TYPE_S = 50.0, 120.0
 SESSION = ("HOME", "PATH", "LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "XDG_CURRENT_DESKTOP",
            "XDG_SESSION_TYPE", "DBUS_SESSION_BUS_ADDRESS")
 BROWSER_RULE = (
-    "The cap_browser tools use a window that you share with the user, signed in as them. Use them when the user names the browser, "
-    "wants something on one of their pages, or wants something pressed or filled in there; for facts, search. [e12] is a control's number. "
-    "Call one of them at a time, never in a plan, and do not announce it: the user is asked before every press and text. "
-    "Passwords, codes and human checks are theirs: say so and stop.\n"
+    "cap_browser opens, reads, presses and types in the user's signed-in window. Use it when the user names the browser or wants a page, "
+    "link, button or field used; for facts, search. Do not use cap_tools__find. [e12] is a control's number: match the control name the "
+    "user gives. Type quoted text exactly. One tool at a time, never in a plan, without announcing it: the user is asked before each "
+    "press and text. Passwords, codes and human checks are theirs: say so and stop.\n"
 )
 
 

@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 BROWSER = {
+ "browser quoted text is not exact": ("browser.py", '    "user gives. Type quoted text exactly. One tool at a time, never in a plan, without announcing it: the user is asked before each "', '    "user gives. One tool at a time, never in a plan, without announcing it: the user is asked before each "'),
  "looking covers acts": ("policy.py", 'looks = risks == {"external"} and', 'looks = "external" in risks and'),
  "looking needs no yes": ("policy.py", "ctx.web is not None and ctx.web.window_allowed", "ctx.web is not None"),
  "every link is plain": ("browser.py", 'frozenset() if control(ctx, args)["plain"] else frozenset({"modify"})', "frozenset()"),
@@ -108,6 +109,14 @@ MCP = {
  "an error is a success": ("mcp.py", '        if result.get("isError"):', "        if False:"),
  "it may ask the model": ("mcp.py", '"id": number, **({"result": {}} if method == "ping" else refusal)', '"id": number, "result": {}'),
  "it may ask the user": ("mcp.py", '        if kind == "input_required":', "        if False:"),
+ 'a question answer is not checked': ('mcp.py', '    said = problem(content, question["schema"])\n    if said:\n        raise McpError(f"the answer did not fit {question[\'server\']}\'s question: {said}")', '    said = problem(content, question["schema"])\n    if False:\n        raise McpError(f"the answer did not fit {question[\'server\']}\'s question: {said}")'),
+ 'a question state is not echoed': ('mcp.py', '                    if has_state:\n                        payload["requestState"] = result.get("requestState")', '                    if False:\n                        payload["requestState"] = result.get("requestState")'),
+ 'a question is shown with no terminal': ('mcp.py', '                        if ask is None:\n                            raise McpError(f"{self.server.name} wants to ask a question before and there is no terminal here to show it")', '                        if False:\n                            raise McpError(f"{self.server.name} wants to ask a question before and there is no terminal here to show it")'),
+ 'url questions are offered': ('mcp.py', '    if mode != "form":', '    if False:'),
+ 'question text is not cleaned': ('mcp.py', '    text = redact_secrets(visible(str(value or "")))[0].strip()', '    text = str(value or "").strip()'),
+ 'old servers may not ask': ('mcp.py', '        elif method == "elicitation/create" and self._elicit_ask is not None:', '        elif False:'),
+ 'a question card names no server': ('gateway.py', '        title = f"MCP server question: {question[\'server\']}"', '        title = "MCP server question"'),
+ 'the gateway has no questioner': ('gateway.py', '        if self.interactive:\n            context.ask_user = questioner', '        if False:\n            context.ask_user = questioner'),
  "an unknown version will do": ("mcp.py", "        if version not in WITH_GREETING:", "        if False:"),
  "an unknown new version will do": ("mcp.py", "elif set(versions) & set(WITH_GREETING):", "elif True:"),
  "one that ends at the first word": ("mcp.py", "            self.close()  # an old one may end at a first word that it does not know\n            self._spawn()\n            return self._greet([], cancel)", "            raise"),

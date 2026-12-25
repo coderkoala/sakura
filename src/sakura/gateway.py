@@ -37,7 +37,7 @@ from .manifest_bridge import (
     bridge_provenance,
     format_bridge_payload,
 )
-from .mcp import mcp_lines, mcp_problem
+from .mcp import ask_question_terminal, mcp_lines, mcp_problem
 from .memory import MemoryError as NoteError
 from .namespace import NAMESPACES, note_to_remember, remember_this, route_argv, route_text
 from .planner import Paused, PlanResult
@@ -566,6 +566,16 @@ class Gateway(GatewayCommands):
                 status.show(label)
             return approved
 
+        def questioner(question: dict[str, Any]) -> dict[str, Any]:
+            if status:
+                status.clear()
+            answered = self._ask_server_question(question)
+            if status and answered.get("action") != "cancel":
+                status.show(label)
+            return answered
+
+        if self.interactive:
+            context.ask_user = questioner
         if status:
             status.show(label)
         try:
@@ -583,6 +593,19 @@ class Gateway(GatewayCommands):
         finally:
             if status:
                 status.clear()
+
+    def _ask_server_question(self, question: dict[str, Any]) -> dict[str, Any]:
+        """Show an MCP server's own question on a card, ask for its fields, and return the answer to send back."""
+        if not self.interactive:
+            return {"action": "cancel"}
+        title = f"MCP server question: {question['server']}"
+        with _interruptible(), echo(True):
+            return ask_question_terminal(
+                question,
+                self.input_fn,
+                lambda lines: self.emit_block(self.card_lines(title, lines)),
+                self.write,
+            )
 
     def _result_lines(self, result: ExecutionResult) -> list[str]:
         theme, good = self.theme, result.status == "succeeded"
@@ -746,7 +769,8 @@ class Gateway(GatewayCommands):
     def _ask_planner(self, text: str) -> None:
         if self.conversation_id is None:
             self.conversation_id = ConversationStore.new_id()
-        self._run_planner(partial(self.app.planner.ask, text, conversation_id=self.conversation_id, conversation_store=self.history))
+        extra = {"ask_user": self._ask_server_question} if self.interactive else {}
+        self._run_planner(partial(self.app.planner.ask, text, conversation_id=self.conversation_id, conversation_store=self.history, **extra))
 
     def _run_planner(self, ask: Callable[..., PlanResult]) -> None:
         if self.screen:

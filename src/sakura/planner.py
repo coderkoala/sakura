@@ -550,6 +550,7 @@ class Planner:
         after: tuple[Paused, ExecutionResult] | None = None,
         piped: Piped | None = None,
         persona: str | None = None,
+        ask_user: Callable[[dict[str, Any]], Any] | None = None,
     ) -> PlanResult:
         """Answer one request. A `conversation_id` that already has messages is continued.
 
@@ -578,6 +579,7 @@ class Planner:
             after=after,
             piped=piped,
             persona=persona,
+            ask_user=ask_user,
         )
         result.elapsed_ms = int((time.monotonic() - started) * 1000)
         result.streamed = bool(timing.get("streamed", False))
@@ -611,6 +613,7 @@ class Planner:
         after: tuple[Paused, ExecutionResult] | None,
         piped: Piped | None,
         persona: str | None = None,
+        ask_user: Callable[[dict[str, Any]], Any] | None = None,
     ) -> PlanResult:
         role = role or self.config.default_role
         if not isinstance(text, str) or not text.strip():
@@ -1156,7 +1159,7 @@ class Planner:
                     args,
                     actor="model",
                     source="model",
-                    ctx=self.executor.context(cancel_token, lookups),
+                    ctx=self.executor.context(cancel_token, lookups, ask_user=ask_user),
                     session=session_runtime,
                     audit_context=package_info,
                 )
@@ -1218,6 +1221,7 @@ class Planner:
                                 "conversation_store": store,
                                 "extended_context": extended_context,
                                 "persona": persona,
+                                "ask_user": ask_user,
                             },
                             lookups,
                             tried,

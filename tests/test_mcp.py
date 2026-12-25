@@ -20,10 +20,10 @@ from test_conversation import answer, tool
 from test_loop import LoopCase
 
 from sakura import fake_mcp, mcp
-from sakura.capabilities import ArgValidationError
 from sakura.cli import main
 from sakura.context import estimate_tokens
-from sakura.mcp import Connection, McpAccess, McpError, McpServer, as_text, load_mcp, mcp_lines, mcp_problem, names_a_secret
+from sakura.gateway import Gateway
+from sakura.mcp import Connection, McpAccess, McpError, McpServer, as_text, ask_question_terminal, elicitation_question, load_mcp, mcp_lines, mcp_problem, names_a_secret
 from sakura.schema import in_short, problem
 from sakura.shelf import OFFER_TOKENS
 
@@ -222,12 +222,91 @@ class ConnectionTests(unittest.TestCase):
         with self.assertRaisesRegex(McpError, "refused: Unknown tool: nosuch$"):
             self.connect().call("no\u200bsuch", {})
 
-    def test_what_it_asks_back_is_refused(self):
+    def test_what_it_asks_back_is_refused_but_a_form_question_is_shown(self):
         said = json.loads(as_text(self.connect(era="old").call("ask_back", {}))[0])
         self.assertEqual([(each["id"], each.get("result"), each.get("error", {}).get("code")) for each in said], [("s1", None, -32601), ("s2", {}, None)])
         extra = [{"name": "input", "inputSchema": {"type": "object"}}]
-        with self.assertRaisesRegex(McpError, "wants to ask something back first"):
+        with self.assertRaisesRegex(McpError, "wants to ask a question before and there is no terminal"):
             self.connect(extra=extra).call("input", {})
+
+    def test_a_form_question_is_shown_and_its_answer_is_retried_with_the_state(self):
+        seen = []
+
+        def ask(question):
+            seen.append(question)
+            return {"action": "accept", "content": {"confirm": True, "reason": "because"}}
+
+        connection = self.connect(extra=[{"name": "input", "inputSchema": {"type": "object"}}], requestState="opaque-7")
+        said = json.loads(as_text(connection.call("input", {}, ask=ask))[0])
+        self.assertEqual(said, {"inputResponses": {"a": {"action": "accept", "content": {"confirm": True, "reason": "because"}}}, "requestState": "opaque-7"})
+        self.assertEqual(len(seen), 1)
+        question = seen[0]
+        self.assertEqual((question["server"], question["tool"], question["message"]), ("notes", "input", "Really delete this?"))
+        confirm, reason = question["fields"]
+        self.assertEqual((confirm["name"], confirm["kind"], confirm["required"]), ("confirm", "boolean", True))
+        self.assertEqual((reason["name"], reason["kind"], reason["required"]), ("reason", "string", False))
+        calls = [message for message in self.sent() if message["method"] == "tools/call"]
+        self.assertEqual(len(calls), 2)
+        self.assertNotEqual(calls[0]["id"], calls[1]["id"])
+        self.assertNotIn("inputResponses", calls[0]["params"])
+        self.assertEqual(calls[1]["params"]["inputResponses"], said["inputResponses"])
+        self.assertEqual(calls[1]["params"]["requestState"], "opaque-7")
+        for message in self.sent():
+            meta = message["params"].get("_meta", {})
+            if message["method"] != "initialize" and "server/discover" not in message["method"]:
+                self.assertIn("elicitation", meta["io.modelcontextprotocol/clientCapabilities"])
+
+    def test_only_form_questions_are_offered_and_answers_must_fit(self):
+        for request in (
+            {"method": "sampling/createMessage", "params": {}},
+            {"method": "elicitation/create", "params": {"mode": "url", "url": "https://x.test", "message": "go"}},
+            {"method": "elicitation/create"},
+            {"method": "elicitation/create", "params": {"message": "bad", "requestedSchema": {"type": "object", "properties": {"a​b": {"type": "string"}}}}},
+        ):
+            with self.assertRaises(McpError):
+                elicitation_question("notes", "input", request)
+        cleaned = elicitation_question("notes", "input", {"method": "elicitation/create", "params": {"message": "Delete\u200b?\x1b[2J", "requestedSchema": {"type": "object", "properties": {"confirm": {"type": "boolean", "title": "Confirm"}}}}})
+        self.assertEqual(cleaned["message"], "Delete?[2J")
+        secret = elicitation_question("notes", "input", {"method": "elicitation/create", "params": {"message": "Use ghp_abcdefghijklmnopqrstuvwxyz0123456789"}})
+        self.assertNotIn("ghp_abc", secret["message"])
+        seen = []
+        connection = self.connect(extra=[{"name": "input", "inputSchema": {"type": "object"}}])
+        with self.assertRaisesRegex(McpError, "confirm is missing"):
+            connection.call("input", {}, ask=lambda question: (seen.append(question), {"action": "accept", "content": {}})[1])
+        self.assertEqual(len(seen), 1)
+        said = json.loads(as_text(connection.call("input", {}, ask=lambda question: {"action": "decline"}))[0])
+        self.assertEqual(said["inputResponses"], {"a": {"action": "decline"}})
+
+    def test_an_older_server_asking_the_user_also_gets_an_answer(self):
+        connection = self.connect(era="old")
+        said = json.loads(as_text(connection.call("input", {}, ask=lambda question: {"action": "accept", "content": {"confirm": False}}))[0])
+        self.assertEqual(said, {"jsonrpc": "2.0", "id": "q1", "result": {"action": "accept", "content": {"confirm": False}}})
+        refused = json.loads(as_text(self.connect(era="old").call("input", {}))[0])
+        self.assertEqual(refused["error"]["code"], -32601)
+        self.assertIn("does not offer", refused["error"]["message"])
+
+    def test_question_fields_are_typed_validated_and_retried(self):
+        question = elicitation_question("notes", "input", {"method": "elicitation/create", "params": {
+            "message": "Choose", "requestedSchema": {
+                "type": "object", "required": ["confirm", "size", "colour"],
+                "properties": {
+                    "confirm": {"type": "boolean", "title": "Confirm", "default": False},
+                    "size": {"type": "integer", "title": "Size", "minimum": 1},
+                    "colour": {"type": "string", "enum": ["Red", "Blue"], "title": "Colour"},
+                    "tags": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}, "title": "Tags"},
+                },
+            },
+        }})
+        typed = iter(["maybe", "y", "3", "blue", "a, b"])
+        shown = []
+        result = ask_question_terminal(question, lambda prompt: next(typed), lambda lines: shown.append(lines), tell=lambda line: shown.append([line]))
+        self.assertEqual(result, {"action": "accept", "content": {"confirm": True, "size": 3, "colour": "Blue", "tags": ["a", "b"]}})
+        self.assertTrue(any("Confirm" in line for lines in shown for line in lines))
+        self.assertTrue(any("did not work" in line for lines in shown for line in lines))
+        plain = elicitation_question("notes", "input", {"method": "elicitation/create", "params": {"message": "Really?"}})
+        self.assertEqual(ask_question_terminal(plain, lambda prompt: "yes", lambda lines: None), {"action": "accept", "content": {}})
+        self.assertEqual(ask_question_terminal(plain, lambda prompt: "no", lambda lines: None), {"action": "decline"})
+        self.assertEqual(ask_question_terminal(plain, lambda prompt: "", lambda lines: None), {"action": "decline"})
 
     def test_it_gets_a_small_environment(self):
         with mock.patch.dict(os.environ, MY_SECRET="s1", SOME_TOKEN="t1", LD_PRELOAD="", PYTHONPATH="src"):
@@ -523,6 +602,38 @@ class UseTests(McpCase):
         self.assertEqual((done.status, done.output["text"], (self.tmp / "a.txt").read_text()), ("succeeded", "wrote a.txt", "hello"))
         self.assertIn("Sakura cannot check what it did", done.verification["message"])
         self.assertNotEqual(app.executor.execute("mcp.notes.write_note", args, source="cli", approval_id=asked.approval_id).status, "succeeded", "it is used up")
+
+    def test_a_server_question_reaches_the_user_through_the_executor(self):
+        self.trust(more='looks = ["input"]', extra=[{"name": "input", "inputSchema": {"type": "object"}}])
+        app = self.app()
+        without = app.executor.execute("mcp.notes.input", {}, source="cli")
+        self.assertEqual(without.status, "failed")
+        self.assertIn("no terminal", without.error)
+        seen = []
+        done = app.executor.execute(
+            "mcp.notes.input", {}, source="cli",
+            ask_user=lambda question: (seen.append(question), {"action": "accept", "content": {"confirm": True}})[1],
+        )
+        self.assertEqual(done.status, "succeeded", done.error)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(json.loads(done.output["text"])["inputResponses"]["a"], {"action": "accept", "content": {"confirm": True}})
+
+    def test_the_gateway_shows_the_servers_question_on_a_card(self):
+        self.trust(extra=[{"name": "input", "inputSchema": {"type": "object"}}])
+        app = self.app()
+        prompts, lines, replies = [], [], iter(["y", "true", ""])
+        gateway = Gateway(app, input_fn=lambda prompt: (prompts.append(prompt), next(replies))[1], output_fn=lines.append, interactive=True)
+        gateway.renderer.page_lines = 1000
+        gateway.handle_line("do mcp.notes.input {}")
+        text = "\n".join(lines)
+        self.assertIn("Approval required: mcp.notes.input", text)
+        self.assertIn("MCP server question: notes", text)
+        self.assertIn("Really delete this?", text)
+        self.assertIn("Confirm delete", text)
+        self.assertTrue(any("Approve these exact arguments" in prompt for prompt in prompts))
+        self.assertTrue(any("Confirm delete" in prompt for prompt in prompts))
+        records = [record for record in app.audit.list() if record["capability_id"] == "mcp.notes.input"]
+        self.assertEqual([record["status"] for record in records], ["succeeded"])
 
     def test_an_approval_is_void_when_the_tool_is_another_one(self):
         self.trust()

@@ -110,7 +110,7 @@ class Executor:
     def _context(self, ctx: CapabilityContext | None) -> CapabilityContext:
         return ctx if ctx is not None else self.context()
 
-    def context(self, cancel_token: CancelToken | None = None, web: Any = None) -> CapabilityContext:
+    def context(self, cancel_token: CancelToken | None = None, web: Any = None, ask_user: Any = None) -> CapabilityContext:
         """The default context, optionally stopped by the caller's token. `web` is for a question that is being answered."""
         return CapabilityContext(
             cwd=os.getcwd(),
@@ -118,6 +118,7 @@ class Executor:
             documents=self.document_store,
             web=web,
             undo_store=self.undo_store,
+            ask_user=ask_user,
             cancel_token=cancel_token or CancelToken(),
         )
 
@@ -243,6 +244,7 @@ class Executor:
         dry_run: bool = False,
         approval_id: str | None = None,
         interactive_approver: Callable[[dict[str, Any]], bool | str] | None = None,
+        ask_user: Callable[[dict[str, Any]], Any] | None = None,
         session: Any = None,
         audit_context: dict[str, Any] | None = None,
     ) -> ExecutionResult:
@@ -663,6 +665,7 @@ class Executor:
             documents=ctx.documents,
             web=ctx.web,
             undo_store=ctx.undo_store,
+            ask_user=ask_user if ask_user is not None else ctx.ask_user,
             seen=ctx.seen,
             max_output_chars=ctx.max_output_chars,
             actor=actor,

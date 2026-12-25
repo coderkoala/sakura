@@ -32,7 +32,14 @@ The rules were written before the code. What was added while building is marked 
 9. **Started at first use, stopped with Sakura.** Every request has a time limit. A server is told when nobody waits for an answer any more. It ends when
    its input is closed, and if not, it is stopped with everything it started. (added) One that let a request run out of time and has said nothing since is
    started anew at the next use.
-10. **Nothing else of the protocol.** No sampling, elicitation, roots, resources or prompts. A server that asks for one of them gets a refusal.
+10. **A server's own question, and nothing else of the protocol.** (added) Form-mode `elicitation/create` questions are shown
+   to the owner on an approval-style card: the gateway card names the server, the tool and the server's message, shows each
+   field (title, description, type, choices, default), asks for typed values, validates them against the server's
+   `requestedSchema` and sends an `ElicitResult` back. For modern 2026-07-28 servers the answer is sent in `inputResponses`
+   on a retry with a new request id and the exact `requestState` echoed; older servers' direct `elicitation/create` request
+   is answered the same way. Declining or cancelling sends that action; a closed input or no terminal fails the call with a
+   clear message and nothing is run. The server's text is cleaned and known secrets are redacted before display. There is
+   still no sampling, roots, resources, prompts, or URL-mode elicitation: a server that asks for one of them gets a refusal.
 11. **Old and new servers.** Version 2026-07-28, which has no greeting, and those before it, which do.
 12. **Little of the prompt.** The tools are on the shelf: they cost nothing until a message fits them. (added) Real servers describe a tool in ten lines, so it
     is found by its name and first sentence, and only those stand below a message. When the user names the server, the model is told what else it has.
@@ -70,9 +77,14 @@ It was not like that at first. The first run gave 6 of 8 (`bench-results/mcp-liv
 | Took "nothing found" for an answer | Notes and documents do not reach a server, and a server's search may compare names only | Rule 14 |
 | Ignored that hint | It stood inside the fence, where the model is told to follow nothing | It stands outside |
 
+## Server questions (step 8)
+
+The owner's suggestion was to show the server's question on the approval card. It is built: a form-mode elicitation is shown on
+a card in the gateway and an interactive CLI, answers are validated and sent back with `inputResponses` + `requestState`, and
+older servers' direct requests are answered too. It is covered by `tests/test_mcp.py` and `scripts/break_rules.py mcp`.
+Sampling, URL-mode elicitation, roots, resources and prompts remain refused.
+
 ## Decisions that are the owner's
 
 - Which servers, and which of their tools only look.
 - Servers that are reached over the network instead of started here. Not built: it would send the owner's words to somebody else's computer.
-- A server may want to ask the user something before it goes on, such as "really delete this?". Sakura refuses that today, so such a tool does not work. The
-  approval card could show the server's question instead.
