@@ -176,6 +176,11 @@ def _default_dict() -> dict[str, Any]:
                 "speech": "whisper-local",
             },
         },
+        "assistant": {
+            "language": "auto",  # auto | english | nepali
+            "style": "concise",  # concise | normal | detailed
+            "active_projects": [],
+        },
         "policy": {"approval_ttl_seconds": 600},
         "planner": {"max_steps": 4, "max_tool_output_chars": 12000, "ask_timeout_s": 300.0},
         "jobs": {"poll_interval": 1.0, "default_timeout_s": 300.0},
@@ -283,6 +288,9 @@ class Config:
     gateway_width: int = 88
     gateway_style: str = "auto"  # "plain" turns colour, live status and markdown off
     gateway_preload_model: bool = True
+    assistant_language: str = "auto"
+    assistant_style: str = "concise"
+    assistant_active_projects: tuple[str, ...] = ()
     web_mode: str = "off"
     web_search_url: str = "http://127.0.0.1:8888"
     browser_mode: str = "off"
@@ -370,6 +378,11 @@ class Config:
                 "width": self.gateway_width,
                 "style": self.gateway_style,
                 "preload_model": self.gateway_preload_model,
+            },
+            "assistant": {
+                "language": self.assistant_language,
+                "style": self.assistant_style,
+                "active_projects": list(self.assistant_active_projects),
             },
             "web": {"mode": self.web_mode, "search_url": self.web_search_url},
             "browser": {"mode": self.browser_mode, "channel": self.browser_channel},
@@ -596,9 +609,29 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         raise ConfigError(
             f"models.inference_profile must be one of: {', '.join(sorted(PROFILES))}"
         )
-    policy, planner, jobs, privacy, gateway, session_raw = (
-        merged[section] for section in ("policy", "planner", "jobs", "privacy", "gateway", "session")
+    assistant, policy, planner, jobs, privacy, gateway, session_raw = (
+        merged[section]
+        for section in ("assistant", "policy", "planner", "jobs", "privacy", "gateway", "session")
     )
+    assistant_language = assistant.get("language", "auto")
+    if assistant_language not in ("auto", "english", "nepali"):
+        raise ConfigError("assistant.language must be one of: auto, english, nepali")
+    assistant_style = assistant.get("style", "concise")
+    if assistant_style not in ("concise", "normal", "detailed"):
+        raise ConfigError("assistant.style must be one of: concise, normal, detailed")
+    active_raw = assistant.get("active_projects", [])
+    if not isinstance(active_raw, list) or len(active_raw) > 20:
+        raise ConfigError("assistant.active_projects must be a list of at most 20 folders")
+    active_projects: list[str] = []
+    for item in active_raw:
+        if not isinstance(item, str) or not item.strip() or "\x00" in item or len(item) > 1024:
+            raise ConfigError("assistant.active_projects entries must be non-empty paths")
+        raw = item.strip()
+        if not raw.startswith("~") and not Path(raw).is_absolute():
+            raise ConfigError("assistant.active_projects entries must be absolute or start with ~")
+        resolved = str(Path(raw).expanduser().resolve(strict=False))
+        if resolved not in active_projects:
+            active_projects.append(resolved)
     ttl = _number(policy, "policy", "approval_ttl_seconds", 600)
     if ttl <= 0:
         raise ConfigError("policy.approval_ttl_seconds must be positive")
@@ -688,6 +721,9 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         gateway_width=gateway_width,
         gateway_style=gateway_style,
         gateway_preload_model=gateway_preload_model,
+        assistant_language=assistant_language,
+        assistant_style=assistant_style,
+        assistant_active_projects=tuple(active_projects),
         web_mode=web_mode,
         web_search_url=web_search_url.rstrip("/"),
         browser_mode=browser_mode,

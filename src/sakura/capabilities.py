@@ -261,6 +261,8 @@ class Capability:
     paths: bool = True
     # The owner declared that it only looks, although it may reach outside this computer (`looks` in mcp.toml).
     only_looks: bool = False
+    # Always needs the user's exact-argument approval, whoever asks (used for model note suggestions).
+    always_approval: bool = False
     # What the owner gave to the program behind it, such as the folder it works in. These words are no secret to it.
     given: str = ""
     # What the log keeps of the arguments, the preview, the output and an error. Without it, all of them.
@@ -341,6 +343,7 @@ class Capability:
             "id": self.id,
             "description": self.description,
             "risk": sorted(self.risk),
+            "always_approval": self.always_approval,
             "permission": self.permission,
             "idempotency": self.idempotency,
             "rollback": self.rollback,

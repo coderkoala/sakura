@@ -9,8 +9,9 @@ import re
 import textwrap
 from typing import Any, Callable, Iterable
 
+from . import knowledge
 from .piped import counts
-from .terminal import text_width
+from .terminal import clean, text_width
 
 DEFAULT_WIDTH = 88
 DEFAULT_PAGE_LINES = 20
@@ -273,6 +274,11 @@ UNOPENED = " (not opened: only what the search service says about it)"
 
 
 def sources_and_doubts(result: Any) -> list[str]:
-    """What belongs under an answer: the web pages it was taken from, or that nothing was looked up."""
+    """What belongs under an answer: web pages, local sources, and what was not checked."""
     lines = [f"  [{source['n']}] {source['title'] or source['url']}: {source['url']}{UNOPENED if source.get('unopened') else ''}" for source in result.sources]
-    return (["sources:", *lines] if lines else []) + ([f"warning: {result.unchecked}"] if result.unchecked else [])
+    local = [clean(line) for line in knowledge.format_lines(getattr(result, "local_sources", None) or [])]
+    return (
+        (["sources:", *lines] if lines else [])
+        + (["local sources:", *local] if local else [])
+        + ([f"warning: {result.unchecked}"] if result.unchecked else [])
+    )

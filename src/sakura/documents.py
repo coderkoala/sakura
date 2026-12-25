@@ -17,6 +17,7 @@ import sqlite3
 import stat
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -260,6 +261,13 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 
 NO_MARKS = str.maketrans("", "", "[]")
+
+
+def _modified_at(ns: Any) -> str | None:
+    try:
+        return datetime.fromtimestamp(int(ns) / 1_000_000_000).astimezone().isoformat(timespec="seconds")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return None
 
 
 def _excerpt(content: str) -> str:
@@ -1043,7 +1051,7 @@ class DocumentIndex:
             return self.db.conn.execute(
                 f"""SELECT c.id AS chunk_id, c.document_id, c.chunk_index,
                            c.start_line, c.end_line, c.content,
-                           d.path, d.source_kind, d.sha256, d.indexed_at,
+                           d.path, d.source_kind, d.sha256, d.indexed_at, d.mtime_ns,
                            r.root_path,
                            snippet(doc_chunks_fts, 0, '[', ']', '...', 40) AS snippet,
                            bm25(doc_chunks_fts) AS rank
@@ -1073,6 +1081,8 @@ class DocumentIndex:
                     "path": item["path"],
                     "root": item["root_path"],
                     "source_kind": item["source_kind"],
+                    "modified_at": _modified_at(item.get("mtime_ns")),
+                    "indexed_at": item.get("indexed_at"),
                     "start_line": int(item["start_line"]),
                     "end_line": int(item["end_line"]),
                     "citation": citation_text(
@@ -1087,7 +1097,7 @@ class DocumentIndex:
             rows = self.db.conn.execute(
                 f"""SELECT c.id AS chunk_id, c.document_id, c.chunk_index,
                            c.start_line, c.end_line, c.content,
-                           d.path, d.source_kind, d.sha256, d.indexed_at,
+                           d.path, d.source_kind, d.sha256, d.indexed_at, d.mtime_ns,
                            r.root_path
                     FROM doc_chunks c
                     JOIN doc_documents d ON d.id = c.document_id
@@ -1104,6 +1114,8 @@ class DocumentIndex:
                     "path": item["path"],
                     "root": item["root_path"],
                     "source_kind": item["source_kind"],
+                    "modified_at": _modified_at(item.get("mtime_ns")),
+                    "indexed_at": item.get("indexed_at"),
                     "start_line": int(item["start_line"]),
                     "end_line": int(item["end_line"]),
                     "citation": citation_text(
@@ -1153,7 +1165,7 @@ class DocumentIndex:
                             f"""SELECT v.chunk_id, v.vector_json,
                                        c.document_id, c.chunk_index, c.start_line,
                                        c.end_line, c.content,
-                                       d.path, d.source_kind, r.root_path
+                                       d.path, d.source_kind, d.indexed_at, d.mtime_ns, r.root_path
                                 FROM doc_chunk_vectors v
                                 JOIN doc_chunks c ON c.id = v.chunk_id
                                 JOIN doc_documents d ON d.id = c.document_id
@@ -1182,6 +1194,8 @@ class DocumentIndex:
                                     "path": row["path"],
                                     "root": row["root_path"],
                                     "source_kind": row["source_kind"],
+                                    "modified_at": _modified_at(row.get("mtime_ns")),
+                                    "indexed_at": row.get("indexed_at"),
                                     "start_line": int(row["start_line"]),
                                     "end_line": int(row["end_line"]),
                                     "citation": citation_text(

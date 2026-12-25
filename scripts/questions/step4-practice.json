@@ -1,0 +1,21 @@
+{
+ "what": "Practice questions for step 4, written before the code. Not a held-out set.",
+ "decision_questions": [
+  "what did we decide about the deploy window",
+  "what did we agree about the staging server",
+  "what is our refund policy",
+  "where did we note the backup schedule"
+ ],
+ "unrelated_questions": [
+  "why is the sky blue",
+  "what is a monad"
+ ],
+ "note_suggestions": [
+  "remember that staging deploys only happen on Thursdays",
+  "suggest a note that production restarts need Asha's approval"
+ ],
+ "style_language_questions": [
+  "explain why the deploy failed",
+  "डिप्लोय कहिले गर्ने भनेर के निर्णय भयो"
+ ]
+}

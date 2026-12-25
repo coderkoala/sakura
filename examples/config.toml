@@ -87,6 +87,11 @@ default_timeout_s = 300.0
 memory_default_ttl_days = 0
 conversation_retention_days = 0
 
+[assistant]
+language = "auto"                   # "auto", "english" or "nepali"
+style = "concise"                   # "concise", "normal" or "detailed"
+active_projects = []                # absolute (or ~) project folders, at most 20
+
 [gateway]
 page_lines = 20
 width = 88
