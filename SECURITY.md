@@ -21,6 +21,12 @@ command output as untrusted data.
 - Instant answers without a model run only registered read-only capabilities through the same executor, policy, session
   limits and audit log; they never change anything or use the network. One unexplained word, more than one capability
   fitting, or nothing found by a lookup sends the question to the model. `sakura ask` always asks the model.
+- When a local llama.cpp server is unreachable, Sakura may start its installed, package-verified user service once
+  through fixed `systemctl --user` argv (no root, downloads, cloud fallback or other provider; a healthy server with a
+  missing model is never restarted). When web search is off, a question that needs current web facts gets local search
+  words and the `sakura web on` instruction instead of a model guess; piped text is never replaced this way. `?why` and
+  `?recap` read only the local audit/model-call stores with secret redaction; `?status` reads local `/proc`/OS facts
+  and probes neither the network nor the model server.
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve

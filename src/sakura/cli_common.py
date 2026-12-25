@@ -26,6 +26,7 @@ from .plans import route_remote
 from .proc import CancelToken, sigint_cancel
 from .remote import TEMPLATE as REMOTE_TEMPLATE
 from .remote import remote_facts, remote_lines
+from .reports import report_lines
 from .render import (
     capability_lines,
     provenance_execution,
@@ -193,11 +194,26 @@ def _print_plan(
         print(f"status: {result.status}")
         if result.error:
             print(f"error: {result.error}")
+        if result.status == "model_verification_failed" and result.suggestions:
+            print("Without the model, these work here:")
+            for example in result.suggestions:
+                print(f"  {example}")
         if result.status == "model_unavailable":
-            print(
-                "No model server is available for this request. Deterministic Sakura commands still work: "
-                "`sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`."
-            )
+            started = result.model_start or {}
+            if started.get("ok"):
+                print("The local model was not running. Sakura started it; ask again in a moment.")
+                print("Deterministic Sakura commands still work without it:")
+            elif started:
+                print("The local model is not running. Deterministic Sakura commands still work without it.")
+                print(f"Could not start it: {started.get('error') or 'unknown error'}")
+            else:
+                print("No model server is available for this request. Deterministic Sakura commands still work:")
+            if result.suggestions:
+                print("Without the model, these work here:")
+                for example in result.suggestions:
+                    print(f"  {example}")
+            elif not started:
+                print("`sakura capabilities`, `sakura status`, `sakura do ...`, `sakura memory`, `sakura jobs`.")
     return _plan_exit_code(result)
 
 
@@ -407,6 +423,14 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
         instant = answer_now(app, route.text or "")
         if instant is not None:
             return _print_instant(instant, json_output)
+    if route.kind == "report":
+        lines = report_lines(app, route.text or "")
+        if json_output:
+            _emit_json({"kind": "report", "report": route.text, "lines": lines})
+        else:
+            for line in lines:
+                print(line)
+        return 0
     if route.kind == "message":
         _emit_json(route.to_dict()) if json_output else print(route.message)
         return 1

@@ -71,11 +71,22 @@ def explain(result: PlanResult, theme: Theme, registry: Any, decide: str) -> lis
             "  Nothing has run. To see exactly what would, and decide: " + theme("accent", decide),
         ]
     if result.status == "model_unavailable":
-        return [
-            f"{bad} The model is not answering. To start it: sakura models service start",
-            theme("dim", "  " + error),
-            theme("dim", "  Commands such as status, ?files, ?git, memory and jobs work without it."),
-        ]
+        started = result.model_start or {}
+        if started.get("ok"):
+            first = f"{bad} The model was not running; Sakura started it. Ask again in a moment."
+        elif started:
+            first = f"{bad} The model is not answering. Could not start it: {clean(str(started.get('error') or 'unknown error'))}"
+        else:
+            first = f"{bad} The model is not answering. To start it: sakura models service start"
+        lines = [first, theme("dim", "  " + error)]
+        if result.suggestions:
+            lines.append(theme("dim", "  Without the model, these work here: " + " | ".join(result.suggestions)))
+        else:
+            lines.append(theme("dim", "  Commands such as status, ?files, ?git, memory and jobs work without it."))
+        return lines
     if result.status == "model_verification_failed":
-        return [f"{bad} The model's files have not been verified. Run: sakura models verify", theme("dim", "  " + error)]
+        lines = [f"{bad} The model's files have not been verified. Run: sakura models verify", theme("dim", "  " + error)]
+        if result.suggestions:
+            lines.append(theme("dim", "  Without the model, these work here: " + " | ".join(result.suggestions)))
+        return lines
     return [f"{bad} {error[:1].upper()}{error[1:]}"]

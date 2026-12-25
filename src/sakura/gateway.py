@@ -43,6 +43,8 @@ from .planner import Paused, PlanResult
 from .plans import PLAN_ID, route_remote
 from .proc import CancelToken, sigint_cancel
 from .remote import remote_lines
+from .reports import report_lines
+from .suggestions import examples_for, mark_tour_seen, should_show_tour, tour_lines
 from .render import (
     Renderer,
     json_block,
@@ -240,6 +242,7 @@ class Gateway(GatewayCommands):
             f"Sakura {__version__} — local-first personal assistant gateway",
             f"Active role/model: primary ({model_text})",
             f"Capabilities: {len(self.app.registry.list())}  Memory items: {self.app.memory.count()}  Jobs: {len(self.app.jobs.list(limit=100))}",
+            "Try: " + " | ".join(examples_for(os.getcwd())),
             f"Optional machine manifest: {manifest.status}",
             *(f"warning: {problem}" for problem in self._ignored()),
             "Works offline. Type 'help' for commands, 'quit' to exit.",
@@ -270,6 +273,7 @@ class Gateway(GatewayCommands):
         return [
             theme("accent", "✿ Sakura") + f" {__version__}  " + theme("dim", model + where),
             theme("dim", "  " + ", ".join(facts)),
+            theme("dim", "  Try: " + " | ".join(clean(example) for example in examples_for(os.getcwd()))),
             *(theme("warn", clean(f"  {problem}")) for problem in self._ignored()),
             theme("dim", "  Ask anything, or type help. Ctrl-C stops an answer, Ctrl-D leaves."),
         ]
@@ -282,14 +286,19 @@ class Gateway(GatewayCommands):
         return 0
 
     def _run(self) -> None:
+        tour = tour_lines() if should_show_tour(self.app) else []
+        if tour:
+            mark_tour_seen(self.app)
         if self.screen:
             self._fit_screen()
-            self._show([*self.welcome(), ""])
+            self._show([*self.welcome(), *tour, ""])
             preload = self.app.planner.preload() if self.app.config.gateway_preload_model else None
             if preload is not None:
                 threading.Thread(target=preload, daemon=True).start()
         else:
             for line in self.banner():
+                self.write(line)
+            for line in tour:
                 self.write(line)
         prompt = paint_prompt(self.theme, "accent", "sakura>") + " "
         leaving = False
@@ -339,7 +348,7 @@ class Gateway(GatewayCommands):
     def _complete(self, text: str, before: list[str]) -> list[str]:
         app = self.app
         if not before:
-            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin"]
+            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status"]
         elif before[0] in ("capabilities", "capability", "do", "preview") and len(before) == 1:
             options = [cap.id for cap in app.registry.list()]
         elif before[0] == "approve":
@@ -666,8 +675,19 @@ class Gateway(GatewayCommands):
             lines.append(f"error: {result.error}")
         if result.status == "model_unavailable":
             lines.append("Local model unavailable. Deterministic commands still work: help, capabilities, status, files, git, memory, jobs, audit.")
+            started = result.model_start or {}
+            if started.get("ok"):
+                lines.append("The local model was not running; Sakura started it. Ask again in a moment.")
+            elif started:
+                lines.append(f"Could not start the local model: {started.get('error') or 'unknown error'}")
+            if result.suggestions:
+                lines.append("Without the model, these work here:")
+                lines.extend(f"  {example}" for example in result.suggestions)
         if result.status == "model_verification_failed":
             lines.append("Model package failed verification. Run: sakura models verify [ROLE] (no fallback/substitution).")
+            if result.suggestions:
+                lines.append("Without the model, these work here:")
+                lines.extend(f"  {example}" for example in result.suggestions)
         self.emit_block(lines)
 
     def _ask_planner(self, text: str) -> None:
@@ -768,6 +788,8 @@ class Gateway(GatewayCommands):
             self._print_execution(self._execute(route.capability_id, route.args))
         elif route.kind == "ask":
             self._ask(route.text or "")
+        elif route.kind == "report":
+            self.emit_block(report_lines(self.app, route.text or ""))
         elif route.kind == "message":
             self.write(route.message or "")
         elif route.kind == "remember":

@@ -514,6 +514,20 @@ def may_be_outdated(question: str, answer: str = "") -> bool:
     return bool(CHANGES.search(question) or UNSURE.search(answer))
 
 
+def search_words(question: str) -> str:
+    """The words to search for when the web is off: the question without politeness or punctuation."""
+    text = " ".join(str(question).strip().strip("\"'").split())
+    polite = re.match(
+        r"(?:please|can you|could you|would you|tell me|i want to know|do you know|i wonder)[,:]?\s+",
+        text,
+        flags=re.I,
+    )
+    if polite:
+        text = text[polite.end():].lstrip()
+    text = re.sub(r"[?!.]+\s*$", "", text).strip().strip("\"'")
+    return text[:300].rstrip()
+
+
 def month_name(month: str) -> str:
     """October 2025, for 2025-10."""
     return datetime.strptime(month, "%Y-%m").strftime("%B %Y")

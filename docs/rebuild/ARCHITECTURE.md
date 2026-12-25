@@ -61,7 +61,8 @@ src/sakura/
   planner.py                   Optional planning loop: streamed/cancelled/deadline-bounded tool calls, TTFT, conversation continuation, progress events
   context.py                   What the model is shown: session facts, clock stamps, notes, earlier turns, approval outcomes, untrusted-data fencing, fitting it all in the context
   piped.py                     Text that is piped into a question: reading it, cleaning it, and which lines of a long one the model sees
-  gateway.py                   Line-oriented gateway: questions, commands, notes, approving, paging, Ctrl-C
+  gateway.py + gateway_commands.py, gateway_render.py  Gateway core, command handlers and terminal ask/explain helpers
+  reports.py, suggestions.py   `?why`/`?recap`/`?status`, three tailored examples and first-run tour marker
   terminal.py                  The gateway at a real terminal: colour, live status, streaming markdown, gauges, line editing; neutralises control characters
   memory.py                    Explicit user/project memory CRUD, FTS5, sensitivity/expiry/provenance; no implicit ingestion
   conversations.py             Local conversation store (separate from memory), optional/in-memory; inspect/delete/export/prune
@@ -82,7 +83,8 @@ src/sakura/
   audit.py                     Execution records + hash-chain audit verification
   manifest.py                  Optional dotfiles machine-profile reader/validator (sakura.machine-profile v1)
   system.py                    Read-only host facts (CPU/RAM/disk/GPU/OS) for system.status/gateway/bench
-  cli.py                       Argparse CLI, deterministic offline behavior, exit codes, JSON output
+  cli.py + cli_common.py, cli_data.py, cli_models.py, cli_shell.py, cli_system.py, cli_tasks.py
+                               Argparse CLI/main facade and focused command-handler modules, exit codes, JSON output
   builtins.py                  Built-in capabilities (service.restart/status, media.convert, files.search, system.status, git.status, memory.search)
   kit.py                       What a library capability is written with: arguments, running a program, looking again
   library/                     One file per subject, found by itself; a broken file is left out and named

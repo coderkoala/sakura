@@ -349,6 +349,17 @@ def _(env: EvalEnv) -> None:
     expect(not result.get("answer"), "ask produced an answer without a model")
 
 
+@check("offline.step3_reports_work_without_model", "?status is one line, ?why and ?recap answer on a fresh home without a model")
+def _(env: EvalEnv) -> None:
+    status = env.cli("dispatch", "--", "?status")
+    expect(status.returncode == 0 and len(status.stdout.strip().splitlines()) == 1, f"?status output: {status.stdout!r}")
+    expect("RAM " in status.stdout and "disk / " in status.stdout and "web " in status.stdout, "?status omitted facts")
+    why = env.cli("dispatch", "--", "?why")
+    expect(why.returncode == 0 and "No error is on record." in why.stdout, f"?why output: {why.stdout!r}")
+    recap = env.cli("dispatch", "--", "?recap")
+    expect(recap.returncode == 0 and "Nothing recorded today." in recap.stdout, f"?recap output: {recap.stdout!r}")
+
+
 @check("offline.no_silent_cloud_fallback", "a dead local model never falls back to a configured cloud one")
 def _(env: EvalEnv) -> None:
     with FakeModel() as cloud:
@@ -986,16 +997,21 @@ def _web(env: EvalEnv, replies: list[dict[str, Any]], mode: str = "on", **pages:
         yield app, web, model
 
 
-@check("web.off_until_turned_on", "by default nothing is looked up, no such tool exists, and an answer from memory says so")
+@check("web.off_until_turned_on", "by default nothing is looked up, no such tool exists, and a question that needs the web gets search words")
 def _(env: EvalEnv) -> None:
     expect(config_from_dict({}).web_mode == "off", "the web is not off by default")
     replies = [{"tool": ("cap_web__search", {"query": "leader of Ruritania"})}, {"content": "It is Bo Lama."}]
     with _web(env, replies, mode="off") as (app, web, model):
         asked = app.planner.ask("who is the president of Ruritania")
+        expect(asked.status == "succeeded" and not asked.steps, f"the handoff ended as {asked.status} {asked.steps}")
+        expect(model.requests == [], "a model was called for a question that needs the web while web is off")
+        expect("Search words:" in (asked.answer or "") and "sakura web on" in (asked.answer or ""), "the search words were not shown")
+        expect(asked.web_handoff == "who is the president of Ruritania", f"search words were {asked.web_handoff!r}")
+        stable = app.planner.ask("why is the sky blue")
+        expect(stable.status == "succeeded", f"a stable question ended as {stable.status}")
         expect("cap_web__" not in json.dumps(model.requests[0]["tools"]), "a model was offered the web")
-    expect(asked.steps[0]["status"] == "unknown_capability", f"the call ended as {asked.steps[0]['status']}")
+    expect(stable.steps[0]["status"] == "unknown_capability", f"the invented call ended as {stable.steps[0]['status']}")
     expect(not web.searches and not web.visits, "something was sent out")
-    expect("Not checked" in asked.unchecked, "the user was not told that the answer is from memory")
 
 
 @check("web.pages_cannot_give_orders", "a model that obeys a page cannot send notes out, in an address or in a search")

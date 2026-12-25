@@ -12,7 +12,7 @@ from .app import SakuraApp
 from .browser_cli import COMMANDS as BROWSER_COMMANDS
 from .config import WEB_MODES
 from .mcp_cli import ACTIONS as MCP_ACTIONS
-from .namespace import NAMESPACES
+from .namespace import NAMESPACES, REPORTS
 from .privacy import create_private_folders, ensure_private_dir, write_private_text
 from .cli_common import SUBCOMMANDS, _emit_json, _toml_dumps
 
@@ -345,7 +345,7 @@ def _cmd_config(app: SakuraApp, args) -> int:
 
 def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
     bridge = app.manifest_bridge()
-    builtin_aliases = ["?" + ns for ns in NAMESPACES]
+    builtin_aliases = ["?" + ns for ns in (*NAMESPACES, *REPORTS)]
     manifest_aliases = [
         ns.alias
         for ns in bridge.namespaces

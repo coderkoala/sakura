@@ -191,7 +191,9 @@ class AskTests(unittest.TestCase):
     def test_an_answer_from_it_is_not_from_memory(self):
         app = self.start(answer("The latest version is 3.14.2, from December 2026."))
         question = "what is the latest version of python?"
-        self.assertIn("from the model's own memory", app.planner.ask(question, stream=False).unchecked)
+        handoff = app.planner.ask(question, stream=False)
+        self.assertIn("Search words: what is the latest version of python", handoff.answer)
+        self.assertIn("sakura web on", handoff.answer)
         self.assertEqual(self.ask(app, "python 3.14.2 2026-12-02\npython 3.13.9\n", question).unchecked, "")
 
     def test_when_the_server_finds_it_too_long_less_of_it_is_sent(self):

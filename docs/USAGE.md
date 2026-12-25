@@ -28,6 +28,9 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?files find large PDFs` | `files.search` (`pdf`, >=10 MiB) | none (read-only) |
 | `?files find pdf in ~/Documents` | `files.search` | none (read-only) |
 | `?git status` | `git.status` | none (read-only) |
+| `?why` | explain the latest recorded error (audit/model calls) | none (read-only) |
+| `?recap` | what Sakura did today (local date) | none (read-only) |
+| `?status` | one-line host, model role and web-mode summary | none (read-only) |
 | `? ssh to staging, then status, then deploy abc1234` | commands you declared for other computers | one approval for the whole plan |
 | `? ask a question` | optional local model planner | risky capabilities still need approval |
 | `make 2>&1 \| ? why did this fail` | the local model, with what the command said | risky capabilities still need approval |
@@ -207,6 +210,24 @@ Anything else (including "why", "how", "not", "can", "if", "was" and ambiguous l
 such as "what is a port" or "what is 9/11") goes to the model. A lookup that finds nothing
 also goes to the model. `sakura ask` always asks the model, and is the way out of a wrong
 instant answer. Instant answers still go through the executor, session limits and audit log.
+
+### Never a dead end
+
+- A bare `?` opens the gateway with three examples that fit this computer and folder
+  (for example `?git status`, `? convert this file` or `?files find large PDFs`, plus a
+  storage question and `?status`). A new empty home gets a short tour once.
+- If a local `llama_cpp` model server is unreachable, an ask says so at once, shows three
+  examples that work without it, and tries the installed, package-verified user service
+  once (`ModelServiceManager.start()`; no cloud or other provider). The start result or
+  reason is shown; a healthy server with a missing configured model is not restarted.
+- When `[web] mode = "off"` and a question needs current web facts, Sakura does not call
+  the model: it prints `Search words: <words>` and `sakura web on`. Stable questions and
+  questions with piped text still go to the model.
+- `?why` explains the newest failed audit record or model call; `?recap` summarises today's
+  actions and model calls by local date; `?status` prints one line with host, memory, root
+  disk, load, configured model role and web mode, without probing the network or model.
+- `? and tomorrow?` still waits for the owner's decision on where a last exchange may be
+  kept, because nothing is persisted by default.
 
 ### The library
 
