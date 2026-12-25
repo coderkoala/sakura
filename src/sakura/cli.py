@@ -26,6 +26,7 @@ from .selfhealth_cli import add_parser as add_selfhealth_parser
 from .nepal_cli import add_parser as add_nepal_parser
 from .watchers_cli import add_parser as add_watchers_parser
 from .goals_cli import add_parser as add_goals_parser
+from .ledger_cli import add_parser as add_ledger_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -169,6 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_nepal_parser(sub)
     add_watchers_parser(sub)
     add_goals_parser(sub)
+    add_ledger_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)

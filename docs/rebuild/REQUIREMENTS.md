@@ -1110,6 +1110,41 @@ read-only weekly review aggregating the assistant's local stores. Details:
   human report), instant goals/due/review answers, error paths, and v9 export/verify/
   delete/restore with update history preserved.
 
+### `R35` Read-only action ledger and trust-level view — **IMPLEMENTED** (26 December 2026)
+
+Twelfth foundational PA slice: a read-only action ledger over existing audit/approval/undo/
+jobs records and a trust-level view of registered capabilities. No new tables, migrations
+or data-export changes (stays migration 17 / bundle v9). Details:
+[SPEC-ledger.md](SPEC-ledger.md).
+
+- `src/sakura/ledger.py`: `resolve_ledger_window` (`on` single local date, `days` 1–365
+  default 7, or `since`/`until`) and `build_action_ledger` aggregating `execution_records`
+  actions (filters capability/actor/status/limit, counts, verification/approval/undo link,
+  redacted errors, no raw args/output), approvals (raw read-only counts, pending list,
+  requests in window, preview effect), undo counts + active entries, and job state counts +
+  active/recent-failed jobs (labels only). `build_trust_payload` derives observe/confirm/
+  owner-only levels from `read`/`modify`/privileged/destructive/irreversible/external/
+  always-approval/alone metadata, adds per-capability audit/approval/undo/job history,
+  groups/counts and guardrails (exact-argument digest, single-use approvals, TTL, audit
+  hash chain, config modes).
+- Read-only local-only shelf capabilities `ledger.actions {on?, days?, since?, until?,
+  capability?, actor?, status?, limit?, approvals_only?}` and `trust.levels {}`, each
+  re-run verified and read-only preview. Instant examples: `what did sakura do today`,
+  `action ledger`, `what is waiting for my approval`, `pending approvals`,
+  `what are sakura's trust levels`, `what can sakura do without asking`,
+  `what needs my approval`.
+- CLI `sakura ledger [...] [--approvals] [--json]` and `sakura trust [--json]`
+  (`src/sakura/ledger_cli.py`) through the executor with provenance/verification; gateway
+  read-only `ledger [today|week|approvals]` and `trust` registered in command table/help.
+- `tests/test_ledger.py` adds 3 tests (ledger window/filters/approvals/undo/jobs/redaction/
+  verified capability; trust levels/history/guardrails/verified capability; instant/CLI/
+  gateway). Live throwaway-home smoke verified audited read + calendar add (mutating
+  undoable) + active/failed jobs + pending approval, verified ledger (today window,
+  approvals pending 1, undo active 1, jobs active 1 failed 1), trust view (82 capabilities
+  = 64 observe + 9 confirm + 9 owner_only, calendar.add_event confirm, system.status
+  observe, shell.run/memory.save owner-only, audit chain ok, modes off), instant ledger/
+  approval/trust answers, read-only preservation of pending approvals, and error paths.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1148,6 +1183,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R32` | Personal assistant | Nepal layer: Bikram Sambat conversion/formatting (English + Nepali), curated local BS 2083–2084 festival/holiday calendar with lead-up windows, verified capabilities + CLI/gateway + jobs lead-up reminder scheduling | **Implemented** ([SPEC-nepal.md](SPEC-nepal.md)) |
 | `R33` | Personal assistant | Explicit local folder watchers: metadata-only baseline/new/changed/missing scans, local event inbox, pause/edit/delete, verified read-only capability + CLI/gateway, data bundle v8 | **Implemented** ([SPEC-watchers.md](SPEC-watchers.md)) |
 | `R34` | Personal assistant | Local goals with progress-update history/statuses/targets, verified `goals.list` capability + instant answers, deterministic weekly review across all PA stores (`review.weekly`), CLI/gateway, data bundle v9 | **Implemented** ([SPEC-goals.md](SPEC-goals.md)) |
+| `R35` | Personal assistant | Read-only action ledger over audit/approval/undo/jobs with local-date windows/filters + verified `ledger.actions`, trust-level view observe/confirm/owner-only with usage history and guardrails (`trust.levels`), instant/CLI/gateway | **Implemented** ([SPEC-ledger.md](SPEC-ledger.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1269,6 +1305,12 @@ Smaller ideas (all now built; kept here as a record):
   window and next-7-day upcoming horizon, never writes to stores, no model/network;
   data bundle v9/migration 17 include goals, v1–v8 accepted; no automatic reminders or
   goal/task carry-over in this slice.
+- R35: action ledger/trust view are strictly read-only aggregations of existing audit,
+  approval, undo and job records; no schema/export change; no raw arguments/output shown,
+  errors/summaries redacted; approvals are read by stored status without running expiry
+  cleanup; trust levels describe the existing fail-closed policy (no auto-approval or
+  overrides added); windows use local dates; verification re-runs against recorded window
+  and records and fails if they changed.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1405,6 +1447,14 @@ model package where a model was used; evidence and exact output are in the linke
   1 overdue/1 due soon, waiting 2 open/1 overdue, renewals 1, captures 2, watchers 1 pending in 1 folder,
   calendar 1 upcoming, focus 8, highlights goal done/update; instant goals/due/review answers; error paths;
   v9 export goals=4 verified FILE/live, delete scope goals 4, restore 4 with update history; temp home cleaned.
+- **Action ledger and trust levels** (`SPEC-ledger.md`): tests in `tests/test_ledger.py` (3 tests) and live
+  throwaway-home smoke with `TZ=Asia/Kathmandu`: audited read (`do nepal.date`) + verified calendar add (mutating,
+  undo active) + active reminder job + failed `/bin/false` command job + pending approval; `ledger --days 1`
+  verified showed today window with 2 actions (calendar.add_event mutating undoable, nepal.date), approvals pending
+  1 with effect, undo active 1, jobs active 1 failed 1 recent_failed; human ledger/approvals verified; `trust --json`
+  verified showed 82 capabilities = 64 observe + 9 confirm + 9 owner_only, calendar.add_event confirm, system.status
+  observe, shell.run/memory.save owner_only, audit chain ok, modes all off; instant ledger/pending/trust answers;
+  pending approvals unchanged by read-only views; error paths; temp home cleaned, no schema/export change.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

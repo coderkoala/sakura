@@ -155,6 +155,8 @@ sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-d
 sakura watchers add NAME PATH [--pattern GLOB]... [--recursive] [--notes TEXT]|list|show REF|edit REF [options]|pause REF|resume REF|delete REF|scan [REF] [--json]|inbox [--folder REF] [--limit N] [--json]|ack ID [ID...]|dismiss ID [ID...]
 sakura goals add TITLE [--area A] [--horizon H] [--target DATE] [--progress N] [--notes TEXT]|list [--status S] [--area A] [--horizon H] [--within-days N]|show ID|edit ID [fields...]|update ID [--progress N] [--note TEXT]|done|pause|resume|drop|reopen|delete ID
 sakura review weekly [--on YYYY-MM-DD] [--json]
+sakura ledger [--on DATE] [--days N] [--since DATE] [--until DATE] [--capability ID] [--actor user|model] [--status STATUS] [--limit N] [--approvals] [--json]
+sakura trust [--json]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
 sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
@@ -1232,6 +1234,60 @@ sakura review weekly --on 2026-12-26   # verified read-only review (defaults to 
 - **Data bundle v9:** `data export` adds `goals` (with each goal's `updates` history);
   `data delete --scope goals|all`; restore validates/merges/replaces atomically; `data
   verify` validates goal rows and reports `goals`. Migrations are now 17.
+
+## Action ledger and trust levels
+
+A read-only view over what Sakura already recorded: audit actions, approval requests,
+undo history and jobs, plus a trust-level view of every registered capability. It adds
+no tables and changes no approval/undo/job/audit records (only the normal executor audit
+entry for the view invocation itself).
+
+```bash
+sakura ledger                          # last 7 local days: actions, approvals, undo, jobs
+sakura ledger --days 1                 # today only
+sakura ledger --on 2026-12-26 --capability calendar.add_event --status succeeded
+sakura ledger --since 2026-12-20 --until 2026-12-26 --limit 20
+sakura ledger --approvals              # approval counts + pending list only
+sakura trust                           # observe / confirm / owner-only levels + history
+sakura trust --json
+```
+
+- **Windows:** `--on DATE` (single local date, alone), `--days N` (1–365 local days
+  ending today, default 7, 1 = today), or `--since/--until` inclusive local dates
+  (`until` defaults today, `since` defaults `until - 6 days`). Filters: `--capability`,
+  `--actor user|model`, `--status`, `--limit` (1–200). Timestamps are stored UTC and
+  assigned to local dates using the computer's timezone.
+- **Ledger contents:** matching actions (id, times, capability, actor/source,
+  policy_decision, status, approval id, verification passed/message, redacted error, risk,
+  mutating, approval_required, linked undo state) with status/mutating/actor counts;
+  approvals all-time counts + pending requests (capability, actor/source, created/expires,
+  args digest, preview effect/mutates) + requests created in window; undo counts + active
+  entries; jobs counts by state + active jobs (label only: capability/reminder/command
+  basename) + failed jobs finished in window. Raw arguments and output are never shown;
+  errors/summaries are redacted and truncated.
+- **Trust levels:**
+  - **Observe** — local read-only (`risk == {"read"}`, not always-approval/alone): runs
+    without approval for user and local model.
+  - **Confirm** — local mutating capabilities: exact-argument approval required.
+  - **Owner-only** — special rights, external/off-computer, destructive/irreversible or
+    always-approval/alone capabilities: exact approval every time; `alone` cannot run in
+    jobs/tasks.
+  - Per capability: trust level, risks, local-only/on-shelf/always-approval/alone flags,
+    `runs_without_asking`/`requires_approval`, audit uses/succeeded/failed/denied/
+    approval_required/last_used_at, pending approvals, approvals used, active undo, active
+    jobs. Counts/groups plus guardrails: exact-argument digest, single-use approvals,
+    approval TTL, audit hash-chain ok/records, and current web/browser/screen modes.
+- **Capabilities & instant answers:** read-only local-only shelf capabilities
+  `ledger.actions {on?, days?, since?, until?, capability?, actor?, status?, limit?,
+  approvals_only?}` and `trust.levels {}`, verified by re-running against the recorded
+  window/records and comparing the payload. Instant: `what did sakura do today`,
+  `what did sakura do recently`, `action ledger`, `what actions did sakura take`,
+  `what is waiting for my approval`, `pending approvals`, `what are sakura's trust
+  levels`, `what can sakura do without asking`, `what needs my approval`.
+- **Gateway:** read-only `ledger [today|week|approvals]` and `trust`.
+- Read-only view notes: approvals are shown by stored status (expiry cleanup is not run
+  by the view; use `approvals list`/CLI), and trust levels report the existing fail-closed
+  policy without adding auto-approval overrides.
 
 ## Unified capture inbox
 
