@@ -26,6 +26,7 @@ from .wellbeing import format_checkin, trend_lines
 from .privacy_status import privacy_lines
 from .brief import brief_lines
 from .spending import spending_lines
+from .discord_worker import DiscordStore, discord_lines, log_lines as discord_log_lines
 from .voice import (
     extract_voice_suggestions,
     format_memo,
@@ -78,6 +79,7 @@ class GatewayCommands:
                 "  voice [list [DAYS]|show ID|actions [DAYS]]  local voice/phone transcripts and deterministic action suggestions (add/import/transcribe/record/accept via CLI)",
                 "  brief [today|week|DAYS]  read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, mail, captures, watchers and wellbeing",
                 "  spending [today|week|month|DAYS]  read-only local expense summary by currency with previous-period comparison",
+                "  discord [status|log]     local Discord draft/auto-send worker config, policy, token status and decision log (worker via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -1002,6 +1004,34 @@ class GatewayCommands:
         except Exception as exc:
             lines.append(f"error: {exc}")
         self.emit_block(lines)
+
+    def handle_discord(self, tokens: list[str]) -> None:
+        sub = tokens[0].lower() if tokens else "status"
+        if sub == "status":
+            result = self.app.executor.execute("discord.status", {}, actor="user", source="cli")
+            if result.status == "succeeded" and result.output:
+                lines = discord_lines(result.output)
+                if result.verification:
+                    lines.append(
+                        "verification: passed"
+                        if result.verification.get("passed")
+                        else "verification: failed"
+                    )
+            else:
+                lines = [f"error: {result.error or result.status}"]
+            self.emit_block(lines)
+            return
+        if sub == "log":
+            limit = 20
+            if len(tokens) > 2 or (len(tokens) == 2 and not tokens[1].isdigit()):
+                self.emit_block(["usage: discord | discord status | discord log [LIMIT]"])
+                return
+            if len(tokens) == 2:
+                limit = max(1, min(int(tokens[1]), 200))
+            rows = DiscordStore(self.app.db).log(limit=limit)
+            self.emit_block(discord_log_lines(rows))
+            return
+        self.emit_block(["usage: discord | discord status | discord log [LIMIT]"])
 
     def handle_spending(self, tokens: list[str]) -> None:
         payload: dict[str, Any] = {}

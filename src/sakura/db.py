@@ -595,6 +595,30 @@ CREATE TABLE IF NOT EXISTS voice_memos (
 CREATE INDEX IF NOT EXISTS idx_voice_recorded ON voice_memos(recorded_at, id);
 """
 
+MIGRATION_20 = """
+CREATE TABLE IF NOT EXISTS discord_seen (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_id TEXT NOT NULL UNIQUE,
+  channel_id TEXT NOT NULL,
+  author_id TEXT NOT NULL,
+  author_name TEXT NOT NULL DEFAULT '',
+  content_preview TEXT NOT NULL DEFAULT '',
+  message_ts TEXT NOT NULL DEFAULT '',
+  processed_at TEXT NOT NULL,
+  action TEXT NOT NULL CHECK(action IN ('draft','sent','skip')),
+  reason TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '',
+  draft_id INTEGER,
+  external_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_discord_seen_action_time ON discord_seen(action, processed_at);
+CREATE INDEX IF NOT EXISTS idx_discord_seen_author_time ON discord_seen(author_id, action, processed_at);
+CREATE TABLE IF NOT EXISTS discord_worker_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -615,6 +639,7 @@ MIGRATIONS = [
     (17, MIGRATION_17),
     (18, MIGRATION_18),
     (19, MIGRATION_19),
+    (20, MIGRATION_20),
 ]
 
 
