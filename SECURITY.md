@@ -27,6 +27,13 @@ command output as untrusted data.
   words and the `sakura web on` instruction instead of a model guess; piped text is never replaced this way. `?why` and
   `?recap` read only the local audit/model-call stores with secret redaction; `?status` reads local `/proc`/OS facts
   and probes neither the network nor the model server.
+- Before a local model answer, Sakura retrieves bounded matching material from normal (non-sensitive, non-expired) notes,
+  explicitly indexed documents and text project files under cwd plus configured active projects. Hidden/build/cache
+  directories, symlinks, sensitive paths, sensitive notes and session-forbidden sources are skipped; retrieval is never run
+  for cloud models or cloud prompts and its excerpts are fenced `<untrusted_data source="local_knowledge">`. The model may
+  suggest a note with `memory.save`; `always_approval` policy means even a user-run `sakura do memory.save` needs exact
+  approval, and only approval saves the note (source `model`); denial saves nothing. `[assistant]` active project paths are
+  local-only prompt facts, never sent to cloud models.
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve

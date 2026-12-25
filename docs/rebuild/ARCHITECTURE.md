@@ -63,6 +63,7 @@ src/sakura/
   piped.py                     Text that is piped into a question: reading it, cleaning it, and which lines of a long one the model sees
   gateway.py + gateway_commands.py, gateway_render.py  Gateway core, command handlers and terminal ask/explain helpers
   reports.py, suggestions.py   `?why`/`?recap`/`?status`, three tailored examples and first-run tour marker
+  knowledge.py                 bounded pre-answer notes/documents/project-file retrieval with path/line/date sources and fenced prompt block
   terminal.py                  The gateway at a real terminal: colour, live status, streaming markdown, gauges, line editing; neutralises control characters
   memory.py                    Explicit user/project memory CRUD, FTS5, sensitivity/expiry/provenance; no implicit ingestion
   conversations.py             Local conversation store (separate from memory), optional/in-memory; inspect/delete/export/prune

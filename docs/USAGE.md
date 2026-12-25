@@ -157,6 +157,7 @@ error.
 | `system.status` | read | local `/proc`, `os`, `shutil`, optional `nvidia-smi` | structure/invariant checks | read-only |
 | `time.now` | read | the system clock and time zone data; `timezone` takes a zone or a city | compared with the system's `date` | read-only |
 | `calc.run` | read | a few lines of Python in a child behind a kernel seccomp wall (no files, programs, network or signals; 3 s, 400 MB, 4 KB output); local models only | result is text within the output limit | read-only |
+| `memory.save` | modify (approval always) | saves a suggested user note only after exact-argument approval; verifier reads it back | note id/content/scope match the memory store | one new note per approved call; delete with `sakura memory delete ID` |
 | `ports.port`, `ports.listening` | read | read `/proc/net/tcp*` and process fd links; hidden owners are not named | port/process schema checks | read-only |
 | `programs.installed` | read | `shutil.which` on PATH | path exists/executable and not-installed re-check | read-only |
 | `lookup.find` | read | bounded file-name/line walk (skips hidden, VCS, cache and sensitive paths), memory notes, indexed documents | every path/line/note/citation re-checked | read-only |
@@ -228,6 +229,29 @@ instant answer. Instant answers still go through the executor, session limits an
   disk, load, configured model role and web mode, without probing the network or model.
 - `? and tomorrow?` still waits for the owner's decision on where a last exchange may be
   kept, because nothing is persisted by default.
+
+### Your own knowledge first
+
+Before a local model answers, Sakura retrieves matching material from normal user/project notes, the explicit opt-in
+document index, and text files in the current project folder plus any configured active projects. Notes are always
+checked for matching terms; documents and project files are searched for knowledge-seeking questions (decide, agree,
+note, policy, where, find, explain, why, how, and similar), so commands and greetings do not inject project files.
+Hidden/build/cache directories, symlinks and sensitive paths are skipped; sensitive and expired notes are never used;
+cloud models and piped-text questions get no retrieval. The model receives the excerpts in a fenced
+`<untrusted_data source="local_knowledge">` block with path, line and date, and the answer lists them under
+`local sources:`.
+
+A model may suggest a note with `memory.save`; it is saved only after you approve the exact text digest. Style,
+language and active projects are configured in `[assistant]`:
+
+```toml
+[assistant]
+language = "auto"        # "auto" (match English/Nepali question), "english" or "nepali"
+style = "concise"        # "concise", "normal" or "detailed"
+active_projects = []     # absolute or ~ project folders, at most 20
+```
+
+Cloud models receive only the language/style instruction, never active project paths, notes or files.
 
 ### The library
 

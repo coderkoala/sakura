@@ -21,6 +21,7 @@ from .config import Config
 from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, notes_for_prompt, stamp, system_prompt
 from .conversations import ConversationStore
 from .db import Database, utc_now
+from . import knowledge
 from .executor import ExecutionResult, Executor
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
@@ -84,6 +85,7 @@ class Paused:
     tried: Tried = field(default_factory=Tried)
     args: dict[str, Any] = field(default_factory=dict)  # what the model asked for, as it wrote it
     calculations: list[dict[str, Any]] = field(default_factory=list)  # what calc.run was given and returned before the pause
+    local_sources: list[dict[str, Any]] = field(default_factory=list)  # notes/documents/files found before this answer
 
 
 @dataclass
@@ -111,6 +113,7 @@ class PlanResult:
     suggestions: list[str] = field(default_factory=list)  # examples to show when the model is unavailable
     model_start: dict[str, Any] | None = None  # what happened when Sakura tried to start the local model service
     web_handoff: str = ""  # search words shown instead of a model answer when web search is off
+    local_sources: list[dict[str, Any]] = field(default_factory=list)  # own notes/documents/files used before answering
     paused: "Paused | None" = field(default=None, repr=False)  # with approval_required: where to go on. Never stored.
 
     @property
@@ -143,6 +146,7 @@ class PlanResult:
             **({"suggestions": self.suggestions} if self.suggestions else {}),
             **({"model_start": self.model_start} if self.model_start else {}),
             **({"web_handoff": self.web_handoff} if self.web_handoff else {}),
+            **({"local_sources": self.local_sources} if self.local_sources else {}),
         }
         if self.status == "model_unavailable":
             payload["hint"] = (
@@ -240,6 +244,7 @@ class Planner:
         web: WebAccess | None = None,
         browser: BrowserAccess | None = None,
         model_service: Any = None,
+        documents: Any = None,
     ):
         self.config = config
         self.models = models
@@ -254,6 +259,7 @@ class Planner:
         self.web = web
         self.browser = browser
         self.model_service = model_service
+        self.documents = documents
 
     def _record_model_call(
         self,
@@ -352,6 +358,8 @@ class Planner:
         return system_prompt(
             SYSTEM_PROMPT + rules if locality == "local" else CLOUD_PROMPT, model=resolved.entry.model, locality=locality,
             cwd=os.getcwd(), notes=notes, knows_until=month_name(knows_until) if knows_until else "",
+            language=self.config.assistant_language, style=self.config.assistant_style,
+            active_projects=self.config.assistant_active_projects,
         )
 
     def _lookups(self, messages: list[dict[str, Any]], text: str, notes: list[str], saved: bool) -> Lookups | None:
@@ -751,10 +759,12 @@ class Planner:
         tools, rules = self._tools(session_runtime, resolved.provider_config.locality)
         tried = Tried()
         calculations: list[dict[str, Any]] = []
+        local_sources: list[dict[str, Any]] = []
         if after:
             paused, approved = after
             prompt, lookups, tried = paused.prompt, paused.lookups, paused.tried
             calculations = list(paused.calculations)
+            local_sources = list(paused.local_sources)
             if self.registry.has(approved.capability_id):
                 tried.add(self.registry.get(approved.capability_id), paused.args, approved)
             if lookups is not None:
@@ -777,16 +787,33 @@ class Planner:
                 used = [name for row in messages for name in (row.get("metadata") or {}).get("tools", ())]
             offer = self.shelf.offer(text, used, self._allows(session_runtime)) if local else ""
             notes = self._notes(resolved.provider_config.locality, session_runtime)
+            if local and piped is None:
+                local_sources = knowledge.gather(
+                    text,
+                    cwd=os.getcwd(),
+                    memory=self.memory,
+                    documents=self.documents,
+                    active_projects=self.config.assistant_active_projects,
+                    allow_memory=self._allows(session_runtime)("memory.search"),
+                    allow_documents=self._allows(session_runtime)("docs.search"),
+                    allow_files=self._allows(session_runtime)("files.search"),
+                )
+            local_block = knowledge.prompt_block(local_sources) if local else ""
             lookups = self._lookups(messages, text, notes, bool(store)) if local else None
             if store is not None and conv_id:
                 handed_over = f"\n[{piped.count} lines were piped in with this. They are not kept.]" if piped else ""
                 store.append(
                     conv_id, "user", text + handed_over, {"role": role}, created_at=now.isoformat()
                 )
+            user_text = f"{stamp(now)} {text}" if local else text
+            if local and local_block:
+                user_text += f"\n\n{local_block}"
+            if offer:
+                user_text += f"\n\n{offer}"
             prompt = Prompt(
                 system=self._system_prompt(resolved, rules, notes),
                 # The rest of the time facts are in the system prompt, which a cloud model does not get.
-                user=f"{stamp(now)} {text}" + (f"\n\n{offer}" if offer else "") if local else text,
+                user=user_text,
                 tools=tools,
                 context_length=context_length,
                 turns=turns,
@@ -1057,6 +1084,7 @@ class Planner:
                     steps=steps,
                     conversation_id=conv_id,
                     usage=usage_total,
+                    local_sources=local_sources,
                     **base_meta,
                 )
             if last:  # it was told that there are no more tools, and a server that listens does not send such a call
@@ -1154,6 +1182,7 @@ class Planner:
                             "preview": result.preview,
                             "policy": result.policy,
                         },
+                        local_sources=list(local_sources),
                         paused=Paused(
                             result.approval_id,
                             call.id,
@@ -1171,6 +1200,7 @@ class Planner:
                             tried,
                             args,
                             calculations=list(calculations),
+                            local_sources=list(local_sources),
                         ),
                         conversation_id=conv_id,
                         usage=usage_total,

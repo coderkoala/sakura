@@ -30,7 +30,7 @@ from .capabilities import (
 from .calc import calc_capability
 from .documents import citation_text
 from .instant_caps import instant_capabilities
-from .memory import MemoryError as NoteError
+from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
 from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .verify import (
@@ -860,6 +860,52 @@ def _memory_search_verify(
 
 
 # ---------------------------------------------------------------------------
+# memory.save: a model may suggest a note; it is saved only after the user approves it
+
+
+def _memory_save_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {
+        "mutates": True,
+        "effect": f"save a note: {args['content'][:200]}",
+        "scope": "user",
+        "saved only after approval": True,
+    }
+
+
+def _memory_save_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.memory is None:
+        raise CapabilityError("memory store is not available in this context")
+    source = "model" if ctx.actor == "model" else "cli"
+    try:
+        item = ctx.memory.add("user", args["content"], source=source)
+    except NoteError as exc:
+        raise CapabilityError(str(exc)) from exc
+    return {
+        "id": item["id"],
+        "scope": item["scope"],
+        "content": item["content"],
+        "source": item["source"],
+    }
+
+
+def _memory_save_verify(
+    ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
+) -> VerificationResult:
+    if ctx.memory is None:
+        return VerificationResult(False, "memory store is not available")
+    note_id = output.get("id") if isinstance(output, dict) else None
+    if not isinstance(note_id, int) or isinstance(note_id, bool):
+        return VerificationResult(False, "saved note id is missing")
+    try:
+        saved = ctx.memory.get(note_id)
+    except NoteError:
+        return VerificationResult(False, f"note {note_id} is not there")
+    if saved.get("content") != args["content"] or saved.get("scope") != "user":
+        return VerificationResult(False, f"note {note_id} does not have the approved text")
+    return VerificationResult(True, f"saved note {note_id}", {"id": note_id})
+
+
+# ---------------------------------------------------------------------------
 # docs.search
 
 
@@ -1275,6 +1321,23 @@ def default_registry() -> CapabilityRegistry:
             run_fn=_docs_search_run,
             verify_fn=_docs_search_verify,
             timeout_s=15.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="memory.save",
+            description="Suggest a note; saved only after the user approves it.",
+            args={"content": ArgSpec("text", "note text", required=True, max_length=MAX_MEMORY_CHARS)},
+            risk=frozenset({"modify"}),
+            permission="save a note in explicit user memory (model proposals require approval)",
+            idempotency="creates one new note per approved call; rerun only when another note is intended",
+            rollback="delete the saved note with: sakura memory delete ID",
+            always_approval=True,
+            preview_fn=_memory_save_preview,
+            run_fn=_memory_save_run,
+            verify_fn=_memory_save_verify,
+            timeout_s=10.0,
         )
     )
 

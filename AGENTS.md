@@ -118,6 +118,11 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/reports.py` — deterministic `?why`, `?recap` and one-line `?status` reports
   from the local audit/model-call stores and `/proc`; `src/sakura/suggestions.py` — three
   computer/folder-tailored `?` examples and the once-only first-run tour marker.
+- `src/sakura/knowledge.py` — bounded pre-answer retrieval for local models from normal
+  user/project notes, indexed documents and project files (current folder + active projects);
+  returns path/line/date sources shown in a fenced local-knowledge block and under answers.
+  `memory.save` is a built-in `modify` capability with `always_approval`; only an approved exact
+  digest saves the note. Assistant style/language/active projects live in `[assistant]` config.
 - `shell/sakura.bash` (also packaged as `src/sakura/sakura.bash`) — Bash `?` namespace via
   preserved `command_not_found_handle`, completion, history/keybinding-neutral Atuin/ble.sh
   diagnostics; `sakura shell status` read-only integration checks;
@@ -171,6 +176,15 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   `?why`, `?recap`, `?status` are deterministic local reports; the tour marker lives in
   `session_state.ui.tour_seen`; `? and tomorrow?` still waits for the owner's storage
   decision and is not persisted implicitly.
+- Step 4 your own knowledge first: every local model question checks normal notes; questions
+  with knowledge cues (decide/agree/note/policy/where/find/explain/why/how) also search the
+  opt-in document index and bounded text project files for cwd + `assistant.active_projects`.
+  Sensitive/expired notes, hidden/sensitive paths, symlinks and forbidden session sources are
+  skipped; results are fenced `<untrusted_data source="local_knowledge">` with path/line/date
+  and shown under `local sources:`. Cloud models receive no retrieval. `memory.save` has
+  `always_approval=True` and policy always requires exact-argument approval, so a model can
+  only suggest a note; approval saves it as source `model`, denial saves nothing. `[assistant]`
+  `language`/`style`/`active_projects` guide the local prompt (cloud gets style/language only).
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.

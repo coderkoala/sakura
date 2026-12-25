@@ -11,9 +11,11 @@ Rules and practice questions for PLAN step 4. They were written before the code 
    - the explicit opt-in local document index, when roots are granted, and
    - text project files under the current folder and declared active projects.
    The search is bounded (file count, file size, total bytes, depth and a short wall-clock budget), skips symlinks,
-     hidden/build/cache folders and sensitive paths, and never reads outside those roots. Piped text stays the subject
-     of its question; unrestricted document/MCP set still unchanged. If the session forbids `memory.search`,
-     `docs.search` or `files.search`, that source is skipped.
+     hidden/build/cache folders and sensitive paths, and never reads outside those roots. Notes are matched on every
+     question; indexed documents and project files are searched for knowledge-seeking questions (decide/agree/note/
+     policy/where/find/explain/why/how and similar), so imperative commands and greetings do not inject project files.
+     Piped text stays the subject of its question; unrestricted document/MCP set still unchanged. If the session forbids
+     `memory.search`, `docs.search` or `files.search`, that source is skipped.
 2. **Sources show path, line and date.** Every gathered source carries a date (`YYYY-MM-DD`: note update date, file
    modification date for files/documents) and a location: note id/scope, document `path:start-end`, project file
    `path:line`. The prompt gives them to the local model in a fenced untrusted-data block with a trusted instruction to
@@ -31,7 +33,8 @@ Rules and practice questions for PLAN step 4. They were written before the code 
    - `active_projects`: up to 20 absolute (or `~`) project folder paths.
    The local system prompt states the language/style instructions and lists active projects. Active projects are also
    used for project-note filtering and project-file retrieval. Cloud models get only language/style, never active
-   project paths, notes, files or other local facts.
+   project paths, notes, files or other local facts. The 4K prompt reserve was widened (to a tenth) so the extra
+   built-in capability and prompt lines do not push short conversation histories out of a 4K context.
 
 ## Practice questions (not a held-out set)
 

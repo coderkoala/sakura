@@ -137,6 +137,7 @@ class SakuraApp:
             web=web,
             browser=browser,
             model_service=model_service,
+            documents=documents,
         )
         jobs = JobManager(
             db,

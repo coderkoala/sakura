@@ -156,6 +156,7 @@ class CapabilityRegistryTests(unittest.TestCase):
             "service.status": {"service": "nginx"},
             "media.convert": {"input": "a.mp3", "format": "opus"},
             "memory.search": {"query": "x"},
+            "memory.save": {"content": "a note"},
             "docs.search": {"query": "x"},
             "tools.find": {"about": "sound"},
             "files.search": {},

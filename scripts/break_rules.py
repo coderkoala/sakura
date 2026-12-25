@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3 REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4 REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -249,7 +249,27 @@ STEP3 = {
  "reports are not routed": ("namespace.py", '    if name in REPORTS:', '    if False:'),
  "report routes take arguments": ("namespace.py", '        if tokens:\n            return _help_unknown(f"usage: ?{name}")', '        if False:\n            return _help_unknown(f"usage: ?{name}")'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+STEP4 = {
+ "retrieval is skipped": ("planner.py", '            if local and piped is None:', '            if False:'),
+ "local sources are not added to the prompt": ("planner.py", '            local_block = knowledge.prompt_block(local_sources) if local else ""', '            local_block = ""'),
+ "local sources are not shown under the answer": ("render.py", '    local = [clean(line) for line in knowledge.format_lines(getattr(result, "local_sources", None) or [])]', '    local = []'),
+ "sources are not fenced": ("knowledge.py", '    block = fence_untrusted("local_knowledge", "\\n".join(lines), max_chars=2200)', '    block = "\\n".join(lines)'),
+ "notes are not searched": ("knowledge.py", '    notes = _search_notes(memory, terms, roots, MAX_NOTES) if allow_memory and memory is not None else []', '    notes = []'),
+ "project files are never searched": ("knowledge.py", '    asks_knowledge = bool(PROJECT_CUE.search(question))', '    asks_knowledge = False'),
+ "note date is missing": ("knowledge.py", '            "date": _date_from_iso(item.get("updated_at") or item.get("created_at")),', '            "date": "",'),
+ "hidden project files are retrieved": ("knowledge.py", '                if name.startswith(".") or path.is_symlink() or is_sensitive_path(path):', '                if path.is_symlink() or is_sensitive_path(path):'),
+ "active projects are ignored by file search": ("knowledge.py", '    for raw in (cwd, *active_projects):', '    for raw in (cwd,):'),
+ "other projects' notes leak": ("knowledge.py", '    if item.get("scope") != "project":\n        return True', '    return True'),
+ "document modified date is missing": ("documents.py", 'def _modified_at(ns: Any) -> str | None:\n    try:', 'def _modified_at(ns: Any) -> str | None:\n    return None\n    try:'),
+ "restricted sessions still get local sources": ("planner.py", '                    allow_memory=self._allows(session_runtime)("memory.search"),', '                    allow_memory=True,'),
+ "model note needs no approval": ("builtins.py", '            always_approval=True,\n            preview_fn=_memory_save_preview,', '            always_approval=False,\n            preview_fn=_memory_save_preview,'),
+ "policy ignores always_approval": ("policy.py", '        always = bool(getattr(capability, "always_approval", False))', '        always = False'),
+ "model note loses its source": ("builtins.py", '    source = "model" if ctx.actor == "model" else "cli"', '    source = "cli"'),
+ "style and language are not in the prompt": ("context.py", '    lines.append(f"- Style: {style_rule}. Language: {language_rule}.")', '    pass'),
+ "active projects are not in the prompt": ("context.py", '    if active_projects:\n        projects = ", ".join', '    if False:\n        projects = ", ".join'),
+ "assistant defaults change": ("config.py", '            "language": "auto",  # auto | english | nepali', '            "language": "nepali",  # auto | english | nepali'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
