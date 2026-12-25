@@ -74,7 +74,7 @@ class GatewayCommands:
                 "  trust                    read-only trust levels: what runs without asking, what needs approval, usage history",
                 "  wellbeing [list|show DATE|trend [DAYS]]  local self-reported check-ins and trend summaries (add/edit via CLI)",
                 "  privacy                  read-only privacy/encryption boundaries: storage modes, egress, secrets, guardrails",
-                "  voice [list [DAYS]|show ID|actions [DAYS]]  local voice/phone transcripts and deterministic action suggestions (add/import/transcribe/accept via CLI)",
+                "  voice [list [DAYS]|show ID|actions [DAYS]]  local voice/phone transcripts and deterministic action suggestions (add/import/transcribe/record/accept via CLI)",
                 "  brief [today|week|DAYS]  read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, mail, captures, watchers and wellbeing",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",

@@ -1,13 +1,26 @@
 """CLI for explicit local voice/phone transcripts and deterministic action suggestions."""
 
+import os
+import shutil
 import sys
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from .app import SakuraApp
+from .capabilities import is_sensitive_path
 from .cli_common import _add_json, _emit_json, provenance_execution
 from .contacts import city_today
 from .db import utc_now
+from .privacy import create_private_folders
+from .recorder import (
+    MAX_SECONDS as MAX_RECORD_SECONDS,
+    MIN_SECONDS as MIN_RECORD_SECONDS,
+    RecorderError,
+    find_recorder,
+    record_audio,
+)
 from .speech import SpeechError, transcribe_audio
 from .voice import (
     MAX_FILE_BYTES,
@@ -78,6 +91,19 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("path", help="audio file (wav/mp3/m4a/ogg/flac/webm/...)")
     _add_capture_flags(sp)
 
+    sp = vs.add_parser(
+        "record",
+        help="record a short voice memo from the local microphone (explicit confirmation; WAV)",
+    )
+    sp.add_argument(
+        "--seconds", type=int, required=True,
+        help=f"recording duration in seconds ({MIN_RECORD_SECONDS}-{MAX_RECORD_SECONDS})",
+    )
+    sp.add_argument("--out", help="save the WAV recording to this explicit path (0600, must not exist)")
+    sp.add_argument("--transcribe", action="store_true", help="transcribe locally and store a voice memo")
+    sp.add_argument("--yes", action="store_true", help="confirm the microphone recording without asking")
+    _add_capture_flags(sp)
+
     sp = vs.add_parser("list", help="list voice/phone memos newest first")
     sp.add_argument("--source")
     sp.add_argument("--limit", type=int, default=50)
@@ -126,6 +152,41 @@ def _read_stdin_transcript() -> str:
     return clean_transcript_bytes(raw)
 
 
+def _record_out_path(raw: str) -> Path:
+    path = Path(raw).expanduser()
+    if is_sensitive_path(path) or is_sensitive_path(path.resolve(strict=False)):
+        raise RecorderError(f"refusing to write a recording to a sensitive path: {path}")
+    if path.suffix.lower() not in (".wav", ".wave"):
+        raise RecorderError("recorded audio must be saved as a .wav file")
+    if path.exists():
+        raise RecorderError(f"output already exists: {path}")
+    return path
+
+
+def _save_private_wav(source: Path, target: Path) -> Path:
+    create_private_folders(target.parent)
+    if target.exists():
+        raise RecorderError(f"output already exists: {target}")
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+    )
+    temp = Path(temp_name)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(source.read_bytes())
+        if target.exists():
+            raise RecorderError(f"output already exists: {target}")
+        os.replace(temp, target)
+        os.chmod(target, 0o600)
+        return target
+    finally:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+
+
 def _window_payload(args: Any) -> dict[str, Any]:
     payload: dict[str, Any] = {}
     if args.days is not None:
@@ -160,8 +221,90 @@ def _cmd_voice(app: SakuraApp, args: Any) -> int:
         sub = getattr(args, "voice_command", None)
         if sub is None:
             raise VoiceError(
-                "usage: sakura voice add|import|transcribe|list|show|edit|extract|accept|delete|recent|actions ..."
+                "usage: sakura voice add|import|transcribe|record|list|show|edit|extract|accept|delete|recent|actions ..."
             )
+        if sub == "record":
+            if not MIN_RECORD_SECONDS <= args.seconds <= MAX_RECORD_SECONDS:
+                raise RecorderError(
+                    f"recording duration must be between {MIN_RECORD_SECONDS} and {MAX_RECORD_SECONDS} seconds"
+                )
+            if not args.out and not args.transcribe:
+                raise RecorderError("pass --out FILE or --transcribe (or both) for a microphone recording")
+            recorder = find_recorder()
+            if not recorder:
+                raise RecorderError(
+                    "no microphone recorder found; install one of: pw-record, parecord, arecord"
+                )
+            out_path = _record_out_path(args.out) if args.out else None
+            preview = (
+                f"Microphone recording: {args.seconds}s with {recorder}, "
+                + ("transcribe via local speech role" if args.transcribe else "no transcription")
+                + (f", save WAV to {out_path}" if out_path else ", temporary WAV deleted after transcription")
+            )
+            if not args.yes:
+                sys.stderr.write(preview + "\nRecord from microphone? [y/N] ")
+                sys.stderr.flush()
+                answer = sys.stdin.readline()
+                if answer.strip().lower() not in ("y", "yes"):
+                    print(
+                        "error: microphone recording cancelled (pass --yes to confirm without a prompt)",
+                        file=sys.stderr,
+                    )
+                    return 1
+            temp_dir = Path(tempfile.mkdtemp(prefix="sakura-voice-"))
+            try:
+                os.chmod(temp_dir, 0o700)
+                temp_audio = temp_dir / "recording.wav"
+                record_audio(temp_audio, args.seconds, recorder=recorder)
+                saved_to = None
+                if out_path is not None:
+                    saved_to = _save_private_wav(temp_audio, out_path)
+                if args.transcribe:
+                    source_path = saved_to or temp_audio
+                    result = transcribe_audio(
+                        app.config, source_path, language=args.language or ""
+                    )
+                    item = app.voice.add(
+                        result["text"],
+                        title=args.title or "",
+                        source=args.source,
+                        recorded_at=_when(args.recorded_at),
+                        language=args.language or "",
+                        duration_s=args.duration if args.duration is not None else args.seconds,
+                        origin=args.origin or "microphone",
+                    )
+                    suggestions = extract_voice_suggestions(item)
+                    payload: dict[str, Any] = {**item, "suggestions": suggestions}
+                    if saved_to is not None:
+                        payload["audio_saved_to"] = str(saved_to)
+                    if args.json:
+                        _emit_json(payload)
+                    else:
+                        print(
+                            f"Transcribed voice memo #{item['id']}: {item['title']} "
+                            f"({item['source']}, {len(item['transcript'])} chars, "
+                            f"{len(suggestions)} action suggestion(s), from {item['origin']})"
+                        )
+                        if saved_to is not None:
+                            print(f"Saved recording to {saved_to}.")
+                    return 0
+                assert saved_to is not None
+                payload = {
+                    "recorded_to": str(saved_to),
+                    "seconds": args.seconds,
+                    "recorder": recorder,
+                    "bytes": int(saved_to.stat().st_size),
+                }
+                if args.json:
+                    _emit_json(payload)
+                else:
+                    print(
+                        f"Recorded {args.seconds}s to {saved_to} ({payload['bytes']} bytes) with {recorder}."
+                    )
+                    print(f"Transcribe later with: sakura voice transcribe {saved_to}")
+                return 0
+            finally:
+                shutil.rmtree(temp_dir, ignore_errors=True)
         if sub == "transcribe":
             result = transcribe_audio(
                 app.config, args.path, language=args.language or ""
@@ -385,6 +528,6 @@ def _cmd_voice(app: SakuraApp, args: Any) -> int:
                     print(f"error: {result.error}")
             return 0 if result.status in ("succeeded", "preview") else 1
         return 2
-    except (VoiceError, SpeechError, ValueError, OSError) as exc:
+    except (VoiceError, SpeechError, RecorderError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

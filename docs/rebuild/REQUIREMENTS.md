@@ -1400,6 +1400,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R38` | Personal assistant | Explicit local voice/phone memo transcripts (text/SRT/VTT/stdin import + caption cleanup), deterministic action suggestions, explicit accept into commitments/captures/jobs/memory/calendar/expenses, verified `voice.memos`/`voice.actions` capabilities, instant/CLI/gateway, data bundle v11 / migration 19 | **Implemented** ([SPEC-voice.md](SPEC-voice.md)) |
 | `R39` | Personal assistant | Optional local audio transcription (`voice transcribe AUDIO`) through the configured loopback speech role's `/audio/transcriptions`, audio kept in memory only, cloud/non-loopback refused, transcript stored as normal voice memo, no schema/bundle change | **Implemented** ([SPEC-voice-audio.md](SPEC-voice-audio.md)) |
 | `R40` | Personal assistant | Read-only deterministic daily brief aggregating calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified `brief.daily` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-brief.md](SPEC-brief.md)) |
+| `R41` | Personal assistant | Explicit confirmed local microphone voice-memo recording via fixed-argv pw-record/parecord/arecord, bounded duration, temporary 0700 audio always removed, optional owner-only 0600 WAV `--out` and local loopback speech transcription into ordinary voice memo; no schema/bundle/capability change | **Implemented** ([SPEC-voice-record.md](SPEC-voice-record.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1564,6 +1565,13 @@ Smaller ideas (all now built; kept here as a record):
   re-runs recorded `as_of`/`days` and fails if inputs changed; wellbeing note text and
   mail body/excerpt are excluded; default window is 3 local days (`days=1` today only,
   max 14); no change to weekly review or owner setup.
+- R41: microphone recording is explicit CLI-only with a stderr preview and `[y/N]`
+  confirmation unless `--yes`, fixed recorder argv without shell, bounded 1–300 s,
+  temporary `0700` directory always removed, audio retained only with explicit `--out`
+  (`0600`, `.wav`, fresh file only, sensitive paths refused); no model/agent capability
+  can record, no background/continuous recording, no automatic speech server/model
+  install, no audio in SQLite/logs, no schema/bundle/capability change; live smoke used a
+  controlled fake recorder and loopback speech server (owner microphone not recorded).
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1769,6 +1777,52 @@ model package where a model was used; evidence and exact output are in the linke
   due-today verified; 4 instant questions answered; pending approval stayed pending,
   data verify ok and commitments unchanged; 3 bad-argument paths exited 1; temp home
   cleaned, owner homes untouched.
+
+### `R41` Explicit local microphone voice-memo recording — **IMPLEMENTED** (26 December 2026)
+
+Eighteenth PA slice: confirmed, bounded local microphone recording to a temporary private
+WAV, optional atomic owner-only `0600` save and/or loopback speech transcription stored as
+an ordinary voice memo. No model capability, no schema/bundle change (stays migration 19 /
+data bundle v11). Details: [SPEC-voice-record.md](SPEC-voice-record.md).
+
+- New `src/sakura/recorder.py`: detection order `pw-record`/`parecord`/`arecord`; fixed
+  16 kHz mono WAV argv with no shell; bounded duration 1–300 s; terminate after wait then
+  3 s grace then kill; stderr captured to temp file; missing/empty output or early
+  non-zero exit errors with detail; returns deterministic `{recorder, seconds, bytes,
+  path}`. No microphone audio is stored in SQLite or logs.
+- CLI `sakura voice record --seconds N (1-300) [--out FILE.wav] [--transcribe] [--yes]
+  [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S]
+  [--origin O] [--json]`: requires `--out` or `--transcribe`; refuses missing recorder,
+  sensitive/non-WAV/existing `--out`, bad seconds before recording. Without `--yes`
+  prints a preview to stderr and asks `Record from microphone? [y/N]` on stdin; anything
+  else cancels with exit 1 and starts no recorder. Recording uses a fresh `0700`
+  `sakura-voice-*` temp directory always removed in `finally`. `--out` copies atomically
+  to `0600` with new parents `0700`; `--transcribe` reuses the loopback speech role and
+  stores transcript via `VoiceStore.add` with `origin=microphone`, duration defaulting to
+  seconds, normal suggestions; transcription failure keeps explicit `--out`, deletes
+  temp-only audio and stores no memo.
+- `tests/test_recorder.py` adds 3 tests (recorder detection/argv/timeout/errors; CLI
+  confirmation/cancel/out/human+JSON/validation; record+transcribe via controlled loopback
+  speech server, temp cleanup, saved audio, HTTP 500 behavior). Live throwaway-home smoke
+  with controlled fake `pw-record`/`parecord`/`arecord` and loopback speech server (no
+  owner microphone recorded) verified cancellation preview/no recorder start, confirmed
+  nested `--out` 0600/0700 + argv, record+transcribe memo #1 and temp cleanup + multipart
+  bytes + marker absent from SQLite, record+save+transcribe memo #2 + `audio_saved_to`,
+  HTTP 500 keeps saved WAV/no memo, verified recent/actions, instant answer, accept
+  commitment, v11 export/verify, and 8 refusal error paths; temp cleaned.
+- **Explicit microphone voice-memo recording** (`SPEC-voice-record.md`): tests in
+  `tests/test_recorder.py` (3 tests) and live throwaway-home smoke with
+  `TZ=Asia/Kathmandu`, controlled fake `pw-record`/`parecord`/`arecord` in PATH and
+  controlled loopback HTTP speech server (no owner microphone recorded): cancellation
+  preview/no recorder start; confirmed recording to nested `--out` 0600 file/0700 parent
+  with fixed argv; record+transcribe JSON memo #1 (phone, origin microphone, 1 s, language
+  en) with 2 suggestions, temp TMPDIR empty, multipart model/language/recording.wav/audio
+  marker received and absent from SQLite; record+save+transcribe memo #2 with
+  `audio_saved_to` and saved 0600 WAV; HTTP 500 kept explicit saved audio, stored no memo
+  and left temp empty; verified recent 2/actions 3; instant voice memos answer; accept
+  commitment send report due 2026-12-31 source voice:1; v11 export voice_memos=2 and
+  verify ok; 8 refusal error paths exit 1; temp home/TMPDIR/server cleaned, owner homes
+  untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

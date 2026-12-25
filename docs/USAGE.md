@@ -149,7 +149,7 @@ sakura commitments extract [--source S] [--direction auto|sent|incoming|unknown]
 sakura renewals add ITEM --kind KIND --expires YYYY-MM-DD [--lead-days N] [--reference REF] [--file PATH] [--notes TEXT]|list [--kind KIND] [--status all|expired|due|later]|radar [--within-days N] [--kind KIND]|show ID|edit ID [fields...]|delete ID
 sakura mail import PATH... [--mailbox inbox|sent|archive|spam] [--read|--unread]|add --from-email EMAIL [--from-name NAME] [--to EMAIL ...] [--cc EMAIL ...] [--subject TEXT] [--body TEXT|--body-file F] [--received DATE|ISO] [--message-id ID] [--in-reply-to ID] [--mailbox ...] [--read|--unread]|list [--mailbox ...] [--read|--unread] [--limit N]|triage [--limit N]|show ID|thread REF|search QUERY... [--limit N]|read ID|unread ID|label ID CATEGORY|auto|delete ID
 sakura capture TEXT...|add TEXT... [--source S]|inbox [--limit N]|list [--state inbox|triaged|dropped|all]|show ID|accept ID|route ID todo|reminder|note|event|expense [overrides]|drop ID|delete ID|expenses [--limit N]|hotkey [--toolkit auto|qt|kdialog] [--instructions]
-sakura voice add TEXT... [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S] [--origin O]|import FILE|- [same flags]|transcribe AUDIO [same flags]|list [--source S] [--limit N]|show ID|edit ID [fields...]|extract ID|accept ID INDEX|delete ID|recent [--days N] [--on DATE] [--source S] [--limit N]|actions [--days N] [--on DATE] [--source S] [--limit N] [--json]
+sakura voice add TEXT... [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S] [--origin O]|import FILE|- [same flags]|transcribe AUDIO [same flags]|record --seconds N (1-300) [--out FILE.wav] [--transcribe] [--yes] [same flags]|list [--source S] [--limit N]|show ID|edit ID [fields...]|extract ID|accept ID INDEX|delete ID|recent [--days N] [--on DATE] [--source S] [--limit N]|actions [--days N] [--on DATE] [--source S] [--limit N] [--json]
 sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
 sakura self-health [--grace-seconds N] [--lookback-days N] [--json]
 sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-days N] [--query Q] [--today-only] [--json] | remind EVENT [--days-before N] [--time HH:MM] [--json]
@@ -1411,11 +1411,12 @@ expenses (along with all later stores).
 ## Voice and phone transcripts
 
 Explicit local voice/phone **transcript** capture and deterministic action suggestions.
-Transcripts are supplied as text, a UTF-8 text/SRT/VTT file, stdin, or optionally
+Transcripts are supplied as text, a UTF-8 text/SRT/VTT file, stdin, optionally
 transcribed from an explicit audio file through the configured local loopback speech
-role. Sakura never records from the microphone, never stores/copies audio files and makes
-no cloud or non-loopback request for transcription. Action suggestions save nothing
-until you explicitly accept one.
+role, or explicitly recorded from the local microphone with confirmation. Sakura never
+records automatically, never stores audio unless you pass `--out` (owner-only `0600`
+WAV), and makes no cloud or non-loopback request for transcription. Action suggestions
+save nothing until you explicitly accept one.
 
 ```bash
 sakura voice add "I'll send the report by 2026-12-31." --source voice
@@ -1423,6 +1424,8 @@ sakura voice import ~/phone-recorder/meeting.srt --source phone --duration 1800
 sakura voice import ~/Downloads/meeting.vtt --source meeting
 cat transcript.txt | sakura voice import - --source phone --title "Bank call"
 sakura voice transcribe ~/recordings/call.wav --source phone --language en --title "Phone call"
+sakura voice record --seconds 10 --transcribe --title "Voice memo"
+sakura voice record --seconds 30 --out ~/recordings/memo.wav   # asks [y/N] before recording
 sakura voice list --source phone
 sakura voice show 2
 sakura voice extract 2
@@ -1453,6 +1456,18 @@ sakura voice delete 2
   providers are refused and no provider fallback, auto-start or model download happens.
   The server must already run locally for this command; `add`/`import` and everything
   else work without it. Errors exit 1 and save no memo.
+- **Explicit microphone recording:** `voice record --seconds N` (1–300) requires at least
+  one of `--out FILE.wav` or `--transcribe`. It shows a preview and asks
+  `Record from microphone? [y/N]` on stdin unless `--yes` is passed; anything else
+  cancels without starting a recorder. Recorder detection prefers `pw-record`, then
+  `parecord`, then `arecord` with fixed 16 kHz mono argv (no shell). Recording goes to a
+  temporary `0700` folder that is always removed; `--out` saves an owner-only `0600` WAV
+  atomically (must not already exist, `.wav` only, sensitive paths refused); `--transcribe`
+  sends the saved/temp WAV through the same local loopback speech role and stores a memo
+  with `origin=microphone` and `duration_s` defaulting to `--seconds`. If transcription
+  fails, an explicit `--out` file is kept and no memo is stored; temp-only audio is
+  deleted. No model capability can start the microphone; real capture needs a desktop
+  audio stack and one of those recorders.
 - **Deterministic suggestions:** explicit lines (`todo:`, `remind:`/`reminder:`,
   `note:`, `event:`, `expense:`) use the capture parser; other lines use commitment
   extraction (obligation phrases with resolved deadlines and sent/incoming direction);
