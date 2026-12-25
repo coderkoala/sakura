@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -442,6 +442,42 @@ CREATE TABLE IF NOT EXISTS renewals (
 CREATE INDEX IF NOT EXISTS idx_renewals_expires ON renewals(expires_on, id);
 """
 
+MIGRATION_14 = """
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_id TEXT NOT NULL UNIQUE,
+  thread_id TEXT NOT NULL,
+  mailbox TEXT NOT NULL CHECK(mailbox IN ('inbox','sent','archive','spam')),
+  from_name TEXT NOT NULL DEFAULT '',
+  from_email TEXT NOT NULL DEFAULT '',
+  to_json TEXT NOT NULL DEFAULT '[]',
+  cc_json TEXT NOT NULL DEFAULT '[]',
+  subject TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT '',
+  received_at TEXT NOT NULL,
+  in_reply_to TEXT NOT NULL DEFAULT '',
+  unread INTEGER NOT NULL DEFAULT 1,
+  manual_category TEXT,
+  source TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mail_thread ON mail_messages(thread_id, received_at, id);
+CREATE INDEX IF NOT EXISTS idx_mail_triage ON mail_messages(unread, received_at, id);
+CREATE VIRTUAL TABLE IF NOT EXISTS mail_fts USING fts5(content);
+CREATE TRIGGER IF NOT EXISTS mail_ai AFTER INSERT ON mail_messages BEGIN
+  INSERT INTO mail_fts(rowid, content) VALUES (new.id, new.search_text);
+END;
+CREATE TRIGGER IF NOT EXISTS mail_ad AFTER DELETE ON mail_messages BEGIN
+  DELETE FROM mail_fts WHERE rowid = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS mail_au AFTER UPDATE ON mail_messages BEGIN
+  DELETE FROM mail_fts WHERE rowid = old.id;
+  INSERT INTO mail_fts(rowid, content) VALUES (new.id, new.search_text);
+END;
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -456,6 +492,7 @@ MIGRATIONS = [
     (11, MIGRATION_11),
     (12, MIGRATION_12),
     (13, MIGRATION_13),
+    (14, MIGRATION_14),
 ]
 
 

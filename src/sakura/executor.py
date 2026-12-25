@@ -100,6 +100,7 @@ class Executor:
         waiting_store: Any = None,
         commitment_store: Any = None,
         renewal_store: Any = None,
+        mail_store: Any = None,
         session_manager: Any = None,
         undo_store: Any = None,
     ):
@@ -116,6 +117,7 @@ class Executor:
         self.waiting_store = waiting_store
         self.commitment_store = commitment_store
         self.renewal_store = renewal_store
+        self.mail_store = mail_store
         self.session_manager = session_manager
         self.undo_store = undo_store
 
@@ -134,6 +136,7 @@ class Executor:
             waiting=self.waiting_store,
             commitments=self.commitment_store,
             renewals=self.renewal_store,
+            mail=self.mail_store,
             web=web,
             undo_store=self.undo_store,
             ask_user=ask_user,
@@ -692,6 +695,7 @@ class Executor:
             waiting=ctx.waiting if ctx.waiting is not None else self.waiting_store,
             commitments=ctx.commitments if ctx.commitments is not None else self.commitment_store,
             renewals=ctx.renewals if ctx.renewals is not None else self.renewal_store,
+            mail=ctx.mail if ctx.mail is not None else self.mail_store,
             web=ctx.web,
             undo_store=ctx.undo_store,
             ask_user=ask_user if ask_user is not None else ctx.ask_user,

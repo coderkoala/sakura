@@ -22,6 +22,7 @@ from .jobs import JobManager
 from .library import Library
 from .library import load as load_library
 from .local_commands import LocalConfig, load_local, local_capabilities
+from .mail import MailStore, mail_capabilities
 from .manifest import ManifestLoad, load_manifest
 from .manifest_bridge import ManifestBridge, build_manifest_bridge
 from .mcp import McpAccess, load_mcp, mcp_capabilities
@@ -62,6 +63,7 @@ class SakuraApp:
     waiting: WaitingStore
     commitments: CommitmentStore
     renewals: RenewalStore
+    mail: MailStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -124,6 +126,7 @@ class SakuraApp:
         waiting = WaitingStore(db)
         commitments = CommitmentStore(db)
         renewals = RenewalStore(db)
+        mail = MailStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -137,6 +140,7 @@ class SakuraApp:
             waiting=waiting,
             commitments=commitments,
             renewals=renewals,
+            mail=mail,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -153,6 +157,7 @@ class SakuraApp:
             waiting_store=waiting,
             commitment_store=commitments,
             renewal_store=renewals,
+            mail_store=mail,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -188,6 +193,7 @@ class SakuraApp:
             *waiting_capabilities(),
             *commitment_capabilities(),
             *renewal_capabilities(),
+            *mail_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -227,6 +233,7 @@ class SakuraApp:
             waiting=waiting,
             commitments=commitments,
             renewals=renewals,
+            mail=mail,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -287,6 +294,7 @@ class SakuraApp:
             waiting=self.waiting,
             commitments=self.commitments,
             renewals=self.renewals,
+            mail=self.mail,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

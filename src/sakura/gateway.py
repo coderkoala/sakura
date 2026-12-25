@@ -1094,6 +1094,9 @@ class Gateway(GatewayCommands):
         if command == "renewals":
             self.handle_renewals(tokens[1:])
             return True
+        if command == "mail":
+            self.handle_mail(tokens[1:])
+            return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])
             return True
