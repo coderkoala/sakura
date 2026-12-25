@@ -144,9 +144,11 @@ sakura contacts list [--limit N]|search QUERY...|show REF|edit REF [fields...] [
 sakura drafts add [--to EMAIL ...] [--cc EMAIL ...] [--bcc EMAIL ...] [--subject S] [--body TEXT|--body-file F] [--attachment NAME ...] [--in-reply-to ID] [--reply-all]
 sakura drafts list [--state waiting|draft|approved|sent|all] [--limit N]|show ID|check ID|edit ID [fields...] [--clear FIELD ...]|approve ID --sha256 HEX [--acknowledge-warnings]|mark-sent ID --sha256 HEX|delete ID
 sakura calendar list [--from DATE] [--to DATE] [--tz TZ]|show UID [--tz TZ]|free [--duration N] [--period today|tomorrow|this_week|next_week] [--from DATE] [--to DATE] [--tz TZ] [--work-start HH:MM] [--work-end HH:MM] [--buffer N] [--limit N] [--weekends]|add SUMMARY --start ISO --end ISO [--description TEXT] [--location TEXT] [--tz TZ] [--dry-run]|edit UID [fields...] [--dry-run]|delete UID [--dry-run]
+sakura waiting add --person NAME --question TEXT --sent DATE|today|yesterday [--expected-by DATE] [--channel C] [--note TEXT]|list [--state waiting|answered|closed|all] [--person NAME] [--older-than-days N]|show ID|answer ID|close ID|delete ID|nudge ID [--to EMAIL]
+sakura commitments extract [--source S] [--direction auto|sent|incoming|unknown] [--as-of DATE] TEXT...|accept [--index N] [--source S] [--direction ...] [--as-of DATE] TEXT...|add --task TASK [--due DATE] [--text TEXT] [--source S] [--direction sent|incoming|unknown]|list [--status open|done|dropped|all] [--within-days N]|show ID|done ID|drop ID|delete ID
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1048,6 +1050,44 @@ sakura contacts due
 sakura contacts edit Priya --last-contacted today --clear notes
 ```
 
+## Reply-debt tracker and commitments
+
+Explicit local inputs only — Sakura never reads mail automatically.
+
+**Waiting on replies** (`sakura waiting`, table `waiting_items`): record who you asked,
+what you asked, when it was sent, optional expected-by date, channel and note. Lists show
+age in days and overdue days. `waiting answer ID` marks it answered; `waiting close ID`
+closes it without an answer; `waiting delete ID` securely deletes it. `waiting nudge ID`
+builds a polite follow-up and saves it as a **draft in the draft outbox** addressed to the
+matching contact's first email (or `--to EMAIL`); it prints the draft body hash and
+send-check result and sends nothing. The first-person instant questions
+`what am I waiting on`, `who owes me an answer`, `waiting on Priya` and
+`waiting on Priya for 4 days` answer through `waiting.list`; gateway supports
+`waiting [list|show ID]`.
+
+**Commitments** (`sakura commitments`, table `commitments`): `commitments extract TEXT...`
+suggests tasks and resolved deadlines without saving anything:
+`I'll send the quote by Friday`, `Can you review the draft by 2026-12-31?`,
+`December 31`, `tomorrow`, `in 5 days`, `next Friday`, `end of week`. First-person phrases
+are direction `sent`, second-person/please requests `incoming`; `--direction` overrides.
+`commitments accept --index N TEXT...` saves the chosen suggestion (explicit yes);
+`commitments add` saves directly. `list` shows open items by due date with overdue/today/
+upcoming state and supports `--within-days N`; `done`, `drop`, `delete` update status.
+Instant `what did I promise`, `what commitments do I have`, `what is due today` and
+`what is due this week` answer through `commitments.list`; gateway supports
+`commitments [list|show ID]`.
+
+```bash
+sakura waiting add --person "Priya Sharma" --question "Did you send the quote?" \
+  --sent 2026-12-22 --expected-by 2026-12-25 --channel email
+sakura waiting nudge 1
+# puts a draft in `sakura drafts list`; approve its exact body SHA-256 there before sending
+
+sakura commitments extract "I'll send the quote by Friday."
+sakura commitments accept --as-of 2026-12-26 --index 1 "I'll send the quote by Friday."
+sakura commitments list
+```
+
 ## Local calendar, availability and event writes
 
 Sakura keeps a private local Calendar file (default `SAKURA_HOME/calendar.ics`,
@@ -1162,19 +1202,22 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v3` JSON
-    bundle of active memories + all conversations + contacts + drafts with a canonical
-    SHA-256 integrity digest (v1/v2 bundles are still accepted on verify/restore).
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v4` JSON
+    bundle of active memories + all conversations + contacts + drafts + waiting items +
+    commitments with a canonical SHA-256 integrity digest (v1–v3 bundles are still
+    accepted on verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
-    (identical memories, contact records, drafts and conversation IDs skipped);
-    `--replace --apply` requires `--confirm-replace`. Validation is atomic and tampered
-    checksums/invalid entries change nothing. Bundle restore preserves provenance,
-    sensitivity, expiry, message timestamps, metadata, contact fields and draft
-    state/approval/sent timestamps.
-  - `data delete --scope memories|conversations|contacts|drafts|all` previews by default
-    and requires `--apply`; `data prune` does the same for expired/retained data. Live
-    verification includes contacts FTS consistency, draft body/state hash checks, and
-    owner-only permissions on an existing local calendar file.
+    (identical memories, contact records, drafts, waiting items, commitments and
+    conversation IDs skipped); `--replace --apply` requires `--confirm-replace`.
+    Validation is atomic and tampered checksums/invalid entries change nothing. Bundle
+    restore preserves provenance, sensitivity, expiry, message timestamps, metadata,
+    contact fields, draft state/approval/sent timestamps, waiting state and commitment
+    status/deadlines.
+  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|all`
+    previews by default and requires `--apply`; `data prune` does the same for
+    expired/retained data. Live verification includes contacts FTS consistency, draft
+    body/state hash checks, waiting/commitment row validation, and owner-only permissions
+    on an existing local calendar file.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits

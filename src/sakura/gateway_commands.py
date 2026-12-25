@@ -10,8 +10,10 @@ from .manifest_bridge import (
     format_bridge_payload,
 )
 from .calendar import format_event as calendar_event_lines, availability_lines
+from .commitments import commitment_summary
 from .contacts import city_today, format_card, summary_line, summary_of
 from .drafts import summary_line as draft_summary_line
+from .waiting import waiting_summary
 from .render import (
     capability_lines,
     json_block,
@@ -40,6 +42,8 @@ class GatewayCommands:
                 "  contacts [list|search Q|show NAME|due]  local contact cards and reach-out cadence (add/edit via CLI)",
                 "  drafts [list|show ID|check ID]  local draft outbox review (approve via CLI with exact body SHA-256)",
                 "  calendar [list|free [MINUTES]]  local ICS calendar events and free slots (writes via CLI with preview/undo)",
+                "  waiting [list|show ID]  questions sent and still awaiting a reply (add/nudge via CLI)",
+                "  commitments [list|show ID]  open promised tasks and deadlines (extract/accept via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -580,6 +584,57 @@ class GatewayCommands:
                     lines.append(f"error: {result.error or result.status}")
             else:
                 lines.append("usage: calendar | calendar list [FROM TO] | calendar free [MINUTES]  (writes via sakura calendar add/edit/delete)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_waiting(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            today = city_today()
+            if not tokens or tokens[0] == "list":
+                items = self.app.waiting.list(state="waiting", today=today)
+                for item in items:
+                    summary = waiting_summary(item, today)
+                    question = " ".join(str(summary["question"]).split())
+                    lines.append(f"#{summary['id']} {summary['person']} — {summary['age_days']} day(s) waiting: {question} (sent {summary['sent_at']})")
+                if not items:
+                    lines.append("Nothing is waiting.")
+            elif tokens[0] == "show" and len(tokens) >= 2:
+                item = waiting_summary(self.app.waiting.get(int(tokens[1])), today)
+                lines.append(f"#{item['id']} {item['person']} — {item['age_days']} day(s) waiting")
+                lines.append("question: " + " ".join(str(item["question"]).split()))
+                if item.get("expected_by"):
+                    lines.append(f"expected: {item['expected_by']}")
+                if item.get("note"):
+                    lines.append(f"note: {item['note']}")
+            else:
+                lines.append("usage: waiting | waiting show ID  (add/answer/close/nudge via sakura waiting ...)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_commitments(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            today = city_today()
+            if not tokens or tokens[0] == "list":
+                items = self.app.commitments.list(status="open", today=today)
+                for item in items:
+                    summary = commitment_summary(item, today)
+                    due = f"due {summary['due_date']}" if summary.get("due_date") else "no deadline"
+                    lines.append(f"#{summary['id']} {summary['task']} — {due}")
+                if not items:
+                    lines.append("No open commitments.")
+            elif tokens[0] == "show" and len(tokens) >= 2:
+                item = commitment_summary(self.app.commitments.get(int(tokens[1])), today)
+                lines.append(f"#{item['id']} {item['task']} — {item['due_state']}")
+                if item.get("due_date"):
+                    lines.append(f"due: {item['due_date']}")
+                if item.get("text"):
+                    lines.append("from: " + item["text"])
+            else:
+                lines.append("usage: commitments | commitments show ID  (extract/accept/add via sakura commitments ...)")
         except Exception as exc:
             lines.append(f"error: {exc}")
         self.emit_block(lines)

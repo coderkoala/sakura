@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -394,6 +394,38 @@ CREATE TABLE IF NOT EXISTS drafts (
 CREATE INDEX IF NOT EXISTS idx_drafts_state ON drafts(state, id);
 """
 
+MIGRATION_12 = """
+CREATE TABLE IF NOT EXISTS waiting_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  person TEXT NOT NULL,
+  question TEXT NOT NULL,
+  sent_at TEXT NOT NULL,
+  expected_by TEXT,
+  channel TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL CHECK(state IN ('waiting','answered','closed')),
+  answered_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_waiting_state ON waiting_items(state, sent_at, id);
+
+CREATE TABLE IF NOT EXISTS commitments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task TEXT NOT NULL,
+  due_date TEXT,
+  due_text TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',
+  direction TEXT NOT NULL CHECK(direction IN ('sent','incoming','unknown')),
+  source TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK(status IN ('open','done','dropped')),
+  done_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_commitments_status ON commitments(status, due_date, id);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -406,6 +438,7 @@ MIGRATIONS = [
     (9, MIGRATION_9),
     (10, MIGRATION_10),
     (11, MIGRATION_11),
+    (12, MIGRATION_12),
 ]
 
 

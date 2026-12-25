@@ -97,6 +97,8 @@ class Executor:
         contact_store: Any = None,
         draft_store: Any = None,
         calendar_store: Any = None,
+        waiting_store: Any = None,
+        commitment_store: Any = None,
         session_manager: Any = None,
         undo_store: Any = None,
     ):
@@ -110,6 +112,8 @@ class Executor:
         self.contact_store = contact_store
         self.draft_store = draft_store
         self.calendar_store = calendar_store
+        self.waiting_store = waiting_store
+        self.commitment_store = commitment_store
         self.session_manager = session_manager
         self.undo_store = undo_store
 
@@ -125,6 +129,8 @@ class Executor:
             contacts=self.contact_store,
             drafts=self.draft_store,
             calendar=self.calendar_store,
+            waiting=self.waiting_store,
+            commitments=self.commitment_store,
             web=web,
             undo_store=self.undo_store,
             ask_user=ask_user,
@@ -680,6 +686,8 @@ class Executor:
             contacts=ctx.contacts if ctx.contacts is not None else self.contact_store,
             drafts=ctx.drafts if ctx.drafts is not None else self.draft_store,
             calendar=ctx.calendar if ctx.calendar is not None else self.calendar_store,
+            waiting=ctx.waiting if ctx.waiting is not None else self.waiting_store,
+            commitments=ctx.commitments if ctx.commitments is not None else self.commitment_store,
             web=ctx.web,
             undo_store=ctx.undo_store,
             ask_user=ask_user if ask_user is not None else ctx.ask_user,

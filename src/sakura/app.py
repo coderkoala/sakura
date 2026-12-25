@@ -9,6 +9,7 @@ from .browser import BrowserAccess, browser_capabilities
 from .builtins import default_registry
 from .calendar import CalendarStore, calendar_capabilities
 from .capabilities import Capability, CapabilityContext, CapabilityRegistry
+from .commitments import CommitmentStore, commitment_capabilities
 from .config import Config, load_config
 from .contacts import ContactStore, contact_capabilities
 from .conversations import ConversationStore
@@ -40,6 +41,7 @@ from .shelf import Shelf, find_capability
 from .tasks import TaskManager
 from .tidy import pdf_capabilities, tidy_capabilities
 from .undo import UndoStore, undo_capabilities
+from .waiting import WaitingStore, waiting_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -56,6 +58,8 @@ class SakuraApp:
     contacts: ContactStore
     drafts: DraftStore
     calendar: CalendarStore
+    waiting: WaitingStore
+    commitments: CommitmentStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -115,6 +119,8 @@ class SakuraApp:
         contacts = ContactStore(db)
         drafts = DraftStore(db)
         calendar = CalendarStore(paths.calendar_path)
+        waiting = WaitingStore(db)
+        commitments = CommitmentStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -125,6 +131,8 @@ class SakuraApp:
             audit,
             contacts=contacts,
             drafts=drafts,
+            waiting=waiting,
+            commitments=commitments,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -138,6 +146,8 @@ class SakuraApp:
             contact_store=contacts,
             draft_store=drafts,
             calendar_store=calendar,
+            waiting_store=waiting,
+            commitment_store=commitments,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -170,6 +180,8 @@ class SakuraApp:
             *contact_capabilities(),
             *draft_capabilities(),
             *calendar_capabilities(),
+            *waiting_capabilities(),
+            *commitment_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -206,6 +218,8 @@ class SakuraApp:
             contacts=contacts,
             drafts=drafts,
             calendar=calendar,
+            waiting=waiting,
+            commitments=commitments,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -263,6 +277,8 @@ class SakuraApp:
             contacts=self.contacts,
             drafts=self.drafts,
             calendar=self.calendar,
+            waiting=self.waiting,
+            commitments=self.commitments,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:
