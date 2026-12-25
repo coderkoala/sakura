@@ -26,6 +26,7 @@ from .app import SakuraApp
 from .approvals import approve_command
 from .browser_cli import IN_GATEWAY
 from .browser_cli import in_gateway as browser_lines
+from .screen_cli import in_gateway as screen_lines
 from .capabilities import CapabilityError
 from .config import WEB_MODES, ConfigError
 from .conversations import ConversationStore, MemoryConversationStore
@@ -82,6 +83,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "approve": (),
     "audit": ("list", "show", "verify"),
     "browser": IN_GATEWAY,
+    "screen": ("status", "on", "off", "ask"),
     "capabilities": (),
     "conversations": ("delete", "list", "resume", "show"),
     "docs": ("list", "search", "status", "verify"),
@@ -123,6 +125,7 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
   Approve    approve, approvals, permissions
   Web        web, web on, web off
   Browser    browser, browser open, browser pause
+  Screen     screen, screen on, screen off
   Later      jobs, tasks, routines, local
   Check      audit, session, manifest
   Reasoning  Ctrl+O (panel), reasoning, ?reasoning display|effort|toggle|reset
@@ -1091,6 +1094,9 @@ class Gateway(GatewayCommands):
                 self.emit_block(browser_lines(self.app, tokens[1:]))
             except (CapabilityError, ConfigError, OSError) as exc:
                 self.write(f"error: {exc}")
+            return True
+        if command == "screen":
+            self.emit_block(screen_lines(self.app, tokens[1:]))
             return True
         if command == "web":
             try:

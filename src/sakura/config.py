@@ -37,6 +37,7 @@ LOCALITIES = ("local", "cloud")
 WEB_MODES = ("off", "ask", "on")
 BROWSER_MODES = ("off", "ask")
 BROWSER_CHANNELS = ("chromium", "chrome")
+SCREEN_MODES = ("off", "ask")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Verified package metadata for the default Qwen4 catalog entries (from the neutral
@@ -199,6 +200,8 @@ def _default_dict() -> dict[str, Any]:
         "web": {"mode": "off", "search_url": "http://127.0.0.1:8888"},
         # The window next to the user (sakura browser setup): "off" or "ask". Patchright's Chromium, or an installed Google Chrome.
         "browser": {"mode": "off", "channel": "chromium"},
+        # Reading the screen with OCR (sakura screen): "off" or "ask" (exact approval every capture; no image is kept).
+        "screen": {"mode": "off"},
         "session": {
             "allow_capabilities": [],
             "max_model_calls_per_ask": 0,
@@ -308,6 +311,7 @@ class Config:
     web_search_url: str = "http://127.0.0.1:8888"
     browser_mode: str = "off"
     browser_channel: str = "chromium"
+    screen_mode: str = "off"
     session_defaults: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, compare=False, hash=False)
 
@@ -403,6 +407,7 @@ class Config:
             },
             "web": {"mode": self.web_mode, "search_url": self.web_search_url},
             "browser": {"mode": self.browser_mode, "channel": self.browser_channel},
+            "screen": {"mode": self.screen_mode},
             "session": dict(self.session_defaults),
         }
 
@@ -711,6 +716,9 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         raise ConfigError(f"browser.mode must be one of: {', '.join(BROWSER_MODES)}")
     if browser_channel not in BROWSER_CHANNELS:
         raise ConfigError(f"browser.channel must be one of: {', '.join(BROWSER_CHANNELS)}")
+    screen_mode = merged["screen"].get("mode")
+    if screen_mode not in SCREEN_MODES:
+        raise ConfigError(f"screen.mode must be one of: {', '.join(SCREEN_MODES)}")
     allow_caps_raw = session_raw.get("allow_capabilities", [])
     if not isinstance(allow_caps_raw, list) or not all(
         isinstance(item, str) and item.strip() for item in allow_caps_raw
@@ -768,6 +776,7 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         web_search_url=web_search_url.rstrip("/"),
         browser_mode=browser_mode,
         browser_channel=browser_channel,
+        screen_mode=screen_mode,
         session_defaults=session_defaults,
         raw=merged,
     )

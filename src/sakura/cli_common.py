@@ -65,6 +65,8 @@ SUBCOMMANDS = [
     "mcp",
     "web",
     "browser",
+    "screen",
+    "hotkey",
     "status",
     "undo",
     "shell",

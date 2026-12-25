@@ -90,6 +90,14 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   `SAKURA_LAST_COMMAND`/`SAKURA_LAST_STATUS`, cleans/redacts/caps it, and gives the prompt note
   (local models only) and `?why` line; never command output. Interactive Bash hook in
   `shell/sakura.bash` chains `PROMPT_COMMAND` once, opt-out `SAKURA_SHELL_CONTEXT=0`.
+- `src/sakura/screen.py` + `screen_cli.py` — optional `screen.read` OCR capture of the active
+  window or whole screen with KDE Spectacle + tesseract: off by default (`[screen] mode=off|ask`),
+  exact approval every capture, `alone=True`, local-only, private temp image deleted before return,
+  OCR text cleaned/redacted/bounded and never stored. `sakura screen [status|on|ask|off]`.
+- `src/sakura/hotkey.py` + `hotkey_cli.py` — `sakura hotkey` quick-prompt/status window (PyQt6,
+  kdialog fallback) with in-window exact approvals (typed production confirm); same executor/policy/
+  audit as gateway, in-memory conversation only; `--instructions` prints KDE Ctrl+Alt+Space steps.
+  Does not edit KDE shortcut settings.
 - `src/sakura/fleet.py` — read-only verdict-first report across declared remote computers
   (`sakura remote fleet`, gateway `remote fleet`, capability `remote.fleet`); uses only
   each host's read-only status facts, at most 5 findings per host, no files/secrets/changes.
@@ -265,6 +273,13 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   server, tool message and fields; answers are validated against `requestedSchema` and returned as
   `inputResponses` with the exact `requestState` on a retry, or as an older server's direct response. No
   answer with no terminal fails before running; sampling, URL mode, roots, resources and prompts are refused.
+- Step 8 screen reading/hotkey (owner answered follow-up choices): `screen.read` exists only when
+  `[screen] mode=ask` and display/Spectacle/tesseract exist; every capture needs exact approval,
+  scope is active/full, image is in a private temp folder deleted before return, OCR text only,
+  cleaned/redacted/bounded, local-only, `alone=True` (never plan/task/job). `sakura hotkey` is a
+  PyQt6 (kdialog fallback) quick-prompt window with one-line status and in-window exact
+  approve/deny (production typed confirm); it uses the normal planner/executor/policy/audit and
+  keeps turns in memory only; it never edits KDE shortcut settings.
 - Owner decisions (25 Dec): scheduled capability approvals last 24 hours after their scheduled time
   and one run; interactive Bash exports only last command+exit code for local `?why`/questions
   (never output; cloud never; opt-out); `models service install` writes 0600 units; `browser sync SITE...`

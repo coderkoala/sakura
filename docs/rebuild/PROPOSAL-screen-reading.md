@@ -1,6 +1,6 @@
 # Proposal: reading the screen (design first)
 
-**Status:** proposal only; the owner asked for a design proposal before code. Nothing here is built.
+**Status:** accepted after the owner answered the open questions on 25 December 2026; the implemented contract is in `SPEC-screen.md` / `SPEC-hotkey.md` respectively. This file remains the design rationale and open-question record.
 
 ## Goal
 

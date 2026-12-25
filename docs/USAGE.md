@@ -129,6 +129,8 @@ sakura remote [list]|check [HOST]|fleet [HOST]|template   other computers: what 
 sakura mcp [list]|check [NAME]|trust NAME|forget NAME|template [--json]   tools from other programs (MCP servers)
 sakura web [off|ask|on] [--json]         whether Sakura may look things up on the web, and what it looked up last
 sakura browser [setup|sync|clear|open|pause|resume|close|ask|off] [--json]   the browser window that you share with Sakura
+sakura screen [status|on|ask|off] [--json]   read the screen with OCR after exact approval (off by default)
+sakura hotkey [--toolkit auto|qt|kdialog] [--instructions]   small quick-question and approval window for a desktop shortcut
 sakura models [status|roles|show ROLE|endpoint [ROLE]|profiles|launch-command [ROLE]] [--no-probe]
 sakura models verify [ROLE] [--all] [--json]  # hash/size/license package check + cache proof
 sakura models service render|install [ROLE] [--profile P] [--model-path P] [--alias A] [--port N] [--extended-context] [--allow-missing-model] [--dir DIR on install] [--dry-run on install] [--force on install]
@@ -184,6 +186,7 @@ error.
 | `system.status` | read | local `/proc`, `os`, `shutil`, optional `nvidia-smi` | structure/invariant checks | read-only |
 | `time.now` | read | the system clock and time zone data; `timezone` takes a zone or a city | compared with the system's `date` | read-only |
 | `time.convert` | read | converts a clock time or date-time between time zones (`when`, `from_zone`, optional `to_zone`; `here`/`local` means this computer's zone), with DST offsets | both sides are checked to be the same UTC instant with the zone's offset | read-only |
+| `screen.read` | read (exact approval every capture) | KDE Spectacle fixed argv (`--background --nonotify --output <private tmp> --activewindow|--fullscreen`) then tesseract `stdout`; local models only; private temp image deleted | result shape + `kept=false`; says Sakura cannot check what was on screen | read-only; no image kept |
 | `calc.run` | read | a few lines of Python in a child behind a kernel seccomp wall (no files, programs, network or signals; 3 s, 400 MB, 4 KB output); local models only | result is text within the output limit | read-only |
 | `memory.save` | modify (approval always) | saves a suggested user note only after exact-argument approval; verifier reads it back | note id/content/scope match the memory store | one new note per approved call; delete with `sakura memory delete ID` |
 | `ports.port`, `ports.listening` | read | read `/proc/net/tcp*` and process fd links; hidden owners are not named | port/process schema checks | read-only |
@@ -569,6 +572,40 @@ every press asks. Leave out what must not go wrong, for example `--except mybank
 `sakura browser sync reddit.com` (or `https://www.reddit.com/r/nepal`), and it still shows the count and asks before copying.
 Saved passwords, container tabs and sign-ins that end with Firefox are not copied, and a few sites may sign one of the two out.
 
+### Reading the screen with OCR
+
+Off by default. When the owner turns it on (`sakura screen on` or `sakura screen ask`), the local model can ask to read
+either the **active window** or the **whole screen**; the choice is in the exact approval card every time, and no image
+is kept. It uses KDE Spectacle (`spectacle --background --nonotify --output <private temp>/screen.png --activewindow` or
+`--fullscreen`) and tesseract OCR on this computer, returns only redacted/bounded text to the local model, and deletes
+the private temporary image before returning. Needs a display, `spectacle` and `tesseract`; `sakura screen` names what is
+missing. Screen reading is `alone=True` (not in plans/tasks/jobs) and local-only; plan/task/job attempts are refused.
+Every capture needs its own approval, even when you run it yourself.
+
+```bash
+sakura screen                # off/ask, missing tools or display
+sakura screen on             # same as ask; saves [screen] mode = "ask"
+sakura screen off
+sakura do screen.read --args '{"scope":"active"}'    # asks before capturing
+```
+
+### Hotkey window
+
+`sakura hotkey` opens a small PyQt6 window (fallback: kdialog dialogs) meant for a desktop shortcut:
+
+```bash
+sakura hotkey --instructions  # exact KDE System Settings steps for Ctrl+Alt+Space
+sakura hotkey                 # quick prompt + one-line status + exact approvals
+```
+
+- One-line status shows host/RAM/disk/load, model role/provider/locality, web mode and `pending approvals N`.
+- Type a question and press Enter; answers stream into the window; the conversation stays in memory only.
+- If the model asks for a risky action, the window shows the exact capability, args, preview, digest, risk and reasons
+  with **Deny** default and **Approve**; production changes also require typing the host name. Policy, executor,
+  verification and audit are unchanged; denying runs nothing.
+- `--toolkit auto|qt|kdialog`; no display gives a clear error. MCP server questions are not shown in this window yet.
+- The installer never edits your KDE shortcut settings; `--instructions` prints what to add.
+
 ### Tools from other programs (MCP servers)
 
 An MCP server is a program that offers tools to an assistant: one for a folder of files, one for GitHub, one for a calendar. Sakura uses the ones that you
@@ -727,7 +764,10 @@ mode = "off"                       # "ask" (once in each conversation) or "on": 
 search_url = "http://127.0.0.1:8888"  # a SearXNG on this computer that allows format=json
 
 [browser]
-mode = "off"                       # or "ask": `sakura browser setup`, `ask` and `off` write this
+mode = "off"
+
+[screen]
+mode = "off"                # "off" or "ask"; every capture needs exact approval and no image is kept                       # or "ask": `sakura browser setup`, `ask` and `off` write this
 channel = "chromium"               # Patchright's own Chromium, or "chrome" for an installed Google Chrome
 
 [jobs]

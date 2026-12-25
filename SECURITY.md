@@ -24,6 +24,13 @@ command output as untrusted data.
 - Python code written by a model for `calc.run` runs only in a separate child process behind a kernel seccomp wall:
   no files, folders, programs, network, signals or threads, with limits of 3 seconds, 400 MB of memory and 4 KB of
   output. The parent keeps the clock and cuts endless output. What was calculated is in the audit record.
+- Screen reading (`screen.read`) is off unless `[screen] mode="ask"`; each capture of the active window or
+  whole screen requires its own exact approval, is local-model-only, `alone=True`, uses fixed Spectacle/tesseract
+  argv, writes the capture only into a private temporary folder deleted before return, returns only cleaned,
+  secret-redacted, bounded OCR text, and never stores the image or text in the database, audit, conversation or
+  export. The hotkey window (`sakura hotkey`) is presentation only: approvals show exact preview/digest inside the
+  window and use the same approval store, executor, policy, verification and audit as the gateway; turns stay in
+  memory only.
 - The fleet report (`sakura remote fleet` / `remote.fleet`) reads only each declared host's existing
   read-only status facts (load, memory, disk, uptime, failed services); no files, secrets or changes.
 - Instant answers without a model run only registered read-only capabilities through the same executor, policy, session
