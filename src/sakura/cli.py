@@ -21,6 +21,7 @@ from .calendar_cli import add_parser as add_calendar_parser
 from .followups_cli import add_parser as add_followups_parser
 from .renewals_cli import add_parser as add_renewals_parser
 from .mail_cli import add_parser as add_mail_parser
+from .capture_cli import add_parser as add_capture_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -159,6 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_followups_parser(sub)
     add_renewals_parser(sub)
     add_mail_parser(sub)
+    add_capture_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)
@@ -366,7 +368,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = data_sub.add_parser("delete")
     sp.add_argument(
         "--scope",
-        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "all"),
+        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "all"),
         required=True,
     )
     sp.add_argument("--apply", action="store_true")
@@ -627,6 +629,15 @@ def _open_app(config_path: str | None, session_name: str | None = None) -> Sakur
 
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
+    # Convenience: `sakura capture "call Priya tomorrow"` is `sakura capture add ...`.
+    capture_subs = {"add", "inbox", "list", "show", "accept", "route", "drop", "delete", "expenses", "hotkey"}
+    if (
+        len(raw_argv) >= 2
+        and raw_argv[0] == "capture"
+        and raw_argv[1] not in capture_subs
+        and not raw_argv[1].startswith("-")
+    ):
+        raw_argv = ["capture", "add", *raw_argv[1:]]
     # Convenience: `sakura ?sysadmin ...`, `sakura ?sakura`, `sakura files ...` route offline.
     if raw_argv and (
         raw_argv[0].startswith("?") or raw_argv[0] in NAMESPACES

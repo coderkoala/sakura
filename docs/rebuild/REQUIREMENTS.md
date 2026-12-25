@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v6`; v1–v5 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail +
+- Data scope: versioned JSON bundle (`sakura.data-export/v7`; v1–v6 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -952,6 +952,35 @@ baseline, `1.3 Triage queue`). Details: [SPEC-mail.md](SPEC-mail.md).
   search, read/label changes, v6 export mail=5 mode 0600, delete/restore and live verify
   mail FTS 5/5.
 
+### `R30` Unified capture inbox and quick-capture entry — **IMPLEMENTED** (26 December 2026)
+
+Seventh foundational slice from the owner's personal-assistant list (`3.1 Unified capture
+inbox`, `12.1 One inbox`) plus `12.2` quick-capture hotkey. Details:
+[SPEC-capture.md](SPEC-capture.md).
+
+- SQLite migration 15 adds `captures` and `expenses`. `capture add` / `sakura capture
+  TEXT` stores text + deterministic suggestion only; `capture inbox/list/show`, `accept`,
+  `route DEST` with overrides, `drop`, `delete`, `expenses`. Routing creates real items:
+  todo -> commitments, reminder -> jobs reminder, note -> explicit memory, event -> local
+  ICS calendar, expense -> local expense record; failures leave capture in inbox.
+- Prefix parser (`todo:`, `remind:`/`reminder:`, `note:`, `event:`, `expense:`) resolves
+  TODO deadlines (commitments parser), reminder relative/clock/ISO times, event date/time
+  ranges (+1h default/tz), expense amount/currency/date (default NPR); simple unprefixed
+  heuristics for remind/todo/currency-amount/default note.
+- Quick-capture hotkey: `sakura hotkey --capture` / `sakura capture hotkey` PyQt6+kdialog
+  input saves `source=hotkey`; `--instructions` prints desktop shortcut command. Fake
+  kdialog-run test covers input/cancel/messagebox.
+- Read-only verified shelf capability `captures.inbox {limit?}` with instant `what is in
+  my capture inbox`, `show my capture inbox`, `what did I capture`, `capture inbox`,
+  `check my capture inbox`; gateway read-only `capture [inbox|show ID]`.
+- `data export` bumped to `sakura.data-export/v7` adding `captures`/`expenses` (v1–v6
+  accepted); `data delete --scope captures|expenses|all`; live verify validates rows and
+  reports counts.
+- `tests/test_captures.py` adds 6 tests; live throwaway-home smoke passed five quick
+  captures, instant inbox, accept/route into real commitment/reminder job/memory note/ICS
+  event/expense record, empty inbox after triage, hotkey instructions, and v7
+  export/verify/delete/restore with captures=5 expenses=1.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -985,6 +1014,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R27` | Personal assistant | Reply-debt tracker with nudge drafts, commitment extraction with explicit accept-only save, instant capabilities, data bundle v4 | **Implemented** ([SPEC-followups.md](SPEC-followups.md)) |
 | `R28` | Personal assistant | Renewals/document-expiry radar with explicit metadata, kind lead-time calculations, document pointers (never read), verified capability, data bundle v5 | **Implemented** ([SPEC-renewals.md](SPEC-renewals.md)) |
 | `R29` | Personal assistant | Local mail index from explicit `.eml`/manual inputs, threading/search, unread needs-you/waiting/fyi/junk triage queue with reasons, verified capability, data bundle v6 | **Implemented** ([SPEC-mail.md](SPEC-mail.md)) |
+| `R30` | Personal assistant | Unified capture inbox + quick-capture CLI/hotkey, deterministic suggestions, triage into todo/reminder/note/event/expense, verified inbox capability, data bundle v7 | **Implemented** ([SPEC-capture.md](SPEC-capture.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1078,6 +1108,10 @@ Smaller ideas (all now built; kept here as a record):
   deterministic local rules with manual label override and whole-word matching; read-only
   capability is local-only/verified with recorded `as_of`; delete is secure and mail FTS
   consistency is part of live verify.
+- R30: capture add stores only text+suggestion; destinations are created only on explicit
+  accept/route; failed routing leaves inbox unchanged; no voice/phone sync in this slice;
+  expenses are local records pending a finance ledger; read-only capability is local-only
+  and re-read verified; hotkey capture saves source=hotkey without model/approval.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1184,6 +1218,11 @@ model package where a model was used; evidence and exact output are in the linke
   needs-you=1 waiting=1 fyi=1 junk=1 with one-line reasons; attachment content absent from DB/output; instant
   `triage my mail` matched; thread/search/read/label/auto worked; v6 export mail=5 mode 0600 verified; delete/restore
   round-tripped; live verify ok mail FTS 5/5.
+- **Unified capture inbox** (`SPEC-capture.md`): tests in `tests/test_captures.py` (6 tests) and live throwaway-home
+  smoke: quick captures for todo/reminder/note/event/expense produced suggestions; instant inbox listed all 5; accept/
+  route created real commitment, scheduled reminder job, memory note, ICS event and expense row; inbox empty after;
+  hotkey instructions printed; v7 export verified captures=5 expenses=1 mode 0600, delete/restore round-tripped and
+  live verify ok.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

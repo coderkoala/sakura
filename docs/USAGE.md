@@ -148,9 +148,11 @@ sakura waiting add --person NAME --question TEXT --sent DATE|today|yesterday [--
 sakura commitments extract [--source S] [--direction auto|sent|incoming|unknown] [--as-of DATE] TEXT...|accept [--index N] [--source S] [--direction ...] [--as-of DATE] TEXT...|add --task TASK [--due DATE] [--text TEXT] [--source S] [--direction sent|incoming|unknown]|list [--status open|done|dropped|all] [--within-days N]|show ID|done ID|drop ID|delete ID
 sakura renewals add ITEM --kind KIND --expires YYYY-MM-DD [--lead-days N] [--reference REF] [--file PATH] [--notes TEXT]|list [--kind KIND] [--status all|expired|due|later]|radar [--within-days N] [--kind KIND]|show ID|edit ID [fields...]|delete ID
 sakura mail import PATH... [--mailbox inbox|sent|archive|spam] [--read|--unread]|add --from-email EMAIL [--from-name NAME] [--to EMAIL ...] [--cc EMAIL ...] [--subject TEXT] [--body TEXT|--body-file F] [--received DATE|ISO] [--message-id ID] [--in-reply-to ID] [--mailbox ...] [--read|--unread]|list [--mailbox ...] [--read|--unread] [--limit N]|triage [--limit N]|show ID|thread REF|search QUERY... [--limit N]|read ID|unread ID|label ID CATEGORY|auto|delete ID
+sakura capture TEXT...|add TEXT... [--source S]|inbox [--limit N]|list [--state inbox|triaged|dropped|all]|show ID|accept ID|route ID todo|reminder|note|event|expense [overrides]|drop ID|delete ID|expenses [--limit N]|hotkey [--toolkit auto|qt|kdialog] [--instructions]
+sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1052,6 +1054,46 @@ sakura contacts due
 sakura contacts edit Priya --last-contacted today --clear notes
 ```
 
+## Unified capture inbox
+
+Quickly capture anything locally now and triage it later. Capturing only stores the text
+plus a deterministic suggestion; nothing else is created until you accept/route it.
+
+```bash
+sakura capture "todo: call Priya by Friday"
+sakura capture "remind: stretch @ 2030-01-01T09:00:00+00:00"
+sakura capture "note: remember the milk"
+sakura capture "event: Team meeting @ 2030-01-02 10:00-11:00 UTC"
+sakura capture "expense: 450 NPR lunch on 2026-12-25"
+sakura capture inbox
+sakura capture accept 1                 # triage using the suggested destination/fields
+sakura capture route 2 reminder --at "tomorrow 09:00"
+sakura capture route 4 event --start 2030-01-02T10:00 --end 2030-01-02T11:00 --tz UTC
+sakura capture expenses
+```
+
+Prefixed forms (`todo:`, `remind:`/`reminder:`, `note:`, `event:`, `expense:`) are
+parsed deterministically: todo deadlines use the commitments date resolver; reminders
+accept `TEXT @ WHEN`, `in 10m`, `at tomorrow 09:00` or ISO (missing time requires `--at`
+when routing); events accept `SUMMARY @ YYYY-MM-DD HH:MM[-HH:MM] [TZ]` or leading
+date/time then summary (end defaults start + 1h); expenses parse amount/currency/note and
+optional `on YYYY-MM-DD` (default currency NPR). Simple unprefixed heuristics handle
+`remind ...`, `todo ...`, `<currency><amount>` expenses, otherwise note.
+
+Routing writes into real destinations: **todo** → commitments store (`source=capture`);
+**reminder** → jobs/reminders (scheduled local reminder); **note** → explicit user memory
+(`source=capture`); **event** → local ICS calendar; **expense** → local `expenses` record
+listed by `sakura capture expenses`. Failed routing leaves the capture in the inbox.
+`drop ID` drops an inbox item; `delete ID` securely removes the capture row.
+
+**Quick-capture hotkey:** `sakura hotkey --capture` (or `sakura capture hotkey`) opens a
+small PyQt6 input dialog with kdialog fallback and saves the typed text to the inbox with
+`source=hotkey`; `--instructions` prints the KDE custom shortcut command
+(`sakura hotkey --capture`). The inbox also answers instantly via `captures.inbox`:
+`what is in my capture inbox`, `show my capture inbox`, `what did I capture`. Gateway
+supports read-only `capture [inbox|show ID]`. Data bundle v7 includes captures and
+expenses.
+
 ## Local mail index and triage queue
 
 Sakura can index **explicit local mail inputs** — `.eml` files, a directory of `.eml`
@@ -1266,22 +1308,23 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v6` JSON
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v7` JSON
     bundle of active memories + all conversations + contacts + drafts + waiting items +
-    commitments + renewals + indexed mail with a canonical SHA-256 integrity digest
-    (v1–v5 bundles are still accepted on verify/restore).
+    commitments + renewals + indexed mail + captures + expenses with a canonical SHA-256
+    integrity digest (v1–v6 bundles are still accepted on verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
     (identical memories, contact records, drafts, waiting items, commitments, renewals,
-    mail and conversation IDs skipped); `--replace --apply` requires
+    mail, captures, expenses and conversation IDs skipped); `--replace --apply` requires
     `--confirm-replace`. Validation is atomic and tampered checksums/invalid entries
     change nothing. Bundle restore preserves provenance, sensitivity, expiry, message
     timestamps, metadata, contact fields, draft state/approval/sent timestamps, waiting
-    state, commitment status/deadlines, renewal metadata and mail index records.
-  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|all`
+    state, commitment status/deadlines, renewal metadata, mail index records, capture
+    state/destinations and expenses.
+  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|all`
     previews by default and requires `--apply`; `data prune` does the same for
     expired/retained data. Live verification includes contacts and mail FTS consistency,
-    draft body/state hash checks, waiting/commitment/renewal/mail row validation, and
-    owner-only permissions on an existing local calendar file.
+    draft body/state hash checks, waiting/commitment/renewal/mail/capture/expense row
+    validation, and owner-only permissions on an existing local calendar file.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits

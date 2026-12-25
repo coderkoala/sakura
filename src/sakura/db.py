@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -478,6 +478,35 @@ CREATE TRIGGER IF NOT EXISTS mail_au AFTER UPDATE ON mail_messages BEGIN
 END;
 """
 
+MIGRATION_15 = """
+CREATE TABLE IF NOT EXISTS captures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  text TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'cli',
+  state TEXT NOT NULL CHECK(state IN ('inbox','triaged','dropped')),
+  suggested_destination TEXT NOT NULL,
+  suggested_fields_json TEXT NOT NULL DEFAULT '{}',
+  destination TEXT,
+  fields_json TEXT NOT NULL DEFAULT '{}',
+  target_ref TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  triaged_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_captures_state ON captures(state, id);
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  capture_id INTEGER,
+  amount TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'NPR',
+  note TEXT NOT NULL DEFAULT '',
+  spent_on TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(spent_on, id);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -493,6 +522,7 @@ MIGRATIONS = [
     (12, MIGRATION_12),
     (13, MIGRATION_13),
     (14, MIGRATION_14),
+    (15, MIGRATION_15),
 ]
 
 

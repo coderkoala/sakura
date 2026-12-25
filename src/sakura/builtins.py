@@ -30,6 +30,7 @@ from .capabilities import (
 )
 from .calc import calc_capability
 from .calendar import calendar_capabilities
+from .captures import capture_capabilities
 from .checkups import checkup_capabilities
 from .commitments import commitment_capabilities
 from .compare import compare_capabilities
@@ -1175,8 +1176,9 @@ def default_registry() -> CapabilityRegistry:
     for capability in (
         *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *draft_capabilities(),
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
-        *renewal_capabilities(), *mail_capabilities(), *persona_capabilities(),
-        *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),
+        *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
+        *persona_capabilities(), *tidy_capabilities(), *pdf_capabilities(),
+        *undo_capabilities(),
     ):
         registry.register(capability)
 

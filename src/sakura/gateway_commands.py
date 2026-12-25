@@ -10,6 +10,7 @@ from .manifest_bridge import (
     format_bridge_payload,
 )
 from .calendar import format_event as calendar_event_lines, availability_lines
+from .captures import capture_summary
 from .commitments import commitment_summary
 from .contacts import city_today, format_card, summary_line, summary_of
 from .drafts import summary_line as draft_summary_line
@@ -48,6 +49,7 @@ class GatewayCommands:
                 "  commitments [list|show ID]  open promised tasks and deadlines (extract/accept via CLI)",
                 "  renewals [list|radar|show ID]  renewals and document-expiry metadata with lead-time alerts (add/edit via CLI)",
                 "  mail [triage|list|show ID|thread REF]  local mail index and unread triage queue (import/add via CLI)",
+                "  capture [inbox|show ID]  quick-capture inbox and triage suggestions (add/accept via CLI or hotkey)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -697,6 +699,27 @@ class GatewayCommands:
                     lines.append(f"#{item['id']} [{item['category'].upper()}] {item['from']} — {item['subject'] or '(no subject)'} — {item['received_at']}")
             else:
                 lines.append("usage: mail | mail triage | mail list | mail show ID | mail thread REF  (import/add via CLI)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_capture(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            if not tokens or tokens[0] == "inbox":
+                items = self.app.captures.list(state="inbox")
+                for item in items:
+                    lines.append(capture_summary(item))
+                if not items:
+                    lines.append("Your capture inbox is empty.")
+            elif tokens[0] == "show" and len(tokens) >= 2:
+                item = self.app.captures.get(int(tokens[1]))
+                lines.append(capture_summary(item))
+                lines.append("text: " + item["text"])
+                if item.get("destination"):
+                    lines.append(f"destination: {item['destination']} target={item.get('target_ref')}")
+            else:
+                lines.append("usage: capture | capture inbox | capture show ID  (add/accept/route via CLI or sakura hotkey --capture)")
         except Exception as exc:
             lines.append(f"error: {exc}")
         self.emit_block(lines)

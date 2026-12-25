@@ -259,7 +259,7 @@ class RenewalDataBundleTests(RenewalsCase):
         today = city_today()
         app.renewals.add("Passport", kind="passport", expires_on=(today + timedelta(days=100)).isoformat(), file_path="/tmp/example-passport.pdf")
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v6")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v7")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual(len(bundle["renewals"]), 1)
         path = self.tmp / "bundle.json"

@@ -59,6 +59,7 @@ SUBCOMMANDS = [
     "commitments",
     "renewals",
     "mail",
+    "capture",
     "conversations",
     "data",
     "jobs",

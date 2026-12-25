@@ -321,7 +321,7 @@ class ContactsDataBundleTests(ContactsCase):
         app.memory.add("user", "normal note")
         bundle = app.data.export_data()
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v6")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v7")
         self.assertEqual(len(bundle["contacts"]), 1)
         bundle_path = self.tmp / "bundle.json"
         app.data.export_to(bundle_path)

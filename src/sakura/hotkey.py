@@ -45,8 +45,79 @@ def instructions() -> list[str]:
         "4. Assign the shortcut Ctrl+Alt+Space (or another key you prefer).",
         "For Hyprland: bind = ALT CTRL, SPACE, exec, sakura hotkey",
         "For X11 window managers such as i3/sway: bind the same key to: exec sakura hotkey",
+        "For quick capture, add another shortcut with command: sakura hotkey --capture (or sakura capture hotkey)",
         "The window keeps the conversation in memory only; risky actions ask for exact approval inside the window.",
     ]
+
+
+def capture_instructions() -> list[str]:
+    return [
+        "Add a KDE shortcut for quick capture (Sakura never edits your shortcut settings):",
+        "1. Open System Settings -> Keyboard -> Shortcuts.",
+        "2. Add a Custom Shortcut with command: sakura hotkey --capture",
+        "3. Assign a key (for example Ctrl+Alt+C).",
+        "Typing text there saves it to the local capture inbox; triage later with `sakura capture inbox` / `sakura capture accept ID`.",
+    ]
+
+
+def run_kdialog_capture(app: Any, run: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None) -> int:
+    """Prompt for one quick capture with kdialog and store it in the inbox (no model/approval needed)."""
+    fake = run is not None
+    run = run or _kdialog_run
+    if not fake and not shutil.which("kdialog"):
+        print("error: quick capture needs PyQt6 or kdialog", file=sys.stderr)
+        return 1
+    result = run([
+        "kdialog", "--title", "Sakura — quick capture", "--inputbox",
+        "Capture anything (todo:, remind:, note:, event:, expense:):", "", "--geometry", "640x150",
+    ])
+    if result.returncode != 0:
+        return 0
+    text = (result.stdout or "").strip()
+    if not text:
+        return 0
+    from .captures import CaptureError, capture_summary
+    try:
+        item = app.captures.add(text, source="hotkey")
+        message = capture_summary(item)
+        code = 0
+    except CaptureError as exc:
+        message = f"Could not capture: {exc}"
+        code = 1
+    print(message)
+    run(["kdialog", "--title", "Sakura — captured", "--msgbox", message, "--geometry", "560x180"])
+    return code
+
+
+def run_qt_capture(app: Any) -> int:
+    from PyQt6 import QtWidgets
+    from .captures import CaptureError, capture_summary
+    app_qt = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
+    text, ok = QtWidgets.QInputDialog.getText(
+        None, "Sakura — quick capture", "Capture anything (todo:, remind:, note:, event:, expense:):"
+    )
+    if not ok or not str(text).strip():
+        return 0
+    try:
+        item = app.captures.add(str(text).strip(), source="hotkey")
+        message = capture_summary(item)
+        code = 0
+    except CaptureError as exc:
+        message = f"Could not capture: {exc}"
+        code = 1
+    print(message)
+    QtWidgets.QMessageBox.information(None, "Sakura — captured", message)
+    return code
+
+
+def run_capture(app: Any, toolkit: str = "auto") -> int:
+    chosen = choose_toolkit(toolkit)
+    if chosen == "qt":
+        return run_qt_capture(app)
+    if chosen == "kdialog":
+        return run_kdialog_capture(app)
+    print("error: quick capture needs PyQt6 or kdialog, and a display", file=sys.stderr)
+    return 1
 
 
 def approval_text(payload: dict[str, Any]) -> str:

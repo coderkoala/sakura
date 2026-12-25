@@ -79,7 +79,8 @@ src/sakura/
   calendar.py, calendar_cli.py Local ICS calendar store, free-slot availability, add/edit/delete capabilities with preview/exact approval/undo; no invitations
   waiting.py, commitments.py, followups_cli.py  Reply-debt tracker with nudge drafts; commitment extraction + explicit accept-only store; read-only verified capabilities; data bundle v4/v5
   renewals.py, renewals_cli.py Renewals/document-expiry metadata, kind lead times, radar alerts, document pointer never read; verified capability; data bundle v5/v6
-  mail.py, mail_cli.py         Local mail index from explicit .eml/manual inputs, FTS search/threading, needs-you/waiting/fyi/junk triage with reasons; verified capability; data bundle v6
+  mail.py, mail_cli.py         Local mail index from explicit .eml/manual inputs, FTS search/threading, needs-you/waiting/fyi/junk triage with reasons; verified capability; data bundle v6/v7
+  captures.py, capture_cli.py  Unified capture inbox + deterministic suggestions, quick-capture CLI/hotkey, triage/route to todo/reminder/note/event/expense; verified inbox capability; data bundle v7
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes

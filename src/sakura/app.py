@@ -9,6 +9,7 @@ from .browser import BrowserAccess, browser_capabilities
 from .builtins import default_registry
 from .calendar import CalendarStore, calendar_capabilities
 from .capabilities import Capability, CapabilityContext, CapabilityRegistry
+from .captures import CaptureStore, capture_capabilities
 from .commitments import CommitmentStore, commitment_capabilities
 from .config import Config, load_config
 from .contacts import ContactStore, contact_capabilities
@@ -64,6 +65,7 @@ class SakuraApp:
     commitments: CommitmentStore
     renewals: RenewalStore
     mail: MailStore
+    captures: CaptureStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -127,6 +129,7 @@ class SakuraApp:
         commitments = CommitmentStore(db)
         renewals = RenewalStore(db)
         mail = MailStore(db)
+        captures = CaptureStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -141,6 +144,7 @@ class SakuraApp:
             commitments=commitments,
             renewals=renewals,
             mail=mail,
+            captures=captures,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -158,6 +162,7 @@ class SakuraApp:
             commitment_store=commitments,
             renewal_store=renewals,
             mail_store=mail,
+            capture_store=captures,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -194,6 +199,7 @@ class SakuraApp:
             *commitment_capabilities(),
             *renewal_capabilities(),
             *mail_capabilities(),
+            *capture_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -234,6 +240,7 @@ class SakuraApp:
             commitments=commitments,
             renewals=renewals,
             mail=mail,
+            captures=captures,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -295,6 +302,7 @@ class SakuraApp:
             commitments=self.commitments,
             renewals=self.renewals,
             mail=self.mail,
+            captures=self.captures,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

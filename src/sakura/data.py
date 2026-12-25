@@ -15,6 +15,12 @@ from pathlib import Path
 from typing import Any
 
 from .audit import AuditLog
+from .captures import (
+    CaptureError,
+    CaptureStore,
+    normalize_capture_entry,
+    normalize_expense_entry,
+)
 from .commitments import (
     CommitmentError,
     CommitmentStore,
@@ -35,7 +41,7 @@ from .privacy import (
     write_private_json,
 )
 
-DATA_EXPORT_SCHEMA = "sakura.data-export/v6"
+DATA_EXPORT_SCHEMA = "sakura.data-export/v7"
 DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v1",
     "sakura.data-export/v2",
@@ -43,6 +49,7 @@ DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v4",
     "sakura.data-export/v5",
     "sakura.data-export/v6",
+    "sakura.data-export/v7",
 )
 
 
@@ -150,6 +157,31 @@ def _mail_key(entry: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _capture_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        entry.get("text"),
+        entry.get("source"),
+        entry.get("state"),
+        entry.get("suggested_destination"),
+        json.dumps(entry.get("suggested_fields") or {}, sort_keys=True, ensure_ascii=False),
+        entry.get("destination"),
+        json.dumps(entry.get("fields") or {}, sort_keys=True, ensure_ascii=False),
+        entry.get("target_ref"),
+        entry.get("triaged_at"),
+    )
+
+
+def _expense_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        entry.get("capture_id"),
+        entry.get("amount"),
+        entry.get("currency"),
+        entry.get("note"),
+        entry.get("spent_on"),
+        entry.get("source"),
+    )
+
+
 class DataManager:
     def __init__(
         self,
@@ -165,6 +197,7 @@ class DataManager:
         commitments: CommitmentStore | None = None,
         renewals: RenewalStore | None = None,
         mail: MailStore | None = None,
+        captures: CaptureStore | None = None,
         conversation_retention_days: int = 0,
     ):
         self.db = db
@@ -178,6 +211,7 @@ class DataManager:
         self.commitments = commitments
         self.renewals = renewals
         self.mail = mail
+        self.captures = captures
         self.conversation_retention_days = int(conversation_retention_days)
 
     # ------------------------------------------------------------------
@@ -192,6 +226,8 @@ class DataManager:
         commitments = self.commitments.export_data() if self.commitments is not None else []
         renewals = self.renewals.export_data() if self.renewals is not None else []
         mail = self.mail.export_data() if self.mail is not None else []
+        captures = self.captures.export_data() if self.captures is not None else []
+        expenses = self.captures.export_expenses() if self.captures is not None else []
         bundle: dict[str, Any] = {
             "schema_version": DATA_EXPORT_SCHEMA,
             "exported_at": utc_now(),
@@ -206,6 +242,8 @@ class DataManager:
             "commitments": commitments,
             "renewals": renewals,
             "mail": mail,
+            "captures": captures,
+            "expenses": expenses,
         }
         bundle["integrity"] = {
             "algorithm": "sha256",
@@ -318,6 +356,24 @@ class DataManager:
             ]
         except MailError as exc:
             raise DataError(f"invalid mail entry: {exc}", code="backup_invalid_entry") from exc
+        captures_raw = payload.get("captures", [])
+        if not isinstance(captures_raw, list):
+            raise DataError("data export captures must be a list", code="backup_invalid_entry")
+        try:
+            captures = [
+                normalize_capture_entry(raw, require_timestamps=True) for raw in captures_raw
+            ]
+        except CaptureError as exc:
+            raise DataError(f"invalid capture entry: {exc}", code="backup_invalid_entry") from exc
+        expenses_raw = payload.get("expenses", [])
+        if not isinstance(expenses_raw, list):
+            raise DataError("data export expenses must be a list", code="backup_invalid_entry")
+        try:
+            expenses = [
+                normalize_expense_entry(raw, require_timestamps=True) for raw in expenses_raw
+            ]
+        except CaptureError as exc:
+            raise DataError(f"invalid expense entry: {exc}", code="backup_invalid_entry") from exc
         return {
             "schema_version": schema_version,
             "exported_at": payload.get("exported_at"),
@@ -332,6 +388,8 @@ class DataManager:
             "commitments": commitments,
             "renewals": renewals,
             "mail": mail_items,
+            "captures": captures,
+            "expenses": expenses,
         }
 
     def _load_bundle_file(self, path: str | Path) -> dict[str, Any]:
@@ -382,6 +440,8 @@ class DataManager:
         commitments = validated["commitments"]
         renewals = validated["renewals"]
         mail_items = validated["mail"]
+        captures = validated["captures"]
+        expenses = validated["expenses"]
 
         existing_memory_keys = {
             _memory_key(item)
@@ -423,6 +483,16 @@ class DataManager:
             if self.mail is not None
             else set()
         )
+        existing_capture_keys = (
+            {_capture_key(entry) for entry in self.captures.export_data()}
+            if self.captures is not None
+            else set()
+        )
+        existing_expense_keys = (
+            {_expense_key(entry) for entry in self.captures.export_expenses()}
+            if self.captures is not None
+            else set()
+        )
         if replace:
             memories_to_add = list(memories)
             conversations_to_add = list(conversations)
@@ -432,6 +502,8 @@ class DataManager:
             commitments_to_add = list(commitments)
             renewals_to_add = list(renewals)
             mail_to_add = list(mail_items)
+            captures_to_add = list(captures)
+            expenses_to_add = list(expenses)
         else:
             memories_to_add = [
                 entry for entry in memories if _memory_key(entry) not in existing_memory_keys
@@ -460,6 +532,12 @@ class DataManager:
                 entry for entry in mail_items
                 if _mail_key(entry) not in existing_mail_keys
                 and (self.mail is None or self.mail.find_by_message_id(entry["message_id"]) is None)
+            ]
+            captures_to_add = [
+                entry for entry in captures if _capture_key(entry) not in existing_capture_keys
+            ]
+            expenses_to_add = [
+                entry for entry in expenses if _expense_key(entry) not in existing_expense_keys
             ]
         messages_to_add = sum(len(conv["messages"]) for conv in conversations_to_add)
         result: dict[str, Any] = {
@@ -511,6 +589,16 @@ class DataManager:
                 "to_add": len(mail_to_add),
                 "skipped_existing": len(mail_items) - len(mail_to_add),
             },
+            "captures": {
+                "in_bundle": len(captures),
+                "to_add": len(captures_to_add),
+                "skipped_existing": len(captures) - len(captures_to_add),
+            },
+            "expenses": {
+                "in_bundle": len(expenses),
+                "to_add": len(expenses_to_add),
+                "skipped_existing": len(expenses) - len(expenses_to_add),
+            },
             "warnings": warnings,
         }
         if not apply:
@@ -527,6 +615,8 @@ class DataManager:
             raise DataError("renewal store is not available", code="backup_invalid_entry")
         if mail_to_add and self.mail is None:
             raise DataError("mail store is not available", code="backup_invalid_entry")
+        if (captures_to_add or expenses_to_add) and self.captures is None:
+            raise DataError("capture store is not available", code="backup_invalid_entry")
 
         try:
             if replace:
@@ -538,6 +628,8 @@ class DataManager:
                 self.db.conn.execute("DELETE FROM commitments")
                 self.db.conn.execute("DELETE FROM renewals")
                 self.db.conn.execute("DELETE FROM mail_messages")
+                self.db.conn.execute("DELETE FROM captures")
+                self.db.conn.execute("DELETE FROM expenses")
             for entry in memories_to_add:
                 self.db.conn.execute(
                     """INSERT INTO memories(
@@ -587,6 +679,12 @@ class DataManager:
             for entry in mail_to_add:
                 assert self.mail is not None
                 self.mail.insert_normalized(entry, commit=False)
+            for entry in captures_to_add:
+                assert self.captures is not None
+                self.captures.insert_normalized(entry, commit=False)
+            for entry in expenses_to_add:
+                assert self.captures is not None
+                self.captures.insert_expense_normalized(entry, commit=False)
             self.db.conn.commit()
         except Exception:
             self.db.conn.rollback()
@@ -604,6 +702,8 @@ class DataManager:
             "commitments": len(commitments_to_add),
             "renewals": len(renewals_to_add),
             "mail": len(mail_to_add),
+            "captures": len(captures_to_add),
+            "expenses": len(expenses_to_add),
         }
         return result
 
@@ -645,8 +745,8 @@ class DataManager:
         }
 
     def delete(self, scope: str, *, apply: bool = False) -> dict[str, Any]:
-        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "all"):
-            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail or all")
+        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "all"):
+            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail, captures, expenses or all")
         memories_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         )
@@ -673,6 +773,12 @@ class DataManager:
         mail_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM mail_messages").fetchone()[0]
         )
+        captures_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM captures").fetchone()[0]
+        )
+        expenses_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0]
+        )
         result = {
             "scope": scope,
             "applied": False,
@@ -687,6 +793,8 @@ class DataManager:
             "commitments": commitments_count if scope in ("commitments", "all") else 0,
             "renewals": renewals_count if scope in ("renewals", "all") else 0,
             "mail": mail_count if scope in ("mail", "all") else 0,
+            "captures": captures_count if scope in ("captures", "all") else 0,
+            "expenses": expenses_count if scope in ("expenses", "all") else 0,
         }
         if apply:
             try:
@@ -706,13 +814,17 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM renewals")
                 if scope in ("mail", "all"):
                     self.db.conn.execute("DELETE FROM mail_messages")
+                if scope in ("captures", "all"):
+                    self.db.conn.execute("DELETE FROM captures")
+                if scope in ("expenses", "all"):
+                    self.db.conn.execute("DELETE FROM expenses")
                 self.db.conn.commit()
             except Exception:
                 self.db.conn.rollback()
                 raise
             if any(
                 result[key]
-                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail")
+                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses")
             ):
                 self.db.secure_vacuum()
             result["applied"] = True
@@ -830,9 +942,16 @@ class DataManager:
         mail_fts = int(
             self.db.conn.execute("SELECT COUNT(*) FROM mail_fts").fetchone()[0]
         )
+        captures_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM captures").fetchone()[0]
+        )
+        expenses_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0]
+        )
         for label, table in (
             ("waiting", "waiting_items"), ("commitments", "commitments"),
             ("renewals", "renewals"), ("mail", "mail_messages"),
+            ("captures", "captures"), ("expenses", "expenses"),
         ):
             try:
                 for row in self.db.conn.execute(f"SELECT * FROM {table}"):
@@ -843,9 +962,15 @@ class DataManager:
                         normalize_commitment_entry(raw, require_timestamps=True)
                     elif label == "renewals":
                         normalize_renewal_entry(raw, require_timestamps=True)
-                    else:
+                    elif label == "mail":
                         raw["unread"] = bool(raw.get("unread"))
                         normalize_mail_entry(raw, require_timestamps=True)
+                    elif label == "captures":
+                        raw["suggested_fields"] = json.loads(raw.get("suggested_fields_json") or "{}")
+                        raw["fields"] = json.loads(raw.get("fields_json") or "{}")
+                        normalize_capture_entry(raw, require_timestamps=True)
+                    else:
+                        normalize_expense_entry(raw, require_timestamps=True)
             except Exception as exc:
                 errors.append(
                     {
@@ -935,6 +1060,8 @@ class DataManager:
                 "commitments": commitments_count,
                 "renewals": renewals_count,
                 "mail": mail_count,
+                "captures": captures_count,
+                "expenses": expenses_count,
             },
         }
         return report
@@ -1032,6 +1159,8 @@ class DataManager:
                 "commitments": len(validated["commitments"]),
                 "renewals": len(validated["renewals"]),
                 "mail": len(validated["mail"]),
+                "captures": len(validated["captures"]),
+                "expenses": len(validated["expenses"]),
                 "include_sensitive": validated["include_sensitive"],
                 "omitted_sensitive_memories": validated["omitted_sensitive_memories"],
                 "omitted_expired_memories": validated["omitted_expired_memories"],

@@ -1097,6 +1097,9 @@ class Gateway(GatewayCommands):
         if command == "mail":
             self.handle_mail(tokens[1:])
             return True
+        if command == "capture":
+            self.handle_capture(tokens[1:])
+            return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])
             return True

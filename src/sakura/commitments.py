@@ -238,6 +238,11 @@ def _find_deadline(text: str, base: date) -> tuple[date, str, int, int] | None:
     return due, raw, start, end
 
 
+def find_deadline(text: str, base: date | None = None) -> tuple[date, str, int, int] | None:
+    """Public wrapper for deterministic deadline detection in explicit text."""
+    return _find_deadline(text, base or city_today())
+
+
 def _clean_task(text: str) -> str:
     text = re.sub(r"\s+", " ", text).strip()
     text = re.sub(r"^(?:to|that)\s+", "", text, flags=re.IGNORECASE)
