@@ -1,5 +1,7 @@
 """Owner decisions: shell context, shell.run, fleet reports and small adjustments."""
 
+import contextlib
+import io
 import os
 import subprocess
 import tempfile
@@ -11,7 +13,9 @@ from support import make_app, make_config
 from test_offline_ux import unreachable_config
 
 from sakura import fleet, planner, shell_context
+from sakura.cli import build_parser
 from sakura.egress import FakeModel
+from sakura.instant import tokens_of
 from sakura.jobs import JobError
 from sakura.plans import parse_step
 from sakura.proc import CancelToken
@@ -33,6 +37,7 @@ class ShellContextTests(unittest.TestCase):
         long = shell_context.from_env({"SAKURA_LAST_COMMAND": "x" * 900, "SAKURA_LAST_STATUS": "bad"})
         self.assertLessEqual(len(long["command"]), 500)
         self.assertIsNone(long["exit_code"])
+        self.assertEqual(tokens_of("what is 15:00 Berlin here?"), ["what", "is", "15:00", "berlin", "here"])
 
     def test_shell_integration_copy_matches(self):
         self.assertEqual(
@@ -112,6 +117,70 @@ class FleetReportTests(unittest.TestCase):
         self.assertIn("box (production): warning", text)
         self.assertIn("failed services: broken.service", text)
         self.assertEqual(fleet.lines({"path": "/tmp/x", "problem": "bad", "hosts": []}), ["error: /tmp/x is ignored: bad"])
+
+
+class AskConversationTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.tmp = Path(self.folder.name).resolve()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)
+
+    def ask(self, app, argv):
+        args = build_parser().parse_args(argv)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = args.func(app, args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_conversation_id_or_last_continues_and_saves_in_that_conversation(self):
+        with FakeModel([{"content": "Next step is Friday."}]) as model:
+            app = make_app(self.tmp, config=make_config(model.url))
+            try:
+                app.conversations.append("conv_older", "user", "Old question", created_at="2026-12-20T10:00:00+00:00")
+                app.conversations.append("conv_older", "assistant", "Old answer", created_at="2026-12-20T10:00:01+00:00")
+                app.conversations.append("conv_saved", "user", "When is the deploy?", created_at="2026-12-24T10:00:00+00:00")
+                app.conversations.append("conv_saved", "assistant", "The deploy is Thursday.", created_at="2026-12-24T10:00:01+00:00")
+                code, _out, err = self.ask(app, ["ask", "--conversation", "last", "--no-stream", "and tomorrow?"])
+                self.assertEqual(code, 0, err)
+                rendered = str(model.requests[0]["messages"])
+                self.assertIn("When is the deploy?", rendered)
+                self.assertIn("The deploy is Thursday.", rendered)
+                self.assertIn("and tomorrow?", rendered)
+                saved = app.conversations.get_messages("conv_saved")
+                self.assertEqual([row["content"] for row in saved][-2:], ["and tomorrow?", "Next step is Friday."])
+                self.assertEqual(len(app.conversations.get_messages("conv_older")), 2)
+                code, _out, err = self.ask(app, ["ask", "--conversation", "conv_saved", "--no-stream", "next?"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(len(app.conversations.get_messages("conv_saved")), 6)
+                code, _out, err = self.ask(app, ["ask", "--conversation", "missing", "--no-stream", "x"])
+                self.assertEqual(code, 1)
+                self.assertIn("no saved conversation", err)
+                code, _out, err = self.ask(app, ["ask", "--conversation", "conv_saved", "--no-save", "--no-stream", "x"])
+                self.assertEqual(code, 2)
+            finally:
+                app.close()
+
+    def test_time_convert_handles_daylight_saving_and_bad_times(self):
+        app = make_app(self.tmp, config=unreachable_config())
+        try:
+            cap = app.registry.get("time.convert")
+            ctx = app.executor.context()
+            summer = cap.run(ctx, cap.validate({"when": "2026-07-01 15:00", "from_zone": "berlin", "to_zone": "tokyo"}))
+            self.assertTrue(summer["supported"])
+            self.assertEqual(summer["converted_utc"], "2026-07-01T13:00:00+00:00")
+            self.assertEqual(summer["source_utc_offset"], "+02:00")
+            self.assertIn("22:00", cap.answer_fn(ctx, {}, summer))
+            here = cap.run(ctx, cap.validate({"when": "15:00", "from_zone": "berlin", "to_zone": "here"}))
+            self.assertTrue(here["supported"])
+            self.assertEqual(here["source_utc_offset"], "+01:00")
+            bad = cap.run(ctx, cap.validate({"when": "25:99", "from_zone": "berlin"}))
+            self.assertFalse(bad["supported"])
+            self.assertIsNone(cap.answer_fn(ctx, {}, bad))
+            self.assertTrue(cap.verify(ctx, {"when": "25:99", "from_zone": "berlin"}, bad).passed)
+        finally:
+            app.close()
 
 
 class ShellRunTests(unittest.TestCase):

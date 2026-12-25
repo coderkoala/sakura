@@ -121,7 +121,7 @@ sakura permissions [--json]              policy/approval rules
 sakura preview ID [--args JSON | --arg key=value]
 sakura do ID [--args JSON | --arg key=value] [--approval-id ID] [--dry-run]
 sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
-sakura ask [--role ROLE] [--provider PROVIDER_ID] [--persona NAME] [--save] [--timeout S] [--no-stream] [--piped] TEXT...
+sakura ask [--role ROLE] [--provider PROVIDER_ID] [--persona NAME] [--save] [--conversation ID|last] [--timeout S] [--no-stream] [--piped] TEXT...
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura local [list|template]|run NAME [--arg k=v] [--dry-run]   commands on this computer declared in local.toml
 sakura routines [list|show NAME|run NAME [--arg k=v] [--dry-run]|template]   named routines (morning, full-disk, share)
@@ -183,6 +183,7 @@ error.
 | `files.search` | read | bounded Python `os.walk` (no symlink following, skips sensitive paths) | re-checks files/sizes/root containment | read-only |
 | `system.status` | read | local `/proc`, `os`, `shutil`, optional `nvidia-smi` | structure/invariant checks | read-only |
 | `time.now` | read | the system clock and time zone data; `timezone` takes a zone or a city | compared with the system's `date` | read-only |
+| `time.convert` | read | converts a clock time or date-time between time zones (`when`, `from_zone`, optional `to_zone`; `here`/`local` means this computer's zone), with DST offsets | both sides are checked to be the same UTC instant with the zone's offset | read-only |
 | `calc.run` | read | a few lines of Python in a child behind a kernel seccomp wall (no files, programs, network or signals; 3 s, 400 MB, 4 KB output); local models only | result is text within the output limit | read-only |
 | `memory.save` | modify (approval always) | saves a suggested user note only after exact-argument approval; verifier reads it back | note id/content/scope match the memory store | one new note per approved call; delete with `sakura memory delete ID` |
 | `ports.port`, `ports.listening` | read | read `/proc/net/tcp*` and process fd links; hidden owners are not named | port/process schema checks | read-only |
@@ -225,6 +226,7 @@ that change nothing and declare example questions and a short answer:
 ? where is my cv                     file names, notes and indexed document lines
 ? find notes about deploy            the same lookup, with paths and line numbers
 ? what time is it in Tokyo           the clock, including other time zones
+? what is 15:00 Berlin here          convert a time between zones (DST-aware, no model)
 ? how many letters are in strawberry numbers: counting, sums, percentages, units, days
 ? convert this file                  names convertible files and prints a quoted command; runs nothing
 ```
@@ -438,7 +440,9 @@ the retrieval search finds matching lines and adds only those (as `local sources
 `?continue` is the short form for continuing the last conversation. In the gateway it resumes the live conversation
 (or the latest explicitly saved conversation) and accepts the next question on the same line (`?continue and tomorrow?`).
 From the shell, `?continue QUESTION` asks in the latest explicitly saved conversation and keeps saving the new turns;
-`?continue` alone shows which saved conversation is latest. Nothing is auto-saved by default: save with `sakura ask
+`?continue` alone shows which saved conversation is latest. From the CLI, continue a saved conversation with
+`sakura ask --conversation ID "question"` or `sakura ask --conversation last "question"`; new turns are saved in that
+same conversation (and `--no-save` cannot be combined with it). Nothing is auto-saved by default: save with `sakura ask
 --save ...` (or existing saved conversations) first. The old `? and tomorrow?` wording is retired.
 
 ### Credentials in the age-encrypted dotfiles store

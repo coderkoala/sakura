@@ -290,7 +290,10 @@ def _run_planner_command(
     json_output: bool = False,
     piped: Piped | None = None,
     persona: str | None = None,
+    conversation_id: str | None = None,
 ) -> int:
+    if conversation_id is not None:
+        save = True
     if stream and not json_output and app.config.gateway_style == "auto" and is_screen(sys.stdout):
         theme = Theme(not os.environ.get("NO_COLOR"))
         ask = partial(
@@ -299,6 +302,7 @@ def _run_planner_command(
             role=role,
             explicit_provider=explicit_provider,
             save=save,
+            conversation_id=conversation_id,
             extended_context=extended_context,
             timeout_s=timeout_s,
             piped=piped,
@@ -331,6 +335,7 @@ def _run_planner_command(
             on_text=on_text,
             cancel_token=token,
             timeout_s=timeout_s,
+            conversation_id=conversation_id,
             piped=piped,
             persona=persona,
             ask_user=_interactive_questioner(json_output),
@@ -549,10 +554,26 @@ def _cmd_dispatch(app: SakuraApp, args) -> int:
 
 def _cmd_ask(app: SakuraApp, args) -> int:
     text = " ".join(args.text).strip()
+    conversation_id = getattr(args, "conversation", None)
+    if conversation_id is not None:
+        if getattr(args, "no_save", False):
+            print("error: --conversation saves the new turns in that conversation; --no-save cannot be used with it", file=sys.stderr)
+            return 2
+        if str(conversation_id).strip().lower() in ("last", "latest"):
+            saved = app.conversations.list_conversations(limit=1)
+            if not saved:
+                print("error: there is no saved conversation to continue", file=sys.stderr)
+                return 1
+            conversation_id = saved[0]["conversation_id"]
+        elif not app.conversations.get_messages(conversation_id):
+            print(f"error: there is no saved conversation {conversation_id!r}; use --conversation last or sakura conversations list", file=sys.stderr)
+            return 1
+        conversation_id = str(conversation_id)
     options = dict(
         role=args.role,
         explicit_provider=args.provider,
         save=bool(getattr(args, "save", False)),
+        conversation_id=conversation_id,
         extended_context=True if getattr(args, "extended_context", False) else None,
         timeout_s=getattr(args, "timeout", None),
         stream=not getattr(args, "no_stream", False),

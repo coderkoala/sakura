@@ -841,6 +841,8 @@ def _resolve_timezone(name: str | None) -> str | None:
     """`Asia/Kathmandu`, `kathmandu` or `new york`. None means this computer's own zone."""
     if not name:
         return None
+    if str(name).strip().lower() in ("here", "local", "my time", "my timezone"):
+        return None
     wanted = name.strip().replace(" ", "_").lower()
     names = timezone_names()
     matches = [zone for zone in names if zone.lower() == wanted]
@@ -897,6 +899,91 @@ def _time_now_verify(
         same_offset and close,
         "time cross-checked with `date`" if same_offset and close else "`date` gives a different time",
         {"date": res.stdout.strip(), "reported": output["local_time"]},
+    )
+
+
+# ---------------------------------------------------------------------------
+# time.convert (backlog: any time between zones)
+
+
+def _time_local_datetime(text: str, zone_name: str) -> datetime:
+    raw = " ".join(str(text).strip().split())
+    zone = ZoneInfo(zone_name)
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            return datetime.strptime(raw, fmt).replace(tzinfo=zone)
+        except ValueError:
+            continue
+    for value in (raw, raw.upper()):
+        for fmt in ("%H:%M:%S", "%H:%M", "%I:%M%p", "%I:%M %p", "%I%p", "%I %p"):
+            try:
+                clock = datetime.strptime(value, fmt).time()
+            except ValueError:
+                continue
+            return datetime.combine(datetime.now(zone).date(), clock).replace(tzinfo=zone)
+    raise ValueError(raw)
+
+
+def _time_convert_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    target = args.get("to_zone") or "this computer's time zone"
+    return {"mutates": False, "effect": f"convert {args['when']} from {args['from_zone']} to {target}", "on": "this computer"}
+
+
+def _time_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        source_name = _resolve_timezone(args["from_zone"]) or local_timezone_name()
+        target_name = _resolve_timezone(args.get("to_zone"))
+        source = _time_local_datetime(args["when"], source_name)
+    except (CapabilityError, ValueError, KeyError):
+        return {"supported": False, "when": args["when"]}
+    target = source.astimezone(ZoneInfo(target_name) if target_name else None)
+    return {
+        "supported": True,
+        "when": args["when"],
+        "from_zone": source_name,
+        "to_zone": target_name or local_timezone_name(),
+        "source_local": source.isoformat(),
+        "converted_local": target.isoformat(),
+        "converted_utc": target.astimezone(timezone.utc).isoformat(),
+        "source_utc_offset": utc_offset(source),
+        "converted_utc_offset": utc_offset(target),
+    }
+
+
+def _time_convert_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str | None:
+    if output.get("supported") is False:
+        return None
+    try:
+        source = datetime.fromisoformat(output["source_local"])
+        target = datetime.fromisoformat(output["converted_local"])
+    except (KeyError, ValueError, TypeError):
+        return None
+    fmt = "%H:%M on %A, %d %B %Y"
+    return (
+        f"{source.strftime(fmt)} in {output['from_zone']} is "
+        f"{target.strftime(fmt)} in {output['to_zone']}."
+    )
+
+
+def _time_convert_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    if output.get("supported") is False:
+        return VerificationResult(True, "time could not be read; the model gets the question")
+    try:
+        source = datetime.fromisoformat(output["source_local"])
+        target = datetime.fromisoformat(output["converted_local"])
+        source_zone = ZoneInfo(output["from_zone"])
+        target_zone = ZoneInfo(output["to_zone"])
+    except (KeyError, ValueError, TypeError):
+        return VerificationResult(False, "converted time result invalid")
+    same_instant = source.astimezone(timezone.utc) == target.astimezone(timezone.utc)
+    offsets_ok = (
+        source.utcoffset() == source_zone.utcoffset(source.replace(tzinfo=None))
+        and target.utcoffset() == target_zone.utcoffset(target.replace(tzinfo=None))
+    )
+    return VerificationResult(
+        same_instant and offsets_ok,
+        "the two clocks are the same instant" if same_instant and offsets_ok else "time zones or instant do not match",
+        {"source_utc": source.astimezone(timezone.utc).isoformat(), "target_utc": target.astimezone(timezone.utc).isoformat()},
     )
 
 
@@ -1501,6 +1588,51 @@ def default_registry() -> CapabilityRegistry:
                 ("what is today's date today", {}),
             ),
             answer_fn=_time_now_answer,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="time.convert",
+            description="Convert a clock time or date-time from one time zone to another (default: this computer's zone).",
+            args={
+                "when": ArgSpec(
+                    "str",
+                    "a time such as 15:00 or 3pm, or a date and time such as 2026-12-25 15:00",
+                    required=True,
+                    pattern=r"(?:[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?(?: ?[AaPp][Mm])?|[0-9]{1,2} ?[AaPp][Mm]|[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)",
+                ),
+                "from_zone": ArgSpec(
+                    "str",
+                    "time zone such as Europe/Berlin, or a city",
+                    required=True,
+                    pattern=r"[A-Za-z][A-Za-z0-9_+/ -]{0,63}",
+                ),
+                "to_zone": ArgSpec(
+                    "str",
+                    "target time zone or city; leave out for this computer's own",
+                    pattern=r"[A-Za-z][A-Za-z0-9_+/ -]{0,63}",
+                ),
+            },
+            risk=frozenset({"read"}),
+            permission="read-only time zone conversion",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=_time_convert_preview,
+            run_fn=_time_convert_run,
+            verify_fn=_time_convert_verify,
+            timeout_s=5.0,
+            on_shelf=True,
+            examples=(
+                ("what is 15:00 berlin here", {"when": "15:00", "from_zone": "berlin", "to_zone": "here"}),
+                ("what time is 15:00 in berlin here", {"when": "15:00", "from_zone": "berlin", "to_zone": "here"}),
+                ("what is 15:00 berlin in tokyo", {"when": "15:00", "from_zone": "berlin", "to_zone": "tokyo"}),
+                ("what time is 15:00 in berlin in tokyo", {"when": "15:00", "from_zone": "berlin", "to_zone": "tokyo"}),
+                ("what is 09:30 new york in kathmandu", {"when": "09:30", "from_zone": "new york", "to_zone": "kathmandu"}),
+                ("what is 3pm berlin here", {"when": "3pm", "from_zone": "berlin", "to_zone": "here"}),
+                ("convert 15:00 berlin to tokyo", {"when": "15:00", "from_zone": "berlin", "to_zone": "tokyo"}),
+            ),
+            answer_fn=_time_convert_answer,
         )
     )
 

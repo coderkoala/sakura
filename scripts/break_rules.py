@@ -414,6 +414,11 @@ DECISIONS = {
  'shell context is not shown': ('planner.py', '            shell_note = shell_context.prompt_note(shell_context.from_env()) if local and not after and piped is None else ""', '            shell_note = ""'),
  'shell hook is not chained': ('../../shell/sakura.bash', '        PROMPT_COMMAND="__sakura_remember_last_command; ${PROMPT_COMMAND}"', '        PROMPT_COMMAND="${PROMPT_COMMAND}"'),
  'fleet hides failed services': ('fleet.py', '    if failed:\n        findings.append("failed services: " + ", ".join(failed))', '    if failed:\n        pass'),
+ 'time conversion ignores the target zone': ('builtins.py', '    target = source.astimezone(ZoneInfo(target_name) if target_name else None)', '    target = source'),
+ 'time conversion raises on a bad time': ('builtins.py', '    except (CapabilityError, ValueError, KeyError):\n        return {"supported": False, "when": args["when"]}', '    except (CapabilityError, ValueError, KeyError):\n        raise'),
+ 'clock time is split into two tokens': ('instant.py', '    return re.findall(r"\\d{1,2}:\\d{2}(?::\\d{2})?|[\\w]+(?:[./-][\\w]+)*%?", normalize(text))', '    return re.findall(r"[\\w]+(?:[./-][\\w]+)*%?", normalize(text))'),
+ 'ask conversation does not resolve last': ('cli_common.py', '        if str(conversation_id).strip().lower() in ("last", "latest"):', '        if False:'),
+ 'ask conversation does not save new turns': ('cli_common.py', '    if conversation_id is not None:\n        save = True', '    if False:\n        save = True'),
 }
 
 area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING, "step7": STEP7, "decisions": DECISIONS, "model_service": MODEL_SERVICE}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
