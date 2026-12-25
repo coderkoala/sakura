@@ -22,6 +22,7 @@ from .waiting import waiting_summary
 from .watchers import event_line as watcher_event_line, folder_summary_line, inbox_lines as watcher_inbox_lines
 from .goals import format_goal, goals_lines, review_lines
 from .ledger import ledger_lines, trust_lines
+from .wellbeing import format_checkin, trend_lines
 from .render import (
     capability_lines,
     json_block,
@@ -62,6 +63,7 @@ class GatewayCommands:
                 "  review [weekly]          deterministic weekly review of goals, commitments, waiting, renewals, captures, watchers and calendar",
                 "  ledger [today|week|approvals]  read-only action ledger from audit, approvals, undo and jobs records",
                 "  trust                    read-only trust levels: what runs without asking, what needs approval, usage history",
+                "  wellbeing [list|show DATE|trend [DAYS]]  local self-reported check-ins and trend summaries (add/edit via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -941,6 +943,50 @@ class GatewayCommands:
                 )
         else:
             lines = [f"error: {result.error or result.status}"]
+        self.emit_block(lines)
+
+    def handle_wellbeing(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            sub = tokens[0].lower() if tokens else "list"
+            if sub == "list":
+                items = self.app.wellbeing.list(limit=30)
+                lines.append("provenance: explicit local wellbeing check-ins (stored only on this computer)")
+                for item in items:
+                    lines.append(format_checkin(item))
+                if not items:
+                    lines.append("No wellbeing check-ins. Add one with: sakura wellbeing add --mood 1-5")
+            elif sub == "show" and len(tokens) > 1:
+                item = self.app.wellbeing.resolve(tokens[1])
+                lines.append(format_checkin(item))
+                if item.get("note"):
+                    lines.append("note: " + item["note"].replace("\n", "\n       "))
+            elif sub == "trend":
+                payload: dict[str, Any] = {}
+                if len(tokens) > 1:
+                    if not tokens[1].isdigit():
+                        lines.append("usage: wellbeing [list|show DATE|trend [DAYS]]")
+                        self.emit_block(lines)
+                        return
+                    payload["days"] = int(tokens[1])
+                result = self.app.executor.execute(
+                    "wellbeing.trends", payload, actor="user", source="cli"
+                )
+                if result.status == "succeeded" and result.output:
+                    lines = trend_lines(result.output)
+                    if result.verification:
+                        lines.append(
+                            "verification: passed" if result.verification.get("passed") else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            else:
+                lines.append(
+                    "usage: wellbeing | wellbeing list | wellbeing show DATE|ID | "
+                    "wellbeing trend [DAYS]  (add/edit/delete via CLI)"
+                )
+        except Exception as exc:
+            lines.append(f"error: {exc}")
         self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:

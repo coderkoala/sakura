@@ -102,8 +102,9 @@ gateway command table and help.
 
 ## Data lifecycle (bundle v9, migration 17)
 
-- `data export` is now `sakura.data-export/v9`, adding `goals` (including each goal's
-  `updates` history); v1–v8 bundles remain accepted (missing `goals` is empty).
+- `data export` became `sakura.data-export/v9` with this slice, adding `goals` (including
+  each goal's `updates` history); v1–v8 bundles remain accepted (missing `goals` is empty).
+  (Later slices moved the current bundle to v10; older bundles stay accepted.)
 - Goal validation on restore rejects malformed rows/updates atomically. Merge skips
   existing goals by `(title, area, horizon, target_date, created_at)`; replace requires
   `--confirm-replace` and deletes/reinserts goals atomically.

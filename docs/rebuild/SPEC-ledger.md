@@ -2,9 +2,10 @@
 
 Implemented 26 December 2026 as the next personal-assistant slice: a read-only **action
 ledger** and **trust-level view** over Sakura's existing local records. No new tables or
-schema changes were needed (migration 17 / data bundle v9 stay unchanged), and no approval,
-audit, undo or job record is changed by these views. The only audit record written is the
-normal executor audit entry for the view capability invocation itself.
+schema changes were needed (at the time migration 17 / data bundle v9; later slices moved
+the current versions to v10 / 18), and no approval, audit, undo or job record is changed
+by these views. The only audit record written is the normal executor audit entry for the
+view capability invocation itself.
 
 ## Action ledger
 

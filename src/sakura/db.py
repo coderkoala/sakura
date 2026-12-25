@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -564,6 +564,21 @@ CREATE TABLE IF NOT EXISTS goals (
 CREATE INDEX IF NOT EXISTS idx_goals_status ON goals(status, target_date, id);
 """
 
+MIGRATION_18 = """
+CREATE TABLE IF NOT EXISTS wellbeing_checkins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  date TEXT NOT NULL UNIQUE,
+  mood INTEGER NOT NULL CHECK(mood BETWEEN 1 AND 5),
+  energy INTEGER CHECK(energy IS NULL OR (energy BETWEEN 1 AND 5)),
+  sleep_hours REAL CHECK(sleep_hours IS NULL OR (sleep_hours >= 0 AND sleep_hours <= 24)),
+  stress INTEGER CHECK(stress IS NULL OR (stress BETWEEN 1 AND 5)),
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wellbeing_date ON wellbeing_checkins(date, id);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -582,6 +597,7 @@ MIGRATIONS = [
     (15, MIGRATION_15),
     (16, MIGRATION_16),
     (17, MIGRATION_17),
+    (18, MIGRATION_18),
 ]
 
 

@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v9`; v1–v8 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals +
+- Data scope: versioned JSON bundle (`sakura.data-export/v10`; v1–v9 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals + wellbeing check-ins +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -1145,6 +1145,41 @@ or data-export changes (stays migration 17 / bundle v9). Details:
   observe, shell.run/memory.save owner-only, audit chain ok, modes off), instant ledger/
   approval/trust answers, read-only preservation of pending approvals, and error paths.
 
+### `R36` Explicit local wellbeing check-ins and trend summaries — **IMPLEMENTED** (26 December 2026)
+
+Thirteenth foundational PA slice: self-reported daily wellbeing check-ins, deterministic
+trend summaries and a verified read-only capability. Details:
+[SPEC-wellbeing.md](SPEC-wellbeing.md).
+
+- SQLite migration 18 adds `wellbeing_checkins` (one row per local date: required mood
+  1–5, optional energy/stress 1–5, finite sleep_hours 0–24, private note <=2000,
+  timestamps). `WellbeingStore` (`src/sakura/wellbeing.py`) validates dates/scales/sleep/
+  notes, refuses duplicate dates with an edit hint, resolves date or id, lists newest first
+  with from/to/days/limit filters, edits and clears optional values, deletes securely with
+  vacuum, and exports rows.
+- `build_wellbeing_trends(store, end_date, days=14)` computes current vs previous equal-
+  length window averages (mood/energy/sleep_hours/stress), deltas, count/missing/coverage,
+  current consecutive-day streak, latest summary and ascending entry summaries with notes
+  excluded. `trend_lines` renders a friendly summary with up/down/same deltas and empty
+  guidance. Read-only local-only shelf capability `wellbeing.trends {days?, on?}` verified
+  by re-running with recorded `to_date`/`days`; instant examples `wellbeing trends`,
+  `how have I been feeling`, `how is my mood`, `how have I been sleeping`,
+  `how am I doing this week`, etc.
+- CLI `sakura wellbeing add|list|show|edit|delete|trend` (`src/sakura/wellbeing_cli.py`)
+  with JSON/human output and clear validation errors; gateway read-only `wellbeing
+  [list|show DATE|trend [DAYS]]` registered in command table/help.
+- Data export bumped to `sakura.data-export/v10` adding `wellbeing` (v1–v9 accepted);
+  duplicate dates/invalid rows rejected atomically; merge by date/replace; `data delete
+  --scope wellbeing|all`; live verify validates rows and reports count; existing schema
+  version assertions updated to v10 and migration set 1..18.
+- `tests/test_wellbeing.py` adds 4 tests (CRUD/validation/filters/secure delete; trends/
+  deltas/streak/empty/errors; instant/verified capability; CLI/gateway/v10 bundle with v9
+  legacy). Live throwaway-home smoke verified 6 check-ins, duplicate/invalid errors, list/
+  show/edit, verified 7-day trend (5 check-ins, 2 missing, coverage 71.4, streak 3,
+  averages 3.8/3.2/7.3/2.8, previous 2.0/2.0/6.0/5.0, deltas +1.8/+1.2/+1.3/-2.2, note
+  excluded), empty window, instant sleep/week/trend answers, v10 export/verify/live/
+  delete/restore with note preserved.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1184,6 +1219,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R33` | Personal assistant | Explicit local folder watchers: metadata-only baseline/new/changed/missing scans, local event inbox, pause/edit/delete, verified read-only capability + CLI/gateway, data bundle v8 | **Implemented** ([SPEC-watchers.md](SPEC-watchers.md)) |
 | `R34` | Personal assistant | Local goals with progress-update history/statuses/targets, verified `goals.list` capability + instant answers, deterministic weekly review across all PA stores (`review.weekly`), CLI/gateway, data bundle v9 | **Implemented** ([SPEC-goals.md](SPEC-goals.md)) |
 | `R35` | Personal assistant | Read-only action ledger over audit/approval/undo/jobs with local-date windows/filters + verified `ledger.actions`, trust-level view observe/confirm/owner-only with usage history and guardrails (`trust.levels`), instant/CLI/gateway | **Implemented** ([SPEC-ledger.md](SPEC-ledger.md)) |
+| `R36` | Personal assistant | Explicit local daily wellbeing check-ins (mood/energy/sleep/stress/note), deterministic trend summaries with previous-window deltas and streak, verified `wellbeing.trends` capability, instant/CLI/gateway, data bundle v10 | **Implemented** ([SPEC-wellbeing.md](SPEC-wellbeing.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1311,6 +1347,13 @@ Smaller ideas (all now built; kept here as a record):
   cleanup; trust levels describe the existing fail-closed policy (no auto-approval or
   overrides added); windows use local dates; verification re-runs against recorded window
   and records and fails if they changed.
+- R36: wellbeing check-ins are explicit self-reported local data, one per local date, no
+  model/network/wearable import and no medical advice; notes are shown only by explicit
+  list/show/edit and never included in trend output; trend windows are equal-length current
+  and previous local-date ranges with 2-decimal averages/deltas, streak ending at window
+  end, verified read-only capability; data bundle v10/migration 18 include check-ins,
+  v1–v9 accepted; no reminders/automatic notifications or encryption beyond Sakura's
+  owner-only DB and secure deletes.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1455,6 +1498,13 @@ model package where a model was used; evidence and exact output are in the linke
   verified showed 82 capabilities = 64 observe + 9 confirm + 9 owner_only, calendar.add_event confirm, system.status
   observe, shell.run/memory.save owner_only, audit chain ok, modes all off; instant ledger/pending/trust answers;
   pending approvals unchanged by read-only views; error paths; temp home cleaned, no schema/export change.
+- **Wellbeing check-ins and trends** (`SPEC-wellbeing.md`): tests in `tests/test_wellbeing.py` (4 tests) and live
+  throwaway-home smoke with `TZ=Asia/Kathmandu`: 6 check-ins added across Dec 18–26; duplicate/invalid errors;
+  window list/show/edit verified; `wellbeing trend --on 2026-12-26 --days 7` verified showed 5 check-ins, 2 missing,
+  coverage 71.4, streak 3, averages mood 3.8/energy 3.2/sleep 7.3/stress 2.8, previous 2.0/2.0/6.0/5.0, deltas
+  +1.8/+1.2/+1.3/-2.2, latest Dec 26, private note absent from trends; human trend lines and verification passed;
+  empty window count 0/missing 7; instant sleep/week/trend answers; error paths; v10 export wellbeing=6 verified
+  FILE/live, delete scope wellbeing 6, restore 6 with note preserved; temp home cleaned.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

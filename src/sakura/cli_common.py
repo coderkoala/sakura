@@ -67,6 +67,7 @@ SUBCOMMANDS = [
     "review",
     "ledger",
     "trust",
+    "wellbeing",
     "conversations",
     "data",
     "jobs",

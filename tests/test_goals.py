@@ -453,7 +453,7 @@ class GoalCapabilityCliTests(GoalsCase):
         app.goals.update(goal["id"], progress=45, note="3 runs done", now="2026-12-24T10:00:00Z")
         app.goals.add("Read 2 books", area="learning", horizon="quarter", now="2026-12-20T09:01:00Z")
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v9")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v10")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual(len(bundle["goals"]), 2)
         path = self.tmp / "bundle.json"
