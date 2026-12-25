@@ -40,3 +40,10 @@ Rules and practice questions for PLAN step 4. They were written before the code 
 
 `scripts/questions/step4-practice.json` contains practice material for retrieval, note suggestions, and style/language
 checks used while building.
+
+## Live retrieval smoke (25 December 2026)
+
+In the throwaway-homed gateway run recorded in `SPEC-step5.md`, a user note added with `sakura memory add` answered a
+local-model question from a neutral working folder: the answer contained the note's launch code, the output listed
+`local sources: note 1 (user)` with its date, provenance showed the local `llama-cpp-local` model and no tool calls,
+and no unrelated project files were shown.

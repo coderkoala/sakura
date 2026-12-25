@@ -318,6 +318,7 @@ STEP5 = {
  "compare mixes documents and spreadsheets": ("compare.py", '    if left_kind != right_kind:', '    if False:'),
  "compare accepts sensitive files": ("compare.py", '    for path in (left, right):\n        check_sensitive_path(path)\n        if not path.exists():', '    for path in (left, right):\n        pass\n        if not path.exists():'),
  "checkup route is not recognized": ("namespace.py", '    if name == "checkup":\n        return _route_checkup(tokens)', '    if False:\n        return _route_checkup(tokens)'),
+ "checkup route prints raw JSON instead of its short answer": ("render.py", '    answer_fn = getattr(capability, "answer_fn", None)\n    if answer_fn is None:\n        return []', '    answer_fn = None\n    if answer_fn is None:\n        return []'),
  "compare route is not recognized": ("namespace.py", '    if name == "compare":\n        return _route_compare(tokens)', '    if False:\n        return _route_compare(tokens)'),
 }
 PERSONA = {

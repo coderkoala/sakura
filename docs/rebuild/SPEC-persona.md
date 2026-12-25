@@ -25,3 +25,10 @@ Rules for the persona/skill slice that lets Sakura use the owner's installed spe
    policy, verification or approvals, and ignore tool/command names Sakura does not provide. Cloud models never
    receive persona text; restricted/unknown/missing personas are simply not injected. Instant persona capabilities
    are `on_shelf` read-only tools and are not added to the fixed model tool prompt.
+
+## Live persona smoke (25 December 2026)
+
+In the throwaway-homed gateway run recorded in `SPEC-step5.md`, a persona file in `SAKURA_PERSONAS_DIR` with a codeword
+only in its instructions was listed, shown, selected with `?persona use`, confirmed active (session selection), and the
+local model then replied to the codeword question with that exact codeword. The throwaway database's `session_state`
+held `assistant.persona = lighthouse`.

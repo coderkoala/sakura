@@ -127,6 +127,41 @@ def provenance_execution(result: Any) -> str:
     return f"provenance: {origin} ({capability_id}); {state}; {proof}"
 
 
+def capability_answer_lines(result: Any, registry: Any, ctx: Any) -> list[str]:
+    """The capability's short human answer for a successful execution, or [] when it has none."""
+    if getattr(result, "status", "") != "succeeded" or getattr(result, "output", None) is None:
+        return []
+    try:
+        capability = registry.get(result.capability_id)
+    except Exception:
+        return []
+    answer_fn = getattr(capability, "answer_fn", None)
+    if answer_fn is None:
+        return []
+    try:
+        said = answer_fn(ctx, result.args, result.output or {})
+    except Exception:
+        return []
+    if said is None:
+        return []
+    lines = [str(line) for line in said] if isinstance(said, (list, tuple)) else str(said).splitlines()
+    return [line for line in lines if str(line).strip()]
+
+
+def capability_route_lines(result: Any, registry: Any, ctx: Any) -> list[str]:
+    """Short human answer for a successful capability route, then its verification and provenance."""
+    lines = capability_answer_lines(result, registry, ctx)
+    if not lines:
+        return []
+    verification = getattr(result, "verification", None) or {}
+    if verification:
+        state = "passed" if verification.get("passed") else "failed"
+        message = verification.get("message") or ""
+        lines.append(f"verification: {state}" + (f" — {message}" if message else ""))
+    lines.append(provenance_execution(result))
+    return lines
+
+
 def provenance_request(
     actor: str | None,
     source: str | None,

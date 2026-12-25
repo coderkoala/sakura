@@ -383,6 +383,9 @@ started or stopped.
 - `docs.compare` compares two documents (text/Markdown/code, PDF/DOCX/EPUB through installed local extractors) line
   by line, or two spreadsheets (CSV/TSV/XLSX with the standard-library XLSX reader) cell by cell per sheet. Mixed
   document/spreadsheet pairs and sensitive paths are refused.
+- In the gateway and shell (`sakura dispatch`), these `?` routes show the short human answer lines (for example
+  `Verdict:` first, then up to five `Finding:` lines and `Next step:`) plus verification and provenance, not the raw
+  JSON card; `--json` (or `sakura do ... --json`) keeps the structured output.
 
 ### Tidying up, with a way back
 
