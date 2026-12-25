@@ -140,10 +140,11 @@ class CapabilityRegistryTests(unittest.TestCase):
         for cap in registry.list():
             self.assertEqual(cap.model_tool_name() in names, not cap.on_shelf)
             self.assertEqual(registry.capability_for_tool_name(cap.model_tool_name()), cap.id)
-        # No generic shell capability exists.
-        self.assertNotIn("shell", ids)
+        # Free-form shell exists only as the owner-approved shell.run (exact approval every time).
+        shell = registry.get("shell.run")
+        self.assertTrue(shell.always_approval and shell.alone and shell.model_local_only)
         self.assertNotIn("exec", ids)
-        self.assertFalse(any("shell" in cap_id or cap_id.endswith(".exec") for cap_id in ids))
+        self.assertFalse(any(cap_id.endswith(".exec") for cap_id in ids))
 
     @staticmethod
     def _required(cap):
@@ -165,6 +166,7 @@ class CapabilityRegistryTests(unittest.TestCase):
             "time.now": {},
             "calc.run": {"code": "1 + 1"},
             "plan.run": {"steps": ["git.status", "system.status"]},
+            "shell.run": {"command": "true"},
         }[cap_id]
 
     def test_typed_validation_rejects_unknown_wrong_types_and_injection(self):

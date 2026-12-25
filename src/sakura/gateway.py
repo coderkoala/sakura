@@ -37,6 +37,7 @@ from .manifest_bridge import (
     bridge_provenance,
     format_bridge_payload,
 )
+from . import fleet as fleet_report
 from .mcp import ask_question_terminal, mcp_lines, mcp_problem
 from .memory import MemoryError as NoteError
 from .namespace import NAMESPACES, note_to_remember, remember_this, route_argv, route_text
@@ -1076,7 +1077,11 @@ class Gateway(GatewayCommands):
             self.handle_manifest(tokens[1:])
             return True
         if command == "remote":
-            self.emit_block(remote_lines(self.app.remote))
+            if tokens[1:2] == ["fleet"]:
+                payload = fleet_report.report(self.app)
+                self.emit_block(fleet_report.lines(payload))
+            else:
+                self.emit_block(remote_lines(self.app.remote))
             return True
         if command == "mcp":
             self.emit_block(mcp_lines(self.app.mcp))

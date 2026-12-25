@@ -17,10 +17,11 @@
      into command output logs. They are created for terminal job outcomes and each successful recurring run,
      redacted, and suppressed by `notify=False`/`--no-notify`. When `DISPLAY`/`WAYLAND_DISPLAY` is set and
      `notify-send` is available, a desktop notification is also attempted (fixed argv, 2 s timeout, ignored on failure).
-   - Scheduled capability approvals: a new pending approval gets TTL covering the due time plus normal approval
-     TTL; an already-approved approval expiring before the scheduled time is refused; an approval that expires
-     before execution ends the job `approval_invalid` without running and notifies. Plans/routines with changing
-     steps require approval and their plan approval becomes per-step approvals at execution.
+   - Scheduled capability approvals: a new pending approval gets TTL `due + 24 hours` (plus a small rounding
+     slack), one run (owner decision 8). An already-approved approval expiring before the scheduled time, or less
+     than 24 hours after it, is refused; an approval that expires before execution ends the job
+     `approval_invalid` without running and notifies. Plans/routines with changing steps require approval and
+     their plan approval becomes per-step approvals at execution.
 2. **Commands on this computer, declared like remote ones.** `local.toml` (`SAKURA_LOCAL`) declares
    `[commands.NAME]` with fixed `run` argv, `changes` (default true), `check` (required for changes), optional
    `expect`, `args` regexes, `timeout_s`, `check_wait_s`, and optional `on_failure` argv. There is no shell;

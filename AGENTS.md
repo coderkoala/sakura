@@ -5,7 +5,9 @@ Interpreter/Codex checkout. The Rust/Codex engine and all upstream build/install
 paths are intentionally removed. Runtime code is standard-library Python 3.11+ with
 SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required. Only the optional browser window (`browser/`) uses Node.
 
-What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
+What to build next, and the rules for it: `docs/rebuild/PLAN.md`; answered owner decisions are
+recorded in `docs/rebuild/OWNER-DECISIONS.md` (and design proposals for screen reading/hotkey window
+in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
 
 ## Architecture map
 
@@ -19,7 +21,7 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/capabilities.py` + `builtins.py` — typed capability contract, `ArgSpec`
   validation, preview/run/verify/idempotency/rollback metadata and built-ins
   (`service.restart`, `service.status`, `media.convert`, `files.search`, `system.status`,
-  `git.status`, `memory.search`, `time.now`, `calc.run`, plus instant capabilities from `instant_caps.py`).
+  `git.status`, `memory.search`, `time.now`, `calc.run`, `shell.run`, plus instant capabilities from `instant_caps.py`).
 - `src/sakura/calc.py` + `calc_child.py` — `calc.run`: a model's Python calculation in a
   child behind a seccomp wall (no files, programs or network; 3 s, 400 MB, 4 KB output),
   parent-owned clock and output limit, and the line naming numbers in an answer that
@@ -65,7 +67,8 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   loopback-only unit, status with unit state + local endpoint probe; no downloads/root.
 - `src/sakura/planner.py` — optional model planning loop over capability tools; streaming
   callbacks, per-call/overall deadlines, cancellation (partial answer not persisted),
-  TTFT/timing fields; fenced untrusted tool results; max steps; no shell capability.
+  TTFT/timing fields; fenced untrusted tool results; max steps; shell commands only through
+  the exact-approval `shell.run` capability (local models only, never in plans/tasks/jobs).
 - `src/sakura/namespace.py` — deterministic offline routing for `?sysadmin`, `?music`,
   `?files`, `?git`, `?tidy`, `?pdf`, `?undo`, `?local`, `?routine`, `?reasoning`, `?persona`,
   `?checkup`, `?disk`, `?backup`, `?project`, `?log`, `?compare`, `?sakura` and CLI dispatch;
@@ -83,6 +86,13 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   `tasks`/`task_steps` tables (migration v3): atomic plan validation, SQLite checkpoints,
   approval wait/resume, explicit interrupted-step retry, stop-on-failure, pause/resume/
   cancel, terminal delete; user CLI/gateway only; no model creation or shell strings.
+- `src/sakura/shell_context.py` — reads the shell's last command and exit code from
+  `SAKURA_LAST_COMMAND`/`SAKURA_LAST_STATUS`, cleans/redacts/caps it, and gives the prompt note
+  (local models only) and `?why` line; never command output. Interactive Bash hook in
+  `shell/sakura.bash` chains `PROMPT_COMMAND` once, opt-out `SAKURA_SHELL_CONTEXT=0`.
+- `src/sakura/fleet.py` — read-only verdict-first report across declared remote computers
+  (`sakura remote fleet`, gateway `remote fleet`, capability `remote.fleet`); uses only
+  each host's read-only status facts, at most 5 findings per host, no files/secrets/changes.
 - `src/sakura/mcp.py` + `mcp_cli.py` — MCP servers declared in `mcp.toml`, trusted tools as typed
   capabilities, and form-mode elicitation shown on an MCP server question card (`inputResponses` +
   `requestState` retry for 2026-07-28 servers, direct requests from older servers; sampling/URL/roots/
@@ -211,9 +221,13 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 
 ## Invariants
 
-- No generic shell/SQL/network/filesystem capability for models; no model-generated shell
-  strings; subprocesses use fixed argv and `shell=False`. Model-written code may run only
-  through `calc.run` inside the seccomp/limit wall, never by loosening `kit_rules.py`.
+- No generic SQL/network/filesystem capability for models. Owner decision 14 permits one
+  free-form shell capability, `shell.run`, with **exact approval every single time**:
+  local models only, `always_approval=True`, `alone=True` (never in plans, tasks or jobs),
+  preview shows the exact command and resolved folder, approval digest binds both, stdout/
+  stderr are bounded and secret-redacted, and verification says Sakura cannot check what
+  changed. All other subprocesses keep fixed argv with `shell=False`; model-written code may
+  run only through `calc.run` inside the seccomp/limit wall, never by loosening `kit_rules.py`.
   Instant answers without a model use only read-only capabilities with declared examples
   and answers, through the executor, policy, session limits and audit log; one unexplained
   word, more than one fitting capability, or nothing found hands the question to the model.
@@ -251,6 +265,11 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   server, tool message and fields; answers are validated against `requestedSchema` and returned as
   `inputResponses` with the exact `requestState` on a retry, or as an older server's direct response. No
   answer with no terminal fails before running; sampling, URL mode, roots, resources and prompts are refused.
+- Owner decisions (25 Dec): scheduled capability approvals last 24 hours after their scheduled time
+  and one run; interactive Bash exports only last command+exit code for local `?why`/questions
+  (never output; cloud never; opt-out); `models service install` writes 0600 units; `browser sync SITE...`
+  accepts sites/URLs directly; `remote.fleet`/`sakura remote fleet` is read-only status only;
+  `shell.run` exact-approval shell exists as above; screen reading and hotkey window are proposals only.
 - Step 7 scheduled/declared work: jobs parse local clock forms and local-zone naive ISO
   timestamps, retry failed/verification-failed attempts with exponential backoff up to
   `max_attempts` (1–20), pause/resume queued/scheduled/running jobs, record notifications in

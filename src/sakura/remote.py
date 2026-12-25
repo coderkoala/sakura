@@ -22,6 +22,7 @@ from typing import Any, Iterator, Sequence
 from . import declared
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .declared import CONTROL, NAME, NAME_RULE, DeclarationError
+from .fleet import evaluate_status, summary_of, verdict_of
 from .policy import PATH_ARG_KEYS
 from .privacy import redact_secrets
 from .proc import run_process
@@ -368,6 +369,8 @@ def remote_capabilities(config: RemoteConfig) -> Iterator[Capability]:
         yield _status_capability(host)
         for command in host.commands.values():
             yield _command_capability(host, command)
+    if config.hosts:
+        yield _fleet_capability(config)
 
 
 def _fill(text: str, args: dict[str, Any], quote: Any = str) -> str:
@@ -496,6 +499,64 @@ def _parse_status(text: str) -> dict[str, Any]:
     }
 
 
+def _status_output(host: RemoteHost, ctx: CapabilityContext) -> dict[str, Any]:
+    result = run_remote(host, ["sh", "-c", STATUS_SCRIPT], ctx, 30.0)
+    if result.problem:
+        raise CapabilityError(result.problem)
+    try:
+        return {"host": host.name, **_parse_status(result.output)}
+    except (IndexError, KeyError, ValueError) as exc:
+        raise CapabilityError(f"{host.name} answered in an unexpected form (is it Linux?): {result.output[:200]!r}") from exc
+
+
+def _fleet_capability(config: RemoteConfig) -> Capability:
+    names = ", ".join(config.hosts)
+
+    def preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+        return {
+            "mutates": False,
+            "effect": f"read-only status report for {len(config.hosts)} computers: {names}",
+            "on": "the declared remote computers; only their status, no files or secrets",
+        }
+
+    def run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+        hosts: list[dict[str, Any]] = []
+        for host in config.hosts.values():
+            try:
+                output = _status_output(host, ctx)
+            except CapabilityError as exc:
+                hosts.append({
+                    "name": host.name, "environment": host.environment, "verdict": "unreachable",
+                    "findings": [str(exc)], "facts": {},
+                })
+            else:
+                hosts.append(evaluate_status(host.name, host.environment, output))
+        summary = summary_of(hosts)
+        return {"hosts": hosts, "summary": summary, "verdict": verdict_of(summary)}
+
+    def verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+        hosts = output.get("hosts") or []
+        answered = sum(item.get("verdict") != "unreachable" for item in hosts)
+        return VerificationResult(
+            bool(hosts) and answered == len(hosts),
+            f"{answered} of {len(hosts)} computers answered with a read-only status",
+        )
+
+    return Capability(
+        id="remote.fleet",
+        description=f"Read-only status report for all declared remote computers ({len(config.hosts)}): load, memory, disk and failed services; no files or secrets",
+        args={},
+        risk=frozenset({"read"}),
+        permission="read-only look at the declared remote computers",
+        idempotency="read-only; safe to retry",
+        rollback="none needed (read-only)",
+        preview_fn=preview,
+        run_fn=run,
+        verify_fn=verify,
+        timeout_s=30.0 * max(1, len(config.hosts)),
+    )
+
+
 def _status_capability(host: RemoteHost) -> Capability:
     def preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         return {
@@ -505,13 +566,7 @@ def _status_capability(host: RemoteHost) -> Capability:
         }
 
     def run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-        result = run_remote(host, ["sh", "-c", STATUS_SCRIPT], ctx, 30.0)
-        if result.problem:
-            raise CapabilityError(result.problem)
-        try:
-            return {"host": host.name, **_parse_status(result.output)}
-        except (IndexError, KeyError, ValueError) as exc:
-            raise CapabilityError(f"{host.name} answered in an unexpected form (is it Linux?): {result.output[:200]!r}") from exc
+        return _status_output(host, ctx)
 
     def verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
         memory, disk = output["memory"], output["disk"]

@@ -149,6 +149,7 @@ class SakuraApp:
             registry.register(capability)
         shelf_caps = [
             *on_shelf,
+            *([registry.get("shell.run")] if registry.has("shell.run") else []),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),

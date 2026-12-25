@@ -5,10 +5,16 @@ command output as untrusted data.
 
 ## Boundaries
 
-- Models never receive arbitrary shell, SQL, filesystem or network execution authority.
-  They may only call registered typed capabilities with validated JSON arguments.
-- Capabilities run fixed argv lists (`shell=False`) or Python APIs; no argument is
-  concatenated into a shell string.
+- Models never receive arbitrary SQL, filesystem or network execution authority. They may only
+  call registered typed capabilities with validated JSON arguments. One owner-approved exception
+  is `shell.run`: a local-only free-form shell capability that requires exact single-use approval
+  every time for the exact command and resolved folder, is `alone=True` (never in plans, tasks or
+  jobs), bounds and redacts output, and reports that Sakura cannot verify what it changed. Cloud
+  models never get it.
+- Every other capability runs fixed argv lists (`shell=False`) or Python APIs; no argument is
+  concatenated into a shell string. Interactive Bash shares only its last command line and exit
+  code (`SAKURA_LAST_COMMAND`/`SAKURA_LAST_STATUS`, opt-out `SAKURA_SHELL_CONTEXT=0`), never
+  command output; local prompts and `?why` use it, cloud models never do.
 - An MCP server is a program that the owner declares in `mcp.toml`. It runs with the owner's rights, and Sakura cannot
   see what it does or sends elsewhere. Sakura therefore starts none before the owner has looked at its tools, runs no
   tool that has changed since, asks for every call except those the owner named as only looking, refuses paths to keys
@@ -18,6 +24,8 @@ command output as untrusted data.
 - Python code written by a model for `calc.run` runs only in a separate child process behind a kernel seccomp wall:
   no files, folders, programs, network, signals or threads, with limits of 3 seconds, 400 MB of memory and 4 KB of
   output. The parent keeps the clock and cuts endless output. What was calculated is in the audit record.
+- The fleet report (`sakura remote fleet` / `remote.fleet`) reads only each declared host's existing
+  read-only status facts (load, memory, disk, uptime, failed services); no files, secrets or changes.
 - Instant answers without a model run only registered read-only capabilities through the same executor, policy, session
   limits and audit log; they never change anything or use the network. One unexplained word, more than one capability
   fitting, or nothing found by a lookup sends the question to the model. `sakura ask` always asks the model.

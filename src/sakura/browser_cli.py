@@ -7,6 +7,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from .browser import BrowserError
 from .config import write_setting
@@ -147,8 +148,24 @@ def setup(app: Any, say: Callable[[str], None] = print, asked: Callable[[str], b
     return 0
 
 
+def _site_names(values: list[str]) -> list[str]:
+    """`reddit.com`, `www.reddit.com` and `https://reddit.com/r/nepal` all mean the same site for a cookie copy."""
+    named: list[str] = []
+    for value in values:
+        text = str(value).strip()
+        if not text:
+            continue
+        host = (urlsplit(text if "://" in text else f"//{text}").hostname or text.split("/", 1)[0]).strip(".").lower()
+        if host.startswith("www."):
+            host = host[4:]
+        if host and host not in named:
+            named.append(host)
+    return named
+
+
 def sync(app: Any, only: list[str], but_not: list[str], say: Callable[[str], None] = print, asked: Callable[[str], bool] = _asked) -> int:
     """Copy sign-ins from Firefox. Says how many, never which."""
+    only, but_not = _site_names(only), _site_names(but_not)
     jar = read_cookies(profile_folder(Path.home()), only=only, but_not=but_not)
     if not jar.cookies:
         say("Firefox has no cookies that fit.")
@@ -157,7 +174,7 @@ def sync(app: Any, only: list[str], but_not: list[str], say: Callable[[str], Non
     say("The model on this computer can then read those pages there, after your OK in each conversation. It asks before every press and text.")
     say("Not copied: saved passwords, container tabs, and sign-ins that end when Firefox closes. Some sites may sign one of the two out.")
     if not only and not but_not:
-        say("To choose: sakura browser sync --only SITE..., or --except SITE... (for example your bank).")
+        say("To choose: sakura browser sync SITE... (for example reddit.com), or --only SITE... / --except SITE... (for example your bank).")
     if not asked("Copy them?"):
         say("Nothing was copied.")
         return 1
@@ -191,7 +208,8 @@ def _browser(app: Any, args: argparse.Namespace) -> int:
         if args.do == "setup":
             return setup(app)
         if args.do == "sync":
-            return sync(app, args.only, args.but_not)
+            sites = ([args.address] if args.address else []) + list(getattr(args, "sites", []))
+            return sync(app, [*args.only, *sites], args.but_not)
         if args.do == "clear":
             return clear(app)
         if args.do is None and args.json:
@@ -207,7 +225,8 @@ def _browser(app: Any, args: argparse.Namespace) -> int:
 def add_parser(sub: Any) -> None:
     parser = sub.add_parser("browser", help="the browser window that you share with Sakura: set it up, open, pause, close")
     parser.add_argument("do", nargs="?", choices=(*COMMANDS, *SPOKEN), metavar="|".join(COMMANDS))
-    parser.add_argument("address", nargs="?", help="for open: where to go")
+    parser.add_argument("address", nargs="?", help="for open: where to go; for sync: a site to copy, such as reddit.com")
+    parser.add_argument("sites", nargs="*", help="for sync: more sites to copy")
     parser.add_argument("--only", nargs="+", default=[], metavar="SITE", help="for sync: only these sites")
     parser.add_argument("--except", nargs="+", default=[], metavar="SITE", dest="but_not", help="for sync: all but these sites")
     parser.add_argument("--json", action="store_true")

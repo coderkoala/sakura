@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -314,6 +315,14 @@ class ModelServiceManager:
             )
         changed = not same
         written = False
+        permissions_changed = False
+        if not dry_run and exists and same and not target_path.is_symlink():
+            try:
+                if stat.S_IMODE(target_path.stat().st_mode) != 0o600:
+                    os.chmod(target_path, 0o600)
+                    permissions_changed = True
+            except OSError as exc:
+                raise ModelServiceError(f"could not set unit permissions {target_path}: {exc}") from exc
         if not dry_run and changed:
             try:
                 target_dir.mkdir(parents=True, exist_ok=True)
@@ -323,7 +332,7 @@ class ModelServiceManager:
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8") as handle:
                         handle.write(spec["unit"])
-                    os.chmod(tmp_name, 0o644)
+                    os.chmod(tmp_name, 0o600)
                     os.replace(tmp_name, target_path)
                 except BaseException:
                     try:
@@ -344,6 +353,7 @@ class ModelServiceManager:
                 "unchanged": bool(exists and same),
                 "changed": changed,
                 "written": written,
+                "permissions_changed": permissions_changed,
                 "force": bool(force),
                 "next_steps": [
                     f"sakura models service start",

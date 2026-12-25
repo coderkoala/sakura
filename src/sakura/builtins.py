@@ -9,6 +9,7 @@ import math
 import os
 import re
 import secrets
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from .documents import citation_text
 from .instant_caps import instant_capabilities
 from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
 from .personas import persona_capabilities
+from .privacy import redact_secrets
 from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .tidy import pdf_capabilities, tidy_capabilities
@@ -54,6 +56,78 @@ def _systemctl(scope: str, *args: str) -> list[str]:
     if scope == "user":
         prefix.append("--user")
     return prefix + list(args)
+
+
+# ---------------------------------------------------------------------------
+# shell.run (owner decision 14: free-form shell, exact approval every time)
+
+SHELL_OUTPUT_CHARS = 12000
+SHELL_TAIL_CHARS = 4000
+
+
+def _shell_program() -> str:
+    return shutil.which("bash") or ("/bin/bash" if Path("/bin/bash").is_file() else "/bin/sh")
+
+
+def _shell_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {
+        "mutates": True,
+        "effect": "run a free-form shell command on this computer (exact approval for this command and folder)",
+        "command": args["command"],
+        "runs in": args["cwd"],
+        "shell": Path(_shell_program()).name,
+        "timeout_s": args["timeout_s"],
+        "on": "this computer",
+        "danger": "anything your user can do; Sakura cannot undo or verify what it changed",
+    }
+
+
+def _shell_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    program = _shell_program()
+    argv = [program, "-c", args["command"]]
+    res = run_process(
+        argv,
+        timeout_s=float(args["timeout_s"]),
+        env=ctx.env,
+        cwd=args["cwd"],
+        cancel_token=ctx.cancel_token,
+        max_output_chars=min(SHELL_OUTPUT_CHARS, int(ctx.max_output_chars or SHELL_OUTPUT_CHARS)),
+        tail_chars=SHELL_TAIL_CHARS,
+    )
+    stdout, _ = redact_secrets(res.stdout)
+    stderr, _ = redact_secrets(res.stderr)
+    output: dict[str, Any] = {
+        "command": args["command"],
+        "cwd": args["cwd"],
+        "returncode": res.returncode,
+        "stdout": stdout,
+        "stderr": stderr,
+        "timed_out": res.timed_out,
+        "cancelled": res.cancelled,
+        "duration_ms": res.duration_ms,
+    }
+    if res.cancelled:
+        raise CapabilityError("shell command cancelled", output)
+    if res.timed_out:
+        raise CapabilityError(f"shell command timed out after {args['timeout_s']} seconds", output)
+    if res.error:
+        raise CapabilityError(res.error, output)
+    if res.returncode != 0:
+        raise CapabilityError(f"shell command exited {res.returncode}", output)
+    return output
+
+
+def _shell_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    finished = (
+        output.get("returncode") == 0
+        and not output.get("timed_out")
+        and not output.get("cancelled")
+        and output.get("command") == args["command"]
+        and output.get("cwd") == args["cwd"]
+    )
+    if not finished:
+        return VerificationResult(False, "the shell command did not finish with exit code 0")
+    return VerificationResult(True, "the shell command exited 0; Sakura cannot check what it changed")
 
 
 # ---------------------------------------------------------------------------
@@ -1430,4 +1504,31 @@ def default_registry() -> CapabilityRegistry:
         )
     )
 
+    registry.register(
+        Capability(
+            id="shell.run",
+            description=(
+                "Run a free-form shell command on this computer when no typed tool can do the job. "
+                "The exact command and folder are shown for your approval every time; it cannot be put in a plan, task or job."
+            ),
+            args={
+                "command": ArgSpec("text", "the shell command to run, exactly as approved", required=True, max_length=4000),
+                "cwd": ArgSpec("str", "folder to run it in", default="."),
+                "timeout_s": ArgSpec("int", "seconds before the command is stopped", default=120, min_value=1, max_value=600),
+            },
+            risk=frozenset({"modify"}),
+            permission="run a free-form shell command on this computer (exact approval every time)",
+            idempotency="not safe to repeat",
+            rollback="none; the exact command and folder are bound to the approval",
+            preview_fn=_shell_preview,
+            run_fn=_shell_run,
+            verify_fn=_shell_verify,
+            timeout_s=610.0,
+            path_args=("cwd",),
+            model_local_only=True,
+            alone=True,
+            always_approval=True,
+            on_shelf=True,
+        )
+    )
     return registry
