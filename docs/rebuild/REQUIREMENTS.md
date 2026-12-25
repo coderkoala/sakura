@@ -584,8 +584,10 @@ questions. It adds no new authority: a library capability has the policy, approv
   `qdbus6 org.kde.ScreenBrightness` (kernel backlight cross-check), set the built-in screen brightness 5–100% with
   preview, exact approval for model calls, re-check and undo text. Added `temperature.now`
   (`src/sakura/library/temperature.py`, 3 tests), read CPU/GPU/NVMe/board temperatures and fan speeds from
-  `/sys/class/hwmon` with invalid/out-of-range values skipped and a clear failure when no sensors exist. Library is now
-  12 capabilities in 8 files and `sakura kit check` says all fine.
+  `/sys/class/hwmon` with invalid/out-of-range values skipped and a clear failure when no sensors exist. Added
+  `files.checksum` (SHA-256 + byte size via `sha256sum`, independently re-checked with `hashlib`) and `files.kind`
+  (MIME type + byte size via `file`, re-checked) in `src/sakura/library/files.py` with 5 tests. Library is now
+  14 capabilities in 9 files and `sakura kit check` says all fine.
 - The shelf: the prompt names subjects, and at most 6 tools are listed below a message. 200 capabilities cost a message no
   more than 7 do.
 - Library tools are for local models only, and none may use the network.
@@ -945,6 +947,12 @@ model package where a model was used; evidence and exact output are in the linke
   sensors: `do temperature.now` succeeded verified `the temperature sensors agree`, reporting `k10temp Tctl 63.2°C`,
   `amdgpu edge 44°C`, `nvme Composite/Sensor 1/2 ~40.9–41.9°C`, `acpitz temp1 63.0°C`, `mt7921_phy0 44°C`,
   `acpi_fan fan1 2900 rpm`; instant `how hot is my cpu` answered with the full sensor list and fan line.
+- **Files checksum/kind capability** (`src/sakura/library/files.py`): tests in `tests/library/test_files.py` cover
+  checksum/kind reads, missing files, folders, and missing programs; `sakura kit check files` and `tests/library`
+  passed. Live throwaway-home check on a controlled `report.pdf`: `do files.checksum` succeeded verified `SHA-256
+  efb64b...` matching the system `sha256sum` (23 bytes); `do files.kind` succeeded verified
+  `the file type is application/pdf` (23 bytes); instant `what is the sha256 of report.pdf` answered with the same
+  SHA-256 and byte count.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
