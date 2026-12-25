@@ -58,6 +58,7 @@ SUBCOMMANDS = [
     "waiting",
     "commitments",
     "renewals",
+    "mail",
     "conversations",
     "data",
     "jobs",

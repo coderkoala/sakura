@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v5`; v1–v4 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals +
+- Data scope: versioned JSON bundle (`sakura.data-export/v6`; v1–v5 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -925,6 +925,33 @@ Fifth foundational slice from the owner's personal-assistant list (`2.8 Renewals
   calculations, document-pointer secrecy, instant due/30-day answers, verified radar,
   edit/delete, v5 export/verify/restore with renewals=3 and live verify ok.
 
+### `R29` Local mail index and triage queue — **IMPLEMENTED** (26 December 2026)
+
+Sixth foundational slice from the owner's personal-assistant list (`1.2 Thread brief`
+baseline, `1.3 Triage queue`). Details: [SPEC-mail.md](SPEC-mail.md).
+
+- SQLite migration 14 adds `mail_messages` + `mail_fts` triggers. Explicit local inputs
+  only: `.eml` files/directories via stdlib email parsing (decoded headers, Date→UTC,
+  Message-ID dedupe, References/In-Reply-To threading, text body preferred/HTML stripped,
+  attachments skipped/never stored) and manual `mail add`. No mail account/network/fetch.
+- Local deterministic triage classifies unread messages into `needs-you`, `waiting`, `fyi`,
+  `junk` with one-line reasons (whole-word matching; manual label overrides; read/unread
+  state; spam/automated/no-reply/newsletter junk; outgoing waiting; sender follow-up
+  waiting; action/question needs-you; receipts/other fyi). Phone-friendly grouped output.
+- CLI `sakura mail import|add|list|triage|show|thread|search|read|unread|label|delete`;
+  `mail triage` runs verified read-only local-only shelf capability `mail.triage` with
+  instant `what needs my attention in mail`, `triage my mail`, `what mail needs a reply`,
+  `show my mail triage`, `check my mail queue`; gateway read-only
+  `mail [triage|list|show ID|thread REF]`.
+- `data export` bumped to `sakura.data-export/v6` adding `mail` (v1–v5 accepted);
+  `data delete --scope mail|all`; live verify validates mail rows and includes mail FTS
+  consistency.
+- `tests/test_mail.py` adds 5 tests; live throwaway-home smoke passed 4 inbox `.eml` files
+  + duplicate skip + sent import, verified triage counts needs-you/waiting/fyi/junk
+  1/1/1/1 with reasons, attachment secret absent from DB/output, instant triage, thread/
+  search, read/label changes, v6 export mail=5 mode 0600, delete/restore and live verify
+  mail FTS 5/5.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -957,6 +984,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R26` | Personal assistant | Local ICS calendar, natural-language free-slot availability, event add/edit/delete with preview/exact approval/undo | **Implemented** ([SPEC-calendar.md](SPEC-calendar.md)) |
 | `R27` | Personal assistant | Reply-debt tracker with nudge drafts, commitment extraction with explicit accept-only save, instant capabilities, data bundle v4 | **Implemented** ([SPEC-followups.md](SPEC-followups.md)) |
 | `R28` | Personal assistant | Renewals/document-expiry radar with explicit metadata, kind lead-time calculations, document pointers (never read), verified capability, data bundle v5 | **Implemented** ([SPEC-renewals.md](SPEC-renewals.md)) |
+| `R29` | Personal assistant | Local mail index from explicit `.eml`/manual inputs, threading/search, unread needs-you/waiting/fyi/junk triage queue with reasons, verified capability, data bundle v6 | **Implemented** ([SPEC-mail.md](SPEC-mail.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1045,6 +1073,11 @@ Smaller ideas (all now built; kept here as a record):
   opened/read/indexed/printed, and sensitive paths are refused; lead-time defaults are
   per kind (passport ~six months) and overridable; radar is read-only/verified with
   recorded `as_of`; no file-date scanning or automatic creation in this slice.
+- R29: mail index is explicit local `.eml`/manual input only; no mail account/network/
+  server access and no automatic ingestion; attachments are not stored; triage is
+  deterministic local rules with manual label override and whole-word matching; read-only
+  capability is local-only/verified with recorded `as_of`; delete is secure and mail FTS
+  consistency is part of live verify.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1146,6 +1179,11 @@ model package where a model was used; evidence and exact output are in the linke
   expired 3d; document content never appeared; instant due/30-day answers filtered correctly; verified radar count
   3; edit domain due/later; delete Visa; v5 export verified renewals=3 mode 0600, delete/restore round-tripped and
   live verify ok.
+- **Local mail index/triage** (`SPEC-mail.md`): tests in `tests/test_mail.py` (5 tests) and live throwaway-home
+  smoke: 4 inbox `.eml` files imported, duplicate rerun skipped 4, sent imported read; verified triage counts
+  needs-you=1 waiting=1 fyi=1 junk=1 with one-line reasons; attachment content absent from DB/output; instant
+  `triage my mail` matched; thread/search/read/label/auto worked; v6 export mail=5 mode 0600 verified; delete/restore
+  round-tripped; live verify ok mail FTS 5/5.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

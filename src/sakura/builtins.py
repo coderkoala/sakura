@@ -37,6 +37,7 @@ from .contacts import contact_capabilities
 from .documents import citation_text
 from .drafts import draft_capabilities
 from .instant_caps import instant_capabilities
+from .mail import mail_capabilities
 from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
 from .personas import persona_capabilities
 from .privacy import redact_secrets
@@ -1174,8 +1175,8 @@ def default_registry() -> CapabilityRegistry:
     for capability in (
         *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *draft_capabilities(),
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
-        *renewal_capabilities(), *persona_capabilities(), *tidy_capabilities(),
-        *pdf_capabilities(), *undo_capabilities(),
+        *renewal_capabilities(), *mail_capabilities(), *persona_capabilities(),
+        *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),
     ):
         registry.register(capability)
 

@@ -147,9 +147,10 @@ sakura calendar list [--from DATE] [--to DATE] [--tz TZ]|show UID [--tz TZ]|free
 sakura waiting add --person NAME --question TEXT --sent DATE|today|yesterday [--expected-by DATE] [--channel C] [--note TEXT]|list [--state waiting|answered|closed|all] [--person NAME] [--older-than-days N]|show ID|answer ID|close ID|delete ID|nudge ID [--to EMAIL]
 sakura commitments extract [--source S] [--direction auto|sent|incoming|unknown] [--as-of DATE] TEXT...|accept [--index N] [--source S] [--direction ...] [--as-of DATE] TEXT...|add --task TASK [--due DATE] [--text TEXT] [--source S] [--direction sent|incoming|unknown]|list [--status open|done|dropped|all] [--within-days N]|show ID|done ID|drop ID|delete ID
 sakura renewals add ITEM --kind KIND --expires YYYY-MM-DD [--lead-days N] [--reference REF] [--file PATH] [--notes TEXT]|list [--kind KIND] [--status all|expired|due|later]|radar [--within-days N] [--kind KIND]|show ID|edit ID [fields...]|delete ID
+sakura mail import PATH... [--mailbox inbox|sent|archive|spam] [--read|--unread]|add --from-email EMAIL [--from-name NAME] [--to EMAIL ...] [--cc EMAIL ...] [--subject TEXT] [--body TEXT|--body-file F] [--received DATE|ISO] [--message-id ID] [--in-reply-to ID] [--mailbox ...] [--read|--unread]|list [--mailbox ...] [--read|--unread] [--limit N]|triage [--limit N]|show ID|thread REF|search QUERY... [--limit N]|read ID|unread ID|label ID CATEGORY|auto|delete ID
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1051,6 +1052,37 @@ sakura contacts due
 sakura contacts edit Priya --last-contacted today --clear notes
 ```
 
+## Local mail index and triage queue
+
+Sakura can index **explicit local mail inputs** — `.eml` files, a directory of `.eml`
+files, or manual `mail add` messages. There is no mail account, network, server login or
+background fetch, and attachments are not stored (only envelope/header metadata and the
+text body; HTML-only bodies are stripped to text). Imported messages are deduplicated by
+`Message-ID`; sent messages (`--mailbox sent`) default to read; replies thread by
+`References`/`In-Reply-To`/`Message-ID`.
+
+```bash
+sakura mail import ~/mail-export/ --mailbox inbox
+sakura mail add --from-email priya@example.com --from-name "Priya" --to me@example.com \
+  --subject "Quote?" --body "Could you confirm the quote by Friday?"
+sakura mail triage
+sakura mail list --unread
+sakura mail thread <thread-id-or-message-id>
+sakura mail search quote
+sakura mail read 12          # remove from unread triage queue
+sakura mail label 12 needs-you|waiting|fyi|junk|auto   # manual override / clear
+```
+
+Triage classifies unread mail locally into four phone-friendly groups, each with a
+one-line reason and age: **NEEDS-YOU** (direct question/request/action words),
+**WAITING** (sender promised to follow up, or outgoing sent request awaiting reply),
+**FYI** (informational/receipts/notifications), **JUNK** (spam, automated/no-reply
+senders, newsletters/promotional wording). `mail triage` runs the verified read-only
+capability `mail.triage`; instant `triage my mail`, `what needs my attention in mail`,
+`what mail needs a reply` and `show my mail triage` work without a model. Gateway supports
+read-only `mail [triage|list|show ID|thread REF]`. `mail show ID` prints the body; `delete`
+securely deletes the message with SQLite vacuum. Data bundle v6 includes indexed mail.
+
 ## Renewals and document-expiry radar
 
 Explicit local metadata only — Sakura never scans files automatically and never reads or
@@ -1234,22 +1266,22 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v5` JSON
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v6` JSON
     bundle of active memories + all conversations + contacts + drafts + waiting items +
-    commitments + renewals with a canonical SHA-256 integrity digest (v1–v4 bundles are
-    still accepted on verify/restore).
+    commitments + renewals + indexed mail with a canonical SHA-256 integrity digest
+    (v1–v5 bundles are still accepted on verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
-    (identical memories, contact records, drafts, waiting items, commitments, renewals
-    and conversation IDs skipped); `--replace --apply` requires `--confirm-replace`.
-    Validation is atomic and tampered checksums/invalid entries change nothing. Bundle
-    restore preserves provenance, sensitivity, expiry, message timestamps, metadata,
-    contact fields, draft state/approval/sent timestamps, waiting state, commitment
-    status/deadlines and renewal metadata.
-  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|all`
+    (identical memories, contact records, drafts, waiting items, commitments, renewals,
+    mail and conversation IDs skipped); `--replace --apply` requires
+    `--confirm-replace`. Validation is atomic and tampered checksums/invalid entries
+    change nothing. Bundle restore preserves provenance, sensitivity, expiry, message
+    timestamps, metadata, contact fields, draft state/approval/sent timestamps, waiting
+    state, commitment status/deadlines, renewal metadata and mail index records.
+  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|all`
     previews by default and requires `--apply`; `data prune` does the same for
-    expired/retained data. Live verification includes contacts FTS consistency, draft
-    body/state hash checks, waiting/commitment/renewal row validation, and owner-only
-    permissions on an existing local calendar file.
+    expired/retained data. Live verification includes contacts and mail FTS consistency,
+    draft body/state hash checks, waiting/commitment/renewal/mail row validation, and
+    owner-only permissions on an existing local calendar file.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits

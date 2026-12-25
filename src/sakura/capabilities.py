@@ -234,6 +234,7 @@ class CapabilityContext:
     waiting: Any = None
     commitments: Any = None
     renewals: Any = None
+    mail: Any = None
     web: Any = None  # what the question that is being answered may look up (web.Lookups)
     undo_store: Any = None  # newest reversible local file changes, for undo.last
     ask_user: Any = None  # interactive callback for a question from somebody else's tool (MCP elicitation)

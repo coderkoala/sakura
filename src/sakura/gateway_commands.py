@@ -13,6 +13,7 @@ from .calendar import format_event as calendar_event_lines, availability_lines
 from .commitments import commitment_summary
 from .contacts import city_today, format_card, summary_line, summary_of
 from .drafts import summary_line as draft_summary_line
+from .mail import mail_summary, triage_lines
 from .renewals import format_renewal, radar_lines
 from .waiting import waiting_summary
 from .render import (
@@ -46,6 +47,7 @@ class GatewayCommands:
                 "  waiting [list|show ID]  questions sent and still awaiting a reply (add/nudge via CLI)",
                 "  commitments [list|show ID]  open promised tasks and deadlines (extract/accept via CLI)",
                 "  renewals [list|radar|show ID]  renewals and document-expiry metadata with lead-time alerts (add/edit via CLI)",
+                "  mail [triage|list|show ID|thread REF]  local mail index and unread triage queue (import/add via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -664,6 +666,37 @@ class GatewayCommands:
                     lines.append("notes: " + item["notes"])
             else:
                 lines.append("usage: renewals | renewals list | renewals radar | renewals show ID  (add/edit via sakura renewals ...)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_mail(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            today = city_today()
+            if not tokens or tokens[0] == "triage":
+                lines.extend(triage_lines(self.app.mail.triage(limit=20, today=today)))
+            elif tokens[0] == "list":
+                messages = self.app.mail.list(limit=30)
+                for message in messages:
+                    item = mail_summary(message, today)
+                    lines.append(f"#{item['id']} [{item['category'].upper()}] {item['from']} — {item['subject'] or '(no subject)'} — {item['age_days']}d")
+                if not messages:
+                    lines.append("No messages.")
+            elif tokens[0] == "show" and len(tokens) >= 2:
+                message = self.app.mail.get(int(tokens[1]))
+                item = mail_summary(message, today)
+                lines.append(f"#{item['id']} [{item['category'].upper()}] {item['from']} — {item['subject'] or '(no subject)'}")
+                lines.append(f"reason: {item['reason']}")
+                lines.append("--- body ---")
+                lines.extend((message["body"] or "(empty)").splitlines())
+            elif tokens[0] == "thread" and len(tokens) >= 2:
+                thread = self.app.mail.thread(" ".join(tokens[1:]), today=today)
+                lines.append(f"thread {thread['thread_id']} — {thread['count']} message(s) — {', '.join(thread['participants'])}")
+                for item in thread["messages"]:
+                    lines.append(f"#{item['id']} [{item['category'].upper()}] {item['from']} — {item['subject'] or '(no subject)'} — {item['received_at']}")
+            else:
+                lines.append("usage: mail | mail triage | mail list | mail show ID | mail thread REF  (import/add via CLI)")
         except Exception as exc:
             lines.append(f"error: {exc}")
         self.emit_block(lines)

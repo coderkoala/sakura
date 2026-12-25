@@ -24,6 +24,7 @@ from .contacts import ContactError, ContactStore, normalize_contact_entry
 from .conversations import ConversationError, ConversationStore
 from .db import Database, utc_now
 from .drafts import DraftError, DraftStore, normalize_draft_entry
+from .mail import MailError, MailStore, normalize_mail_entry
 from .memory import MemoryError, MemoryStore
 from .renewals import RenewalError, RenewalStore, normalize_renewal_entry
 from .waiting import WaitingError, WaitingStore, normalize_waiting_entry
@@ -34,13 +35,14 @@ from .privacy import (
     write_private_json,
 )
 
-DATA_EXPORT_SCHEMA = "sakura.data-export/v5"
+DATA_EXPORT_SCHEMA = "sakura.data-export/v6"
 DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v1",
     "sakura.data-export/v2",
     "sakura.data-export/v3",
     "sakura.data-export/v4",
     "sakura.data-export/v5",
+    "sakura.data-export/v6",
 )
 
 
@@ -129,6 +131,25 @@ def _renewal_key(entry: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _mail_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        entry.get("message_id"),
+        entry.get("thread_id"),
+        entry.get("mailbox"),
+        entry.get("from_name"),
+        entry.get("from_email"),
+        tuple(entry.get("to") or []),
+        tuple(entry.get("cc") or []),
+        entry.get("subject"),
+        entry.get("body"),
+        entry.get("received_at"),
+        entry.get("in_reply_to"),
+        bool(entry.get("unread")),
+        entry.get("manual_category"),
+        entry.get("source"),
+    )
+
+
 class DataManager:
     def __init__(
         self,
@@ -143,6 +164,7 @@ class DataManager:
         waiting: WaitingStore | None = None,
         commitments: CommitmentStore | None = None,
         renewals: RenewalStore | None = None,
+        mail: MailStore | None = None,
         conversation_retention_days: int = 0,
     ):
         self.db = db
@@ -155,6 +177,7 @@ class DataManager:
         self.waiting = waiting
         self.commitments = commitments
         self.renewals = renewals
+        self.mail = mail
         self.conversation_retention_days = int(conversation_retention_days)
 
     # ------------------------------------------------------------------
@@ -168,6 +191,7 @@ class DataManager:
         waiting = self.waiting.export_data() if self.waiting is not None else []
         commitments = self.commitments.export_data() if self.commitments is not None else []
         renewals = self.renewals.export_data() if self.renewals is not None else []
+        mail = self.mail.export_data() if self.mail is not None else []
         bundle: dict[str, Any] = {
             "schema_version": DATA_EXPORT_SCHEMA,
             "exported_at": utc_now(),
@@ -181,6 +205,7 @@ class DataManager:
             "waiting": waiting,
             "commitments": commitments,
             "renewals": renewals,
+            "mail": mail,
         }
         bundle["integrity"] = {
             "algorithm": "sha256",
@@ -284,6 +309,15 @@ class DataManager:
             ]
         except RenewalError as exc:
             raise DataError(f"invalid renewal entry: {exc}", code="backup_invalid_entry") from exc
+        mail_raw = payload.get("mail", [])
+        if not isinstance(mail_raw, list):
+            raise DataError("data export mail must be a list", code="backup_invalid_entry")
+        try:
+            mail_items = [
+                normalize_mail_entry(raw, require_timestamps=True) for raw in mail_raw
+            ]
+        except MailError as exc:
+            raise DataError(f"invalid mail entry: {exc}", code="backup_invalid_entry") from exc
         return {
             "schema_version": schema_version,
             "exported_at": payload.get("exported_at"),
@@ -297,6 +331,7 @@ class DataManager:
             "waiting": waiting,
             "commitments": commitments,
             "renewals": renewals,
+            "mail": mail_items,
         }
 
     def _load_bundle_file(self, path: str | Path) -> dict[str, Any]:
@@ -346,6 +381,7 @@ class DataManager:
         waiting_items = validated["waiting"]
         commitments = validated["commitments"]
         renewals = validated["renewals"]
+        mail_items = validated["mail"]
 
         existing_memory_keys = {
             _memory_key(item)
@@ -382,6 +418,11 @@ class DataManager:
             if self.renewals is not None
             else set()
         )
+        existing_mail_keys = (
+            {_mail_key(entry) for entry in self.mail.export_data()}
+            if self.mail is not None
+            else set()
+        )
         if replace:
             memories_to_add = list(memories)
             conversations_to_add = list(conversations)
@@ -390,6 +431,7 @@ class DataManager:
             waiting_to_add = list(waiting_items)
             commitments_to_add = list(commitments)
             renewals_to_add = list(renewals)
+            mail_to_add = list(mail_items)
         else:
             memories_to_add = [
                 entry for entry in memories if _memory_key(entry) not in existing_memory_keys
@@ -413,6 +455,11 @@ class DataManager:
             ]
             renewals_to_add = [
                 entry for entry in renewals if _renewal_key(entry) not in existing_renewal_keys
+            ]
+            mail_to_add = [
+                entry for entry in mail_items
+                if _mail_key(entry) not in existing_mail_keys
+                and (self.mail is None or self.mail.find_by_message_id(entry["message_id"]) is None)
             ]
         messages_to_add = sum(len(conv["messages"]) for conv in conversations_to_add)
         result: dict[str, Any] = {
@@ -459,6 +506,11 @@ class DataManager:
                 "to_add": len(renewals_to_add),
                 "skipped_existing": len(renewals) - len(renewals_to_add),
             },
+            "mail": {
+                "in_bundle": len(mail_items),
+                "to_add": len(mail_to_add),
+                "skipped_existing": len(mail_items) - len(mail_to_add),
+            },
             "warnings": warnings,
         }
         if not apply:
@@ -473,6 +525,8 @@ class DataManager:
             raise DataError("commitment store is not available", code="backup_invalid_entry")
         if renewals_to_add and self.renewals is None:
             raise DataError("renewal store is not available", code="backup_invalid_entry")
+        if mail_to_add and self.mail is None:
+            raise DataError("mail store is not available", code="backup_invalid_entry")
 
         try:
             if replace:
@@ -483,6 +537,7 @@ class DataManager:
                 self.db.conn.execute("DELETE FROM waiting_items")
                 self.db.conn.execute("DELETE FROM commitments")
                 self.db.conn.execute("DELETE FROM renewals")
+                self.db.conn.execute("DELETE FROM mail_messages")
             for entry in memories_to_add:
                 self.db.conn.execute(
                     """INSERT INTO memories(
@@ -529,6 +584,9 @@ class DataManager:
             for entry in renewals_to_add:
                 assert self.renewals is not None
                 self.renewals.insert_normalized(entry, commit=False)
+            for entry in mail_to_add:
+                assert self.mail is not None
+                self.mail.insert_normalized(entry, commit=False)
             self.db.conn.commit()
         except Exception:
             self.db.conn.rollback()
@@ -545,6 +603,7 @@ class DataManager:
             "waiting": len(waiting_to_add),
             "commitments": len(commitments_to_add),
             "renewals": len(renewals_to_add),
+            "mail": len(mail_to_add),
         }
         return result
 
@@ -586,8 +645,8 @@ class DataManager:
         }
 
     def delete(self, scope: str, *, apply: bool = False) -> dict[str, Any]:
-        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "all"):
-            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals or all")
+        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "all"):
+            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail or all")
         memories_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         )
@@ -611,6 +670,9 @@ class DataManager:
         renewals_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM renewals").fetchone()[0]
         )
+        mail_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM mail_messages").fetchone()[0]
+        )
         result = {
             "scope": scope,
             "applied": False,
@@ -624,6 +686,7 @@ class DataManager:
             "waiting": waiting_count if scope in ("waiting", "all") else 0,
             "commitments": commitments_count if scope in ("commitments", "all") else 0,
             "renewals": renewals_count if scope in ("renewals", "all") else 0,
+            "mail": mail_count if scope in ("mail", "all") else 0,
         }
         if apply:
             try:
@@ -641,13 +704,15 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM commitments")
                 if scope in ("renewals", "all"):
                     self.db.conn.execute("DELETE FROM renewals")
+                if scope in ("mail", "all"):
+                    self.db.conn.execute("DELETE FROM mail_messages")
                 self.db.conn.commit()
             except Exception:
                 self.db.conn.rollback()
                 raise
             if any(
                 result[key]
-                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals")
+                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail")
             ):
                 self.db.secure_vacuum()
             result["applied"] = True
@@ -759,7 +824,16 @@ class DataManager:
         renewals_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM renewals").fetchone()[0]
         )
-        for label, table in (("waiting", "waiting_items"), ("commitments", "commitments"), ("renewals", "renewals")):
+        mail_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM mail_messages").fetchone()[0]
+        )
+        mail_fts = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM mail_fts").fetchone()[0]
+        )
+        for label, table in (
+            ("waiting", "waiting_items"), ("commitments", "commitments"),
+            ("renewals", "renewals"), ("mail", "mail_messages"),
+        ):
             try:
                 for row in self.db.conn.execute(f"SELECT * FROM {table}"):
                     raw = dict(row)
@@ -767,8 +841,11 @@ class DataManager:
                         normalize_waiting_entry(raw, require_timestamps=True)
                     elif label == "commitments":
                         normalize_commitment_entry(raw, require_timestamps=True)
-                    else:
+                    elif label == "renewals":
                         normalize_renewal_entry(raw, require_timestamps=True)
+                    else:
+                        raw["unread"] = bool(raw.get("unread"))
+                        normalize_mail_entry(raw, require_timestamps=True)
             except Exception as exc:
                 errors.append(
                     {
@@ -795,6 +872,7 @@ class DataManager:
             memories_count == memories_fts
             and conversations_messages == conversations_fts
             and contacts_count == contacts_fts
+            and mail_count == mail_fts
         )
         if not fts_ok:
             errors.append(
@@ -834,6 +912,7 @@ class DataManager:
                         "fts": conversations_fts,
                     },
                     "contacts": {"table": contacts_count, "fts": contacts_fts},
+                    "mail": {"table": mail_count, "fts": mail_fts},
                 },
                 "audit_chain": audit_chain,
             },
@@ -855,6 +934,7 @@ class DataManager:
                 "waiting": waiting_count,
                 "commitments": commitments_count,
                 "renewals": renewals_count,
+                "mail": mail_count,
             },
         }
         return report
@@ -951,6 +1031,7 @@ class DataManager:
                 "waiting": len(validated["waiting"]),
                 "commitments": len(validated["commitments"]),
                 "renewals": len(validated["renewals"]),
+                "mail": len(validated["mail"]),
                 "include_sensitive": validated["include_sensitive"],
                 "omitted_sensitive_memories": validated["omitted_sensitive_memories"],
                 "omitted_expired_memories": validated["omitted_expired_memories"],
