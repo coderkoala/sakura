@@ -88,3 +88,38 @@ Sampling, URL-mode elicitation, roots, resources and prompts remain refused.
 
 - Which servers, and which of their tools only look.
 - Servers that are reached over the network instead of started here. Not built: it would send the owner's words to somebody else's computer.
+
+## Live gateway/CLI smoke (25 December 2026, KDE Plasma Wayland)
+
+A fresh throwaway home (model verified in that home) with a real local stdio MCP server (`fake_mcp.py` 2026-07-28
+through a small fixed-path plan-file wrapper, 12 usable tools) and `mcp.toml` declaring `notes` with
+`looks = ["look", "change"]` was exercised through the real CLI and gateway:
+
+1. **Nothing before trust:** `sakura mcp` showed `notes: not trusted yet`; the server log file did not exist.
+2. **Trust:** `sakura mcp trust notes` in a PTY showed the version, all 12 tools, descriptions, argument shapes and
+   `asks every time` / `runs WITHOUT asking`; answering `y` printed `notes is trusted`, wrote the trust file 0600;
+   `sakura mcp` then showed `notes: 12 tools, trusted` and `sakura mcp check` reported
+   `notes: answers, speaks version 2026-07-28, 12 tools, as you trusted it`.
+3. **Approval:** `sakura do mcp.notes.write_note --args '{"path":"live.txt","text":"hello from mcp approval"}' --json`
+   returned exit 2 `approval_required` with exact digest and preview (`use writeNote of the MCP server notes ...`);
+   nothing was written and no `writeNote` call reached the server. After `sakura approvals approve ID --digest D`,
+   the same call with `--approval-id` returned `succeeded` (`wrote live.txt`), verification
+   `notes reported no error. Sakura cannot check what it did`, and the file contained the exact text.
+4. **Form question:** an interactive CLI `sakura do mcp.notes.input --args '{}'` showed the exact-arguments approval
+   prompt, accepted `y`, then showed `MCP server question: notes` with `Really delete the live note?` and typed
+   fields (`Confirm delete (confirm): true or false, required`, `Why (text) (optional)`). Answering `true` and
+   `because live smoke` returned `status: succeeded`; the output and the server log's retry contained
+   `inputResponses.a = {"action":"accept","content":{"confirm":true,"reason":"because live smoke"}}` and the exact
+   `requestState: live-state-mcp-7802`.
+5. **Tool-list refresh:** in one gateway process, `do mcp.notes.change {}` succeeded and sent
+   `notifications/tools/list_changed`; the next `do mcp.notes.look` refreshed the tool list, noticed the changed
+   definition, and failed with `notes describes this tool in other words than those you trusted, so nothing was run`;
+   the server log had `change` but no `look` call.
+6. **Changed definition across processes:** editing the plan file's tool description and running `sakura mcp check`
+   exited 1 with `look is CHANGED`; `sakura mcp trust notes` showed `look  (CHANGED)` and re-trusted; `mcp check`
+   passed again, and `do mcp.notes.look {"word":"quetzal"}` succeeded (`quetzal: a made-up bird word from the live MCP
+   server`).
+7. **Local model through the gateway:** asking `Use the notes MCP server look tool to look up the word quetzal...`
+   produced an answer including the server's text with provenance
+   `local model role=primary provider=llama-cpp-local model=huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS + tool steps: mcp.notes.look; streamed`;
+   the server log gained the second `look` tools/call.
