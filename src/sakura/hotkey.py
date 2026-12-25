@@ -21,10 +21,12 @@ from .capabilities import CapabilityError
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
 from .instant import answer_now
+from .mcp import field_prompt, parse_field_answer, question_lines
 from .planner import PlanResult
 from .plans import route_remote
 from .proc import CancelToken
 from .reports import status_line as base_status_line
+from .schema import problem
 from .terminal import clean
 
 
@@ -215,6 +217,41 @@ class HotkeySession:
 
 
 # ---------------------------------------------------------------------------
+# MCP server questions
+
+
+def question_text(question: dict[str, Any]) -> str:
+    return clean("MCP server question\n\n" + "\n".join(question_lines(question)))
+
+
+def question_default_text(field: dict[str, Any]) -> str:
+    if "default" not in field:
+        return ""
+    value = field["default"]
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list):
+        return ", ".join(str(each) for each in value)
+    return str(value)
+
+
+def answer_question_fields(question: dict[str, Any], answers: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """Turn typed or selected values into a validated ElicitResult content, or an error sentence."""
+    content: dict[str, Any] = {}
+    for field in question.get("fields") or []:
+        try:
+            present, value = parse_field_answer(field, answers.get(field["name"], ""))
+        except ValueError as exc:
+            return None, str(exc)
+        if present:
+            content[field["name"]] = value
+    said = problem(content, question.get("schema") or {"type": "object", "properties": {}})
+    if said:
+        return None, said
+    return content, ""
+
+
+# ---------------------------------------------------------------------------
 # kdialog fallback
 
 
@@ -241,6 +278,32 @@ def ask_kdialog_approval(payload: dict[str, Any], run: Callable[[list[str]], sub
     return None
 
 
+def ask_kdialog_question(question: dict[str, Any], run: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None) -> dict[str, Any]:
+    run = run or _kdialog_run
+    title = f"MCP server question: {question.get('server') or 'server'}"
+    fields = question.get("fields") or []
+    if not fields:
+        result = run(["kdialog", "--title", title, "--yesno", question_text(question) + "\n\nAccept this answer?", "--geometry", "720x540"])
+        if result.returncode == 0:
+            return {"action": "accept", "content": {}}
+        return {"action": "decline"} if result.returncode == 1 else {"action": "cancel"}
+    for _attempt in range(3):
+        answers: dict[str, str] = {}
+        for field in fields:
+            prompt = f"{question.get('message', '')}\n\n{field_prompt(field)}"
+            result = run([
+                "kdialog", "--title", title, "--inputbox", prompt, question_default_text(field), "--geometry", "720x280",
+            ])
+            if result.returncode != 0:
+                return {"action": "cancel"}
+            answers[field["name"]] = (result.stdout or "").rstrip("\n")
+        content, said = answer_question_fields(question, answers)
+        if content is not None:
+            return {"action": "accept", "content": content}
+        run(["kdialog", "--title", title, "--msgbox", f"That answer did not fit the question: {said}", "--geometry", "720x240"])
+    return {"action": "cancel"}
+
+
 def run_kdialog(app: Any, run: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None) -> int:
     """A dialog-only fallback when PyQt6 is unavailable: input, exact approval dialogs and an answer box."""
     run = run or _kdialog_run
@@ -258,7 +321,12 @@ def run_kdialog(app: Any, run: Callable[[list[str]], subprocess.CompletedProcess
         if not text:
             return 0
         chunks: list[str] = []
-        session = HotkeySession(app, on_text=chunks.append, approval_callback=lambda payload: ask_kdialog_approval(payload, run))
+        session = HotkeySession(
+            app,
+            on_text=chunks.append,
+            approval_callback=lambda payload: ask_kdialog_approval(payload, run),
+            ask_user=lambda question: ask_kdialog_question(question, run),
+        )
         result = session.ask(text)
         answer = "".join(chunks).strip()
         if not answer:
@@ -291,6 +359,97 @@ def choose_toolkit(requested: str = "auto") -> str:
     return ""
 
 
+def make_qt_question_dialog(question: dict[str, Any], warn: Callable[..., Any] | None = None) -> Any:
+    """Build a PyQt6 dialog for one MCP server question; the caller reads `.answer` after exec()."""
+    from PyQt6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout
+
+    title = f"MCP server question: {question.get('server') or 'server'}"
+
+    class QuestionDialog(QDialog):
+        def __init__(self) -> None:
+            super().__init__()
+            self.question = question
+            self.answer: dict[str, Any] = {"action": "cancel"}
+            self.widgets: dict[str, Any] = {}
+            self.setWindowTitle(title)
+            self.resize(760, 620)
+            layout = QVBoxLayout(self)
+            body = QPlainTextEdit(question_text(question))
+            body.setReadOnly(True)
+            layout.addWidget(body, 1)
+            for field in question.get("fields") or []:
+                need = "required" if field.get("required") else "optional"
+                if field.get("careful"):
+                    need += "; looks like a secret"
+                layout.addWidget(QLabel(f"{field.get('title') or field['name']} ({field['name']}, {need})"))
+                if field.get("kind") in ("boolean", "choice"):
+                    combo = QComboBox()
+                    has_default = "default" in field
+                    if not field.get("required") and not has_default:
+                        combo.addItem("(omit)", "")
+                    if field.get("kind") == "boolean":
+                        combo.addItem("true", "true")
+                        combo.addItem("false", "false")
+                        default_data = ("true" if field.get("default") else "false") if has_default else ""
+                    else:
+                        for choice in field.get("choices") or []:
+                            combo.addItem(str(choice["label"]), str(choice["value"]))
+                        default_data = str(field.get("default", "")) if has_default else ""
+                    if has_default:
+                        index = combo.findData(default_data)
+                        if index >= 0:
+                            combo.setCurrentIndex(index)
+                    self.widgets[field["name"]] = combo
+                    layout.addWidget(combo)
+                else:
+                    edit = QLineEdit(question_default_text(field))
+                    if field.get("kind") == "choices":
+                        edit.setPlaceholderText("comma separated from: " + ", ".join(str(c["label"]) for c in field.get("choices") or []))
+                    elif field.get("kind") == "json":
+                        edit.setPlaceholderText("JSON")
+                    self.widgets[field["name"]] = edit
+                    layout.addWidget(edit)
+            row = QHBoxLayout()
+            decline, cancel, accept = QPushButton("Decline"), QPushButton("Cancel"), QPushButton("Accept")
+            row.addStretch(1)
+            row.addWidget(decline)
+            row.addWidget(cancel)
+            row.addWidget(accept)
+            layout.addLayout(row)
+            decline.clicked.connect(self.decline)
+            cancel.clicked.connect(self.cancel)
+            accept.clicked.connect(self.submit)
+            decline.setDefault(True)
+
+        def values(self) -> dict[str, str]:
+            found: dict[str, str] = {}
+            for name, widget in self.widgets.items():
+                if isinstance(widget, QComboBox):
+                    found[name] = str(widget.currentData() or "")
+                elif isinstance(widget, QLineEdit):
+                    found[name] = widget.text()
+            return found
+
+        def submit(self) -> bool:
+            content, said = answer_question_fields(self.question, self.values())
+            if content is None:
+                (warn or QMessageBox.warning)(self, title, said)
+                return False
+            self.answer = {"action": "accept", "content": content}
+            self.accept()
+            return True
+
+        def decline(self) -> None:
+            self.answer = {"action": "decline"}
+            self.accept()
+
+        def cancel(self) -> None:
+            self.answer = {"action": "cancel"}
+            self.reject()
+
+    return QuestionDialog()
+
+
 def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int | None = None) -> int:
     """Open the small PyQt6 window. The SakuraApp lives in the worker thread that uses it."""
     if not _qt_available():
@@ -310,6 +469,7 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
         notice = pyqtSignal(str)
         finished_result = pyqtSignal(dict)
         approval_requested = pyqtSignal(dict)
+        question_requested = pyqtSignal(dict)
         status_changed = pyqtSignal(str)
 
         def __init__(self) -> None:
@@ -317,6 +477,8 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
             self.requests: queue.Queue[tuple[str, Any]] = queue.Queue()
             self._approval_event = threading.Event()
             self._approval_result: bool | str | None = None
+            self._question_event = threading.Event()
+            self._question_result: dict[str, Any] = {"action": "cancel"}
             self._lock = threading.Lock()
             self._token: CancelToken | None = None
 
@@ -342,6 +504,18 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
             self._approval_event.wait()
             with self._lock:
                 return self._approval_result
+
+        def resolve_question(self, answer: dict[str, Any]) -> None:
+            with self._lock:
+                self._question_result = answer
+            self._question_event.set()
+
+        def ask_question(self, question: dict[str, Any]) -> dict[str, Any]:
+            self._question_event.clear()
+            self.question_requested.emit(question)
+            self._question_event.wait()
+            with self._lock:
+                return self._question_result
 
         def run(self) -> None:
             sakura = None
@@ -371,7 +545,10 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
                             self.notice.emit("Thinking…")
 
                     self.notice.emit("Thinking…")
-                    session = HotkeySession(sakura, on_text=on_text, on_event=on_event, approval_callback=self.ask_approval)
+                    session = HotkeySession(
+                        sakura, on_text=on_text, on_event=on_event,
+                        approval_callback=self.ask_approval, ask_user=self.ask_question,
+                    )
                     try:
                         result = session.ask(text, cancel_token=token)
                         payload = {"status": result.status, "answer": result.answer or "", "error": result.error}
@@ -471,6 +648,7 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
             self.worker.chunk.connect(self.append_chunk)
             self.worker.finished_result.connect(self.done)
             self.worker.approval_requested.connect(self.show_approval)
+            self.worker.question_requested.connect(self.show_question)
             self.worker.start()
 
         def append_chunk(self, chunk: str) -> None:
@@ -518,9 +696,15 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
             dialog.exec()
             self.worker.resolve_approval(dialog.decision)
 
+        def show_question(self, question: dict[str, Any]) -> None:
+            dialog = make_qt_question_dialog(question)
+            dialog.exec()
+            self.worker.resolve_question(dialog.answer)
+
         def closeEvent(self, event: Any) -> None:
             self.worker.cancel_current()
             self.worker.resolve_approval(False)
+            self.worker.resolve_question({"action": "cancel"})
             self.worker.stop()
             self.worker.wait(3000)
             super().closeEvent(event)

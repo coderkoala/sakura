@@ -96,8 +96,9 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   OCR text cleaned/redacted/bounded and never stored. `sakura screen [status|on|ask|off]`.
 - `src/sakura/hotkey.py` + `hotkey_cli.py` — `sakura hotkey` quick-prompt/status window (PyQt6,
   kdialog fallback) with in-window exact approvals (typed production confirm); same executor/policy/
-  audit as gateway, in-memory conversation only; `--instructions` prints KDE Ctrl+Alt+Space steps.
-  Does not edit KDE shortcut settings.
+  audit as gateway, in-memory conversation only, and shows MCP form questions in a dialog (PyQt6 or
+  kdialog) with schema validation; `--instructions` prints KDE Ctrl+Alt+Space steps. Does not edit
+  KDE shortcut settings.
 - `src/sakura/fleet.py` — read-only verdict-first report across declared remote computers
   (`sakura remote fleet`, gateway `remote fleet`, capability `remote.fleet`); uses only
   each host's read-only status facts, at most 5 findings per host, no files/secrets/changes.

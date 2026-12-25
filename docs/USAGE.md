@@ -603,7 +603,9 @@ sakura hotkey                 # quick prompt + one-line status + exact approvals
 - If the model asks for a risky action, the window shows the exact capability, args, preview, digest, risk and reasons
   with **Deny** default and **Approve**; production changes also require typing the host name. Policy, executor,
   verification and audit are unchanged; denying runs nothing.
-- `--toolkit auto|qt|kdialog`; no display gives a clear error. MCP server questions are not shown in this window yet.
+- `--toolkit auto|qt|kdialog`; no display gives a clear error. If an MCP tool asks a form question, the window shows
+  its message and fields (boolean/choice/text + required/optional), validates the answer against the server's schema,
+  and sends accept/decline/cancel back; kdialog asks one field at a time with the same validation.
 - The installer never edits your KDE shortcut settings; `--instructions` prints what to add.
 
 ### Tools from other programs (MCP servers)

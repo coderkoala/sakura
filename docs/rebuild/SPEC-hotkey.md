@@ -25,8 +25,20 @@ fallback, and approve/deny inside the window with the exact preview (production 
    streams cleaned text to the main window, and marshals approval dialogs back to the UI thread. `kdialog` uses fixed
    argv: `--inputbox` for the prompt (with the status line in the title), `--yesno` or confirm `--inputbox` for approvals,
    and `--msgbox` for the answer. No display -> clear error and exit 1.
-6. **No extra authority.** The window is presentation only; it never bypasses policy, approval, session limits or audit.
-   MCP server questions are not shown in the hotkey window yet (they fail clearly if requested).
+6. **MCP server questions are shown too.** When an MCP tool asks a form question (`elicitation/create`), the hotkey
+   window shows a dialog with the server's message and typed fields (boolean/choice/text, required/optional,
+   secret-looking warning), validates answers with `answer_question_fields`, and returns `accept`/`decline`/`cancel`
+   to the server. PyQt6 uses combo/text widgets; kdialog asks each field with `--inputbox`, shows a message box on an
+   invalid answer and retries; answering goes through the same `ask_user` path in `HotkeySession` and approved calls.
+7. **No extra authority.** The window is presentation only; it never bypasses policy, approval, session limits or audit.
 
-Tests: `tests/test_hotkey.py` (core session instant/approval/deny/production confirm, kdialog argv/approval/loop,
-status line, instructions, toolkit choice, offscreen PyQt6 open/close); `scripts/break_rules.py hotkey`.
+Tests: `tests/test_hotkey.py` (core session instant/approval/deny/production confirm/ask_user through planner and
+approved calls, kdialog argv/approval/question/loop, PyQt6 approval/question dialogs offscreen, status line,
+instructions, toolkit choice); `scripts/break_rules.py hotkey`.
+
+## Live smoke check (25 December 2026, KDE Plasma Wayland)
+
+`QT_QPA_PLATFORM=wayland` was verified to create and show a PyQt6 widget (`platform wayland`, `visible True`, exit 0).
+`bin/sakura hotkey --toolkit qt` with a throwaway `SAKURA_HOME` and unreachable test model stayed alive for 4 seconds
+(exit 124 under `timeout`), wrote no stdout/stderr and opened on the Wayland platform without a traceback. The
+in-window input/approval/question dialogs were exercised by the offscreen PyQt6 and kdialog tests.

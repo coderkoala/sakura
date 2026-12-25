@@ -29,3 +29,11 @@ active window or the whole screen, exact approval every capture, OCR text only (
 
 Tests: `tests/test_screen.py` (fake Spectacle/tesseract scripts log fixed argv; scope, approval, redaction, cleanup,
 bounds, failures, timeout, plan/task/job refusal, missing tools/display, switch persistence); `scripts/break_rules.py screen`.
+
+## Live smoke check (25 December 2026, KDE Plasma Wayland)
+
+On the owner's actual KDE Plasma Wayland session (`XDG_CURRENT_DESKTOP=KDE`, `XDG_SESSION_TYPE=wayland`,
+`WAYLAND_DISPLAY=wayland-0`), a controlled `kdialog` message with the marker `Sakura screen smoke marker 4717` was
+opened and a throwaway `SAKURA_HOME` app (config `[screen] mode = "ask"`, no owner database) ran `screen.read` with
+`scope: "active"`: status `succeeded`, verification passed, `kept: false`, backend `KDE Spectacle + tesseract`,
+52 characters / 3 lines, marker present, private temp image removed. The result text was not printed.

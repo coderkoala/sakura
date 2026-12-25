@@ -437,6 +437,10 @@ HOTKEY = {
  'hotkey status hides approvals': ('hotkey.py', '    pending = len(app.approvals.list("pending"))', '    pending = 0'),
  'hotkey fallback accepts any confirmation': ('hotkey.py', '        return answer if answer == wanted else False', '        return answer or True'),
  'hotkey instructions lose the shortcut': ('hotkey.py', '        "4. Assign the shortcut Ctrl+Alt+Space (or another key you prefer).",', '        "4. Assign a shortcut.",'),
+ 'hotkey drops server questions': ('hotkey.py', '            on_event=self.on_event,\n            cancel_token=token,\n            ask_user=self.ask_user,\n        )', '            on_event=self.on_event,\n            cancel_token=token,\n            ask_user=None,\n        )'),
+ 'hotkey validates question answers': ('hotkey.py', '    said = problem(content, question.get("schema") or {"type": "object", "properties": {}})\n    if said:\n        return None, said', '    said = problem(content, question.get("schema") or {"type": "object", "properties": {}})\n    if False:\n        return None, said'),
+ 'kdialog ignores server questions': ('hotkey.py', '            ask_user=lambda question: ask_kdialog_question(question, run),', '            ask_user=None,'),
+ 'Qt question dialog skips validation': ('hotkey.py', '            if content is None:\n                (warn or QMessageBox.warning)(self, title, said)\n                return False', '            if False:\n                (warn or QMessageBox.warning)(self, title, said)\n                return False'),
 }
 
 area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING, "step7": STEP7, "decisions": DECISIONS, "model_service": MODEL_SERVICE, "screen": SCREEN, "hotkey": HOTKEY}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
