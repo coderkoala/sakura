@@ -1,0 +1,13 @@
+{
+  "note": "Practice material used while building PLAN step 7; not a held-out set.",
+  "routes": [
+    {"command": "sakura local list", "expect": "declared commands or ignored-file reason"},
+    {"command": "sakura local run backup --arg label=notes", "expect": "approval required; check verified; on_failure on error"},
+    {"command": "sakura routines", "expect": "morning, full-disk, share"},
+    {"command": "sakura routines run full-disk --arg path=~/Downloads", "expect": "read-only task succeeds"},
+    {"command": "sakura routines run share --arg path=~/Pictures", "expect": "one approval; sorts after check"},
+    {"command": "sakura jobs submit --capability local.backup --at 'at 22:00' --attempts 3 --retry-base 60", "expect": "approval TTL covers due; retries; notification"},
+    {"command": "sakura jobs pause JOB_ID", "expect": "paused; resume later"},
+    {"command": "sakura jobs notifications", "expect": "local notification entries"}
+  ]
+}

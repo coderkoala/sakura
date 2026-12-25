@@ -87,7 +87,8 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "exit": (),
     "forget": (),
     "help": ("all",),
-    "jobs": ("cancel", "logs", "status"),
+    "jobs": ("cancel", "logs", "notifications", "pause", "resume", "status"),
+    "local": ("list", "run", "template"),
     "manifest": ("bridge", "commands", "namespaces", "resolve", "show", "status"),
     "mcp": ("list",),
     "memory": ("add", "delete", "list", "search"),
@@ -98,6 +99,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "remote": ("list",),
     "reasoning": ("show", "display", "effort", "toggle", "reset"),
     "resume": (),
+    "routines": ("list", "run", "show", "template"),
     "secrets": (),
     "session": ("list", "status"),
     "status": (),
@@ -120,7 +122,7 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
   Approve    approve, approvals, permissions
   Web        web, web on, web off
   Browser    browser, browser open, browser pause
-  Later      jobs, tasks
+  Later      jobs, tasks, routines, local
   Check      audit, session, manifest
   Reasoning  Ctrl+O (panel), reasoning, ?reasoning display|effort|toggle|reset
 
@@ -399,7 +401,7 @@ class Gateway(GatewayCommands):
     def _complete(self, text: str, before: list[str]) -> list[str]:
         app = self.app
         if not before:
-            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?persona", "?checkup", "?disk", "?backup", "?project", "?log", "?compare", "?tidy", "?pdf", "?undo", "?reasoning"]
+            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?persona", "?checkup", "?disk", "?backup", "?project", "?log", "?compare", "?tidy", "?pdf", "?undo", "?reasoning", "?local", "?routine"]
         elif before[0] in ("capabilities", "capability", "do", "preview") and len(before) == 1:
             options = [cap.id for cap in app.registry.list()]
         elif before[0] == "approve":
@@ -1018,6 +1020,12 @@ class Gateway(GatewayCommands):
             return True
         if command == "jobs":
             self.handle_jobs(tokens[1:])
+            return True
+        if command == "local":
+            self.write_local(tokens[1:])
+            return True
+        if command == "routines":
+            self.handle_routines(tokens[1:])
             return True
         if command == "tasks":
             self.handle_tasks(tokens[1:])

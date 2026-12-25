@@ -462,6 +462,9 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
         if sub == "submit":
             due_at = args.at
             interval = parse_duration_seconds(args.every) if args.every else None
+            max_attempts = int(getattr(args, "attempts", 1) or 1)
+            retry_base = parse_duration_seconds(getattr(args, "retry_base", "60"))
+            notify = not bool(getattr(args, "no_notify", False))
             if args.capability:
                 capability_args = _parse_kv_args(args.args, args.arg)
                 job = app.jobs.submit_capability(
@@ -470,10 +473,14 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                     due_at=due_at,
                     interval_seconds=interval,
                     approval_id=args.approval_id,
+                    max_attempts=max_attempts,
+                    retry_base_seconds=retry_base,
+                    notify=notify,
                 )
             elif args.reminder:
                 job = app.jobs.submit_reminder(
-                    args.reminder, due_at=due_at, interval_seconds=interval
+                    args.reminder, due_at=due_at, interval_seconds=interval,
+                    max_attempts=max_attempts, retry_base_seconds=retry_base, notify=notify,
                 )
             elif args.exec:
                 rest = list(args.rest)
@@ -494,6 +501,9 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                     cwd=args.cwd,
                     due_at=due_at,
                     interval_seconds=interval,
+                    max_attempts=max_attempts,
+                    retry_base_seconds=retry_base,
+                    notify=notify,
                 )
             else:
                 return 2
@@ -543,6 +553,30 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                 _emit_json(job)
             else:
                 print(f"Job {job['id']} requeued (state={job['state']})")
+            return 0
+        if sub == "pause":
+            job = app.jobs.pause(args.id)
+            if args.json:
+                _emit_json(job)
+            else:
+                print(f"Job {job['id']} state={job['state']} pause_requested={job.get('pause_requested')}")
+            return 0
+        if sub == "resume":
+            job = app.jobs.resume(args.id)
+            if args.json:
+                _emit_json(job)
+            else:
+                print(f"Job {job['id']} state={job['state']} due={job.get('due_at')}")
+            return 0
+        if sub == "notifications":
+            items = app.jobs.notifications(limit=getattr(args, "limit", 50))
+            if args.json:
+                _emit_json(items)
+            else:
+                for item in items:
+                    print(f"[{item['ts']}] {item['job_id']}: {item['line']}")
+                if not items:
+                    print("No notifications.")
             return 0
         if sub == "worker":
             if args.daemon:

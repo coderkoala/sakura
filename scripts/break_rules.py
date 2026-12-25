@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6|reasoning REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6|reasoning|step7 REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -366,7 +366,31 @@ REASONING = {
  "reasoning reset leaves overrides": ("reasoning.py", '    _delete(db, DISPLAY_KEY)\n    _delete(db, EFFORT_KEY)', '    pass'),
  "reasoning route is not recognized": ("namespace.py", '    if name == "reasoning":\n        return RouteResult("reasoning", text=" ".join(tokens))', '    if False:\n        return RouteResult("reasoning", text=" ".join(tokens))'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+STEP7 = {
+ "local changes need no approval": ("local_commands.py", '        always_approval=command.changes,', '        always_approval=False,'),
+ "local declaration accepts change without check": ("local_commands.py", '    if changes and not check:', '    if False:'),
+ "local check failure is success": ("local_commands.py", '            if not passed:\n                on_failure = _run_on_failure(command, args, ctx)', '            if False:\n                on_failure = _run_on_failure(command, args, ctx)'),
+ "local verification ignores check": ("local_commands.py", '        if command.check:\n            passed, message, details = _check(command, args, ctx)\n            return VerificationResult(passed, message, details)', '        if False:\n            passed, message, details = _check(command, args, ctx)\n            return VerificationResult(passed, message, details)'),
+ "local on_failure never runs": ("local_commands.py", '    if not command.on_failure:\n        return None', '    return None'),
+ "local leading hyphen argument accepted": ("local_commands.py", '        if value.startswith("-"):', '        if False:'),
+ "local commands are not registered": ("app.py", '        for capability in local_caps:\n            registry.register(capability)', '        pass'),
+ "routine placeholders are not filled": ("routines.py", '    if isinstance(value, str):\n        return PLACEHOLDER.sub(lambda match: str(args[match[1]]), value)', '    if isinstance(value, str):\n        return value'),
+ "routine user error drops builtins": ("routines.py", '        return RoutineConfig(path, routines, problem=str(exc))', '        return RoutineConfig(path, problem=str(exc))'),
+ "routine route is not recognized": ("namespace.py", '    if name == "routine":\n        return _route_work_capability("routine", tokens, "routine")', '    if False:\n        return _route_work_capability("routine", tokens, "routine")'),
+ "routine steps are not registered": ("app.py", '        for capability in routine_caps:\n            registry.register(capability)', '        pass'),
+ "policy ignores always approval in steps": ("policy.py", '        always = bool(getattr(capability, "always_approval", False)) or any(\n            bool(getattr(step, "always_approval", False))\n            for step, _values in capability.steps(args, ctx)\n        )', '        always = bool(getattr(capability, "always_approval", False))'),
+ "jobs never retry automatically": ("jobs.py", '        elif status in ("failed", "verification_failed") and attempts < max_attempts:', '        elif False:'),
+ "jobs ignore backoff": ("jobs.py", '            delay = min(3600, max(0, retry_base) * (2 ** max(0, attempts - 1)))', '            delay = 0'),
+ "jobs pause does nothing": ("jobs.py", '        if job["state"] in ("queued", "scheduled"):\n            self.db.conn.execute(\n                "UPDATE jobs SET state=\'paused\', pause_requested=0, updated_at=? WHERE id=?",', '        if False:\n            self.db.conn.execute(\n                "UPDATE jobs SET state=\'paused\', pause_requested=0, updated_at=? WHERE id=?",'),
+ "jobs resume stays paused": ("jobs.py", '        state = "scheduled" if due and not _is_due(due, now_dt) else "queued"', '        state = "paused"'),
+ "jobs notifications are not stored": ("jobs.py", '        made = self._notification_text(job_id, status, error)', '        made = None'),
+ "jobs ignore no-notify": ("jobs.py", '        if payload.get("notify") is False:\n            return None', '        if False:\n            return None'),
+ "scheduled approval TTL is too short": ("jobs.py", '                    ttl_seconds=self.executor.approval_ttl_seconds + int(wait_seconds) + 1,', '                    ttl_seconds=self.executor.approval_ttl_seconds,'),
+ "scheduled approval expiry is not checked": ("jobs.py", '                if expires <= max(now_dt, due_dt):', '                if False:'),
+ "naive local time is treated as UTC": ("jobs.py", '        parsed = parsed.replace(tzinfo=local.tzinfo)', '        parsed = parsed.replace(tzinfo=timezone.utc)'),
+ "local clock times are not parsed": ("jobs.py", '    if clock and (":" in lowered or clock.group(4) or lowered.startswith(("at ", "today ", "tomorrow ", "today at ", "tomorrow at "))):', '    if False:'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING, "step7": STEP7}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

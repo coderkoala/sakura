@@ -191,6 +191,8 @@ def _cmd_health(app: SakuraApp, args) -> int:
     manifest = app.manifest()
     checks["manifest"] = {"status": manifest.status, "warnings": manifest.warnings}
     checks["remote"] = {"hosts": len(app.remote.hosts), "problem": app.remote.problem}
+    checks["local"] = {"commands": len(app.local.commands), "problem": app.local.problem}
+    checks["routines"] = {"routines": len(app.routines.routines), "problem": app.routines.problem}
     checks["mcp"] = {"servers": len(app.mcp.config.servers), "problem": mcp_problem(app.mcp)}
     checks["web"] = {"mode": app.web.mode, "problem": app.web.problem() if app.web.enabled else ""}
     checks["browser"] = {"mode": app.browser.mode, "problem": app.browser.missing() if app.browser.enabled else ""}
@@ -250,6 +252,8 @@ def _cmd_health(app: SakuraApp, args) -> int:
         for error in privacy.get("errors", []):
             print(f"  - [{error['code']}] {error['message']}")
         print(f"other computers: {f'{app.remote.path} is ignored: {app.remote.problem}' if app.remote.problem else len(app.remote.hosts)}")
+        print(f"local commands: {f'{app.local.path} is ignored: {app.local.problem}' if app.local.problem else len(app.local.commands)}")
+        print(f"routines: {len(app.routines.routines)}" + (f" ({app.routines.path} is ignored: {app.routines.problem})" if app.routines.problem else ""))
         print(f"mcp servers: {checks['mcp']['servers']}" + (f", {checks['mcp']['problem']}" if checks["mcp"]["problem"] else ""))
         for name in ("web", "browser"):
             print(f"{name}: {checks[name]['mode']}" + (f", but {checks[name]['problem']}" if checks[name]["problem"] else ""))

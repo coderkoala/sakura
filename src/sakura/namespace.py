@@ -134,6 +134,25 @@ def _route_compare(tokens: list[str]) -> RouteResult:
     return RouteResult("capability", "docs.compare", {"left": tokens[0], "right": tokens[1]})
 
 
+def _route_work_capability(prefix: str, tokens: list[str], kind: str) -> RouteResult:
+    if not tokens:
+        return _help_unknown(f"usage: ?{kind} <name> [key=value ...]")
+    name = tokens[0]
+    if kind == "routine" and not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
+        return _help_unknown("routine name must be lowercase letters, digits and hyphens")
+    if kind == "local" and not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", name):
+        return _help_unknown("local command name must be lowercase letters, digits and hyphens")
+    args: dict[str, Any] = {}
+    for token in tokens[1:]:
+        if "=" not in token:
+            return _help_unknown(f"usage: ?{kind} <name> [key=value ...]")
+        key, value = token.split("=", 1)
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,23}", key):
+            return _help_unknown(f"invalid argument name: {key!r}")
+        args[key] = value
+    return RouteResult("capability", f"{prefix}.{name}", args)
+
+
 def _route_undo(tokens: list[str]) -> RouteResult:
     if tokens:
         return _help_unknown("usage: ?undo")
@@ -387,6 +406,10 @@ def route_argv(
         return _route_compare(tokens)
     if name == "undo":
         return _route_undo(tokens)
+    if name == "local":
+        return _route_work_capability("local", tokens, "local")
+    if name == "routine":
+        return _route_work_capability("routine", tokens, "routine")
     if name == "tidy":
         return _route_tidy(tokens)
     if name == "pdf":
@@ -420,7 +443,7 @@ def route_argv(
             message=payload.get("error") or payload.get("note"),
             manifest=payload,
         )
-    available = "?sakura, ?sysadmin, ?music, ?files, ?git, ?tidy, ?pdf, ?undo, ?reasoning, ?persona, ?checkup, ?disk, ?backup, ?project, ?log, ?compare"
+    available = "?sakura, ?sysadmin, ?music, ?files, ?git, ?tidy, ?pdf, ?undo, ?local, ?routine, ?reasoning, ?persona, ?checkup, ?disk, ?backup, ?project, ?log, ?compare"
     if manifest_bridge is not None and getattr(manifest_bridge, "namespaces", ()):
         manifest_names = [
             namespace.alias

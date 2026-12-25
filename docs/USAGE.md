@@ -115,6 +115,8 @@ sakura do ID [--args JSON | --arg key=value] [--approval-id ID] [--dry-run]
 sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
 sakura ask [--role ROLE] [--provider PROVIDER_ID] [--persona NAME] [--save] [--timeout S] [--no-stream] [--piped] TEXT...
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
+sakura local [list|template]|run NAME [--arg k=v] [--dry-run]   commands on this computer declared in local.toml
+sakura routines [list|show NAME|run NAME [--arg k=v] [--dry-run]|template]   named routines (morning, full-disk, share)
 sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
 sakura mcp [list]|check [NAME]|trust NAME|forget NAME|template [--json]   tools from other programs (MCP servers)
 sakura web [off|ask|on] [--json]         whether Sakura may look things up on the web, and what it looked up last
@@ -130,10 +132,10 @@ sakura memory export [--out F] [--include-sensitive]|import F
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
 sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
-sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--approval-id ID]
-sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR]
+sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
+sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
-sakura jobs list|status ID|logs ID [--tail N]|cancel ID|retry ID
+sakura jobs list|status ID|logs ID [--tail N]|cancel ID|retry ID|pause ID|resume ID|notifications [--limit N]
 sakura jobs worker [--once|--daemon] [--poll S] [--max-jobs N]
 sakura jobs systemd render|install [--dir DIR] [--dry-run]
 sakura tasks create --plan FILE [--json]
@@ -1060,12 +1062,38 @@ sakura jobs status JOB_ID
 sakura jobs logs JOB_ID --tail 50
 sakura jobs cancel JOB_ID
 sakura jobs retry JOB_ID
+sakura jobs pause JOB_ID
+sakura jobs resume JOB_ID
+sakura jobs notifications --limit 20
 ```
 
 Every command job requires a separate `--verify-argv`; exit code 0 alone is never
 success. Capability jobs use the capability's independent verifier and approval policy
 (privileged jobs require an approval id matching exact args). Reminder success is verified
 by checking the persisted job log contains the message.
+
+- **When:** `--at` accepts ISO-8601 (`2026-12-22T09:00:00+05:45`), relative times (`+10m`,
+  `in 2 hours`) and local clock forms (`at 22:00`, `22:00`, `today 18:15`, `tomorrow 9:30`,
+  `10pm`). Naive ISO timestamps use the computer's local time zone; everything is stored in UTC.
+  `--every` schedules a repeating job after successful runs.
+- **Retries:** `--attempts N` (1–20, default 1) is the maximum attempts including the first.
+  Failed or verification-failed attempts before the cap are rescheduled with exponential
+  backoff (`--retry-base`, default 60s; doubles each attempt, capped at 1 hour). Each failed
+  attempt leaves its error and a `worker` log line; the final terminal state is reported.
+- **Pause/resume:** `jobs pause` pauses queued/scheduled jobs immediately, or asks a running
+  job to pause after its current attempt (no automatic retry/next occurrence); `jobs resume`
+  makes a paused job queued or scheduled again based on its due time. `cancel` works on paused jobs too.
+- **Notifications:** when a job finishes (or each occurrence of a repeating job succeeds, or a
+  final failure/cancellation), Sakura records `title`/`body` in the SQLite `notifications` table
+  (`jobs notifications` shows them) and, when `DISPLAY`/`WAYLAND_DISPLAY` and `notify-send`
+  are available, sends a desktop notification. `--no-notify` (or `notify=False` in API) turns
+  this off. Credentials are redacted before notification; job logs stay command output only.
+- **Scheduled approvals:** a capability job needing approval gets an exact-argument approval
+  whose expiry covers the scheduled time plus the normal approval TTL, so "deploy at 22:00"
+  can be approved now and still run at 22:00. An already-approved approval that would expire
+  before the scheduled time is refused with a clear error. If a job's approval expires before
+  execution anyway, the job ends as `approval_invalid`, runs nothing, and notifies. Plans and
+  routines with changing steps require one plan approval, which becomes per-step approvals at run.
 
 Optional systemd user integration (written only by explicit install, no root):
 
@@ -1080,6 +1108,70 @@ systemctl --user list-timers sakura-jobs.timer
 
 Installed units are `~/.config/systemd/user/sakura-jobs.service` (oneshot worker) and
 `sakura-jobs.timer` (`OnCalendar=*:*:00`, `Persistent=true`).
+
+## Commands on this computer, declared by name
+
+Like `remote.toml`, but for this computer: declare fixed argv commands in `~/.config/sakura/local.toml`
+(`SAKURA_LOCAL` overrides) with optional argument patterns, a required `check` for changing commands, `expect`,
+timeouts, and an optional `on_failure` argv.
+
+```bash
+sakura local template > ~/.config/sakura/local.toml   # annotated example; edit it
+sakura local list                                      # what Sakura understood (warnings if the file is ignored)
+sakura local run backup --arg label=notes              # asks for exact approval because changes = true
+sakura local run echo --arg text="hello world"         # changes = false: read-only, no approval
+```
+
+```toml
+[commands.backup]
+description = "Back up my notes"
+run = ["/home/you/bin/backup-notes", "--label", "{label}"]
+changes = true
+check = ["/home/you/bin/backup-notes", "--check"]
+expect = "backup ok.*"
+timeout_s = 300
+on_failure = ["/home/you/bin/backup-notes", "--rollback"]
+
+[commands.backup.args]
+label = "[a-z0-9-]{1,32}"
+```
+
+- Each command becomes a typed capability `local.NAME` (in the model's shelf and `?local NAME arg=value`);
+  no shell is used, placeholders are validated with exact regexes, arguments starting with `-` or containing `..`
+  or control characters are refused, and shell metacharacters/interpreter code flags are refused in declarations.
+- Changing commands (`changes = true`, the default) always require exact approval even for direct owner calls;
+  the approval is bound to the declaration (editing `run`, `check`, `on_failure`, etc. invalidates it).
+  `changes = false` marks a read-only command.
+- A changing command must declare `check` (and optional `expect`, matching one whole line); exit 0 without the check
+  passing is `verification_failed`, never success. `check_wait_s` repeats the check up to that many seconds.
+- If the run exits nonzero, times out, cannot start, or its check fails, the optional `on_failure` argv runs inside
+  the same approval; its return code/output are shown with the failure. A bad declaration disables the whole file
+  and is named by `sakura local` and `sakura health`; a file writable by other users is refused.
+- `local.NAME` can be scheduled as a job (`sakura jobs submit --capability local.backup ...`) and runs through the
+  same executor, audit, policy and verification as every capability.
+
+## Named routines
+
+Routines are reusable named task plans. Three built-ins exist: `morning` (computer check-up, backup readability,
+project overview), `full-disk` (check-up + largest folders/files under `path`, default `~`) and `share` (prepare a
+folder to share: overview, size and sorting files into kind folders — asks approval). Add your own in
+`~/.config/sakura/routines.toml` (`SAKURA_ROUTINES` overrides):
+
+```bash
+sakura routines                                        # list built-in and declared routines
+sakura routines show full-disk
+sakura routines run full-disk --arg path=~/Downloads
+sakura routines run share --arg path=~/Pictures
+sakura routines template > ~/.config/sakura/routines.toml
+sakura jobs submit --capability routine.morning --at 'at 07:30' --every 1d --attempts 2
+```
+
+Each routine becomes a typed capability `routine.NAME` (also usable as `?routine NAME key=value ...` in the shell or
+`sakura do routine.NAME`). A routine runs as a durable task with checkpoints and independent verification read back
+from the audit log; changing steps require one approval for the whole routine, which becomes per-step approvals.
+Placeholders `{arg}` in step args are filled from `--arg` values or the routine's `defaults`; routine declarations
+are validated and a mistake disables the user file while built-ins still work. `sakura health` reports local command
+and routine counts/problems.
 
 ## Durable multi-step tasks
 

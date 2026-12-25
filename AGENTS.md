@@ -67,8 +67,9 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   callbacks, per-call/overall deadlines, cancellation (partial answer not persisted),
   TTFT/timing fields; fenced untrusted tool results; max steps; no shell capability.
 - `src/sakura/namespace.py` — deterministic offline routing for `?sysadmin`, `?music`,
-  `?files`, `?git`, `?tidy`, `?pdf`, `?undo`, `?reasoning`, `?persona`, `?checkup`, `?disk`,
-  `?backup`, `?project`, `?log`, `?compare`, `?sakura` and CLI dispatch; no shell evaluation.
+  `?files`, `?git`, `?tidy`, `?pdf`, `?undo`, `?local`, `?routine`, `?reasoning`, `?persona`,
+  `?checkup`, `?disk`, `?backup`, `?project`, `?log`, `?compare`, `?sakura` and CLI dispatch;
+  no shell evaluation.
 - `src/sakura/gateway.py` — discoverable line-oriented interactive gateway (`sakura` / `?sakura`).
 - `src/sakura/memory.py` + `conversations.py` + `data.py` + `privacy.py` — explicit
   user/project memory with FTS5, provenance/sensitivity/opt-in expiry, live gateway
@@ -122,6 +123,15 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/secrets.py` — owner-invoked age-encrypted credentials in the dotfiles secrets
   store (`remember secret NAME VALUE`, `remember this as secret NAME`, `secrets`,
   `forget secret NAME`); plaintext only via `age` stdin, never in SQLite or model context.
+- `src/sakura/local_commands.py` — owner-declared local commands in `local.toml`
+  (`SAKURA_LOCAL`): fixed argv, argument regexes, required check/expect for changes,
+  optional `on_failure`, timeouts; each becomes typed capability `local.NAME` with
+  `always_approval=True` for changes, declaration-binding digest and independent check.
+  Bad file disables all local commands and is named by `local list`/health.
+- `src/sakura/routines.py` — named routines from built-ins (`morning`, `full-disk`, `share`)
+  plus `routines.toml` (`SAKURA_ROUTINES`): validated typed task-plan templates with
+  placeholders/defaults, each registered as `routine.NAME` capability with preview, task
+  checkpoints, one plan approval (propagated per-step) and audit verification.
 - `src/sakura/reasoning.py` — reasoning display/effort settings (`session_state` keys
   `ui.reasoning_display`, `assistant.reasoning_effort`), `?reasoning`/`reasoning` command,
   request override `reasoning_effort`, and Ctrl+O panel text/cycles. Display `off`/`summary`/`full`
@@ -233,6 +243,15 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   hidden temporary files are unlinked on failure. `?undo` (`undo.last`) is `alone=True`,
   preflights and verifies every reverse action, and is bound to the newest record for models.
   Path arguments including lists (`inputs`, `left`, `right`) are resolved and checked by policy.
+- Step 7 scheduled/declared work: jobs parse local clock forms and local-zone naive ISO
+  timestamps, retry failed/verification-failed attempts with exponential backoff up to
+  `max_attempts` (1–20), pause/resume queued/scheduled/running jobs, record notifications in
+  SQLite `notifications` (and optional `notify-send` with display), and extend scheduled
+  capability approval TTL to cover the due time; expired scheduled approvals end
+  `approval_invalid` without running. Declared local commands (`local.*`) use fixed argv/no
+  shell, arg regexes, check/expect verification, optional on_failure, and always-approval
+  for changes. Routines (`routine.*`) are typed task plans; policy propagates step
+  `always_approval` and `always_approval` steps require approval through routines/plans.
 - Reasoning display/effort: Ctrl+O is on by default at real terminal prompts, reads one key
   for the panel, preserves typed text, and writes only local session_state; reasoning text
   is displayed only in `full` mode (cleaned, never saved) and effort override is applied as

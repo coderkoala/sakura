@@ -140,7 +140,10 @@ class Policy:
             reasons.append("modify (a model asked for the change)")
         if actor == "model" and "read" in risks and not required_risks:
             reasons.append("read-only capability allowed for model with registered typed args")
-        always = bool(getattr(capability, "always_approval", False))
+        always = bool(getattr(capability, "always_approval", False)) or any(
+            bool(getattr(step, "always_approval", False))
+            for step, _values in capability.steps(args, ctx)
+        )
         if always:
             reasons.append("requires the user's approval before it runs")
 
