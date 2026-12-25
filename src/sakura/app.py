@@ -32,6 +32,7 @@ from .planner import Planner
 from .plans import plan_capability
 from .policy import Policy
 from .remote import RemoteConfig, load_remote, remote_capabilities
+from .renewals import RenewalStore, renewal_capabilities
 from .routines import RoutineConfig, load_routines, routine_capabilities
 from .screen import ScreenAccess, screen_capabilities
 from .runtime import RuntimePaths
@@ -60,6 +61,7 @@ class SakuraApp:
     calendar: CalendarStore
     waiting: WaitingStore
     commitments: CommitmentStore
+    renewals: RenewalStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -121,6 +123,7 @@ class SakuraApp:
         calendar = CalendarStore(paths.calendar_path)
         waiting = WaitingStore(db)
         commitments = CommitmentStore(db)
+        renewals = RenewalStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -133,6 +136,7 @@ class SakuraApp:
             drafts=drafts,
             waiting=waiting,
             commitments=commitments,
+            renewals=renewals,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -148,6 +152,7 @@ class SakuraApp:
             calendar_store=calendar,
             waiting_store=waiting,
             commitment_store=commitments,
+            renewal_store=renewals,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -182,6 +187,7 @@ class SakuraApp:
             *calendar_capabilities(),
             *waiting_capabilities(),
             *commitment_capabilities(),
+            *renewal_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -220,6 +226,7 @@ class SakuraApp:
             calendar=calendar,
             waiting=waiting,
             commitments=commitments,
+            renewals=renewals,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -279,6 +286,7 @@ class SakuraApp:
             calendar=self.calendar,
             waiting=self.waiting,
             commitments=self.commitments,
+            renewals=self.renewals,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

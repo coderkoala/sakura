@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v4`; v1–v3 still accepted) covering active memories + contacts + drafts + waiting + commitments +
+- Data scope: versioned JSON bundle (`sakura.data-export/v5`; v1–v4 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -901,6 +901,30 @@ tracker`, `1.6 Commitments extraction`). Details: [SPEC-followups.md](SPEC-follo
   accept/add, instant "what did I promise", v4 export/verify/delete/restore and live verify
   waiting=1 commitments=2.
 
+### `R28` Renewals and document-expiry radar — **IMPLEMENTED** (26 December 2026)
+
+Fifth foundational slice from the owner's personal-assistant list (`2.8 Renewals radar`,
+`7.1 Document vault index`, `7.2 Renewal radar`). Details: [SPEC-renewals.md](SPEC-renewals.md).
+
+- SQLite migration 13 adds `renewals`: explicit metadata title/kind/expires_on/lead_days/
+  reference/file_path pointer/notes; no automatic file or calendar scanning; document
+  pointer is never opened/read/printed and sensitive paths are refused. Kinds cover
+  passport (default 183-day ~six-month lead), visa, citizenship, licence, insurance,
+  lease/rent, pollution test, vehicle, warranty, domain, SSL, hosting, subscription,
+  certificate and other, with aliases and per-record lead override.
+- Derived calculations: `alert_on = expires_on - lead_days`, `days_until_expiry`,
+  `days_until_alert`, status `expired|due|later`; `list` filters kind/status; `radar`
+  defaults to each record's lead window or fixed `within_days` horizon.
+- CLI `sakura renewals add|list|radar|show|edit|delete`; read-only local-only verified
+  shelf capability `renewals.radar {within_days?, kind?}` with instant `what renewals are
+  due`, `what is expiring soon`, `what documents are expiring`, `renewals radar`,
+  `what is expiring in 30 days`; gateway read-only `renewals [list|radar|show ID]`.
+- `data export` bumped to `sakura.data-export/v5` adding `renewals` (v1–v4 accepted);
+  `data delete --scope renewals|all`; live verify validates renewal rows and reports count.
+- `tests/test_renewals.py` adds 5 tests; live throwaway-home smoke passed lead-time/status
+  calculations, document-pointer secrecy, instant due/30-day answers, verified radar,
+  edit/delete, v5 export/verify/restore with renewals=3 and live verify ok.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -932,6 +956,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R25` | Personal assistant | Local draft outbox with exact-body-hash approval, send-check guard, pre-send contact cards, data bundle v3 | **Implemented** ([SPEC-drafts.md](SPEC-drafts.md)) |
 | `R26` | Personal assistant | Local ICS calendar, natural-language free-slot availability, event add/edit/delete with preview/exact approval/undo | **Implemented** ([SPEC-calendar.md](SPEC-calendar.md)) |
 | `R27` | Personal assistant | Reply-debt tracker with nudge drafts, commitment extraction with explicit accept-only save, instant capabilities, data bundle v4 | **Implemented** ([SPEC-followups.md](SPEC-followups.md)) |
+| `R28` | Personal assistant | Renewals/document-expiry radar with explicit metadata, kind lead-time calculations, document pointers (never read), verified capability, data bundle v5 | **Implemented** ([SPEC-renewals.md](SPEC-renewals.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1016,6 +1041,10 @@ Smaller ideas (all now built; kept here as a record):
   required there); extraction is pure and suggestions are saved only by explicit accept/
   add; read-only capabilities are local-only and verified with recorded `as_of`; due-date
   parsing is deterministic stdlib with optional `--as-of` for replay/tests.
+- R28: renewals are explicit local metadata only; document pointers are stored, never
+  opened/read/indexed/printed, and sensitive paths are refused; lead-time defaults are
+  per kind (passport ~six months) and overridable; radar is read-only/verified with
+  recorded `as_of`; no file-date scanning or automatic creation in this slice.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1112,6 +1141,11 @@ model package where a model was used; evidence and exact output are in the linke
   with subject/body, passed send-check and Priya recipient card; extraction returned 2 suggestions without saving;
   explicit accept saved `send the quote` due 2027-01-01; manual add and instant `what did I promise`; v4 export
   verified waiting=1 commitments=2, delete scopes and restore round-tripped, live verify ok.
+- **Renewals/document-expiry radar** (`SPEC-renewals.md`): tests in `tests/test_renewals.py` (5 tests) and live
+  throwaway-home smoke: Passport lead 183 due/alert 2026-11-23; Home insurance 12d due; domain 120d later; Visa
+  expired 3d; document content never appeared; instant due/30-day answers filtered correctly; verified radar count
+  3; edit domain due/later; delete Visa; v5 export verified renewals=3 mode 0600, delete/restore round-tripped and
+  live verify ok.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
