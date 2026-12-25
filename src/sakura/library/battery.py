@@ -48,6 +48,12 @@ def amount(*names: str) -> int:
         "is the battery full",
         "is the battery charging",
         "is it plugged in",
+        "what is my battery at",
+        "how much battery is remaining",
+        "what is the battery status",
+        "how is the battery",
+        "is my laptop plugged in",
+        "is the charger connected",
     ],
     words={"charge": "charging", "charger": "power"},
 )

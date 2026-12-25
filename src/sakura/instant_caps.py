@@ -218,6 +218,10 @@ def ports_capabilities() -> list[Capability]:
                 ("which process uses port 8080", {"port": 8080}),
                 ("what service is on port 80", {"port": 80}),
                 ("what is using port 80", {"port": 80}),
+                ("what is bound to port 8080", {"port": 8080}),
+                ("is anything running on port 8080", {"port": 8080}),
+                ("what process is on 8080", {"port": 8080}),
+                ("check port 8080", {"port": 8080}),
             ),
             aliases=(("port", "ports"),),
             answer_fn=_ports_port_answer,
@@ -243,6 +247,8 @@ def ports_capabilities() -> list[Capability]:
                 ("show listening ports", {}),
                 ("listening ports", {}),
                 ("what ports are in use", {}),
+                ("list open ports", {}),
+                ("check listening ports", {}),
             ),
             aliases=(("port", "ports"),),
             answer_fn=_ports_list_answer,
@@ -546,8 +552,12 @@ def lookup_capability() -> Capability:
             ("find deploy notes", {"query": "deploy"}),
             ("where is the report", {"query": "report"}),
             ("where is my report", {"query": "report"}),
+            ("where can i find my cv", {"query": "cv"}),
+            ("where is my tax document", {"query": "tax documents"}),
+            ("search notes for deploy", {"query": "deploy"}),
+            ("find documents about deploy", {"query": "deploy"}),
         ),
-        aliases=(("on", "about"), ("regarding", "about"), ("locate", "find")),
+        aliases=(("on", "about"), ("regarding", "about"), ("locate", "find"), ("search", "find")),
         answer_fn=_lookup_answer,
     )
 
@@ -642,6 +652,8 @@ def media_capability() -> Capability:
             ("convert this file to png", {"format": "png"}),
             ("convert the file to ogg", {"format": "ogg"}),
             ("convert the file", {}),
+            ("convert this media file", {}),
+            ("convert the media file", {}),
         ),
         answer_fn=_media_answer,
     )
@@ -732,6 +744,8 @@ def _arithmetic_capability() -> Capability:
             ("what is 12 divided by 4", {"left": "12", "right": "4", "operation": "divided"}),
             ("what is 9 plus 11", {"left": "9", "right": "11", "operation": "plus"}),
             ("what is 48271 times 9137", {"left": "48271", "right": "9137", "operation": "times"}),
+            ("divide 20 by 4", {"left": "20", "right": "4", "operation": "divided"}),
+            ("multiply 12 by 7", {"left": "12", "right": "7", "operation": "times"}),
         ),
         aliases=(
             ("over", "divided"),
@@ -739,6 +753,8 @@ def _arithmetic_capability() -> Capability:
             ("multiply", "times"),
             ("add", "plus"),
             ("subtract", "minus"),
+            ("multiply", "times"),
+            ("divide", "divided"),
         ),
         answer_fn=answer,
     )
@@ -827,6 +843,8 @@ def _sum_capability() -> Capability:
             ("what is the total of 12 and 34", {"a": "12", "b": "34"}),
             ("add 12 and 34", {"a": "12", "b": "34"}),
             ("sum 12 and 34", {"a": "12", "b": "34"}),
+            ("sum of 12 and 34", {"a": "12", "b": "34"}),
+            ("total of 12 and 34", {"a": "12", "b": "34"}),
         ),
         answer_fn=answer,
     )
@@ -885,6 +903,9 @@ def _letters_capability() -> Capability:
             ("how many r in strawberry", {"letter": "r", "text": "strawberry"}),
             ("how many r's in strawberry", {"letter": "r", "text": "strawberry"}),
             ("how many times does r appear in strawberry", {"letter": "r", "text": "strawberry"}),
+            ("how many letters does strawberry have", {"text": "strawberry"}),
+            ("how many letters does hello world have", {"text": "hello world"}),
+            ("how many r letters does strawberry have", {"letter": "r", "text": "strawberry"}),
         ),
         answer_fn=answer,
     )
@@ -924,6 +945,8 @@ def _words_capability() -> Capability:
             ("how many words in hello world", {"text": "hello world"}),
             ("how many words in the quick brown fox", {"text": "the quick brown fox"}),
             ("how many words in this sentence", {"text": "this sentence"}),
+            ("how many words does this sentence have", {"text": "this sentence"}),
+            ("how many words does hello world have", {"text": "hello world"}),
         ),
         answer_fn=answer,
     )
@@ -995,6 +1018,8 @@ def _days_capability() -> Capability:
             ("days between 2024-01-01 and 2025-01-01", {"start": "2024-01-01", "end": "2025-01-01"}),
             ("how many days until 2026-12-25", {"end": "2026-12-25"}),
             ("days until 2026-12-25", {"end": "2026-12-25"}),
+            ("how many days are between 2024-01-01 and 2025-01-01", {"start": "2024-01-01", "end": "2025-01-01"}),
+            ("days from 2024-01-01 to 2025-01-01", {"start": "2024-01-01", "end": "2025-01-01"}),
         ),
         answer_fn=answer,
     )
@@ -1122,8 +1147,10 @@ def _units_capability() -> Capability:
             ("how many km in 5 miles", {"amount": "5", "from": "miles", "to": "km"}),
             ("how many miles in 5 km", {"amount": "5", "from": "km", "to": "miles"}),
             ("how many minutes in 2 hours", {"amount": "2", "from": "hours", "to": "minutes"}),
+            ("10 km to miles", {"amount": "10", "from": "km", "to": "miles"}),
+            ("convert 10 km to miles", {"amount": "10", "from": "km", "to": "miles"}),
         ),
-        aliases=(("kilometres", "km"), ("kilometre", "km"), ("kilometers", "km"), ("kilometer", "km")),
+        aliases=(("kilometres", "km"), ("kilometre", "km"), ("kilometers", "km"), ("kilometer", "km"), ("into", "to")),
         answer_fn=answer,
     )
 

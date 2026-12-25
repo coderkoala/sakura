@@ -207,6 +207,22 @@ def _slot_values(spec: ArgSpec, segment: list[str], canon) -> Any:
     return " ".join(segment)
 
 
+def _vocabulary(capability: Capability, canon) -> set[str]:
+    """The words of all of this capability's examples, so a question may use a word from another example."""
+    words: set[str] = set()
+    for phrase, args in capability.examples:
+        for token in tokens_of(phrase):
+            token = canon(token)
+            if token not in FILLER:
+                words.add(token)
+        for value in (args or {}).values():
+            for token in _value_tokens(value):
+                token = canon(token)
+                if token not in FILLER:
+                    words.add(token)
+    return words
+
+
 def match_template(
     capability: Capability,
     template: Template,
@@ -214,11 +230,15 @@ def match_template(
     canon,
     *,
     command: bool,
+    vocabulary: set[str] | None = None,
 ) -> tuple[dict[str, Any], float] | None:
     if not template.units:
         return None
     q = [canon(token) for token in raw_tokens]
     filler = [token in FILLER or canon(token) in FILLER for token in raw_tokens]
+    if vocabulary is None:
+        vocabulary = _vocabulary(capability, canon)
+    known = [filler[i] or (not command and q[i] in vocabulary) for i in range(len(q))]
     units = template.units
     literal_total = sum(1 for unit in units if unit.kind == "literal")
     memo: dict[tuple[int, int], tuple[tuple[int, int, int], dict[str, Any]] | None] = {}
@@ -252,7 +272,7 @@ def match_template(
             memo[key] = answer
             return answer
         if ti == len(units):
-            answer = ((0, 0, 0), {}) if all(filler[qi:]) else None
+            answer = ((0, 0, 0), {}) if all(known[qi:]) else None
             memo[key] = answer
             return answer
         unit = units[ti]
@@ -274,7 +294,7 @@ def match_template(
             rest = solve(qi + 1, ti + 1)
             if rest is not None:
                 consider(((rest[0][0] + 1, rest[0][1] + 1, rest[0][2]), rest[1]))
-        if filler[qi]:
+        if known[qi]:
             consider(solve(qi + 1, ti))
         # skipping a template unit reduces coverage; a command short form must be complete
         if not command:
@@ -324,11 +344,12 @@ def find_match(text: str, capabilities: Iterable[Capability], *, require_ready: 
         if not capability.examples:
             continue
         canon = _canonical_factory(capability)
+        vocabulary = _vocabulary(capability, canon)
         best: Match | None = None
         for template in _compiled(capability):
-            if command and template.question_like:
+            if template.question_like != (not command):
                 continue
-            found = match_template(capability, template, raw_tokens, canon, command=command)
+            found = match_template(capability, template, raw_tokens, canon, command=command, vocabulary=vocabulary)
             if found is None:
                 continue
             args, coverage, rank = found

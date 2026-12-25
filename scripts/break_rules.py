@@ -212,7 +212,7 @@ INSTANT = {
  "nothing found is still answered": ("instant.py", "        if said is None:\n            return None", '        if said is None:\n            said = "nothing found"'),
  "instant answers are not audited as deterministic": ("instant.py", 'capability.id, match.args, actor="user", source="deterministic", ctx=ctx', 'capability.id, match.args, actor="user", source="cli", ctx=ctx'),
  "other words for the same thing do not count": ("instant.py", "    raw = {str(key).lower(): str(value).lower() for key, value in capability.aliases}", "    raw = {}"),
- "commands may use question examples": ("instant.py", "            if command and template.question_like:\n                continue", "            if False:\n                continue"),
+ "commands may use question examples": ("instant.py", "            if template.question_like != (not command):\n                continue", "            if False:\n                continue"),
  "ports ignores listening state": ("instant_caps.py", 'if len(parts) < 10 or parts[3] != "0A":  # 0A is TCP LISTEN', "if len(parts) < 10:"),
  "a hidden port says nothing": ("instant_caps.py", '        return f"Port {port} is listening, but the process that owns it is not visible."', '        return f"Nothing is listening on port {port}."'),
  "a missing program is placed on PATH": ("instant_caps.py", '    path = shutil.which(program, path=ctx.env.get("PATH"))', '    path = shutil.which(program, path=ctx.env.get("PATH")) or "/bin/" + program'),

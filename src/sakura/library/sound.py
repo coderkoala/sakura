@@ -34,8 +34,11 @@ def in_words(facts: dict) -> str:
         "what is the volume level",
         "how loud is the volume",
         "is the volume on",
+        "what is the sound level",
+        "what volume is the sound at",
+        "what is the audio volume",
     ],
-    words={"volume": "sound"},
+    words={"volume": "sound", "audio": "sound"},
     needs=NEEDS,
 )
 def volume(ctx):
