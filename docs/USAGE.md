@@ -156,6 +156,7 @@ sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-d
 sakura watchers add NAME PATH [--pattern GLOB]... [--recursive] [--notes TEXT]|list|show REF|edit REF [options]|pause REF|resume REF|delete REF|scan [REF] [--json]|inbox [--folder REF] [--limit N] [--json]|ack ID [ID...]|dismiss ID [ID...]
 sakura goals add TITLE [--area A] [--horizon H] [--target DATE] [--progress N] [--notes TEXT]|list [--status S] [--area A] [--horizon H] [--within-days N]|show ID|edit ID [fields...]|update ID [--progress N] [--note TEXT]|done|pause|resume|drop|reopen|delete ID
 sakura review weekly [--on YYYY-MM-DD] [--json]
+sakura brief [--on YYYY-MM-DD] [--days N] [--json]
 sakura ledger [--on DATE] [--days N] [--since DATE] [--until DATE] [--capability ID] [--actor user|model] [--status STATUS] [--limit N] [--approvals] [--json]
 sakura trust [--json]
 sakura wellbeing add [--date DATE|today|yesterday] --mood N [--energy N] [--sleep H] [--stress N] [--note TEXT]|list [--days N] [--from DATE] [--to DATE] [--limit N]|show DATE|ID|edit DATE|ID [fields...]|delete DATE|ID|trend [--days N] [--on DATE] [--json]
@@ -1238,6 +1239,40 @@ sakura review weekly --on 2026-12-26   # verified read-only review (defaults to 
 - **Data bundle:** `data export` (now v11) includes `goals` (with each goal's `updates`
   history); `data delete --scope goals|all`; restore validates/merges/replaces atomically;
   `data verify` validates goal rows and reports `goals`. Migrations are now 19.
+
+## Daily brief
+
+A strictly read-only deterministic brief for today and a short upcoming window (default
+3 local days), aggregating existing local stores with no model or network call.
+
+```bash
+sakura brief                            # today + next 2 days
+sakura brief --days 1                   # today only
+sakura brief --on 2026-12-26 --days 3
+sakura brief --on 2026-12-26 --json
+```
+
+- **Capability:** read-only local-only shelf capability `brief.daily {on?, days?}`
+  (`on` local date YYYY-MM-DD default today; `days` 1–14 default 3; window is
+  `on..on+days-1`). Re-run verified against the recorded `as_of` and `window.days`;
+  changes to inputs fail verification. Nothing is written, including no approval expiry
+  cleanup (pending approvals are read by stored status).
+- **Sections:** `calendar` (events overlapping window, sorted, `today_count`),
+  `reminders` (active queued/scheduled/running/approval_required/paused reminders
+  classified overdue/today/upcoming by local due date), `commitments` (open; overdue,
+  due today, upcoming in window), `goals` (active; overdue, due today, due in window),
+  `waiting` (open replies, overdue), `renewals` (radar due/expired), `mail` (unread
+  triage counts + top needs-you items, no body excerpt), `captures` (inbox count + top
+  suggestions), `watchers` (folder count, pending events), `wellbeing` (checked in today,
+  streak, latest score summary, 7-day averages — notes never included), `approvals`
+  (pending count + top rows), and `focus` (ordered actionable lines capped at 12 with
+  `focus_total`). Each list is capped at 10 with totals alongside.
+- **Instant answers and gateway:** examples `daily brief`, `morning brief`,
+  `show my daily brief`, `what should I do today`, `what is on today`, `brief me`,
+  `start my day`, `what is on my plate today`; gateway read-only `brief` (default 3
+  days), `brief today`, `brief week`, `brief DAYS` (1–14).
+- **No storage change:** no new tables/bundle fields and no writes; migration stays 19 /
+  data bundle v11.
 
 ## Action ledger and trust levels
 
