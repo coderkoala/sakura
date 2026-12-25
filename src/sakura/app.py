@@ -52,6 +52,7 @@ from .goals import GoalStore, goal_capabilities
 from .ledger import ledger_capabilities
 from .wellbeing import WellbeingStore, wellbeing_capabilities
 from .privacy_status import privacy_capabilities
+from .voice import VoiceStore, voice_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -76,6 +77,7 @@ class SakuraApp:
     watchers: WatcherStore
     goals: GoalStore
     wellbeing: WellbeingStore
+    voice: VoiceStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -143,6 +145,7 @@ class SakuraApp:
         watchers = WatcherStore(db)
         goals = GoalStore(db)
         wellbeing = WellbeingStore(db)
+        voice = VoiceStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -161,6 +164,7 @@ class SakuraApp:
             watchers=watchers,
             goals=goals,
             wellbeing=wellbeing,
+            voice=voice,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -182,6 +186,7 @@ class SakuraApp:
             watcher_store=watchers,
             goal_store=goals,
             wellbeing_store=wellbeing,
+            voice_store=voice,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -226,6 +231,7 @@ class SakuraApp:
             *ledger_capabilities(),
             *wellbeing_capabilities(),
             *privacy_capabilities(),
+            *voice_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -270,6 +276,7 @@ class SakuraApp:
             watchers=watchers,
             goals=goals,
             wellbeing=wellbeing,
+            voice=voice,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -336,6 +343,7 @@ class SakuraApp:
             watchers=self.watchers,
             goals=self.goals,
             wellbeing=self.wellbeing,
+            voice=self.voice,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

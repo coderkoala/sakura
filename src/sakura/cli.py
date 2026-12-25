@@ -29,6 +29,7 @@ from .goals_cli import add_parser as add_goals_parser
 from .ledger_cli import add_parser as add_ledger_parser
 from .wellbeing_cli import add_parser as add_wellbeing_parser
 from .privacy_cli import add_parser as add_privacy_parser
+from .voice_cli import add_parser as add_voice_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -175,6 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_ledger_parser(sub)
     add_wellbeing_parser(sub)
     add_privacy_parser(sub)
+    add_voice_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)
@@ -385,7 +387,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = data_sub.add_parser("delete")
     sp.add_argument(
         "--scope",
-        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "all"),
+        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "voice", "all"),
         required=True,
     )
     sp.add_argument("--apply", action="store_true")

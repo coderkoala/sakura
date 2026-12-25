@@ -87,6 +87,7 @@ src/sakura/
   goals.py, goals_cli.py      Local goals with progress-update history/statuses/targets, verified goals.list capability, deterministic weekly review across PA stores (review.weekly); data bundle v9 / migration 17
   ledger.py, ledger_cli.py    Read-only action ledger over audit/approval/undo/jobs (verified ledger.actions), trust-level view observe/confirm/owner-only with usage history/guardrails (trust.levels); no schema/export change
   wellbeing.py, wellbeing_cli.py Explicit local daily wellbeing check-ins (mood/energy/sleep/stress/note), deterministic trend summaries with previous-window deltas and streak, verified wellbeing.trends capability; data bundle v10 / migration 18
+  voice.py, voice_cli.py       Explicit local voice/phone memo transcripts (text/SRT/VTT/stdin + caption cleanup), deterministic action suggestions, explicit accept into commitments/captures/calendar; verified voice.memos/voice.actions capabilities; data bundle v11 / migration 19
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes
@@ -562,9 +563,15 @@ Separate tables per concern (FTS5 where searchable):
   `VACUUM`/WAL truncation. `data verify`/`health` check modes, integrity, FTS counts,
   audit chain and bundle checksums. Data bundles cover memories, conversations and the
   explicit PA stores (contacts, drafts, waiting/commitments, renewals, mail, captures,
-  expenses, watchers, goals, wellbeing); `--encrypt` writes the same bundle as an age
-  ciphertext and `--identity` is required to verify/restore it, decrypting in memory only.
-  `privacy.status` / `sakura privacy` report the read-only storage/egress/guardrail view.
+  expenses, watchers, goals, wellbeing, voice memos); `--encrypt` writes the same bundle
+  as an age ciphertext and `--identity` is required to verify/restore it, decrypting in
+  memory only. `privacy.status` / `sakura privacy` report the read-only storage/egress/
+  guardrail view.
+- `voice_memos` (migration 19): explicit local voice/phone transcript memos (title,
+  source, recorded_at, optional language/duration/origin, transcript, timestamps);
+  imported text/SRT/VTT/stdin is cleaned locally; no audio is recorded, transcribed or
+  stored; deterministically suggested actions are only written by `voice accept`; data
+  bundle v11; secure delete.
 - `jobs`, `job_logs`: persistent single-shot jobs/reminders, schedule, state, attempts,
   PID, result/error, cancellation, logs.
 - `tasks`, `task_steps` (migration v3): durable ordered typed-capability plans,

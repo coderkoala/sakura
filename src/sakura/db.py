@@ -579,6 +579,22 @@ CREATE TABLE IF NOT EXISTS wellbeing_checkins (
 CREATE INDEX IF NOT EXISTS idx_wellbeing_date ON wellbeing_checkins(date, id);
 """
 
+MIGRATION_19 = """
+CREATE TABLE IF NOT EXISTS voice_memos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'voice',
+  recorded_at TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT '',
+  duration_s INTEGER CHECK(duration_s IS NULL OR duration_s > 0),
+  origin TEXT NOT NULL DEFAULT '',
+  transcript TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_voice_recorded ON voice_memos(recorded_at, id);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -598,6 +614,7 @@ MIGRATIONS = [
     (16, MIGRATION_16),
     (17, MIGRATION_17),
     (18, MIGRATION_18),
+    (19, MIGRATION_19),
 ]
 
 

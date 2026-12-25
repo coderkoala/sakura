@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v10`; v1–v9 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals + wellbeing check-ins +
+- Data scope: versioned JSON bundle (`sakura.data-export/v11`; v1–v10 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals + wellbeing check-ins + voice/phone memos +
   conversations with canonical SHA-256 integrity digest; operational tables outside. Opt-in age-encrypted exports (`--encrypt --recipient`) hold the same bundle as a `0600` ciphertext file.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -1221,6 +1221,57 @@ bundle change (stays migration 18 / `sakura.data-export/v10`). Details:
   restore preview/apply restoring sensitive memory and wellbeing note after secure
   delete, plain export unchanged, and five error paths with no partial files.
 
+### `R38` Explicit local voice/phone transcripts and deterministic action suggestions — **IMPLEMENTED** (26 December 2026)
+
+Fifteenth foundational PA slice: explicit local voice/phone memo transcripts, caption
+cleaning, deterministic action suggestions, explicit one-by-one acceptance into real
+local destinations, verified read-only capabilities, and data bundle v11. No audio is
+recorded, transcribed or stored. Details: [SPEC-voice.md](SPEC-voice.md).
+
+- SQLite migration 19 adds `voice_memos` (title, lowercase source label, recorded_at UTC,
+  optional language/duration_s/origin, transcript <=120000 chars, timestamps).
+  `VoiceStore` (`src/sakura/voice.py`) validates all fields, derives omitted titles from
+  the first line, lists newest-first with source/limit filters, edits/clears optional
+  values, deletes securely with vacuum and exports rows.
+- Explicit transcript input: CLI inline text, `voice import FILE` (UTF-8 `.txt`/`.md`/
+  `.srt`/`.vtt` or `-` for stdin). Plain text is normalized; SRT/VTT captions strip
+  `WEBVTT`/`NOTE` blocks, cue numbers, timing lines, tags and entities, skip consecutive
+  duplicate/rolling lines, join normal cues into paragraphs and keep explicit capture-
+  prefixed cues on their own lines. Sensitive paths (`~/.ssh`, `.age`/`.pass`), binary/
+  audio/oversized (>2 MB) and invalid UTF-8 files are refused; `origin` records the file
+  basename or `stdin`.
+- `extract_voice_suggestions` is pure/deterministic: explicit `todo:`/`remind:`/
+  `reminder:`/`note:`/`event:`/`expense:` lines reuse `parse_capture`; other lines reuse
+  `extract_commitments` (sent/incoming obligations + deadlines); malformed explicit lines
+  skipped, exact duplicates dropped, stable 1-based indices. `voice accept MEMO ID INDEX`
+  explicitly creates either one commitment (`source=voice:ID`) or a capture
+  (`source=voice:ID`) immediately routed to todo/reminder/note/event/expense (left in
+  inbox if routing fails); repeated accepts create another item; deleting a memo keeps
+  created items.
+- Read-only local-only shelf capabilities `voice.memos {days?, on?, source?, limit?}` and
+  `voice.actions {days?, on?, source?, limit?}` (default 7 local days ending `on`/today,
+  limit 20) re-run verified against the recorded window/limit; memos summaries include
+  preview and suggestion count, actions include memo metadata + suggestions. Instant
+  examples `what are my voice memos`, `show my voice memos`, `show my phone notes`,
+  `what actions are in my voice memos`, `action items from my voice notes`,
+  `what did I say I need to do`, etc.; CLI `sakura voice add|import|list|show|edit|
+  extract|accept|delete|recent|actions`; gateway read-only `voice [list [DAYS]|show ID|
+  actions [DAYS]]`.
+- Data export bumped to `sakura.data-export/v11` with `voice_memos` (v1–v10 accepted;
+  invalid/duplicate source+recorded_at+transcript rows refused atomically); merge skips
+  by that key, replace atomic; `data delete --scope voice|all`; live verify validates rows
+  (`voice_invalid`) and reports `voice_memos`; existing schema version assertions updated
+  to v11 and migration set 1..19.
+- `tests/test_voice.py` adds 4 tests (store/add/import/captions/edit/validation/secure
+  delete; deterministic suggestions/no side effects; verified capabilities + instant
+  answers; CLI/gateway/accept flow/v11 bundle + legacy v10). Live throwaway-home smoke
+  verified inline/SRT/VTT/stdin memos and caption cleanup, list/show/extract/edit,
+  verified `recent` (3 memos, window 2026-12-20..26, phone filter 1) and `actions` (9
+  suggestions in 3 memos, limit 2 returned 2), 4 instant answers, explicit accepts into
+  2 commitments/reminder job/note memory/expense/calendar event, 10 error paths, v11
+  export voice_memos=4 verified FILE/live, delete scope voice 4, restore 4 with
+  transcript preserved.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1262,6 +1313,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R35` | Personal assistant | Read-only action ledger over audit/approval/undo/jobs with local-date windows/filters + verified `ledger.actions`, trust-level view observe/confirm/owner-only with usage history and guardrails (`trust.levels`), instant/CLI/gateway | **Implemented** ([SPEC-ledger.md](SPEC-ledger.md)) |
 | `R36` | Personal assistant | Explicit local daily wellbeing check-ins (mood/energy/sleep/stress/note), deterministic trend summaries with previous-window deltas and streak, verified `wellbeing.trends` capability, instant/CLI/gateway, data bundle v10 | **Implemented** ([SPEC-wellbeing.md](SPEC-wellbeing.md)) |
 | `R37` | Personal assistant | Age-encrypted data exports (`data export --encrypt --recipient`; verify/restore `--identity`), read-only privacy/encryption boundary view (`privacy.status`), instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-privacy-boundaries.md](SPEC-privacy-boundaries.md)) |
+| `R38` | Personal assistant | Explicit local voice/phone memo transcripts (text/SRT/VTT/stdin import + caption cleanup), deterministic action suggestions, explicit accept into commitments/captures/jobs/memory/calendar/expenses, verified `voice.memos`/`voice.actions` capabilities, instant/CLI/gateway, data bundle v11 / migration 19 | **Implemented** ([SPEC-voice.md](SPEC-voice.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1405,6 +1457,13 @@ Smaller ideas (all now built; kept here as a record):
   key names, and verification fails if the observed payload changed; no full-DB
   encryption at rest, OS keyring, scheduled encrypted backups, per-item encryption or
   phone/voice capture in this slice.
+- R38: voice/phone capture is transcript-only and explicit local input (typed, UTF-8
+  text/SRT/VTT file or stdin); no microphone recording, no audio transcription/whisper,
+  no audio file storage or copying, no phone/cloud sync, no speaker diarization, no model
+  summarization or advice, no automatic acceptance/reminders and no transcript FTS;
+  suggestions are deterministic regex/parser rules over explicit text; accepted items
+  are created only by exact `voice accept MEMO ID INDEX`; data bundle v11/migration 19
+  include voice memos, v1–v10 accepted.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1570,6 +1629,18 @@ model package where a model was used; evidence and exact output are in the linke
   `--reveal`) and wellbeing note; plain export verified unchanged with sensitive memory
   omitted; five error paths exited 1 with no partial files; temp home cleaned, owner homes
   untouched.
+- **Voice/phone transcripts and actions** (`SPEC-voice.md`): tests in `tests/test_voice.py`
+  (4 tests) and live throwaway-home smoke with `TZ=Asia/Kathmandu`: inline memo
+  (recorded 2026-12-26, 32 s, suggestions todo+reminder), `phone-call.srt` import
+  (4 cleaned lines incl. incoming/sent obligations + explicit remind/note/expense, 5
+  suggestions, origin phone-call.srt), `meeting.vtt` import (NOTE/WEBVTT removed, 2
+  suggestions incl. event), stdin import (origin stdin), list/show/extract/edit/clear,
+  verified `voice.memos` (window 2026-12-20..26, count 3, phone filter 1) and
+  `voice.actions` (9 suggestions in 3 memos, limit 2 returned 2), 4 instant answers,
+  explicit accepts creating 2 commitments (sources voice:1/voice:2, sent/incoming due
+  dates), 1 reminder job, 1 note memory, 1 NPR 450 expense and 1 Team sync calendar event,
+  10 error paths exited 1, v11 export voice_memos=4 verified FILE/live, delete scope voice
+  4, restore added 4 with transcript intact; temp home cleaned, owner homes untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

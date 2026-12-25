@@ -149,6 +149,7 @@ sakura commitments extract [--source S] [--direction auto|sent|incoming|unknown]
 sakura renewals add ITEM --kind KIND --expires YYYY-MM-DD [--lead-days N] [--reference REF] [--file PATH] [--notes TEXT]|list [--kind KIND] [--status all|expired|due|later]|radar [--within-days N] [--kind KIND]|show ID|edit ID [fields...]|delete ID
 sakura mail import PATH... [--mailbox inbox|sent|archive|spam] [--read|--unread]|add --from-email EMAIL [--from-name NAME] [--to EMAIL ...] [--cc EMAIL ...] [--subject TEXT] [--body TEXT|--body-file F] [--received DATE|ISO] [--message-id ID] [--in-reply-to ID] [--mailbox ...] [--read|--unread]|list [--mailbox ...] [--read|--unread] [--limit N]|triage [--limit N]|show ID|thread REF|search QUERY... [--limit N]|read ID|unread ID|label ID CATEGORY|auto|delete ID
 sakura capture TEXT...|add TEXT... [--source S]|inbox [--limit N]|list [--state inbox|triaged|dropped|all]|show ID|accept ID|route ID todo|reminder|note|event|expense [overrides]|drop ID|delete ID|expenses [--limit N]|hotkey [--toolkit auto|qt|kdialog] [--instructions]
+sakura voice add TEXT... [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S] [--origin O]|import FILE|- [same flags]|list [--source S] [--limit N]|show ID|edit ID [fields...]|extract ID|accept ID INDEX|delete ID|recent [--days N] [--on DATE] [--source S] [--limit N]|actions [--days N] [--on DATE] [--source S] [--limit N] [--json]
 sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
 sakura self-health [--grace-seconds N] [--lookback-days N] [--json]
 sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-days N] [--query Q] [--today-only] [--json] | remind EVENT [--days-before N] [--time HH:MM] [--json]
@@ -161,7 +162,7 @@ sakura wellbeing add [--date DATE|today|yesterday] --mood N [--energy N] [--slee
 sakura privacy [--json]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F [--encrypt --recipient KEY ...]] [--include-sensitive]|restore F [--identity PATH] [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|wellbeing|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F] [--identity PATH]
+sakura data export [--out F [--encrypt --recipient KEY ...]] [--include-sensitive]|restore F [--identity PATH] [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|wellbeing|voice|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F] [--identity PATH]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1184,7 +1185,7 @@ sakura watchers delete Downloads       # removes folder, snapshot and events (se
   `list my watched folders`, `what folders am I watching`.
 - **Gateway:** read-only `watchers` / `watchers list`, `watchers inbox [FOLDER]`,
   `watchers show NAME`.
-- **Data bundle:** `data export` (now v10) includes `watched_folders`, `watched_files`
+- **Data bundle:** `data export` (now v11) includes `watched_folders`, `watched_files`
   and `watcher_events`; `data delete --scope watchers|all` previews/secure-deletes;
   restore merges/replaces atomically with validation (duplicate folder names and orphan
   folder references refused); `data verify` validates watcher rows and reports watcher
@@ -1233,9 +1234,9 @@ sakura review weekly --on 2026-12-26   # verified read-only review (defaults to 
   capped at 8 with `focus_total`), `highlights`. Human output is a verdict-first report:
   heading, one line per section, **Focus**, **Highlights** and verification.
 - **Gateway:** read-only `goals [list|show ID|due]` and `review [weekly]`.
-- **Data bundle:** `data export` (now v10) includes `goals` (with each goal's `updates`
+- **Data bundle:** `data export` (now v11) includes `goals` (with each goal's `updates`
   history); `data delete --scope goals|all`; restore validates/merges/replaces atomically;
-  `data verify` validates goal rows and reports `goals`. Migrations are now 18.
+  `data verify` validates goal rows and reports `goals`. Migrations are now 19.
 
 ## Action ledger and trust levels
 
@@ -1329,7 +1330,7 @@ sakura wellbeing delete 2026-12-20
 - **Data bundle v10:** `data export` adds `wellbeing` (check-ins incl. notes/timestamps,
   unique dates); `data delete --scope wellbeing|all`; restore validates/merges by date/
   replaces atomically; `data verify` validates wellbeing rows and reports `wellbeing`.
-  Migrations are now 18.
+  Migrations are now 19.
 
 ## Unified capture inbox
 
@@ -1368,8 +1369,61 @@ small PyQt6 input dialog with kdialog fallback and saves the typed text to the i
 `source=hotkey`; `--instructions` prints the KDE custom shortcut command
 (`sakura hotkey --capture`). The inbox also answers instantly via `captures.inbox`:
 `what is in my capture inbox`, `show my capture inbox`, `what did I capture`. Gateway
-supports read-only `capture [inbox|show ID]`. Data bundle v10 includes captures and
+supports read-only `capture [inbox|show ID]`. Data bundle v11 includes captures and
 expenses (along with all later stores).
+
+## Voice and phone transcripts
+
+Explicit local voice/phone **transcript** capture and deterministic action suggestions.
+Transcripts are supplied as text, a UTF-8 text/SRT/VTT file, or stdin; Sakura never
+records or transcribes audio, stores no audio file and makes no network call. Action
+suggestions save nothing until you explicitly accept one.
+
+```bash
+sakura voice add "I'll send the report by 2026-12-31." --source voice
+sakura voice import ~/phone-recorder/meeting.srt --source phone --duration 1800
+sakura voice import ~/Downloads/meeting.vtt --source meeting
+cat transcript.txt | sakura voice import - --source phone --title "Bank call"
+sakura voice list --source phone
+sakura voice show 2
+sakura voice extract 2
+sakura voice accept 2 1                  # accept suggestion #1 from memo #2
+sakura voice recent --days 7 --on 2026-12-26
+sakura voice actions --days 7 --on 2026-12-26
+sakura voice edit 2 --title "Phone notes" --language none
+sakura voice delete 2
+```
+
+- **Memos:** title (derived from the first line when omitted; up to 80 chars),
+  `--source` (lowercase label such as voice/phone/meeting), `--recorded-at` (ISO or
+  `YYYY-MM-DD`, `today`/`yesterday`, default now), optional `--language`, `--duration`
+  (1–86400 s) and `--origin` (file basename by default for imports; `stdin` for `-`).
+  Plain text and SRT/VTT captions are cleaned (timing lines, cue numbers, `WEBVTT` notes,
+  tags removed; rolling duplicate caption lines skipped; explicit capture-prefixed cues
+  kept on their own lines). Sensitive paths, binary/audio files, invalid UTF-8 and files
+  over 2 MB are refused. Transcripts are stored locally (<=120000 chars) and deletes use
+  secure vacuum.
+- **Deterministic suggestions:** explicit lines (`todo:`, `remind:`/`reminder:`,
+  `note:`, `event:`, `expense:`) use the capture parser; other lines use commitment
+  extraction (obligation phrases with resolved deadlines and sent/incoming direction);
+  exact duplicates are dropped; each suggestion has a stable 1-based index. Accepting one
+  (`voice accept MEMO ID INDEX`) creates either a commitment (`source=voice:ID`) or a
+  triaged capture routed to todo/reminder/note/event/expense. Nothing is accepted
+  automatically; deleting a memo leaves already created items in place.
+- **Capabilities & instant answers:** read-only local-only shelf capabilities
+  `voice.memos {days?, on?, source?, limit?}` and `voice.actions {days?, on?, source?,
+  limit?}` (default 7 days ending `on`/today, limit 20) verified by re-running with the
+  recorded window; transcripts are computed with the report date as deterministic base.
+  Instant examples: `what are my voice memos`, `show my voice memos`, `recent voice
+  memos`, `what are my voice notes`, `show my phone notes`, `voice memo summary`,
+  `what actions are in my voice memos`, `action items from my voice memos`,
+  `what did I say I need to do`.
+- **Gateway:** read-only `voice` / `voice list [DAYS]`, `voice show ID`,
+  `voice actions [DAYS]`.
+- **Data bundle v11:** adds `voice_memos` (transcripts, metadata, timestamps; v1–v10
+  accepted); merge skips duplicates by source/recorded-at/transcript; replace atomic;
+  `data delete --scope voice|all`; `data verify` validates rows and reports `voice_memos`.
+  Migrations are now 19.
 
 ## Local mail index and triage queue
 
@@ -1585,11 +1639,11 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v10` JSON
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v11` JSON
     bundle of active memories + all conversations + contacts + drafts + waiting items +
     commitments + renewals + indexed mail + captures + expenses + watched folders/files/
-    events + goals + wellbeing check-ins with a canonical SHA-256 integrity digest (v1–v9
-    bundles are still accepted on verify/restore).
+    events + goals + wellbeing check-ins + voice/phone memos with a canonical SHA-256
+    integrity digest (v1–v10 bundles are still accepted on verify/restore).
   - `data export --out F --encrypt --recipient age1... [--recipient ...]` writes the same
     bundle as **age ciphertext** (atomic `0600`, plaintext never touches disk; requires
     `age` and at least one recipient). `--recipient` is only valid with `--encrypt`.
@@ -1599,19 +1653,20 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
     output marks `encrypted`. Plain exports and restores are unchanged.
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
     (identical memories, contact records, drafts, waiting items, commitments, renewals,
-    mail, captures, expenses, watcher folders/files/events, goals, wellbeing dates and
-    conversation IDs skipped); `--replace --apply` requires `--confirm-replace`.
-    Validation is atomic and tampered checksums/invalid entries change nothing. Bundle
-    restore preserves provenance, sensitivity, expiry, message timestamps, metadata,
-    contact fields, draft state/approval/sent timestamps, waiting state, commitment
-    status/deadlines, renewal metadata, mail index records, capture state/destinations,
-    expenses, watcher snapshots/events, goal status/progress/update history and wellbeing
-    check-ins/notes/timestamps.
-  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|wellbeing|all`
+    mail, captures, expenses, watcher folders/files/events, goals, wellbeing dates, voice
+    memos by source/recorded-at/transcript and conversation IDs skipped); `--replace
+    --apply` requires `--confirm-replace`. Validation is atomic and tampered
+    checksums/invalid entries change nothing. Bundle restore preserves provenance,
+    sensitivity, expiry, message timestamps, metadata, contact fields, draft state/
+    approval/sent timestamps, waiting state, commitment status/deadlines, renewal
+    metadata, mail index records, capture state/destinations, expenses, watcher
+    snapshots/events, goal status/progress/update history, wellbeing check-ins/notes/
+    timestamps and voice memo transcripts/metadata/timestamps.
+  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|wellbeing|voice|all`
     previews by default and requires `--apply`; `data prune` does the same for
     expired/retained data. Live verification includes contacts and mail FTS consistency,
     draft body/state hash checks, waiting/commitment/renewal/mail/capture/expense/watcher/
-    goal/wellbeing row validation, and owner-only permissions on an existing local
+    goal/wellbeing/voice row validation, and owner-only permissions on an existing local
     calendar file.
   - `data verify [FILE] [--identity PATH]` / `health` check owner-only modes (`0700`
     dirs / `0600` config, DB/WAL/SHM, exports/backups), SQLite `integrity_check`,

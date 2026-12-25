@@ -105,6 +105,7 @@ class Executor:
         watcher_store: Any = None,
         goal_store: Any = None,
         wellbeing_store: Any = None,
+        voice_store: Any = None,
         session_manager: Any = None,
         undo_store: Any = None,
     ):
@@ -126,6 +127,7 @@ class Executor:
         self.watcher_store = watcher_store
         self.goal_store = goal_store
         self.wellbeing_store = wellbeing_store
+        self.voice_store = voice_store
         self.session_manager = session_manager
         self.undo_store = undo_store
         self.app = None
@@ -150,6 +152,7 @@ class Executor:
             watchers=self.watcher_store,
             goals=self.goal_store,
             wellbeing=self.wellbeing_store,
+            voice=self.voice_store,
             web=web,
             undo_store=self.undo_store,
             ask_user=ask_user,
@@ -714,6 +717,7 @@ class Executor:
             watchers=ctx.watchers if ctx.watchers is not None else self.watcher_store,
             goals=ctx.goals if ctx.goals is not None else self.goal_store,
             wellbeing=ctx.wellbeing if ctx.wellbeing is not None else self.wellbeing_store,
+            voice=ctx.voice if ctx.voice is not None else self.voice_store,
             web=ctx.web,
             undo_store=ctx.undo_store,
             ask_user=ask_user if ask_user is not None else ctx.ask_user,
