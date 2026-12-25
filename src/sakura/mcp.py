@@ -71,7 +71,7 @@ looks = [
   "read_text_file", "read_multiple_files", "list_directory", "list_directory_with_sizes", "directory_tree", "search_files", "get_file_info",
   "list_allowed_directories",
 ]
-# Tools that Sakura does not get. Here: an old name of read_text_file, and two that want to ask you something back, which Sakura does not offer.
+# Tools that Sakura does not get. Here: an old name of read_text_file, and two destructive tools.
 leave_out = ["read_file", "delete_file", "delete_directory"]
 env = []                                                       # names of variables to pass on, such as "GITHUB_TOKEN". Their values stay in your environment.
 timeout_s = 60                                                 # for one call

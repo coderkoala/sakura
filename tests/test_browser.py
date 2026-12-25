@@ -396,6 +396,14 @@ class LookingTests(BrowserCase):  # rule 8
         self.assertEqual(app.planner.ask("how many?", conversation_id=asked.conversation_id, save=True).answer, "Two books.")
         self.assertEqual(app.planner.ask("what is there?").status, "approval_required", "another conversation has its own")
 
+    def test_looking_for_a_conversation_does_not_cover_presses_or_typing(self):
+        app = self.app([call("open", address=LIBRARY), call("type", control="e1", text="Snow")])
+        asked = self.yes(app, app.planner.ask("open library.example and search", save=True))
+        self.assertEqual(asked.status, "approval_required", asked.error)
+        self.assertEqual(asked.approval["capability_id"], "browser.type")
+        self.assertTrue(asked.approval["preview"]["mutates"])
+        self.assertEqual(self.window.typed, [])
+
     def test_a_no_opens_nothing(self):
         app = self.app([call("open", address=LIBRARY)])
         asked = app.planner.ask("open library.example", save=True)
