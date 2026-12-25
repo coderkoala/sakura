@@ -127,8 +127,8 @@ sakura nepal remind EVENT [--days-before N] [--time HH:MM] [--json]
 
 No SQLite migration or data export schema change was needed for the Nepal layer: the
 calendar and BS table are static local data and reminders are stored by the existing jobs
-tables. (At the time of this slice data export was v7 and migrations 15; the later folder
-watchers slice bumped them to v8 / 16.)
+tables. (At the time of this slice data export was v7 and migrations 15; later slices
+bumped the current versions to v9 / 17.)
 
 ## Tests and live smoke
 

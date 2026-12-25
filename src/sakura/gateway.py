@@ -100,6 +100,8 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "new": (),
     "nepal": ("date", "convert", "calendar", "festival", "today"),
     "watchers": ("list", "inbox", "show"),
+    "goals": ("list", "show", "due"),
+    "review": ("weekly",),
     "permissions": (),
     "quit": (),
     "remote": ("list",),
@@ -1110,6 +1112,12 @@ class Gateway(GatewayCommands):
             return True
         if command == "watchers":
             self.handle_watchers(tokens[1:])
+            return True
+        if command == "goals":
+            self.handle_goals(tokens[1:])
+            return True
+        if command == "review":
+            self.handle_review(tokens[1:])
             return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])

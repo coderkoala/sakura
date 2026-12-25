@@ -419,7 +419,7 @@ class WatcherCapabilityCliTests(WatchersCase):
         (self.downloads / "new.pdf").write_text("new")
         app.watchers.scan(now="2026-12-26T10:05:00Z")
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v8")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v9")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual(
             (len(bundle["watched_folders"]), len(bundle["watched_files"]), len(bundle["watcher_events"])),

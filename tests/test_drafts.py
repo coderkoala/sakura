@@ -331,7 +331,7 @@ class DraftDataBundleTests(DraftsCase):
         )
         app.drafts.approve(draft["id"], draft["body_sha256"], now="2026-12-25T09:05:00+00:00")
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v8")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v9")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual(len(bundle["drafts"]), 1)
         bundle_path = self.tmp / "bundle.json"

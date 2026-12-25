@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v8`; v1–v7 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events +
+- Data scope: versioned JSON bundle (`sakura.data-export/v9`; v1–v8 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -1070,6 +1070,46 @@ capability. Details: [SPEC-watchers.md](SPEC-watchers.md).
   events and secret content absent, instant answers, ack/dismiss, edit/pause/resume,
   error paths, v8 export/verify/delete/restore with restored inbox.
 
+### `R34` Goals, progress updates and deterministic weekly review — **IMPLEMENTED** (26 December 2026)
+
+Eleventh foundational PA slice: explicit local goals with progress-update history and a
+read-only weekly review aggregating the assistant's local stores. Details:
+[SPEC-goals.md](SPEC-goals.md).
+
+- SQLite migration 17 adds `goals` (`title`, `area`, `horizon`, optional `target_date`,
+  `progress` 0–100, `notes`, status `active/paused/done/dropped`, inline `updates`
+  history with progress/note/timestamp, timestamps and `done_at`). `GoalStore`
+  (`src/sakura/goals.py`) validates areas/horizons with aliases, rejects bad dates/
+  progress/control chars, derives `target_state`/overdue/stale/`needs_attention`, supports
+  add/get/list filters/edit/update/history/done/pause/resume/drop/reopen/delete with
+  secure vacuum.
+- CLI `sakura goals add|list|show|edit|update|done|pause|resume|drop|reopen|delete` and
+  `sakura review weekly [--on DATE] [--json]` (`src/sakura/goals_cli.py`); gateway
+  read-only `goals [list|show ID|due]` and `review [weekly]` registered in command
+  table/help.
+- Read-only local-only shelf capabilities `goals.list {status?, area?, horizon?,
+  within_days?}` and `review.weekly {on?}`, each verified by re-running for the recorded
+  `as_of` and comparing the payload; instant examples include `what are my goals`,
+  `what goals are due this week`, `what are my paused goals`, `what goals did I finish`,
+  `weekly review`, `how did my week go`, `what should I focus on this week`.
+- `build_weekly_review` aggregates goals (counts/active/overdue/due soon/done and updated
+  this week), commitments (open/overdue/due in 7 days/done this week), waiting (open/
+  overdue/items), renewals radar, capture inbox, watched-folder pending events and local
+  calendar events in the next 7 days; deterministic ordered `focus` (cap 8 with
+  `focus_total`) and `highlights`; `review_lines` renders verdict-first text. Window is
+  trailing 7 days (`as_of - 6 days` to `as_of`) plus next 7 days (`as_of + 7`).
+- Data export bumped to `sakura.data-export/v9` adding `goals` (v1–v8 accepted);
+  validation rejects malformed goals/updates; merge/replace atomic; `data delete --scope
+  goals|all`; live verify validates goals and reports count; existing schema-version test
+  assertions updated to v9 and migration set 1..17.
+- `tests/test_goals.py` adds 5 tests (goal CRUD/history/validation/secure delete; weekly
+  review all stores/focus/empty; instant/verified capabilities; CLI/gateway; v9 bundle
+  roundtrip/delete/restore/invalid/v8 legacy). Live throwaway-home smoke verified goals/
+  update/done/list, populated commitments/waiting/renewal/captures/watcher/calendar,
+  verified weekly review (goals 3 active/1 done/1 overdue/1 due soon, focus 8, highlights,
+  human report), instant goals/due/review answers, error paths, and v9 export/verify/
+  delete/restore with update history preserved.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1107,6 +1147,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R31` | Personal assistant | PA self-health red/green checks (jobs timer/worker heartbeat, model/embedding endpoints, overdue/failed jobs, reminder delivery evidence/silent failures), verified capability + CLI/gateway | **Implemented** ([SPEC-selfhealth.md](SPEC-selfhealth.md)) |
 | `R32` | Personal assistant | Nepal layer: Bikram Sambat conversion/formatting (English + Nepali), curated local BS 2083–2084 festival/holiday calendar with lead-up windows, verified capabilities + CLI/gateway + jobs lead-up reminder scheduling | **Implemented** ([SPEC-nepal.md](SPEC-nepal.md)) |
 | `R33` | Personal assistant | Explicit local folder watchers: metadata-only baseline/new/changed/missing scans, local event inbox, pause/edit/delete, verified read-only capability + CLI/gateway, data bundle v8 | **Implemented** ([SPEC-watchers.md](SPEC-watchers.md)) |
+| `R34` | Personal assistant | Local goals with progress-update history/statuses/targets, verified `goals.list` capability + instant answers, deterministic weekly review across all PA stores (`review.weekly`), CLI/gateway, data bundle v9 | **Implemented** ([SPEC-goals.md](SPEC-goals.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1221,6 +1262,13 @@ Smaller ideas (all now built; kept here as a record):
   folders refused; hidden/symlink/heavy folders skipped; limits 5000 files/depth 8; first
   scan baselines without events; `watchers.inbox` is local-only/read-only and re-read
   verified; data bundle v8/migration 16 include watcher rows, v1–v7 accepted.
+- R34: goals are explicit local records with validated areas/horizons/target dates/
+  progress and inline update history; progress only changes via `goals update` (or
+  restore); dropped goals refuse updates; `goals.list`/`review.weekly` are local-only,
+  read-only, deterministic, re-run verified; weekly review uses trailing 7-day highlights
+  window and next-7-day upcoming horizon, never writes to stores, no model/network;
+  data bundle v9/migration 17 include goals, v1–v8 accepted; no automatic reminders or
+  goal/task carry-over in this slice.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1350,6 +1398,13 @@ model package where a model was used; evidence and exact output are in the linke
   events; edit/pause/resume and error paths (duplicate/sensitive/paused); v8 export watched_folders=1
   watched_files=2 watcher_events=3 (secret marker absent), verify FILE/live ok, delete scope watchers 1/2/3,
   restore 1/2/3 with restored missing-file inbox event; temp home cleaned.
+- **Goals and weekly review** (`SPEC-goals.md`): tests in `tests/test_goals.py` (5 tests) and live throwaway-home
+  smoke with `TZ=Asia/Kathmandu`: 4 goals added (Run 5k updated to 45% with note, Pay tax overdue, Wrap gifts
+  done, Read 2 books active); sources populated in commitments/waiting/renewal/captures/watcher/calendar; verified
+  `review weekly --on 2026-12-26` showed goals 3 active/1 done/1 overdue/1 due soon/1 update, commitments 2 open/
+  1 overdue/1 due soon, waiting 2 open/1 overdue, renewals 1, captures 2, watchers 1 pending in 1 folder,
+  calendar 1 upcoming, focus 8, highlights goal done/update; instant goals/due/review answers; error paths;
+  v9 export goals=4 verified FILE/live, delete scope goals 4, restore 4 with update history; temp home cleaned.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

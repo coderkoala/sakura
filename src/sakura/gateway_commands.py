@@ -20,6 +20,7 @@ from .selfhealth import health_lines
 from .nepal import bs_to_ad, calendar_lines, date_payload, parse_ad, parse_bs
 from .waiting import waiting_summary
 from .watchers import event_line as watcher_event_line, folder_summary_line, inbox_lines as watcher_inbox_lines
+from .goals import format_goal, goals_lines, review_lines
 from .render import (
     capability_lines,
     json_block,
@@ -56,6 +57,8 @@ class GatewayCommands:
                 "  self-health              PA self-health: timer/worker, model endpoints, overdue/failed jobs, reminder delivery",
                 "  nepal [date [DATE]|calendar [DAYS]|festival NAME|today]  Bikram Sambat dates and Nepal festival calendar (remind via CLI)",
                 "  watchers [list|inbox [FOLDER]|show NAME]  explicitly watched local folders and pending new/changed files (add/scan via CLI)",
+                "  goals [list|show ID|due]  local goals with progress, target dates and due states (add/update via CLI)",
+                "  review [weekly]          deterministic weekly review of goals, commitments, waiting, renewals, captures, watchers and calendar",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -848,6 +851,58 @@ class GatewayCommands:
                 )
         except Exception as exc:
             lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_goals(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            sub = tokens[0] if tokens else "list"
+            if sub in ("list", "due"):
+                payload: dict[str, Any] = {"status": "active"}
+                if sub == "due":
+                    payload["within_days"] = 7
+                result = self.app.executor.execute("goals.list", payload, actor="user", source="cli")
+                if result.status == "succeeded" and result.output:
+                    lines.extend(goals_lines(result.output))
+                    if result.verification:
+                        lines.append(
+                            "verification: passed" if result.verification.get("passed") else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            elif sub == "show" and len(tokens) > 1:
+                goal = self.app.goals.get(int(tokens[1]))
+                today = city_today()
+                lines.append(format_goal(goal, today))
+                if goal.get("notes"):
+                    lines.append("notes: " + goal["notes"].replace("\n", "\n       "))
+                updates = goal.get("updates") or []
+                if updates:
+                    lines.append(f"updates ({len(updates)}):")
+                    for update in updates:
+                        note = f" — {update['note']}" if update.get("note") else ""
+                        lines.append(f"  {update['created_at']}  {update['progress']}%{note}")
+                else:
+                    lines.append("No progress updates yet.")
+            else:
+                lines.append("usage: goals [list|show ID|due]  (add/update/status via CLI: sakura goals ...)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_review(self, tokens: list[str]) -> None:
+        if tokens and tokens[0] not in ("weekly",):
+            self.emit_block(["usage: review [weekly]"])
+            return
+        result = self.app.executor.execute("review.weekly", {}, actor="user", source="cli")
+        if result.status == "succeeded" and result.output:
+            lines = review_lines(result.output)
+            if result.verification:
+                lines.append(
+                    "verification: passed" if result.verification.get("passed") else "verification: failed"
+                )
+        else:
+            lines = [f"error: {result.error or result.status}"]
         self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:
