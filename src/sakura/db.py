@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -372,6 +372,28 @@ CREATE TRIGGER IF NOT EXISTS contacts_au AFTER UPDATE ON contacts BEGIN
 END;
 """
 
+MIGRATION_11 = """
+CREATE TABLE IF NOT EXISTS drafts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  to_json TEXT NOT NULL DEFAULT '[]',
+  cc_json TEXT NOT NULL DEFAULT '[]',
+  bcc_json TEXT NOT NULL DEFAULT '[]',
+  subject TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  attachments_json TEXT NOT NULL DEFAULT '[]',
+  in_reply_to TEXT NOT NULL DEFAULT '',
+  reply_all INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL CHECK(state IN ('draft','approved','sent')),
+  body_sha256 TEXT NOT NULL,
+  approved_at TEXT,
+  approved_sha256 TEXT,
+  sent_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_drafts_state ON drafts(state, id);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -383,6 +405,7 @@ MIGRATIONS = [
     (8, MIGRATION_8),
     (9, MIGRATION_9),
     (10, MIGRATION_10),
+    (11, MIGRATION_11),
 ]
 
 

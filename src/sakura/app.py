@@ -14,6 +14,7 @@ from .conversations import ConversationStore
 from .data import DataManager
 from .db import Database
 from .documents import DocumentIndex
+from .drafts import DraftStore, draft_capabilities
 from .executor import Executor
 from .jobs import JobManager
 from .library import Library
@@ -52,6 +53,7 @@ class SakuraApp:
     audit: AuditLog
     memory: MemoryStore
     contacts: ContactStore
+    drafts: DraftStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -109,6 +111,7 @@ class SakuraApp:
         undo = UndoStore(db)
         memory = MemoryStore(db, default_ttl_days=config.memory_default_ttl_days)
         contacts = ContactStore(db)
+        drafts = DraftStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -118,6 +121,7 @@ class SakuraApp:
             conversations,
             audit,
             contacts=contacts,
+            drafts=drafts,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -129,6 +133,7 @@ class SakuraApp:
             memory_store=memory,
             document_store=documents,
             contact_store=contacts,
+            draft_store=drafts,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -159,6 +164,7 @@ class SakuraApp:
             *on_shelf,
             *([registry.get("shell.run")] if registry.has("shell.run") else []),
             *contact_capabilities(),
+            *draft_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -193,6 +199,7 @@ class SakuraApp:
             audit=audit,
             memory=memory,
             contacts=contacts,
+            drafts=drafts,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -244,7 +251,11 @@ class SakuraApp:
 
     def context(self) -> CapabilityContext:
         return CapabilityContext(
-            cwd=str(Path.cwd()), memory=self.memory, documents=self.documents, contacts=self.contacts
+            cwd=str(Path.cwd()),
+            memory=self.memory,
+            documents=self.documents,
+            contacts=self.contacts,
+            drafts=self.drafts,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

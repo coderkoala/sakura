@@ -141,9 +141,11 @@ sakura memory list|search QUERY [--include-expired]|show ID [--reveal]|edit ID [
 sakura memory export [--out F] [--include-sensitive]|import F
 sakura contacts add NAME [--alias A] [--email E] [--phone P] [--org O] [--role R] [--how-met TEXT] [--notes TEXT] [--timezone TZ] [--language L] [--reply-latency-hours N] [--last-contacted DATE|today|yesterday] [--birthday MM-DD] [--cadence-weeks N] [--tag T] [--vip]
 sakura contacts list [--limit N]|search QUERY...|show REF|edit REF [fields...] [--clear FIELD ...]|due [--within-days N]|delete REF
+sakura drafts add [--to EMAIL ...] [--cc EMAIL ...] [--bcc EMAIL ...] [--subject S] [--body TEXT|--body-file F] [--attachment NAME ...] [--in-reply-to ID] [--reply-all]
+sakura drafts list [--state waiting|draft|approved|sent|all] [--limit N]|show ID|check ID|edit ID [fields...] [--clear FIELD ...]|approve ID --sha256 HEX [--acknowledge-warnings]|mark-sent ID --sha256 HEX|delete ID
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1045,6 +1047,47 @@ sakura contacts due
 sakura contacts edit Priya --last-contacted today --clear notes
 ```
 
+## Draft outbox and send-check guard
+
+Every generated reply can wait in one local outbox (`drafts` table, migration 11) until
+you review it. A draft holds validated to/cc/bcc addresses, subject, exact body text,
+attachment names, optional in-reply-to message id and a reply-all confirmation flag. The
+body is hashed with SHA-256; `sakura drafts add` prints the hash and runs the send-check.
+`drafts list` defaults to waiting drafts (`draft` + `approved`); `drafts show ID` prints
+the envelope, exact body and check result; `drafts edit ID` updates fields and always
+resets approval to `draft`; `drafts approve ID --sha256 HASH` approves only the exact
+current body hash (blockers always refuse; warnings need `--acknowledge-warnings` or a
+fix); `drafts mark-sent ID --sha256 HASH` records the local hand-off after approval (no
+mail transport is connected, nothing is sent over the network); `drafts delete ID` uses
+secure deletion.
+
+The pre-send guard checks:
+
+- blockers: no recipient; text says attached/attachment/enclosed but no attachment; text
+  claims a link but no URL; unresolved placeholders such as `[Name]`, `{{amount}}`,
+  `{invoice_no}`, `TODO`, `TBD` (Markdown links are not treated as placeholders)
+- warnings: relative date wording (`tomorrow`, `today`, `next week`, weekdays, ...) with the
+  drafted/resolved/today dates; empty subject; cc/bcc without reply-all confirmation;
+  duplicate recipients; unknown recipient or close typo suggestion using your contacts.
+  Matching contacts are shown as recipient cards (how you know them, last spoke, reply
+  latency, timezone, language, VIP/notes snippet).
+
+The gateway supports read-only `drafts [list|show ID|check ID]`; approval stays in the CLI
+so the exact body hash is visible and typed. Read-only local-only capabilities
+`drafts.queue` and `drafts.check` answer instant questions such as `what drafts are
+waiting` and `check draft 1`. Data export bundle v3 includes drafts; v1/v2 backups remain
+restorable.
+
+```bash
+sakura drafts add --to priya@example.com --subject "Invoice 42" \
+  --body "Hi Priya, attached is invoice 42: https://example.com/inv/42" \
+  --attachment invoice.pdf
+sakura drafts check 1
+sakura drafts approve 1 --sha256 <body-sha256-from-show>
+# send it with your mail program, then:
+sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
+```
+
 ## Memory, conversations and private data lifecycle
 
 - Explicit memory scopes: `user` and `project` (`--project PATH`; stored resolved).
@@ -1080,17 +1123,18 @@ sakura contacts edit Priya --last-contacted today --clear notes
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v2` JSON
-    bundle of active memories + all conversations + contacts with a canonical SHA-256
-    integrity digest (v1 bundles are still accepted on verify/restore).
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v3` JSON
+    bundle of active memories + all conversations + contacts + drafts with a canonical
+    SHA-256 integrity digest (v1/v2 bundles are still accepted on verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
-    (identical memories/contact records and conversation IDs skipped); `--replace --apply`
-    requires `--confirm-replace`. Validation is atomic and tampered checksums/invalid
-    entries change nothing. Bundle restore preserves provenance, sensitivity, expiry,
-    message timestamps and metadata.
-  - `data delete --scope memories|conversations|contacts|all` previews by default and
-    requires `--apply`; `data prune` does the same for expired/retained data. Live
-    verification includes contacts FTS consistency.
+    (identical memories, contact records, drafts and conversation IDs skipped);
+    `--replace --apply` requires `--confirm-replace`. Validation is atomic and tampered
+    checksums/invalid entries change nothing. Bundle restore preserves provenance,
+    sensitivity, expiry, message timestamps, metadata, contact fields and draft
+    state/approval/sent timestamps.
+  - `data delete --scope memories|conversations|contacts|drafts|all` previews by default
+    and requires `--apply`; `data prune` does the same for expired/retained data. Live
+    verification includes contacts FTS consistency and draft body/state hash checks.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits

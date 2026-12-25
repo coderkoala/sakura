@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v2`; v1 still accepted) covering active memories +
+- Data scope: versioned JSON bundle (`sakura.data-export/v3`; v1/v2 still accepted) covering active memories + contacts + drafts +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -816,6 +816,31 @@ First foundational slice from the owner's personal-assistant list (`5.1 Personal
   card/instant lookups, overdue reach-out answer, `do contacts.find` verified, v2 bundle
   export/verify/delete/restore and live verify contacts FTS 1/1.
 
+### `R25` Draft outbox and send-check guard — **IMPLEMENTED** (26 December 2026)
+
+Second foundational slice from the owner's personal-assistant list (`1.4 Send-check guard`,
+`1.5 Draft outbox` and the pre-send contact auto-card part of `1.9`). Details:
+[SPEC-drafts.md](SPEC-drafts.md).
+
+- SQLite migration 11 adds `drafts`; CLI `sakura drafts add|list|show|check|edit|approve|
+  mark-sent|delete`, gateway read-only `drafts [list|show ID|check ID]`, and local-only
+  verified capabilities `drafts.queue` / `drafts.check` on the model shelf with instant
+  answers (`what drafts are waiting`, `check draft 1`).
+- Approval is bound to the exact body SHA-256; any edit resets state to draft and clears
+  approval; warnings need explicit acknowledgement, blockers always refuse; `mark-sent`
+  verifies the approved hash and records a local hand-off only (no mail transport).
+- Send-check catches mentioning an attachment without one, mentioning a link without a
+  URL, unresolved placeholders (`[Name]`, `{{amount}}`, `{invoice_no}`, TODO/TBD), relative
+  date wording (with drafted/resolved/today dates), missing subject, unconfirmed cc/bcc
+  reply-all, duplicate recipients, and unknown/typo-prone recipients with pre-send contact
+  cards from the local contacts store.
+- `sakura data export` bumped to `sakura.data-export/v3` including drafts (v1/v2 still
+  accepted); `data delete --scope drafts|all` previews/secure-deletes; live verify checks
+  draft body/state hashes (`draft_checksum`).
+- `tests/test_drafts.py` adds 7 tests; live throwaway-home smoke passed: blocker/warning
+  findings, edit reset/hash approval, wrong-hash refusal, mark-sent, instant queue/check,
+  v3 export/verify/delete/restore and live verify drafts 1.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -844,6 +869,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R21` | Planner | The loop around the model: goes on while it gets further, does not repeat what failed, always ends with an answer | **Implemented**, 12 of 12 held-out tasks where the old loop had 8 |
 | `R22` | MCP | Tools from programs that the owner declared and whose tools they have seen, with an approval for each call | **Implemented**, none by default |
 | `R24` | Personal assistant | Explicit local contacts store, contact cards/pre-send lookup, reach-out cadence, data bundle v2 integration | **Implemented** ([SPEC-contacts.md](SPEC-contacts.md)) |
+| `R25` | Personal assistant | Local draft outbox with exact-body-hash approval, send-check guard, pre-send contact cards, data bundle v3 | **Implemented** ([SPEC-drafts.md](SPEC-drafts.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -915,6 +941,10 @@ Smaller ideas (all now built; kept here as a record):
   capability yet; read-only capabilities are local-only and verified by re-reading with the
   recorded `as_of` date; ambiguous names list candidate ids; no-match cards return
   `found=false` so instant matching does not pre-empt general questions.
+- R25: drafts are explicit owner data in local SQLite; no mail transport/sending is
+  connected; `mark-sent` is a local hand-off record; read-only capabilities are local-only
+  and verified with the recorded date; editing resets approval; blockers cannot be
+  overridden by acknowledgement.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -996,6 +1026,11 @@ model package where a model was used; evidence and exact output are in the linke
   showed `Last spoke: 2026-12-04 (21 days ago)` and `7 day(s) overdue`; instant `who is Priya` returned the card,
   `who should I reach out to` returned the overdue contact, `do contacts.find` succeeded verified, v2 data export
   included contacts (`0600`) and verified, delete/restore round-tripped and live verify reported contacts FTS 1/1.
+- **Draft outbox and send-check guard** (`SPEC-drafts.md`): tests in `tests/test_drafts.py` (7 tests) and live
+  throwaway-home smoke: a draft with placeholders, "see attached", "link:", wrong recipient and "tomorrow" produced
+  blockers/warnings; editing reset approval and fixed checks with recipient card Priya Sharma; wrong-hash approval
+  refused; exact-hash approval/mark-sent succeeded; instant queue/check answered; v3 bundle exported/verified with
+  drafts 1 and delete/restore round-tripped with live verify ok.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

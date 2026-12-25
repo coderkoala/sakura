@@ -53,6 +53,7 @@ SUBCOMMANDS = [
     "models",
     "memory",
     "contacts",
+    "drafts",
     "conversations",
     "data",
     "jobs",
