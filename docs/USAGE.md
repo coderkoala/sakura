@@ -28,6 +28,12 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?files find large PDFs` | `files.search` (`pdf`, >=10 MiB) | none (read-only) |
 | `?files find pdf in ~/Documents` | `files.search` | none (read-only) |
 | `?git status` | `git.status` | none (read-only) |
+| `?checkup` | `system.checkup` — verdict, up to five findings, next step | none (read-only) |
+| `?disk [PATH]` | `disk.space` — what fills the disk | none (read-only) |
+| `?backup [PATH]` | `backup.check` — can the last backup be read | none (read-only) |
+| `?project [PATH]` | `project.overview` — what is going on in this project | none (read-only) |
+| `?log FILE\|APP` | `log.check` — what an app's log says | none (read-only) |
+| `?compare FILE1 FILE2` | `docs.compare` — compare two documents or spreadsheets | none (read-only) |
 | `?continue [question]` | continue the live/latest explicitly saved conversation | n/a |
 | `remember this [as TITLE]` in gateway | save the previous answer as a search-only note | none |
 | `?why` | explain the latest recorded error (audit/model calls) | none (read-only) |
@@ -254,6 +260,38 @@ active_projects = []     # absolute or ~ project folders, at most 20
 ```
 
 Cloud models receive only the language/style instruction, never active project paths, notes or files.
+
+### Check-ups that only look
+
+Read-only check-ups answer instantly without a model, through the executor and audit log. Nothing is changed, deleted,
+started or stopped.
+
+```text
+? is this computer all right      # or ask: is this computer all right
+?checkup                          # same
+?disk ~/Downloads                 # largest folders/files under a path; default is home
+?backup                           # newest backup in home/usual folders; or ?backup PATH
+?project ~/code/app               # git branch, latest commits, uncommitted changes, recent files
+?log /var/log/nginx/error.log     # or: ?log nginx (systemd journal); or ask "what does the nginx log say"
+?compare old.xlsx new.xlsx        # or: ?compare report.pdf report-v2.pdf
+```
+
+- `system.checkup` checks disk, memory, temperature (thermal/hwmon/GPU), failed services and log errors from the last
+  24 hours. It puts `Verdict:` first, then at most five `Finding:` lines with a next action, names anything it could
+  not check under `Not checked:`, and ends with `Next step:`.
+- `disk.space` only measures sizes (bounded scan, symlinks and sensitive paths skipped) and says if the scan was
+  truncated. It never deletes or moves files.
+- `backup.check` reports `READABLE` or `NOT READABLE`. For Sakura JSON exports it verifies the SHA-256 `integrity`
+  digest and reports memory/conversation counts; ZIP CRC, TAR, gzip and SQLite `quick_check` are checked read-only.
+  `.age` files are reported encrypted and are never decrypted. For Sakura exports the suggested next step is the
+  dry-run restore preview: `sakura data restore FILE`.
+- `project.overview` reads git status/log (private paths masked) or lists a non-git folder; it does not fetch, commit
+  or run tests.
+- `log.check` reads at most the last 256 KiB of one file or the last 200 lines of one systemd unit, counts errors
+  and warnings, and shows up to eight matching lines. Sensitive paths are refused.
+- `docs.compare` compares two documents (text/Markdown/code, PDF/DOCX/EPUB through installed local extractors) line
+  by line, or two spreadsheets (CSV/TSV/XLSX with the standard-library XLSX reader) cell by cell per sheet. Mixed
+  document/spreadsheet pairs and sensitive paths are refused.
 
 ### Remembering an answer and continuing
 

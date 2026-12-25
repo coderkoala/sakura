@@ -28,6 +28,8 @@ from .capabilities import (
     resolve_path,
 )
 from .calc import calc_capability
+from .checkups import checkup_capabilities
+from .compare import compare_capabilities
 from .documents import citation_text
 from .instant_caps import instant_capabilities
 from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
@@ -992,6 +994,8 @@ def default_registry() -> CapabilityRegistry:
     registry = CapabilityRegistry()
     registry.register(calc_capability())
     for capability in instant_capabilities():
+        registry.register(capability)
+    for capability in (*checkup_capabilities(), *compare_capabilities()):
         registry.register(capability)
 
     registry.register(

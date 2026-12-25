@@ -64,6 +64,12 @@ class GatewayCommands:
                 "  ?files find large PDFs",
                 "  ?files find pdf in ~/Documents",
                 "  ?git status",
+                "  ?checkup                 is this computer all right (read-only)",
+                "  ?disk [PATH]             what fills the disk (read-only)",
+                "  ?backup [PATH]           can the last backup be read (read-only)",
+                "  ?project [PATH]          what is going on in this project (read-only)",
+                "  ?log FILE|APP            what an app's log says (read-only)",
+                "  ?compare FILE1 FILE2     compare two documents or spreadsheets (read-only)",
                 "  ?sakura",
         ]
         bridge = self.app.manifest_bridge()

@@ -67,7 +67,8 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   callbacks, per-call/overall deadlines, cancellation (partial answer not persisted),
   TTFT/timing fields; fenced untrusted tool results; max steps; no shell capability.
 - `src/sakura/namespace.py` — deterministic offline routing for `?sysadmin`, `?music`,
-  `?files`, `?git`, `?sakura` and CLI dispatch; no shell evaluation.
+  `?files`, `?git`, `?checkup`, `?disk`, `?backup`, `?project`, `?log`, `?compare`,
+  `?sakura` and CLI dispatch; no shell evaluation.
 - `src/sakura/gateway.py` — discoverable line-oriented interactive gateway (`sakura` / `?sakura`).
 - `src/sakura/memory.py` + `conversations.py` + `data.py` + `privacy.py` — explicit
   user/project memory with FTS5, provenance/sensitivity/opt-in expiry, live gateway
@@ -121,6 +122,14 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/secrets.py` — owner-invoked age-encrypted credentials in the dotfiles secrets
   store (`remember secret NAME VALUE`, `remember this as secret NAME`, `secrets`,
   `forget secret NAME`); plaintext only via `age` stdin, never in SQLite or model context.
+- `src/sakura/checkups.py` — read-only check-ups: `system.checkup` (verdict first, at most
+  five findings, next step; disk/memory/temperature/failed services/log errors), `disk.space`
+  (what fills a directory, bounded sizes-only scan), `backup.check` (newest backup opened
+  read-only, JSON integrity digest/ZIP/TAR/gzip/SQLite checks, never decrypts `.age`),
+  `project.overview` (git branch/commits/changes or folder listing), `log.check` (bounded
+  file/journal tail error+warning summary). All fixed argv, no mutation.
+- `src/sakura/compare.py` — `docs.compare`: line diff for documents (local extractors) and
+  cell diff per sheet for CSV/TSV/XLSX (stdlib XML reader), read-only, sensitive paths refused.
 - `src/sakura/knowledge.py` — bounded pre-answer retrieval for local models from normal
   user/project notes, indexed documents and project files (current folder + active projects);
   returns path/line/date sources shown in a fenced local-knowledge block and under answers.

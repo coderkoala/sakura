@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5 REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -285,7 +285,32 @@ SECRETS = {
  "secret commands are not routed": ("gateway.py", '        if self._handle_secret_command(stripped):\n            return True', '        if False:\n            return True'),
  "invalid secret names are accepted": ("secrets.py", '    if not isinstance(name, str) or not NAME_RE.fullmatch(name) or name in (".", ".."):\n        raise SecretError', '    if False:\n        raise SecretError'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+STEP5 = {
+ "verdict is not first": ("checkups.py", '    lines = [verdict]', '    lines = []'),
+ "checkup ignores failed services": ("checkups.py", '        units = list(services.get("units") or [])\n        if units:', '        units = list(services.get("units") or [])\n        if False:'),
+ "checkup ignores log errors": ("checkups.py", '        if count:\n            latest = str(logs.get("latest") or "")', '        if False:\n            latest = str(logs.get("latest") or "")'),
+ "checkup ignores disk": ("checkups.py", '        if row["used_percent"] >= DISK_WARN_PERCENT\n    ]', '        if False\n    ]'),
+ "checkup ignores temperature": ("checkups.py", '        if hottest["temperature_c"] >= TEMP_WARN_C:', '        if False:'),
+ "checkup ignores memory": ("checkups.py", '        if ratio < MEMORY_WARN_RATIO or available_mem < 512 * 1024 * 1024:', '        if False:'),
+ "checkup hides what it could not check": ("checkups.py", '    if unavailable:\n        lines.append("Not checked: "', '    if False:\n        lines.append("Not checked: "'),
+ "checkup shows too many findings": ("checkups.py", '        for item in findings[:MAX_FINDINGS]:', '        for item in findings:'),
+ "disk lists private paths": ("checkups.py", '                if entry.is_symlink() or is_sensitive_path(path):\n                    continue', '                if entry.is_symlink():\n                    continue'),
+ "disk sorts smallest first": ("checkups.py", '    ordered = sorted(buckets.items(), key=lambda item: (-item[1], item[0]))[:8]', '    ordered = sorted(buckets.items(), key=lambda item: (item[1], item[0]))[:8]'),
+ "backup checksum mismatch accepted": ("checkups.py", '            if not hmac.compare_digest(actual, digest):', '            if False:'),
+ "missing backup is called found": ("checkups.py", '    if not candidates:\n        return {"checked": False, "found": False', '    if not candidates:\n        return {"checked": False, "found": True'),
+ "broken zip looks readable": ("checkups.py", '    except (OSError, zipfile.BadZipFile, tarfile.TarError, sqlite3.DatabaseError, RuntimeError, EOFError) as exc:', '    except (OSError, tarfile.TarError, sqlite3.DatabaseError, RuntimeError, EOFError) as exc:'),
+ "project overview ignores changes": ("checkups.py", '            for line in lines[:100]:', '            for line in []:'),
+ "project overview ignores commits": ("checkups.py", '            code, out, _ = _git(repo, ctx.env, ctx.cancel_token, "log", "-6", "--date=short", "--pretty=format:%h%x09%ad%x09%s")\n            if code == 0:', '            code, out, _ = _git(repo, ctx.env, ctx.cancel_token, "log", "-6", "--date=short", "--pretty=format:%h%x09%ad%x09%s")\n            if False:'),
+ "log errors are not noticed": ("checkups.py", '    r"\\b(error|err|fail(?:ed|ure)?|fatal|panic|exception|traceback|critical|denied|refused|timeout|timed out)\\b",', '    r"\\b(nothingmatches)\\b",'),
+ "document added lines are ignored": ("compare.py", '                added += 1', '                pass'),
+ "CSV cells are ignored": ("compare.py", '    return {"Sheet1": cells}', '    return {"Sheet1": {}}'),
+ "XLSX cells are ignored": ("compare.py", '                    if value != "":\n                        cells[(parsed_row, column)] = value', '                    if False:\n                        cells[(parsed_row, column)] = value'),
+ "compare mixes documents and spreadsheets": ("compare.py", '    if left_kind != right_kind:', '    if False:'),
+ "compare accepts sensitive files": ("compare.py", '    for path in (left, right):\n        check_sensitive_path(path)\n        if not path.exists():', '    for path in (left, right):\n        pass\n        if not path.exists():'),
+ "checkup route is not recognized": ("namespace.py", '    if name == "checkup":\n        return _route_checkup(tokens)', '    if False:\n        return _route_checkup(tokens)'),
+ "compare route is not recognized": ("namespace.py", '    if name == "compare":\n        return _route_compare(tokens)', '    if False:\n        return _route_compare(tokens)'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

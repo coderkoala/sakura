@@ -110,6 +110,30 @@ def remember_this(words: list[str]) -> tuple[bool, str | None]:
     return False, None
 
 
+def _route_checkup(tokens: list[str]) -> RouteResult:
+    if tokens:
+        return _help_unknown("usage: ?checkup")
+    return RouteResult("capability", "system.checkup", {})
+
+
+def _route_single_path(capability_id: str, name: str, tokens: list[str]) -> RouteResult:
+    if len(tokens) > 1:
+        return _help_unknown(f"usage: ?{name} [path]")
+    return RouteResult("capability", capability_id, {"path": tokens[0]} if tokens else {})
+
+
+def _route_log(tokens: list[str]) -> RouteResult:
+    if not tokens:
+        return _help_unknown("usage: ?log <file or app name>")
+    return RouteResult("capability", "log.check", {"target": " ".join(tokens)})
+
+
+def _route_compare(tokens: list[str]) -> RouteResult:
+    if len(tokens) != 2:
+        return _help_unknown("usage: ?compare <file1> <file2>")
+    return RouteResult("capability", "docs.compare", {"left": tokens[0], "right": tokens[1]})
+
+
 def _route_sysadmin(tokens: list[str], cwd: str) -> RouteResult:
     if not tokens:
         return _help_unknown("usage: ?sysadmin status | ?sysadmin restart <service>")
@@ -271,6 +295,18 @@ def route_argv(
         if tokens:
             return _help_unknown(f"usage: ?{name}")
         return RouteResult("report", text=name)
+    if name == "checkup":
+        return _route_checkup(tokens)
+    if name == "disk":
+        return _route_single_path("disk.space", "disk", tokens)
+    if name == "backup":
+        return _route_single_path("backup.check", "backup", tokens)
+    if name == "project":
+        return _route_single_path("project.overview", "project", tokens)
+    if name == "log":
+        return _route_log(tokens)
+    if name == "compare":
+        return _route_compare(tokens)
     builtin_routes = {
         "sysadmin": _route_sysadmin,
         "music": _route_music,
@@ -300,7 +336,7 @@ def route_argv(
             message=payload.get("error") or payload.get("note"),
             manifest=payload,
         )
-    available = "?sakura, ?sysadmin, ?music, ?files, ?git"
+    available = "?sakura, ?sysadmin, ?music, ?files, ?git, ?checkup, ?disk, ?backup, ?project, ?log, ?compare"
     if manifest_bridge is not None and getattr(manifest_bridge, "namespaces", ()):
         manifest_names = [
             namespace.alias

@@ -1,0 +1,28 @@
+{
+  "note": "Practice material used while building PLAN step 5; not a held-out set.",
+  "checkup": [
+    {"question": "is this computer all right", "expect": "system.checkup"},
+    {"question": "run a checkup", "expect": "system.checkup"},
+    {"question": "is anything wrong with this computer", "expect": "system.checkup"}
+  ],
+  "disk": [
+    {"question": "what fills the disk", "expect": "disk.space"},
+    {"question": "largest folders", "expect": "disk.space"}
+  ],
+  "backup": [
+    {"question": "can my last backup be read", "expect": "backup.check"},
+    {"question": "verify the backup", "expect": "backup.check"}
+  ],
+  "project": [
+    {"question": "what is going on in this project", "expect": "project.overview"},
+    {"question": "summarize this project", "expect": "project.overview"}
+  ],
+  "log": [
+    {"question": "what does the nginx log say", "expect": "log.check"},
+    {"question": "what does the app log say", "expect": "log.check"}
+  ],
+  "compare": [
+    {"question": "compare old.xlsx and new.xlsx", "expect": "docs.compare"},
+    {"question": "compare report.pdf and report-v2.pdf", "expect": "docs.compare"}
+  ]
+}
