@@ -7,6 +7,8 @@ from pathlib import Path
 from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
 from .browser_cli import add_parser as add_browser_parser
+from .screen_cli import add_parser as add_screen_parser
+from .hotkey_cli import add_parser as add_hotkey_parser
 from .config import ConfigError, ROLE_NAMES
 from .db import DatabaseUnavailable
 from .piped import left_unread
@@ -146,6 +148,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_mcp_parser(sub)
     add_web_parser(sub)
     add_browser_parser(sub)
+    add_screen_parser(sub)
+    add_hotkey_parser(sub)
 
     p_perm = sub.add_parser("permissions", help="show policy/approval rules")
     _add_json(p_perm)

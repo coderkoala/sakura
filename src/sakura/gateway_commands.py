@@ -51,6 +51,7 @@ class GatewayCommands:
                 "  remote [fleet]           other computers and what Sakura may run there; fleet = read-only report",
                 "  mcp                      tools from other programs (MCP servers), and which of them you trust",
                 "  web [off|ask|on]         whether Sakura may look things up on the web, and what it looked up",
+                "  screen [status|on|ask|off]  read the screen with OCR (exact approval every capture, no image kept)",
                 "  ssh to <host>, then <command>, then ...  run declared remote commands in order",
                 "  manifest [status|commands|namespaces|bridge|resolve CMD OP [args]]  optional manifest bridge (read-only)",
                 "  status                   local system status (read-only)",

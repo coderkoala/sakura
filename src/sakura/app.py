@@ -29,6 +29,7 @@ from .plans import plan_capability
 from .policy import Policy
 from .remote import RemoteConfig, load_remote, remote_capabilities
 from .routines import RoutineConfig, load_routines, routine_capabilities
+from .screen import ScreenAccess, screen_capabilities
 from .runtime import RuntimePaths
 from .service import ModelServiceManager
 from .session import SessionManager
@@ -65,6 +66,7 @@ class SakuraApp:
     library: Library
     web: WebAccess
     browser: BrowserAccess
+    screen: ScreenAccess
     undo: UndoStore
     local: LocalConfig
     routines: RoutineConfig
@@ -98,6 +100,7 @@ class SakuraApp:
             registry.register(capability)
         web = WebAccess(config)
         browser = BrowserAccess(config, paths.data_dir / "browser", paths.repo_root / "browser")
+        screen = ScreenAccess(config)
         policy = Policy(web)
         approvals = ApprovalStore(db)
         audit = AuditLog(db)
@@ -199,6 +202,7 @@ class SakuraApp:
             library=library,
             web=web,
             browser=browser,
+            screen=screen,
             undo=undo,
             local=local,
             routines=routines,
@@ -206,6 +210,7 @@ class SakuraApp:
         )
         app.set_web(config.web_mode)
         app.set_browser(config.browser_mode)
+        app.set_screen(config.screen_mode)
         return app
 
     def _offer(self, capabilities: list[Capability], enabled: bool) -> None:
@@ -224,6 +229,11 @@ class SakuraApp:
         """The same for the browser window. Its tools do not exist either while something that it needs is missing."""
         self.browser.mode = mode
         self._offer(browser_capabilities(self.browser), self.browser.usable())
+
+    def set_screen(self, mode: str) -> None:
+        """Screen reading with OCR exists only when turned on and a display/Spectacle/tesseract are there."""
+        self.screen.mode = mode
+        self._offer(screen_capabilities(self.screen), self.screen.usable())
 
     def context(self) -> CapabilityContext:
         return CapabilityContext(

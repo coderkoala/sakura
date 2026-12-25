@@ -1,0 +1,558 @@
+"""`sakura hotkey`: a small always-available window for quick questions and exact approvals.
+
+Owner choices (25 December 2026): KDE Plasma Wayland, shortcut Ctrl+Alt+Space, quick prompt plus a one-line
+status, PyQt6 window with kdialog fallback, and approve/deny inside the window with the exact preview. Policy,
+the executor, verification and the audit log stay the same as in the gateway; this module only presents them.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import threading
+from typing import Any, Callable
+
+from .approvals import ApprovalError
+from .capabilities import CapabilityError
+from .conversations import ConversationStore, MemoryConversationStore
+from .executor import ExecutionResult
+from .instant import answer_now
+from .planner import PlanResult
+from .plans import route_remote
+from .proc import CancelToken
+from .reports import status_line as base_status_line
+from .terminal import clean
+
+
+def status_line(app: Any) -> str:
+    """One line: host/model/web facts plus how many approvals are pending."""
+    pending = len(app.approvals.list("pending"))
+    return f"{base_status_line(app)}; pending approvals {pending}"
+
+
+def instructions() -> list[str]:
+    return [
+        "Add a KDE shortcut for Sakura (Sakura never edits your shortcut settings):",
+        "1. Open System Settings -> Keyboard -> Shortcuts.",
+        "2. Choose Custom Shortcuts (or Add New -> Global Shortcut -> Command or URL).",
+        "3. Name it Sakura hotkey and set the command to: sakura hotkey",
+        "4. Assign the shortcut Ctrl+Alt+Space (or another key you prefer).",
+        "For Hyprland: bind = ALT CTRL, SPACE, exec, sakura hotkey",
+        "For X11 window managers such as i3/sway: bind the same key to: exec sakura hotkey",
+        "The window keeps the conversation in memory only; risky actions ask for exact approval inside the window.",
+    ]
+
+
+def approval_text(payload: dict[str, Any]) -> str:
+    """The same facts as the gateway approval card, in plain text for a dialog."""
+    preview = payload.get("preview") or {}
+    capability = payload.get("capability_id") or preview.get("capability") or "?"
+    lines = [
+        f"Capability: {capability}",
+        f"Asked by: {'the model' if payload.get('source') == 'model' or payload.get('actor') == 'model' else 'you'}",
+        f"Risk: {', '.join(payload.get('risk') or preview.get('risk') or []) or 'unspecified'}",
+        f"Approval id: {payload.get('id') or payload.get('approval_id') or '-'}",
+        f"Expires: {payload.get('expires_at') or '-'}",
+        f"Digest: {payload.get('args_digest') or '-'}",
+    ]
+    reasons = payload.get("reasons") or []
+    if reasons:
+        lines.append("Reasons: " + "; ".join(clean(str(reason)) for reason in reasons))
+    lines.append("")
+    lines.append("Arguments:")
+    lines.extend("  " + line for line in json.dumps(payload.get("args") or {}, indent=2, ensure_ascii=False, sort_keys=True, default=str).splitlines())
+    lines.append("")
+    lines.append("Preview:")
+    lines.extend("  " + line for line in json.dumps(preview, indent=2, ensure_ascii=False, sort_keys=True, default=str).splitlines())
+    lines.append("")
+    lines.append("Nothing is run unless you explicitly approve this exact request.")
+    return clean("\n".join(lines))
+
+
+class HotkeySession:
+    """One in-memory conversation in the hotkey window: deterministic routes, instant answers and the planner."""
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        on_text: Callable[[str], None] | None = None,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+        approval_callback: Callable[[dict[str, Any]], bool | str | None] | None = None,
+        ask_user: Callable[[dict[str, Any]], Any] | None = None,
+    ):
+        self.app = app
+        self.on_text = on_text or (lambda chunk: None)
+        self.on_event = on_event
+        self.approval_callback = approval_callback or (lambda payload: False)
+        self.ask_user = ask_user
+        self.conversation_id = ConversationStore.new_id()
+        self.history = MemoryConversationStore()
+
+    def approval_payload(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Re-evaluate the waiting request at the moment of decision, as the gateway card does."""
+        context = self.app.executor.context(None, None, ask_user=self.ask_user)
+        try:
+            capability = self.app.registry.get(record["capability_id"])
+            risk = sorted(capability.dynamic_risk(record["args"], context))
+            now = self.app.policy.evaluate(capability, record["args"], context, actor=record["actor"], source=record["source"])
+            changed = "" if now.digest == record["args_digest"] else "what it is about has changed since Sakura asked"
+            reasons = now.reasons
+        except CapabilityError as exc:
+            risk = []
+            reasons = []
+            changed = str(exc) if self.app.registry.has(record["capability_id"]) else f"there is no {record['capability_id']} any more"
+        payload = {**record, "approval_id": record["id"], "risk": risk, "reasons": reasons, "changed": changed}
+        return payload
+
+    def _execution_as_result(self, result: ExecutionResult) -> PlanResult:
+        if result.ok:
+            if isinstance(result.output, dict) and result.output:
+                answer = json.dumps(result.output, ensure_ascii=False, indent=2, sort_keys=True, default=str)
+            else:
+                answer = (result.verification or {}).get("message") or "Done."
+            self.on_text(answer)
+            return PlanResult("succeeded", answer=answer)
+        message = result.error or result.status
+        self.on_text(message)
+        return PlanResult(result.status, error=message)
+
+    def ask(self, text: str, *, cancel_token: CancelToken | None = None) -> PlanResult:
+        text = " ".join(str(text or "").split()) if "\n" not in str(text or "") else str(text or "").strip()
+        if not text:
+            return PlanResult("invalid_request", error="request text must be non-empty")
+        token = cancel_token or CancelToken()
+        route = route_remote(text, self.app.registry, self.app.remote)
+        if route is not None:
+            if route.kind == "capability":
+                return self._run_capability(route.capability_id, route.args, None, token)
+            if route.kind == "message":
+                self.on_text(route.message or "")
+                return PlanResult("succeeded", answer=route.message or "")
+        instant = answer_now(self.app, text)
+        if instant is not None:
+            self.on_text(instant.answer + "\n" + instant.provenance)
+            return PlanResult("succeeded", answer=instant.answer)
+        result = self.app.planner.ask(
+            text,
+            conversation_id=self.conversation_id,
+            conversation_store=self.history,
+            save=False,
+            stream=True,
+            on_text=self.on_text,
+            on_event=self.on_event,
+            cancel_token=token,
+            ask_user=self.ask_user,
+        )
+        while result.status == "approval_required":
+            approval = result.approval or {}
+            approval_id = approval.get("approval_id")
+            try:
+                record = self.app.approvals.get(approval_id)
+            except ApprovalError:
+                return result
+            payload = self.approval_payload(record)
+            if payload["changed"]:
+                self.app.approvals.withdraw(record["id"], payload["changed"])
+                message = f"This can no longer be approved: {payload['changed']}. Nothing was run."
+                self.on_text(message)
+                return PlanResult("denied", error=message, steps=result.steps)
+            decision = self.approval_callback(payload)
+            if not decision:
+                try:
+                    self.app.approvals.deny(record["id"], record["args_digest"])
+                except ApprovalError:
+                    pass
+                message = "Declined. Nothing was run."
+                self.on_text(message)
+                return PlanResult("denied", error="approval declined by user", steps=result.steps)
+            try:
+                self.app.approvals.approve(
+                    record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
+                )
+            except ApprovalError as exc:
+                message = f"Approval failed: {exc}"
+                self.on_text(message)
+                return PlanResult("approval_invalid", error=str(exc), steps=result.steps)
+            context = self.app.executor.context(token, result.paused.lookups if result.paused else None, ask_user=self.ask_user)
+            outcome = self.app.executor.execute(
+                record["capability_id"], record["args"], actor="user", source="deterministic",
+                ctx=context, approval_id=record["id"], ask_user=self.ask_user,
+            )
+            if result.paused is None:
+                return self._execution_as_result(outcome)
+            result = self.app.planner.carry_on(
+                result.paused, outcome, stream=True, on_text=self.on_text, on_event=self.on_event, cancel_token=token
+            )
+        return result
+
+    def _run_capability(self, capability_id: str, args: dict[str, Any], lookups: Any, token: CancelToken) -> PlanResult:
+        context = self.app.executor.context(token, lookups, ask_user=self.ask_user)
+        result = self.app.executor.execute(capability_id, args, actor="user", source="deterministic", ctx=context)
+        while result.status == "approval_required" and result.approval_id:
+            record = self.app.approvals.get(result.approval_id)
+            payload = self.approval_payload(record)
+            if payload["changed"]:
+                self.app.approvals.withdraw(record["id"], payload["changed"])
+                message = f"This can no longer be approved: {payload['changed']}. Nothing was run."
+                self.on_text(message)
+                return PlanResult("denied", error=message)
+            decision = self.approval_callback(payload)
+            if not decision:
+                self.app.approvals.deny(record["id"], record["args_digest"])
+                self.on_text("Declined. Nothing was run.")
+                return PlanResult("denied", error="approval declined by user")
+            self.app.approvals.approve(record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else "")
+            result = self.app.executor.execute(
+                capability_id, args, actor="user", source="deterministic", ctx=context,
+                approval_id=record["id"], ask_user=self.ask_user,
+            )
+        return self._execution_as_result(result)
+
+
+# ---------------------------------------------------------------------------
+# kdialog fallback
+
+
+def _kdialog_run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=600)
+
+
+def ask_kdialog_approval(payload: dict[str, Any], run: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None) -> bool | str | None:
+    run = run or _kdialog_run
+    text = approval_text(payload)
+    title = f"Approval required: {payload.get('capability_id') or 'request'}"
+    wanted = (payload.get("preview") or {}).get("confirm")
+    if wanted:
+        result = run(["kdialog", "--title", title, "--inputbox", text + f"\n\nTo approve, type {wanted!r}:", "", "--geometry", "760x620"])
+        if result.returncode != 0:
+            return None
+        answer = (result.stdout or "").strip()
+        return answer if answer == wanted else False
+    result = run(["kdialog", "--title", title, "--yesno", text, "--geometry", "760x620"])
+    if result.returncode == 0:
+        return True
+    if result.returncode in (1, 255, -1):
+        return False
+    return None
+
+
+def run_kdialog(app: Any, run: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None) -> int:
+    """A dialog-only fallback when PyQt6 is unavailable: input, exact approval dialogs and an answer box."""
+    run = run or _kdialog_run
+    if not shutil.which("kdialog"):
+        print("error: sakura hotkey needs PyQt6 or kdialog", file=sys.stderr)
+        return 1
+    while True:
+        prompt = run([
+            "kdialog", "--title", f"Sakura — {status_line(app)}", "--inputbox",
+            "Ask Sakura (Cancel/Esc to close):", "", "--geometry", "640x150",
+        ])
+        if prompt.returncode != 0:
+            return 0
+        text = (prompt.stdout or "").strip()
+        if not text:
+            return 0
+        chunks: list[str] = []
+        session = HotkeySession(app, on_text=chunks.append, approval_callback=lambda payload: ask_kdialog_approval(payload, run))
+        result = session.ask(text)
+        answer = "".join(chunks).strip()
+        if not answer:
+            answer = result.answer or result.error or result.status
+        run(["kdialog", "--title", "Sakura", "--msgbox", answer[:20000], "--geometry", "760x560"])
+
+
+# ---------------------------------------------------------------------------
+# PyQt6 window
+
+
+def _qt_available() -> bool:
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        from PyQt6 import QtWidgets  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def choose_toolkit(requested: str = "auto") -> str:
+    """Which presentation to use, or an error name when none can run."""
+    if requested in ("qt", "kdialog"):
+        return requested
+    if _qt_available():
+        return "qt"
+    if shutil.which("kdialog"):
+        return "kdialog"
+    return ""
+
+
+def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int | None = None) -> int:
+    """Open the small PyQt6 window. The SakuraApp lives in the worker thread that uses it."""
+    if not _qt_available():
+        print("error: the hotkey window needs PyQt6 and a display (or install kdialog for the fallback)", file=sys.stderr)
+        return 1
+    from PyQt6.QtCore import QThread, QTimer, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+    )
+    from .app import SakuraApp
+
+    app_factory = app_factory or SakuraApp.create
+
+    class Worker(QThread):
+        ready = pyqtSignal(str)
+        chunk = pyqtSignal(str)
+        notice = pyqtSignal(str)
+        finished_result = pyqtSignal(dict)
+        approval_requested = pyqtSignal(dict)
+        status_changed = pyqtSignal(str)
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.requests: queue.Queue[tuple[str, Any]] = queue.Queue()
+            self._approval_event = threading.Event()
+            self._approval_result: bool | str | None = None
+            self._lock = threading.Lock()
+            self._token: CancelToken | None = None
+
+        def submit(self, text: str) -> None:
+            self.requests.put(("ask", text))
+
+        def cancel_current(self) -> None:
+            with self._lock:
+                if self._token is not None:
+                    self._token.cancel()
+
+        def stop(self) -> None:
+            self.requests.put(("stop", None))
+
+        def resolve_approval(self, decision: bool | str | None) -> None:
+            with self._lock:
+                self._approval_result = decision
+            self._approval_event.set()
+
+        def ask_approval(self, payload: dict[str, Any]) -> bool | str | None:
+            self._approval_event.clear()
+            self.approval_requested.emit(payload)
+            self._approval_event.wait()
+            with self._lock:
+                return self._approval_result
+
+        def run(self) -> None:
+            sakura = None
+            try:
+                sakura = app_factory()
+                try:
+                    self.ready.emit(status_line(sakura))
+                except Exception as exc:
+                    self.notice.emit(f"status unavailable: {type(exc).__name__}")
+                while True:
+                    kind, text = self.requests.get()
+                    if kind == "stop":
+                        break
+                    token = CancelToken()
+                    with self._lock:
+                        self._token = token
+
+                    def on_text(chunk: str) -> None:
+                        self.chunk.emit(chunk)
+
+                    def on_event(name: str, data: dict[str, Any]) -> None:
+                        if name == "tool":
+                            self.notice.emit(f"Using {data.get('capability_id') or 'tool'}…")
+                        elif name == "tool_done":
+                            self.notice.emit("Working…")
+                        elif name == "model":
+                            self.notice.emit("Thinking…")
+
+                    self.notice.emit("Thinking…")
+                    session = HotkeySession(sakura, on_text=on_text, on_event=on_event, approval_callback=self.ask_approval)
+                    try:
+                        result = session.ask(text, cancel_token=token)
+                        payload = {"status": result.status, "answer": result.answer or "", "error": result.error}
+                    except Exception as exc:
+                        payload = {"status": "failed", "answer": "", "error": f"{type(exc).__name__}: {exc}"}
+                    finally:
+                        with self._lock:
+                            self._token = None
+                    try:
+                        self.status_changed.emit(status_line(sakura))
+                    except Exception:
+                        pass
+                    self.finished_result.emit(payload)
+            finally:
+                if sakura is not None:
+                    sakura.close()
+
+    class ApprovalDialog(QDialog):
+        def __init__(self, payload: dict[str, Any]) -> None:
+            super().__init__()
+            self.decision: bool | str | None = None
+            capability = payload.get("capability_id") or "request"
+            self.setWindowTitle(f"Approval required: {capability}")
+            self.resize(760, 620)
+            layout = QVBoxLayout(self)
+            body = QPlainTextEdit(approval_text(payload))
+            body.setReadOnly(True)
+            layout.addWidget(body, 1)
+            wanted = (payload.get("preview") or {}).get("confirm")
+            self.confirm = None
+            if wanted:
+                layout.addWidget(QLabel(f"To approve, type {wanted!r}:"))
+                self.confirm = QLineEdit()
+                layout.addWidget(self.confirm)
+            row = QHBoxLayout()
+            deny = QPushButton("Deny")
+            approve = QPushButton("Approve")
+            row.addStretch(1)
+            row.addWidget(deny)
+            row.addWidget(approve)
+            layout.addLayout(row)
+            deny.clicked.connect(self.reject)
+            approve.clicked.connect(self.accept_clicked)
+
+            def sync() -> None:
+                approve.setEnabled(not wanted or (self.confirm is not None and self.confirm.text().strip() == wanted))
+
+            if self.confirm is not None:
+                self.confirm.textChanged.connect(sync)
+                sync()
+            deny.setDefault(True)
+
+        def accept_clicked(self) -> None:
+            if self.confirm is not None:
+                self.decision = self.confirm.text().strip()
+            else:
+                self.decision = True
+            self.accept()
+
+        def reject(self) -> None:
+            if self.decision is None:
+                self.decision = False
+            super().reject()
+
+    class Window(QWidget):
+        def __init__(self) -> None:
+            super().__init__()
+            self.setWindowTitle("Sakura")
+            self.resize(720, 520)
+            self.worker = Worker()
+            layout = QVBoxLayout(self)
+            self.status = QLabel("Starting Sakura…")
+            self.status.setWordWrap(True)
+            layout.addWidget(self.status)
+            self.transcript = QPlainTextEdit()
+            self.transcript.setReadOnly(True)
+            layout.addWidget(self.transcript, 1)
+            row = QHBoxLayout()
+            self.input = QLineEdit()
+            self.input.setPlaceholderText("Ask Sakura…")
+            self.input.returnPressed.connect(self.send)
+            self.ask_button = QPushButton("Ask")
+            self.ask_button.clicked.connect(self.send)
+            self.stop_button = QPushButton("Stop")
+            self.stop_button.setEnabled(False)
+            self.stop_button.clicked.connect(self.stop)
+            row.addWidget(self.input, 1)
+            row.addWidget(self.ask_button)
+            row.addWidget(self.stop_button)
+            layout.addLayout(row)
+            self.busy = False
+            self._streaming = False
+            self._wrote_chunk = False
+            self.worker.ready.connect(self.status.setText)
+            self.worker.status_changed.connect(self.status.setText)
+            self.worker.notice.connect(self.status.setText)
+            self.worker.chunk.connect(self.append_chunk)
+            self.worker.finished_result.connect(self.done)
+            self.worker.approval_requested.connect(self.show_approval)
+            self.worker.start()
+
+        def append_chunk(self, chunk: str) -> None:
+            if not chunk:
+                return
+            self._wrote_chunk = True
+            cursor = self.transcript.textCursor()
+            cursor.movePosition(cursor.MoveOperation.End)
+            cursor.insertText(clean(chunk))
+            self.transcript.setTextCursor(cursor)
+            self.transcript.ensureCursorVisible()
+
+        def send(self) -> None:
+            text = self.input.text().strip()
+            if not text or self.busy:
+                return
+            self.input.clear()
+            if self.transcript.toPlainText():
+                self.append_chunk("\n\n")
+            self.append_chunk(f"You: {text}\nSakura: ")
+            self.busy = True
+            self._wrote_chunk = False
+            self.ask_button.setEnabled(False)
+            self.stop_button.setEnabled(True)
+            self.worker.submit(text)
+
+        def stop(self) -> None:
+            self.worker.cancel_current()
+            self.worker.resolve_approval(False)
+
+        def done(self, payload: dict[str, Any]) -> None:
+            if payload.get("error") and not self._wrote_chunk:
+                self.append_chunk(f"[{payload.get('status')}: {payload['error']}]")
+            elif payload.get("error"):
+                self.append_chunk(f"\n[{payload['error']}]")
+            self.busy = False
+            self._wrote_chunk = False
+            self._streaming = False
+            self.ask_button.setEnabled(True)
+            self.stop_button.setEnabled(False)
+            self.input.setFocus()
+
+        def show_approval(self, payload: dict[str, Any]) -> None:
+            dialog = ApprovalDialog(payload)
+            dialog.exec()
+            self.worker.resolve_approval(dialog.decision)
+
+        def closeEvent(self, event: Any) -> None:
+            self.worker.cancel_current()
+            self.worker.resolve_approval(False)
+            self.worker.stop()
+            self.worker.wait(3000)
+            super().closeEvent(event)
+
+    qt_app = QApplication.instance() or QApplication(sys.argv[:1])
+    qt_app.setApplicationName("Sakura")
+    window = Window()
+    window.show()
+    if auto_close_ms is not None:
+        QTimer.singleShot(auto_close_ms, window.close)
+    code = qt_app.exec()
+    window.worker.wait(3000)
+    return int(code)
+
+
+def run_hotkey(*, toolkit: str = "auto", app_factory: Callable[[], Any] | None = None) -> int:
+    """Open the hotkey window with the chosen implementation."""
+    chosen = choose_toolkit(toolkit)
+    if chosen == "qt":
+        return run_qt(app_factory)
+    if chosen == "kdialog":
+        if app_factory is not None:
+            sakura = app_factory()
+            try:
+                return run_kdialog(sakura)
+            finally:
+                sakura.close()
+        from .app import SakuraApp
+        sakura = SakuraApp.create()
+        try:
+            return run_kdialog(sakura)
+        finally:
+            sakura.close()
+    print("error: sakura hotkey needs PyQt6 or kdialog, and a display", file=sys.stderr)
+    return 1

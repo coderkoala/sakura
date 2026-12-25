@@ -56,6 +56,8 @@ src/sakura/
   capabilities.py              Capability contract, typed schemas, built-in capability registry
   shell_context.py             Last shell command/exit code from interactive Bash env, redacted/capped, local prompt note and ?why line (never output)
   fleet.py                     Read-only verdict-first report across declared remote computers (remote.fleet / sakura remote fleet)
+  screen.py, screen_cli.py     Optional OCR screen reading (Spectacle + tesseract); exact approval every capture, no image kept, local-only, alone
+  hotkey.py, hotkey_cli.py     Quick-prompt/status/approval window (PyQt6, kdialog fallback) for a desktop shortcut; no extra authority
   calc.py, calc_child.py       `calc.run`: model-written Python in a seccomp-walled child (no files/programs/network; 3 s, 400 MB, 4 KB output), parent clock/output limits and number doubts
   instant.py, instant_caps.py  Instant answers without a model: strict example/word matching over read-only capabilities; ports, installed programs, lookup, media command hints and numbers
   policy.py                    Model-external risk/permission rules, path/argument guards, approval requirements

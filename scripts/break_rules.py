@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6|reasoning|step7|decisions|model_service REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6|reasoning|step7|decisions|model_service|screen|hotkey REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -421,7 +421,25 @@ DECISIONS = {
  'ask conversation does not save new turns': ('cli_common.py', '    if conversation_id is not None:\n        save = True', '    if False:\n        save = True'),
 }
 
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING, "step7": STEP7, "decisions": DECISIONS, "model_service": MODEL_SERVICE}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+SCREEN = {
+ 'screen capture needs no approval': ('screen.py', '            model_local_only=True,\n            alone=True,\n            always_approval=True,', '            model_local_only=True,\n            alone=True,\n            always_approval=False,'),
+ 'screen capture may be scheduled': ('screen.py', '            model_local_only=True,\n            alone=True,', '            model_local_only=True,\n            alone=False,'),
+ 'screen image is kept': ('screen.py', '            "kept": False,', '            "kept": True,'),
+ 'screen OCR is not redacted': ('screen.py', '        text = redact_secrets(text)[0].strip()', '        text = text.strip()'),
+ 'screen scope ignores active': ('screen.py', '        flag = "--activewindow" if scope == "active" else "--fullscreen"', '        flag = "--fullscreen"'),
+ 'screen mode switch is not saved': ('screen_cli.py', '    write_setting(app.config_file, "screen", "mode", mode)', '    pass'),
+ 'screen tool is offered when off': ('app.py', '        self._offer(screen_capabilities(self.screen), self.screen.usable())', '        self._offer(screen_capabilities(self.screen), True)'),
+}
+
+HOTKEY = {
+ 'hotkey approval is assumed': ('hotkey.py', '            decision = self.approval_callback(payload)\n            if not decision:\n                try:\n                    self.app.approvals.deny(record["id"], record["args_digest"])\n                except ApprovalError:\n                    pass', '            decision = True\n            if not decision:\n                try:\n                    self.app.approvals.deny(record["id"], record["args_digest"])\n                except ApprovalError:\n                    pass'),
+ 'hotkey production name is not required': ('hotkey.py', '                    record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""', '                    record["id"], record["args_digest"], confirm=""'),
+ 'hotkey status hides approvals': ('hotkey.py', '    pending = len(app.approvals.list("pending"))', '    pending = 0'),
+ 'hotkey fallback accepts any confirmation': ('hotkey.py', '        return answer if answer == wanted else False', '        return answer or True'),
+ 'hotkey instructions lose the shortcut': ('hotkey.py', '        "4. Assign the shortcut Ctrl+Alt+Space (or another key you prefer).",', '        "4. Assign a shortcut.",'),
+}
+
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6, "reasoning": REASONING, "step7": STEP7, "decisions": DECISIONS, "model_service": MODEL_SERVICE, "screen": SCREEN, "hotkey": HOTKEY}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
