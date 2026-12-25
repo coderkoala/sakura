@@ -247,9 +247,13 @@ class Executor:
         ask_user: Callable[[dict[str, Any]], Any] | None = None,
         session: Any = None,
         audit_context: dict[str, Any] | None = None,
+        job_id: str | None = None,
     ) -> ExecutionResult:
         """Run one capability. `interactive_approver` answers True, or what the user typed when the preview has a
         `confirm` text that must be typed. It is never asked about a model's request.
+
+        `job_id` is set only by the jobs worker: a job's own retry attempts may reuse the exact approval that job
+        consumed, while normal calls and other jobs still see it as used.
         """
         ctx = self._context(ctx)
         started_at = utc_now()
@@ -462,7 +466,8 @@ class Executor:
             if approval_id is not None:
                 try:
                     approval_record = self.approvals.consume(
-                        approval_id, capability_id, digest
+                        approval_id, capability_id, digest,
+                        job_id=job_id, reuse_job=job_id is not None,
                     )
                     # The record names whoever asked for this, not whoever brings the approval.
                     actor, source = approval_record["actor"], approval_record["source"]

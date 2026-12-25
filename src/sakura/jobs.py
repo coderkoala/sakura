@@ -642,6 +642,7 @@ class JobManager:
             ctx=ctx,
             approval_id=payload.get("approval_id"),
             session=session_runtime,
+            job_id=job_id,
         )
         status = result.status if result.status == "succeeded" else result.status
         return self._finish_job(

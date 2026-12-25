@@ -56,8 +56,10 @@ command output as untrusted data.
   dotfiles `dotfiles-secrets restore` tool for a live copy. The SQLite database itself is unencrypted (owner decision).
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
-  canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve
-  their own requests.
+  canonical arguments (SHA-256 digest), single-use and expiring. A scheduled job's own retry
+  attempts may reuse only the approval that job consumed, bound by `used_by_job`, exact
+  capability/arguments and expiry; direct calls and other jobs still get `approval_invalid`.
+  Models cannot approve their own requests.
 - Model-proposed path arguments are restricted to the current workspace; secret/sensitive
   locations (`.ssh`, `.aws`, `.gnupg`, password stores, `.age`, `.pass`, etc.) are denied
   and skipped by searches.

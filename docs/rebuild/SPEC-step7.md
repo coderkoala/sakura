@@ -20,8 +20,11 @@
    - Scheduled capability approvals: a new pending approval gets TTL `due + 24 hours` (plus a small rounding
      slack), one run (owner decision 8). An already-approved approval expiring before the scheduled time, or less
      than 24 hours after it, is refused; an approval that expires before execution ends the job
-     `approval_invalid` without running and notifies. Plans/routines with changing steps require approval and
-     their plan approval becomes per-step approvals at execution.
+     `approval_invalid` without running and notifies. A consumed approval is bound to the scheduled job that used it
+     (`approvals.used_by_job`): that same job's retry attempts may reuse the exact approval, exact capability and
+     exact arguments while unexpired, while a direct call or another job still sees it as used and gets
+     `approval_invalid`. Plans/routines with changing steps require approval and their plan approval becomes
+     per-step approvals at execution.
 2. **Commands on this computer, declared like remote ones.** `local.toml` (`SAKURA_LOCAL`) declares
    `[commands.NAME]` with fixed `run` argv, `changes` (default true), `check` (required for changes), optional
    `expect`, `args` regexes, `timeout_s`, `check_wait_s`, and optional `on_failure` argv. There is no shell;
@@ -41,3 +44,40 @@
    `?local NAME key=value ...`, and scheduling via `sakura jobs submit --capability routine.morning ...` all use the
    same capability/executor path. Policy treats a capability with any `always_approval` step as requiring
    approval (so plans/routines cannot bypass step approval).
+
+## Job-scoped approval retry fix and live smoke (25 December 2026, KDE Plasma Wayland)
+
+A live local-model smoke in a fresh throwaway home (model verified in that home, KDE Wayland session, custom local
+command, custom routine, project file and indexed document) exercised the daily "work that runs by itself" paths. It
+found one gap: an approved changing capability job with `--attempts 2` failed attempt 1, rescheduled, and then attempt 2
+died `approval_invalid: approval ... is not approved (status=used)` because the single-use approval had been consumed
+on attempt 1.
+
+Fix: migration 9 adds `approvals.used_by_job`; `ApprovalStore.consume(..., job_id=..., reuse_job=...)` allows reusing
+an already-used approval only when `used_by_job` is this job id, the capability and args digest still match exactly,
+and the approval has not expired. `Executor.execute(..., job_id=...)` is passed only by the jobs worker. Normal calls
+and other job ids still get `approval_invalid`, and the approval remains single-use for everything else.
+`tests/test_step7.py::JobScheduleTests.test_approved_job_retry_is_scoped_to_its_own_job_and_approval` covers same-job
+retry, another job id refused, wrong digest refused, and direct reuse refused; `break_rules.py step7` now catches
+24/24 rules (including the two approval-retry rules).
+
+Live results after the fix:
+
+1. **Project-file and document retrieval:** `sakura docs add` indexed `runbook.md` (`docs verify ok: True`); asking
+   the gateway through the local `llama-cpp-local` model about `ZEPHYR-42` (project `plan.md`) and `QUASAR-9`
+   (indexed `runbook.md`) returned both facts with `local sources:` showing `plan.md:3` and `runbook.md:1-4`.
+2. **Named routine:** custom `release-brief` (`project.overview` + `docs.search`) ran as a durable task
+   `task_c2255917542d491d`, status `succeeded`, verification `2 of 2 steps done and checked`; both `task_steps`
+   had audit ids and passed verification records.
+3. **Scheduled command job with retry:** `--at +2s --attempts 2 --retry-base 1s`; attempt 1 failed `command exited 1`,
+   logs showed `attempt 1/2 failed; retry in 1s`, rescheduled, attempt 2 succeeded with verification passed, and the
+   notification was recorded and sent to the stub `notify-send`.
+4. **Scheduled approval job:** changing `local.mark` scheduled at a future due time returned `approval_required` with
+   exact digest; its approval TTL was `24.0025` hours after due, source `job`; after exact CLI approval and resubmit
+   with `--approval-id`, it ran at due, succeeded and verified (`marker=scheduled-approval`), approval status `used`,
+   `used_by_job=job_a02f3e633a774885`.
+5. **Approved job with retry (fixed):** changing `local.flaky` failed attempt 1 after consuming its approval
+   (`used_by_job=job_14cdf0985ce74f86`), a direct CLI reuse attempt with the same approval was refused
+   `approval_invalid`, then attempt 2 succeeded on the same job (attempts 2, verification passed, marker written);
+   execution records were `failed`, `approval_invalid` (direct), `succeeded` all tied to the job/approval as expected,
+   and notifications were recorded.

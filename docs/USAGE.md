@@ -1178,8 +1178,11 @@ by checking the persisted job log contains the message.
   approved now and still run at 22:00. An already-approved approval that would expire before
   the scheduled time, or less than 24 hours after it, is refused with a clear error. If a job's
   approval expires before execution anyway, the job ends as `approval_invalid`, runs nothing,
-  and notifies. Plans and routines with changing steps require one plan approval, which becomes
-  per-step approvals at run.
+  and notifies. A consumed approval is bound to that scheduled job (`used_by_job`): the same
+  job's retry attempts may reuse the exact approval, capability and arguments while unexpired,
+  while a direct call or another job still sees it as used and gets `approval_invalid`. Plans
+  and routines with changing steps require one plan approval, which becomes per-step approvals
+  at run.
 
 Optional systemd user integration (written only by explicit install, no root):
 

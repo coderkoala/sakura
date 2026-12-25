@@ -176,11 +176,29 @@ class ApprovalStore:
         self.db.conn.commit()
 
     def consume(
-        self, approval_id: str, capability_id: str, digest: str
+        self, approval_id: str, capability_id: str, digest: str, *,
+        job_id: str | None = None, reuse_job: bool = False,
     ) -> dict[str, Any]:
         row = self._row(approval_id)
         if row is None:
             raise ApprovalError(f"unknown approval request: {approval_id}")
+        if (
+            reuse_job
+            and job_id
+            and row["status"] == "used"
+            and row.get("used_by_job") == job_id
+        ):
+            if row["capability_id"] != capability_id:
+                raise ApprovalError(
+                    f"approval {approval_id} is for capability {row['capability_id']!r}, not {capability_id!r}"
+                )
+            if row["args_digest"] != digest:
+                raise ApprovalError(
+                    f"approval {approval_id} digest does not match these exact arguments"
+                )
+            if _expired(row["expires_at"]):
+                raise ApprovalError(f"approval {approval_id} expired")
+            return row
         if row["status"] != "approved":
             raise ApprovalError(
                 f"approval {approval_id} is not approved (status={row['status']})"
@@ -202,9 +220,9 @@ class ApprovalStore:
             raise ApprovalError(f"approval {approval_id} expired")
         now = utc_now()
         cur = self.db.conn.execute(
-            """UPDATE approvals SET status='used', used_at=?
+            """UPDATE approvals SET status='used', used_at=?, used_by_job=?
                WHERE id=? AND status='approved' AND capability_id=? AND args_digest=?""",
-            (now, approval_id, capability_id, digest),
+            (now, job_id, approval_id, capability_id, digest),
         )
         self.db.conn.commit()
         if cur.rowcount != 1:

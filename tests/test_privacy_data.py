@@ -97,7 +97,7 @@ class PermissionAndMigrationTests(PrivacyTestCase):
         versions = {
             row[0] for row in db.conn.execute("SELECT version FROM schema_migrations")
         }
-        self.assertEqual(versions, {1, 2, 3, 4, 5, 6, 7, 8})
+        self.assertEqual(versions, {1, 2, 3, 4, 5, 6, 7, 8, 9})
         mem = MemoryStore(db)
         items = mem.list(reveal_sensitive=True)
         self.assertEqual(len(items), 1)
