@@ -452,7 +452,7 @@ class GatewayRenderTests(unittest.TestCase):
         self.assertEqual(gw.run(), 0)
         text = "\n".join(output)
         self.assertIn("provenance: local typed capability registry", text)
-        self.assertIn("files.search", text)  # likely on first page
+        self.assertIn("backup.check", text)  # first page; do not depend on the library size
         self.assertTrue(any("-- more (lines 1-4 of" in prompt for prompt in prompts))
         self.assertIn("-- output stopped at line 8 of", text)
 

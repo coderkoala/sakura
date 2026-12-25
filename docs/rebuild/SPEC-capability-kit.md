@@ -114,3 +114,14 @@ tests in `tests/library/test_temperature.py`, and `sakura kit check` passes the 
 8 files plus examples). Live throwaway-home check on the real sensors returned CPU `Tctl 63.2°C`, GPU `44°C`, NVMe
 `~40.9–41.9°C`, board/wireless sensors and `acpi_fan 2900 rpm`, verified against a second read; instant
 `how hot is my cpu` returned the same readings. The phrase benchmark was not rerun.
+
+### Further added (25 December 2026): files checksum and kind
+
+`files.checksum` (`files.py`) runs `sha256sum -- PATH` and returns `path`, `sha256` and `bytes`; its check
+independently recomputes SHA-256 and size with Python `hashlib` and the filesystem. `files.kind` runs
+`file --brief --mime-type -- PATH` and returns `path`, `mime` and `bytes`; its check runs `file` again and checks size.
+Both refuse missing paths/folders with clear messages and use `kit.path` so model requests stay inside their workspace
+and sensitive paths stay denied. `tests/library/test_files.py` adds 5 tests; `sakura kit check` passes the whole
+library (14 capabilities in 9 files plus examples). The phrase benchmark was not rerun. Live throwaway-home check on a
+controlled `report.pdf`: checksum `efb64b...82c24` matched `sha256sum`, kind was `application/pdf`, both 23 bytes, both
+verified, and instant `what is the sha256 of report.pdf` gave the same hash.
