@@ -38,6 +38,7 @@ from .renewals import RenewalStore, renewal_capabilities
 from .routines import RoutineConfig, load_routines, routine_capabilities
 from .screen import ScreenAccess, screen_capabilities
 from .selfhealth import health_capabilities
+from .nepal import nepal_capabilities
 from .runtime import RuntimePaths
 from .service import ModelServiceManager
 from .session import SessionManager
@@ -202,6 +203,7 @@ class SakuraApp:
             *mail_capabilities(),
             *capture_capabilities(),
             *health_capabilities(),
+            *nepal_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),

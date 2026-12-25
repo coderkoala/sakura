@@ -40,6 +40,7 @@ from .drafts import draft_capabilities
 from .instant_caps import instant_capabilities
 from .mail import mail_capabilities
 from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
+from .nepal import nepal_capabilities
 from .personas import persona_capabilities
 from .privacy import redact_secrets
 from .proc import run_process
@@ -1178,7 +1179,7 @@ def default_registry() -> CapabilityRegistry:
         *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *draft_capabilities(),
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
-        *health_capabilities(), *persona_capabilities(), *tidy_capabilities(),
+        *health_capabilities(), *nepal_capabilities(), *persona_capabilities(), *tidy_capabilities(),
         *pdf_capabilities(), *undo_capabilities(),
     ):
         registry.register(capability)

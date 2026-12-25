@@ -151,6 +151,7 @@ sakura mail import PATH... [--mailbox inbox|sent|archive|spam] [--read|--unread]
 sakura capture TEXT...|add TEXT... [--source S]|inbox [--limit N]|list [--state inbox|triaged|dropped|all]|show ID|accept ID|route ID todo|reminder|note|event|expense [overrides]|drop ID|delete ID|expenses [--limit N]|hotkey [--toolkit auto|qt|kdialog] [--instructions]
 sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
 sakura self-health [--grace-seconds N] [--lookback-days N] [--json]
+sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-days N] [--query Q] [--today-only] [--json] | remind EVENT [--days-before N] [--time HH:MM] [--json]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
 sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
@@ -1090,6 +1091,51 @@ Exit code is 0 only when all seven checks are green; red prints `PA self-health:
 with the failing checks and next steps. The underlying read-only capability is
 `pa.health {grace_seconds?, lookback_days?}`, verified by re-running against its recorded
 `as_of`; red results still verify because they accurately report the current state.
+
+## Nepal layer: Bikram Sambat dates, festivals and lead-up reminders
+
+Offline Bikram Sambat (BS) conversion/formatting and a local Nepal festival/holiday
+calendar, with lead-up reminder scheduling into the existing local jobs queue.
+
+```bash
+sakura nepal date                          # today's AD + BS date in English and Devanagari
+sakura nepal date 2026-12-26 --json        # 2083-09-11 BS, 11 Poush 2083, ११ पुष २०८३
+sakura nepal date --bs 2083-07-04 --json   # BS -> AD: 2026-10-21 (Wednesday)
+sakura nepal date 2026-12-26 --locale ne   # Devanagari-first human line
+sakura nepal calendar --within-days 30     # upcoming festivals/holidays with lead-up flags
+sakura nepal calendar --query dashain --json
+sakura nepal remind dashain --days-before 14 --time 09:00
+```
+
+- **Conversion:** BS 2000–2090 table anchored on Baisakh 1 (13 April in Gregorian leap
+  years, otherwise 14 April from BS 2057; earlier years anchored back through the table).
+  BS 2083 is the published official calendar; BS 2084+ conversions are provisional
+  projections and say so (`bs_provisional`, `[BS 2084+ provisional calendar]` in human
+  output). Dates validate real month lengths and show English + Devanagari months/digits
+  and weekdays.
+- **Calendar:** curated local data (no network): BS 2083 from the Ministry of Home
+  Affairs public holiday list (confirmed) and BS 2084 expected festival dates (provisional
+  until the official list is published). Entries carry kind (`festival`/`holiday`), scope
+  (all / Kathmandu Valley / Terai / women / students), group (`dashain`/`tihar`), aliases,
+  lead days, `alert_on`, `days_until`, `in_lead_window` and `is_today`. Default look-ahead
+  is 90 days; `--query dashain` / `tihar` / `holi` / `losar` etc. searches the calendar;
+  `--today-only` answers "is today a holiday in nepal". Output reports coverage
+  BS 2083–2084 and sources.
+- **Capabilities & instant answers:** read-only local-only shelf capabilities
+  `nepal.date {date?, bs_date?}` and `nepal.calendar {within_days?, query?,
+  today_only?}`, verified by re-deriving/re-running for the recorded date. Instant
+  examples: `what is today's nepali date`, `what is 2026-12-26 in bikram sambat`,
+  `what is 2083-09-11 in english date`, `when is dashain`, `when is holi`,
+  `what festivals are coming up`, `is today a holiday in nepal`.
+- **Gateway:** read-only `nepal`, `nepal date [DATE|--bs DATE]`, `nepal calendar [DAYS]`,
+  `nepal festival NAME`, `nepal today`.
+- **Lead-up reminders:** `sakura nepal remind EVENT` schedules one normal local jobs
+  reminder for the next matching festival, at `EVENT_date - days_before` (default: the
+  festival's lead time, e.g. 14 days for Dashain/Tihar) at local time `--time` (default
+  09:00). The message includes the countdown, weekday, AD and BS date and marks a
+  provisional date. Past lead times, bad times and unknown names fail clearly; the
+  existing `sakura jobs worker` delivers it. Nothing is scheduled automatically.
+- No database migration or export schema change; data export remains v7.
 
 ## Unified capture inbox
 

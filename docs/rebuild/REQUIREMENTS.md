@@ -1006,6 +1006,35 @@ Eighth foundational slice from the owner's personal-assistant list (`14.9 PA sel
   delivery (1/1 delivered), and red 6/1 on failing command job; owner real systemd
   units untouched.
 
+### `R32` Nepal layer: Bikram Sambat dates and festival/holiday calendar with lead-up reminders — **IMPLEMENTED** (26 December 2026)
+
+Ninth foundational slice from the owner's personal-assistant list (`15.1 Bikram Sambat date
+conversion/formatting`, `15.2 Nepal festival/holiday calendar with lead-up reminders`).
+Details: [SPEC-nepal.md](SPEC-nepal.md).
+
+- `src/sakura/nepal.py` adds an anchored BS 2000–2090 month-length table (published official
+  calendar through BS 2083; BS 2084+ marked provisional), `ad_to_bs`/`bs_to_ad`/`parse_ad`/
+  `parse_bs`, English + Devanagari formatting/months/weekdays/digits, and `date_payload`.
+- Curated local festival/holiday calendar: 35 confirmed BS 2083 entries from the Ministry
+  of Home Affairs public holiday list and 27 expected BS 2084 entries from AajaPatro
+  (provisional except fixed New Year) with kind/scope/group/aliases/lead days/alert_on/
+  days_until/in_lead_window/is_today. Query exact names/aliases (`dashain`, `tihar`,
+  `holi`, `losar`), window, kind and today-only; coverage/source metadata included.
+- Read-only local-only shelf capabilities `nepal.date {date?, bs_date?}` and
+  `nepal.calendar {within_days?, query?, today_only?}` with independent verification
+  and instant answers (`what is today's nepali date`, `when is dashain`,
+  `what festivals are coming up`, `is today a holiday in nepal`, etc.).
+- CLI `sakura nepal date|calendar|remind` (date JSON/human en+ne; calendar through verified
+  capability; remind schedules a normal local jobs reminder at `festival_date -
+  days_before` local time with provisional marker, refusing past times). Gateway read-only
+  `nepal [date|calendar|festival|today]`. No migration/export schema change (v7, 15).
+- `tests/test_nepal.py` adds 8 tests (anchored table integrity + every-day round-trip over
+  91 years, formatting, dataset/known dates, queries/lead windows, reminder planning,
+  instant/capability verification, gateway, CLI). Live throwaway-home smoke with
+  `TZ=Asia/Kathmandu` verified AD/BS conversions, provisional BS 2084 marker, verified
+  calendar (30-day list), instant answers, and a scheduled Dashain lead-up reminder job
+  stored in jobs; temp home cleaned.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1041,6 +1070,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R29` | Personal assistant | Local mail index from explicit `.eml`/manual inputs, threading/search, unread needs-you/waiting/fyi/junk triage queue with reasons, verified capability, data bundle v6 | **Implemented** ([SPEC-mail.md](SPEC-mail.md)) |
 | `R30` | Personal assistant | Unified capture inbox + quick-capture CLI/hotkey, deterministic suggestions, triage into todo/reminder/note/event/expense, verified inbox capability, data bundle v7 | **Implemented** ([SPEC-capture.md](SPEC-capture.md)) |
 | `R31` | Personal assistant | PA self-health red/green checks (jobs timer/worker heartbeat, model/embedding endpoints, overdue/failed jobs, reminder delivery evidence/silent failures), verified capability + CLI/gateway | **Implemented** ([SPEC-selfhealth.md](SPEC-selfhealth.md)) |
+| `R32` | Personal assistant | Nepal layer: Bikram Sambat conversion/formatting (English + Nepali), curated local BS 2083–2084 festival/holiday calendar with lead-up windows, verified capabilities + CLI/gateway + jobs lead-up reminder scheduling | **Implemented** ([SPEC-nepal.md](SPEC-nepal.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1143,6 +1173,11 @@ Smaller ideas (all now built; kept here as a record):
   configured user systemd dir and systemctl show; reminder delivery requires log +
   verification + expected notification evidence; stuck running threshold derives from
   jobs default timeout; external sync/backup checks remain future work.
+- R32: Nepal layer is local static data only (no network/model); BS 2000–2090 anchored
+  table matches the official calendar through BS 2083 and marks BS 2084+ provisional
+  (official 2084 list not yet published); festival dates for 2084 are expected dates flagged
+  provisional; reminders are never automatic — `sakura nepal remind` schedules one explicit
+  local jobs reminder and refuses past lead times; no SQLite/data schema change.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1259,6 +1294,13 @@ model package where a model was used; evidence and exact output are in the linke
   heartbeat -> green 7/7 verified; overdue queued reminder -> red 5/2 with reminder_overdue silent failure;
   worker delivery -> green 1/1 delivered; failing `/bin/false` command job -> red 6/1 with jobs_failed; instant
   `is my assistant healthy` reported RED before delivery; owner real systemd untouched.
+- **Nepal layer** (`SPEC-nepal.md`): tests in `tests/test_nepal.py` (8 tests) and live throwaway-home smoke with
+  `TZ=Asia/Kathmandu`: 2026-12-26 -> 2083-09-11 BS = 11 Poush 2083 = ११ पुष २०८३ (and `--locale ne` form);
+  BS 2083-07-04 -> 2026-10-21 Wednesday 4 Kartik 2083; 2027-04-14 -> 2084-01-01 BS provisional flagged;
+  verified `nepal.calendar` query dashain (2027-10-10 provisional) and 30-day human list (Tamu Lhosar, Prithvi
+  Jayanti, Maghe Sankranti); instant date/festival/holiday answers; `nepal remind dashain --days-before 30`
+  scheduled a local jobs reminder due 2027-09-10T09:00+05:45 (03:15 UTC) with provisional message; temp home
+  cleaned, owner real home untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
