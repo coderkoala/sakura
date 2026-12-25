@@ -475,8 +475,8 @@ forget secret github-token                            # delete the encrypted fil
 
 More capabilities live in `src/sakura/library/`, one file per subject: `battery.status`, `network.status`,
 `power.profile`, `power.set_profile`, `programs.running`, `screen.brightness`, `screen.set_brightness`,
-`sound.volume`, `sound.set_volume`, `sound.mute` and `trash.put` so far. They follow the same policy as the built-in
-ones: a model has to ask before it changes anything, and every result is checked by looking again.
+`sound.volume`, `sound.set_volume`, `sound.mute`, `temperature.now` and `trash.put` so far. They follow the same policy
+as the built-in ones: a model has to ask before it changes anything, and every result is checked by looking again.
 
 ```bash
 sakura capabilities                 # everything, with its risk
@@ -485,6 +485,7 @@ sakura do power.profile             # performance, balanced or power-saver
 sakura preview power.set_profile --args '{"profile":"power-saver"}'
 sakura do screen.brightness         # KDE screens and their brightness
 sakura preview screen.set_brightness --args '{"percent": 50}'
+sakura do temperature.now           # CPU/GPU/NVMe temperatures and fan speed
 sakura do sound.set_volume --args '{"percent": 40}'
 ```
 

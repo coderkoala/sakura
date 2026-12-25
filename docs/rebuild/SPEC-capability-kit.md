@@ -104,3 +104,13 @@ The phrase benchmark was not rerun. Live in a throwaway home: `do screen.brightn
 instant `how bright is the screen` answered `Screen Built-in Screen: 100%.`, preview showed the target and current
 value with `modify` risk, and a model-origin `screen.set_brightness` returned `approval_required` without changing the
 display (brightness stayed 100%).
+
+### Further added (25 December 2026): temperature
+
+`temperature.now` in `src/sakura/library/temperature.py` reads `/sys/class/hwmon/hwmon*/name`,
+`temp*_input`/`temp*_label` (millidegrees converted to °C, values outside -50..200 skipped) and `fan*_input`
+(RPM), with label fallback to the sensor file name and a clear `Fail` if no sensors exist. It is read-only, with 3
+tests in `tests/library/test_temperature.py`, and `sakura kit check` passes the whole library (12 capabilities in
+8 files plus examples). Live throwaway-home check on the real sensors returned CPU `Tctl 63.2°C`, GPU `44°C`, NVMe
+`~40.9–41.9°C`, board/wireless sensors and `acpi_fan 2900 rpm`, verified against a second read; instant
+`how hot is my cpu` returned the same readings. The phrase benchmark was not rerun.

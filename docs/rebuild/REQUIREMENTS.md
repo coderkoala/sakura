@@ -582,8 +582,10 @@ questions. It adds no new authority: a library capability has the policy, approv
   profile with `powerprofilesctl`, preview, exact approval, re-check and undo text; then `screen.brightness` and
   `screen.set_brightness` (`src/sakura/library/screen.py`, 5 tests), read KDE screen brightness via
   `qdbus6 org.kde.ScreenBrightness` (kernel backlight cross-check), set the built-in screen brightness 5–100% with
-  preview, exact approval for model calls, re-check and undo text. Library is now 11 capabilities in 7 files and
-  `sakura kit check` says all fine.
+  preview, exact approval for model calls, re-check and undo text. Added `temperature.now`
+  (`src/sakura/library/temperature.py`, 3 tests), read CPU/GPU/NVMe/board temperatures and fan speeds from
+  `/sys/class/hwmon` with invalid/out-of-range values skipped and a clear failure when no sensors exist. Library is now
+  12 capabilities in 8 files and `sakura kit check` says all fine.
 - The shelf: the prompt names subjects, and at most 6 tools are listed below a message. 200 capabilities cost a message no
   more than 7 do.
 - Library tools are for local models only, and none may use the network.
@@ -937,6 +939,12 @@ model package where a model was used; evidence and exact output are in the linke
   execute returned `approval_required` with the exact preview/digest and did not run. Brightness was 100% before and
   after the final check. Direct owner `sakura do` for a `modify` library capability runs as the owner's own hand (no
   model approval card), as designed; the actual change/verification/undo path is covered by the library tests.
+- **Temperature capability** (`src/sakura/library/temperature.py`): tests in `tests/library/test_temperature.py`
+  cover sensor/fan parsing, label fallback, skipping invalid/out-of-range readings, and the no-sensor failure;
+  `sakura kit check temperature` passed and `tests/library` passed. Live throwaway-home check on the real hwmon
+  sensors: `do temperature.now` succeeded verified `the temperature sensors agree`, reporting `k10temp Tctl 63.2°C`,
+  `amdgpu edge 44°C`, `nvme Composite/Sensor 1/2 ~40.9–41.9°C`, `acpitz temp1 63.0°C`, `mt7921_phy0 44°C`,
+  `acpi_fan fan1 2900 rpm`; instant `how hot is my cpu` answered with the full sensor list and fan line.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
