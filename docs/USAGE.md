@@ -143,6 +143,7 @@ sakura contacts add NAME [--alias A] [--email E] [--phone P] [--org O] [--role R
 sakura contacts list [--limit N]|search QUERY...|show REF|edit REF [fields...] [--clear FIELD ...]|due [--within-days N]|delete REF
 sakura drafts add [--to EMAIL ...] [--cc EMAIL ...] [--bcc EMAIL ...] [--subject S] [--body TEXT|--body-file F] [--attachment NAME ...] [--in-reply-to ID] [--reply-all]
 sakura drafts list [--state waiting|draft|approved|sent|all] [--limit N]|show ID|check ID|edit ID [fields...] [--clear FIELD ...]|approve ID --sha256 HEX [--acknowledge-warnings]|mark-sent ID --sha256 HEX|delete ID
+sakura calendar list [--from DATE] [--to DATE] [--tz TZ]|show UID [--tz TZ]|free [--duration N] [--period today|tomorrow|this_week|next_week] [--from DATE] [--to DATE] [--tz TZ] [--work-start HH:MM] [--work-end HH:MM] [--buffer N] [--limit N] [--weekends]|add SUMMARY --start ISO --end ISO [--description TEXT] [--location TEXT] [--tz TZ] [--dry-run]|edit UID [fields...] [--dry-run]|delete UID [--dry-run]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
 sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
@@ -1047,6 +1048,44 @@ sakura contacts due
 sakura contacts edit Priya --last-contacted today --clear notes
 ```
 
+## Local calendar, availability and event writes
+
+Sakura keeps a private local Calendar file (default `SAKURA_HOME/calendar.ics`,
+`~/.local/share/sakura/calendar.ics`, or `SAKURA_CALENDAR`). It is a normal `.ics` file
+with timed VEVENTs written in UTC; Sakura never writes `ATTENDEE` or `ORGANIZER` and never
+sends invitations or opens a network connection.
+
+```bash
+sakura calendar list --tz Asia/Kathmandu
+sakura calendar free --duration 90 --period next_week --tz Asia/Kathmandu
+sakura calendar free --duration 60 --from 2026-12-28 --to 2026-12-30 \
+  --work-start 09:00 --work-end 17:00 --buffer 15 --tz Asia/Kathmandu
+sakura calendar add "Dentist" --start 2026-12-29T10:00 --end 2026-12-29T11:00 \
+  --location "Clinic" --tz Asia/Kathmandu --dry-run   # preview only
+sakura calendar add "Dentist" --start 2026-12-29T10:00 --end 2026-12-29T11:00 \
+  --location "Clinic" --tz Asia/Kathmandu
+sakura calendar edit UID --start 2026-12-29T11:00 --end 2026-12-29T12:00 --dry-run
+sakura calendar delete UID --dry-run
+sakura undo                                              # reverses the last calendar write/view
+```
+
+Availability defaults to 60 minutes, current week (`today`, `tomorrow`, `this_week`,
+`next_week` or explicit `--from/--to` dates), Monday–Friday work hours `09:00–17:00`,
+a 15-minute buffer around existing events, up to 5 results, and skips weekends unless
+`--weekends` is passed. Existing events expand by the buffer on both sides; each free gap
+returns the first slot that fits. On today, past time is excluded and the start rounds up
+to the next 5 minutes. Instant questions such as `when am I free for 90 minutes next week`
+or `find me 90 minutes next week` answer through the verified read-only `calendar.available`
+capability.
+
+`calendar add`, `calendar edit` and `calendar delete` run through the executor: they have a
+preview (`--dry-run`), independent verification, audit records, and undo via `file_restore`
+(`sakura undo` restores the previous calendar file content or removes a newly created
+file). Model-originated calls are `modify` actions requiring exact-argument approval bound
+to the current calendar file hash; owner CLI calls execute directly. `data verify` checks
+an existing calendar file is owner-only (`0600`). Gateway supports read-only
+`calendar [list|free [MINUTES]]`.
+
 ## Draft outbox and send-check guard
 
 Every generated reply can wait in one local outbox (`drafts` table, migration 11) until
@@ -1134,7 +1173,8 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
     state/approval/sent timestamps.
   - `data delete --scope memories|conversations|contacts|drafts|all` previews by default
     and requires `--apply`; `data prune` does the same for expired/retained data. Live
-    verification includes contacts FTS consistency and draft body/state hash checks.
+    verification includes contacts FTS consistency, draft body/state hash checks, and
+    owner-only permissions on an existing local calendar file.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits

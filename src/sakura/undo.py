@@ -9,6 +9,7 @@ Deleting never unlinks a user file: it moves it to the freedesktop Trash under
 it can be restored. Only Sakura's own temporary files are unlinked on failure.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -28,7 +29,7 @@ from .db import utc_now
 from .privacy import create_private_folders, write_private_text
 from .verify import VerificationResult
 
-ACTION_KINDS = frozenset({"move", "trash", "restore_trash"})
+ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore"})
 
 
 class UndoError(RuntimeError):
@@ -176,6 +177,29 @@ def apply_action(action: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
             "trash_file": trashed["trash_file"],
             "trash_info": trashed["trash_info"],
         }
+    if kind == "file_restore":
+        target = _absolute(action.get("path"), "path")
+        _safe_source(target)
+        content = action.get("content")
+        if content is not None and not isinstance(content, str):
+            raise UndoError("undo file_restore content must be text or null")
+        previous = None
+        if target.exists():
+            if not target.is_file():
+                raise UndoError(f"cannot restore {target}: it is not a file")
+            previous = target.read_text(encoding="utf-8")
+        if content is None:
+            if target.exists():
+                target.unlink()
+        else:
+            write_private_text(target, content)
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest() if content is not None else None
+        return {
+            "kind": "file_restore",
+            "path": str(target),
+            "sha256": digest,
+            "previous": previous,
+        }
     source = _absolute(action.get("path"), "path")
     stored = _absolute(action.get("trash_file"), "trash_file")
     note = _absolute(action.get("trash_info"), "trash_info")
@@ -197,6 +221,11 @@ def revert_action(result: dict[str, Any], env: dict[str, str]) -> None:
         restore_from_trash(result["path"], result["trash_file"], result["trash_info"])
     elif kind == "restore_trash":
         move_to_trash(result["path"], env)
+    elif kind == "file_restore":
+        apply_action(
+            {"kind": "file_restore", "path": result["path"], "content": result.get("previous")},
+            env,
+        )
 
 
 def validate_actions(actions: Any) -> list[dict[str, Any]]:
@@ -216,6 +245,15 @@ def validate_actions(actions: Any) -> list[dict[str, Any]]:
             path = _absolute(action.get("path"), "path")
             if is_sensitive_path(path):
                 raise UndoError(f"refusing sensitive undo path: {path}")
+        elif kind == "file_restore":
+            path = _absolute(action.get("path"), "path")
+            if is_sensitive_path(path):
+                raise UndoError(f"refusing sensitive undo path: {path}")
+            content = action.get("content")
+            if content is not None and (not isinstance(content, str) or "\x00" in content):
+                raise UndoError("undo file_restore content must be text without NUL bytes, or null")
+            if path.exists() and not path.is_file():
+                raise UndoError(f"undo file_restore target is not a file: {path}")
         else:
             for key in ("path", "trash_file", "trash_info"):
                 path = _absolute(action.get(key), key)
@@ -355,12 +393,16 @@ def _undo_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             store.mark_failed(record["id"], f"undo failed: {exc}")
         raise CapabilityError(f"undo failed: {exc}") from exc
     store.mark_undone(record["id"])
+    safe_results = [
+        {key: value for key, value in result.items() if key != "previous"}
+        for result in applied
+    ]
     return {
         "undone": record["summary"],
         "capability_id": record["capability_id"],
         "undo_id": record["id"],
         "actions": len(applied),
-        "results": applied,
+        "results": safe_results,
     }
 
 
@@ -381,6 +423,11 @@ def _preflight(action: dict[str, Any]) -> None:
             _safe_source(source)
             if not source.exists() or source.is_symlink():
                 raise UndoError(f"cannot move to trash: {source} is not there")
+        elif kind == "file_restore":
+            target = _absolute(action.get("path"), "path")
+            _safe_source(target)
+            if target.exists() and not target.is_file():
+                raise UndoError(f"undo file_restore target is not a file: {target}")
         else:
             source = _absolute(action.get("path"), "path")
             stored = _absolute(action.get("trash_file"), "trash_file")
@@ -433,6 +480,20 @@ def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
                 path, stored = Path(result["path"]), Path(result["trash_file"])
                 if not path.exists() or stored.exists() or is_sensitive_path(path):
                     return VerificationResult(False, f"trash was not restored: {path}")
+            elif kind == "file_restore":
+                path = Path(result["path"])
+                expected = result.get("sha256")
+                if is_sensitive_path(path):
+                    return VerificationResult(False, f"refusing sensitive file path: {path}")
+                if expected is None:
+                    if path.exists():
+                        return VerificationResult(False, f"file was not removed: {path}")
+                else:
+                    if not path.is_file():
+                        return VerificationResult(False, f"file was not restored: {path}")
+                    actual = hashlib.sha256(path.read_bytes()).hexdigest()
+                    if actual != expected:
+                        return VerificationResult(False, f"restored file does not match: {path}")
             else:
                 return VerificationResult(False, f"unknown undo result kind: {kind!r}")
         except (KeyError, TypeError) as exc:

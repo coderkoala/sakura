@@ -20,7 +20,18 @@ from .capabilities import Capability
 from .config import Config
 from . import personas as persona_library
 from . import reasoning
-from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, notes_for_prompt, stamp, system_prompt
+from .context import (
+    ANSWER_TOKENS,
+    MARGIN_TOKENS,
+    Prompt,
+    approval_outcome,
+    earlier_turns,
+    estimate_tokens,
+    message_tokens,
+    notes_for_prompt,
+    stamp,
+    system_prompt,
+)
 from .conversations import ConversationStore
 from .db import Database, utc_now
 from . import knowledge
@@ -836,10 +847,29 @@ class Planner:
                 user_text += f"\n\n{local_block}"
             if shell_note:
                 user_text += f"\n\n{shell_note}"
+            system_text = self._system_prompt(resolved, rules, notes, persona=persona)
             if offer:
-                user_text += f"\n\n{offer}"
+                # A shelf offer is optional help; conversation history is not. On a continued conversation do not
+                # let the offer squeeze history out of a small context. A first request keeps it as before.
+                with_offer = user_text + f"\n\n{offer}"
+                if not turns:
+                    user_text = with_offer
+                else:
+                    free = (
+                        context_length
+                        - estimate_tokens(json.dumps(tools, ensure_ascii=False))
+                        - MARGIN_TOKENS
+                        - message_tokens({"role": "system", "content": system_text})
+                        - message_tokens({"role": "user", "content": with_offer})
+                        - min(ANSWER_TOKENS, context_length // 10)
+                    )
+                    history_cost = sum(
+                        sum(message_tokens(message) for message in turn) for turn in turns
+                    )
+                    if free >= history_cost:
+                        user_text = with_offer
             prompt = Prompt(
-                system=self._system_prompt(resolved, rules, notes, persona=persona),
+                system=system_text,
                 # The rest of the time facts are in the system prompt, which a cloud model does not get.
                 user=user_text,
                 tools=tools,
