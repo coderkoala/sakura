@@ -50,6 +50,7 @@ from .waiting import WaitingStore, waiting_capabilities
 from .watchers import WatcherStore, watcher_capabilities
 from .goals import GoalStore, goal_capabilities
 from .ledger import ledger_capabilities
+from .wellbeing import WellbeingStore, wellbeing_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -73,6 +74,7 @@ class SakuraApp:
     captures: CaptureStore
     watchers: WatcherStore
     goals: GoalStore
+    wellbeing: WellbeingStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -139,6 +141,7 @@ class SakuraApp:
         captures = CaptureStore(db)
         watchers = WatcherStore(db)
         goals = GoalStore(db)
+        wellbeing = WellbeingStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -156,6 +159,7 @@ class SakuraApp:
             captures=captures,
             watchers=watchers,
             goals=goals,
+            wellbeing=wellbeing,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -176,6 +180,7 @@ class SakuraApp:
             capture_store=captures,
             watcher_store=watchers,
             goal_store=goals,
+            wellbeing_store=wellbeing,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -218,6 +223,7 @@ class SakuraApp:
             *watcher_capabilities(),
             *goal_capabilities(),
             *ledger_capabilities(),
+            *wellbeing_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -261,6 +267,7 @@ class SakuraApp:
             captures=captures,
             watchers=watchers,
             goals=goals,
+            wellbeing=wellbeing,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -326,6 +333,7 @@ class SakuraApp:
             captures=self.captures,
             watchers=self.watchers,
             goals=self.goals,
+            wellbeing=self.wellbeing,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

@@ -42,6 +42,7 @@ from .watchers import (
     normalize_watched_file_entry,
 )
 from .goals import GoalError, GoalStore, normalize_goal_entry
+from .wellbeing import WellbeingError, WellbeingStore, normalize_checkin_entry
 from .privacy import (
     file_mode,
     is_owner_only,
@@ -49,7 +50,7 @@ from .privacy import (
     write_private_json,
 )
 
-DATA_EXPORT_SCHEMA = "sakura.data-export/v9"
+DATA_EXPORT_SCHEMA = "sakura.data-export/v10"
 DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v1",
     "sakura.data-export/v2",
@@ -60,6 +61,7 @@ DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v7",
     "sakura.data-export/v8",
     "sakura.data-export/v9",
+    "sakura.data-export/v10",
 )
 
 
@@ -224,6 +226,10 @@ def _goal_key(entry: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _wellbeing_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return (entry.get("date"),)
+
+
 class DataManager:
     def __init__(
         self,
@@ -242,6 +248,7 @@ class DataManager:
         captures: CaptureStore | None = None,
         watchers: WatcherStore | None = None,
         goals: GoalStore | None = None,
+        wellbeing: WellbeingStore | None = None,
         conversation_retention_days: int = 0,
     ):
         self.db = db
@@ -258,6 +265,7 @@ class DataManager:
         self.captures = captures
         self.watchers = watchers
         self.goals = goals
+        self.wellbeing = wellbeing
         self.conversation_retention_days = int(conversation_retention_days)
 
     # ------------------------------------------------------------------
@@ -278,6 +286,7 @@ class DataManager:
         watched_files = self.watchers.export_files() if self.watchers is not None else []
         watcher_events = self.watchers.export_events() if self.watchers is not None else []
         goals = self.goals.export_data() if self.goals is not None else []
+        wellbeing = self.wellbeing.export_data() if self.wellbeing is not None else []
         bundle: dict[str, Any] = {
             "schema_version": DATA_EXPORT_SCHEMA,
             "exported_at": utc_now(),
@@ -298,6 +307,7 @@ class DataManager:
             "watched_files": watched_files,
             "watcher_events": watcher_events,
             "goals": goals,
+            "wellbeing": wellbeing,
         }
         bundle["integrity"] = {
             "algorithm": "sha256",
@@ -478,6 +488,17 @@ class DataManager:
             goals = [normalize_goal_entry(raw, require_timestamps=True) for raw in goals_raw]
         except GoalError as exc:
             raise DataError(f"invalid goal entry: {exc}", code="backup_invalid_entry") from exc
+        wellbeing_raw = payload.get("wellbeing", [])
+        if not isinstance(wellbeing_raw, list):
+            raise DataError("data export wellbeing must be a list", code="backup_invalid_entry")
+        try:
+            wellbeing = [
+                normalize_checkin_entry(raw, require_timestamps=True) for raw in wellbeing_raw
+            ]
+        except WellbeingError as exc:
+            raise DataError(f"invalid wellbeing entry: {exc}", code="backup_invalid_entry") from exc
+        if len({entry["date"] for entry in wellbeing}) != len(wellbeing):
+            raise DataError("duplicate wellbeing check-in date in bundle", code="backup_invalid_entry")
         return {
             "schema_version": schema_version,
             "exported_at": payload.get("exported_at"),
@@ -498,6 +519,7 @@ class DataManager:
             "watched_files": watched_files,
             "watcher_events": watcher_events,
             "goals": goals,
+            "wellbeing": wellbeing,
         }
 
     def _load_bundle_file(self, path: str | Path) -> dict[str, Any]:
@@ -554,6 +576,7 @@ class DataManager:
         watched_files = validated["watched_files"]
         watcher_events = validated["watcher_events"]
         goals = validated["goals"]
+        wellbeing = validated["wellbeing"]
 
         existing_memory_keys = {
             _memory_key(item)
@@ -625,6 +648,11 @@ class DataManager:
             if self.goals is not None
             else set()
         )
+        existing_wellbeing_keys = (
+            {_wellbeing_key(entry) for entry in self.wellbeing.export_data()}
+            if self.wellbeing is not None
+            else set()
+        )
         if replace:
             memories_to_add = list(memories)
             conversations_to_add = list(conversations)
@@ -640,6 +668,7 @@ class DataManager:
             watched_files_to_add = list(watched_files)
             watcher_events_to_add = list(watcher_events)
             goals_to_add = list(goals)
+            wellbeing_to_add = list(wellbeing)
         else:
             memories_to_add = [
                 entry for entry in memories if _memory_key(entry) not in existing_memory_keys
@@ -691,6 +720,9 @@ class DataManager:
             ]
             goals_to_add = [
                 entry for entry in goals if _goal_key(entry) not in existing_goal_keys
+            ]
+            wellbeing_to_add = [
+                entry for entry in wellbeing if _wellbeing_key(entry) not in existing_wellbeing_keys
             ]
         messages_to_add = sum(len(conv["messages"]) for conv in conversations_to_add)
         result: dict[str, Any] = {
@@ -772,6 +804,11 @@ class DataManager:
                 "to_add": len(goals_to_add),
                 "skipped_existing": len(goals) - len(goals_to_add),
             },
+            "wellbeing": {
+                "in_bundle": len(wellbeing),
+                "to_add": len(wellbeing_to_add),
+                "skipped_existing": len(wellbeing) - len(wellbeing_to_add),
+            },
             "warnings": warnings,
         }
         if not apply:
@@ -794,6 +831,8 @@ class DataManager:
             raise DataError("watcher store is not available", code="backup_invalid_entry")
         if goals_to_add and self.goals is None:
             raise DataError("goal store is not available", code="backup_invalid_entry")
+        if wellbeing_to_add and self.wellbeing is None:
+            raise DataError("wellbeing store is not available", code="backup_invalid_entry")
 
         try:
             if replace:
@@ -811,6 +850,7 @@ class DataManager:
                 self.db.conn.execute("DELETE FROM watched_files")
                 self.db.conn.execute("DELETE FROM watched_folders")
                 self.db.conn.execute("DELETE FROM goals")
+                self.db.conn.execute("DELETE FROM wellbeing_checkins")
             for entry in memories_to_add:
                 self.db.conn.execute(
                     """INSERT INTO memories(
@@ -878,6 +918,9 @@ class DataManager:
             for entry in goals_to_add:
                 assert self.goals is not None
                 self.goals.insert_normalized(entry, commit=False)
+            for entry in wellbeing_to_add:
+                assert self.wellbeing is not None
+                self.wellbeing.insert_normalized(entry, commit=False)
             self.db.conn.commit()
         except Exception:
             self.db.conn.rollback()
@@ -901,6 +944,7 @@ class DataManager:
             "watched_files": len(watched_files_to_add),
             "watcher_events": len(watcher_events_to_add),
             "goals": len(goals_to_add),
+            "wellbeing": len(wellbeing_to_add),
         }
         return result
 
@@ -942,8 +986,8 @@ class DataManager:
         }
 
     def delete(self, scope: str, *, apply: bool = False) -> dict[str, Any]:
-        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "all"):
-            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail, captures, expenses, watchers, goals or all")
+        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "all"):
+            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail, captures, expenses, watchers, goals, wellbeing or all")
         memories_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         )
@@ -988,6 +1032,9 @@ class DataManager:
         goals_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM goals").fetchone()[0]
         )
+        wellbeing_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM wellbeing_checkins").fetchone()[0]
+        )
         result = {
             "scope": scope,
             "applied": False,
@@ -1008,6 +1055,7 @@ class DataManager:
             "watched_files": watched_files_count if scope in ("watchers", "all") else 0,
             "watcher_events": watcher_events_count if scope in ("watchers", "all") else 0,
             "goals": goals_count if scope in ("goals", "all") else 0,
+            "wellbeing": wellbeing_count if scope in ("wellbeing", "all") else 0,
         }
         if apply:
             try:
@@ -1037,13 +1085,15 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM watched_folders")
                 if scope in ("goals", "all"):
                     self.db.conn.execute("DELETE FROM goals")
+                if scope in ("wellbeing", "all"):
+                    self.db.conn.execute("DELETE FROM wellbeing_checkins")
                 self.db.conn.commit()
             except Exception:
                 self.db.conn.rollback()
                 raise
             if any(
                 result[key]
-                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals")
+                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing")
             ):
                 self.db.secure_vacuum()
             result["applied"] = True
@@ -1179,6 +1229,9 @@ class DataManager:
         goals_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM goals").fetchone()[0]
         )
+        wellbeing_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM wellbeing_checkins").fetchone()[0]
+        )
         for label, table in (
             ("waiting", "waiting_items"), ("commitments", "commitments"),
             ("renewals", "renewals"), ("mail", "mail_messages"),
@@ -1233,6 +1286,17 @@ class DataManager:
                 {
                     "code": "goals_invalid",
                     "message": f"invalid goal row: {exc}",
+                }
+            )
+        try:
+            wellbeing_store = self.wellbeing or WellbeingStore(self.db)
+            for entry in wellbeing_store.export_data():
+                normalize_checkin_entry(entry, require_timestamps=True)
+        except Exception as exc:
+            errors.append(
+                {
+                    "code": "wellbeing_invalid",
+                    "message": f"invalid wellbeing row: {exc}",
                 }
             )
         draft_bad = []
@@ -1323,6 +1387,7 @@ class DataManager:
                 "watched_files": watched_files_count,
                 "watcher_events": watcher_events_count,
                 "goals": goals_count,
+                "wellbeing": wellbeing_count,
             },
         }
         return report
@@ -1426,6 +1491,7 @@ class DataManager:
                 "watched_files": len(validated["watched_files"]),
                 "watcher_events": len(validated["watcher_events"]),
                 "goals": len(validated["goals"]),
+                "wellbeing": len(validated["wellbeing"]),
                 "include_sensitive": validated["include_sensitive"],
                 "omitted_sensitive_memories": validated["omitted_sensitive_memories"],
                 "omitted_expired_memories": validated["omitted_expired_memories"],

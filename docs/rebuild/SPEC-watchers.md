@@ -106,8 +106,7 @@ is registered in the gateway command table and help.
 
 - `data export` became `sakura.data-export/v8` with this slice, adding `watched_folders`,
   `watched_files` and `watcher_events`; v1–v7 bundles remain accepted (missing arrays are
-  empty). (The later goals slice bumped the current bundle to v9; all older bundles stay
-  accepted.)
+  empty). (Later slices moved the current bundle to v10; all older bundles stay accepted.)
 - Bundle validation normalizes watcher rows (including timestamps), rejects duplicate
   folder names and watched files/events referencing an unknown folder. Restore merge
   skips existing folders by name and existing snapshot/event keys; replace requires

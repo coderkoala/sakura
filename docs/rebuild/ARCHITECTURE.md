@@ -86,6 +86,7 @@ src/sakura/
   watchers.py, watchers_cli.py Explicit local folder watchers: declared folders, metadata-only baseline/new/changed/missing scans, event inbox/ack/dismiss, verified watchers.inbox capability; data bundle v8 / migration 16
   goals.py, goals_cli.py      Local goals with progress-update history/statuses/targets, verified goals.list capability, deterministic weekly review across PA stores (review.weekly); data bundle v9 / migration 17
   ledger.py, ledger_cli.py    Read-only action ledger over audit/approval/undo/jobs (verified ledger.actions), trust-level view observe/confirm/owner-only with usage history/guardrails (trust.levels); no schema/export change
+  wellbeing.py, wellbeing_cli.py Explicit local daily wellbeing check-ins (mood/energy/sleep/stress/note), deterministic trend summaries with previous-window deltas and streak, verified wellbeing.trends capability; data bundle v10 / migration 18
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes
