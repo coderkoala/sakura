@@ -38,12 +38,28 @@ def recorded(target: Path) -> bool:
     ],
     args={"path": kit.path("the file or folder")},
     risk="modify",
-    undo="Open the trash in the file manager and choose Restore",
+    undo="Take it back with ?undo, or restore it from the trash",
     needs={"gio": "libglib2.0-bin"},
 )
 def put(ctx, path):
     kit.run(ctx, "gio", "trash", path)
-    return {"moved": path}
+    output = {"moved": path}
+    actions = undo_for(Path(path))
+    if actions:
+        output["_undo"] = actions
+        output["_undo_summary"] = f"move {Path(path)} to the trash"
+    return output
+
+
+def undo_for(target: Path) -> list[dict]:
+    """Where the trash keeps this file, so Sakura can restore it with ?undo."""
+    for note in records(target):
+        for row in note.read_text(encoding="utf-8", errors="replace").splitlines():
+            where = unquote(row.removeprefix("Path="))
+            if row.startswith("Path=") and target in (Path(where), note.parents[2] / where):
+                stored = note.parents[1] / "files" / note.name.removesuffix(".trashinfo")
+                return [{"kind": "restore_trash", "path": str(target), "trash_file": str(stored), "trash_info": str(note)}]
+    return []
 
 
 @put.preview

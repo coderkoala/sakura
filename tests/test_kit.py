@@ -321,7 +321,8 @@ class ModelTests(Folder):
     def test_the_prompt_names_subjects_and_the_message_lists_what_fits(self):
         _app, _result, (request,) = self.ask("set the volume to 40", {"content": "ok"})
         system, user = request["messages"][0]["content"], request["messages"][-1]["content"]
-        self.assertIn("battery, network, programs, sound, trash", system)
+        for subject in ("battery", "network", "pdf", "programs", "sound", "tidy", "trash", "undo"):
+            self.assertIn(subject, system)
         self.assertNotIn("sound.set_volume", system)
         self.assertIn("- sound.set_volume {percent: 0 to 100 (0 is silent, 100 is full)}: Set how loud this computer plays. Asks the user first", user)
         names = [tool["function"]["name"] for tool in request["tools"]]

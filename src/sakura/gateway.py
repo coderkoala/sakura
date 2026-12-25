@@ -111,6 +111,7 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
   Look       status, models, capabilities, docs search WORDS
   Act        ?sysadmin restart nginx    ?files find large PDFs
              ?git status                ?music convert a.mp3 to opus
+             ?tidy sort/clean/convert   ?pdf merge/split   ?undo
   Elsewhere  ssh to HOST, then COMMAND, then COMMAND    remote, mcp
   Approve    approve, approvals, permissions
   Web        web, web on, web off
@@ -352,7 +353,7 @@ class Gateway(GatewayCommands):
     def _complete(self, text: str, before: list[str]) -> list[str]:
         app = self.app
         if not before:
-            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?persona", "?checkup", "?disk", "?backup", "?project", "?log", "?compare"]
+            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?persona", "?checkup", "?disk", "?backup", "?project", "?log", "?compare", "?tidy", "?pdf", "?undo"]
         elif before[0] in ("capabilities", "capability", "do", "preview") and len(before) == 1:
             options = [cap.id for cap in app.registry.list()]
         elif before[0] == "approve":

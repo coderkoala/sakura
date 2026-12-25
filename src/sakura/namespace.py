@@ -11,7 +11,7 @@ from typing import Any
 
 from .builtins import MEDIA_FORMATS, SERVICE_PATTERN
 
-NAMESPACES = ("sakura", "sysadmin", "music", "files", "git")
+NAMESPACES = ("sakura", "sysadmin", "music", "files", "git", "tidy", "pdf", "undo")
 REPORTS = ("why", "recap", "status")
 KNOWN_EXTENSIONS = {
     "pdf",
@@ -132,6 +132,80 @@ def _route_compare(tokens: list[str]) -> RouteResult:
     if len(tokens) != 2:
         return _help_unknown("usage: ?compare <file1> <file2>")
     return RouteResult("capability", "docs.compare", {"left": tokens[0], "right": tokens[1]})
+
+
+def _route_undo(tokens: list[str]) -> RouteResult:
+    if tokens:
+        return _help_unknown("usage: ?undo")
+    return RouteResult("capability", "undo.last", {})
+
+
+def _route_tidy(tokens: list[str]) -> RouteResult:
+    usage = (
+        "usage: ?tidy sort <folder> [by kind|extension|date] | "
+        "?tidy clean <folder> [--older-than N] [--ext tmp,log] [--max N] | "
+        "?tidy convert <folder> to <format>"
+    )
+    if not tokens:
+        return _help_unknown(usage)
+    action = tokens[0].lower()
+    if action == "sort":
+        if len(tokens) == 2:
+            return RouteResult("capability", "tidy.sort", {"path": tokens[1]})
+        if len(tokens) == 4 and tokens[2].lower() == "by" and tokens[3].lower() in ("kind", "extension", "date"):
+            return RouteResult("capability", "tidy.sort", {"path": tokens[1], "by": tokens[3].lower()})
+        return _help_unknown(usage)
+    if action == "clean":
+        if len(tokens) < 2:
+            return _help_unknown(usage)
+        args: dict[str, Any] = {"path": tokens[1]}
+        i = 2
+        while i < len(tokens):
+            flag = tokens[i].lower()
+            if "=" in flag:
+                flag, value = flag.split("=", 1)
+                i += 1
+            else:
+                if i + 1 >= len(tokens):
+                    return _help_unknown(usage)
+                value = tokens[i + 1]
+                i += 2
+            if flag == "--older-than":
+                if not value.isdigit():
+                    return _help_unknown("--older-than needs a whole number of days")
+                args["older_than_days"] = int(value)
+            elif flag == "--max":
+                if not value.isdigit():
+                    return _help_unknown("--max needs a whole number")
+                args["max_files"] = int(value)
+            elif flag == "--ext":
+                args["extensions"] = [part.strip() for part in value.split(",") if part.strip()]
+            else:
+                return _help_unknown(usage)
+        return RouteResult("capability", "tidy.clean", args)
+    if action == "convert":
+        if len(tokens) == 4 and tokens[2].lower() == "to":
+            fmt = tokens[3].lower()
+        elif len(tokens) == 3:
+            fmt = tokens[2].lower()
+        else:
+            return _help_unknown(usage)
+        if fmt not in MEDIA_FORMATS:
+            return _help_unknown(f"supported formats: {', '.join(sorted(MEDIA_FORMATS))}")
+        return RouteResult("capability", "tidy.convert", {"root": tokens[1], "format": fmt})
+    return _help_unknown(usage)
+
+
+def _route_pdf(tokens: list[str]) -> RouteResult:
+    usage = "usage: ?pdf merge <output.pdf> <input1.pdf> <input2.pdf> ... | ?pdf split <input.pdf> [output-folder]"
+    if len(tokens) >= 4 and tokens[0].lower() == "merge":
+        return RouteResult("capability", "pdf.merge", {"output": tokens[1], "inputs": tokens[2:]})
+    if len(tokens) in (2, 3) and tokens[0].lower() == "split":
+        args = {"input": tokens[1]}
+        if len(tokens) == 3:
+            args["output"] = tokens[2]
+        return RouteResult("capability", "pdf.split", args)
+    return _help_unknown(usage)
 
 
 def _route_sysadmin(tokens: list[str], cwd: str) -> RouteResult:
@@ -309,6 +383,12 @@ def route_argv(
         return _route_log(tokens)
     if name == "compare":
         return _route_compare(tokens)
+    if name == "undo":
+        return _route_undo(tokens)
+    if name == "tidy":
+        return _route_tidy(tokens)
+    if name == "pdf":
+        return _route_pdf(tokens)
     builtin_routes = {
         "sysadmin": _route_sysadmin,
         "music": _route_music,
@@ -338,7 +418,7 @@ def route_argv(
             message=payload.get("error") or payload.get("note"),
             manifest=payload,
         )
-    available = "?sakura, ?sysadmin, ?music, ?files, ?git, ?persona, ?checkup, ?disk, ?backup, ?project, ?log, ?compare"
+    available = "?sakura, ?sysadmin, ?music, ?files, ?git, ?tidy, ?pdf, ?undo, ?persona, ?checkup, ?disk, ?backup, ?project, ?log, ?compare"
     if manifest_bridge is not None and getattr(manifest_bridge, "namespaces", ()):
         manifest_names = [
             namespace.alias

@@ -95,6 +95,7 @@ class Executor:
         memory_store: Any = None,
         document_store: Any = None,
         session_manager: Any = None,
+        undo_store: Any = None,
     ):
         self.registry = registry
         self.policy = policy
@@ -104,6 +105,7 @@ class Executor:
         self.memory_store = memory_store
         self.document_store = document_store
         self.session_manager = session_manager
+        self.undo_store = undo_store
 
     def _context(self, ctx: CapabilityContext | None) -> CapabilityContext:
         return ctx if ctx is not None else self.context()
@@ -115,6 +117,7 @@ class Executor:
             memory=self.memory_store,
             documents=self.document_store,
             web=web,
+            undo_store=self.undo_store,
             cancel_token=cancel_token or CancelToken(),
         )
 
@@ -659,6 +662,7 @@ class Executor:
             memory=ctx.memory,
             documents=ctx.documents,
             web=ctx.web,
+            undo_store=ctx.undo_store,
             seen=ctx.seen,
             max_output_chars=ctx.max_output_chars,
             actor=actor,
@@ -709,10 +713,16 @@ class Executor:
                     error = verification.message
 
         exit_code = None
+        undo_actions = None
+        undo_summary = ""
         if isinstance(output, dict):
             raw_exit = output.get("returncode", output.get("restart_returncode"))
             if isinstance(raw_exit, int) and not isinstance(raw_exit, bool):
                 exit_code = raw_exit
+            raw_actions = output.pop("_undo", None)
+            undo_summary = str(output.pop("_undo_summary", "") or "")
+            if isinstance(raw_actions, list) and raw_actions:
+                undo_actions = raw_actions
         audit_id = self._record(
             audit_context=audit_context,
             request_id=request_id,
@@ -736,6 +746,17 @@ class Executor:
             },
             exit_code=exit_code,
         )
+        if status == "succeeded" and undo_actions and self.undo_store is not None:
+            try:
+                self.undo_store.record(
+                    audit_id=audit_id,
+                    capability_id=capability_id,
+                    summary=undo_summary or capability_id,
+                    actions=undo_actions,
+                )
+            except Exception as exc:
+                if isinstance(output, dict):
+                    output["undo_record_error"] = f"{type(exc).__name__}: {exc}"
         return ExecutionResult(
             **base,
             status=status,

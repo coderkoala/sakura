@@ -1,4 +1,4 @@
-"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona REPO EMPTY_FOLDER [NAME...]
+"""Break one rule at a time in a copy, and see whether the tests notice: browser|mcp|piped|calc|instant|step3|step4|remember|secrets|step5|persona|step6 REPO EMPTY_FOLDER [NAME...]
 
 A change to Sakura's side is tried on tests/test_browser.py, tests/test_mcp.py or tests/test_piped.py, one to the browser's driver on repeats.test.js and
 links.test.js in browser/tests. The repo is copied once, at the start.
@@ -325,7 +325,30 @@ PERSONA = {
  "config persona is not validated": ("config.py", '    if assistant_persona and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", assistant_persona):', '    if False:'),
  "persona route is not recognized": ("namespace.py", '    if name == "persona":\n        return RouteResult("persona", text=" ".join(tokens))', '    if False:\n        return RouteResult("persona", text=" ".join(tokens))'),
 }
-area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+STEP6 = {
+ "tidying does not need approval": ("tidy.py", '        always_approval=True,\n        preview_fn=_sort_preview,', '        always_approval=False,\n        preview_fn=_sort_preview,'),
+ "preview moves files": ("tidy.py", '    moves = _sort_plan(root, by)\n    folders = sorted({move["folder"] for move in moves})', '    moves = _sort_plan(root, by)\n    _sort_run(ctx, {"path": str(root), "by": by})\n    folders = sorted({move["folder"] for move in moves})'),
+ "sorting is not bound to the current plan": ("tidy.py", '    return _digest_parts([str(root), args["by"], *(f"{m[\'from\'].name}->{m[\'to\']}" for m in moves)])', '    return _digest_parts([str(root), args["by"]])'),
+ "sorting overwrites existing files": ("tidy.py", '        while target.exists() or str(target) in used:', '        while str(target) in used:'),
+ "sorting moves hidden files": ("tidy.py", '        if entry.name.startswith(".") or entry.name in SKIP_SCAN_DIRS:\n            continue\n        try:\n            if entry.is_symlink() or not entry.is_file(follow_symlinks=False):\n                continue\n        except OSError:\n            continue\n        if is_sensitive_path(path):\n            continue\n        candidates.append(path)', '        if entry.name in SKIP_SCAN_DIRS:\n            continue\n        try:\n            if entry.is_symlink() or not entry.is_file(follow_symlinks=False):\n                continue\n        except OSError:\n            continue\n        if is_sensitive_path(path):\n            continue\n        candidates.append(path)'),
+ "clean deletes instead of trashing": ("tidy.py", '            trashed = move_to_trash(path, ctx.env)', '            path.unlink()\n            trashed = {"trash_file": str(path), "trash_info": str(path)}'),
+ "clean ignores the age filter": ("tidy.py", '            if info.st_mtime > cutoff:\n                continue', '            if False:\n                continue'),
+ "clean ignores the extension filter": ("tidy.py", '            if wanted and path.suffix.lower().lstrip(".") not in wanted:\n                continue', '            if False:\n                continue'),
+ "undo leaves moved files forward": ("undo.py", '        try:\n            _move_path(source, target)\n        except UndoError:\n            raise\n        except OSError as exc:\n            raise UndoError(f"could not move {source} back to {target}: {exc}") from exc\n        return {"kind": "move", "from": str(source), "to": str(target)}', '        return {"kind": "move", "from": str(source), "to": str(target)}'),
+ "undo does not restore from trash": ("undo.py", '    restore_from_trash(source, stored, note)\n    return {\n        "kind": "restore_trash",', '    pass\n    return {\n        "kind": "restore_trash",'),
+ "undo keeps the record active": ("undo.py", '    store.mark_undone(record["id"])', '    pass'),
+ "undo acts on the oldest record": ("undo.py", '            "SELECT * FROM undo_records WHERE state = \'active\' ORDER BY id DESC LIMIT 1"', '            "SELECT * FROM undo_records WHERE state = \'active\' ORDER BY id ASC LIMIT 1"'),
+ "undo ignores the newest record in approvals": ("undo.py", '    return f"{record[\'id\']}:{record[\'capability_id\']}:{record[\'created_at\']}"', '    return "none"'),
+ "convert overwrites existing outputs": ("tidy.py", '        if output.exists():\n            skipped_existing.append(str(path))\n            continue', '        if output.exists():\n            skipped_existing.append(str(path))'),
+ "convert skips format verification": ("tidy.py", '            if not verified.passed:\n                raise VerificationError(f"converted {source} failed verification: {verified.message}", verified)', '            if False:\n                raise VerificationError(f"converted {source} failed verification: {verified.message}", verified)'),
+ "failed conversion keeps temp files": ("tidy.py", '        for temp, _item in temps:\n            try:\n                temp.unlink(missing_ok=True)\n            except OSError:\n                pass', '        pass'),
+ "PDF merge accepts existing output": ("tidy.py", '    if output.exists() or output.is_symlink():\n        raise CapabilityError(f"{output} is there already; choose another output name")', '    if False:\n        raise CapabilityError(f"{output} is there already; choose another output name")'),
+ "PDF merge accepts a non-PDF": ("tidy.py", '            return handle.read(5) == b"%PDF-"', '            return True'),
+ "trash.put is not undoable": ("library/trash.py", '    actions = undo_for(Path(path))', '    actions = []'),
+ "policy ignores inputs path list": ("policy.py", 'PATH_ARG_KEYS = frozenset({"input", "inputs", "output", "root", "path"})', 'PATH_ARG_KEYS = frozenset({"input", "output", "root", "path"})'),
+ "tidying capabilities are not registered": ("builtins.py", '    for capability in (\n        *checkup_capabilities(), *compare_capabilities(), *persona_capabilities(),\n        *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),\n    ):', '    for capability in (\n        *checkup_capabilities(), *compare_capabilities(), *persona_capabilities(),\n    ):'),
+}
+area, repo, out = {"browser": BROWSER, "mcp": MCP, "piped": PIPED, "calc": CALC, "instant": INSTANT, "step3": STEP3, "step4": STEP4, "remember": REMEMBER, "secrets": SECRETS, "step5": STEP5, "persona": PERSONA, "step6": STEP6}[sys.argv[1]], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
 root = out / ".whole"  # one copy for all of them: an edit in the repo while this runs would look like a rule that was noticed
 for part in ("src", "tests", "browser", "bin", "shell"):
     shutil.copytree(repo / part, root / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))

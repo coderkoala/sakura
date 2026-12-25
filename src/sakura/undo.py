@@ -1,0 +1,463 @@
+"""Undo history for reversible local file changes, and the owner's Trash.
+
+Mutations record private `_undo` actions in their output; the Executor stores them in
+SQLite only after independent verification succeeds. `?undo` (`undo.last`) applies the
+newest active record in reverse, checks the resulting paths, and marks it undone.
+
+Deleting never unlinks a user file: it moves it to the freedesktop Trash under
+`$HOME/.local/share/Trash/files` with a matching `info/<name>.trashinfo` note, from which
+it can be restored. Only Sakura's own temporary files are unlinked on failure.
+"""
+
+import json
+import os
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from .capabilities import (
+    Capability,
+    CapabilityContext,
+    CapabilityError,
+    check_sensitive_path,
+    is_sensitive_path,
+)
+from .db import utc_now
+from .privacy import create_private_folders, write_private_text
+from .verify import VerificationResult
+
+ACTION_KINDS = frozenset({"move", "trash", "restore_trash"})
+
+
+class UndoError(RuntimeError):
+    pass
+
+
+def _home(env: dict[str, str]) -> Path:
+    return Path(env.get("HOME") or "~").expanduser()
+
+
+def trash_root(env: dict[str, str]) -> Path:
+    return _home(env) / ".local" / "share" / "Trash"
+
+
+def _move_path(source: Path, target: Path) -> None:
+    if target.exists() or target.is_symlink():
+        raise UndoError(f"cannot move to {target}: it is already there")
+    try:
+        os.rename(source, target)
+    except OSError as exc:
+        try:
+            shutil.move(str(source), str(target))
+        except OSError as second:
+            raise UndoError(f"could not move {source} to {target}: {second}") from exc
+
+
+def _safe_source(path: Path) -> None:
+    check_sensitive_path(path)
+    if "\x00" in str(path):
+        raise UndoError("path contains NUL")
+
+
+def _unique_trash_name(files: Path, info: Path, name: str) -> str:
+    candidate = name
+    counter = 2
+    while (files / candidate).exists() or (info / f"{candidate}.trashinfo").exists():
+        candidate = f"{name}.{counter}"
+        counter += 1
+    return candidate
+
+
+def move_to_trash(path: str | Path, env: dict[str, str]) -> dict[str, str]:
+    """Move one file or folder to `$HOME/.local/share/Trash` with a .trashinfo note."""
+    source = Path(path)
+    _safe_source(source)
+    if source.is_symlink():
+        raise UndoError(f"refusing to trash a symlink: {source}")
+    if not source.exists():
+        raise UndoError(f"there is no {source}")
+    if not source.name:
+        raise UndoError("refusing to trash a root path")
+    root = trash_root(env)
+    files, info = root / "files", root / "info"
+    try:
+        create_private_folders(root)
+        files.mkdir(parents=True, exist_ok=True)
+        info.mkdir(parents=True, exist_ok=True)
+        os.chmod(root, 0o700)
+    except OSError as exc:
+        raise UndoError(f"could not prepare the trash at {root}: {exc}") from exc
+    name = _unique_trash_name(files, info, source.name)
+    trash_file = files / name
+    trash_info = info / f"{name}.trashinfo"
+    try:
+        _move_path(source, trash_file)
+        body = (
+            "[Trash Info]\n"
+            f"Path={quote(str(source))}\n"
+            f"DeletionDate={datetime.now().strftime('%Y-%m-%dT%H:%M:%S')}\n"
+        )
+        write_private_text(trash_info, body)
+    except Exception as exc:
+        if source.exists() is False and trash_file.exists() and not trash_info.exists():
+            try:
+                os.rename(trash_file, source)
+            except OSError:
+                pass
+        if isinstance(exc, UndoError):
+            raise
+        raise UndoError(f"could not move {source} to the trash: {exc}") from exc
+    return {"trash_file": str(trash_file), "trash_info": str(trash_info)}
+
+
+def restore_from_trash(
+    path: str | Path, trash_file: str | Path, trash_info: str | Path
+) -> None:
+    source = Path(path)
+    stored = Path(trash_file)
+    note = Path(trash_info)
+    _safe_source(source)
+    if not stored.exists():
+        raise UndoError(f"the trashed copy is gone: {stored}")
+    if not note.is_file():
+        raise UndoError(f"the trash note is gone: {note}")
+    if source.exists() or source.is_symlink():
+        raise UndoError(f"cannot restore {source}: something is already there")
+    try:
+        create_private_folders(source.parent)
+        _move_path(stored, source)
+    except OSError as exc:
+        raise UndoError(f"could not restore {source}: {exc}") from exc
+    try:
+        note.unlink()
+    except OSError:
+        pass
+
+
+def _absolute(raw: Any, where: str) -> Path:
+    if not isinstance(raw, str) or not raw.strip() or "\x00" in raw:
+        raise UndoError(f"undo action has an invalid {where} path")
+    path = Path(raw)
+    if not path.is_absolute():
+        raise UndoError(f"undo action {where} path must be absolute: {raw}")
+    return path
+
+
+def apply_action(action: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
+    if not isinstance(action, dict):
+        raise UndoError("undo action must be an object")
+    kind = action.get("kind")
+    if kind not in ACTION_KINDS:
+        raise UndoError(f"unknown undo action kind: {kind!r}")
+    if kind == "move":
+        source = _absolute(action.get("from"), "from")
+        target = _absolute(action.get("to"), "to")
+        _safe_source(source)
+        _safe_source(target)
+        if not source.exists():
+            raise UndoError(f"cannot undo move: {source} is not there")
+        if target.exists() or target.is_symlink():
+            raise UndoError(f"cannot undo move: {target} is already there")
+        try:
+            _move_path(source, target)
+        except UndoError:
+            raise
+        except OSError as exc:
+            raise UndoError(f"could not move {source} back to {target}: {exc}") from exc
+        return {"kind": "move", "from": str(source), "to": str(target)}
+    if kind == "trash":
+        source = _absolute(action.get("path"), "path")
+        trashed = move_to_trash(source, env)
+        return {
+            "kind": "trash",
+            "path": str(source),
+            "trash_file": trashed["trash_file"],
+            "trash_info": trashed["trash_info"],
+        }
+    source = _absolute(action.get("path"), "path")
+    stored = _absolute(action.get("trash_file"), "trash_file")
+    note = _absolute(action.get("trash_info"), "trash_info")
+    restore_from_trash(source, stored, note)
+    return {
+        "kind": "restore_trash",
+        "path": str(source),
+        "trash_file": str(stored),
+        "trash_info": str(note),
+    }
+
+
+def revert_action(result: dict[str, Any], env: dict[str, str]) -> None:
+    """Best-effort reverse of an action that just ran (used when a multi-action undo fails midway)."""
+    kind = result.get("kind")
+    if kind == "move":
+        apply_action({"kind": "move", "from": result["to"], "to": result["from"]}, env)
+    elif kind == "trash":
+        restore_from_trash(result["path"], result["trash_file"], result["trash_info"])
+    elif kind == "restore_trash":
+        move_to_trash(result["path"], env)
+
+
+def validate_actions(actions: Any) -> list[dict[str, Any]]:
+    if not isinstance(actions, list) or not actions:
+        raise UndoError("undo record has no actions")
+    checked: list[dict[str, Any]] = []
+    for action in actions:
+        if not isinstance(action, dict) or action.get("kind") not in ACTION_KINDS:
+            raise UndoError("undo record has an unknown action")
+        kind = action["kind"]
+        if kind == "move":
+            for key in ("from", "to"):
+                path = _absolute(action.get(key), key)
+                if is_sensitive_path(path):
+                    raise UndoError(f"refusing sensitive undo path: {path}")
+        elif kind == "trash":
+            path = _absolute(action.get("path"), "path")
+            if is_sensitive_path(path):
+                raise UndoError(f"refusing sensitive undo path: {path}")
+        else:
+            for key in ("path", "trash_file", "trash_info"):
+                path = _absolute(action.get(key), key)
+                if is_sensitive_path(path):
+                    raise UndoError(f"refusing sensitive undo path: {path}")
+        checked.append(dict(action))
+    return checked
+
+
+class UndoStore:
+    def __init__(self, db: Any):
+        self.db = db
+
+    def record(
+        self,
+        *,
+        audit_id: int | None,
+        capability_id: str,
+        summary: str,
+        actions: list[dict[str, Any]],
+    ) -> int:
+        checked = validate_actions(actions)
+        cur = self.db.conn.execute(
+            """INSERT INTO undo_records(audit_id, capability_id, created_at, summary, actions_json, state)
+               VALUES(?,?,?,?,?, 'active')""",
+            (
+                audit_id,
+                capability_id,
+                utc_now(),
+                str(summary or capability_id)[:500],
+                json.dumps(checked, sort_keys=True, ensure_ascii=False),
+            ),
+        )
+        self.db.conn.commit()
+        return int(cur.lastrowid)
+
+    def _decode(self, row: Any) -> dict[str, Any]:
+        item = dict(row)
+        try:
+            item["actions"] = json.loads(item.pop("actions_json") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            item["actions"] = []
+        return item
+
+    def get(self, undo_id: int) -> dict[str, Any]:
+        row = self.db.conn.execute(
+            "SELECT * FROM undo_records WHERE id = ?", (int(undo_id),)
+        ).fetchone()
+        if row is None:
+            raise UndoError(f"there is no undo record {undo_id}")
+        return self._decode(row)
+
+    def latest_active(self) -> dict[str, Any] | None:
+        row = self.db.conn.execute(
+            "SELECT * FROM undo_records WHERE state = 'active' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return self._decode(row) if row is not None else None
+
+    def list(self, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self.db.conn.execute(
+            "SELECT * FROM undo_records ORDER BY id DESC LIMIT ?", (int(limit),)
+        ).fetchall()
+        return [self._decode(row) for row in rows]
+
+    def mark_undone(self, undo_id: int, *, error: str | None = None) -> None:
+        self.db.conn.execute(
+            "UPDATE undo_records SET state = 'undone', undone_at = ?, error = ? WHERE id = ? AND state = 'active'",
+            (utc_now(), error, int(undo_id)),
+        )
+        self.db.conn.commit()
+
+    def mark_failed(self, undo_id: int, error: str) -> None:
+        self.db.conn.execute(
+            "UPDATE undo_records SET state = 'failed', undone_at = ?, error = ? WHERE id = ? AND state = 'active'",
+            (utc_now(), error[:1000], int(undo_id)),
+        )
+        self.db.conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# undo.last capability
+
+
+def _undo_binding(args: dict[str, Any], ctx: CapabilityContext) -> str:
+    store = getattr(ctx, "undo_store", None)
+    record = store.latest_active() if store is not None else None
+    if record is None:
+        return "none"
+    return f"{record['id']}:{record['capability_id']}:{record['created_at']}"
+
+
+def _undo_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    store = getattr(ctx, "undo_store", None)
+    if store is None:
+        return {"mutates": True, "effect": "nothing to undo (undo history is not available)"}
+    record = store.latest_active()
+    if record is None:
+        return {"mutates": True, "effect": "nothing to undo"}
+    return {
+        "mutates": True,
+        "effect": f"undo: {record['summary']} ({record['capability_id']}, {len(record['actions'])} change(s))",
+        "capability_id": record["capability_id"],
+        "created_at": record["created_at"],
+        "actions": len(record["actions"]),
+    }
+
+
+def _undo_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    store = getattr(ctx, "undo_store", None)
+    if store is None:
+        raise CapabilityError("undo history is not available")
+    record = store.latest_active()
+    if record is None:
+        raise CapabilityError("there is nothing to undo")
+    try:
+        actions = validate_actions(record.get("actions"))
+    except UndoError as exc:
+        raise CapabilityError(str(exc)) from exc
+    # Preflight every action before changing anything, so a missing path does not leave half an undo.
+    try:
+        for action in reversed(actions):
+            _preflight(action)
+    except UndoError as exc:
+        raise CapabilityError(str(exc)) from exc
+    applied: list[dict[str, Any]] = []
+    try:
+        for action in reversed(actions):
+            applied.append(apply_action(action, ctx.env))
+    except Exception as exc:
+        rolled_back = True
+        for result in reversed(applied):
+            try:
+                revert_action(result, ctx.env)
+            except Exception:
+                rolled_back = False
+        if not rolled_back:
+            store.mark_failed(record["id"], f"undo failed: {exc}")
+        raise CapabilityError(f"undo failed: {exc}") from exc
+    store.mark_undone(record["id"])
+    return {
+        "undone": record["summary"],
+        "capability_id": record["capability_id"],
+        "undo_id": record["id"],
+        "actions": len(applied),
+        "results": applied,
+    }
+
+
+def _preflight(action: dict[str, Any]) -> None:
+    kind = action["kind"]
+    try:
+        if kind == "move":
+            source = _absolute(action.get("from"), "from")
+            target = _absolute(action.get("to"), "to")
+            _safe_source(source)
+            _safe_source(target)
+            if not source.exists():
+                raise UndoError(f"cannot undo move: {source} is not there")
+            if target.exists() or target.is_symlink():
+                raise UndoError(f"cannot undo move: {target} is already there")
+        elif kind == "trash":
+            source = _absolute(action.get("path"), "path")
+            _safe_source(source)
+            if not source.exists() or source.is_symlink():
+                raise UndoError(f"cannot move to trash: {source} is not there")
+        else:
+            source = _absolute(action.get("path"), "path")
+            stored = _absolute(action.get("trash_file"), "trash_file")
+            note = _absolute(action.get("trash_info"), "trash_info")
+            _safe_source(source)
+            if not stored.exists():
+                raise UndoError(f"the trashed copy is gone: {stored}")
+            if not note.is_file():
+                raise UndoError(f"the trash note is gone: {note}")
+            if source.exists() or source.is_symlink():
+                raise UndoError(f"cannot restore {source}: something is already there")
+    except UndoError:
+        raise
+
+
+def _undo_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
+    return [
+        f"Undone: {output.get('undone')} ({output.get('capability_id')}, {output.get('actions')} change(s)).",
+        "The paths were checked afterwards.",
+    ]
+
+
+def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    store = getattr(ctx, "undo_store", None)
+    if store is None:
+        return VerificationResult(False, "undo history is not available")
+    try:
+        record = store.get(int(output.get("undo_id")))
+    except (UndoError, TypeError, ValueError) as exc:
+        return VerificationResult(False, f"undo record missing: {exc}")
+    if record.get("state") != "undone":
+        return VerificationResult(False, f"undo record is {record.get('state')}, not undone")
+    results = output.get("results")
+    if not isinstance(results, list) or not results:
+        return VerificationResult(False, "undo result has no applied actions")
+    for result in results:
+        if not isinstance(result, dict):
+            return VerificationResult(False, "invalid undo result item")
+        kind = result.get("kind")
+        try:
+            if kind == "move":
+                source, target = Path(result["from"]), Path(result["to"])
+                if source.exists() or not target.is_file() or is_sensitive_path(target):
+                    return VerificationResult(False, f"move was not undone: {source} -> {target}")
+            elif kind == "trash":
+                path, stored, note = Path(result["path"]), Path(result["trash_file"]), Path(result["trash_info"])
+                if path.exists() or not stored.exists() or not note.is_file() or is_sensitive_path(path):
+                    return VerificationResult(False, f"file was not moved to the trash: {path}")
+            elif kind == "restore_trash":
+                path, stored = Path(result["path"]), Path(result["trash_file"])
+                if not path.exists() or stored.exists() or is_sensitive_path(path):
+                    return VerificationResult(False, f"trash was not restored: {path}")
+            else:
+                return VerificationResult(False, f"unknown undo result kind: {kind!r}")
+        except (KeyError, TypeError) as exc:
+            return VerificationResult(False, f"undo result incomplete: {exc}")
+    return VerificationResult(True, f"undo verified for {record.get('capability_id')} ({len(results)} change(s))")
+
+
+def undo_capabilities() -> list[Capability]:
+    return [
+        Capability(
+            id="undo.last",
+            description="Take back the last undoable change Sakura made (move files back, restore trashed files, trash created output).",
+            args={},
+            risk=frozenset({"modify"}),
+            permission="reverse the newest recorded undoable local file change",
+            idempotency="each undo record is applied once; repeating undoes the next earlier change",
+            rollback="none needed; undo itself restores the earlier state",
+            preview_fn=_undo_preview,
+            run_fn=_undo_run,
+            verify_fn=_undo_verify,
+            binding_fn=_undo_binding,
+            timeout_s=60.0,
+            alone=True,
+            on_shelf=True,
+            phrases=("undo", "take back the last change", "restore last files"),
+            answer_fn=_undo_answer,
+        )
+    ]

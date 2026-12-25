@@ -11,7 +11,7 @@ from .capabilities import Capability, CapabilityContext, is_sensitive_path, reso
 from .mcp import not_typed, origin
 from .web import LOOKUP_IDS, SEARCH_ID, WebAccess
 
-PATH_ARG_KEYS = frozenset({"input", "output", "root", "path"})
+PATH_ARG_KEYS = frozenset({"input", "inputs", "output", "root", "path"})
 # What needs approval whoever asks, and why.
 APPROVAL_RISKS = {
     "destructive": "it can destroy data",
@@ -114,7 +114,7 @@ class Policy:
         path_denials = [
             reason
             for target, values in [(capability, args), *capability.steps(args, ctx)]
-            for reason in (self._check_paths(target.id, values, ctx, actor) if target.paths else ())
+            for reason in (self._check_paths(target.id, values, ctx, actor, target.path_args) if target.paths else ())
         ]
         if path_denials:
             return PolicyDecision(
@@ -155,27 +155,36 @@ class Policy:
         return PolicyDecision("allow", reasons or ["read-only/typed action allowed"], sorted(risks), digest)
 
     def _check_paths(
-        self, capability_id: str, args: dict[str, Any], ctx: CapabilityContext, actor: str
+        self, capability_id: str, args: dict[str, Any], ctx: CapabilityContext, actor: str,
+        extra_keys: tuple[str, ...] = (),
     ) -> list[str]:
         denials: list[str] = []
         cwd = Path(ctx.cwd).resolve(strict=False)
+        keys = PATH_ARG_KEYS | set(extra_keys)
         for key, value in args.items():
-            if key not in PATH_ARG_KEYS or not isinstance(value, str):
+            if key not in keys:
                 continue
-            try:
-                resolved = resolve_path(value, ctx.cwd)
-            except Exception as exc:
-                denials.append(f"invalid path argument {key!r}: {exc}")
+            values = [value] if isinstance(value, str) else value if isinstance(value, (list, tuple)) else []
+            if not values:
                 continue
-            if is_sensitive_path(resolved):
-                denials.append(f"path argument {key!r} targets a sensitive location")
-                continue
-            if actor == "model":
+            for raw in values:
+                if not isinstance(raw, str):
+                    denials.append(f"invalid path argument {key!r}: entries must be strings")
+                    continue
                 try:
-                    resolved.relative_to(cwd)
-                except ValueError:
-                    denials.append(
-                        f"model-proposed path argument {key!r} is outside the current workspace, {cwd}. Only the user can choose "
-                        "another one, by opening Sakura there"
-                    )
+                    resolved = resolve_path(raw, ctx.cwd)
+                except Exception as exc:
+                    denials.append(f"invalid path argument {key!r}: {exc}")
+                    continue
+                if is_sensitive_path(resolved):
+                    denials.append(f"path argument {key!r} targets a sensitive location")
+                    continue
+                if actor == "model":
+                    try:
+                        resolved.relative_to(cwd)
+                    except ValueError:
+                        denials.append(
+                            f"model-proposed path argument {key!r} is outside the current workspace, {cwd}. Only the user can choose "
+                            "another one, by opening Sakura there"
+                        )
         return denials

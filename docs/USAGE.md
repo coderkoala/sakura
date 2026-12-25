@@ -34,6 +34,12 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?project [PATH]` | `project.overview` — what is going on in this project | none (read-only) |
 | `?log FILE\|APP` | `log.check` — what an app's log says | none (read-only) |
 | `?compare FILE1 FILE2` | `docs.compare` — compare two documents or spreadsheets | none (read-only) |
+| `?tidy sort PATH [by kind\|extension\|date]` | `tidy.sort` — sort files into subfolders | required (exact preview) |
+| `?tidy clean PATH [--older-than N] [--ext a,b] [--max N]` | `tidy.clean` — move old/matching files to Trash | required (exact preview) |
+| `?tidy convert PATH to FORMAT` | `tidy.convert` — convert many media files with ffmpeg | required (exact preview) |
+| `?pdf merge OUT.pdf IN1.pdf IN2.pdf ...` | `pdf.merge` — merge PDFs into a new file | required (exact preview) |
+| `?pdf split IN.pdf [OUTDIR]` | `pdf.split` — split a PDF into page files | required (exact preview) |
+| `?undo` | `undo.last` — take back the last undoable change | none for the owner (model requests need approval) |
 | `?persona [list\|show NAME\|use NAME\|active\|off\|reset]` | list/select local personas/skills for local model answers | n/a |
 | `?continue [question]` | continue the live/latest explicitly saved conversation | n/a |
 | `remember this [as TITLE]` in gateway | save the previous answer as a search-only note | none |
@@ -143,6 +149,7 @@ sakura audit list [--limit N]|show ID|verify
 sakura manifest show|validate|commands|bridge|namespaces [--path FILE] [--max-age-days N]
 sakura manifest resolve COMMAND OPERATION [--arg TOKEN ...] [--path FILE]  # print exact argv; never executes
 sakura status [--json]                   local CPU/mem/disk/GPU status (read-only)
+sakura undo [--dry-run] [--json]         take back the last undoable change Sakura made
 sakura health [--json]                   install/storage/roles/tools/manifest checks
 sakura diagnostics [--out FILE [--force]] [--json]  redacted local diagnostics bundle
 sakura eval [--category C] [--strict] [--list] [--json]   offline safety and reliability checks
@@ -328,6 +335,49 @@ started or stopped.
 - `docs.compare` compares two documents (text/Markdown/code, PDF/DOCX/EPUB through installed local extractors) line
   by line, or two spreadsheets (CSV/TSV/XLSX with the standard-library XLSX reader) cell by cell per sheet. Mixed
   document/spreadsheet pairs and sensitive paths are refused.
+
+### Tidying up, with a way back
+
+Every tidying change has a read-only preview, requires your exact-argument approval (even when you type it yourself;
+the model can never approve), changes nothing before approval, is checked afterwards, and records an undo entry only
+after verification. The approval is bound to the current plan: if the folder or inputs change between preview and
+approval, the approval is refused as invalid and nothing runs. Files are never deleted outright: cleaning and undo
+move user files to the freedesktop Trash (`~/.local/share/Trash/files` plus matching `info/*.trashinfo` notes).
+
+```text
+?tidy sort ~/Downloads                    # into Documents/, Images/, Audio/, ... (or by extension/date)
+?tidy sort ~/Downloads by extension
+?tidy clean ~/Downloads --older-than 30 --ext tmp,log --max 50
+?tidy convert ~/Music to mp3              # top level, skips existing outputs, max 30 files, temp then verify
+?pdf merge ~/Documents/all.pdf ~/Documents/a.pdf ~/Documents/b.pdf
+?pdf split ~/Documents/report.pdf ~/Documents/pages
+?undo                                     # take back the newest undoable change
+sakura undo                               # same from the CLI
+```
+
+- `tidy.sort` sorts top-level regular files (hidden files, symlinks, sensitive paths and subfolders skipped) and
+  never overwrites: collisions become `name (2).ext`. At most 500 files. Undo moves every file back.
+- `tidy.clean` searches up to four levels (skipping hidden files/folders, sensitive paths, symlinks and common
+  build/cache dirs), picks files older than `--older-than` days (default 30; 0 = any age) and optional `--ext`, up to
+  `--max` (default 50). Preview lists files, sizes and total; execution moves each to Trash with a `.trashinfo`
+  note (`Path=`, `DeletionDate=`); a failure restores already-moved files from Trash; verification checks the
+  originals are gone and the Trash copies/notes match; undo restores them and removes the notes.
+- `tidy.convert` converts top-level media files in a folder to one target format with fixed `ffmpeg` arguments,
+  skipping same-format files and existing outputs and ignoring nested folders. Each result is written to a hidden
+  temp file, verified as the requested format before any final name appears, then renamed into place; failure cleans
+  only Sakura's temp files and moves already-created outputs to Trash. Undo moves new outputs to Trash.
+- `pdf.merge` needs at least two PDFs with `%PDF-` headers and a new `.pdf` output; duplicate inputs, existing
+  outputs, non-PDF files and sensitive paths are refused. `pdf.split` creates `<stem>-page-N.pdf` files in an
+  existing folder (default input folder), refusing existing page files. Both use `pdfunite`/`pdfseparate`, verify
+  header + optional `pdfinfo` pages + optional `qpdf --check`, write through temp names, and undo trashes the new
+  PDFs.
+- `?undo` (`sakura undo`, `undo.last`) applies the newest active undo record in reverse (move files back, restore
+  trashed files, move created outputs to Trash), preflights every action first, verifies afterwards, and marks the
+  record undone. Repeating undo goes to the next earlier record; with nothing to undo it says so. Undo history is
+  stored in owner-only SQLite (`undo_records`, schema v7). `media.convert` (for a newly created output) and
+  `trash.put` also record undo entries. `?undo` is refused inside jobs/tasks; a model asking to undo is bound to the
+  newest record at approval time.
+- Only Sakura's own hidden temporary `*.sakura-*` files are unlinked on failure; every user file goes to Trash.
 
 ### Remembering an answer and continuing
 
