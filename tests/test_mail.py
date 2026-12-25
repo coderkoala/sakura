@@ -339,7 +339,7 @@ class MailDataBundleTests(MailCase):
             message_id="<bundle1@example.com>",
         )
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v7")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v8")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual(len(bundle["mail"]), 1)
         path = self.tmp / "bundle.json"

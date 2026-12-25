@@ -125,9 +125,10 @@ sakura nepal remind EVENT [--days-before N] [--time HH:MM] [--json]
   `nepal calendar [DAYS]`, `nepal festival NAME`, `nepal today`; `nepal` is registered in
   the gateway command table and help line (reminders are scheduled via CLI).
 
-No SQLite migration or data export schema change was needed: the calendar and BS table
-are static local data and reminders are stored by the existing jobs tables. Data export
-stays `sakura.data-export/v7`, migrations remain 15.
+No SQLite migration or data export schema change was needed for the Nepal layer: the
+calendar and BS table are static local data and reminders are stored by the existing jobs
+tables. (At the time of this slice data export was v7 and migrations 15; the later folder
+watchers slice bumped them to v8 / 16.)
 
 ## Tests and live smoke
 

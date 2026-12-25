@@ -47,6 +47,7 @@ from .tasks import TaskManager
 from .tidy import pdf_capabilities, tidy_capabilities
 from .undo import UndoStore, undo_capabilities
 from .waiting import WaitingStore, waiting_capabilities
+from .watchers import WatcherStore, watcher_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -68,6 +69,7 @@ class SakuraApp:
     renewals: RenewalStore
     mail: MailStore
     captures: CaptureStore
+    watchers: WatcherStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -132,6 +134,7 @@ class SakuraApp:
         renewals = RenewalStore(db)
         mail = MailStore(db)
         captures = CaptureStore(db)
+        watchers = WatcherStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -147,6 +150,7 @@ class SakuraApp:
             renewals=renewals,
             mail=mail,
             captures=captures,
+            watchers=watchers,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -165,6 +169,7 @@ class SakuraApp:
             renewal_store=renewals,
             mail_store=mail,
             capture_store=captures,
+            watcher_store=watchers,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -204,6 +209,7 @@ class SakuraApp:
             *capture_capabilities(),
             *health_capabilities(),
             *nepal_capabilities(),
+            *watcher_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -245,6 +251,7 @@ class SakuraApp:
             renewals=renewals,
             mail=mail,
             captures=captures,
+            watchers=watchers,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -308,6 +315,7 @@ class SakuraApp:
             renewals=self.renewals,
             mail=self.mail,
             captures=self.captures,
+            watchers=self.watchers,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

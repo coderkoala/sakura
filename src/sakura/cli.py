@@ -24,6 +24,7 @@ from .mail_cli import add_parser as add_mail_parser
 from .capture_cli import add_parser as add_capture_parser
 from .selfhealth_cli import add_parser as add_selfhealth_parser
 from .nepal_cli import add_parser as add_nepal_parser
+from .watchers_cli import add_parser as add_watchers_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -165,6 +166,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_capture_parser(sub)
     add_selfhealth_parser(sub)
     add_nepal_parser(sub)
+    add_watchers_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)
@@ -372,7 +374,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = data_sub.add_parser("delete")
     sp.add_argument(
         "--scope",
-        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "all"),
+        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "all"),
         required=True,
     )
     sp.add_argument("--apply", action="store_true")

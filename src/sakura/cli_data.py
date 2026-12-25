@@ -242,6 +242,9 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     "mail": len(bundle["mail"]),
                     "captures": len(bundle["captures"]),
                     "expenses": len(bundle["expenses"]),
+                    "watched_folders": len(bundle["watched_folders"]),
+                    "watched_files": len(bundle["watched_files"]),
+                    "watcher_events": len(bundle["watcher_events"]),
                     "omitted_sensitive_memories": bundle["omitted_sensitive_memories"],
                     "omitted_expired_memories": bundle["omitted_expired_memories"],
                 }
@@ -309,6 +312,15 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     f"  expenses: add {result['expenses']['to_add']}, "
                     f"skip existing {result['expenses']['skipped_existing']}"
                 )
+                for key, label in (
+                    ("watched_folders", "watched folders"),
+                    ("watched_files", "watched files"),
+                    ("watcher_events", "watcher events"),
+                ):
+                    print(
+                        f"  {label}: add {result[key]['to_add']}, "
+                        f"skip existing {result[key]['skipped_existing']}"
+                    )
                 for warning in result.get("warnings", []):
                     print(f"warning: [{warning['code']}] {warning['message']}")
                 if not result["applied"]:
@@ -329,7 +341,9 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     f"contacts={result['contacts']} drafts={result['drafts']} "
                     f"waiting={result['waiting']} commitments={result['commitments']} "
                     f"renewals={result['renewals']} mail={result['mail']} "
-                    f"captures={result['captures']} expenses={result['expenses']}"
+                    f"captures={result['captures']} expenses={result['expenses']} "
+                    f"watchers={result['watchers']} watched_files={result['watched_files']} "
+                    f"watcher_events={result['watcher_events']}"
                 )
                 if not result["applied"]:
                     print("No changes made; pass --apply to delete.")
@@ -382,7 +396,10 @@ def _cmd_data(app: SakuraApp, args) -> int:
                             f"contacts: {summary['contacts']}  drafts: {summary['drafts']}  "
                             f"waiting: {summary['waiting']}  commitments: {summary['commitments']}  "
                             f"renewals: {summary['renewals']}  mail: {summary['mail']}  "
-                            f"captures: {summary['captures']}  expenses: {summary['expenses']}"
+                            f"captures: {summary['captures']}  expenses: {summary['expenses']}  "
+                            f"watchers: {summary['watched_folders']}  "
+                            f"watched_files: {summary['watched_files']}  "
+                            f"watcher_events: {summary['watcher_events']}"
                         )
                 else:
                     print(
@@ -398,7 +415,9 @@ def _cmd_data(app: SakuraApp, args) -> int:
                         f"contacts={summary['contacts']}  drafts={summary['drafts']}  "
                         f"waiting={summary['waiting']}  commitments={summary['commitments']}  "
                         f"renewals={summary['renewals']}  mail={summary['mail']}  "
-                        f"captures={summary['captures']}  expenses={summary['expenses']}"
+                        f"captures={summary['captures']}  expenses={summary['expenses']}  "
+                        f"watchers={summary['watchers']}  watched_files={summary['watched_files']}  "
+                        f"watcher_events={summary['watcher_events']}"
                     )
                 for error in report.get("errors", []):
                     print(f"  error [{error['code']}]: {error['message']}")

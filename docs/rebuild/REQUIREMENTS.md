@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v7`; v1–v6 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses +
+- Data scope: versioned JSON bundle (`sakura.data-export/v8`; v1–v7 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -1035,6 +1035,41 @@ Details: [SPEC-nepal.md](SPEC-nepal.md).
   calendar (30-day list), instant answers, and a scheduled Dashain lead-up reminder job
   stored in jobs; temp home cleaned.
 
+### `R33` Explicit local folder watchers and metadata-only file inbox — **IMPLEMENTED** (26 December 2026)
+
+Tenth foundational PA slice: explicit owner-declared folder watchers with metadata-only
+baseline/new/changed/missing scans, a local event inbox, and a verified read-only
+capability. Details: [SPEC-watchers.md](SPEC-watchers.md).
+
+- SQLite migration 16 adds `watched_folders`, `watched_files` snapshot and
+  `watcher_events` (`new`/`changed`/`missing`; states `new`/`acknowledged`/`dismissed`).
+  `WatcherStore` (`src/sakura/watchers.py`) handles add/list/show/edit/pause/resume/
+  delete/scan/ack/dismiss/export with strict validation: existing absolute directories
+  only, sensitive paths/home/root/system folders refused, 1–20 glob patterns, <=5000
+  files and depth <=8, hidden/symlink/heavy/system entries skipped, metadata only (never
+  opens or stores file contents), secure delete + vacuum.
+- `sakura watchers add|list|show|edit|pause|resume|delete|scan|inbox|ack|dismiss`
+  (`src/sakura/watchers_cli.py`). First scan is a baseline with no events; later scans
+  report new/changed/missing events, dedupe pending events, skip paused watchers in
+  scan-all and report per-folder errors. `watchers inbox` runs through the verified
+  capability executor.
+- Read-only local-only shelf capability `watchers.inbox {folder?, limit?, folders_only?}`
+  with independent re-read verification and instant examples (`what new files are in my
+  watched folders`, `what files changed in my watched folders`, `check my watched
+  folders`, `what are my watched folders`, etc.). Gateway read-only `watchers [list|
+  inbox [FOLDER]|show NAME]` registered in the command table/help.
+- Data export bumped to `sakura.data-export/v8` adding `watched_folders`,
+  `watched_files`, `watcher_events` (v1–v7 still accepted); duplicate folder names and
+  orphan folder references refused; merge/replace atomic; `data delete --scope
+  watchers|all`; live verify validates rows and reports counts; existing v7 assertions
+  updated to v8 and migration set to 1..16.
+- `tests/test_watchers.py` adds 5 tests (validation/baseline/new/changed/missing/ack/
+  dismiss/secure delete; patterns/recursion/edit/pause/limits/errors; instant/capability/gateway;
+  CLI flow/errors; v8 bundle round-trip/delete/restore/replace/invalid/v7 legacy). Live
+  throwaway-home smoke verified baseline 2 files (symlink skipped), new/changed/missing
+  events and secret content absent, instant answers, ack/dismiss, edit/pause/resume,
+  error paths, v8 export/verify/delete/restore with restored inbox.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1071,6 +1106,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R30` | Personal assistant | Unified capture inbox + quick-capture CLI/hotkey, deterministic suggestions, triage into todo/reminder/note/event/expense, verified inbox capability, data bundle v7 | **Implemented** ([SPEC-capture.md](SPEC-capture.md)) |
 | `R31` | Personal assistant | PA self-health red/green checks (jobs timer/worker heartbeat, model/embedding endpoints, overdue/failed jobs, reminder delivery evidence/silent failures), verified capability + CLI/gateway | **Implemented** ([SPEC-selfhealth.md](SPEC-selfhealth.md)) |
 | `R32` | Personal assistant | Nepal layer: Bikram Sambat conversion/formatting (English + Nepali), curated local BS 2083–2084 festival/holiday calendar with lead-up windows, verified capabilities + CLI/gateway + jobs lead-up reminder scheduling | **Implemented** ([SPEC-nepal.md](SPEC-nepal.md)) |
+| `R33` | Personal assistant | Explicit local folder watchers: metadata-only baseline/new/changed/missing scans, local event inbox, pause/edit/delete, verified read-only capability + CLI/gateway, data bundle v8 | **Implemented** ([SPEC-watchers.md](SPEC-watchers.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1177,7 +1213,14 @@ Smaller ideas (all now built; kept here as a record):
   table matches the official calendar through BS 2083 and marks BS 2084+ provisional
   (official 2084 list not yet published); festival dates for 2084 are expected dates flagged
   provisional; reminders are never automatic — `sakura nepal remind` schedules one explicit
-  local jobs reminder and refuses past lead times; no SQLite/data schema change.
+  local jobs reminder and refuses past lead times; no SQLite/data schema change for that
+  slice (data export became v8 with R33).
+- R33: folder watchers only inspect owner-declared existing folders and read metadata
+  (names/size/mtime) — never file contents, never modify watched files; no background
+  daemon or automatic scan (explicit `sakura watchers scan`); sensitive/home/root/system
+  folders refused; hidden/symlink/heavy folders skipped; limits 5000 files/depth 8; first
+  scan baselines without events; `watchers.inbox` is local-only/read-only and re-read
+  verified; data bundle v8/migration 16 include watcher rows, v1–v7 accepted.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1301,6 +1344,12 @@ model package where a model was used; evidence and exact output are in the linke
   Jayanti, Maghe Sankranti); instant date/festival/holiday answers; `nepal remind dashain --days-before 30`
   scheduled a local jobs reminder due 2027-09-10T09:00+05:45 (03:15 UTC) with provisional message; temp home
   cleaned, owner real home untouched.
+- **Folder watchers** (`SPEC-watchers.md`): tests in `tests/test_watchers.py` (5 tests) and live throwaway-home
+  smoke: baseline scan 2 matching files (hidden/symlink skipped, symlink count 1); new invoice.pdf event verified
+  inbox with secret content absent; instant new-file/folder answers; ack/dismiss; changed a.pdf and missing b.txt
+  events; edit/pause/resume and error paths (duplicate/sensitive/paused); v8 export watched_folders=1
+  watched_files=2 watcher_events=3 (secret marker absent), verify FILE/live ok, delete scope watchers 1/2/3,
+  restore 1/2/3 with restored missing-file inbox event; temp home cleaned.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
