@@ -51,3 +51,34 @@ Rules and practice questions for PLAN step 3. They were written before the code 
 
 `scripts/questions/step3-practice.json` contains examples used while building: questions that need the web with web off,
 stable questions that must still reach the model, and examples of a dead-end machine with no model service installed.
+
+## Live model service status and auto-start smoke (25 December 2026, KDE Plasma Wayland)
+
+A fresh throwaway home (`SAKURA_HOME`, `SAKURA_SYSTEMD_DIR` temp folder) defined a local `llama_cpp` provider/model
+package on loopback port `18083`, with a tiny fake model file verified by the real `sakura models verify primary`
+(`status: verified ok=yes`). To protect the owner's real systemd user service, a logging fake `systemctl` and a tiny
+local OpenAI-compatible model server were put first on `PATH`/started by that fake service manager; the real CLI,
+service manager, package verification, unit rendering/install, status probing, planner auto-start/error handling and
+model-call audit ran unchanged.
+
+- `sakura models service install --json` wrote the throwaway unit (mode `0600`, real `ExecStart` containing the
+  configured binary/model, `next_steps` printed) without invoking systemctl.
+- `sakura models service status --json` before starting reported `installed=true`, `unit_matches_config=true`,
+  systemd `available=true`, `active=false`/`inactive`, and endpoint `reachable=false`, `health_ok=false` with
+  `Connection refused`.
+- The first `sakura ask hello --no-stream --json` exited 3 with `model_unavailable`, called `model_start =
+  {attempted: true, ok: true, unit: sakura-llama-server.service}`, said `the local model server was not running;
+  Sakura started it. Ask again in a moment`, returned three examples, and the fake systemctl log showed
+  `systemctl --user daemon-reload` then `systemctl --user start sakura-llama-server.service`. The throwaway local model
+  server came up on `127.0.0.1:18083`.
+- `sakura models service status --json` then reported systemd `active=true`, `active_state=active`,
+  `sub_state=running`, endpoint `reachable=true`, `health_ok=true`, `model_present=true` (`1 models`). The next
+  `sakura ask "Say hello in one short sentence." --no-stream --json` succeeded with the local answer
+  `hello from the started local model`, model `test-model`, locality `local`, and the throwaway server received
+  `POST /v1/chat/completions` with `stream: false`.
+- After `sakura models service stop --json`, a `sakura ask` with `systemctl start` forced to fail exited 3 with
+  `model_unavailable`, `model_start = {attempted: true, ok: false, error: "systemctl failed (exit 5): ..."}`,
+  `could not start the service` in the error and three examples retained. `model_calls` recorded the first error
+  ("Sakura started it"), the successful call, and the start-failure error.
+- The owner's real `~/.config/systemd/user/sakura-llama-server.service` hash and running `llama-server --port 8080`
+  process ids were identical before and after; no real `systemctl` was called.
