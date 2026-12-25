@@ -108,6 +108,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "privacy": (),
     "voice": ("list", "show", "actions", "recent"),
     "brief": ("today", "week"),
+    "spending": ("today", "week", "month"),
     "permissions": (),
     "quit": (),
     "remote": ("list",),
@@ -1142,6 +1143,9 @@ class Gateway(GatewayCommands):
             return True
         if command == "brief":
             self.handle_brief(tokens[1:])
+            return True
+        if command == "spending":
+            self.handle_spending(tokens[1:])
             return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])

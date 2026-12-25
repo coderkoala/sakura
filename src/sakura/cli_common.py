@@ -71,6 +71,7 @@ SUBCOMMANDS = [
     "privacy",
     "voice",
     "brief",
+    "spending",
     "conversations",
     "data",
     "jobs",

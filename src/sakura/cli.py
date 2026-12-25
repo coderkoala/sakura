@@ -31,6 +31,7 @@ from .wellbeing_cli import add_parser as add_wellbeing_parser
 from .privacy_cli import add_parser as add_privacy_parser
 from .voice_cli import add_parser as add_voice_parser
 from .brief_cli import add_parser as add_brief_parser
+from .spending_cli import add_parser as add_spending_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -179,6 +180,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_privacy_parser(sub)
     add_voice_parser(sub)
     add_brief_parser(sub)
+    add_spending_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)

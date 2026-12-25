@@ -157,6 +157,7 @@ sakura watchers add NAME PATH [--pattern GLOB]... [--recursive] [--notes TEXT]|l
 sakura goals add TITLE [--area A] [--horizon H] [--target DATE] [--progress N] [--notes TEXT]|list [--status S] [--area A] [--horizon H] [--within-days N]|show ID|edit ID [fields...]|update ID [--progress N] [--note TEXT]|done|pause|resume|drop|reopen|delete ID
 sakura review weekly [--on YYYY-MM-DD] [--json]
 sakura brief [--on YYYY-MM-DD] [--days N] [--json]
+sakura spending [--days N] [--on YYYY-MM-DD] [--currency CODE] [--json]
 sakura ledger [--on DATE] [--days N] [--since DATE] [--until DATE] [--capability ID] [--actor user|model] [--status STATUS] [--limit N] [--approvals] [--json]
 sakura trust [--json]
 sakura wellbeing add [--date DATE|today|yesterday] --mood N [--energy N] [--sleep H] [--stress N] [--note TEXT]|list [--days N] [--from DATE] [--to DATE] [--limit N]|show DATE|ID|edit DATE|ID [fields...]|delete DATE|ID|trend [--days N] [--on DATE] [--json]
@@ -1272,6 +1273,41 @@ sakura brief --on 2026-12-26 --json
   `start my day`, `what is on my plate today`; gateway read-only `brief` (default 3
   days), `brief today`, `brief week`, `brief DAYS` (1–14).
 - **No storage change:** no new tables/bundle fields and no writes; migration stays 19 /
+  data bundle v11.
+
+## Spending summary
+
+A strictly read-only deterministic summary of local expenses captured through the
+capture inbox. Expenses are grouped by currency with no exchange-rate conversion; the
+window is compared with the immediately preceding equal-length window using exact
+Decimal arithmetic (2-decimal strings).
+
+```bash
+sakura spending                          # last 30 local days ending today
+sakura spending --days 7                 # last 7 days
+sakura spending --on 2026-12-26 --days 7 --currency NPR
+sakura spending --on 2026-12-26 --days 7 --json
+```
+
+- **Capability:** read-only local-only shelf capability `spending.summary {days?, on?,
+  currency?}` (`on` local date YYYY-MM-DD default today; `days` 1–366 default 30;
+  `currency` optional 3-letter code, case-insensitive). Output includes window and
+  `previous_window`, `count`, `currencies` sorted by code (total, count, average, today
+  total/count, previous total/count, signed delta, up/down/same direction, largest
+  expense), and up to 10 `recent` entries newest first (id, amount, currency, note,
+  spent_on, source). Currencies with previous spending but none in the current window
+  still appear with 0 current, null average and a down delta. Re-run verified with
+  recorded `as_of`/`days`/`currency`; changes fail verification.
+- **Human output:** `Spending — last N day(s) ending DATE` (+ currency filter), one line
+  per currency (`CODE: total across count expense(s) (average ...); today ...; previous N
+  day(s): ... (up/down X)`), largest line, and `Recent:` lines; no matching expenses
+  prints guidance and the capture example.
+- **Instant & gateway:** examples `spending summary`, `show my spending summary`,
+  `how much did I spend`, `how much did I spend today` (1 day), `how much did I spend
+  this week` (7 days), `how much did I spend this month` (30 days), `what did I spend on
+  recently`, `my expenses summary`, `spending trend`; gateway read-only `spending` (30
+  days), `spending today`, `spending week`, `spending month`, `spending DAYS` (1–366).
+- **No storage change:** reads the existing `expenses` table only; migration stays 19 /
   data bundle v11.
 
 ## Action ledger and trust levels
