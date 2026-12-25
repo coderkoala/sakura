@@ -64,7 +64,7 @@ KNOWN_EXTENSIONS = {
 
 @dataclass
 class RouteResult:
-    kind: str  # gateway | capability | ask | remember | remember_last | continue | message | unknown | manifest | report
+    kind: str  # gateway | capability | ask | remember | remember_last | continue | persona | message | unknown | manifest | report
     capability_id: str | None = None
     args: dict[str, Any] = field(default_factory=dict)
     text: str | None = None
@@ -295,6 +295,8 @@ def route_argv(
         if tokens:
             return _help_unknown(f"usage: ?{name}")
         return RouteResult("report", text=name)
+    if name == "persona":
+        return RouteResult("persona", text=" ".join(tokens))
     if name == "checkup":
         return _route_checkup(tokens)
     if name == "disk":
@@ -336,7 +338,7 @@ def route_argv(
             message=payload.get("error") or payload.get("note"),
             manifest=payload,
         )
-    available = "?sakura, ?sysadmin, ?music, ?files, ?git, ?checkup, ?disk, ?backup, ?project, ?log, ?compare"
+    available = "?sakura, ?sysadmin, ?music, ?files, ?git, ?persona, ?checkup, ?disk, ?backup, ?project, ?log, ?compare"
     if manifest_bridge is not None and getattr(manifest_bridge, "namespaces", ()):
         manifest_names = [
             namespace.alias

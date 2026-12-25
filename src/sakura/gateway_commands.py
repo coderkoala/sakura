@@ -64,6 +64,7 @@ class GatewayCommands:
                 "  ?files find large PDFs",
                 "  ?files find pdf in ~/Documents",
                 "  ?git status",
+                "  ?persona [list|show NAME|use NAME|active|off|reset]  installed local personas and active one",
                 "  ?checkup                 is this computer all right (read-only)",
                 "  ?disk [PATH]             what fills the disk (read-only)",
                 "  ?backup [PATH]           can the last backup be read (read-only)",

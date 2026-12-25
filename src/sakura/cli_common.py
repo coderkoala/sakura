@@ -27,6 +27,7 @@ from .proc import CancelToken, sigint_cancel
 from .remote import TEMPLATE as REMOTE_TEMPLATE
 from .remote import remote_facts, remote_lines
 from .reports import report_lines
+from .personas import command_lines as persona_lines
 from .render import (
     capability_lines,
     provenance_execution,
@@ -266,6 +267,7 @@ def _run_planner_command(
     stream: bool = True,
     json_output: bool = False,
     piped: Piped | None = None,
+    persona: str | None = None,
 ) -> int:
     if stream and not json_output and app.config.gateway_style == "auto" and is_screen(sys.stdout):
         theme = Theme(not os.environ.get("NO_COLOR"))
@@ -278,6 +280,7 @@ def _run_planner_command(
             extended_context=extended_context,
             timeout_s=timeout_s,
             piped=piped,
+            persona=persona,
         )
         with styled_output():
             result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="open ?sakura and type approve")
@@ -306,6 +309,7 @@ def _run_planner_command(
             cancel_token=token,
             timeout_s=timeout_s,
             piped=piped,
+            persona=persona,
         )
     if printed_chunks:
         sys.stdout.write("\n")
@@ -448,6 +452,14 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
             for line in lines:
                 print(line)
         return 0
+    if route.kind == "persona":
+        lines, ok = persona_lines(app, route.text or "")
+        if json_output:
+            _emit_json({"kind": "persona", "ok": ok, "lines": lines})
+        else:
+            for line in lines:
+                print(line)
+        return 0 if ok else 1
     if route.kind == "message":
         _emit_json(route.to_dict()) if json_output else print(route.message)
         return 1
@@ -512,6 +524,7 @@ def _cmd_ask(app: SakuraApp, args) -> int:
         timeout_s=getattr(args, "timeout", None),
         stream=not getattr(args, "no_stream", False),
         json_output=bool(args.json),
+        persona=getattr(args, "persona", None),
     )
     if args.piped:
         fd = incoming(sockets=True)

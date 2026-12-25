@@ -67,8 +67,8 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   callbacks, per-call/overall deadlines, cancellation (partial answer not persisted),
   TTFT/timing fields; fenced untrusted tool results; max steps; no shell capability.
 - `src/sakura/namespace.py` — deterministic offline routing for `?sysadmin`, `?music`,
-  `?files`, `?git`, `?checkup`, `?disk`, `?backup`, `?project`, `?log`, `?compare`,
-  `?sakura` and CLI dispatch; no shell evaluation.
+  `?files`, `?git`, `?persona`, `?checkup`, `?disk`, `?backup`, `?project`, `?log`,
+  `?compare`, `?sakura` and CLI dispatch; no shell evaluation.
 - `src/sakura/gateway.py` — discoverable line-oriented interactive gateway (`sakura` / `?sakura`).
 - `src/sakura/memory.py` + `conversations.py` + `data.py` + `privacy.py` — explicit
   user/project memory with FTS5, provenance/sensitivity/opt-in expiry, live gateway
@@ -122,6 +122,13 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/secrets.py` — owner-invoked age-encrypted credentials in the dotfiles secrets
   store (`remember secret NAME VALUE`, `remember this as secret NAME`, `secrets`,
   `forget secret NAME`); plaintext only via `age` stdin, never in SQLite or model context.
+- `src/sakura/personas.py` — local persona/skill access: reads `~/.agents/skills/*/SKILL.md`
+  and `~/.config/sakura/personas` (`SAKURA_PERSONAS_DIR` override), strips legacy external-tool
+  sections, tracks runtime selection in `session_state['assistant.persona']`, handles
+  `?persona [list|show|use|active|off|reset]`, and provides read-only instant capabilities
+  `persona.list`/`persona.show`. Selected persona enters only the local system prompt
+  (never cloud), bounded, with an explicit no-override rule; config `[assistant] persona`,
+  one-off `sakura ask --persona NAME`.
 - `src/sakura/checkups.py` — read-only check-ups: `system.checkup` (verdict first, at most
   five findings, next step; disk/memory/temperature/failed services/log errors), `disk.space`
   (what fills a directory, bounded sizes-only scan), `backup.check` (newest backup opened
@@ -200,6 +207,9 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   `always_approval=True` and policy always requires exact-argument approval, so a model can
   only suggest a note; approval saves it as source `model`, denial saves nothing. `[assistant]`
   `language`/`style`/`active_projects` guide the local prompt (cloud gets style/language only).
+  `[assistant] persona` / `?persona use NAME` / `sakura ask --persona NAME` add one installed
+  local persona/skill to local prompts only, after stripping stale external-tool sections,
+  with an explicit no-override-of-rules/tools/policy rule; cloud prompts never get personas.
 - Approval bound to exact canonical capability+args digest; single-use; expiring; model
   cannot self-approve; sensitive paths and model paths outside cwd denied.
 - Independent verification required for success; exit code 0 alone is never success.

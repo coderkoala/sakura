@@ -34,6 +34,7 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?project [PATH]` | `project.overview` — what is going on in this project | none (read-only) |
 | `?log FILE\|APP` | `log.check` — what an app's log says | none (read-only) |
 | `?compare FILE1 FILE2` | `docs.compare` — compare two documents or spreadsheets | none (read-only) |
+| `?persona [list\|show NAME\|use NAME\|active\|off\|reset]` | list/select local personas/skills for local model answers | n/a |
 | `?continue [question]` | continue the live/latest explicitly saved conversation | n/a |
 | `remember this [as TITLE]` in gateway | save the previous answer as a search-only note | none |
 | `?why` | explain the latest recorded error (audit/model calls) | none (read-only) |
@@ -105,7 +106,7 @@ sakura permissions [--json]              policy/approval rules
 sakura preview ID [--args JSON | --arg key=value]
 sakura do ID [--args JSON | --arg key=value] [--approval-id ID] [--dry-run]
 sakura dispatch [--dry-run] [--approval-id ID] -- ?namespace ...
-sakura ask [--role ROLE] [--provider PROVIDER_ID] [--save] [--timeout S] [--no-stream] [--piped] TEXT...
+sakura ask [--role ROLE] [--provider PROVIDER_ID] [--persona NAME] [--save] [--timeout S] [--no-stream] [--piped] TEXT...
 sakura approvals list|show ID|approve ID --digest DIGEST [--confirm HOST]|deny ID --digest DIGEST
 sakura remote [list]|check [HOST]|template   other computers: what may run there, test the connection, print an example file
 sakura mcp [list]|check [NAME]|trust NAME|forget NAME|template [--json]   tools from other programs (MCP servers)
@@ -235,8 +236,8 @@ instant answer. Instant answers still go through the executor, session limits an
 - `?why` explains the newest failed audit record or model call; `?recap` summarises today's
   actions and model calls by local date; `?status` prints one line with host, memory, root
   disk, load, configured model role and web mode, without probing the network or model.
-- `? and tomorrow?` still waits for the owner's decision on where a last exchange may be
-  kept, because nothing is persisted by default.
+- `?continue [question]` continues the live or latest explicitly saved conversation; nothing
+  is persisted by default.
 
 ### Your own knowledge first
 
@@ -257,9 +258,44 @@ language and active projects are configured in `[assistant]`:
 language = "auto"        # "auto" (match English/Nepali question), "english" or "nepali"
 style = "concise"        # "concise", "normal" or "detailed"
 active_projects = []     # absolute or ~ project folders, at most 20
+persona = ""             # installed persona/skill name, e.g. "data-analyst"; empty = none
 ```
 
-Cloud models receive only the language/style instruction, never active project paths, notes or files.
+Cloud models receive only the language/style instruction, never active project paths, notes, persona files or local facts.
+
+### Personas (local skills)
+
+Sakura can use the owner's installed persona/skill instructions. It looks in `~/.agents/skills/<name>/SKILL.md`
+(including symlinked skill folders) and `~/.config/sakura/personas` (`<name>.md` or `<name>/SKILL.md`);
+`SAKURA_PERSONAS_DIR` (colon-separated) overrides those folders. Files with YAML-like front matter `name` and
+`description` are read-only local files; hidden, sensitive paths and symlinks resolving to sensitive paths are skipped.
+Legacy sections about external tools (`## Tools`, `## Curated sources...`, `## Specialist model`) are stripped so the
+model is not told about commands Sakura does not provide.
+
+```text
+?persona                              # list personas, descriptions and the active one
+?persona show data-analyst            # show the cleaned instructions and source path
+?persona use data-analyst             # active for local model answers from now on (persisted in session_state)
+?persona off                          # turn off (even a configured default)
+?persona reset                        # clear runtime choice; fall back to [assistant] persona
+sakura ask --persona data-analyst "..."   # one-off, does not change the active persona
+sakura ask --persona off "..."             # one-off plain Sakura
+? what personas do you have           # instant answer (persona.list)
+? show the data-analyst persona       # instant answer (persona.show)
+```
+
+The selected persona is added to the local model's system prompt with an explicit rule that it never overrides
+Sakura's rules, tools, policy, verification or approvals, and that unknown tool/command names in the persona are
+ignored. Cloud models never receive persona instructions. The persona name is validated in `[assistant] persona`;
+`?persona use NAME` rejects unknown names and suggests close matches.
+
+```toml
+[assistant]
+language = "auto"        # "auto" (match English/Nepali question), "english" or "nepali"
+style = "concise"        # "concise", "normal" or "detailed"
+active_projects = []     # absolute or ~ project folders, at most 20
+persona = ""             # installed persona/skill name, e.g. "data-analyst"; empty = none
+```
 
 ### Check-ups that only look
 

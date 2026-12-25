@@ -180,6 +180,7 @@ def _default_dict() -> dict[str, Any]:
             "language": "auto",  # auto | english | nepali
             "style": "concise",  # concise | normal | detailed
             "active_projects": [],
+            "persona": "",  # installed persona/skill name; empty = none
         },
         "policy": {"approval_ttl_seconds": 600},
         "planner": {"max_steps": 4, "max_tool_output_chars": 12000, "ask_timeout_s": 300.0},
@@ -291,6 +292,7 @@ class Config:
     assistant_language: str = "auto"
     assistant_style: str = "concise"
     assistant_active_projects: tuple[str, ...] = ()
+    assistant_persona: str = ""
     web_mode: str = "off"
     web_search_url: str = "http://127.0.0.1:8888"
     browser_mode: str = "off"
@@ -383,6 +385,7 @@ class Config:
                 "language": self.assistant_language,
                 "style": self.assistant_style,
                 "active_projects": list(self.assistant_active_projects),
+                "persona": self.assistant_persona,
             },
             "web": {"mode": self.web_mode, "search_url": self.web_search_url},
             "browser": {"mode": self.browser_mode, "channel": self.browser_channel},
@@ -632,6 +635,14 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         resolved = str(Path(raw).expanduser().resolve(strict=False))
         if resolved not in active_projects:
             active_projects.append(resolved)
+    persona_raw = assistant.get("persona", "")
+    if not isinstance(persona_raw, str):
+        raise ConfigError("assistant.persona must be a persona name string or empty")
+    assistant_persona = persona_raw.strip()
+    if assistant_persona and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", assistant_persona):
+        raise ConfigError(
+            "assistant.persona must start with a letter or digit and use letters, digits, '_', '-' or '.' (max 64)"
+        )
     ttl = _number(policy, "policy", "approval_ttl_seconds", 600)
     if ttl <= 0:
         raise ConfigError("policy.approval_ttl_seconds must be positive")
@@ -724,6 +735,7 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         assistant_language=assistant_language,
         assistant_style=assistant_style,
         assistant_active_projects=tuple(active_projects),
+        assistant_persona=assistant_persona,
         web_mode=web_mode,
         web_search_url=web_search_url.rstrip("/"),
         browser_mode=browser_mode,
