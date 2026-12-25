@@ -41,6 +41,7 @@ from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
 from .personas import persona_capabilities
 from .privacy import redact_secrets
 from .proc import run_process
+from .renewals import renewal_capabilities
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .tidy import pdf_capabilities, tidy_capabilities
 from .undo import undo_capabilities
@@ -1173,7 +1174,8 @@ def default_registry() -> CapabilityRegistry:
     for capability in (
         *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *draft_capabilities(),
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
-        *persona_capabilities(), *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),
+        *renewal_capabilities(), *persona_capabilities(), *tidy_capabilities(),
+        *pdf_capabilities(), *undo_capabilities(),
     ):
         registry.register(capability)
 

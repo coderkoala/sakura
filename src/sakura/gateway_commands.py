@@ -13,6 +13,7 @@ from .calendar import format_event as calendar_event_lines, availability_lines
 from .commitments import commitment_summary
 from .contacts import city_today, format_card, summary_line, summary_of
 from .drafts import summary_line as draft_summary_line
+from .renewals import format_renewal, radar_lines
 from .waiting import waiting_summary
 from .render import (
     capability_lines,
@@ -44,6 +45,7 @@ class GatewayCommands:
                 "  calendar [list|free [MINUTES]]  local ICS calendar events and free slots (writes via CLI with preview/undo)",
                 "  waiting [list|show ID]  questions sent and still awaiting a reply (add/nudge via CLI)",
                 "  commitments [list|show ID]  open promised tasks and deadlines (extract/accept via CLI)",
+                "  renewals [list|radar|show ID]  renewals and document-expiry metadata with lead-time alerts (add/edit via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -635,6 +637,33 @@ class GatewayCommands:
                     lines.append("from: " + item["text"])
             else:
                 lines.append("usage: commitments | commitments show ID  (extract/accept/add via sakura commitments ...)")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_renewals(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            today = city_today()
+            if not tokens or tokens[0] == "list":
+                items = self.app.renewals.list(today=today)
+                for item in items:
+                    lines.append(format_renewal(item, today))
+                if not items:
+                    lines.append("No renewal records.")
+            elif tokens[0] == "radar":
+                items = self.app.renewals.radar(today=today)
+                summaries = []
+                from .renewals import renewal_summary
+                summaries = [renewal_summary(item, today) for item in items]
+                lines.extend(radar_lines({"within_days": None, "items": summaries}))
+            elif tokens[0] == "show" and len(tokens) >= 2:
+                item = self.app.renewals.get(int(tokens[1]))
+                lines.append(format_renewal(item, today))
+                if item.get("notes"):
+                    lines.append("notes: " + item["notes"])
+            else:
+                lines.append("usage: renewals | renewals list | renewals radar | renewals show ID  (add/edit via sakura renewals ...)")
         except Exception as exc:
             lines.append(f"error: {exc}")
         self.emit_block(lines)

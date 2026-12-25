@@ -146,9 +146,10 @@ sakura drafts list [--state waiting|draft|approved|sent|all] [--limit N]|show ID
 sakura calendar list [--from DATE] [--to DATE] [--tz TZ]|show UID [--tz TZ]|free [--duration N] [--period today|tomorrow|this_week|next_week] [--from DATE] [--to DATE] [--tz TZ] [--work-start HH:MM] [--work-end HH:MM] [--buffer N] [--limit N] [--weekends]|add SUMMARY --start ISO --end ISO [--description TEXT] [--location TEXT] [--tz TZ] [--dry-run]|edit UID [fields...] [--dry-run]|delete UID [--dry-run]
 sakura waiting add --person NAME --question TEXT --sent DATE|today|yesterday [--expected-by DATE] [--channel C] [--note TEXT]|list [--state waiting|answered|closed|all] [--person NAME] [--older-than-days N]|show ID|answer ID|close ID|delete ID|nudge ID [--to EMAIL]
 sakura commitments extract [--source S] [--direction auto|sent|incoming|unknown] [--as-of DATE] TEXT...|accept [--index N] [--source S] [--direction ...] [--as-of DATE] TEXT...|add --task TASK [--due DATE] [--text TEXT] [--source S] [--direction sent|incoming|unknown]|list [--status open|done|dropped|all] [--within-days N]|show ID|done ID|drop ID|delete ID
+sakura renewals add ITEM --kind KIND --expires YYYY-MM-DD [--lead-days N] [--reference REF] [--file PATH] [--notes TEXT]|list [--kind KIND] [--status all|expired|due|later]|radar [--within-days N] [--kind KIND]|show ID|edit ID [fields...]|delete ID
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1050,6 +1051,37 @@ sakura contacts due
 sakura contacts edit Priya --last-contacted today --clear notes
 ```
 
+## Renewals and document-expiry radar
+
+Explicit local metadata only — Sakura never scans files automatically and never reads or
+prints the contents of a document pointer. `sakura renewals add ITEM --kind KIND
+--expires YYYY-MM-DD [--lead-days N] [--reference REF] [--file PATH] [--notes TEXT]`
+tracks passports, visas, citizenship, licences, insurance, leases/rent, pollution tests,
+vehicles, warranties, domains, SSL certificates, hosting, subscriptions and certificates
+(or `other`). Default lead times by kind: passport 183 days (about six months, the passport
+six-month rule), visa 90, citizenship 180, licence 60, insurance/warranty/rent/lease etc
+30, domain 60, subscription 7; override per record with `--lead-days`. The optional
+`--file` is a document pointer for the vault index; sensitive paths (`.ssh`, `.gnupg`,
+`.aws`, `.config/sakura`, …) are refused and the pointed file is never opened.
+
+Each record is calculated against today: `alert_on = expires_on - lead_days`,
+`days_until_expiry`, `days_until_alert`, and status `expired` (before today), `due`
+(today through the lead window) or `later`. `renewals list` shows all with these fields;
+`renewals radar [--within-days N] [--kind KIND]` defaults to each record's own lead window
+or a fixed `N`-day horizon; it runs through the verified read-only `renewals.radar`
+capability. Instant `what renewals are due`, `what is expiring soon`,
+`what documents are expiring`, `renewals radar`, and `what is expiring in 30 days` work
+without a model; gateway supports `renewals [list|radar|show ID]`. `edit` updates fields
+(empty string clears optional text) and `delete` securely removes a record.
+
+```bash
+sakura renewals add "Passport" --kind passport --expires 2027-05-25 \
+  --reference P1234567 --file ~/Documents/passport-scan.pdf
+sakura renewals add "Home insurance" --kind insurance --expires 2027-01-07 --lead-days 45
+sakura renewals radar
+sakura renewals radar --within-days 30
+```
+
 ## Reply-debt tracker and commitments
 
 Explicit local inputs only — Sakura never reads mail automatically.
@@ -1202,22 +1234,22 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v4` JSON
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v5` JSON
     bundle of active memories + all conversations + contacts + drafts + waiting items +
-    commitments with a canonical SHA-256 integrity digest (v1–v3 bundles are still
-    accepted on verify/restore).
+    commitments + renewals with a canonical SHA-256 integrity digest (v1–v4 bundles are
+    still accepted on verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
-    (identical memories, contact records, drafts, waiting items, commitments and
-    conversation IDs skipped); `--replace --apply` requires `--confirm-replace`.
+    (identical memories, contact records, drafts, waiting items, commitments, renewals
+    and conversation IDs skipped); `--replace --apply` requires `--confirm-replace`.
     Validation is atomic and tampered checksums/invalid entries change nothing. Bundle
     restore preserves provenance, sensitivity, expiry, message timestamps, metadata,
-    contact fields, draft state/approval/sent timestamps, waiting state and commitment
-    status/deadlines.
-  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|all`
+    contact fields, draft state/approval/sent timestamps, waiting state, commitment
+    status/deadlines and renewal metadata.
+  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|all`
     previews by default and requires `--apply`; `data prune` does the same for
     expired/retained data. Live verification includes contacts FTS consistency, draft
-    body/state hash checks, waiting/commitment row validation, and owner-only permissions
-    on an existing local calendar file.
+    body/state hash checks, waiting/commitment/renewal row validation, and owner-only
+    permissions on an existing local calendar file.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits
