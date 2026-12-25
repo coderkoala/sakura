@@ -115,6 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--timeout", type=float, help="overall ask deadline in seconds (default: planner.ask_timeout_s)")
     p_ask.add_argument("--no-stream", action="store_true", help="disable SSE streaming (blocking request)")
     p_ask.add_argument("--piped", action="store_true", help="also read what is piped in, to its end, as the text that the question is about")
+    p_ask.add_argument("--conversation", metavar="ID|last", default=None, help="continue a saved conversation (its new turns are saved there); 'last' picks the latest saved one")
     p_ask.add_argument("--persona", default=None, help="use this installed persona for this ask only (see ?persona)")
     _add_json(p_ask)
     p_ask.add_argument("text", nargs="+")

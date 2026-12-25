@@ -76,7 +76,8 @@ def normalize(text: str) -> str:
 
 
 def tokens_of(text: str) -> list[str]:
-    return re.findall(r"[\w]+(?:[./-][\w]+)*%?", normalize(text))
+    # A clock time such as 15:00 stays one token; other words use the usual separators.
+    return re.findall(r"\d{1,2}:\d{2}(?::\d{2})?|[\w]+(?:[./-][\w]+)*%?", normalize(text))
 
 
 def _canonical_factory(capability: Capability):

@@ -65,6 +65,9 @@ class MatchingTests(InstantCase):
             "what's the time": ("time.now", {}),
             "what day is it today": ("time.now", {}),
             "what time is it in tokyo": ("time.now", {"timezone": "tokyo"}),
+            "what is 15:00 berlin here": ("time.convert", {"when": "15:00", "from_zone": "berlin", "to_zone": "here"}),
+            "what is 15:00 berlin in tokyo": ("time.convert", {"when": "15:00", "from_zone": "berlin", "to_zone": "tokyo"}),
+            "what is 09:30 new york in kathmandu": ("time.convert", {"when": "09:30", "from_zone": "new york", "to_zone": "kathmandu"}),
             "what programs are running": ("programs.running", {"sort": "cpu"}),
             "what's eating all my RAM": ("programs.running", {"sort": "memory"}),
             "convert this file": ("media.suggest", {}),
@@ -214,6 +217,16 @@ class AnswerTests(InstantCase):
         self.assertIn(str(time.localtime().tm_year), now.answer)
         tokyo = self.answer("what time is it in tokyo")
         self.assertIn("Asia/Tokyo", tokyo.answer)
+
+    def test_clock_times_convert_between_time_zones_without_a_model(self):
+        berlin = self.answer("what is 15:00 berlin in tokyo")
+        self.assertEqual(berlin.capability_id, "time.convert")
+        self.assertIn("Asia/Tokyo", berlin.answer)
+        self.assertIn("23:00" if time.localtime().tm_mon in (11, 12, 1, 2) else "22:00", berlin.answer)
+        local = self.answer("what is 15:00 berlin here")
+        self.assertEqual(local.capability_id, "time.convert")
+        self.assertIn("Europe/Berlin", local.answer)
+        self.assertIsNone(self.answer("what is 99:99 berlin here"))
 
     def test_ports_answers_read_proc_and_skip_hidden_owners(self):
         proc = self.tmp / "proc"
