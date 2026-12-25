@@ -57,6 +57,8 @@ SUBCOMMANDS = [
     "session",
     "audit",
     "manifest",
+    "local",
+    "routines",
     "remote",
     "mcp",
     "web",

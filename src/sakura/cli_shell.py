@@ -345,7 +345,7 @@ def _cmd_config(app: SakuraApp, args) -> int:
 
 def _completion_candidates(app: SakuraApp, words: list[str]) -> list[str]:
     bridge = app.manifest_bridge()
-    builtin_aliases = ["?" + ns for ns in (*NAMESPACES, *REPORTS, "continue", "reasoning", "persona", "checkup", "disk", "backup", "project", "log", "compare")]
+    builtin_aliases = ["?" + ns for ns in (*NAMESPACES, *REPORTS, "continue", "reasoning", "persona", "checkup", "disk", "backup", "project", "log", "compare", "local", "routine")]
     manifest_aliases = [
         ns.alias
         for ns in bridge.namespaces

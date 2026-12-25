@@ -25,7 +25,7 @@ from .privacy import redact_secrets
 from .proc import CancelToken, run_process
 from .session import SessionError
 
-TERMINAL_STATES = ("succeeded", "failed", "verification_failed", "cancelled", "denied")
+TERMINAL_STATES = ("succeeded", "failed", "verification_failed", "cancelled", "denied", "approval_invalid", "approval_required")
 MAX_LOG_CHARS = 100_000  # of what a command, or its check, prints
 ACTIVE_STATES = ("queued", "scheduled", "running", "approval_required")
 
@@ -83,28 +83,51 @@ def parse_duration_seconds(value: str | int | float) -> int:
 
 def parse_when(value: str | None, now: datetime | None = None) -> str:
     current = _now_dt(now)
+    if now is None:
+        local = current.astimezone()
+    else:
+        local = current
     if value is None or not str(value).strip():
-        return current.isoformat(timespec="seconds")
+        return current.astimezone(timezone.utc).isoformat(timespec="seconds")
     text = str(value).strip()
     lowered = text.lower()
     if lowered.startswith("+"):
         seconds = parse_duration_seconds(lowered[1:])
-        return (current + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+        return (current + timedelta(seconds=seconds)).astimezone(timezone.utc).isoformat(timespec="seconds")
     match = re.fullmatch(r"in\s+(.+)", lowered)
     if match:
         seconds = parse_duration_seconds(match.group(1))
-        return (current + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+        return (current + timedelta(seconds=seconds)).astimezone(timezone.utc).isoformat(timespec="seconds")
+    # Local time-of-day forms: "22:00", "at 22:00", "tomorrow 9:30", "today 18:15", "10pm".
+    clock = re.fullmatch(r"(?:(today|tomorrow)\s+)?(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", lowered)
+    if clock and (":" in lowered or clock.group(4) or lowered.startswith(("at ", "today ", "tomorrow ", "today at ", "tomorrow at "))):
+        day_word, hour_text, minute_text, ampm = clock.groups()
+        hour, minute = int(hour_text), int(minute_text or 0)
+        if ampm:
+            if not 1 <= hour <= 12:
+                raise JobError(f"invalid time of day: {value!r}")
+            hour = hour % 12 + (12 if ampm == "pm" else 0)
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise JobError(f"invalid time of day: {value!r}")
+        days = 1 if day_word == "tomorrow" else 0
+        day = local.date() + timedelta(days=days)
+        candidate = local.replace(
+            year=day.year, month=day.month, day=day.day,
+            hour=hour, minute=minute, second=0, microsecond=0,
+        )
+        if day_word is None and candidate <= local:
+            candidate += timedelta(days=1)
+        return candidate.astimezone(timezone.utc).isoformat(timespec="seconds")
     candidate = text[:-1] + "+00:00" if text.endswith("Z") else text
     try:
         parsed = datetime.fromisoformat(candidate)
     except ValueError as exc:
         raise JobError(
-            f"invalid time {value!r}; use ISO-8601 or relative forms such as '+10m' or 'in 2 hours'"
+            f"invalid time {value!r}; use ISO-8601, a local time such as 'at 22:00' or 'tomorrow 9:30', or relative forms such as '+10m'"
         ) from exc
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=current.tzinfo or timezone.utc)
+        parsed = parsed.replace(tzinfo=local.tzinfo)
     return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
-
 
 def _is_due(due_at: str | None, now: datetime) -> bool:
     if not due_at:
@@ -156,6 +179,7 @@ class JobManager:
             except (TypeError, json.JSONDecodeError):
                 item[target] = None
         item["cancel_requested"] = bool(item.get("cancel_requested"))
+        item["pause_requested"] = bool(item.get("pause_requested"))
         return item
 
     def get(self, job_id: str) -> dict[str, Any]:
@@ -206,6 +230,18 @@ class JobManager:
 
     # ---- submission ------------------------------------------------------
 
+    @staticmethod
+    def _retry_settings(max_attempts: Any, retry_base_seconds: Any) -> tuple[int, int]:
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 20:
+            raise JobError("max_attempts must be a whole number from 1 to 20")
+        if (
+            isinstance(retry_base_seconds, bool)
+            or not isinstance(retry_base_seconds, (int, float))
+            or not 0 <= retry_base_seconds <= 86400
+        ):
+            raise JobError("retry_base_seconds must be a number from 0 to 86400")
+        return max_attempts, int(retry_base_seconds)
+
     def _insert_job(
         self,
         kind: str,
@@ -213,7 +249,10 @@ class JobManager:
         *,
         due_at: str | None,
         interval_seconds: int | None,
+        max_attempts: int = 1,
+        retry_base_seconds: int = 60,
     ) -> dict[str, Any]:
+        max_attempts, retry_base_seconds = self._retry_settings(max_attempts, retry_base_seconds)
         job_id = "job_" + uuid.uuid4().hex[:16]
         now_dt = datetime.now(timezone.utc)
         due = parse_when(due_at, now_dt)
@@ -221,8 +260,9 @@ class JobManager:
         now = utc_now()
         self.db.conn.execute(
             """INSERT INTO jobs(id, kind, payload_json, state, due_at, interval_seconds,
-                   created_at, updated_at, attempts, cancel_requested)
-               VALUES(?,?,?,?,?,?,?,?,0,0)""",
+                   created_at, updated_at, attempts, cancel_requested, max_attempts,
+                   retry_base_seconds, pause_requested)
+               VALUES(?,?,?,?,?,?,?,?,0,0,?,?,0)""",
             (
                 job_id,
                 kind,
@@ -232,6 +272,8 @@ class JobManager:
                 interval_seconds,
                 now,
                 now,
+                max_attempts,
+                retry_base_seconds,
             ),
         )
         self.db.conn.commit()
@@ -247,6 +289,9 @@ class JobManager:
         actor: str = "user",
         source: str = "cli",
         approval_id: str | None = None,
+        max_attempts: int = 1,
+        retry_base_seconds: int = 60,
+        notify: bool = True,
     ) -> dict[str, Any]:
         if actor != "user":
             raise JobError("only user CLI may schedule jobs; model-proposed actions need explicit approval")
@@ -260,6 +305,9 @@ class JobManager:
             raise JobError("; ".join(decision.reasons))
         digest = decision.digest
         actual_approval = approval_id
+        now_dt = datetime.now(timezone.utc)
+        due_dt = datetime.fromisoformat(parse_when(due_at, now_dt))
+        wait_seconds = max(0.0, (due_dt - now_dt).total_seconds())
         if decision.requires_approval:
             if approval_id:
                 try:
@@ -270,6 +318,17 @@ class JobManager:
                     raise JobError(f"approval {approval_id} is not approved (status={record['status']})")
                 if record["capability_id"] != capability_id or record["args_digest"] != digest:
                     raise JobError("approval does not match capability and exact arguments")
+                try:
+                    expires = datetime.fromisoformat(record["expires_at"])
+                except (TypeError, ValueError):
+                    raise JobError(f"approval {approval_id} has no valid expiry") from None
+                if expires.tzinfo is None:
+                    expires = expires.replace(tzinfo=timezone.utc)
+                if expires <= max(now_dt, due_dt):
+                    raise JobError(
+                        f"approval {approval_id} expires at {record['expires_at']}, before the scheduled time; "
+                        "submit again for a fresh approval"
+                    )
             else:
                 preview = capability.preview(normalized, ctx)
                 pending = self.executor.approvals.create_request(
@@ -279,7 +338,7 @@ class JobManager:
                     actor="user",
                     source="job",
                     preview=preview,
-                    ttl_seconds=self.executor.approval_ttl_seconds,
+                    ttl_seconds=self.executor.approval_ttl_seconds + int(wait_seconds) + 1,
                 )
                 raise JobApprovalRequired(pending["id"], digest, preview)
         session_snapshot = None
@@ -303,11 +362,13 @@ class JobManager:
             "actor": "user",
             "source": "job",
             "args_digest": digest,
+            "notify": bool(notify),
         }
         if session_snapshot is not None:
             payload["_session_snapshot"] = session_snapshot
         return self._insert_job(
-            "capability", payload, due_at=due_at, interval_seconds=interval_seconds
+            "capability", payload, due_at=due_at, interval_seconds=interval_seconds,
+            max_attempts=max_attempts, retry_base_seconds=retry_base_seconds,
         )
 
     def submit_command(
@@ -318,6 +379,9 @@ class JobManager:
         cwd: str | None = None,
         due_at: str | None = None,
         interval_seconds: int | None = None,
+        max_attempts: int = 1,
+        retry_base_seconds: int = 60,
+        notify: bool = True,
     ) -> dict[str, Any]:
         if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and "\x00" not in a for a in argv):
             raise JobError("command job requires non-empty argv list")
@@ -335,9 +399,10 @@ class JobManager:
                     "command jobs are not allowed under a restricted session ceiling/budget"
                 )
         workdir = str(Path(cwd or os.getcwd()).expanduser().resolve(strict=False))
-        payload = {"argv": argv, "verify_argv": verify_argv, "cwd": workdir}
+        payload = {"argv": argv, "verify_argv": verify_argv, "cwd": workdir, "notify": bool(notify)}
         return self._insert_job(
-            "command", payload, due_at=due_at, interval_seconds=interval_seconds
+            "command", payload, due_at=due_at, interval_seconds=interval_seconds,
+            max_attempts=max_attempts, retry_base_seconds=retry_base_seconds,
         )
 
     def submit_reminder(
@@ -346,6 +411,9 @@ class JobManager:
         *,
         due_at: str | None = None,
         interval_seconds: int | None = None,
+        max_attempts: int = 1,
+        retry_base_seconds: int = 60,
+        notify: bool = True,
     ) -> dict[str, Any]:
         if not isinstance(message, str) or not message.strip():
             raise JobError("reminder message must be non-empty")
@@ -353,9 +421,11 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip()},
+            {"message": message.strip(), "notify": bool(notify)},
             due_at=due_at,
             interval_seconds=interval_seconds,
+            max_attempts=max_attempts,
+            retry_base_seconds=retry_base_seconds,
         )
 
     # ---- cancellation / retry -------------------------------------------
@@ -363,9 +433,9 @@ class JobManager:
     def cancel(self, job_id: str) -> dict[str, Any]:
         job = self.get(job_id)
         now = utc_now()
-        if job["state"] in ("queued", "scheduled", "approval_required"):
+        if job["state"] in ("queued", "scheduled", "approval_required", "paused"):
             self.db.conn.execute(
-                "UPDATE jobs SET state='cancelled', cancel_requested=1, updated_at=?, finished_at=? WHERE id=?",
+                "UPDATE jobs SET state='cancelled', cancel_requested=1, pause_requested=0, updated_at=?, finished_at=? WHERE id=?",
                 (now, now, job_id),
             )
             self.db.conn.commit()
@@ -387,6 +457,51 @@ class JobManager:
         elif job["state"] != "cancelled":
             raise JobError(f"job {job_id} is already {job['state']}")
         return self.get(job_id)
+
+    def pause(self, job_id: str) -> dict[str, Any]:
+        job = self.get(job_id)
+        now = utc_now()
+        if job["state"] == "paused":
+            return job
+        if job["state"] in ("queued", "scheduled"):
+            self.db.conn.execute(
+                "UPDATE jobs SET state='paused', pause_requested=0, updated_at=? WHERE id=?",
+                (now, job_id),
+            )
+            self.db.conn.commit()
+        elif job["state"] == "running":
+            self.db.conn.execute(
+                "UPDATE jobs SET pause_requested=1, updated_at=? WHERE id=?",
+                (now, job_id),
+            )
+            self.db.conn.commit()
+        else:
+            raise JobError(f"job {job_id} with state {job['state']} cannot be paused")
+        return self.get(job_id)
+
+    def resume(self, job_id: str) -> dict[str, Any]:
+        job = self.get(job_id)
+        if job["state"] != "paused":
+            raise JobError(f"job {job_id} is {job['state']}, not paused")
+        now_dt = datetime.now(timezone.utc)
+        due = job.get("due_at")
+        state = "scheduled" if due and not _is_due(due, now_dt) else "queued"
+        self.db.conn.execute(
+            "UPDATE jobs SET state=?, pause_requested=0, updated_at=? WHERE id=?",
+            (state, utc_now(), job_id),
+        )
+        self.db.conn.commit()
+        return self.get(job_id)
+
+    def notifications(self, limit: int = 50) -> list[dict[str, Any]]:
+        rows = self.db.conn.execute(
+            "SELECT id, job_id, ts, title, body FROM notifications ORDER BY id DESC LIMIT ?",
+            (max(1, min(int(limit), 500)),),
+        ).fetchall()
+        return [
+            {**dict(row), "line": f"{row['title']}: {row['body']}"}
+            for row in rows
+        ]
 
     def retry(self, job_id: str) -> dict[str, Any]:
         job = self.get(job_id)
@@ -497,6 +612,7 @@ class JobManager:
             default_timeout_s=self.default_timeout_s,
             memory=self.executor.memory_store,
             documents=self.executor.document_store,
+            undo_store=self.executor.undo_store,
         )
         session_runtime = None
         if self.session_manager is not None:
@@ -613,6 +729,49 @@ class JobManager:
             job_id, "verification_failed", 0, result, verification["message"], verification
         )
 
+    def _notification_text(self, job_id: str, status: str, error: str | None) -> tuple[str, str] | None:
+        row = self.db.conn.execute(
+            "SELECT kind, payload_json FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        try:
+            payload = json.loads(row["payload_json"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            payload = {}
+        if payload.get("notify") is False:
+            return None
+        kind = row["kind"]
+        if kind == "reminder":
+            return "Sakura reminder", str(payload.get("message") or "reminder")
+        label = payload.get("capability_id") or (payload.get("argv") or ["command"])[0]
+        body = f"{label}: {status}"
+        if error:
+            body += f" ({error})"
+        return f"Sakura job {job_id}", body
+
+    def _notify(self, job_id: str, status: str, error: str | None) -> None:
+        made = self._notification_text(job_id, status, error)
+        if made is None:
+            return
+        title, body = made
+        title, body = redact_secrets(title)[0][:160], redact_secrets(body)[0][:500]
+        self.db.conn.execute(
+            "INSERT INTO notifications(ts, job_id, title, body) VALUES(?,?,?,?)",
+            (utc_now(), job_id, title, body),
+        )
+        self.db.conn.commit()
+        env = dict(os.environ)
+        if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
+            return
+        binary = shutil.which("notify-send", path=env.get("PATH"))
+        if not binary:
+            return
+        try:
+            run_process([binary, "--app-name=Sakura", title, body], timeout_s=2.0, env=env)
+        except Exception:
+            pass
+
     def _finish_job(
         self,
         job_id: str,
@@ -625,15 +784,39 @@ class JobManager:
         now_dt = datetime.now(timezone.utc)
         now = utc_now()
         row = self.db.conn.execute(
-            "SELECT interval_seconds, due_at, cancel_requested FROM jobs WHERE id = ?", (job_id,)
+            """SELECT interval_seconds, due_at, cancel_requested, pause_requested, max_attempts,
+                      retry_base_seconds, attempts FROM jobs WHERE id = ?""",
+            (job_id,),
         ).fetchone()
         interval = row["interval_seconds"] if row else None
         cancel_requested = bool(row and row["cancel_requested"])
+        pause_requested = bool(row and row["pause_requested"])
+        max_attempts = int(row["max_attempts"] or 1) if row else 1
+        retry_base = int(row["retry_base_seconds"] or 0) if row else 0
+        attempts = int(row["attempts"] or 0) if row else 0
         if status == "cancelled" or cancel_requested:
             status = "cancelled"
         next_state = status
-        next_due = None
-        if status == "succeeded" and interval:
+        next_due: datetime | None = None
+        auto_retry = False
+        if status == "cancelled":
+            pass
+        elif status in ("failed", "verification_failed") and attempts < max_attempts:
+            delay = min(3600, max(0, retry_base) * (2 ** max(0, attempts - 1)))
+            next_due = now_dt + timedelta(seconds=delay)
+            if pause_requested:
+                next_state = "paused"
+            else:
+                next_state = "scheduled"
+                auto_retry = True
+            self._append_log(
+                job_id,
+                "worker",
+                f"attempt {attempts}/{max_attempts} failed; "
+                + (f"retry in {delay}s" if auto_retry else f"paused before retry in {delay}s")
+                + (f": {error}" if error else ""),
+            )
+        elif status == "succeeded" and interval:
             try:
                 base_due = datetime.fromisoformat(row["due_at"]) if row and row["due_at"] else now_dt
             except ValueError:
@@ -643,10 +826,10 @@ class JobManager:
             next_due = base_due
             while next_due <= now_dt:
                 next_due += timedelta(seconds=int(interval))
-            next_state = "scheduled"
+            next_state = "paused" if pause_requested else "scheduled"
         self.db.conn.execute(
             """UPDATE jobs SET state=?, finished_at=?, updated_at=?, exit_code=?, result_json=?,
-                   error=?, verification_json=?, cancel_requested=?, pid=NULL WHERE id=?""",
+                   error=?, verification_json=?, cancel_requested=?, pause_requested=0, pid=NULL WHERE id=?""",
             (
                 next_state,
                 now,
@@ -661,11 +844,18 @@ class JobManager:
         )
         if next_due is not None:
             self.db.conn.execute(
-                "UPDATE jobs SET due_at=?, error=NULL WHERE id=?",
-                (next_due.isoformat(timespec="seconds"), job_id),
+                "UPDATE jobs SET due_at=?, error=? WHERE id=?",
+                (next_due.isoformat(timespec="seconds"), error if auto_retry else None, job_id),
             )
-            self._append_log(job_id, "worker", f"rescheduled for {next_due.isoformat(timespec='seconds')}")
+            self._append_log(
+                job_id,
+                "worker",
+                ("rescheduled for " if next_state == "scheduled" else "paused until resumed; next due ")
+                + next_due.isoformat(timespec="seconds"),
+            )
         self.db.conn.commit()
+        if not auto_retry:
+            self._notify(job_id, status, error)
         return self.get(job_id)
 
     # ---- systemd user integration ---------------------------------------

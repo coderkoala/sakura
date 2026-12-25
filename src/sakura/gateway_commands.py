@@ -28,7 +28,9 @@ class GatewayCommands:
                 "  capabilities [WORDS|ID]  list, find or inspect what Sakura can do",
                 "  permissions              show policy and approval rules",
                 "  models                   show model roles and availability (local-only by default)",
-                "  jobs [status|logs ID|cancel ID]  persistent jobs/reminders",
+                "  jobs [status|logs ID|notifications|pause ID|resume ID|retry ID|cancel ID]  persistent jobs/reminders",
+                "  local [list|template|run NAME [key=value ...]]  commands on this computer declared in local.toml",
+                "  routines [list|show NAME|run NAME [key=value ...]|template]  named routines (morning, full-disk, share)",
                 "  tasks [list|show ID|run ID|resume ID|pause ID|cancel ID|retry ID]  durable multi-step tasks",
                 "  docs [list|status|search QUERY|verify]  opt-in local document index",
                 "  memory [search Q|add SCOPE TEXT|delete ID]  explicit user/project memory",
@@ -157,6 +159,64 @@ class GatewayCommands:
         )
         self.emit_block(lines)
 
+    def write_local(self, tokens: list[str]) -> None:
+        from .local_commands import TEMPLATE, local_lines
+
+        if tokens and tokens[0].lower() == "template":
+            self.emit_block(TEMPLATE.rstrip("\n").splitlines())
+            return
+        if tokens and tokens[0].lower() == "run":
+            if len(tokens) < 2:
+                self.write("usage: local run NAME [key=value ...]")
+                return
+            name, args = tokens[1], {}
+            for item in tokens[2:]:
+                if "=" not in item:
+                    self.write("usage: local run NAME [key=value ...]")
+                    return
+                key, value = item.split("=", 1)
+                args[key] = value
+            self._print_execution(self._execute(f"local.{name}", args))
+            return
+        lines = ["provenance: declared local commands (read-only list)", *local_lines(self.app.local)]
+        self.emit_block(lines)
+
+    def handle_routines(self, tokens: list[str]) -> None:
+        from .routines import TEMPLATE, routine_lines
+
+        if tokens and tokens[0].lower() == "template":
+            self.emit_block(TEMPLATE.rstrip("\n").splitlines())
+            return
+        if tokens and tokens[0].lower() == "show" and len(tokens) >= 2:
+            routine = self.app.routines.routines.get(tokens[1])
+            if routine is None:
+                self.write(f"error: there is no routine named {tokens[1]!r}")
+                return
+            lines = [
+                f"{routine.name}: {routine.description}",
+                f"capability: {routine.capability_id}",
+                f"arguments: {', '.join(routine.argument_names()) or 'none'}",
+            ]
+            for index, step in enumerate(routine.steps, 1):
+                lines.append(f"  {index}. {step['capability_id']} {step.get('args') or ''}".rstrip())
+            self.emit_block(lines)
+            return
+        if tokens and tokens[0].lower() == "run":
+            if len(tokens) < 2:
+                self.write("usage: routines run NAME [key=value ...]")
+                return
+            name, args = tokens[1], {}
+            for item in tokens[2:]:
+                if "=" not in item:
+                    self.write("usage: routines run NAME [key=value ...]")
+                    return
+                key, value = item.split("=", 1)
+                args[key] = value
+            self._print_execution(self._execute(f"routine.{name}", args))
+            return
+        lines = ["provenance: named routines (read-only list)", *routine_lines(self.app.routines)]
+        self.emit_block(lines)
+
     def handle_jobs(self, tokens: list[str]) -> None:
         lines: list[str] = []
         try:
@@ -179,8 +239,19 @@ class GatewayCommands:
                 lines.extend(
                     json_block(self.app.jobs.cancel(tokens[1]), sort_keys=False)
                 )
+            elif tokens[0] == "retry" and len(tokens) >= 2:
+                lines.extend(json_block(self.app.jobs.retry(tokens[1]), sort_keys=False))
+            elif tokens[0] == "pause" and len(tokens) >= 2:
+                lines.extend(json_block(self.app.jobs.pause(tokens[1]), sort_keys=False))
+            elif tokens[0] == "resume" and len(tokens) >= 2:
+                lines.extend(json_block(self.app.jobs.resume(tokens[1]), sort_keys=False))
+            elif tokens[0] == "notifications":
+                for item in self.app.jobs.notifications(limit=20):
+                    lines.append(f"[{item['ts']}] {item['job_id']}: {item['line']}")
+                if len(lines) == 1:
+                    lines.append("No notifications.")
             else:
-                lines.append("usage: jobs | jobs status ID | jobs logs ID | jobs cancel ID")
+                lines.append("usage: jobs | jobs status ID | jobs logs ID | jobs cancel|pause|resume|retry ID | jobs notifications")
         except Exception as exc:
             lines.append(str(exc))
         self.emit_block(lines)

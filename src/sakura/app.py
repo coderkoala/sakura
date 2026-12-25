@@ -17,6 +17,7 @@ from .executor import Executor
 from .jobs import JobManager
 from .library import Library
 from .library import load as load_library
+from .local_commands import LocalConfig, load_local, local_capabilities
 from .manifest import ManifestLoad, load_manifest
 from .manifest_bridge import ManifestBridge, build_manifest_bridge
 from .mcp import McpAccess, load_mcp, mcp_capabilities
@@ -27,6 +28,7 @@ from .planner import Planner
 from .plans import plan_capability
 from .policy import Policy
 from .remote import RemoteConfig, load_remote, remote_capabilities
+from .routines import RoutineConfig, load_routines, routine_capabilities
 from .runtime import RuntimePaths
 from .service import ModelServiceManager
 from .session import SessionManager
@@ -64,6 +66,8 @@ class SakuraApp:
     web: WebAccess
     browser: BrowserAccess
     undo: UndoStore
+    local: LocalConfig
+    routines: RoutineConfig
     config_file: Path
 
     @classmethod
@@ -92,15 +96,6 @@ class SakuraApp:
         on_shelf = [*library.capabilities, *mcp_capabilities(mcp)]
         for capability in on_shelf:
             registry.register(capability)
-        shelf_caps = [
-            *on_shelf,
-            *tidy_capabilities(),
-            *pdf_capabilities(),
-            *undo_capabilities(),
-        ]
-        shelf = Shelf(shelf_caps, {name: server.about for name, server in mcp.config.servers.items()})
-        if shelf_caps:
-            registry.register(find_capability(shelf))
         web = WebAccess(config)
         browser = BrowserAccess(config, paths.data_dir / "browser", paths.repo_root / "browser")
         policy = Policy(web)
@@ -134,6 +129,34 @@ class SakuraApp:
         model_service = ModelServiceManager(
             config, models, paths.systemd_user_dir, package_manager=model_packages
         )
+        jobs = JobManager(
+            db,
+            executor,
+            systemd_dir=paths.systemd_user_dir,
+            default_timeout_s=config.job_default_timeout_s,
+            repo_root=paths.repo_root,
+            session_manager=sessions,
+        )
+        tasks = TaskManager(db, executor, session_manager=sessions)
+        registry.register(plan_capability(registry, tasks))
+        local = load_local(paths.local_path)
+        local_caps = list(local_capabilities(local))
+        for capability in local_caps:
+            registry.register(capability)
+        routines = load_routines(paths.routines_path)
+        routine_caps = routine_capabilities(routines, registry, tasks)
+        for capability in routine_caps:
+            registry.register(capability)
+        shelf_caps = [
+            *on_shelf,
+            *tidy_capabilities(),
+            *pdf_capabilities(),
+            *undo_capabilities(),
+            *local_caps,
+            *routine_caps,
+        ]
+        shelf = Shelf(shelf_caps, {name: server.about for name, server in mcp.config.servers.items()})
+        registry.register(find_capability(shelf))
         planner = Planner(
             config=config,
             models=models,
@@ -150,16 +173,6 @@ class SakuraApp:
             model_service=model_service,
             documents=documents,
         )
-        jobs = JobManager(
-            db,
-            executor,
-            systemd_dir=paths.systemd_user_dir,
-            default_timeout_s=config.job_default_timeout_s,
-            repo_root=paths.repo_root,
-            session_manager=sessions,
-        )
-        tasks = TaskManager(db, executor, session_manager=sessions)
-        registry.register(plan_capability(registry, tasks))
         app = cls(
             paths=paths,
             config=config,
@@ -186,6 +199,8 @@ class SakuraApp:
             web=web,
             browser=browser,
             undo=undo,
+            local=local,
+            routines=routines,
             config_file=Path(config_path).expanduser() if config_path is not None else paths.config_file,
         )
         app.set_web(config.web_mode)
