@@ -1076,6 +1076,9 @@ class Gateway(GatewayCommands):
         if command == "memory":
             self.handle_memory(tokens[1:])
             return True
+        if command == "contacts":
+            self.handle_contacts(tokens[1:])
+            return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])
             return True

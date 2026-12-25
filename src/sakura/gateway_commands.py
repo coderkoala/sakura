@@ -9,6 +9,7 @@ from .manifest_bridge import (
     format_bridge_catalog,
     format_bridge_payload,
 )
+from .contacts import city_today, format_card, summary_line, summary_of
 from .render import (
     capability_lines,
     json_block,
@@ -34,6 +35,7 @@ class GatewayCommands:
                 "  tasks [list|show ID|run ID|resume ID|pause ID|cancel ID|retry ID]  durable multi-step tasks",
                 "  docs [list|status|search QUERY|verify]  opt-in local document index",
                 "  memory [search Q|add SCOPE TEXT|delete ID]  explicit user/project memory",
+                "  contacts [list|search Q|show NAME|due]  local contact cards and reach-out cadence (add/edit via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -475,6 +477,40 @@ class GatewayCommands:
                 lines.append("usage: memory | memory search QUERY | memory add user|project [PATH] TEXT | memory delete ID")
         except Exception as exc:
             lines.append(str(exc))
+        self.emit_block(lines)
+
+    def handle_contacts(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            if not tokens or tokens[0] == "list":
+                today = city_today()
+                contacts = self.app.contacts.list()
+                for contact in contacts:
+                    lines.append(summary_line(summary_of(contact, today)))
+                if not contacts:
+                    lines.append("No contacts.")
+            elif tokens[0] == "search" and len(tokens) >= 2:
+                today = city_today()
+                results = self.app.contacts.search(" ".join(tokens[1:]), limit=10)
+                for contact in results:
+                    lines.append(summary_line(summary_of(contact, today)))
+                if not results:
+                    lines.append("No contacts match that search.")
+            elif tokens[0] == "show" and len(tokens) >= 2:
+                card = self.app.contacts.card(" ".join(tokens[1:]))
+                lines.extend(format_card(card))
+            elif tokens[0] == "due":
+                contacts = self.app.contacts.due()
+                for contact in contacts:
+                    overdue = contact.get("reach_out_overdue_days")
+                    when = f" ({overdue} day(s) overdue)" if overdue and overdue > 0 else ""
+                    lines.append(f"{summary_line(contact)} — due {contact.get('reach_out_due')}{when}")
+                if not contacts:
+                    lines.append("No contacts are due for a reach-out.")
+            else:
+                lines.append("usage: contacts | contacts search QUERY | contacts show NAME | contacts due")
+        except Exception as exc:
+            lines.append(f"error: {exc}")
         self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 10
 
 MIGRATION_1 = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -335,6 +335,43 @@ MIGRATION_9 = """
 ALTER TABLE approvals ADD COLUMN used_by_job TEXT;
 """
 
+MIGRATION_10 = """
+CREATE TABLE IF NOT EXISTS contacts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  aliases_json TEXT NOT NULL DEFAULT '[]',
+  emails_json TEXT NOT NULL DEFAULT '[]',
+  phones_json TEXT NOT NULL DEFAULT '[]',
+  org TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT '',
+  how_met TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  timezone TEXT NOT NULL DEFAULT '',
+  language TEXT NOT NULL DEFAULT '',
+  reply_latency_hours INTEGER,
+  last_contacted TEXT,
+  birthday TEXT,
+  cadence_weeks INTEGER NOT NULL DEFAULT 0,
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  vip INTEGER NOT NULL DEFAULT 0,
+  search_text TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_contacts_name ON contacts(name);
+CREATE VIRTUAL TABLE IF NOT EXISTS contacts_fts USING fts5(content);
+CREATE TRIGGER IF NOT EXISTS contacts_ai AFTER INSERT ON contacts BEGIN
+  INSERT INTO contacts_fts(rowid, content) VALUES (new.id, new.search_text);
+END;
+CREATE TRIGGER IF NOT EXISTS contacts_ad AFTER DELETE ON contacts BEGIN
+  DELETE FROM contacts_fts WHERE rowid = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS contacts_au AFTER UPDATE ON contacts BEGIN
+  DELETE FROM contacts_fts WHERE rowid = old.id;
+  INSERT INTO contacts_fts(rowid, content) VALUES (new.id, new.search_text);
+END;
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -345,6 +382,7 @@ MIGRATIONS = [
     (7, MIGRATION_7),
     (8, MIGRATION_8),
     (9, MIGRATION_9),
+    (10, MIGRATION_10),
 ]
 
 

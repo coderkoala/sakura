@@ -15,6 +15,7 @@ from .piped import left_unread
 from .terminal import safe_output
 from .evals import CATEGORIES
 from .web_cli import add_parser as add_web_parser
+from .contacts_cli import add_parser as add_contacts_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -147,6 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_kit_parser(sub)
     add_mcp_parser(sub)
     add_web_parser(sub)
+    add_contacts_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)
@@ -352,7 +354,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dry-run", action="store_true")
     _add_json(sp)
     sp = data_sub.add_parser("delete")
-    sp.add_argument("--scope", choices=("memories", "conversations", "all"), required=True)
+    sp.add_argument("--scope", choices=("memories", "conversations", "contacts", "all"), required=True)
     sp.add_argument("--apply", action="store_true")
     sp.add_argument("--dry-run", action="store_true")
     _add_json(sp)

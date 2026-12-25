@@ -118,6 +118,13 @@ class MatchingTests(InstantCase):
         )
         self.assertIsNone(find_match("what time is it", [original, duplicate]))
 
+    def test_the_more_specific_fit_wins_a_generic_phrase(self):
+        # A free-name contact card ("who is <name>") must not steal a concrete port question.
+        self.assertEqual(
+            find_match("who is listening on port 8080", self.app.registry.list()).capability.id,
+            "ports.port",
+        )
+
     def test_other_words_for_the_same_thing_are_understood(self):
         self.assertEqual(find_match("what is using the ram", self.app.registry.list()).capability.id, "programs.running")
         self.assertEqual(find_match("how much free space is left on my root drive", self.app.registry.list()).capability.id, "system.status")

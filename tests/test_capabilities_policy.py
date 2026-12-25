@@ -158,6 +158,8 @@ class CapabilityRegistryTests(unittest.TestCase):
             "media.convert": {"input": "a.mp3", "format": "opus"},
             "memory.search": {"query": "x"},
             "memory.save": {"content": "a note"},
+            "contacts.find": {"query": "x"},
+            "contacts.card": {"name": "Priya"},
             "docs.search": {"query": "x"},
             "tools.find": {"about": "sound"},
             "files.search": {},
