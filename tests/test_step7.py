@@ -17,6 +17,7 @@ from support import make_app, write_executable
 from test_offline_ux import unreachable_config
 
 from sakura import local_commands, routines
+from sakura.approvals import ApprovalError
 from sakura.cli import build_parser
 from sakura.config import config_from_dict
 from sakura.gateway import Gateway
@@ -518,6 +519,92 @@ class JobScheduleTests(Step7Case):
         self.assertEqual(result["state"], "succeeded", result["error"])
         self.assertEqual((self.work / "marker").read_text(), "planned")
         self.assertTrue(any(item["job_id"] == job["id"] for item in app.jobs.notifications()))
+
+    def test_approved_job_retry_is_scoped_to_its_own_job_and_approval(self):
+        script = self.work / "flaky.py"
+        write_executable(
+            script,
+            """#!/usr/bin/env python3
+import pathlib, sys
+base = pathlib.Path(__file__).with_name("flaky")
+count = pathlib.Path(__file__).with_name("flaky-count")
+cmd, value = sys.argv[1], sys.argv[2]
+if cmd == "run":
+    n = int(count.read_text()) if count.exists() else 0
+    count.write_text(str(n + 1))
+    if n == 0:
+        print("first attempt fails", file=sys.stderr)
+        sys.exit(4)
+    base.write_text(value)
+    print("wrote", value)
+    sys.exit(0)
+if cmd == "check":
+    ok = base.exists() and base.read_text() == value
+    print(f"ok {value}" if ok else "missing")
+    sys.exit(0 if ok else 1)
+sys.exit(2)
+""",
+        )
+        run_line = f"run = [{json.dumps(str(script))}, \"run\", \"{{value}}\"]"
+        check_line = f"check = [{json.dumps(str(script))}, \"check\", \"{{value}}\"]"
+        local_toml = (
+            "[commands.flaky]\n"
+            "description = \"A changing command that fails once, then writes {value}\"\n"
+            + run_line + "\n"
+            + check_line + "\n"
+            + "expect = \"ok {value}\"\n"
+            + "changes = true\n"
+            + "timeout_s = 10\n"
+            + "[commands.flaky.args]\n"
+            + "value = \"[a-z0-9-]{1,20}\"\n"
+        )
+        (self.sakura_home / "local.toml").write_text(local_toml, encoding="utf-8")
+        app = self.make()
+        with self.assertRaises(JobApprovalRequired) as caught:
+            app.jobs.submit_capability(
+                "local.flaky", {"value": "twice"}, max_attempts=2, retry_base_seconds=0
+            )
+        approval_id = caught.exception.approval_id
+        app.approvals.approve(approval_id, caught.exception.digest)
+        job = app.jobs.submit_capability(
+            "local.flaky", {"value": "twice"}, approval_id=approval_id,
+            max_attempts=2, retry_base_seconds=0,
+        )
+        first = app.jobs.run_once()
+        self.assertEqual((first["id"], first["state"], first["attempts"]), (job["id"], "scheduled", 1))
+        self.assertIn("first attempt fails", first["error"])
+        used = app.approvals.get(approval_id)
+        self.assertEqual((used["status"], used["used_by_job"]), ("used", job["id"]))
+        self.assertFalse((script.parent / "flaky").exists())
+
+        # Another job id cannot borrow the consumed approval, and exact args are still required.
+        stolen = app.executor.execute(
+            "local.flaky", {"value": "twice"}, actor="user", source="job",
+            approval_id=approval_id, job_id="job_other",
+        )
+        self.assertEqual(stolen.status, "approval_invalid")
+        with self.assertRaises(ApprovalError):
+            app.approvals.consume(
+                approval_id, "local.flaky", "0" * 64, job_id=job["id"], reuse_job=True
+            )
+        self.assertFalse((script.parent / "flaky").exists())
+
+        second = app.jobs.run_once()
+        self.assertEqual((second["id"], second["state"], second["attempts"]), (job["id"], "succeeded", 2))
+        self.assertEqual(second["error"], None)
+        self.assertTrue(second["verification"]["passed"])
+        self.assertEqual((script.parent / "flaky").read_text(), "twice")
+
+        # Normal single-use still rejects a direct reuse after the job.
+        again = app.executor.execute(
+            "local.flaky", {"value": "twice"}, actor="user", source="cli", approval_id=approval_id
+        )
+        self.assertEqual(again.status, "approval_invalid")
+        rows = app.db.conn.execute(
+            "SELECT status, approval_id FROM execution_records WHERE capability_id = 'local.flaky' ORDER BY id"
+        ).fetchall()
+        self.assertIn(("failed", approval_id), [(row["status"], row["approval_id"]) for row in rows])
+        self.assertIn(("succeeded", approval_id), [(row["status"], row["approval_id"]) for row in rows])
 
     def test_scheduled_local_command_and_cli_options(self):
         self.touch_local()

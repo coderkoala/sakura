@@ -331,6 +331,10 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_notifications_job ON notifications(job_id, id);
 """
 
+MIGRATION_9 = """
+ALTER TABLE approvals ADD COLUMN used_by_job TEXT;
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -340,6 +344,7 @@ MIGRATIONS = [
     (6, MIGRATION_6),
     (7, MIGRATION_7),
     (8, MIGRATION_8),
+    (9, MIGRATION_9),
 ]
 
 
