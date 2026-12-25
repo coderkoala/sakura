@@ -9,6 +9,7 @@ from .browser import BrowserAccess, browser_capabilities
 from .builtins import default_registry
 from .capabilities import Capability, CapabilityContext, CapabilityRegistry
 from .config import Config, load_config
+from .contacts import ContactStore, contact_capabilities
 from .conversations import ConversationStore
 from .data import DataManager
 from .db import Database
@@ -50,6 +51,7 @@ class SakuraApp:
     approvals: ApprovalStore
     audit: AuditLog
     memory: MemoryStore
+    contacts: ContactStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -106,6 +108,7 @@ class SakuraApp:
         audit = AuditLog(db)
         undo = UndoStore(db)
         memory = MemoryStore(db, default_ttl_days=config.memory_default_ttl_days)
+        contacts = ContactStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -114,6 +117,7 @@ class SakuraApp:
             memory,
             conversations,
             audit,
+            contacts=contacts,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -124,6 +128,7 @@ class SakuraApp:
             approval_ttl_seconds=config.approval_ttl_seconds,
             memory_store=memory,
             document_store=documents,
+            contact_store=contacts,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -153,6 +158,7 @@ class SakuraApp:
         shelf_caps = [
             *on_shelf,
             *([registry.get("shell.run")] if registry.has("shell.run") else []),
+            *contact_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -186,6 +192,7 @@ class SakuraApp:
             approvals=approvals,
             audit=audit,
             memory=memory,
+            contacts=contacts,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -237,7 +244,7 @@ class SakuraApp:
 
     def context(self) -> CapabilityContext:
         return CapabilityContext(
-            cwd=str(Path.cwd()), memory=self.memory, documents=self.documents
+            cwd=str(Path.cwd()), memory=self.memory, documents=self.documents, contacts=self.contacts
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

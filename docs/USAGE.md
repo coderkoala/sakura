@@ -139,9 +139,11 @@ sakura models service start|stop|restart|enable|disable|uninstall [--dry-run]
 sakura memory add --scope user|project [--project PATH] [--sensitive] [--source S] [--expires-in D|--expires-at WHEN] TEXT
 sakura memory list|search QUERY [--include-expired]|show ID [--reveal]|edit ID [--sensitive|--normal] [--expires-in D|--expires-at WHEN|--clear-expiry] TEXT|delete ID
 sakura memory export [--out F] [--include-sensitive]|import F
+sakura contacts add NAME [--alias A] [--email E] [--phone P] [--org O] [--role R] [--how-met TEXT] [--notes TEXT] [--timezone TZ] [--language L] [--reply-latency-hours N] [--last-contacted DATE|today|yesterday] [--birthday MM-DD] [--cadence-weeks N] [--tag T] [--vip]
+sakura contacts list [--limit N]|search QUERY...|show REF|edit REF [fields...] [--clear FIELD ...]|due [--within-days N]|delete REF
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1007,6 +1009,42 @@ sakura ask --timeout 30 --json "list local ports"     # one JSON payload, overal
 sakura ask --no-stream "blocking request"             # non-streaming (streamed=false)
 ```
 
+## Contacts (local people)
+
+Sakura keeps an explicit local contact store for the people you deal with. It is never
+filled automatically from mail, calendar, browser history or shell history; you add and
+edit contacts yourself. Each contact can hold aliases, emails, phones, organisation, role,
+how you met, private notes (things to remember such as preferences or family), IANA
+timezone, language, typical reply latency in hours, last-contacted date, birthday
+(`MM-DD`), reach-out cadence in weeks, tags and a VIP flag.
+
+`sakura contacts show REF` prints a card: title/org, contact details, how you met, last
+spoke with days ago, reply latency, timezone/language, birthday, reach-out cadence and
+whether it is overdue, tags and notes. `REF` can be an id, name, alias, email or phone; an
+ambiguous name lists matching ids instead of guessing. `contacts search` searches names,
+aliases, emails, phones, organisations, roles, how-met, notes, tags, timezone and language;
+`contacts due [--within-days N]` lists contacts whose cadence is due or coming due soon;
+`contacts edit` updates selected fields and `--clear FIELD` clears a field (`--email`,
+`--phone`, `--alias`, `--tag` replace that list). Deletion uses secure SQLite deletion.
+
+The gateway also accepts `contacts [list|search Q|show NAME|due]`. Read-only typed
+capabilities `contacts.find`, `contacts.card` and `contacts.due` answer instant questions
+such as `who is Priya`, `what is Priya's email`, `look up contact Priya`,
+`who do I know at Acme` and `who should I reach out to`; they are local-only and verified by
+re-reading the store. If a name is not in contacts, `contacts.card` returns not-found and
+lets the question fall through to the model rather than claiming the person does not exist.
+
+```bash
+sakura contacts add "Priya Sharma" --alias Priya --email priya@example.com \
+  --org Acme --role "Product lead" --how-met "met at a conference" \
+  --notes "prefers tea; kids: Maya" --timezone Asia/Kathmandu --language Nepali \
+  --reply-latency-hours 4 --last-contacted 2026-12-04 --birthday 05-14 \
+  --cadence-weeks 2 --tag work --vip
+sakura contacts show Priya
+sakura contacts due
+sakura contacts edit Priya --last-contacted today --clear notes
+```
+
 ## Memory, conversations and private data lifecycle
 
 - Explicit memory scopes: `user` and `project` (`--project PATH`; stored resolved).
@@ -1042,16 +1080,17 @@ sakura ask --no-stream "blocking request"             # non-streaming (streamed=
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v1` JSON
-    bundle of active memories + all conversations with a canonical SHA-256 integrity
-    digest.
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v2` JSON
+    bundle of active memories + all conversations + contacts with a canonical SHA-256
+    integrity digest (v1 bundles are still accepted on verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
-    (identical memories/conversation IDs skipped); `--replace --apply` requires
-    `--confirm-replace`. Validation is atomic and tampered checksums/invalid entries
-    change nothing. Bundle restore preserves provenance, sensitivity, expiry, message
-    timestamps and metadata.
-  - `data delete --scope memories|conversations|all` previews by default and requires
-    `--apply`; `data prune` does the same for expired/retained data.
+    (identical memories/contact records and conversation IDs skipped); `--replace --apply`
+    requires `--confirm-replace`. Validation is atomic and tampered checksums/invalid
+    entries change nothing. Bundle restore preserves provenance, sensitivity, expiry,
+    message timestamps and metadata.
+  - `data delete --scope memories|conversations|contacts|all` previews by default and
+    requires `--apply`; `data prune` does the same for expired/retained data. Live
+    verification includes contacts FTS consistency.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits

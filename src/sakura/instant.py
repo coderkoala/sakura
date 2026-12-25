@@ -358,6 +358,13 @@ def find_match(text: str, capabilities: Iterable[Capability], *, require_ready: 
                 best = Match(capability, args, template.phrase, coverage, rank[0], rank)
         if best is not None:
             candidates.append(best)
+    if not candidates:
+        return None
+    if len(candidates) > 1:
+        # The one that matched more of the user's literal words is the more specific fit: "who is listening on
+        # port 8080" is ports.port, not a free-name contact card. Equally specific fits still go to the model.
+        most_literal = max(match.rank[1] for match in candidates)
+        candidates = [match for match in candidates if match.rank[1] == most_literal]
     if len(candidates) != 1:
         return None
     return candidates[0]

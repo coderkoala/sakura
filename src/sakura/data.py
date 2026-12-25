@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .audit import AuditLog
+from .contacts import ContactError, ContactStore, normalize_contact_entry
 from .conversations import ConversationError, ConversationStore
 from .db import Database, utc_now
 from .memory import MemoryError, MemoryStore
@@ -25,7 +26,8 @@ from .privacy import (
     write_private_json,
 )
 
-DATA_EXPORT_SCHEMA = "sakura.data-export/v1"
+DATA_EXPORT_SCHEMA = "sakura.data-export/v2"
+DATA_EXPORT_SCHEMAS = ("sakura.data-export/v1", "sakura.data-export/v2")
 
 
 class DataError(ValueError):
@@ -52,6 +54,17 @@ def _memory_key(entry: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _contact_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return tuple(
+        tuple(entry.get(key) or []) if key in ("aliases", "emails", "phones", "tags") else entry.get(key)
+        for key in (
+            "name", "aliases", "emails", "phones", "org", "role", "how_met", "notes",
+            "timezone", "language", "reply_latency_hours", "last_contacted", "birthday",
+            "cadence_weeks", "tags", "vip",
+        )
+    )
+
+
 class DataManager:
     def __init__(
         self,
@@ -61,6 +74,7 @@ class DataManager:
         conversations: ConversationStore,
         audit: AuditLog,
         *,
+        contacts: ContactStore | None = None,
         conversation_retention_days: int = 0,
     ):
         self.db = db
@@ -68,6 +82,7 @@ class DataManager:
         self.memory = memory
         self.conversations = conversations
         self.audit = audit
+        self.contacts = contacts
         self.conversation_retention_days = int(conversation_retention_days)
 
     # ------------------------------------------------------------------
@@ -76,6 +91,7 @@ class DataManager:
     def export_data(self, *, include_sensitive: bool = False) -> dict[str, Any]:
         memories = self.memory.export_data(include_sensitive=include_sensitive)
         conversations = self.conversations.export_data()
+        contacts = self.contacts.export_data() if self.contacts is not None else []
         bundle: dict[str, Any] = {
             "schema_version": DATA_EXPORT_SCHEMA,
             "exported_at": utc_now(),
@@ -84,6 +100,7 @@ class DataManager:
             "omitted_expired_memories": memories["omitted_expired"],
             "memories": memories["memories"],
             "conversations": conversations["conversations"],
+            "contacts": contacts,
         }
         bundle["integrity"] = {
             "algorithm": "sha256",
@@ -97,9 +114,10 @@ class DataManager:
     def _validate_bundle(self, payload: Any) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise DataError("data export must be a JSON object", code="backup_schema")
-        if payload.get("schema_version") != DATA_EXPORT_SCHEMA:
+        schema_version = payload.get("schema_version")
+        if schema_version not in DATA_EXPORT_SCHEMAS:
             raise DataError(
-                f"unsupported data export schema: {payload.get('schema_version')!r}",
+                f"unsupported data export schema: {schema_version!r}",
                 code="backup_schema",
             )
         integrity = payload.get("integrity")
@@ -139,14 +157,25 @@ class DataManager:
                 conversations.append(normalized)
         except ConversationError as exc:
             raise DataError(f"invalid conversation entry: {exc}", code="backup_invalid_entry") from exc
+        contacts_raw = payload.get("contacts", [])
+        if not isinstance(contacts_raw, list):
+            raise DataError("data export contacts must be a list", code="backup_invalid_entry")
+        try:
+            contacts = [
+                normalize_contact_entry(raw, require_timestamps=True)
+                for raw in contacts_raw
+            ]
+        except ContactError as exc:
+            raise DataError(f"invalid contact entry: {exc}", code="backup_invalid_entry") from exc
         return {
-            "schema_version": DATA_EXPORT_SCHEMA,
+            "schema_version": schema_version,
             "exported_at": payload.get("exported_at"),
             "include_sensitive": bool(payload.get("include_sensitive", False)),
             "omitted_sensitive_memories": int(payload.get("omitted_sensitive_memories") or 0),
             "omitted_expired_memories": int(payload.get("omitted_expired_memories") or 0),
             "memories": memories,
             "conversations": conversations,
+            "contacts": contacts,
         }
 
     def _load_bundle_file(self, path: str | Path) -> dict[str, Any]:
@@ -191,6 +220,7 @@ class DataManager:
             )
         memories = validated["memories"]
         conversations = validated["conversations"]
+        contacts = validated["contacts"]
 
         existing_memory_keys = {
             _memory_key(item)
@@ -202,9 +232,15 @@ class DataManager:
             item["conversation_id"]
             for item in self.conversations.list_conversations(limit=100000)
         }
+        existing_contact_keys = (
+            {_contact_key(entry) for entry in self.contacts.export_data()}
+            if self.contacts is not None
+            else set()
+        )
         if replace:
             memories_to_add = list(memories)
             conversations_to_add = list(conversations)
+            contacts_to_add = list(contacts)
         else:
             memories_to_add = [
                 entry for entry in memories if _memory_key(entry) not in existing_memory_keys
@@ -214,10 +250,13 @@ class DataManager:
                 for entry in conversations
                 if entry["conversation_id"] not in existing_conversation_ids
             ]
+            contacts_to_add = [
+                entry for entry in contacts if _contact_key(entry) not in existing_contact_keys
+            ]
         messages_to_add = sum(len(conv["messages"]) for conv in conversations_to_add)
         result: dict[str, Any] = {
             "file": str(p),
-            "schema_version": DATA_EXPORT_SCHEMA,
+            "schema_version": validated["schema_version"],
             "mode": "replace" if replace else "merge",
             "applied": False,
             "include_sensitive": validated["include_sensitive"],
@@ -234,15 +273,23 @@ class DataManager:
                 "skipped_existing": len(conversations) - len(conversations_to_add),
                 "messages_to_add": messages_to_add,
             },
+            "contacts": {
+                "in_bundle": len(contacts),
+                "to_add": len(contacts_to_add),
+                "skipped_existing": len(contacts) - len(contacts_to_add),
+            },
             "warnings": warnings,
         }
         if not apply:
             return result
+        if contacts_to_add and self.contacts is None:
+            raise DataError("contact store is not available", code="backup_invalid_entry")
 
         try:
             if replace:
                 self.db.conn.execute("DELETE FROM conversations")
                 self.db.conn.execute("DELETE FROM memories")
+                self.db.conn.execute("DELETE FROM contacts")
             for entry in memories_to_add:
                 self.db.conn.execute(
                     """INSERT INTO memories(
@@ -274,6 +321,9 @@ class DataManager:
                             message["metadata_json"],
                         ),
                     )
+            for entry in contacts_to_add:
+                assert self.contacts is not None
+                self.contacts.insert_normalized(entry, commit=False)
             self.db.conn.commit()
         except Exception:
             self.db.conn.rollback()
@@ -285,6 +335,7 @@ class DataManager:
             "memories": len(memories_to_add),
             "conversations": len(conversations_to_add),
             "messages": messages_to_add,
+            "contacts": len(contacts_to_add),
         }
         return result
 
@@ -326,8 +377,8 @@ class DataManager:
         }
 
     def delete(self, scope: str, *, apply: bool = False) -> dict[str, Any]:
-        if scope not in ("memories", "conversations", "all"):
-            raise DataError("scope must be memories, conversations or all")
+        if scope not in ("memories", "conversations", "contacts", "all"):
+            raise DataError("scope must be memories, conversations, contacts or all")
         memories_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         )
@@ -336,6 +387,9 @@ class DataManager:
         ).fetchone()
         messages_count = int(conv_row[0] or 0)
         conversations_count = int(conv_row[1] or 0)
+        contacts_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0]
+        )
         result = {
             "scope": scope,
             "applied": False,
@@ -344,6 +398,7 @@ class DataManager:
             if scope in ("conversations", "all")
             else 0,
             "messages": messages_count if scope in ("conversations", "all") else 0,
+            "contacts": contacts_count if scope in ("contacts", "all") else 0,
         }
         if apply:
             try:
@@ -351,11 +406,13 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM memories")
                 if scope in ("conversations", "all"):
                     self.db.conn.execute("DELETE FROM conversations")
+                if scope in ("contacts", "all"):
+                    self.db.conn.execute("DELETE FROM contacts")
                 self.db.conn.commit()
             except Exception:
                 self.db.conn.rollback()
                 raise
-            if result["memories"] or result["messages"]:
+            if result["memories"] or result["messages"] or result["contacts"]:
                 self.db.secure_vacuum()
             result["applied"] = True
         return result
@@ -447,7 +504,17 @@ class DataManager:
         conversations_fts = int(
             self.db.conn.execute("SELECT COUNT(*) FROM conversations_fts").fetchone()[0]
         )
-        fts_ok = memories_count == memories_fts and conversations_messages == conversations_fts
+        contacts_count = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM contacts").fetchone()[0]
+        )
+        contacts_fts = int(
+            self.db.conn.execute("SELECT COUNT(*) FROM contacts_fts").fetchone()[0]
+        )
+        fts_ok = (
+            memories_count == memories_fts
+            and conversations_messages == conversations_fts
+            and contacts_count == contacts_fts
+        )
         if not fts_ok:
             errors.append(
                 {
@@ -485,6 +552,7 @@ class DataManager:
                         "table": conversations_messages,
                         "fts": conversations_fts,
                     },
+                    "contacts": {"table": contacts_count, "fts": contacts_fts},
                 },
                 "audit_chain": audit_chain,
             },
@@ -501,6 +569,7 @@ class DataManager:
                         "SELECT COUNT(DISTINCT conversation_id) FROM conversations"
                     ).fetchone()[0]
                 ),
+                "contacts": contacts_count,
             },
         }
         return report
@@ -566,7 +635,7 @@ class DataManager:
                 "warnings": warnings,
                 "summary": summary,
             }
-        if isinstance(payload, dict) and payload.get("schema_version") == DATA_EXPORT_SCHEMA:
+        if isinstance(payload, dict) and payload.get("schema_version") in DATA_EXPORT_SCHEMAS:
             checks["schema"]["ok"] = True
         try:
             validated = self._validate_bundle(payload)
@@ -592,6 +661,7 @@ class DataManager:
                 "messages": sum(
                     len(conv["messages"]) for conv in validated["conversations"]
                 ),
+                "contacts": len(validated["contacts"]),
                 "include_sensitive": validated["include_sensitive"],
                 "omitted_sensitive_memories": validated["omitted_sensitive_memories"],
                 "omitted_expired_memories": validated["omitted_expired_memories"],

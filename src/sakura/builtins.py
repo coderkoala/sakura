@@ -31,6 +31,7 @@ from .capabilities import (
 from .calc import calc_capability
 from .checkups import checkup_capabilities
 from .compare import compare_capabilities
+from .contacts import contact_capabilities
 from .documents import citation_text
 from .instant_caps import instant_capabilities
 from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
@@ -1165,7 +1166,7 @@ def default_registry() -> CapabilityRegistry:
     for capability in instant_capabilities():
         registry.register(capability)
     for capability in (
-        *checkup_capabilities(), *compare_capabilities(), *persona_capabilities(),
+        *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *persona_capabilities(),
         *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),
     ):
         registry.register(capability)

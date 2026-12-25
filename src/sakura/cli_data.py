@@ -234,6 +234,7 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     "schema_version": bundle["schema_version"],
                     "memories": len(bundle["memories"]),
                     "conversations": len(bundle["conversations"]),
+                    "contacts": len(bundle["contacts"]),
                     "omitted_sensitive_memories": bundle["omitted_sensitive_memories"],
                     "omitted_expired_memories": bundle["omitted_expired_memories"],
                 }
@@ -269,6 +270,10 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     f"skip existing {result['conversations']['skipped_existing']} "
                     f"({result['conversations']['messages_to_add']} message(s))"
                 )
+                print(
+                    f"  contacts: add {result['contacts']['to_add']}, "
+                    f"skip existing {result['contacts']['skipped_existing']}"
+                )
                 for warning in result.get("warnings", []):
                     print(f"warning: [{warning['code']}] {warning['message']}")
                 if not result["applied"]:
@@ -285,7 +290,8 @@ def _cmd_data(app: SakuraApp, args) -> int:
                 state = "Deleted" if result["applied"] else "Dry-run preview"
                 print(
                     f"{state}: scope={result['scope']} memories={result['memories']} "
-                    f"conversations={result['conversations']} messages={result['messages']}"
+                    f"conversations={result['conversations']} messages={result['messages']} "
+                    f"contacts={result['contacts']}"
                 )
                 if not result["applied"]:
                     print("No changes made; pass --apply to delete.")
@@ -334,7 +340,8 @@ def _cmd_data(app: SakuraApp, args) -> int:
                         summary = report["summary"]
                         print(
                             f"memories: {summary['memories']} (sensitive={summary['sensitive_memories']})  "
-                            f"conversations: {summary['conversations']}  messages: {summary['messages']}"
+                            f"conversations: {summary['conversations']}  messages: {summary['messages']}  "
+                            f"contacts: {summary['contacts']}"
                         )
                 else:
                     print(
@@ -346,7 +353,8 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     print(
                         f"memories: total={summary['memories_total']} active={summary['memories_active']} "
                         f"expired={summary['memories_expired']} sensitive={summary['memories_sensitive']}  "
-                        f"conversations: {summary['conversations']}  messages: {summary['messages']}"
+                        f"conversations: {summary['conversations']}  messages: {summary['messages']}  "
+                        f"contacts={summary['contacts']}"
                     )
                 for error in report.get("errors", []):
                     print(f"  error [{error['code']}]: {error['message']}")

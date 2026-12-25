@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v1`) covering active memories +
+- Data scope: versioned JSON bundle (`sakura.data-export/v2`; v1 still accepted) covering active memories +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -794,6 +794,28 @@ refuses seldom, because the estimate has a margin. Lines of emoji cost 2.8 times
 One limit is left. For a question about the present, such as who holds an office, Sakura itself warns when an answer is from the model's memory. With piped text it does not,
 because the answer is mostly in that text. Three questions that had nothing to do with the text were tried, and the model said each time that it answers from memory, and from when.
 
+### `R24` Local contacts store, cards and reach-out cadence — **IMPLEMENTED** (25 December 2026)
+
+First foundational slice from the owner's personal-assistant list (`5.1 Personal CRM card`,
+`1.9 Contact auto-card`, `5.2 Reach-out cadence` and the "things to remember" part of
+`5.4 Pre-meeting brief`). Details: [SPEC-contacts.md](SPEC-contacts.md).
+
+- SQLite migration 10 adds `contacts` + `contacts_fts` triggers; explicit add/list/search/
+  show/edit/due/delete CLI (`sakura contacts ...`), gateway `contacts` command and three
+  read-only local-only typed capabilities (`contacts.find`, `contacts.card`, `contacts.due`)
+  with independent re-read verification.
+- Fields cover names/aliases, emails, phones, org/role, how met, private notes, timezone,
+  language, reply latency, last-contacted date, birthday, cadence weeks, tags and VIP.
+  Validation rejects bad emails/phones/timezones/dates/control characters; ambiguity is
+  reported with ids rather than guessing.
+- `sakura data export` bumped to `sakura.data-export/v2` including contacts; v1 restore
+  still works; `data delete --scope contacts|all` previews and deletes securely; live verify
+  checks contacts FTS consistency.
+- `tests/test_contacts.py` adds 7 tests (store, validation, cadence/due, CLI, instant
+  answers, capabilities/verification, bundle v2/v1). Live throwaway-home smoke passed:
+  card/instant lookups, overdue reach-out answer, `do contacts.find` verified, v2 bundle
+  export/verify/delete/restore and live verify contacts FTS 1/1.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -821,6 +843,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R20` | Browser | A visible, signed-in browser that the owner and the local model share | **Implemented**, off by default, 9 of 12 where 10 were wanted |
 | `R21` | Planner | The loop around the model: goes on while it gets further, does not repeat what failed, always ends with an answer | **Implemented**, 12 of 12 held-out tasks where the old loop had 8 |
 | `R22` | MCP | Tools from programs that the owner declared and whose tools they have seen, with an approval for each call | **Implemented**, none by default |
+| `R24` | Personal assistant | Explicit local contacts store, contact cards/pre-send lookup, reach-out cadence, data bundle v2 integration | **Implemented** ([SPEC-contacts.md](SPEC-contacts.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -887,6 +910,11 @@ Smaller ideas (all now built; kept here as a record):
   bridge|namespaces|resolve` + gateway/completion discovery; built-ins always win;
   invalid/degraded manifests tolerated; strictly no execution (no subprocess/shell/
   network/model exposure).
+
+- R24: contacts are explicit local owner data only; no auto-import and no model write
+  capability yet; read-only capabilities are local-only and verified by re-reading with the
+  recorded `as_of` date; ambiguous names list candidate ids; no-match cards return
+  `found=false` so instant matching does not pre-empt general questions.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -963,6 +991,11 @@ model package where a model was used; evidence and exact output are in the linke
   `no-such-package-xyz` returned `installed=false` verified; `do packages.owner {"path":"/usr/bin/ls"}` resolved to
   `/usr/lib/cargo/bin/coreutils/ls` and returned `rust-coreutils` verified; instant `what version of bash is
   installed` answered `Package bash: version 5.3-2ubuntu1 (amd64) installed.`
+- **Contacts store/cards/reach-out cadence** (`SPEC-contacts.md`): tests in `tests/test_contacts.py` (7 tests) and
+  live throwaway-home smoke: `contacts add Priya Sharma` with last contact 21 days ago and 2-week cadence; card
+  showed `Last spoke: 2026-12-04 (21 days ago)` and `7 day(s) overdue`; instant `who is Priya` returned the card,
+  `who should I reach out to` returned the overdue contact, `do contacts.find` succeeded verified, v2 data export
+  included contacts (`0600`) and verified, delete/restore round-tripped and live verify reported contacts FTS 1/1.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

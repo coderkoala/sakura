@@ -74,6 +74,7 @@ src/sakura/
   terminal.py                  The gateway at a real terminal: colour, live status, streaming markdown, gauges, line editing; neutralises control characters
   memory.py                    Explicit user/project memory CRUD, FTS5, sensitivity/expiry/provenance; no implicit ingestion
   conversations.py             Local conversation store (separate from memory), optional/in-memory; inspect/delete/export/prune
+  contacts.py, contacts_cli.py Explicit local contacts: CRUD, cards/lookup, reach-out cadence, FTS search, read-only typed capabilities; included in data bundle v2
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes

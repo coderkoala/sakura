@@ -94,6 +94,7 @@ class Executor:
         approval_ttl_seconds: int = 600,
         memory_store: Any = None,
         document_store: Any = None,
+        contact_store: Any = None,
         session_manager: Any = None,
         undo_store: Any = None,
     ):
@@ -104,6 +105,7 @@ class Executor:
         self.approval_ttl_seconds = approval_ttl_seconds
         self.memory_store = memory_store
         self.document_store = document_store
+        self.contact_store = contact_store
         self.session_manager = session_manager
         self.undo_store = undo_store
 
@@ -116,6 +118,7 @@ class Executor:
             cwd=os.getcwd(),
             memory=self.memory_store,
             documents=self.document_store,
+            contacts=self.contact_store,
             web=web,
             undo_store=self.undo_store,
             ask_user=ask_user,
@@ -668,6 +671,7 @@ class Executor:
             default_timeout_s=capability.timeout_s,
             memory=ctx.memory,
             documents=ctx.documents,
+            contacts=ctx.contacts if ctx.contacts is not None else self.contact_store,
             web=ctx.web,
             undo_store=ctx.undo_store,
             ask_user=ask_user if ask_user is not None else ctx.ask_user,
