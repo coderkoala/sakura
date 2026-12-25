@@ -61,6 +61,7 @@ SUBCOMMANDS = [
     "mail",
     "capture",
     "self-health",
+    "nepal",
     "conversations",
     "data",
     "jobs",

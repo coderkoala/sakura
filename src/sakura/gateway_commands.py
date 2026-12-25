@@ -17,6 +17,7 @@ from .drafts import summary_line as draft_summary_line
 from .mail import mail_summary, triage_lines
 from .renewals import format_renewal, radar_lines
 from .selfhealth import health_lines
+from .nepal import bs_to_ad, calendar_lines, date_payload, parse_ad, parse_bs
 from .waiting import waiting_summary
 from .render import (
     capability_lines,
@@ -52,6 +53,7 @@ class GatewayCommands:
                 "  mail [triage|list|show ID|thread REF]  local mail index and unread triage queue (import/add via CLI)",
                 "  capture [inbox|show ID]  quick-capture inbox and triage suggestions (add/accept via CLI or hotkey)",
                 "  self-health              PA self-health: timer/worker, model endpoints, overdue/failed jobs, reminder delivery",
+                "  nepal [date [DATE]|calendar [DAYS]|festival NAME|today]  Bikram Sambat dates and Nepal festival calendar (remind via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -732,6 +734,73 @@ class GatewayCommands:
             lines = health_lines(result.output)
         else:
             lines = [f"error: {result.error or result.status}"]
+        self.emit_block(lines)
+
+    def handle_nepal(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            sub = tokens[0] if tokens else "date"
+            if sub in ("date", "convert"):
+                raw = tokens[1] if len(tokens) > 1 else "today"
+                if raw in ("--bs",) and len(tokens) > 2:
+                    raw = tokens[2]
+                    ad = bs_to_ad(*parse_bs(raw))
+                    info = date_payload(ad, input_kind="bs")
+                elif raw.lower() == "today":
+                    info = date_payload(city_today(), input_kind="today")
+                else:
+                    info = date_payload(parse_ad(raw), input_kind="ad")
+                lines.append("provenance: local Bikram Sambat date conversion (built-in table)")
+                lines.append(
+                    f"{info['ad']} ({info['weekday']}) = {info['bs']} BS = "
+                    f"{info['bs_formatted']} = {info['bs_nepali']}"
+                )
+                if info["bs_provisional"]:
+                    lines.append("(BS 2084+ is a provisional calendar projection)")
+            elif sub == "calendar":
+                payload: dict[str, Any] = {}
+                if len(tokens) > 1 and tokens[1].isdigit():
+                    payload["within_days"] = int(tokens[1])
+                result = self.app.executor.execute("nepal.calendar", payload, actor="user", source="cli")
+                if result.status == "succeeded" and result.output:
+                    lines = calendar_lines(result.output)
+                    if result.verification:
+                        lines.append(
+                            "verification: passed" if result.verification.get("passed") else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            elif sub == "festival" and len(tokens) > 1:
+                result = self.app.executor.execute(
+                    "nepal.calendar", {"query": " ".join(tokens[1:])}, actor="user", source="cli"
+                )
+                if result.status == "succeeded" and result.output:
+                    lines = calendar_lines(result.output)
+                    if result.verification:
+                        lines.append(
+                            "verification: passed" if result.verification.get("passed") else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            elif sub == "today":
+                result = self.app.executor.execute(
+                    "nepal.calendar", {"today_only": True}, actor="user", source="cli"
+                )
+                if result.status == "succeeded" and result.output:
+                    lines = calendar_lines(result.output)
+                    if result.verification:
+                        lines.append(
+                            "verification: passed" if result.verification.get("passed") else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            else:
+                lines.append(
+                    "usage: nepal [date [DATE]|calendar [DAYS]|festival NAME|today]  "
+                    "(schedule lead-up reminders with: sakura nepal remind NAME)"
+                )
+        except Exception as exc:
+            lines.append(f"error: {exc}")
         self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:
