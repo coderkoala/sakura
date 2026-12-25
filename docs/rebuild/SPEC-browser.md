@@ -176,3 +176,38 @@ The earlier 9 of 12 result remains as measured.
 - **Which sign-ins to copy?** Owner decision 10b: pull a named site on demand, e.g. `sakura browser sync reddit.com`
   (or a full URL); `--only`/`--except` remain, and every copy shows counts and asks first. Leave out the bank and
   mailbox unless you explicitly name them.
+
+## Live throwaway-home smoke (25 December 2026, KDE Plasma Wayland)
+
+A fresh throwaway `SAKURA_HOME`/config (`[browser] mode = "ask"`, `channel = "chromium"`, model verified in that
+home) ran the real gateway in a PTY with the local `llama-cpp-local` model against a visible Patchright/Chromium
+156.0.8078.4 driver serving controlled `browser.test` pages. The controlled local pages were served by the browser
+test fixture (`browser/tests/sites.js`) with its test-only `route`/`resolve`/`isPublic` hooks, because the product proxy
+(rule 13) still refuses local/private addresses; the Node driver, Sakura's browser capability layer, policy, approvals,
+executor, audit and CLI/gateway were the real ones. Driver socket mode was `0600`, profile mode `0700`, 11 Chromium
+processes ran with no `--headless` process, and `sakura browser close` removed the socket.
+
+1. **Open and read with one conversation looking approval.** Asking `Open https://browser.test/ in the browser window
+   and tell me exactly what the marker on that page says.` produced one pending `browser.open` approval with preview
+   `scope: conversation`, `mutates: false` and effect `open https://browser.test/`. Approving it and typing `y` executed
+   `browser.open` and `browser.read`; the answer returned the page marker `ZEPHYR-LANTERN-4711`. The first audit record
+   was `browser.open approval_required`, then `browser.open succeeded` (verified), then `browser.read succeeded` with
+   policy `allow` and no new approval.
+2. **Looking approval holds for later looking in the conversation.** Asking `Now follow the "Read on" link in that page
+   and tell me exactly what the second marker says.` required **zero** approvals: the plain link `browser.click` and
+   `browser.read` were allowed by the conversation-looking approval, and the answer returned `QUASAR-7788`.
+3. **Acting has its own exact approvals.** Asking `Open https://browser.test/form.html in the browser window, type
+   "hello smoke" into the Message field, and then press the Send button.` opened the page under the looking approval
+   (no new approval), then asked separately for:
+   - `browser.type`, preview `mutates: true`, `text: "hello smoke"`, effect `type this into 'Message' on browser.test`;
+   - `browser.click`, preview `mutates: true`, effect `press 'Send' on browser.test` (the page showed no conversation
+     `scope` on either acting card).
+   Approving each card before it ran ended with the controlled page at `https://browser.test/form.html`, title
+   `Message form`, showing `Sent: hello smoke`. The page snapshot did not contain the password field's value `hunter2`.
+4. **Audit and privacy.** `sakura audit verify --json` returned `ok: true`. Approvals were exactly three: `browser.open`
+   (`used`, conversation scope, mutates false), `browser.type` (`used`, mutates true), `browser.click` (`used`, mutates
+   true). Execution records covered `browser.open approval_required/succeeded`, `browser.read succeeded`,
+   `browser.click` (plain link) `succeeded`, `browser.open` (form URL) `succeeded`, `browser.type
+   approval_required/succeeded`, and `browser.click` (Send) `approval_required/succeeded`, all with verification passed
+   where executed. Dumping the execution records showed none of the page markers `ZEPHYR-LANTERN-4711`/`QUASAR-7788`,
+   the typed text `hello smoke`, or the password value `hunter2`; what the owner approved stays only with the approval.

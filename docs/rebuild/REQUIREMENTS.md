@@ -874,3 +874,63 @@ Smaller ideas (all now built; kept here as a record):
   bridge|namespaces|resolve` + gateway/completion discovery; built-ins always win;
   invalid/degraded manifests tolerated; strictly no execution (no subprocess/shell/
   network/model exposure).
+
+## Live verification and remaining gaps (25 December 2026)
+
+Live throwaway-home flows now verified (all using the real local `llama-cpp-local` model and a verified throwaway
+model package where a model was used; evidence and exact output are in the linked specs):
+
+- **Hotkey window** (`SPEC-hotkey.md`): real KDE Wayland PyQt6 window, quick prompt, exact approval dialog marked
+  `used`, MCP form question with typed answer and requestState, in-memory conversation (`conversations` 0).
+- **Personas, note retrieval and check-up route** (`SPEC-persona.md`, `SPEC-step4.md`, `SPEC-step5.md`): `?persona`
+  selection applied in the local prompt, user-note answer with `local sources:` citation, `?checkup` concise
+  verdict/findings/next step plus fixed route rendering in gateway and dispatch.
+- **Named routine and scheduled work** (`SPEC-step7.md`): durable task routine (`2 of 2 steps done and checked`),
+  command job retry with notification, scheduled changing job with 24 h post-due approval, and approved job retry
+  scoped to the same job (`used_by_job`).
+- **MCP server** (`SPEC-mcp.md`): interactive `mcp trust`, exact write-note approval, interactive form question with
+  requestState, in-process tool-list refresh refusing a changed tool, cross-process `mcp check`/re-trust, and local
+  model calling `mcp.notes.look` through the gateway.
+- **Document index with local embeddings configured** (`SPEC-step4.md`): add with vectors, hybrid vector-only search,
+  refresh (edit/delete/add) preserving embeddings, removal clearing roots/docs/chunks/vectors, all with a real local
+  loopback OpenAI-compatible embeddings service (deterministic vectors, not a neural embedding model).
+- **Web search** (`SPEC-web.md`): mode `ask` against the real local SearXNG, one conversation-scoped search approval,
+  pages opened and fetched metadata (URL/time/bytes/SHA-256) in audit, model answer with cited sources and
+  `audit verify` clean.
+- **Systemd jobs units** (`SPEC-step7.md`): `render`, `install --dry-run`, install into a temporary
+  `SAKURA_SYSTEMD_DIR`, `systemd-analyze verify` exit 0, and executing the installed service's `ExecStart` worker
+  command to process a due reminder; owner's real unit files untouched.
+- **Screen reading** (`SPEC-screen.md`): active-window and full-screen OCR on KDE Wayland with exact approval each
+  capture, single-use approval refusal, marker found, no image kept and private temp directory removed.
+- **Browser window** (`SPEC-browser.md`): visible Patchright/Chromium 156 against controlled `browser.test` pages,
+  one conversation-scoped looking approval, link/read without further approvals, separate approvals for typing
+  `hello smoke` and pressing `Send`, final page `Sent: hello smoke`, audit verify clean and no page text/typed
+  text/password values in execution records.
+
+Remaining gaps and owner-dependent setup (not failures of the live checks above):
+
+1. **Browser sign-ins and `sync`.** `sakura browser sync` is owner-only and was not run (by rule); copying Firefox
+   cookies, sign-in persistence across window restarts, and browser clear/off on real owner data remain unverified
+   live. The browser is off in the owner's real home until the owner runs `sakura browser setup` (if needed) and
+   chooses sites for `sakura browser sync`, then `sakura browser ask` or uses the gateway.
+2. **Browser controlled local pages.** The browser live smoke used the test fixture's route/resolve hooks because
+   the production proxy deliberately refuses local/private addresses; the earlier public `example.org` live run
+   remains the production-proxy evidence. Real signed-in public sites and sync remain owner-dependent.
+3. **Real local embedding model.** No neural embedding model is installed on this machine and the running
+   llama-server rejects embeddings; the live document-embedding check used a deterministic local loopback
+   OpenAI-compatible service. A real semantic embedding model/server on a loopback port (for example
+   `127.0.0.1:8081`) has not been exercised live.
+4. **Owner home enablement.** Screen reading is off by default (`sakura screen on` needed); the hotkey shortcut
+   `Ctrl+Alt+Space` must be added in KDE System Settings (`sakura hotkey --instructions`); browser starts off; MCP
+   servers must be declared/trusted; optional document roots must be added; web mode is `ask` by owner decision.
+   These live smokes used throwaway homes and left the owner's config/database untouched.
+5. **Systemd timer in the live user manager.** Units were installed only into a temporary directory and the
+   `ExecStart` worker was run directly; enabling the real `sakura-jobs.timer` with `systemctl --user` is still an
+   owner action after `sakura jobs systemd install`.
+6. **Remote computers.** Earlier remote-chain checks used a throwaway `sshd` on this laptop, not a real remote host;
+   the owner still needs to declare real hosts/commands in `remote.toml` before `remote.fleet` or remote plans
+   have live remote evidence.
+7. **KDE global shortcut trigger.** The hotkey window itself is live-tested; the KDE global shortcut binding is not
+   auto-installed and must be added by the owner, so its key-triggered activation is not live-tested.
+8. **Web search dependence.** Web lookup quality and availability depend on the local SearXNG container and public
+   internet; searches leave this computer to search engines and fetched pages are public internet content.
