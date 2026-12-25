@@ -12,10 +12,12 @@ from unittest import mock
 from support import make_app, make_config
 from test_offline_ux import unreachable_config
 
-from sakura import hotkey
+from sakura import hotkey, mcp
+from sakura.capabilities import Capability
 from sakura.cli import build_parser
 from sakura.egress import FakeModel
 from sakura.evals import EvalEnv, REMOTE
+from sakura.verify import VerificationResult
 
 
 class HotkeyCoreTests(unittest.TestCase):
@@ -115,6 +117,104 @@ class HotkeyCoreTests(unittest.TestCase):
                 self.assertEqual(env.deployed(), ["abc1234"])
 
 
+def test_question(**more):
+    schema = {
+        "type": "object",
+        "required": ["confirm"],
+        "properties": {
+            "confirm": {"type": "boolean", "title": "Confirm delete", "description": "Really delete it"},
+            "colour": {"type": "string", "enum": ["Red", "Blue"], "title": "Colour"},
+            "name": {"type": "string", "title": "Name"},
+        },
+    }
+    return mcp.elicitation_question("notes", "input", {"method": "elicitation/create", "params": {"message": "Really delete this?", "requestedSchema": schema, **more}})
+
+
+def add_ask_capability(app, *, always=False):
+    question = test_question()
+    def run(ctx, args):
+        answer = ctx.ask_user(question)
+        return {"reply": answer}
+
+    app.registry.register(Capability(
+        id="test.ask", description="Ask the user a test question.", args={}, risk=frozenset({"read"}),
+        permission="test question", idempotency="read-only", rollback="none",
+        preview_fn=lambda args, ctx: {"mutates": False, "effect": "ask a test question"},
+        run_fn=run, verify_fn=lambda ctx, args, output: VerificationResult(True, "asked"),
+        timeout_s=5.0, always_approval=always,
+    ))
+
+
+class MCPQuestionTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name).resolve()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)
+
+    def app(self, replies, *, always=False):
+        model = FakeModel(list(replies))
+        model.__enter__()
+        self.addCleanup(model.__exit__)
+        app = make_app(self.tmp, config=make_config(model.url))
+        self.addCleanup(app.close)
+        add_ask_capability(app, always=always)
+        return app, model
+
+    def test_question_fields_are_typed_and_validated(self):
+        question = test_question()
+        content, error = hotkey.answer_question_fields(question, {"confirm": "yes", "colour": "blue", "name": "Asha"})
+        self.assertEqual(error, "")
+        self.assertEqual(content, {"confirm": True, "colour": "Blue", "name": "Asha"})
+        content, error = hotkey.answer_question_fields(question, {"colour": "Blue"})
+        self.assertIsNone(content)
+        self.assertIn("required", error)
+        content, error = hotkey.answer_question_fields(question, {"confirm": "maybe"})
+        self.assertIsNone(content)
+        self.assertIn("answer true or false", error)
+        short = mcp.elicitation_question("notes", "input", {"method": "elicitation/create", "params": {
+            "message": "Name?", "requestedSchema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "minLength": 3}}},
+        }})
+        content, error = hotkey.answer_question_fields(short, {"name": "Al"})
+        self.assertIsNone(content)
+        self.assertIn("at least 3", error)
+        self.assertIn("Really delete this?", hotkey.question_text(question))
+        self.assertIn("Confirm delete", hotkey.question_text(question))
+
+    def test_session_shows_server_question_and_returns_answer(self):
+        app, model = self.app([{"tool": ("cap_test__ask", {})}, {"content": "All done."}])
+        seen, chunks = [], []
+        session = hotkey.HotkeySession(
+            app,
+            on_text=chunks.append,
+            ask_user=lambda question: (seen.append(question), {"action": "accept", "content": {"confirm": True}})[1],
+        )
+        result = session.ask("ask me")
+        self.assertEqual(result.status, "succeeded", result.error)
+        self.assertEqual(result.answer, "All done.")
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]["server"], "notes")
+        self.assertEqual(seen[0]["message"], "Really delete this?")
+        self.assertIn("accept", str(model.requests[1]["messages"]))
+        self.assertIn("All done.", "".join(chunks))
+
+    def test_session_passes_questioner_through_an_approved_action(self):
+        app, _model = self.app([{"tool": ("cap_test__ask", {})}, {"content": "Approved and answered."}], always=True)
+        approvals, questions = [], []
+        session = hotkey.HotkeySession(
+            app,
+            approval_callback=lambda payload: approvals.append(payload) or True,
+            ask_user=lambda question: questions.append(question) or {"action": "accept", "content": {"confirm": False}},
+        )
+        result = session.ask("ask after approval")
+        self.assertEqual(result.status, "succeeded", result.error)
+        self.assertEqual(result.answer, "Approved and answered.")
+        self.assertEqual([p["capability_id"] for p in approvals], ["test.ask"])
+        self.assertEqual(len(questions), 1)
+        self.assertEqual(questions[0]["tool"], "input")
+
+
 class KdialogTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -203,6 +303,80 @@ class KdialogTests(unittest.TestCase):
                 app.close()
 
 
+    def test_kdialog_server_question_accept_decline_cancel_and_retry(self):
+        question = test_question()
+        calls = []
+
+        def scripted(responses):
+            def run(argv):
+                calls.append(argv)
+                return responses.pop(0)
+            return run
+
+        def box(code=0, out=""):
+            return SimpleNamespace(returncode=code, stdout=out, stderr="")
+
+        result = hotkey.ask_kdialog_question(question, run=scripted([
+            box(0, "yes\n"), box(0, "blue\n"), box(0, "Asha\n"),
+        ]))
+        self.assertEqual(result, {"action": "accept", "content": {"confirm": True, "colour": "Blue", "name": "Asha"}})
+        self.assertIn("Really delete this?", " ".join(calls[0]))
+        self.assertIn("Confirm delete", " ".join(calls[0]))
+        self.assertIn("Colour", " ".join(calls[1]))
+        self.assertEqual(hotkey.ask_kdialog_question(question, run=scripted([box(1)])), {"action": "cancel"})
+
+        calls.clear()
+        one = mcp.elicitation_question("notes", "input", {"method": "elicitation/create", "params": {
+            "message": "Really?", "requestedSchema": {"type": "object", "properties": {"confirm": {"type": "boolean", "title": "Confirm"}}, "required": ["confirm"]},
+        }})
+        result = hotkey.ask_kdialog_question(one, run=scripted([box(0, "maybe\n"), box(0, ""), box(0, "true\n")]))
+        self.assertEqual(result, {"action": "accept", "content": {"confirm": True}})
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[1][3], "--msgbox")
+        self.assertIn("That answer did not fit", calls[1][4])
+
+        for code, action in ((0, "accept"), (1, "decline"), (2, "cancel")):
+            empty = mcp.elicitation_question("notes", "input", {"method": "elicitation/create", "params": {"message": "Really?"}})
+            calls.clear()
+            got = hotkey.ask_kdialog_question(empty, run=scripted([box(code)]))
+            self.assertEqual((got["action"], calls[0][3]), (action, "--yesno"))
+
+    def test_kdialog_loop_shows_an_mcp_question(self):
+        with tempfile.TemporaryDirectory() as folder, FakeModel([
+            {"tool": ("cap_test__ask", {})},
+            {"content": "All done."},
+        ]) as model:
+            folder = Path(folder)
+            app = make_app(folder, config=make_config(model.url))
+            try:
+                add_ask_capability(app)
+                calls = []
+
+                def run(argv):
+                    calls.append(argv)
+                    if len(calls) == 1:
+                        return SimpleNamespace(returncode=0, stdout="ask me\n", stderr="")
+                    if len(calls) == 2:
+                        return SimpleNamespace(returncode=0, stdout="true\n", stderr="")
+                    if len(calls) == 3:
+                        return SimpleNamespace(returncode=0, stdout="\n", stderr="")
+                    if len(calls) == 4:
+                        return SimpleNamespace(returncode=0, stdout="\n", stderr="")
+                    if len(calls) == 5:
+                        return SimpleNamespace(returncode=0, stdout="", stderr="")
+                    return SimpleNamespace(returncode=1, stdout="", stderr="")
+
+                with mock.patch.object(hotkey.shutil, "which", return_value="/usr/bin/kdialog"):
+                    self.assertEqual(hotkey.run_kdialog(app, run=run), 0)
+                prompts = [" ".join(call) for call in calls]
+                self.assertIn("Really delete this?", prompts[1])
+                self.assertIn("Confirm delete", prompts[1])
+                self.assertEqual(calls[4][3], "--msgbox")
+                self.assertIn("All done.", calls[4][4])
+            finally:
+                app.close()
+
+
 class EntryTests(unittest.TestCase):
     def test_instructions_and_toolkit_choice(self):
         text = "\n".join(hotkey.instructions())
@@ -230,6 +404,45 @@ class EntryTests(unittest.TestCase):
             with contextlib.redirect_stderr(err):
                 self.assertEqual(args.func(app, args), 1)
             self.assertIn("needs a display", err.getvalue())
+
+    def test_qt_question_dialog_accepts_declines_cancels_and_warns(self):
+        try:
+            from PyQt6.QtWidgets import QApplication
+        except Exception:
+            self.skipTest("PyQt6 is not installed")
+        with mock.patch.dict(os.environ, {"QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":0", "WAYLAND_DISPLAY": ""}):
+            qt_app = QApplication.instance() or QApplication([])
+            question = test_question()
+            warnings = []
+            dialog = hotkey.make_qt_question_dialog(question, warn=lambda *args: warnings.append(args))
+            confirm = dialog.widgets["confirm"]
+            confirm.setCurrentIndex(confirm.findData("true"))
+            colour = dialog.widgets["colour"]
+            colour.setCurrentIndex(colour.findData("Blue"))
+            dialog.widgets["name"].setText("Asha")
+            self.assertTrue(dialog.submit())
+            self.assertEqual(dialog.answer, {"action": "accept", "content": {"confirm": True, "colour": "Blue", "name": "Asha"}})
+            dialog2 = hotkey.make_qt_question_dialog(question, warn=lambda *args: warnings.append(args))
+            dialog2.widgets["name"].setText("")
+            # confirm is required and defaults to true; the optional name/colour stay blank
+            self.assertTrue(dialog2.submit())
+            self.assertEqual(dialog2.answer, {"action": "accept", "content": {"confirm": True}})
+            dialog3 = hotkey.make_qt_question_dialog(question)
+            dialog3.decline()
+            self.assertEqual(dialog3.answer, {"action": "decline"})
+            dialog4 = hotkey.make_qt_question_dialog(question)
+            dialog4.cancel()
+            self.assertEqual(dialog4.answer, {"action": "cancel"})
+            bad_question = mcp.elicitation_question("notes", "input", {"method": "elicitation/create", "params": {
+                "message": "Name?", "requestedSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+            }})
+            dialog5 = hotkey.make_qt_question_dialog(bad_question, warn=lambda *args: warnings.append(args))
+            self.assertFalse(dialog5.submit())
+            self.assertTrue(warnings)
+            self.assertEqual(dialog5.answer, {"action": "cancel"})
+            for widget in (dialog, dialog2, dialog3, dialog4, dialog5):
+                widget.deleteLater()
+            qt_app.processEvents()
 
     def test_qt_window_opens_and_closes_offscreen(self):
         try:

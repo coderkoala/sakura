@@ -915,6 +915,18 @@ def _field_value(field: dict[str, Any], raw: str) -> Any:
 _MISSING = object()
 
 
+def parse_field_answer(field: dict[str, Any], raw: Any) -> tuple[bool, Any]:
+    """Parse one answer line for a question field; returns (present, value). Raises ValueError on a bad value."""
+    value = _field_value(field, "" if raw is None else str(raw))
+    if value is _MISSING:
+        return False, None
+    return True, value
+
+
+def field_prompt(field: dict[str, Any]) -> str:
+    return _field_prompt(field)
+
+
 def _field_prompt(field: dict[str, Any]) -> str:
     if field["choices"]:
         hint = " | ".join(choice["label"] for choice in field["choices"])
