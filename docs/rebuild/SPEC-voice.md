@@ -8,7 +8,8 @@ and makes no network call in this slice. Action suggestions are pure determinist
 nothing is created in commitments, captures, jobs, memory or the calendar until the owner
 runs `sakura voice accept`. Optional audio transcription through the configured loopback
 speech role was added as the follow-up slice in
-[SPEC-voice-audio.md](SPEC-voice-audio.md).
+[SPEC-voice-audio.md](SPEC-voice-audio.md), and explicit microphone recording in
+[SPEC-voice-record.md](SPEC-voice-record.md).
 
 ## Data model (SQLite migration 19)
 

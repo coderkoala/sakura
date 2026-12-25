@@ -6,7 +6,9 @@ configured **local loopback speech role**. Audio is read into memory, sent only 
 loopback OpenAI-compatible `/audio/transcriptions` endpoint, and never copied or stored
 by Sakura. Cloud or non-loopback speech providers are refused. No schema or bundle change
 (stays migration 19 / data bundle v11); existing voice memos, suggestions, acceptance,
-capabilities, instant answers and bundle handling are unchanged.
+capabilities, instant answers and bundle handling are unchanged. Explicit local
+microphone recording feeding this path was added in
+[SPEC-voice-record.md](SPEC-voice-record.md).
 
 ## Speech role and target resolution (`src/sakura/speech.py`)
 
@@ -130,7 +132,8 @@ server/model and enabling it as a service remains owner-only setup.
 
 ## Not in this slice
 
-No microphone recording, no built-in transcription engine/model download, no automatic
+No microphone recording (added in [SPEC-voice-record.md](SPEC-voice-record.md)), no
+built-in transcription engine/model download, no automatic
 speech server installation or service management, no cloud speech providers, no
 background audio watching, no audio storage/copying, no speaker diarization, no
 translation, no automatic acceptance of suggestions, no new capabilities/schema/bundle
