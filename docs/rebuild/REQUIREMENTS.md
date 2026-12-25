@@ -892,8 +892,11 @@ model package where a model was used; evidence and exact output are in the linke
   requestState, in-process tool-list refresh refusing a changed tool, cross-process `mcp check`/re-trust, and local
   model calling `mcp.notes.look` through the gateway.
 - **Document index with local embeddings configured** (`SPEC-step4.md`): add with vectors, hybrid vector-only search,
-  refresh (edit/delete/add) preserving embeddings, removal clearing roots/docs/chunks/vectors, all with a real local
-  loopback OpenAI-compatible embeddings service (deterministic vectors, not a neural embedding model).
+  refresh (edit/delete/add) preserving embeddings, removal clearing roots/docs/chunks/vectors — first with a real local
+  loopback OpenAI-compatible service using deterministic vectors, then with a **real neural embedding model**
+  (`bge-small-en-v1.5` Q8_0 GGUF on a throwaway loopback llama.cpp server, 384-dimensional normalized vectors): three
+  semantic-only queries with zero FTS hits ranked `cats.md`, `finance.md`, and `garden.md` first via vector matches;
+  refresh and removal rebuilt/cleared real vectors and `docs verify` stayed ok.
 - **Web search** (`SPEC-web.md`): mode `ask` against the real local SearXNG, one conversation-scoped search approval,
   pages opened and fetched metadata (URL/time/bytes/SHA-256) in audit, model answer with cited sources and
   `audit verify` clean.
@@ -916,10 +919,12 @@ Remaining gaps and owner-dependent setup (not failures of the live checks above)
 2. **Browser controlled local pages.** The browser live smoke used the test fixture's route/resolve hooks because
    the production proxy deliberately refuses local/private addresses; the earlier public `example.org` live run
    remains the production-proxy evidence. Real signed-in public sites and sync remain owner-dependent.
-3. **Real local embedding model.** No neural embedding model is installed on this machine and the running
-   llama-server rejects embeddings; the live document-embedding check used a deterministic local loopback
-   OpenAI-compatible service. A real semantic embedding model/server on a loopback port (for example
-   `127.0.0.1:8081`) has not been exercised live.
+3. **Persistent real embedding server in the owner's home.** A real `bge-small-en-v1.5` model was live-tested on a
+   throwaway loopback port (`18082`) and then stopped; the machine's default `openai-local` endpoint
+   (`http://127.0.0.1:8081/v1`, role `qwen3-embedding-local`) still has no running neural embedding server in the
+   owner's real home. The live check used a throwaway model copy in `/tmp/opencode/sakura-real-embed` and throwaway
+   config; the owner needs a persistent local embedding server/model configuration to use real semantic embeddings
+   in daily use.
 4. **Owner home enablement.** Screen reading is off by default (`sakura screen on` needed); the hotkey shortcut
    `Ctrl+Alt+Space` must be added in KDE System Settings (`sakura hotkey --instructions`); browser starts off; MCP
    servers must be declared/trusted; optional document roots must be added; web mode is `ask` by owner decision.
