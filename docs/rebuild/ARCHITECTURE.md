@@ -90,6 +90,8 @@ src/sakura/
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes
+  encryption.py                Age-encrypted local exports: recipient validation, stdin-only encrypt, explicit-identity decrypt, age header detection
+  privacy_status.py, privacy_cli.py Read-only privacy/encryption boundaries (storage modes, data counts, secrets, egress, guardrails); verified privacy.status capability + CLI
   render.py                    ASCII cards, width wrapping, interactive/noninteractive paging, provenance labels
   session.py                   Persistent named session ceilings, per-ask/task budgets, sliding-window rate limits and snapshots
   jobs.py                      Persistent single-shot jobs/reminders schema, worker, logs, cancellation, systemd unit rendering
@@ -558,7 +560,11 @@ Separate tables per concern (FTS5 where searchable):
 - Local privacy: Sakura dirs are `0700`; config, DB/WAL/SHM, exports and backups are
   `0600` with atomic writes. Explicit delete/prune uses SQLite `secure_delete = ON` +
   `VACUUM`/WAL truncation. `data verify`/`health` check modes, integrity, FTS counts,
-  audit chain and bundle checksums. Data bundles cover memories + conversations only.
+  audit chain and bundle checksums. Data bundles cover memories, conversations and the
+  explicit PA stores (contacts, drafts, waiting/commitments, renewals, mail, captures,
+  expenses, watchers, goals, wellbeing); `--encrypt` writes the same bundle as an age
+  ciphertext and `--identity` is required to verify/restore it, decrypting in memory only.
+  `privacy.status` / `sakura privacy` report the read-only storage/egress/guardrail view.
 - `jobs`, `job_logs`: persistent single-shot jobs/reminders, schedule, state, attempts,
   PID, result/error, cancellation, logs.
 - `tasks`, `task_steps` (migration v3): durable ordered typed-capability plans,

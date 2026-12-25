@@ -133,7 +133,7 @@ Agreed choices:
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
 - Data scope: versioned JSON bundle (`sakura.data-export/v10`; v1–v9 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals + wellbeing check-ins +
-  conversations with canonical SHA-256 integrity digest; operational tables outside.
+  conversations with canonical SHA-256 integrity digest; operational tables outside. Opt-in age-encrypted exports (`--encrypt --recipient`) hold the same bundle as a `0600` ciphertext file.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
   `data prune`/`conversations prune`; deletes/prunes use `secure_delete = ON` + `VACUUM`.
@@ -1180,6 +1180,47 @@ trend summaries and a verified read-only capability. Details:
   excluded), empty window, instant sleep/week/trend answers, v10 export/verify/live/
   delete/restore with note preserved.
 
+### `R37` Age-encrypted data exports and read-only privacy boundaries — **IMPLEMENTED** (26 December 2026)
+
+Fourteenth foundational PA/privacy slice: explicit age-encrypted data exports at rest and
+a read-only privacy/encryption boundary view with a verified capability. No schema or
+bundle change (stays migration 18 / `sakura.data-export/v10`). Details:
+[SPEC-privacy-boundaries.md](SPEC-privacy-boundaries.md).
+
+- `src/sakura/encryption.py`: age recipient validation (`age1...`), `encrypt_text` pipes
+  bundle plaintext to `age -r` stdin and atomically writes owner-only `0600` ciphertext
+  (plaintext never written to disk; missing `age`/invalid recipient/empty output fail
+  closed), `decrypt_text` requires an explicit identity file and bounds time/output,
+  `is_age_file` header detection; error details redacted. `DataManager.export_to(...,
+  recipients=[...])` reuses the v10 bundle; `restore_from`/`verify_file` accept
+  `identity`, detect age files, refuse missing/wrong identity with
+  `backup_encrypted`/`backup_decrypt`, and otherwise run the same atomic validation/
+  merge/replace/verify checks as plaintext (reporting `encrypted`).
+- CLI `data export --out F --encrypt --recipient age1...` (repeatable; requires `--out`,
+  `--recipient` requires `--encrypt`), `data verify F --identity PATH`,
+  `data restore F --identity PATH [--apply|--dry-run] [--replace --confirm-replace]`;
+  human/JSON output marks encrypted bundles and error paths create no partial files.
+  Plain exports/restores are unchanged.
+- Read-only local-only shelf capability `privacy.status {}` and
+  `src/sakura/privacy_status.py`: reports storage modes/owner-only/secure_delete,
+  memory/sensitive/conversation counts and retention, age/store presence and encrypted
+  item count (no names or decryption), egress modes + provider ids/local-vs-cloud +
+  model-local-only capability count (no URLs or API key names), guardrail fields
+  (exact/single-use/TTL/audit chain/shell.run/sensitive paths/encrypted-export
+  availability) and seven plain-language boundary statements. Verification re-collects
+  the payload and fails if it changed. Instant examples `privacy status`,
+  `privacy boundaries`, `what are my privacy boundaries`, `what can leave my computer`,
+  `is my data private`, `show privacy settings`; CLI `sakura privacy [--json]` with
+  provenance/verification; gateway read-only `privacy`.
+- `tests/test_privacy_boundaries.py` adds 3 tests (age helper roundtrip/validation/modes/
+  errors; encrypted export verify/restore API+CLI with wrong/missing identity and plain
+  compatibility; privacy status payload/loose-mode visibility without auto-repair/six
+  instant questions/CLI/gateway/cloud-egress boundary). Live throwaway-home smoke
+  verified privacy status + human view + three instant questions, encrypted v10 export
+  (`0600`, age header, plaintext markers absent), verify without/wrong/right identity,
+  restore preview/apply restoring sensitive memory and wellbeing note after secure
+  delete, plain export unchanged, and five error paths with no partial files.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1220,6 +1261,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R34` | Personal assistant | Local goals with progress-update history/statuses/targets, verified `goals.list` capability + instant answers, deterministic weekly review across all PA stores (`review.weekly`), CLI/gateway, data bundle v9 | **Implemented** ([SPEC-goals.md](SPEC-goals.md)) |
 | `R35` | Personal assistant | Read-only action ledger over audit/approval/undo/jobs with local-date windows/filters + verified `ledger.actions`, trust-level view observe/confirm/owner-only with usage history and guardrails (`trust.levels`), instant/CLI/gateway | **Implemented** ([SPEC-ledger.md](SPEC-ledger.md)) |
 | `R36` | Personal assistant | Explicit local daily wellbeing check-ins (mood/energy/sleep/stress/note), deterministic trend summaries with previous-window deltas and streak, verified `wellbeing.trends` capability, instant/CLI/gateway, data bundle v10 | **Implemented** ([SPEC-wellbeing.md](SPEC-wellbeing.md)) |
+| `R37` | Personal assistant | Age-encrypted data exports (`data export --encrypt --recipient`; verify/restore `--identity`), read-only privacy/encryption boundary view (`privacy.status`), instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-privacy-boundaries.md](SPEC-privacy-boundaries.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1354,6 +1396,15 @@ Smaller ideas (all now built; kept here as a record):
   end, verified read-only capability; data bundle v10/migration 18 include check-ins,
   v1–v9 accepted; no reminders/automatic notifications or encryption beyond Sakura's
   owner-only DB and secure deletes.
+- R37: encrypted exports are opt-in only (`--encrypt` with explicit age recipients);
+  plaintext default export is unchanged; plaintext is piped to `age` stdin and never
+  written to disk; identity files are always explicit (`--identity`), with no passphrase
+  prompts, key storage, rotation/escrow or recipient revocation added; default bundle
+  stays v10 and no schema change; `privacy.status` is strictly read-only (loose modes
+  reported, never repaired by the view), reports no secret values, provider URLs or API
+  key names, and verification fails if the observed payload changed; no full-DB
+  encryption at rest, OS keyring, scheduled encrypted backups, per-item encryption or
+  phone/voice capture in this slice.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1505,6 +1556,20 @@ model package where a model was used; evidence and exact output are in the linke
   +1.8/+1.2/+1.3/-2.2, latest Dec 26, private note absent from trends; human trend lines and verification passed;
   empty window count 0/missing 7; instant sleep/week/trend answers; error paths; v10 export wellbeing=6 verified
   FILE/live, delete scope wellbeing 6, restore 6 with note preserved; temp home cleaned.
+- **Privacy boundaries and age-encrypted exports** (`SPEC-privacy-boundaries.md`): tests in
+  `tests/test_privacy_boundaries.py` (3 tests) and live throwaway-home smoke with
+  `TZ=Asia/Kathmandu`: `privacy.status` verified owner-only modes (0700 dirs, 0600
+  config/database after startup tightening), secure_delete, 2 memories (1 sensitive), age
+  secret store present with 1 encrypted item, web/browser/screen off, 2 local/0 cloud
+  providers, 84/84 local-only capabilities, audit chain ok, shell.run always approval and
+  age encrypted-export availability; human view and 3 instant questions; encrypted v10
+  export (1 recipient, 0600, age header, plaintext markers absent), verify without
+  identity `backup_encrypted`, wrong identity `backup_decrypt`, right identity ok
+  (memories 2/sensitive 1/goals 1/wellbeing 1, human `encrypted: age`); restore preview
+  and apply after deleting memories 2 + wellbeing 1 restored the sensitive memory (via
+  `--reveal`) and wellbeing note; plain export verified unchanged with sensitive memory
+  omitted; five error paths exited 1 with no partial files; temp home cleaned, owner homes
+  untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

@@ -158,9 +158,10 @@ sakura review weekly [--on YYYY-MM-DD] [--json]
 sakura ledger [--on DATE] [--days N] [--since DATE] [--until DATE] [--capability ID] [--actor user|model] [--status STATUS] [--limit N] [--approvals] [--json]
 sakura trust [--json]
 sakura wellbeing add [--date DATE|today|yesterday] --mood N [--energy N] [--sleep H] [--stress N] [--note TEXT]|list [--days N] [--from DATE] [--to DATE] [--limit N]|show DATE|ID|edit DATE|ID [fields...]|delete DATE|ID|trend [--days N] [--on DATE] [--json]
+sakura privacy [--json]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|wellbeing|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F [--encrypt --recipient KEY ...]] [--include-sensitive]|restore F [--identity PATH] [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|wellbeing|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F] [--identity PATH]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1589,6 +1590,13 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
     commitments + renewals + indexed mail + captures + expenses + watched folders/files/
     events + goals + wellbeing check-ins with a canonical SHA-256 integrity digest (v1–v9
     bundles are still accepted on verify/restore).
+  - `data export --out F --encrypt --recipient age1... [--recipient ...]` writes the same
+    bundle as **age ciphertext** (atomic `0600`, plaintext never touches disk; requires
+    `age` and at least one recipient). `--recipient` is only valid with `--encrypt`.
+    `data verify F --identity PATH` and `data restore F --identity PATH [...]` require the
+    matching age identity file; without/wrong `--identity` they exit 1 and change
+    nothing. Restore remains a dry-run preview unless `--apply` is passed, and JSON/human
+    output marks `encrypted`. Plain exports and restores are unchanged.
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
     (identical memories, contact records, drafts, waiting items, commitments, renewals,
     mail, captures, expenses, watcher folders/files/events, goals, wellbeing dates and
@@ -1605,10 +1613,11 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
     draft body/state hash checks, waiting/commitment/renewal/mail/capture/expense/watcher/
     goal/wellbeing row validation, and owner-only permissions on an existing local
     calendar file.
-  - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
-    DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
-    consistency, audit hash chain and bundle schema/checksum/counts. Verification exits
-    non-zero on failure.
+  - `data verify [FILE] [--identity PATH]` / `health` check owner-only modes (`0700`
+    dirs / `0600` config, DB/WAL/SHM, exports/backups), SQLite `integrity_check`,
+    `secure_delete`, FTS row consistency, audit hash chain and bundle
+    schema/checksum/counts (decrypting an age-encrypted bundle in memory when `--identity`
+    is given). Verification exits non-zero on failure.
 - **Permissions & deletion:** Sakura tightens its config/data dirs to `0700` and existing
   config/DB/WAL/SHM files to `0600` on startup; new config, DB, exports and backups are
   atomic owner-only (`0600`). Explicit delete/prune uses SQLite `secure_delete = ON`,
@@ -1627,7 +1636,40 @@ sakura data restore ~/sakura-backup.json --apply
 sakura data prune --apply                       # expired memories + configured retention
 sakura conversations prune --older-than 30d --apply
 sakura data verify
+
+# Encrypted bundle at rest: generate your own age identity; keep the identity private.
+age-keygen -o ~/sakura-identity.txt              # prints the age1... public key
+sakura data export --out ~/sakura-backup.json.age --encrypt --recipient age1...
+sakura data verify ~/sakura-backup.json.age --identity ~/sakura-identity.txt
+sakura data restore ~/sakura-backup.json.age --identity ~/sakura-identity.txt --apply
 ```
+
+## Privacy and encryption boundaries
+
+A read-only view of what Sakura keeps locally and what could leave the computer. It
+shows modes, counts, availability and guardrails; never secret values, provider URLs or
+API key names.
+
+```bash
+sakura privacy
+sakura privacy --json
+```
+
+- **Storage:** owner-only modes for config/data dirs (`0700`) and config/database files
+  (`0600`), `secure_delete` status; loose modes are reported `ok: false` (the view itself
+  never repairs them). Data counts for memories (total/sensitive), saved conversations/
+  messages and configured retention days.
+- **Secrets:** `age`/`age-keygen` availability, age-encrypted dotfiles store presence and
+  encrypted item count (no names/decryption). **Egress:** web/browser/screen modes,
+  local vs cloud provider IDs, and model-local-only capability count. **Guardrails:**
+  exact-argument single-use approvals, TTL, audit hash-chain status, `shell.run` always
+  approval, sensitive path lists and encrypted-export availability.
+- **Capability & instant answers:** read-only local-only shelf capability
+  `privacy.status {}` (re-collected for verification, fails if the payload changed);
+  instant examples `privacy status`, `privacy boundaries`, `what are my privacy
+  boundaries`, `what can leave my computer`, `is my data private`,
+  `show privacy settings`.
+- **Gateway:** read-only `privacy` (same view plus verification status).
 
 ## Local document index (opt-in)
 

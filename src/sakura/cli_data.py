@@ -7,6 +7,7 @@ from typing import Any
 
 from .app import SakuraApp
 from .data import DataError
+from .encryption import EncryptionError
 from .jobs import JobError, parse_duration_seconds, parse_when
 from .memory import MemoryError
 from .privacy import write_private_json
@@ -224,11 +225,24 @@ def _cmd_data(app: SakuraApp, args) -> int:
             print("error: --apply and --dry-run are mutually exclusive", file=sys.stderr)
             return 2
         if sub == "export":
+            recipients = getattr(args, "recipient", None) or []
+            encrypt = bool(getattr(args, "encrypt", False))
             if args.out:
+                if encrypt and not recipients:
+                    raise DataError("--encrypt requires at least one --recipient age1...")
+                if recipients and not encrypt:
+                    raise DataError("--recipient requires --encrypt")
                 bundle = app.data.export_data(
                     include_sensitive=getattr(args, "include_sensitive", False)
                 )
-                path = write_private_json(args.out, bundle)
+                if encrypt:
+                    path = app.data.export_to(
+                        args.out,
+                        include_sensitive=getattr(args, "include_sensitive", False),
+                        recipients=recipients,
+                    )
+                else:
+                    path = write_private_json(args.out, bundle)
                 payload = {
                     "exported_to": str(path),
                     "schema_version": bundle["schema_version"],
@@ -250,11 +264,21 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     "omitted_sensitive_memories": bundle["omitted_sensitive_memories"],
                     "omitted_expired_memories": bundle["omitted_expired_memories"],
                 }
+                if encrypt:
+                    payload["encrypted"] = True
+                    payload["recipients"] = len(recipients)
                 if args.json:
                     _emit_json(payload)
                 else:
-                    print(f"Exported data bundle to {path}")
+                    print(
+                        f"Exported encrypted data bundle to {path} (age; {len(recipients)} recipient(s))"
+                        if encrypt else f"Exported data bundle to {path}"
+                    )
             else:
+                if encrypt:
+                    raise DataError("--encrypt requires --out FILE")
+                if recipients:
+                    raise DataError("--recipient requires --encrypt")
                 _emit_json(
                     app.data.export_data(
                         include_sensitive=getattr(args, "include_sensitive", False)
@@ -267,12 +291,15 @@ def _cmd_data(app: SakuraApp, args) -> int:
                 apply=apply and not dry_run,
                 replace=bool(args.replace),
                 confirm_replace=bool(args.confirm_replace),
+                identity=getattr(args, "identity", None),
             )
             if args.json:
                 _emit_json(result)
             else:
                 state = "Applied" if result["applied"] else "Dry-run preview"
                 print(f"{state} restore ({result['mode']}) from {result['file']}.")
+                if result.get("encrypted"):
+                    print("  encrypted: age")
                 print(
                     f"  memories: add {result['memories']['to_add']}, "
                     f"skip existing {result['memories']['skipped_existing']}"
@@ -378,7 +405,9 @@ def _cmd_data(app: SakuraApp, args) -> int:
             return 0
         if sub == "verify":
             report = (
-                app.data.verify_file(args.file)
+                app.data.verify_file(
+                    args.file, identity=getattr(args, "identity", None)
+                )
                 if getattr(args, "file", None)
                 else app.data.verify_live()
             )
@@ -388,6 +417,8 @@ def _cmd_data(app: SakuraApp, args) -> int:
                 print(f"ok: {report['ok']}")
                 if report.get("file"):
                     print(f"file: {report['file']}")
+                    if report.get("encrypted"):
+                        print("encrypted: age")
                     perms = report["checks"]["permissions"]
                     print(
                         f"permissions: mode={perms.get('mode')} "
@@ -432,6 +463,6 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     print(f"  warning [{warning['code']}]: {warning['message']}")
             return 0 if report["ok"] else 1
         return 2
-    except (DataError, MemoryError, JobError, OSError, ValueError) as exc:
+    except (DataError, MemoryError, JobError, EncryptionError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

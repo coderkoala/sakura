@@ -43,6 +43,7 @@ from .watchers import (
 )
 from .goals import GoalError, GoalStore, normalize_goal_entry
 from .wellbeing import WellbeingError, WellbeingStore, normalize_checkin_entry
+from .encryption import EncryptionError, decrypt_text, encrypt_text, is_age_file
 from .privacy import (
     file_mode,
     is_owner_only,
@@ -315,8 +316,18 @@ class DataManager:
         }
         return bundle
 
-    def export_to(self, path: str | Path, *, include_sensitive: bool = False) -> Path:
-        return write_private_json(path, self.export_data(include_sensitive=include_sensitive))
+    def export_to(
+        self,
+        path: str | Path,
+        *,
+        include_sensitive: bool = False,
+        recipients: list[str] | tuple[str, ...] | None = None,
+    ) -> Path:
+        bundle = self.export_data(include_sensitive=include_sensitive)
+        if recipients is not None:
+            text = json.dumps(bundle, ensure_ascii=False, indent=2) + "\n"
+            return encrypt_text(text, path, recipients)
+        return write_private_json(path, bundle)
 
     def _validate_bundle(self, payload: Any) -> dict[str, Any]:
         if not isinstance(payload, dict):
@@ -542,6 +553,7 @@ class DataManager:
         apply: bool = False,
         replace: bool = False,
         confirm_replace: bool = False,
+        identity: str | Path | None = None,
     ) -> dict[str, Any]:
         p = Path(path).expanduser()
         warnings: list[dict[str, str]] = []
@@ -556,7 +568,24 @@ class DataManager:
                 )
         except OSError:
             pass
-        validated = self._load_bundle_file(p)
+        encrypted = is_age_file(p)
+        if encrypted:
+            if identity is None:
+                raise DataError(
+                    f"data export {p} is age-encrypted; pass --identity PATH to restore",
+                    code="backup_encrypted",
+                )
+            try:
+                raw_text = decrypt_text(p, identity)
+            except EncryptionError as exc:
+                raise DataError(f"could not decrypt data export: {exc}", code="backup_decrypt") from exc
+            try:
+                payload = json.loads(raw_text)
+            except json.JSONDecodeError as exc:
+                raise DataError("data export is not valid JSON", code="backup_invalid_json") from exc
+            validated = self._validate_bundle(payload)
+        else:
+            validated = self._load_bundle_file(p)
         if apply and replace and not confirm_replace:
             raise DataError(
                 "replace restore requires --confirm-replace in addition to --replace --apply",
@@ -729,6 +758,7 @@ class DataManager:
             "file": str(p),
             "schema_version": validated["schema_version"],
             "mode": "replace" if replace else "merge",
+            "encrypted": encrypted,
             "applied": False,
             "include_sensitive": validated["include_sensitive"],
             "omitted_sensitive_memories": validated["omitted_sensitive_memories"],
@@ -1392,7 +1422,7 @@ class DataManager:
         }
         return report
 
-    def verify_file(self, path: str | Path) -> dict[str, Any]:
+    def verify_file(self, path: str | Path, *, identity: str | Path | None = None) -> dict[str, Any]:
         p = Path(path).expanduser()
         errors: list[dict[str, str]] = []
         warnings: list[dict[str, str]] = []
@@ -1404,6 +1434,7 @@ class DataManager:
         }
         summary: dict[str, Any] = {}
         payload: Any = None
+        encrypted = is_age_file(p)
         try:
             mode = file_mode(p)
             checks["permissions"]["mode"] = mode_string(mode)
@@ -1422,25 +1453,60 @@ class DataManager:
             return {
                 "ok": False,
                 "file": str(p),
+                "encrypted": encrypted,
                 "checks": checks,
                 "errors": errors,
                 "warnings": warnings,
                 "summary": summary,
             }
+        if encrypted:
+            if identity is None:
+                errors.append(
+                    {
+                        "code": "backup_encrypted",
+                        "message": f"backup {p} is age-encrypted; pass --identity PATH to verify",
+                    }
+                )
+                return {
+                    "ok": False,
+                    "file": str(p),
+                    "encrypted": True,
+                    "checks": checks,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "summary": summary,
+                }
+            try:
+                raw_text = decrypt_text(p, identity)
+            except EncryptionError as exc:
+                errors.append({"code": "backup_decrypt", "message": str(exc)})
+                return {
+                    "ok": False,
+                    "file": str(p),
+                    "encrypted": True,
+                    "checks": checks,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "summary": summary,
+                }
+        else:
+            try:
+                raw_text = p.read_text(encoding="utf-8")
+            except OSError as exc:
+                errors.append(
+                    {"code": "backup_unreadable", "message": f"could not read backup {p}: {exc}"}
+                )
+                return {
+                    "ok": False,
+                    "file": str(p),
+                    "encrypted": False,
+                    "checks": checks,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "summary": summary,
+                }
         try:
-            payload = json.loads(p.read_text(encoding="utf-8"))
-        except OSError as exc:
-            errors.append(
-                {"code": "backup_unreadable", "message": f"could not read backup {p}: {exc}"}
-            )
-            return {
-                "ok": False,
-                "file": str(p),
-                "checks": checks,
-                "errors": errors,
-                "warnings": warnings,
-                "summary": summary,
-            }
+            payload = json.loads(raw_text)
         except json.JSONDecodeError as exc:
             errors.append(
                 {"code": "backup_invalid_json", "message": f"backup {p} is not valid JSON: {exc}"}
@@ -1448,6 +1514,7 @@ class DataManager:
             return {
                 "ok": False,
                 "file": str(p),
+                "encrypted": encrypted,
                 "checks": checks,
                 "errors": errors,
                 "warnings": warnings,
@@ -1499,6 +1566,7 @@ class DataManager:
         return {
             "ok": not errors,
             "file": str(p),
+            "encrypted": encrypted,
             "checks": checks,
             "errors": errors,
             "warnings": warnings,
