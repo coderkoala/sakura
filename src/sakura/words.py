@@ -7,7 +7,7 @@ from collections import Counter
 
 STOP_WORDS = frozenset(
     "a about again all also am an and any are as at be been but by can could do does for from get give has have hello hey hi how i if in is it "
-    "its just let like make me more most much my no not now of off on only or other out please same show so some tell than that the their them "
+    "its just let like make me more most much my new no not now of off on only or other out please same show so some tell than that the their them "
     "then there these they this to too up us very want was we what whats when where which who why will with would you your".split()
 )
 RIGHT_NOW = re.compile(r"\bright (?=now\b|away\b)")  # about the time, and "right" alone is not
