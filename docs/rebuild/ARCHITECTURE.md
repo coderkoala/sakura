@@ -84,6 +84,7 @@ src/sakura/
   selfhealth.py, selfhealth_cli.py PA self-health red/green checks: jobs timer/worker heartbeat, model/embedding endpoints, overdue/failed/stuck jobs, reminder delivery/silent-failure detector; verified pa.health capability
   nepal.py, nepal_cli.py      Bikram Sambat (BS 2000–2090) conversion/formatting en+ne, curated local BS 2083–2084 festival/holiday calendar, lead-up windows and jobs reminder scheduling; verified nepal.date/nepal.calendar capabilities
   watchers.py, watchers_cli.py Explicit local folder watchers: declared folders, metadata-only baseline/new/changed/missing scans, event inbox/ack/dismiss, verified watchers.inbox capability; data bundle v8 / migration 16
+  goals.py, goals_cli.py      Local goals with progress-update history/statuses/targets, verified goals.list capability, deterministic weekly review across PA stores (review.weekly); data bundle v9 / migration 17
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes

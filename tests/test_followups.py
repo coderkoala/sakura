@@ -339,7 +339,7 @@ class FollowupDataBundleTests(FollowupsCase):
         app.waiting.add("Priya", "Quote?", sent_at=(today - timedelta(days=2)).isoformat())
         app.commitments.add("send the quote", due_date=(today + timedelta(days=3)).isoformat())
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v8")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v9")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual((len(bundle["waiting"]), len(bundle["commitments"])), (1, 1))
         path = self.tmp / "bundle.json"

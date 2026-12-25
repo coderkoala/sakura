@@ -51,6 +51,7 @@ from .tidy import pdf_capabilities, tidy_capabilities
 from .undo import undo_capabilities
 from .waiting import waiting_capabilities
 from .watchers import watcher_capabilities
+from .goals import goal_capabilities
 from .verify import (
 
     VerificationResult,
@@ -1180,8 +1181,8 @@ def default_registry() -> CapabilityRegistry:
         *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *draft_capabilities(),
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
-        *watcher_capabilities(), *health_capabilities(), *nepal_capabilities(),
-        *persona_capabilities(), *tidy_capabilities(),
+        *watcher_capabilities(), *goal_capabilities(), *health_capabilities(),
+        *nepal_capabilities(), *persona_capabilities(), *tidy_capabilities(),
         *pdf_capabilities(), *undo_capabilities(),
     ):
         registry.register(capability)

@@ -48,6 +48,7 @@ from .tidy import pdf_capabilities, tidy_capabilities
 from .undo import UndoStore, undo_capabilities
 from .waiting import WaitingStore, waiting_capabilities
 from .watchers import WatcherStore, watcher_capabilities
+from .goals import GoalStore, goal_capabilities
 from .web import WebAccess, web_capabilities
 
 
@@ -70,6 +71,7 @@ class SakuraApp:
     mail: MailStore
     captures: CaptureStore
     watchers: WatcherStore
+    goals: GoalStore
     conversations: ConversationStore
     data: DataManager
     executor: Executor
@@ -135,6 +137,7 @@ class SakuraApp:
         mail = MailStore(db)
         captures = CaptureStore(db)
         watchers = WatcherStore(db)
+        goals = GoalStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
         data = DataManager(
@@ -151,6 +154,7 @@ class SakuraApp:
             mail=mail,
             captures=captures,
             watchers=watchers,
+            goals=goals,
             conversation_retention_days=config.conversation_retention_days,
         )
         executor = Executor(
@@ -170,6 +174,7 @@ class SakuraApp:
             mail_store=mail,
             capture_store=captures,
             watcher_store=watchers,
+            goal_store=goals,
             session_manager=sessions,
             undo_store=undo,
         )
@@ -210,6 +215,7 @@ class SakuraApp:
             *health_capabilities(),
             *nepal_capabilities(),
             *watcher_capabilities(),
+            *goal_capabilities(),
             *tidy_capabilities(),
             *pdf_capabilities(),
             *undo_capabilities(),
@@ -252,6 +258,7 @@ class SakuraApp:
             mail=mail,
             captures=captures,
             watchers=watchers,
+            goals=goals,
             conversations=conversations,
             data=data,
             executor=executor,
@@ -316,6 +323,7 @@ class SakuraApp:
             mail=self.mail,
             captures=self.captures,
             watchers=self.watchers,
+            goals=self.goals,
         )
 
     def manifest(self, max_age_days: int = 30) -> ManifestLoad:

@@ -103,6 +103,7 @@ class Executor:
         mail_store: Any = None,
         capture_store: Any = None,
         watcher_store: Any = None,
+        goal_store: Any = None,
         session_manager: Any = None,
         undo_store: Any = None,
     ):
@@ -122,6 +123,7 @@ class Executor:
         self.mail_store = mail_store
         self.capture_store = capture_store
         self.watcher_store = watcher_store
+        self.goal_store = goal_store
         self.session_manager = session_manager
         self.undo_store = undo_store
         self.app = None
@@ -144,6 +146,7 @@ class Executor:
             mail=self.mail_store,
             captures=self.capture_store,
             watchers=self.watcher_store,
+            goals=self.goal_store,
             web=web,
             undo_store=self.undo_store,
             ask_user=ask_user,
@@ -706,6 +709,7 @@ class Executor:
             mail=ctx.mail if ctx.mail is not None else self.mail_store,
             captures=ctx.captures if ctx.captures is not None else self.capture_store,
             watchers=ctx.watchers if ctx.watchers is not None else self.watcher_store,
+            goals=ctx.goals if ctx.goals is not None else self.goal_store,
             web=ctx.web,
             undo_store=ctx.undo_store,
             ask_user=ask_user if ask_user is not None else ctx.ask_user,

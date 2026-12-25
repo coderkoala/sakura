@@ -153,9 +153,11 @@ sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
 sakura self-health [--grace-seconds N] [--lookback-days N] [--json]
 sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-days N] [--query Q] [--today-only] [--json] | remind EVENT [--days-before N] [--time HH:MM] [--json]
 sakura watchers add NAME PATH [--pattern GLOB]... [--recursive] [--notes TEXT]|list|show REF|edit REF [options]|pause REF|resume REF|delete REF|scan [REF] [--json]|inbox [--folder REF] [--limit N] [--json]|ack ID [ID...]|dismiss ID [ID...]
+sakura goals add TITLE [--area A] [--horizon H] [--target DATE] [--progress N] [--notes TEXT]|list [--status S] [--area A] [--horizon H] [--within-days N]|show ID|edit ID [fields...]|update ID [--progress N] [--note TEXT]|done|pause|resume|drop|reopen|delete ID
+sakura review weekly [--on YYYY-MM-DD] [--json]
 sakura conversations list|show ID|delete ID|export [ID] [--out F]
 sakura conversations prune --older-than DUR [--apply|--dry-run]
-sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
+sakura data export [--out F] [--include-sensitive]|restore F [--apply] [--dry-run] [--replace --confirm-replace]|delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|all [--apply|--dry-run]|prune [--apply|--dry-run]|verify [F]
 sakura jobs submit --capability ID --args JSON [--arg k=v] [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify] [--approval-id ID]
 sakura jobs submit --reminder TEXT [--at WHEN] [--every DUR] [--attempts N] [--retry-base DUR] [--no-notify]
 sakura jobs submit --exec --verify-argv '["verify","arg"]' -- argv...
@@ -1178,11 +1180,58 @@ sakura watchers delete Downloads       # removes folder, snapshot and events (se
   `list my watched folders`, `what folders am I watching`.
 - **Gateway:** read-only `watchers` / `watchers list`, `watchers inbox [FOLDER]`,
   `watchers show NAME`.
-- **Data bundle v8:** `data export` adds `watched_folders`, `watched_files` and
-  `watcher_events`; `data delete --scope watchers|all` previews/secure-deletes; restore
-  merges/replaces atomically with validation (duplicate folder names and orphan folder
-  references refused); `data verify` validates watcher rows and reports watcher counts.
-  Migrations are now 16.
+- **Data bundle:** `data export` (now v9) includes `watched_folders`, `watched_files`
+  and `watcher_events`; `data delete --scope watchers|all` previews/secure-deletes;
+  restore merges/replaces atomically with validation (duplicate folder names and orphan
+  folder references refused); `data verify` validates watcher rows and reports watcher
+  counts. Migration 16 added watcher tables.
+
+## Goals, progress updates and weekly review
+
+Keep explicit local goals with area, horizon, optional target date, progress 0–100,
+notes, status (`active`/`paused`/`done`/`dropped`) and a progress-update history. No model
+or network is needed; a deterministic weekly review pulls together goals, commitments,
+waiting replies, renewals, captures, watched folders and the local calendar.
+
+```bash
+sakura goals add "Run 5k" --area health --horizon month --target 2027-01-01 --progress 20
+sakura goals update 1 --progress 45 --note "3 runs done"
+sakura goals list                      # active goals with progress/target due states
+sakura goals list --within-days 7 --json
+sakura goals show 1                    # includes update history
+sakura goals edit 1 --notes "longer runs" --target ""
+sakura goals done 1 | pause 1 | resume 1 | drop 1 | reopen 1 | delete 1
+sakura review weekly --on 2026-12-26   # verified read-only review (defaults to today)
+```
+
+- **Goals:** areas `health`, `work`, `finance`, `learning`, `relationships`, `personal`,
+  `other` (aliases like `money`/`career`/`study` work); horizons `week`, `month`,
+  `quarter`, `year`, `someday` (aliases `weekly`/`monthly`/`quarterly`/`yearly`/`annual`
+  work). Derived fields: `days_until_target`, `overdue_days`, `target_state`
+  (`none`/`overdue`/`today`/`soon`/`later`), `update_count`, `last_update_at`,
+  `stale_days`, `needs_attention`. `goals update` requires `--progress` and/or `--note`,
+  appends a timestamped update and updates progress/updated_at; dropped goals refuse
+  updates; `goals edit` changes metadata (progress via update); delete removes history and
+  secure-vacuums.
+- **Capabilities & instant answers:** read-only local-only shelf capabilities
+  `goals.list {status?, area?, horizon?, within_days?}` and `review.weekly {on?}`, verified
+  by re-running for the recorded `as_of` and comparing the payload. Instant:
+  `what are my goals`, `show my goals`, `how are my goals going`,
+  `what goals are due this week`, `what are my paused goals`, `what goals did I finish`,
+  `weekly review`, `do my weekly review`, `how did my week go`,
+  `what should I focus on this week`.
+- **Weekly review:** trailing 7-day window (`from = as_of - 6 days`) for done/updated
+  highlights and next-7-day horizon for upcoming deadlines/events. Sections: `goals`
+  (counts, active, overdue, due soon, done/updated this week), `commitments` (open,
+  overdue, due within 7 days, done this week), `waiting` (open, overdue, items),
+  `renewals` (radar due/expired), `captures` (inbox count/items), `watchers` (folders,
+  pending, events), `calendar` (events in next 7 days), `focus` (ordered actionable lines,
+  capped at 8 with `focus_total`), `highlights`. Human output is a verdict-first report:
+  heading, one line per section, **Focus**, **Highlights** and verification.
+- **Gateway:** read-only `goals [list|show ID|due]` and `review [weekly]`.
+- **Data bundle v9:** `data export` adds `goals` (with each goal's `updates` history);
+  `data delete --scope goals|all`; restore validates/merges/replaces atomically; `data
+  verify` validates goal rows and reports `goals`. Migrations are now 17.
 
 ## Unified capture inbox
 
@@ -1221,7 +1270,7 @@ small PyQt6 input dialog with kdialog fallback and saves the typed text to the i
 `source=hotkey`; `--instructions` prints the KDE custom shortcut command
 (`sakura hotkey --capture`). The inbox also answers instantly via `captures.inbox`:
 `what is in my capture inbox`, `show my capture inbox`, `what did I capture`. Gateway
-supports read-only `capture [inbox|show ID]`. Data bundle v8 includes captures and
+supports read-only `capture [inbox|show ID]`. Data bundle v9 includes captures and
 expenses (along with all later stores).
 
 ## Local mail index and triage queue
@@ -1438,25 +1487,25 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v8` JSON
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v9` JSON
     bundle of active memories + all conversations + contacts + drafts + waiting items +
     commitments + renewals + indexed mail + captures + expenses + watched folders/files/
-    events with a canonical SHA-256 integrity digest (v1–v7 bundles are still accepted on
-    verify/restore).
+    events + goals with a canonical SHA-256 integrity digest (v1–v8 bundles are still
+    accepted on verify/restore).
   - `data restore F` is a dry-run preview by default; `--apply` merges missing records
     (identical memories, contact records, drafts, waiting items, commitments, renewals,
-    mail, captures, expenses, watcher folders/files/events and conversation IDs skipped);
-    `--replace --apply` requires `--confirm-replace`. Validation is atomic and tampered
-    checksums/invalid entries change nothing. Bundle restore preserves provenance,
-    sensitivity, expiry, message timestamps, metadata, contact fields, draft
+    mail, captures, expenses, watcher folders/files/events, goals and conversation IDs
+    skipped); `--replace --apply` requires `--confirm-replace`. Validation is atomic and
+    tampered checksums/invalid entries change nothing. Bundle restore preserves
+    provenance, sensitivity, expiry, message timestamps, metadata, contact fields, draft
     state/approval/sent timestamps, waiting state, commitment status/deadlines, renewal
-    metadata, mail index records, capture state/destinations, expenses and watcher
-    snapshots/events.
-  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|all`
+    metadata, mail index records, capture state/destinations, expenses, watcher
+    snapshots/events and goal status/progress/update history.
+  - `data delete --scope memories|conversations|contacts|drafts|waiting|commitments|renewals|mail|captures|expenses|watchers|goals|all`
     previews by default and requires `--apply`; `data prune` does the same for
     expired/retained data. Live verification includes contacts and mail FTS consistency,
-    draft body/state hash checks, waiting/commitment/renewal/mail/capture/expense/watcher
-    row validation, and owner-only permissions on an existing local calendar file.
+    draft body/state hash checks, waiting/commitment/renewal/mail/capture/expense/watcher/
+    goal row validation, and owner-only permissions on an existing local calendar file.
   - `data verify [FILE]` / `health` check owner-only modes (`0700` dirs / `0600` config,
     DB/WAL/SHM, exports/backups), SQLite `integrity_check`, `secure_delete`, FTS row
     consistency, audit hash chain and bundle schema/checksum/counts. Verification exits
