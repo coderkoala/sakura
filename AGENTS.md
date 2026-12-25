@@ -118,6 +118,9 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
 - `src/sakura/reports.py` — deterministic `?why`, `?recap` and one-line `?status` reports
   from the local audit/model-call stores and `/proc`; `src/sakura/suggestions.py` — three
   computer/folder-tailored `?` examples and the once-only first-run tour marker.
+- `src/sakura/secrets.py` — owner-invoked age-encrypted credentials in the dotfiles secrets
+  store (`remember secret NAME VALUE`, `remember this as secret NAME`, `secrets`,
+  `forget secret NAME`); plaintext only via `age` stdin, never in SQLite or model context.
 - `src/sakura/knowledge.py` — bounded pre-answer retrieval for local models from normal
   user/project notes, indexed documents and project files (current folder + active projects);
   returns path/line/date sources shown in a fenced local-knowledge block and under answers.
@@ -261,8 +264,13 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   ceiling/task call budget across later session switches/restarts/retries; restricted
   sessions reject user command jobs.
 - Optional dotfiles profile is read-only JSON, never sourced/executed; absent/malformed/
-  outdated tolerated; never read `.age` or secrets. Never make `~/dotfiles` a runtime
-  dependency.
+  outdated tolerated; the machine-profile exporter never reads `.age` or secrets. Sakura
+  has no runtime dependency on `~/dotfiles` for normal operation. Owner-invoked credential
+  commands (`remember secret`, `remember this as secret`, `secrets`, `forget secret`) use
+  the installed `age` binary and the owner's dotfiles secrets store (`SAKURA_DOTFILES_SECRETS_DIR`,
+  `DOTFILES_SECRETS_DIR`, default `~/dotfiles/secrets`) to write/delete encrypted `.age`
+  files using `recipients.txt`; values pass on stdin, never enter `sakura.db`, prompts,
+  retrieval, logs or output, and Sakura never decrypts existing `.age` files.
 - Keep modules focused and small; comments explain intent/invariants, not restating code.
   Do not reintroduce Rust/Codex/Bazel/npm engine paths. `browser/` is the one place with npm packages.
 

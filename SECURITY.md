@@ -34,6 +34,11 @@ command output as untrusted data.
   suggest a note with `memory.save`; `always_approval` policy means even a user-run `sakura do memory.save` needs exact
   approval, and only approval saves the note (source `model`); denial saves nothing. `[assistant]` active project paths are
   local-only prompt facts, never sent to cloud models.
+- Credentials stored with `remember secret NAME VALUE` or `remember this as secret NAME` are encrypted with the installed
+  `age` binary into the owner's dotfiles secrets store using its public recipient (`secrets/recipients.txt`). Plaintext
+  is passed over stdin, never written to a temporary plaintext file, never inserted into `sakura.db`, memory, retrieval,
+  audit or output, and is never available to a model. Sakura lists names only and never decrypts `.age` files; use the
+  dotfiles `dotfiles-secrets restore` tool for a live copy. The SQLite database itself is unencrypted (owner decision).
 - Policy is evaluated outside the model process. Destructive, privilege-escalation,
   external-communication and irreversible actions require approval bound to the exact
   canonical arguments (SHA-256 digest), single-use and expiring. Models cannot approve

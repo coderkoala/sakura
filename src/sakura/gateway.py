@@ -45,6 +45,7 @@ from .proc import CancelToken, sigint_cancel
 from .remote import remote_lines
 from .reports import report_lines
 from .suggestions import examples_for, mark_tour_seen, should_show_tour, tour_lines
+from . import secrets as secret_store
 from .render import (
     Renderer,
     json_block,
@@ -92,6 +93,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "quit": (),
     "remote": ("list",),
     "resume": (),
+    "secrets": (),
     "session": ("list", "status"),
     "status": (),
     "tasks": ("cancel", "list", "pause", "resume", "retry", "run", "show"),
@@ -102,7 +104,7 @@ REMOTE_LINES = 20  # of a remote command's output on the screen
 CAPABILITY_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+")
 HELP = """Ask in your own words. Sakura picks a tool, and asks before changing anything.
 
-  Remember   remember TEXT, remember this, memory, forget ID
+  Remember   remember TEXT, remember this, remember secret NAME VALUE, secrets, forget ID
   Continue   ?continue [question], resume
   Talk       new, resume, conversations (sessions are not saved; remember saves notes)
   Look       status, models, capabilities, docs search WORDS
@@ -320,7 +322,7 @@ class Gateway(GatewayCommands):
                 self._show([self.theme("dim", "Ctrl-C again, or Ctrl-D, to leave.")])
                 continue
             leaving = False
-            if self.editor:
+            if self.editor and self._secret_command(line) is None:
                 self.editor.remember(line)
             self._fit_screen()
             if not self._handle_safely(line):
@@ -824,9 +826,57 @@ class Gateway(GatewayCommands):
 
     # ---- command dispatch ------------------------------------------------
 
+    @staticmethod
+    def _secret_command(line: str) -> tuple[str, str, str | None] | None:
+        text = line.strip()
+        if text.startswith("?"):
+            text = text[1:].lstrip()
+        lower = text.casefold()
+        if lower.startswith("remember secret "):
+            rest = text[len("remember secret "):].strip()
+            parts = rest.split(None, 1)
+            if len(parts) == 2:
+                return ("value", parts[0], parts[1])
+            return None
+        if lower.startswith("remember this as secret "):
+            name = text[len("remember this as secret "):].strip().strip("\"'")
+            return ("answer", name, None) if name else None
+        return None
+
+    def _handle_secret_command(self, line: str) -> bool:
+        parsed = self._secret_command(line)
+        if parsed is None:
+            return False
+        mode, name, value = parsed
+        if mode == "answer":
+            answer = self._last_answer()
+            if not answer:
+                self.write("There is no answer to remember yet. Ask something first, then type: remember this as secret NAME")
+                return True
+            value = answer
+        try:
+            target = secret_store.save_secret(name, value)
+        except secret_store.SecretError as exc:
+            self.write(f"error: {exc}")
+            return True
+        self.write(f"Saved secret {name} in the age-encrypted dotfiles store ({target}). The value is not in sakura.db and is never sent to a model.")
+        return True
+
+    def _last_answer(self) -> str | None:
+        messages = self.history.get_messages(self.conversation_id) if self.conversation_id else []
+        return next(
+            (message["content"] for message in reversed(messages)
+             if message.get("role") == "assistant"
+             and message.get("content")
+             and not message["content"].startswith("Approval required for ")),
+            None,
+        )
+
     def handle_line(self, line: str) -> bool:
         stripped = line.strip()
         if not stripped:
+            return True
+        if self._handle_secret_command(stripped):
             return True
         if stripped.startswith("?"):
             bridge = self.app.manifest_bridge()
@@ -864,7 +914,28 @@ class Gateway(GatewayCommands):
             self.handle_approve(tokens[1:])
             return True
         if command == "forget":
+            if len(tokens) == 3 and tokens[1].lower() == "secret":
+                try:
+                    removed = secret_store.forget_secret(tokens[2])
+                except secret_store.SecretError as exc:
+                    self.write(f"error: {exc}")
+                    return True
+                self.write(f"Deleted secret {tokens[2]}." if removed else f"There is no secret {tokens[2]}.")
+                return True
             self.forget(tokens[1:])
+            return True
+        if command == "secrets":
+            try:
+                names = secret_store.list_secrets()
+            except Exception as exc:
+                self.write(f"error: {exc}")
+                return True
+            if not names:
+                self.write("No saved secrets.")
+            else:
+                self.write("Secrets in the age-encrypted dotfiles store:")
+                for name in names:
+                    self.write(f"  {name}")
             return True
         if command == "help":
             if self.screen and tokens[1:] != ["all"]:
@@ -984,6 +1055,8 @@ class Gateway(GatewayCommands):
         if command == "capabilities":
             return not reads_like_a_question(tokens)
         if command == "forget":
+            if len(tokens) == 3 and tokens[1].lower() == "secret":
+                return True
             return following.lstrip("#").isdigit() and len(tokens) == 2
         if command in ("approve", "resume"):
             return len(tokens) == 2 and following.startswith(("apr_", "conv_"))
@@ -1005,14 +1078,7 @@ class Gateway(GatewayCommands):
 
     def remember_last(self, title: str | None = None) -> None:
         """Save the previous answer as a search-only note (not added to every prompt)."""
-        messages = self.history.get_messages(self.conversation_id) if self.conversation_id else []
-        answer = next(
-            (message["content"] for message in reversed(messages)
-             if message.get("role") == "assistant"
-             and message.get("content")
-             and not message["content"].startswith("Approval required for ")),
-            None,
-        )
+        answer = self._last_answer()
         if not answer:
             self.write("There is no answer to remember yet. Ask something first, then type: remember this")
             return

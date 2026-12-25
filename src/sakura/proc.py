@@ -133,6 +133,7 @@ def run_process(
     cancel_token: CancelToken | None = None,
     max_output_chars: int = 65536,
     tail_chars: int = 0,
+    input_text: str | None = None,
     on_start: Callable[[int], None] | None = None,
     on_lines: Callable[[str, list[str]], None] | None = None,
 ) -> ProcessResult:
@@ -152,7 +153,7 @@ def run_process(
         proc = subprocess.Popen(
             argv,
             shell=False,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             cwd=cwd,
@@ -164,6 +165,15 @@ def run_process(
     except OSError as exc:
         return failed(126, exc, str(exc))
 
+    if input_text is not None and proc.stdin is not None:
+        try:
+            proc.stdin.write(input_text.encode("utf-8"))
+        except (BrokenPipeError, OSError):
+            pass
+        try:
+            proc.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
     if on_start is not None:
         on_start(proc.pid)
     deadline = started + timeout_s

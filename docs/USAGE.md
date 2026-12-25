@@ -274,6 +274,26 @@ From the shell, `?continue QUESTION` asks in the latest explicitly saved convers
 `?continue` alone shows which saved conversation is latest. Nothing is auto-saved by default: save with `sakura ask
 --save ...` (or existing saved conversations) first. The old `? and tomorrow?` wording is retired.
 
+### Credentials in the age-encrypted dotfiles store
+
+Actual secrets never go into `sakura.db`, model prompts, retrieval or ordinary notes. They are stored with `age` in the
+owner's dotfiles secrets store (`~/dotfiles/secrets/home/.config/sakura/secrets/<name>.age`, or the directory in
+`SAKURA_DOTFILES_SECRETS_DIR` / `DOTFILES_SECRETS_DIR`), using the existing `secrets/recipients.txt` public key:
+
+```text
+remember secret github-token ghp_example_value
+remember this as secret "staging database password"   # encrypts the previous assistant answer
+secrets                                               # list secret names, never values
+forget secret github-token                            # delete the encrypted file
+```
+
+- Encryption happens through the installed `age` binary with the public recipient; plaintext is sent to `age` on stdin
+  and never written to a temporary file, the database, the audit log or output.
+- Secret names allow letters, digits, spaces, `_`, `-` and `.`; values are limited to 64 KiB.
+- `secrets` lists names only. Restore/decrypt to `$HOME` with the existing dotfiles tool (`bin/dotfiles-secrets restore`)
+  when you need a live copy; Sakura never decrypts or sends secret values to a model.
+- The SQLite database itself remains unencrypted (owner decision); secrets are kept out of it and in age files instead.
+
 ### The library
 
 More capabilities live in `src/sakura/library/`, one file per subject: `battery.status`, `network.status`,
