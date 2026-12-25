@@ -62,7 +62,9 @@
 - `src/sakura/fleet.py` holds evaluation/report formatting; CLI report records one audit entry per
   host via the executor.
 
-## Proposals only
+## Screen reading and hotkey window
 
-- Screen reading and hotkey window are design proposals and have no code yet:
-  `PROPOSAL-screen-reading.md`, `PROPOSAL-hotkey-window.md`.
+- Built after the owner's follow-up choices: `SPEC-screen.md` (`screen.read`, off by default, exact approval every
+  capture, OCR text only, no image kept) and `SPEC-hotkey.md` (`sakura hotkey`, PyQt6 with kdialog fallback, exact
+  in-window approvals and MCP server questions). The design history is in `PROPOSAL-screen-reading.md` and
+  `PROPOSAL-hotkey-window.md`; live KDE Plasma Wayland checks are recorded in the two specs.
