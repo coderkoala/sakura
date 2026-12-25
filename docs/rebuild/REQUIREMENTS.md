@@ -909,6 +909,11 @@ model package where a model was used; evidence and exact output are in the linke
   one conversation-scoped looking approval, link/read without further approvals, separate approvals for typing
   `hello smoke` and pressing `Send`, final page `Sent: hello smoke`, audit verify clean and no page text/typed
   text/password values in execution records.
+- **Local model service status and auto-start** (`SPEC-step3.md`): throwaway installed unit (0600) + fake
+  systemctl/tiny loopback model server: status showed inactive/unreachable, first `sakura ask` attempted
+  `systemctl --user daemon-reload` + `start`, reported "Sakura started it" with three suggestions, status then showed
+  active/reachable/model_present, and the next ask succeeded from the started server; forced start failure was
+  reported clearly with examples retained; owner real unit/process untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
@@ -939,3 +944,41 @@ Remaining gaps and owner-dependent setup (not failures of the live checks above)
    auto-installed and must be added by the owner, so its key-triggered activation is not live-tested.
 8. **Web search dependence.** Web lookup quality and availability depend on the local SearXNG container and public
    internet; searches leave this computer to search engines and fetched pages are public internet content.
+
+## Owner-only setup checklist (optional enablement; 25 December 2026)
+
+These steps change the owner's real home, browser sign-ins or systemd/KDE session and were intentionally not run by
+the assistant. Each is optional; Sakura works without them, and features can be enabled one at a time.
+
+1. **Persistent local embedding server (semantic document search).** Start a real local embedding model on a loopback
+   port. The default config expects `http://127.0.0.1:8081/v1` with role `embeddings = "qwen3-embedding-local"`
+   (catalog model `qwen3-embedding`). The model live-tested here is `bge-small-en-v1.5` Q8_0 in
+   `/tmp/opencode/sakura-real-embed/bge-small-en-v1.5-q8_0.gguf` (temporary); for a persistent setup copy it somewhere
+   lasting and run, for example:
+   `llama-server --model <persistent-path>/bge-small-en-v1.5-q8_0.gguf --embedding --host 127.0.0.1 --port 8081 --alias qwen3-embedding --ctx-size 512`
+   (or add a custom provider/catalog entry for `bge-small-en-v1.5`). Then add roots with
+   `sakura docs add ~/Documents --embeddings`; check `sakura docs status`, `sakura docs verify` and try
+   `sakura docs search "your words"`. Without this, document search stays FTS-only.
+2. **Browser sign-ins and sync (owner-only).** If needed run `sakura browser setup` (it asks before downloads), then
+   `sakura browser ask` (same as `browser on`) to enable tools. Copy sign-ins explicitly with `sakura browser sync`
+   (it says how many and asks) or named sites only, e.g. `sakura browser sync reddit.com`; add `--except` for sites
+   such as a bank or mailbox. Never share the assistant with `sync`; you run it yourself. `sakura browser clear`
+   deletes the window's profile after asking; `sakura browser off` disables tools.
+3. **Screen reading.** Run `sakura screen on` (alias `ask`). Every capture needs exact approval and keeps no image;
+   `sakura screen status` shows availability (Spectacle + tesseract are installed).
+4. **MCP servers.** Copy `sakura mcp template > ~/.config/sakura/mcp.toml`, edit a `[servers.NAME]` with the absolute
+   `command`, `about`, optional `looks`/`leave_out`, then run `sakura mcp trust NAME` in a terminal (it shows every
+   tool and asks) and `sakura mcp check` afterwards. No servers are declared in the owner's home yet.
+5. **Document roots.** For text-only search: `sakura docs add ~/Documents`; with the embedding server above:
+   `sakura docs add ~/Documents --embeddings`. Manage with `sakura docs list|status|refresh|remove|verify`.
+6. **KDE hotkey shortcut.** Run `sakura hotkey --instructions` and add `sakura hotkey` to `Ctrl+Alt+Space` in KDE
+   System Settings. The installer never edits KDE shortcut settings automatically; `sakura hotkey` works from a
+   terminal immediately.
+7. **Systemd jobs timer.** Run `sakura jobs systemd install`, then
+   `systemctl --user daemon-reload && systemctl --user enable --now sakura-jobs.timer` and check with
+   `systemctl --user list-timers sakura-jobs.timer`. This enables the recurring one-minute worker.
+8. **Real remote host.** Put real hosts, commands and checks in `~/.config/sakura/remote.toml` (start from
+   `sakura remote template`), then `sakura remote check` and `sakura remote fleet`. Live remote runs so far used a
+   throwaway `sshd`, not real hardware; production changes still require typing the host name.
+9. **Web search (optional mode change).** The owner's current mode is `ask` (approval once per conversation); run
+   `sakura web on` only if standing permission is wanted. There is no allowlist by owner decision.
