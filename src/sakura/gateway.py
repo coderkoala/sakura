@@ -1085,6 +1085,12 @@ class Gateway(GatewayCommands):
         if command == "calendar":
             self.handle_calendar(tokens[1:])
             return True
+        if command == "waiting":
+            self.handle_waiting(tokens[1:])
+            return True
+        if command == "commitments":
+            self.handle_commitments(tokens[1:])
+            return True
         if command == "conversations":
             self.handle_conversations(tokens[1:])
             return True

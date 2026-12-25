@@ -31,6 +31,7 @@ from .capabilities import (
 from .calc import calc_capability
 from .calendar import calendar_capabilities
 from .checkups import checkup_capabilities
+from .commitments import commitment_capabilities
 from .compare import compare_capabilities
 from .contacts import contact_capabilities
 from .documents import citation_text
@@ -43,7 +44,9 @@ from .proc import run_process
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .tidy import pdf_capabilities, tidy_capabilities
 from .undo import undo_capabilities
+from .waiting import waiting_capabilities
 from .verify import (
+
     VerificationResult,
     verify_file_exists_nonempty,
     verify_service_active,
@@ -1169,7 +1172,8 @@ def default_registry() -> CapabilityRegistry:
         registry.register(capability)
     for capability in (
         *checkup_capabilities(), *compare_capabilities(), *contact_capabilities(), *draft_capabilities(),
-        *calendar_capabilities(), *persona_capabilities(), *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),
+        *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
+        *persona_capabilities(), *tidy_capabilities(), *pdf_capabilities(), *undo_capabilities(),
     ):
         registry.register(capability)
 

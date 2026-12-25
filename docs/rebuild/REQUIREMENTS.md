@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v3`; v1/v2 still accepted) covering active memories + contacts + drafts +
+- Data scope: versioned JSON bundle (`sakura.data-export/v4`; v1–v3 still accepted) covering active memories + contacts + drafts + waiting + commitments +
   conversations with canonical SHA-256 integrity digest; operational tables outside.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -870,6 +870,37 @@ availability`, `2.4 Local calendar write`). Details: [SPEC-calendar.md](SPEC-cal
   free slot after buffer, model approval gating and exact-digest approval, edit/delete +
   undo round-trips, and data verify calendar mode 0600.
 
+### `R27` Reply-debt tracker and commitment extraction — **IMPLEMENTED** (26 December 2026)
+
+Fourth foundational slice from the owner's personal-assistant list (`1.1 Reply-debt
+tracker`, `1.6 Commitments extraction`). Details: [SPEC-followups.md](SPEC-followups.md).
+
+- SQLite migration 12 adds `waiting_items` and `commitments`; explicit local inputs only,
+  no mail ingestion. Waiting items record person/question/sent date/optional expected-by/
+  channel/note with age/overdue derived; states waiting/answered/closed; secure delete.
+  `sakura waiting add|list|show|answer|close|delete|nudge`; `nudge` builds a follow-up
+  draft into the existing draft outbox for matching contact email (or `--to`), with
+  send-check/recipient card and no sending. Read-only verified shelf capability
+  `waiting.list` with instant `what am I waiting on`, `who owes me an answer`,
+  `waiting on Priya for 4 days`, etc.; gateway read-only `waiting [list|show ID]`.
+- Pure `extract_commitments(text, base=..., direction=...)` resolves relative/absolute
+  deadlines (ISO, month names, day-month, today/tomorrow/end of week, in N days/weeks,
+  next week, weekdays, optional year rollover) and obligation prefixes into suggestions;
+  nothing is saved until explicit `commitments accept` (or `commitments add`). Store
+  tracks task/due/source/direction/status with overdue/today/upcoming states and
+  done/drop/delete/within-days filters. CLI `commitments extract|accept|add|list|show|
+  done|drop|delete`; read-only verified capability `commitments.list` with instant
+  `what did I promise`, `what is due today`, `what is due this week`; gateway read-only
+  `commitments [list|show ID]`.
+- `data export` bumped to `sakura.data-export/v4` adding `waiting` and `commitments`
+  (v1–v3 accepted); `data delete --scope waiting|commitments|all`; live verify validates
+  rows and reports counts.
+- `tests/test_followups.py` adds 6 tests; live throwaway-home smoke passed waiting add/list
+  (age 4/overdue 1), instant "waiting on Priya for 4 days", nudge draft with passed
+  send-check + recipient card, answer, extraction suggestions without saving, explicit
+  accept/add, instant "what did I promise", v4 export/verify/delete/restore and live verify
+  waiting=1 commitments=2.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -900,6 +931,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R24` | Personal assistant | Explicit local contacts store, contact cards/pre-send lookup, reach-out cadence, data bundle v2 integration | **Implemented** ([SPEC-contacts.md](SPEC-contacts.md)) |
 | `R25` | Personal assistant | Local draft outbox with exact-body-hash approval, send-check guard, pre-send contact cards, data bundle v3 | **Implemented** ([SPEC-drafts.md](SPEC-drafts.md)) |
 | `R26` | Personal assistant | Local ICS calendar, natural-language free-slot availability, event add/edit/delete with preview/exact approval/undo | **Implemented** ([SPEC-calendar.md](SPEC-calendar.md)) |
+| `R27` | Personal assistant | Reply-debt tracker with nudge drafts, commitment extraction with explicit accept-only save, instant capabilities, data bundle v4 | **Implemented** ([SPEC-followups.md](SPEC-followups.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -979,6 +1011,11 @@ Smaller ideas (all now built; kept here as a record):
   availability is read-only and verified with recorded `as_of` + calendar hash; writes
   require model exact-argument approval bound to calendar file hash; undo uses snapshot
   `file_restore`; no CalDAV/sync in this slice.
+- R27: waiting items and commitments are explicit local SQLite data only; no mail
+  ingestion/sending; nudge creates a draft in the draft outbox (exact-hash approval still
+  required there); extraction is pure and suggestions are saved only by explicit accept/
+  add; read-only capabilities are local-only and verified with recorded `as_of`; due-date
+  parsing is deterministic stdlib with optional `--as-of` for replay/tests.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1070,6 +1107,11 @@ model package where a model was used; evidence and exact output are in the linke
   no ATTENDEE/ORGANIZER; instant `when am I free for 90 minutes next week` listed slots; explicit free found
   10:15+05:45 after buffer; model-origin add required exact approval; approved add succeeded verified; CLI edit +
   undo restored Team sync; delete + undo restored Team sync; `data verify` ok with calendar mode 0600.
+- **Reply-debt and commitments** (`SPEC-followups.md`): tests in `tests/test_followups.py` (6 tests) and live
+  throwaway-home smoke: waiting item age 4/overdue 1; instant `waiting on Priya for 4 days`; nudge draft created
+  with subject/body, passed send-check and Priya recipient card; extraction returned 2 suggestions without saving;
+  explicit accept saved `send the quote` due 2027-01-01; manual add and instant `what did I promise`; v4 export
+  verified waiting=1 commitments=2, delete scopes and restore round-tripped, live verify ok.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

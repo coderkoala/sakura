@@ -55,6 +55,8 @@ SUBCOMMANDS = [
     "contacts",
     "drafts",
     "calendar",
+    "waiting",
+    "commitments",
     "conversations",
     "data",
     "jobs",

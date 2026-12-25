@@ -18,6 +18,7 @@ from .web_cli import add_parser as add_web_parser
 from .contacts_cli import add_parser as add_contacts_parser
 from .drafts_cli import add_parser as add_drafts_parser
 from .calendar_cli import add_parser as add_calendar_parser
+from .followups_cli import add_parser as add_followups_parser
 from .kit_cli import add_parser as add_kit_parser
 from .mcp_cli import add_parser as add_mcp_parser
 from .namespace import NAMESPACES
@@ -153,6 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_contacts_parser(sub)
     add_drafts_parser(sub)
     add_calendar_parser(sub)
+    add_followups_parser(sub)
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)
@@ -358,7 +360,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dry-run", action="store_true")
     _add_json(sp)
     sp = data_sub.add_parser("delete")
-    sp.add_argument("--scope", choices=("memories", "conversations", "contacts", "drafts", "all"), required=True)
+    sp.add_argument(
+        "--scope",
+        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "all"),
+        required=True,
+    )
     sp.add_argument("--apply", action="store_true")
     sp.add_argument("--dry-run", action="store_true")
     _add_json(sp)
