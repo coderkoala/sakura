@@ -119,7 +119,7 @@ class EncryptedDataExportTests(PrivacyBoundariesCase):
         app.memory.add("user", "private note", source="cli", sensitivity="sensitive")
         app.goals.add("Encrypted goal", area="personal", horizon="month")
         app.wellbeing.add(date="2026-12-26", mood=4, energy=3, sleep_hours=7.5, stress=2)
-        self.assertEqual(DATA_EXPORT_SCHEMA, "sakura.data-export/v10")
+        self.assertEqual(DATA_EXPORT_SCHEMA, "sakura.data-export/v11")
 
         path = self.tmp / "bundle.json.age"
         app.data.export_to(path, include_sensitive=True, recipients=[public])
@@ -173,7 +173,7 @@ class EncryptedDataExportTests(PrivacyBoundariesCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         exported = json.loads(res.stdout)
         self.assertEqual((exported["schema_version"], exported["encrypted"], exported["recipients"]),
-                         ("sakura.data-export/v10", True, 1))
+                         ("sakura.data-export/v11", True, 1))
         self.assertTrue(is_age_file(cli_path))
         self.assertEqual(stat.S_IMODE(cli_path.stat().st_mode), 0o600)
         res = self.run_cli("data", "verify", str(cli_path), "--json")

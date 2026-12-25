@@ -69,6 +69,7 @@ SUBCOMMANDS = [
     "trust",
     "wellbeing",
     "privacy",
+    "voice",
     "conversations",
     "data",
     "jobs",

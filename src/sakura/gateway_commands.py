@@ -24,6 +24,13 @@ from .goals import format_goal, goals_lines, review_lines
 from .ledger import ledger_lines, trust_lines
 from .wellbeing import format_checkin, trend_lines
 from .privacy_status import privacy_lines
+from .voice import (
+    extract_voice_suggestions,
+    format_memo,
+    suggestion_lines,
+    voice_actions_lines,
+    voice_memos_lines,
+)
 from .render import (
     capability_lines,
     json_block,
@@ -66,6 +73,7 @@ class GatewayCommands:
                 "  trust                    read-only trust levels: what runs without asking, what needs approval, usage history",
                 "  wellbeing [list|show DATE|trend [DAYS]]  local self-reported check-ins and trend summaries (add/edit via CLI)",
                 "  privacy                  read-only privacy/encryption boundaries: storage modes, egress, secrets, guardrails",
+                "  voice [list [DAYS]|show ID|actions [DAYS]]  local voice/phone transcripts and deterministic action suggestions (add/import/accept via CLI)",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -1001,6 +1009,68 @@ class GatewayCommands:
                 )
         else:
             lines = [f"error: {result.error or result.status}"]
+        self.emit_block(lines)
+
+    def handle_voice(self, tokens: list[str]) -> None:
+        lines: list[str] = []
+        try:
+            sub = tokens[0].lower() if tokens else "list"
+            if sub in ("list", "recent", "memos"):
+                payload: dict[str, Any] = {}
+                if len(tokens) > 1:
+                    if not tokens[1].isdigit():
+                        lines.append("usage: voice [list [DAYS]|show ID|actions [DAYS]]")
+                        self.emit_block(lines)
+                        return
+                    payload["days"] = int(tokens[1])
+                result = self.app.executor.execute(
+                    "voice.memos", payload, actor="user", source="cli"
+                )
+                if result.status == "succeeded" and result.output:
+                    lines = voice_memos_lines(result.output)
+                    if result.verification:
+                        lines.append(
+                            "verification: passed"
+                            if result.verification.get("passed")
+                            else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            elif sub == "show" and len(tokens) > 1:
+                item = self.app.voice.resolve(tokens[1])
+                lines.append(format_memo(item))
+                lines.append("transcript:")
+                lines.extend("  " + line for line in item["transcript"].splitlines())
+                lines.append("action suggestions:")
+                lines.extend("  " + line for line in suggestion_lines(extract_voice_suggestions(item)))
+            elif sub == "actions":
+                payload = {}
+                if len(tokens) > 1:
+                    if not tokens[1].isdigit():
+                        lines.append("usage: voice [list [DAYS]|show ID|actions [DAYS]]")
+                        self.emit_block(lines)
+                        return
+                    payload["days"] = int(tokens[1])
+                result = self.app.executor.execute(
+                    "voice.actions", payload, actor="user", source="cli"
+                )
+                if result.status == "succeeded" and result.output:
+                    lines = voice_actions_lines(result.output)
+                    if result.verification:
+                        lines.append(
+                            "verification: passed"
+                            if result.verification.get("passed")
+                            else "verification: failed"
+                        )
+                else:
+                    lines.append(f"error: {result.error or result.status}")
+            else:
+                lines.append(
+                    "usage: voice [list [DAYS]|show ID|actions [DAYS]] "
+                    "(add/import/accept via CLI)"
+                )
+        except Exception as exc:
+            lines.append(f"error: {exc}")
         self.emit_block(lines)
 
     def handle_conversations(self, tokens: list[str]) -> None:

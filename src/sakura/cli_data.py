@@ -261,6 +261,7 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     "watcher_events": len(bundle["watcher_events"]),
                     "goals": len(bundle["goals"]),
                     "wellbeing": len(bundle["wellbeing"]),
+                    "voice_memos": len(bundle["voice_memos"]),
                     "omitted_sensitive_memories": bundle["omitted_sensitive_memories"],
                     "omitted_expired_memories": bundle["omitted_expired_memories"],
                 }
@@ -347,6 +348,7 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     ("watcher_events", "watcher events"),
                     ("goals", "goals"),
                     ("wellbeing", "wellbeing check-ins"),
+                    ("voice_memos", "voice memos"),
                 ):
                     print(
                         f"  {label}: add {result[key]['to_add']}, "
@@ -375,7 +377,7 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     f"captures={result['captures']} expenses={result['expenses']} "
                     f"watchers={result['watchers']} watched_files={result['watched_files']} "
                     f"watcher_events={result['watcher_events']} goals={result['goals']} "
-                    f"wellbeing={result['wellbeing']}"
+                    f"wellbeing={result['wellbeing']} voice_memos={result['voice_memos']}"
                 )
                 if not result["applied"]:
                     print("No changes made; pass --apply to delete.")
@@ -436,7 +438,8 @@ def _cmd_data(app: SakuraApp, args) -> int:
                             f"watchers: {summary['watched_folders']}  "
                             f"watched_files: {summary['watched_files']}  "
                             f"watcher_events: {summary['watcher_events']}  "
-                            f"goals: {summary['goals']}  wellbeing: {summary['wellbeing']}"
+                            f"goals: {summary['goals']}  wellbeing: {summary['wellbeing']}  "
+                            f"voice_memos: {summary['voice_memos']}"
                         )
                 else:
                     print(
@@ -455,7 +458,7 @@ def _cmd_data(app: SakuraApp, args) -> int:
                         f"captures={summary['captures']}  expenses={summary['expenses']}  "
                         f"watchers={summary['watchers']}  watched_files={summary['watched_files']}  "
                         f"watcher_events={summary['watcher_events']}  goals={summary['goals']}  "
-                        f"wellbeing={summary['wellbeing']}"
+                        f"wellbeing={summary['wellbeing']}  voice_memos={summary['voice_memos']}"
                     )
                 for error in report.get("errors", []):
                     print(f"  error [{error['code']}]: {error['message']}")
