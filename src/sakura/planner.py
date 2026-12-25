@@ -19,6 +19,7 @@ from .calc import doubts as calc_doubts
 from .capabilities import Capability
 from .config import Config
 from . import personas as persona_library
+from . import reasoning
 from .context import Prompt, approval_outcome, earlier_turns, estimate_tokens, notes_for_prompt, stamp, system_prompt
 from .conversations import ConversationStore
 from .db import Database, utc_now
@@ -354,6 +355,9 @@ class Planner:
             return []
         return notes_for_prompt(self.memory.list(include_sensitive=False), os.getcwd())
 
+    def _request_extra(self) -> dict[str, Any] | None:
+        return reasoning.request_extra(self.db, self.config)
+
     def _persona_prompt(self, override: str | None = None) -> dict[str, Any] | None:
         persona = persona_library.active_persona(self.db, self.config, override=override)
         return persona.as_prompt() if persona is not None else None
@@ -517,6 +521,7 @@ class Planner:
             tools=tools,
             temperature=0.0,
             max_tokens=1,
+            extra_body=self._request_extra(),
         )
 
         def call() -> None:
@@ -914,6 +919,7 @@ class Planner:
                     timeout_s=call_timeout,
                     context_length=context_length,
                     tool_choice="none" if last else None,
+                    extra_body=self._request_extra(),
                 )
                 if not stream:
                     return provider.complete(request)

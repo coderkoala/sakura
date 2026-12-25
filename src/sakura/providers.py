@@ -58,6 +58,7 @@ class ChatRequest:
     timeout_s: float | None = None
     context_length: int | None = None
     tool_choice: str | None = None  # "none": the tools stay in the prompt, and only an answer can come
+    extra_body: dict[str, Any] | None = None  # per-request overrides, such as reasoning_effort
 
 
 @dataclass
@@ -292,6 +293,8 @@ class OpenAICompatibleProvider(ModelProvider):
         if self.config.extra_body:
             for key, value in self.config.extra_body.items():
                 body.setdefault(key, value)
+        if request.extra_body:
+            body.update(request.extra_body)
         if stream:
             # Without this a stream ends with no token counts.
             body.setdefault("stream_options", {"include_usage": True})

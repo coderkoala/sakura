@@ -8,6 +8,7 @@ sequence in it could redraw the screen, imitate an approval card or write to the
 
 import os
 import re
+import select
 import shutil
 import sys
 import textwrap
@@ -32,6 +33,7 @@ STYLES = {
     "warn": "33",
 }
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+CONTROL_O_MARKER = "__SAKURA_CTRL_O__"
 # Control characters, direction overrides and halves of surrogate pairs. Tab and newline are kept.
 _UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 
@@ -603,18 +605,57 @@ def _seconds(milliseconds: int) -> str:
 class AskView:
     """One question on screen: what Sakura is doing, the answer as it is written, then a summary line."""
 
-    def __init__(self, stream: Any, theme: Theme, width: int, registry: Any = None):
+    def __init__(
+        self, stream: Any, theme: Theme, width: int, registry: Any = None, *,
+        reasoning_mode: str = "summary",
+    ):
         self.stream, self.theme, self.width, self.registry = stream, theme, width, registry
+        self.reasoning_mode = reasoning_mode if reasoning_mode in ("off", "summary", "full") else "summary"
         self.status = Status(stream, theme)
         self.markdown = Markdown(self._write, theme, width)
         self._gap = False
         self._call = ""
+        self._thought_active = False
+        self._thought_line_open = False
 
     def _write(self, text: str) -> None:
         self.stream.write(text)
         self.stream.flush()
 
+    def _start_full_thought(self) -> None:
+        if self._thought_active:
+            return
+        self.status.clear()
+        self._write(self.theme("dim", "thinking\n"))
+        self._thought_active = True
+        self._thought_line_open = False
+
+    def _full_thought(self, chunk: str) -> None:
+        if not chunk:
+            return
+        self._start_full_thought()
+        out: list[str] = []
+        for char in clean(chunk):
+            if not self._thought_line_open:
+                out.append("  ")
+                self._thought_line_open = True
+            out.append(char)
+            if char == "\n":
+                self._thought_line_open = False
+        if out:
+            self._write(self.theme("dim", "".join(out)))
+
+    def _end_full_thought(self) -> None:
+        if not self._thought_active:
+            return
+        if self._thought_line_open:
+            self._write("\n")
+        self._thought_line_open = False
+        self._thought_active = False
+        self._gap = True
+
     def on_text(self, chunk: str) -> None:
+        self._end_full_thought()
         self.status.clear()
         if self._gap and chunk.strip():
             self._write("\n")
@@ -623,8 +664,14 @@ class AskView:
 
     def on_event(self, name: str, data: dict[str, Any]) -> None:
         if name == "thinking":
+            if self.reasoning_mode == "off":
+                return
+            if self.reasoning_mode == "full":
+                self._full_thought(data.get("text") or "")
+                return
             self.status.think(data["text"])
             return
+        self._end_full_thought()
         self.status.clear()
         self.markdown.close()
         if name == "model":
@@ -650,6 +697,7 @@ class AskView:
         return f"{number}{clip(title, room)}  {shown}" if title else f"{number}{shown}"
 
     def finish(self, result: Any) -> None:
+        self._end_full_thought()
         self.status.clear()
         self.markdown.close()
         if result.locality == "cloud":
@@ -676,7 +724,14 @@ class AskView:
 class LineEditor:
     """The input line: editing, history and completion. Everything stays in memory; no file is written."""
 
-    def __init__(self, complete: Callable[[str, list[str]], list[str]], history: Iterable[str] = ()):
+    def __init__(
+        self,
+        complete: Callable[[str, list[str]], list[str]],
+        history: Iterable[str] = (),
+        *,
+        control_o: bool = False,
+        on_control_o: Callable[[], None] | None = None,
+    ):
         try:
             import readline
         except ImportError:  # some Python builds have none
@@ -684,6 +739,9 @@ class LineEditor:
         self._readline = readline
         self._complete = complete
         self._matches: list[str] = []
+        self._pending: str | None = None
+        self.control_o = bool(control_o) and readline is not None
+        self._on_control_o = on_control_o
         if readline is None:
             return
         readline.set_auto_history(False)  # answers to yes/no questions and the pager are not history
@@ -694,6 +752,10 @@ class LineEditor:
         readline.parse_and_bind("tab: complete")
         # Python turns this off. With it, text pasted over several lines arrives as one message.
         readline.parse_and_bind("set enable-bracketed-paste on")
+        if self.control_o:
+            # Ctrl+O inserts a private marker and accepts the line; read() handles it and puts any
+            # typed text back with the pre-input hook, then opens the reasoning panel.
+            readline.parse_and_bind('"\\C-o": "\\C-e' + CONTROL_O_MARKER + '\\C-m"')
 
     def _next_match(self, text: str, state: int) -> str | None:
         if state == 0:
@@ -713,11 +775,67 @@ class LineEditor:
             self._readline.add_history(line)
 
     def read(self, prompt: str) -> str:
-        return input(prompt)
+        if self._readline is None:
+            return input(prompt)
+        while True:
+            if self._pending is not None:
+                text, self._pending = self._pending, None
+
+                def restore() -> None:
+                    try:
+                        self._readline.insert_text(text)
+                        self._readline.redisplay()
+                    finally:
+                        self._readline.set_pre_input_hook(None)
+
+                self._readline.set_pre_input_hook(restore)
+            try:
+                line = input(prompt)
+            finally:
+                self._readline.set_pre_input_hook(None)
+            if self.control_o and CONTROL_O_MARKER in line:
+                self._pending = line.replace(CONTROL_O_MARKER, "")
+                if self._on_control_o is not None:
+                    try:
+                        self._on_control_o()
+                    except Exception:
+                        pass
+                continue
+            return line
 
     def typed(self) -> str:
         """What was on the line when Ctrl-C interrupted it."""
         return self._readline.get_line_buffer() if self._readline else ""
+
+
+def read_key(stream: Any = None) -> str:
+    """One key without waiting for Enter, for small terminal panels. Restores the terminal mode."""
+    stream = stream or sys.stdin
+    try:
+        import termios
+
+        descriptor = stream.fileno() if stream.isatty() else None
+    except (AttributeError, ImportError, OSError, ValueError):
+        descriptor = None
+    if descriptor is None:
+        return ""
+    before = termios.tcgetattr(descriptor)
+    wanted = [*before]
+    wanted[3] = wanted[3] & ~(termios.ICANON | termios.ECHO)
+    wanted[6] = [*before[6]]
+    wanted[6][termios.VMIN] = 1
+    wanted[6][termios.VTIME] = 0
+    termios.tcsetattr(descriptor, termios.TCSANOW, wanted)
+    try:
+        data = os.read(descriptor, 1)
+        key = data.decode("utf-8", "ignore")
+        if key == "\x1b":
+            while select.select([descriptor], [], [], 0.02)[0]:
+                if not os.read(descriptor, 32):
+                    break
+        return key
+    finally:
+        termios.tcsetattr(descriptor, termios.TCSANOW, before)
 
 
 def paint_prompt(theme: Theme, style: str, text: str) -> str:

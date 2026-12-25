@@ -21,6 +21,7 @@ from functools import partial
 from typing import Any, Callable, Iterator
 
 from . import __version__
+from . import reasoning
 from .app import SakuraApp
 from .approvals import approve_command
 from .browser_cli import IN_GATEWAY
@@ -43,6 +44,7 @@ from .planner import Paused, PlanResult
 from .personas import command_lines as persona_lines
 from .plans import PLAN_ID, route_remote
 from .proc import CancelToken, sigint_cancel
+from .reasoning import command_lines as reasoning_lines
 from .remote import remote_lines
 from .reports import report_lines
 from .suggestions import examples_for, mark_tour_seen, should_show_tour, tour_lines
@@ -67,6 +69,7 @@ from .terminal import (
     is_screen,
     last_lines,
     paint_prompt,
+    read_key,
 )
 from .web_cli import status as web_status
 from .web_cli import status_lines, switch
@@ -93,6 +96,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
     "permissions": (),
     "quit": (),
     "remote": ("list",),
+    "reasoning": ("show", "display", "effort", "toggle", "reset"),
     "resume": (),
     "secrets": (),
     "session": ("list", "status"),
@@ -118,9 +122,10 @@ HELP = """Ask in your own words. Sakura picks a tool, and asks before changing a
   Browser    browser, browser open, browser pause
   Later      jobs, tasks
   Check      audit, session, manifest
+  Reasoning  Ctrl+O (panel), reasoning, ?reasoning display|effort|toggle|reset
 
 Tab completes, and the up arrow brings back earlier questions.
-Ctrl-C stops an answer. Ctrl-D leaves. help all lists every command in full."""
+Ctrl-C stops an answer. Ctrl+O opens reasoning settings. Ctrl-D leaves. help all lists every command in full."""
 PAINT = (
     ("provenance:", "dim"),
     ("usage:", "dim"),
@@ -168,7 +173,16 @@ class Gateway(GatewayCommands):
             and is_screen(sys.stdout)
         )
         self.theme = Theme(self.screen and not os.environ.get("NO_COLOR"))
-        self.editor = LineEditor(self._complete, app.conversations.recent_questions()) if self.screen else None
+        self.editor = (
+            LineEditor(
+                self._complete,
+                app.conversations.recent_questions(),
+                control_o=app.config.gateway_control_o,
+                on_control_o=self._open_reasoning_panel,
+            )
+            if self.screen
+            else None
+        )
         self.input_fn = input_fn or (self.editor.read if self.editor else input)
         self.renderer = Renderer(
             self.write,
@@ -258,6 +272,38 @@ class Gateway(GatewayCommands):
         remote, servers = self.app.remote, mcp_problem(self.app.mcp)
         return [f"{remote.path} is ignored: {remote.problem}"] * bool(remote.problem) + [f"MCP servers: {servers}"] * bool(servers)
 
+    def _open_reasoning_panel(self) -> None:
+        """Ctrl+O panel: one key cycles display or effort, or resets; Esc/q closes."""
+        if not self.screen:
+            return
+        display = reasoning.display_name(self.app.db, self.app.config)
+        effort = reasoning.effort_name(self.app.db, self.app.config)
+        sys.stdout.write("\x1b[1A\r\x1b[K")
+        for line in reasoning.panel_lines(display, effort):
+            sys.stdout.write(self.theme("accent" if line == reasoning.PANEL_TITLE else "dim", line) + "\n")
+        sys.stdout.flush()
+        key = read_key(sys.stdin)
+        message = ""
+        if key in ("d", "D", "", "\r", "\n"):
+            display = reasoning.set_display(self.app.db, reasoning.cycle_display(display))
+            message = f"Reasoning display: {display}."
+        elif key in ("e", "E"):
+            effort = reasoning.set_effort(self.app.db, reasoning.cycle_effort(effort))
+            message = f"Reasoning effort: {effort}."
+        elif key in ("r", "R"):
+            reasoning.reset(self.app.db)
+            display = reasoning.display_name(self.app.db, self.app.config)
+            effort = reasoning.effort_name(self.app.db, self.app.config)
+            message = "Reasoning settings reset to config defaults."
+        if message:
+            sys.stdout.write(self.theme("dim", "  " + message) + "\n")
+        else:
+            sys.stdout.write(self.theme("dim", "  Reasoning panel closed.") + "\n")
+        sys.stdout.write(
+            self.theme("dim", f"  display: {display} | effort: {effort}") + "\n"
+        )
+        sys.stdout.flush()
+
     def welcome(self) -> list[str]:
         """The banner for a real terminal: what is running, where, and what is waiting."""
         theme, status = self.theme, self.app.models.active_status(probe=False)
@@ -280,7 +326,7 @@ class Gateway(GatewayCommands):
             theme("dim", "  " + ", ".join(facts)),
             theme("dim", "  Try: " + " | ".join(clean(example) for example in examples_for(os.getcwd()))),
             *(theme("warn", clean(f"  {problem}")) for problem in self._ignored()),
-            theme("dim", "  Ask anything, or type help. Ctrl-C stops an answer, Ctrl-D leaves."),
+            theme("dim", "  Ask anything, or type help. Ctrl-C stops an answer, Ctrl+O reasoning, Ctrl-D leaves."),
         ]
 
     def run(self) -> int:
@@ -353,7 +399,7 @@ class Gateway(GatewayCommands):
     def _complete(self, text: str, before: list[str]) -> list[str]:
         app = self.app
         if not before:
-            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?persona", "?checkup", "?disk", "?backup", "?project", "?log", "?compare", "?tidy", "?pdf", "?undo"]
+            options = [*COMMANDS, "ask", "capability", "do", "preview", "remember", "?files", "?git", "?music", "?sysadmin", "?why", "?recap", "?status", "?continue", "?persona", "?checkup", "?disk", "?backup", "?project", "?log", "?compare", "?tidy", "?pdf", "?undo", "?reasoning"]
         elif before[0] in ("capabilities", "capability", "do", "preview") and len(before) == 1:
             options = [cap.id for cap in app.registry.list()]
         elif before[0] == "approve":
@@ -798,6 +844,9 @@ class Gateway(GatewayCommands):
         elif route.kind == "persona":
             lines, _ok = persona_lines(self.app, route.text or "")
             self.emit_block(lines)
+        elif route.kind == "reasoning":
+            lines, _ok = reasoning_lines(self.app, route.text or "")
+            self.emit_block(lines)
         elif route.kind == "remember_last":
             self.remember_last(route.text or None)
         elif route.kind == "continue":
@@ -928,6 +977,10 @@ class Gateway(GatewayCommands):
                 self.write(f"Deleted secret {tokens[2]}." if removed else f"There is no secret {tokens[2]}.")
                 return True
             self.forget(tokens[1:])
+            return True
+        if command == "reasoning":
+            lines, _ok = reasoning_lines(self.app, " ".join(tokens[1:]))
+            self.emit_block(lines)
             return True
         if command == "secrets":
             try:

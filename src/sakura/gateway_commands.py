@@ -64,6 +64,8 @@ class GatewayCommands:
                 "  ?files find large PDFs",
                 "  ?files find pdf in ~/Documents",
                 "  ?git status",
+                "  reasoning [show|display MODE|effort LEVEL|toggle|reset]  reasoning display/effort (Ctrl+O panel)",
+                "  ?reasoning [show|display off|summary|full|effort LEVEL|toggle|reset]  same as ?reasoning",
                 "  ?persona [list|show NAME|use NAME|active|off|reset]  installed local personas and active one",
                 "  ?checkup                 is this computer all right (read-only)",
                 "  ?disk [PATH]             what fills the disk (read-only)",

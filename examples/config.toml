@@ -92,12 +92,15 @@ language = "auto"                   # "auto", "english" or "nepali"
 style = "concise"                   # "concise", "normal" or "detailed"
 active_projects = []                # absolute (or ~) project folders, at most 20
 persona = ""                        # installed persona/skill name, e.g. "data-analyst"; empty = none
+reasoning_effort = "default"        # default (provider setting) | none | minimal | low | medium | high
 
 [gateway]
 page_lines = 20
 width = 88
 style = "auto"                      # "plain" = no colour, live status or markdown at a terminal
 preload_model = true                # load the model when the gateway opens
+reasoning = "summary"               # off | summary (one live sentence) | full (streamed dim reasoning)
+control_o = true                    # Ctrl+O opens the reasoning panel at a terminal prompt (on by default)
 
 [session]
 allow_capabilities = []
