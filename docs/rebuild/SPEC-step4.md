@@ -98,3 +98,27 @@ A fresh throwaway Sakura config pointed `[models.providers.embed-real]` at `http
 - **Removal:** `docs remove ROOT --json` reported `documents_removed=5 chunks_removed=5 vectors_removed=5`; roots
   became empty, search returned 0 and `docs verify` was ok with all counts 0.
 - The throwaway embedding server was stopped afterwards; the owner's model store and config were not changed.
+
+### Persistent embedding service in the owner's real home (25 December 2026)
+
+After the throwaway real-model check, the owner approved installing the service in the real home and specified
+"80XX are left alone". The service was moved from 8081 to **127.0.0.1:5656**:
+
+- Model: `~/.local/share/sakura/models/bge-small-en-v1.5/bge-small-en-v1.5-q8_0.gguf` (35 MB, SHA-256
+  `f046db1dc724cf4f6f0a0c5917e922823b73eb1d27b8f9a9c2797f7866974804`, directory 0700/file 0600).
+- Unit: `~/.config/systemd/user/sakura-embedding.service` (mode 0600, `enabled`, `active`) runs
+  `llama-server --model ... --embedding --host 127.0.0.1 --port 5656 --alias qwen3-embedding --ctx-size 512 --threads 4 --no-webui --offline`;
+  `/health` returns `{"status":"ok"}` and `/v1/models` reports `qwen3-embedding` (384-dim normalized embeddings).
+  8081 was released; 80XX ports are reserved by the owner.
+- Owner config `~/.config/sakura/config.toml` keeps `[web] mode="ask"` and adds
+  `[models.providers.embed-local]` at `http://127.0.0.1:5656/v1` (local, timeout 30), catalog
+  `qwen3-embedding-local` using provider `embed-local` / model `qwen3-embedding`, and `[models.roles] embeddings =
+  "qwen3-embedding-local"`; `docs status --json` shows configured, provider `embed-local`, base URL 5656,
+  `local_only=true`, and existing roots empty before/after the test.
+- Real-home verification with temporary root `/tmp/opencode/owner-embed-verify-docs` (3 controlled markdown notes):
+  `docs add --embeddings` -> `indexed=3 vectors=3 vectors_added=3 embeddings_enabled=true warnings=[]`;
+  `docs verify` ok with 3 roots/documents/chunks/fts_rows/vectors; vector-only queries `feline pet care` ->
+  `cats.md`, `personal finance` -> `finance.md`, `growing vegetables at home` -> `garden.md`, each `mode=hybrid`,
+  `embeddings.used=true`, `status=ok`, top `matches=["vector"]`; `docs remove` removed root 2 (3 docs/chunks/vectors)
+  and left `roots=[]`, documents/chunks/vectors/fts_rows all 0; temporary files deleted. Owner's existing config was
+  backed up before editing and unrelated data was untouched.

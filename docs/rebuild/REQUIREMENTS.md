@@ -973,16 +973,20 @@ Remaining gaps and owner-dependent setup (not failures of the live checks above)
 2. **Browser controlled local pages.** The browser live smoke used the test fixture's route/resolve hooks because
    the production proxy deliberately refuses local/private addresses; the earlier public `example.org` live run
    remains the production-proxy evidence. Real signed-in public sites and sync remain owner-dependent.
-3. **Persistent real embedding server in the owner's home.** A real `bge-small-en-v1.5` model was live-tested on a
-   throwaway loopback port (`18082`) and then stopped; the machine's default `openai-local` endpoint
-   (`http://127.0.0.1:8081/v1`, role `qwen3-embedding-local`) still has no running neural embedding server in the
-   owner's real home. The live check used a throwaway model copy in `/tmp/opencode/sakura-real-embed` and throwaway
-   config; the owner needs a persistent local embedding server/model configuration to use real semantic embeddings
-   in daily use.
+3. **Persistent real embedding server in the owner's home — done 25 December 2026.** With explicit owner approval
+   and the port correction ("80XX are left alone"), the tested `bge-small-en-v1.5` Q8_0 model is installed at
+   `~/.local/share/sakura/models/bge-small-en-v1.5/bge-small-en-v1.5-q8_0.gguf`, served by owner-only `0600`
+   `~/.config/systemd/user/sakura-embedding.service` (`enabled`, `active`) on `127.0.0.1:5656` with alias
+   `qwen3-embedding`; the owner config keeps `[web] mode="ask"` and points `[models.providers.embed-local]` /
+   catalog `qwen3-embedding-local` / `embeddings` role at `http://127.0.0.1:5656/v1`. Verified in the real home with
+   a temporary document root: `docs add --embeddings` indexed 3 docs / 3 vectors, `docs verify` passed, vector-only
+   queries ranked `cats.md`, `finance.md`, `garden.md` first with `matches=["vector"]`; `docs remove` restored
+   `roots=[]`, documents/chunks/vectors 0, and the temporary files were deleted.
 4. **Owner home enablement.** Screen reading is off by default (`sakura screen on` needed); the hotkey shortcut
    `Ctrl+Alt+Space` must be added in KDE System Settings (`sakura hotkey --instructions`); browser starts off; MCP
    servers must be declared/trusted; optional document roots must be added; web mode is `ask` by owner decision.
-   These live smokes used throwaway homes and left the owner's config/database untouched.
+   Embedding server now runs on loopback 5656 as above; the remaining items still need owner action. Live smokes used
+   throwaway homes and left the owner's database/config otherwise untouched.
 5. **Systemd timer in the live user manager.** Units were installed only into a temporary directory and the
    `ExecStart` worker was run directly; enabling the real `sakura-jobs.timer` with `systemctl --user` is still an
    owner action after `sakura jobs systemd install`.
@@ -999,15 +1003,15 @@ Remaining gaps and owner-dependent setup (not failures of the live checks above)
 These steps change the owner's real home, browser sign-ins or systemd/KDE session and were intentionally not run by
 the assistant. Each is optional; Sakura works without them, and features can be enabled one at a time.
 
-1. **Persistent local embedding server (semantic document search).** Start a real local embedding model on a loopback
-   port. The default config expects `http://127.0.0.1:8081/v1` with role `embeddings = "qwen3-embedding-local"`
-   (catalog model `qwen3-embedding`). The model live-tested here is `bge-small-en-v1.5` Q8_0 in
-   `/tmp/opencode/sakura-real-embed/bge-small-en-v1.5-q8_0.gguf` (temporary); for a persistent setup copy it somewhere
-   lasting and run, for example:
-   `llama-server --model <persistent-path>/bge-small-en-v1.5-q8_0.gguf --embedding --host 127.0.0.1 --port 8081 --alias qwen3-embedding --ctx-size 512`
-   (or add a custom provider/catalog entry for `bge-small-en-v1.5`). Then add roots with
-   `sakura docs add ~/Documents --embeddings`; check `sakura docs status`, `sakura docs verify` and try
-   `sakura docs search "your words"`. Without this, document search stays FTS-only.
+1. **Persistent local embedding server (semantic document search) — DONE 25 December 2026.** Owner approved the
+   setup and reserved 80XX ports ("80XX are left alone"); the service listens on **127.0.0.1:5656**. Installed model:
+   `~/.local/share/sakura/models/bge-small-en-v1.5/bge-small-en-v1.5-q8_0.gguf` (35 MB, SHA-256
+   `f046db1dc724cf4f6f0a0c5917e922823b73eb1d27b8f9a9c2797f7866974804`); unit:
+   `~/.config/systemd/user/sakura-embedding.service` (0600, enabled, active); config:
+   `[models.providers.embed-local] base_url="http://127.0.0.1:5656/v1"`, catalog `qwen3-embedding-local` model
+   `qwen3-embedding`, role `embeddings = "qwen3-embedding-local"`. Add roots with
+   `sakura docs add ~/Documents --embeddings`; `docs status` shows configured model `qwen3-embedding` on 5656; real
+   semantic searches were verified and the temporary test root removed.
 2. **Browser sign-ins and sync (owner-only).** If needed run `sakura browser setup` (it asks before downloads), then
    `sakura browser ask` (same as `browser on`) to enable tools. Copy sign-ins explicitly with `sakura browser sync`
    (it says how many and asks) or named sites only, e.g. `sakura browser sync reddit.com`; add `--except` for sites

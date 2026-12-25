@@ -1125,7 +1125,10 @@ sakura docs verify                         # roots/docs/chunks/FTS/vectors integ
   counts, chunk line ranges/char counts, embedding vector dimensions and orphan documents.
 - **Optional local embeddings:** `--embeddings` on `add`/`refresh`/`rebuild` stores
   vectors from the configured local loopback `[models.roles] embeddings` provider
-  (`POST <base_url>/embeddings`, 32-text batches). Hybrid search combines FTS5 lexical
+  (`POST <base_url>/embeddings`, 32-text batches). On the owner's machine a persistent
+  `sakura-embedding.service` runs `bge-small-en-v1.5` on loopback port **5656** (80XX ports are
+  reserved), configured via `[models.providers.embed-local]` and catalog
+  `qwen3-embedding-local`. Hybrid search combines FTS5 lexical
   ranks with cosine similarity over stored vectors of the configured embedding model;
   `--no-embeddings` on search disables query embedding, `--no-embeddings` on
   refresh/rebuild clears a root's vectors. If the configured embeddings provider is
