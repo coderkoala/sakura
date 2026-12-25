@@ -91,6 +91,7 @@ src/sakura/
   speech.py                    Optional local audio transcription via configured loopback speech role (/audio/transcriptions multipart); audio kept in memory only, cloud/non-loopback refused
   recorder.py                  Explicit bounded local microphone recording via fixed-argv pw-record/parecord/arecord; temp private dir removed, no shell/model capability
   brief.py, brief_cli.py       Read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified brief.daily capability + CLI
+  spending.py, spending_cli.py Read-only deterministic spending summary by currency with previous-period comparison/today/largest/recent; verified spending.summary capability + CLI
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes

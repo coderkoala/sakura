@@ -1356,6 +1356,81 @@ pending approvals for today and a short upcoming window. No schema or bundle cha
   passed; days=1 window; 4 instant answers; pending approval stayed pending and data
   verify ok; 3 error paths exit 1; temp home cleaned.
 
+### `R41` Explicit local microphone voice-memo recording — **IMPLEMENTED** (26 December 2026)
+
+Eighteenth PA slice: confirmed, bounded local microphone recording to a temporary private
+WAV, optional atomic owner-only `0600` save and/or loopback speech transcription stored as
+an ordinary voice memo. No model capability, no schema/bundle change (stays migration 19 /
+data bundle v11). Details: [SPEC-voice-record.md](SPEC-voice-record.md).
+
+- New `src/sakura/recorder.py`: detection order `pw-record`/`parecord`/`arecord`; fixed
+  16 kHz mono WAV argv with no shell; bounded duration 1–300 s; terminate after wait then
+  3 s grace then kill; stderr captured to temp file; missing/empty output or early
+  non-zero exit errors with detail; returns deterministic `{recorder, seconds, bytes,
+  path}`. No microphone audio is stored in SQLite or logs.
+- CLI `sakura voice record --seconds N (1-300) [--out FILE.wav] [--transcribe] [--yes]
+  [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S]
+  [--origin O] [--json]`: requires `--out` or `--transcribe`; refuses missing recorder,
+  sensitive/non-WAV/existing `--out`, bad seconds before recording. Without `--yes`
+  prints a preview to stderr and asks `Record from microphone? [y/N]` on stdin; anything
+  else cancels with exit 1 and starts no recorder. Recording uses a fresh `0700`
+  `sakura-voice-*` temp directory always removed in `finally`. `--out` copies atomically
+  to `0600` with new parents `0700`; `--transcribe` reuses the loopback speech role and
+  stores transcript via `VoiceStore.add` with `origin=microphone`, duration defaulting to
+  seconds, normal suggestions; transcription failure keeps explicit `--out`, deletes
+  temp-only audio and stores no memo.
+- `tests/test_recorder.py` adds 3 tests (recorder detection/argv/timeout/errors; CLI
+  confirmation/cancel/out/human+JSON/validation; record+transcribe via controlled loopback
+  speech server, temp cleanup, saved audio, HTTP 500 behavior). Live throwaway-home smoke
+  with controlled fake `pw-record`/`parecord`/`arecord` and loopback speech server (no
+  owner microphone recorded) verified cancellation preview/no recorder start, confirmed
+  nested `--out` 0600/0700 + argv, record+transcribe memo #1 and temp cleanup + multipart
+  bytes + marker absent from SQLite, record+save+transcribe memo #2 + `audio_saved_to`,
+  HTTP 500 keeps saved WAV/no memo, verified recent/actions, instant answer, accept
+  commitment, v11 export/verify, and 8 refusal error paths; temp cleaned.
+
+### `R42` Read-only deterministic spending summary — **IMPLEMENTED** (26 December 2026)
+
+Nineteenth PA slice: a strictly read-only spending summary over the existing local
+`expenses` table, grouped by currency with previous-period comparison, today's total,
+largest expense and recent entries. No schema or bundle change (stays migration 19 /
+data bundle v11); no model/network/write. Details: [SPEC-spending.md](SPEC-spending.md).
+
+- New `src/sakura/spending.py`: `build_spending_summary(stores, end_date, days=30,
+  currency=None)` validates days 1–366 and local-date window ending `end_date`, compares
+  the immediately preceding equal-length window, and optionally filters a normalized
+  3-letter currency. Uses Decimal on stored amount strings (`ROUND_HALF_UP` to 2 decimals;
+  `0.10+0.20=0.30` exact) and groups by currency without conversion or summing mixed
+  currencies. Per currency: total, count, average (null if count 0), today total/count,
+  previous total/count, signed delta, `up`/`down`/`same` direction and largest expense;
+  previous-only currencies still appear with 0 current and down delta. Returns recent up
+  to 10 entries newest-first and reads all rows via `captures.export_expenses()` without
+  mutation.
+- Read-only local-only shelf capability `spending.summary {days?, on?, currency?}`
+  (preview `mutates: false`, re-run verified with recorded `as_of`/`days`/`currency` and
+  fails on changed inputs). Human `spending_lines`: `Spending — last N day(s) ending DATE`
+  (+ currency filter), per-currency totals/today/previous/up/down/same lines, largest
+  line, `Recent:` lines; empty guidance with capture example.
+- CLI `sakura spending [--days N] [--on YYYY-MM-DD] [--currency CODE] [--json]`
+  (`src/sakura/spending_cli.py`) through executor with provenance/verification; gateway
+  read-only `spending` (30d), `spending today` (1), `spending week` (7), `spending month`
+  (30), `spending DAYS` (1–366) in COMMANDS/help; instant examples `spending summary`,
+  `show my spending summary`, `how much did I spend`, `how much did I spend today`
+  (1d), `how much did I spend this week` (7d), `how much did I spend this month` (30d),
+  `what did I spend on recently`, `my expenses summary`, `spending trend`.
+- `tests/test_spending.py` adds 3 tests (multi-currency/current+previous/outside windows/
+  decimal precision/filters/human lines/validation/no mutation; empty summary + verified
+  capability/preview/verify-fails-on-change/invalid args; all instant examples + CLI
+  JSON/human/errors + gateway forms/usage). Live throwaway-home smoke with
+  `TZ=Asia/Kathmandu` seeded 11 expenses via capture add+accept (current 3 NPR + 3 USD,
+  previous 1 NPR + 1 USD + 1 EUR, outside old/future excluded): verified `spending --on
+  2026-12-26 --days 7` showed window 2026-12-20..26/previous 12-13..19, count 6,
+  NPR 1250.00 (3, avg 416.67, today 450.00, prev 800.00, up 450.00, largest hotel 500),
+  USD 20.30 (3, avg 6.77, prev 5.00, up 15.30, largest 20.00), EUR 0.00 (0, prev 10.00,
+  down 10.00), recent 6 newest first; human lines + verification passed; filters NPR 3/
+  today 1/EUR down/JPY empty; 4 instant questions; data verify ok; 4 bad-arg paths exit 1;
+  temp cleaned.
+
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1401,6 +1476,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R39` | Personal assistant | Optional local audio transcription (`voice transcribe AUDIO`) through the configured loopback speech role's `/audio/transcriptions`, audio kept in memory only, cloud/non-loopback refused, transcript stored as normal voice memo, no schema/bundle change | **Implemented** ([SPEC-voice-audio.md](SPEC-voice-audio.md)) |
 | `R40` | Personal assistant | Read-only deterministic daily brief aggregating calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified `brief.daily` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-brief.md](SPEC-brief.md)) |
 | `R41` | Personal assistant | Explicit confirmed local microphone voice-memo recording via fixed-argv pw-record/parecord/arecord, bounded duration, temporary 0700 audio always removed, optional owner-only 0600 WAV `--out` and local loopback speech transcription into ordinary voice memo; no schema/bundle/capability change | **Implemented** ([SPEC-voice-record.md](SPEC-voice-record.md)) |
+| `R42` | Personal assistant | Read-only deterministic spending summary over local expenses grouped by currency (Decimal totals/averages, today, previous-period delta, largest, recent entries), verified `spending.summary` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-spending.md](SPEC-spending.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1572,6 +1648,12 @@ Smaller ideas (all now built; kept here as a record):
   can record, no background/continuous recording, no automatic speech server/model
   install, no audio in SQLite/logs, no schema/bundle/capability change; live smoke used a
   controlled fake recorder and loopback speech server (owner microphone not recorded).
+- R42: spending summary is strictly read-only over existing local expenses; no schema/
+  bundle change (stays v11/migration 19), no exchange-rate conversion, no mixed-currency
+  summing, no category inference beyond stored notes, no edits/deletes/budgets/reminders/
+  model/network; Decimal arithmetic ROUND_HALF_UP to 2 decimals; optional currency filter
+  normalized uppercase; verification re-runs recorded as_of/days/currency and fails if
+  inputs changed; no owner real-home setup change.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1778,38 +1860,6 @@ model package where a model was used; evidence and exact output are in the linke
   data verify ok and commitments unchanged; 3 bad-argument paths exited 1; temp home
   cleaned, owner homes untouched.
 
-### `R41` Explicit local microphone voice-memo recording — **IMPLEMENTED** (26 December 2026)
-
-Eighteenth PA slice: confirmed, bounded local microphone recording to a temporary private
-WAV, optional atomic owner-only `0600` save and/or loopback speech transcription stored as
-an ordinary voice memo. No model capability, no schema/bundle change (stays migration 19 /
-data bundle v11). Details: [SPEC-voice-record.md](SPEC-voice-record.md).
-
-- New `src/sakura/recorder.py`: detection order `pw-record`/`parecord`/`arecord`; fixed
-  16 kHz mono WAV argv with no shell; bounded duration 1–300 s; terminate after wait then
-  3 s grace then kill; stderr captured to temp file; missing/empty output or early
-  non-zero exit errors with detail; returns deterministic `{recorder, seconds, bytes,
-  path}`. No microphone audio is stored in SQLite or logs.
-- CLI `sakura voice record --seconds N (1-300) [--out FILE.wav] [--transcribe] [--yes]
-  [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S]
-  [--origin O] [--json]`: requires `--out` or `--transcribe`; refuses missing recorder,
-  sensitive/non-WAV/existing `--out`, bad seconds before recording. Without `--yes`
-  prints a preview to stderr and asks `Record from microphone? [y/N]` on stdin; anything
-  else cancels with exit 1 and starts no recorder. Recording uses a fresh `0700`
-  `sakura-voice-*` temp directory always removed in `finally`. `--out` copies atomically
-  to `0600` with new parents `0700`; `--transcribe` reuses the loopback speech role and
-  stores transcript via `VoiceStore.add` with `origin=microphone`, duration defaulting to
-  seconds, normal suggestions; transcription failure keeps explicit `--out`, deletes
-  temp-only audio and stores no memo.
-- `tests/test_recorder.py` adds 3 tests (recorder detection/argv/timeout/errors; CLI
-  confirmation/cancel/out/human+JSON/validation; record+transcribe via controlled loopback
-  speech server, temp cleanup, saved audio, HTTP 500 behavior). Live throwaway-home smoke
-  with controlled fake `pw-record`/`parecord`/`arecord` and loopback speech server (no
-  owner microphone recorded) verified cancellation preview/no recorder start, confirmed
-  nested `--out` 0600/0700 + argv, record+transcribe memo #1 and temp cleanup + multipart
-  bytes + marker absent from SQLite, record+save+transcribe memo #2 + `audio_saved_to`,
-  HTTP 500 keeps saved WAV/no memo, verified recent/actions, instant answer, accept
-  commitment, v11 export/verify, and 8 refusal error paths; temp cleaned.
 - **Explicit microphone voice-memo recording** (`SPEC-voice-record.md`): tests in
   `tests/test_recorder.py` (3 tests) and live throwaway-home smoke with
   `TZ=Asia/Kathmandu`, controlled fake `pw-record`/`parecord`/`arecord` in PATH and
@@ -1823,6 +1873,18 @@ data bundle v11). Details: [SPEC-voice-record.md](SPEC-voice-record.md).
   commitment send report due 2026-12-31 source voice:1; v11 export voice_memos=2 and
   verify ok; 8 refusal error paths exit 1; temp home/TMPDIR/server cleaned, owner homes
   untouched.
+- **Read-only spending summary** (`SPEC-spending.md`): tests in `tests/test_spending.py`
+  (3 tests) and live throwaway-home smoke with `TZ=Asia/Kathmandu` seeded 11 expenses via
+  `capture add` + `capture accept` (3 NPR + 3 USD in current window 2026-12-20..26;
+  previous window 2026-12-13..19: 1 NPR + 1 USD + 1 EUR; old 12-12 and future 12-27 NPR
+  excluded): `spending --on 2026-12-26 --days 7 --json` verified count 6 / currencies
+  EUR/NPR/USD with NPR 1250.00 (3, avg 416.67, today 450.00, prev 800.00, up 450.00,
+  largest hotel 500), USD 20.30 (3, avg 6.77, prev 5.00, up 15.30, largest book 20.00),
+  EUR 0.00 (0, prev 10.00, down 10.00), recent 6 newest-first; human provenance/header/
+  lines/largest/Recent/verification passed; currency NPR count 3, days=1 count 1 total
+  450.00, EUR down, JPY empty message; 4 instant questions answered; data verify ok and
+  capture expenses still 11; 4 bad-argument paths (on/days/currency) exit 1; temp home
+  cleaned, owner homes untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

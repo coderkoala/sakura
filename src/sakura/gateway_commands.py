@@ -25,6 +25,7 @@ from .ledger import ledger_lines, trust_lines
 from .wellbeing import format_checkin, trend_lines
 from .privacy_status import privacy_lines
 from .brief import brief_lines
+from .spending import spending_lines
 from .voice import (
     extract_voice_suggestions,
     format_memo,
@@ -76,6 +77,7 @@ class GatewayCommands:
                 "  privacy                  read-only privacy/encryption boundaries: storage modes, egress, secrets, guardrails",
                 "  voice [list [DAYS]|show ID|actions [DAYS]]  local voice/phone transcripts and deterministic action suggestions (add/import/transcribe/record/accept via CLI)",
                 "  brief [today|week|DAYS]  read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, mail, captures, watchers and wellbeing",
+                "  spending [today|week|month|DAYS]  read-only local expense summary by currency with previous-period comparison",
                 "  conversations [show ID|resume ID|delete ID]  explicitly saved conversation records",
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
@@ -999,6 +1001,35 @@ class GatewayCommands:
                 )
         except Exception as exc:
             lines.append(f"error: {exc}")
+        self.emit_block(lines)
+
+    def handle_spending(self, tokens: list[str]) -> None:
+        payload: dict[str, Any] = {}
+        if tokens:
+            if len(tokens) > 1:
+                self.emit_block(["usage: spending | spending today | spending week | spending month | spending DAYS"])
+                return
+            sub = tokens[0].lower()
+            if sub == "today":
+                payload["days"] = 1
+            elif sub == "week":
+                payload["days"] = 7
+            elif sub == "month":
+                payload["days"] = 30
+            elif sub.isdigit() and 1 <= int(sub) <= 366:
+                payload["days"] = int(sub)
+            else:
+                self.emit_block(["usage: spending | spending today | spending week | spending month | spending DAYS"])
+                return
+        result = self.app.executor.execute("spending.summary", payload, actor="user", source="cli")
+        if result.status == "succeeded" and result.output:
+            lines = spending_lines(result.output)
+            if result.verification:
+                lines.append(
+                    "verification: passed" if result.verification.get("passed") else "verification: failed"
+                )
+        else:
+            lines = [f"error: {result.error or result.status}"]
         self.emit_block(lines)
 
     def handle_brief(self, tokens: list[str]) -> None:
