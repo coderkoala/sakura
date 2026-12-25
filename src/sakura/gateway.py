@@ -53,6 +53,7 @@ from .suggestions import examples_for, mark_tour_seen, should_show_tour, tour_li
 from . import secrets as secret_store
 from .render import (
     Renderer,
+    capability_route_lines,
     json_block,
     provenance_execution,
     provenance_plan,
@@ -866,7 +867,7 @@ class Gateway(GatewayCommands):
         if route.kind == "gateway":
             self.write("Already in the Sakura gateway. Type 'help' for commands.")
         elif route.kind == "capability":
-            self._print_execution(self._execute(route.capability_id, route.args))
+            self._print_route_capability(self._execute(route.capability_id, route.args))
         elif route.kind == "ask":
             self._ask(route.text or "")
         elif route.kind == "report":
@@ -892,6 +893,14 @@ class Gateway(GatewayCommands):
         else:
             self.write(route.message or "Unknown request")
             self.write("Type 'help' for deterministic commands and capability discovery.")
+
+    def _print_route_capability(self, result: ExecutionResult) -> None:
+        """A deterministic `?` route with a short human answer shows it, not the raw JSON card."""
+        lines = capability_route_lines(result, self.app.registry, self.app.executor.context())
+        if lines:
+            self.emit_block(lines)
+            return
+        self._print_execution(result)
 
     def _print_instant(self, instant: InstantAnswer) -> None:
         self.emit_block([*instant.lines, instant.provenance])

@@ -33,6 +33,7 @@ from .personas import command_lines as persona_lines
 from .reasoning import command_lines as reasoning_lines
 from .render import (
     capability_lines,
+    capability_route_lines,
     provenance_execution,
     provenance_plan,
     sources_and_doubts,
@@ -513,6 +514,11 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
             interactive_approver=None if dry_run else _interactive_approver(json_output),
             ask_user=None if dry_run else _interactive_questioner(json_output),
         )
+        if not json_output:
+            lines = capability_route_lines(result, app.registry, app.executor.context())
+            if lines:
+                print("\n".join(lines))
+                return 0
         return _print_execution(result, json_output)
     if route.kind == "ask":
         return _run_planner_command(app, route.text or "", json_output=json_output)

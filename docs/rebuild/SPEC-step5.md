@@ -15,7 +15,10 @@ Rules and practice questions for PLAN step 5. They were written before the code 
    - a `Not checked:` line whenever a probe is unavailable (never silently call it healthy);
    - a `Next step:` line last.
    Read-only capabilities, fixed argv, bounded timeouts; nothing is changed. Verification re-checks the finding
-   shape, the five-finding cap and that the verdict matches the highest severity.
+   shape, the five-finding cap and that the verdict matches the highest severity. In the gateway and shell dispatch,
+   deterministic `?` routes show the capability's short human answer lines (for example `Verdict:`, capped `Finding:`
+   lines, `Next step:`) followed by its verification and provenance, not the raw execution JSON card; `--json` keeps
+   the structured record.
 2. **What fills the disk.** `disk.space` (`what fills the disk`, `?disk [PATH]`) reports the filesystem fullness and
    the largest top-level directories and files under the requested folder (default: home). Scans are bounded by entry
    count and wall time, skip symlinks and sensitive paths, show sizes only, and state when truncated. Nothing is
@@ -41,3 +44,28 @@ Rules and practice questions for PLAN step 5. They were written before the code 
 ## Practice questions (not a held-out set)
 
 `scripts/questions/step5-practice.json` lists practice phrasings and checks used while building.
+
+## Route output fix and live daily-workflow smoke (25 December 2026, KDE Plasma Wayland)
+
+A live local-model smoke in a fresh throwaway home (`SAKURA_HOME`, `SAKURA_CONFIG`, `SAKURA_PERSONAS_DIR`, 3 local
+llama.cpp model calls, no owner database) drove the real gateway on the owner's KDE Plasma Wayland session. It exposed
+a gap: `?checkup` bypassed `system.checkup`'s short answer and printed the entire raw execution card (full JSON with
+all 50 failed systemd units), contradicting the contract above. `render.capability_answer_lines` and
+`capability_route_lines` now render a successful capability route's short answer plus `verification` and provenance;
+the gateway `_route` and CLI `_run_dispatch` capability branch both use it. `tests/test_step5.py` covers both paths,
+and `scripts/break_rules.py step5` catches the route falling back to raw JSON (23/23 rules caught).
+
+After the fix the same live workflow showed:
+
+1. `?persona list`, `?persona show lighthouse`, `?persona use lighthouse`, `?persona active` listed and selected the
+   test persona, persisted `session_state['assistant.persona'] = 'lighthouse'`, and the local model answered `What is
+   your codeword?` with `KEEPER-8341-LANTERN` (a codeword present only in the persona file).
+2. A user note (`The lighthouse launch code is amber-otter-77; keep it for the autumn delivery.`) seeded with
+   `sakura memory add`; asking `What is the lighthouse launch code?` returned `amber-otter-77 (user note 1...)` with
+   `local sources: note 1 (user) 2026-12-25: ...`, provenance `local model ... streamed`, and no unrelated project
+   files (neutral working folder).
+3. `?checkup` returned `Verdict: needs attention — 2 findings.`, two concise `Finding:` lines, `Next step:`, then
+   `verification: passed — check-up structure validated...` and provenance; the raw card and JSON were gone.
+   The throwaway database recorded `system.checkup` as `actor=user`, `source=deterministic`, `policy_decision=allow`,
+   `status=succeeded`, `verification.passed=true`; zero approvals and zero conversations (gateway stays ephemeral).
+   `sakura dispatch -- '?checkup'` printed the same short answer.

@@ -1,6 +1,8 @@
 """Step 5: read-only check-ups (computer, disk, backup, project, log, compare)."""
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -14,6 +16,8 @@ from support import make_app, write_executable
 from test_offline_ux import unreachable_config
 
 from sakura import checkups
+from sakura.cli_common import _run_dispatch
+from sakura.gateway import Gateway
 from sakura.instant import answer_now
 from sakura.namespace import route_argv, route_text
 
@@ -187,6 +191,31 @@ class CheckupTests(Step5Case):
         }
         lines = checkups._checkup_answer(None, {}, fake)
         self.assertEqual(sum(line.startswith("Finding:") for line in lines), 5)
+
+    def test_gateway_and_dispatch_checkup_routes_give_the_short_verdict(self):
+        self.failed_file.write_text("broken@1.service loaded failed failed broken\n")
+        self.journal_file.write_text("2026-12-25T10:00:00+0000 host kernel: ERROR disk refused write\n")
+        output = []
+        gateway = Gateway(self.app, input_fn=lambda prompt: "", output_fn=output.append, interactive=False)
+        gateway.handle_line("?checkup")
+        text = "\n".join(output)
+        lines = text.splitlines()
+        self.assertTrue(lines[0].startswith("Verdict: needs attention"), lines)
+        self.assertIn("Finding:", text)
+        self.assertIn("Next step:", text)
+        self.assertIn("provenance: user -> deterministic capability (system.checkup); executed; verified", text)
+        self.assertNotIn('"filesystems"', text)
+        self.assertNotIn("Execution: system.checkup", text)
+
+        output.clear()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = _run_dispatch(self.app, ["?checkup"], dry_run=False, approval_id=None, json_output=False)
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertTrue(text.splitlines()[0].startswith("Verdict: needs attention"), text)
+        self.assertIn("Next step:", text)
+        self.assertNotIn('"filesystems"', text)
+        self.assertIn("provenance: user -> deterministic capability (system.checkup); executed; verified", text)
 
     def test_unavailable_probe_is_named_not_hidden(self):
         with mock.patch.object(checkups, "_failed_services", return_value={"available": False, "reason": "no systemd", "units": []}):
