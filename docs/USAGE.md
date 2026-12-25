@@ -149,7 +149,7 @@ sakura commitments extract [--source S] [--direction auto|sent|incoming|unknown]
 sakura renewals add ITEM --kind KIND --expires YYYY-MM-DD [--lead-days N] [--reference REF] [--file PATH] [--notes TEXT]|list [--kind KIND] [--status all|expired|due|later]|radar [--within-days N] [--kind KIND]|show ID|edit ID [fields...]|delete ID
 sakura mail import PATH... [--mailbox inbox|sent|archive|spam] [--read|--unread]|add --from-email EMAIL [--from-name NAME] [--to EMAIL ...] [--cc EMAIL ...] [--subject TEXT] [--body TEXT|--body-file F] [--received DATE|ISO] [--message-id ID] [--in-reply-to ID] [--mailbox ...] [--read|--unread]|list [--mailbox ...] [--read|--unread] [--limit N]|triage [--limit N]|show ID|thread REF|search QUERY... [--limit N]|read ID|unread ID|label ID CATEGORY|auto|delete ID
 sakura capture TEXT...|add TEXT... [--source S]|inbox [--limit N]|list [--state inbox|triaged|dropped|all]|show ID|accept ID|route ID todo|reminder|note|event|expense [overrides]|drop ID|delete ID|expenses [--limit N]|hotkey [--toolkit auto|qt|kdialog] [--instructions]
-sakura voice add TEXT... [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S] [--origin O]|import FILE|- [same flags]|list [--source S] [--limit N]|show ID|edit ID [fields...]|extract ID|accept ID INDEX|delete ID|recent [--days N] [--on DATE] [--source S] [--limit N]|actions [--days N] [--on DATE] [--source S] [--limit N] [--json]
+sakura voice add TEXT... [--title T] [--source S] [--recorded-at WHEN] [--language L] [--duration S] [--origin O]|import FILE|- [same flags]|transcribe AUDIO [same flags]|list [--source S] [--limit N]|show ID|edit ID [fields...]|extract ID|accept ID INDEX|delete ID|recent [--days N] [--on DATE] [--source S] [--limit N]|actions [--days N] [--on DATE] [--source S] [--limit N] [--json]
 sakura hotkey [--capture] [--toolkit auto|qt|kdialog] [--instructions]
 sakura self-health [--grace-seconds N] [--lookback-days N] [--json]
 sakura nepal date [DATE] [--bs] [--locale en|ne] [--json] | calendar [--within-days N] [--query Q] [--today-only] [--json] | remind EVENT [--days-before N] [--time HH:MM] [--json]
@@ -987,7 +987,8 @@ seconds longer. `sakura health` does not wake it.
 
 - **Local auxiliary roles:** embeddings/speech can be served by any local
   OpenAI-compatible server at `127.0.0.1:8081/v1`; keep one large main model resident
-  unless measurements justify otherwise.
+  unless measurements justify otherwise. Embeddings serve document search; a local
+  speech server exposing `/audio/transcriptions` serves `sakura voice transcribe`.
 - **Aider and other OpenAI-compatible clients:** `sakura models endpoint [ROLE]` prints
   the configured local `base_url` and exact model, for example
   `aider --openai-api-base http://127.0.0.1:8080/v1 --openai-api-key local --model <model>`.
@@ -1375,15 +1376,18 @@ expenses (along with all later stores).
 ## Voice and phone transcripts
 
 Explicit local voice/phone **transcript** capture and deterministic action suggestions.
-Transcripts are supplied as text, a UTF-8 text/SRT/VTT file, or stdin; Sakura never
-records or transcribes audio, stores no audio file and makes no network call. Action
-suggestions save nothing until you explicitly accept one.
+Transcripts are supplied as text, a UTF-8 text/SRT/VTT file, stdin, or optionally
+transcribed from an explicit audio file through the configured local loopback speech
+role. Sakura never records from the microphone, never stores/copies audio files and makes
+no cloud or non-loopback request for transcription. Action suggestions save nothing
+until you explicitly accept one.
 
 ```bash
 sakura voice add "I'll send the report by 2026-12-31." --source voice
 sakura voice import ~/phone-recorder/meeting.srt --source phone --duration 1800
 sakura voice import ~/Downloads/meeting.vtt --source meeting
 cat transcript.txt | sakura voice import - --source phone --title "Bank call"
+sakura voice transcribe ~/recordings/call.wav --source phone --language en --title "Phone call"
 sakura voice list --source phone
 sakura voice show 2
 sakura voice extract 2
@@ -1403,6 +1407,17 @@ sakura voice delete 2
   kept on their own lines). Sensitive paths, binary/audio files, invalid UTF-8 and files
   over 2 MB are refused. Transcripts are stored locally (<=120000 chars) and deletes use
   secure vacuum.
+- **Optional local audio transcription:** `voice transcribe AUDIO` reads an explicit
+  audio file (wav/mp3/m4a/ogg/opus/flac/webm/aac/wma/amr/3gp, <=25 MB; sensitive paths,
+  missing/empty/oversized files refused), sends it in memory as multipart/form-data to
+  the configured `[models.roles] speech` provider's loopback
+  `<base_url>/audio/transcriptions` endpoint (default `whisper-local`/`whisper.cpp` at
+  `http://127.0.0.1:8081/v1`), and stores only the returned transcript as a normal memo
+  (origin defaults to the audio basename; `--language` is sent as the language hint and
+  recorded). Audio bytes are never copied, stored or logged; cloud/non-loopback speech
+  providers are refused and no provider fallback, auto-start or model download happens.
+  The server must already run locally for this command; `add`/`import` and everything
+  else work without it. Errors exit 1 and save no memo.
 - **Deterministic suggestions:** explicit lines (`todo:`, `remind:`/`reminder:`,
   `note:`, `event:`, `expense:`) use the capture parser; other lines use commitment
   extraction (obligation phrases with resolved deadlines and sent/incoming direction);

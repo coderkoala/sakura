@@ -6,7 +6,9 @@ read-only action view. Transcripts are supplied as text (typed, a UTF-8 text/SRT
 or stdin). Sakura does not record audio, does not transcribe audio, stores no audio file
 and makes no network call in this slice. Action suggestions are pure deterministic rules;
 nothing is created in commitments, captures, jobs, memory or the calendar until the owner
-runs `sakura voice accept`.
+runs `sakura voice accept`. Optional audio transcription through the configured loopback
+speech role was added as the follow-up slice in
+[SPEC-voice-audio.md](SPEC-voice-audio.md).
 
 ## Data model (SQLite migration 19)
 
@@ -206,8 +208,9 @@ temp home removed; smoke_cleanup=ok
 
 ## Not in this slice
 
-No microphone recording, no audio transcription/whisper integration, no phone sync/cloud
-import, no speaker diarization, no model summarization or advice generation, no audio file
-storage or copying, no automatic acceptance/reminders, no transcript translation, no
-full-text search over transcripts, and no change to existing capture/commitment/calendar
-behavior.
+No microphone recording, no audio transcription/whisper integration (optional loopback
+speech audio transcription is in [SPEC-voice-audio.md](SPEC-voice-audio.md)), no phone
+sync/cloud import, no speaker diarization, no model summarization or advice generation,
+no audio file storage or copying, no automatic acceptance/reminders, no transcript
+translation, no full-text search over transcripts, and no change to existing
+capture/commitment/calendar behavior.
