@@ -18,6 +18,7 @@ from .manifest_bridge import (
     bridge_provenance,
     format_bridge_payload,
 )
+from .mcp import ask_question_terminal
 from .memory import MemoryError
 from .namespace import route_argv
 from .piped import NO_QUESTION, Piped, PipedError, incoming, left_unread, take_in
@@ -126,6 +127,22 @@ def _interactive_approver(json_output: bool):
         return answer if answer == wanted else not wanted and answer.lower() in ("y", "yes")
 
     return approve
+
+
+def _interactive_questioner(json_output: bool):
+    """A terminal callback for an MCP server's own question (form mode), or None when nobody can answer."""
+    if json_output or not sys.stdin.isatty():
+        return None
+
+    def ask(question: dict[str, Any]) -> dict[str, Any]:
+        def show(lines: list[str]) -> None:
+            print(f"MCP server question: {question['server']}")
+            for line in lines:
+                print(line)
+
+        return ask_question_terminal(question, input, show, tell=print)
+
+    return ask
 
 
 def _print_execution(result: ExecutionResult, json_output: bool) -> int:
@@ -285,6 +302,7 @@ def _run_planner_command(
             timeout_s=timeout_s,
             piped=piped,
             persona=persona,
+            ask_user=_interactive_questioner(False),
         )
         with styled_output():
             result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="open ?sakura and type approve")
@@ -314,6 +332,7 @@ def _run_planner_command(
             timeout_s=timeout_s,
             piped=piped,
             persona=persona,
+            ask_user=_interactive_questioner(json_output),
         )
     if printed_chunks:
         sys.stdout.write("\n")
@@ -484,6 +503,7 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
             dry_run=dry_run,
             approval_id=approval_id,
             interactive_approver=None if dry_run else _interactive_approver(json_output),
+            ask_user=None if dry_run else _interactive_questioner(json_output),
         )
         return _print_execution(result, json_output)
     if route.kind == "ask":
@@ -575,6 +595,7 @@ def _cmd_do(app: SakuraApp, args, *, force_preview: bool = False) -> int:
         dry_run=dry_run,
         approval_id=getattr(args, "approval_id", None),
         interactive_approver=None if dry_run else _interactive_approver(bool(args.json)),
+        ask_user=None if dry_run else _interactive_questioner(bool(args.json)),
     )
     return _print_execution(result, bool(args.json))
 

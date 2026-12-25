@@ -598,7 +598,14 @@ Then ask as usual: "what is on my shopping list", "add rice to it".
 
 Name the version of a package. Without one, `npx` runs whatever is newest today. A mistake in the file disables the whole file, and `sakura mcp` says what it
 is; so does a file that other users can write to. The file is read when Sakura starts. `SAKURA_MCP` points to another one. Servers that are reached over the
-network, and what a server may ask of an assistant (to use its model, to ask you something), are not supported: such a call is refused.
+network are not supported.
+
+- **A server's own question.** If a tool needs to ask you something before it goes on (MCP form-mode elicitation), Sakura
+  shows the server's message and fields on a card, naming the server and tool, in the gateway or an interactive `sakura do`.
+  You answer or decline; Sakura validates your answers against the server's schema and sends them back, then the call goes
+  on. Answers are not written to the job or command logs. A server that asks for sampling (to use the model), roots,
+  resources, prompts or a URL-mode web page is still refused, and a tool that asks with no terminal to answer in fails
+  without running. A tool question is separate from the exact-arguments approval of the call itself.
 
 ## Policy and approval flow
 

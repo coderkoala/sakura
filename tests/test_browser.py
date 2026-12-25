@@ -4,7 +4,6 @@ What the window itself has to keep, such as the mouse, the network and passwords
 `DriverTests` asks both the same things, where Node and Patchright are installed.
 """
 
-import hashlib
 import json
 import os
 import shutil
@@ -339,6 +338,11 @@ class ToolTests(BrowserCase):  # rules 5, 6 and 7
         self.assertLessEqual(estimate_tokens(json.dumps(tools)), 660)  # the model's own tokenizer counts 529, and 106 for the rule
         self.assertLessEqual(estimate_tokens(BROWSER_RULE), 160)
 
+    def test_the_rule_says_to_match_names_and_quote_text_exactly(self):
+        self.assertIn("match the control name the user gives", BROWSER_RULE)
+        self.assertIn("Type quoted text exactly", BROWSER_RULE)
+        self.assertIn("Do not use cap_tools__find", BROWSER_RULE)
+
     def test_a_control_is_a_number_and_nothing_else(self):
         app = self.app()
         for wrong in ("#delete", "text=Delete", "e1 >> button", "css=a", "e", "", "e1;e2", "javascript:x", "//a"):
@@ -391,6 +395,14 @@ class LookingTests(BrowserCase):  # rule 8
         self.assertEqual(self.operations(), ["open", "click", "read"])
         self.assertEqual(app.planner.ask("how many?", conversation_id=asked.conversation_id, save=True).answer, "Two books.")
         self.assertEqual(app.planner.ask("what is there?").status, "approval_required", "another conversation has its own")
+
+    def test_looking_for_a_conversation_does_not_cover_presses_or_typing(self):
+        app = self.app([call("open", address=LIBRARY), call("type", control="e1", text="Snow")])
+        asked = self.yes(app, app.planner.ask("open library.example and search", save=True))
+        self.assertEqual(asked.status, "approval_required", asked.error)
+        self.assertEqual(asked.approval["capability_id"], "browser.type")
+        self.assertTrue(asked.approval["preview"]["mutates"])
+        self.assertEqual(self.window.typed, [])
 
     def test_a_no_opens_nothing(self):
         app = self.app([call("open", address=LIBRARY)])

@@ -83,6 +83,10 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   `tasks`/`task_steps` tables (migration v3): atomic plan validation, SQLite checkpoints,
   approval wait/resume, explicit interrupted-step retry, stop-on-failure, pause/resume/
   cancel, terminal delete; user CLI/gateway only; no model creation or shell strings.
+- `src/sakura/mcp.py` + `mcp_cli.py` — MCP servers declared in `mcp.toml`, trusted tools as typed
+  capabilities, and form-mode elicitation shown on an MCP server question card (`inputResponses` +
+  `requestState` retry for 2026-07-28 servers, direct requests from older servers; sampling/URL/roots/
+  resources/prompts refused). `sakura mcp list|check|trust|forget|template`.
 - `src/sakura/remote.py` — other computers. `remote.toml` declares hosts and commands; each becomes a typed capability
   `remote.HOST.COMMAND`. ssh runs with a fixed set of options. Markers around the command's output tell its exit code from
   ssh's own, so a lost connection is "unknown", never success. Any mistake in the file disables all of it.
@@ -243,6 +247,10 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   hidden temporary files are unlinked on failure. `?undo` (`undo.last`) is `alone=True`,
   preflights and verifies every reverse action, and is bound to the newest record for models.
   Path arguments including lists (`inputs`, `left`, `right`) are resolved and checked by policy.
+- Step 8 MCP questions: form-mode elicitation on an MCP server's tool call is shown on a card naming the
+  server, tool message and fields; answers are validated against `requestedSchema` and returned as
+  `inputResponses` with the exact `requestState` on a retry, or as an older server's direct response. No
+  answer with no terminal fails before running; sampling, URL mode, roots, resources and prompts are refused.
 - Step 7 scheduled/declared work: jobs parse local clock forms and local-zone naive ISO
   timestamps, retry failed/verification-failed attempts with exponential backoff up to
   `max_attempts` (1–20), pause/resume queued/scheduled/running jobs, record notifications in
