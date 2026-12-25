@@ -28,6 +28,8 @@ Arguments are passed quoted to `sakura dispatch -- "$@"`; nothing is `eval`'d.
 | `?files find large PDFs` | `files.search` (`pdf`, >=10 MiB) | none (read-only) |
 | `?files find pdf in ~/Documents` | `files.search` | none (read-only) |
 | `?git status` | `git.status` | none (read-only) |
+| `?continue [question]` | continue the live/latest explicitly saved conversation | n/a |
+| `remember this [as TITLE]` in gateway | save the previous answer as a search-only note | none |
 | `?why` | explain the latest recorded error (audit/model calls) | none (read-only) |
 | `?recap` | what Sakura did today (local date) | none (read-only) |
 | `?status` | one-line host, model role and web-mode summary | none (read-only) |
@@ -252,6 +254,25 @@ active_projects = []     # absolute or ~ project folders, at most 20
 ```
 
 Cloud models receive only the language/style instruction, never active project paths, notes or files.
+
+### Remembering an answer and continuing
+
+In the gateway, after any answer:
+
+```text
+remember this
+remember this as "staging database rotation"
+```
+
+saves the previous assistant answer as a persistent note with source `remember`. It is not added to the fixed prompt:
+the retrieval search finds matching lines and adds only those (as `local sources:`) when a later question needs them.
+`remember TEXT` / `remember that TEXT` still save literal notes; `forget ID` deletes any note.
+
+`?continue` is the short form for continuing the last conversation. In the gateway it resumes the live conversation
+(or the latest explicitly saved conversation) and accepts the next question on the same line (`?continue and tomorrow?`).
+From the shell, `?continue QUESTION` asks in the latest explicitly saved conversation and keeps saving the new turns;
+`?continue` alone shows which saved conversation is latest. Nothing is auto-saved by default: save with `sakura ask
+--save ...` (or existing saved conversations) first. The old `? and tomorrow?` wording is retired.
 
 ### The library
 

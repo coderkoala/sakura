@@ -423,6 +423,23 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
         instant = answer_now(app, route.text or "")
         if instant is not None:
             return _print_instant(instant, json_output)
+    if route.kind == "remember_last":
+        print("remember this needs a live gateway conversation; run ?sakura, ask a question, then type: remember this")
+        return 1
+    if route.kind == "continue":
+        conversations = app.conversations.list_conversations(limit=1)
+        if not conversations:
+            print("There is no earlier conversation. Save one first (for example with: sakura ask --save ...)")
+            return 1
+        conversation_id = conversations[0]["conversation_id"]
+        if not route.text:
+            messages = app.conversations.get_messages(conversation_id)
+            asked = [message["content"] for message in messages if message["role"] == "user"]
+            when = conversations[0].get("last_at") or "-"
+            print(f"Latest saved conversation {conversation_id} ({when}). Last asked: {(asked[-1] if asked else '')[:200]}")
+            print("To continue here: ?continue <question>   Or open ?sakura and use resume")
+            return 0
+        return _run_planner_command(app, route.text, save=True, json_output=json_output)
     if route.kind == "report":
         lines = report_lines(app, route.text or "")
         if json_output:

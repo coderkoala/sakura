@@ -36,6 +36,8 @@ class GatewayCommands:
                 "  new                      start a new conversation (cleared, never saved)",
                 "  resume [ID]              load a saved conversation into this session",
                 "  remember <text>          save a note for later conversations",
+                "  remember this [as TITLE] save the previous answer as a search-only note",
+                "  ?continue [question]     continue the live or latest saved conversation",
                 "  forget <id>              delete a note",
                 "  audit [verify|show ID]   independent execution records and hash chain",
                 "  approvals                pending/decided approvals",

@@ -123,6 +123,9 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   returns path/line/date sources shown in a fenced local-knowledge block and under answers.
   `memory.save` is a built-in `modify` capability with `always_approval`; only an approved exact
   digest saves the note. Assistant style/language/active projects live in `[assistant]` config.
+  Gateway `remember this [as TITLE]` saves the previous answer as source `remember` (not in
+  `TYPED_SOURCES`, so it is search-only, not fixed-prompt context); `?continue [question]`
+  continues the live or latest explicitly saved conversation.
 - `shell/sakura.bash` (also packaged as `src/sakura/sakura.bash`) — Bash `?` namespace via
   preserved `command_not_found_handle`, completion, history/keybinding-neutral Atuin/ble.sh
   diagnostics; `sakura shell status` read-only integration checks;
@@ -174,8 +177,8 @@ What to build next, and the rules for it: `docs/rebuild/PLAN.md`.
   changing-world question (without piped text) into `Search words: ...` and
   `sakura web on`, without calling a model; stable and piped questions are unchanged.
   `?why`, `?recap`, `?status` are deterministic local reports; the tour marker lives in
-  `session_state.ui.tour_seen`; `? and tomorrow?` still waits for the owner's storage
-  decision and is not persisted implicitly.
+  `session_state.ui.tour_seen`; `?continue` is the short continuation form (live gateway
+  conversation or latest explicitly saved conversation; nothing is auto-saved).
 - Step 4 your own knowledge first: every local model question checks normal notes; questions
   with knowledge cues (decide/agree/note/policy/where/find/explain/why/how) also search the
   opt-in document index and bounded text project files for cwd + `assistant.active_projects`.

@@ -38,7 +38,7 @@ from .manifest_bridge import (
 )
 from .mcp import mcp_lines, mcp_problem
 from .memory import MemoryError as NoteError
-from .namespace import NAMESPACES, note_to_remember, route_argv, route_text
+from .namespace import NAMESPACES, note_to_remember, remember_this, route_argv, route_text
 from .planner import Paused, PlanResult
 from .plans import PLAN_ID, route_remote
 from .proc import CancelToken, sigint_cancel
@@ -102,7 +102,8 @@ REMOTE_LINES = 20  # of a remote command's output on the screen
 CAPABILITY_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+")
 HELP = """Ask in your own words. Sakura picks a tool, and asks before changing anything.
 
-  Remember   remember TEXT, memory, forget ID
+  Remember   remember TEXT, remember this, memory, forget ID
+  Continue   ?continue [question], resume
   Talk       new, resume, conversations (sessions are not saved; remember saves notes)
   Look       status, models, capabilities, docs search WORDS
   Act        ?sysadmin restart nginx    ?files find large PDFs
@@ -790,6 +791,10 @@ class Gateway(GatewayCommands):
             self._ask(route.text or "")
         elif route.kind == "report":
             self.emit_block(report_lines(self.app, route.text or ""))
+        elif route.kind == "remember_last":
+            self.remember_last(route.text or None)
+        elif route.kind == "continue":
+            self.continue_last(route.text)
         elif route.kind == "message":
             self.write(route.message or "")
         elif route.kind == "remember":
@@ -829,6 +834,15 @@ class Gateway(GatewayCommands):
             return True
         tokens = stripped.split()
         command = ALIASES.get(tokens[0].lower(), tokens[0].lower())
+        if tokens and tokens[0].lower() == "remember":
+            try:
+                words = shlex.split(stripped)
+            except ValueError:
+                words = tokens
+            matched, title = remember_this(words)
+            if matched:
+                self.remember_last(title)
+                return True
         note = note_to_remember(tokens)
         if note:
             self.remember(note)
@@ -988,6 +1002,48 @@ class Gateway(GatewayCommands):
             self.write(f"error: {exc}")
             return
         self.write(f"Saved as note {item['id']}. To remove it: forget {item['id']}")
+
+    def remember_last(self, title: str | None = None) -> None:
+        """Save the previous answer as a search-only note (not added to every prompt)."""
+        messages = self.history.get_messages(self.conversation_id) if self.conversation_id else []
+        answer = next(
+            (message["content"] for message in reversed(messages)
+             if message.get("role") == "assistant"
+             and message.get("content")
+             and not message["content"].startswith("Approval required for ")),
+            None,
+        )
+        if not answer:
+            self.write("There is no answer to remember yet. Ask something first, then type: remember this")
+            return
+        content = f"{title}\n\n{answer}" if title else answer
+        if len(content) > 8000:
+            content = content[:7999] + "…"
+        try:
+            item = self.app.memory.add("user", content, source="remember")
+        except NoteError as exc:
+            self.write(f"error: {exc}")
+            return
+        label = f" as “{title}”" if title else ""
+        self.write(
+            f"Saved answer as note {item['id']}{label}. It stays searchable and is shown only when a question matches it. "
+            f"To remove: forget {item['id']}"
+        )
+
+    def continue_last(self, text: str | None = None) -> None:
+        """Continue the current live conversation, or load the latest explicitly saved one."""
+        if self.conversation_id is None:
+            wanted = self._earlier()
+            if wanted is None:
+                self.write("There is no earlier conversation. Save one first (for example with: sakura ask --save ...)")
+                return
+            self.resume(wanted)
+            if self.conversation_id is None:
+                return
+        if text:
+            self._ask(text)
+        else:
+            self.write("Continuing this conversation. Ask the next question, or type new to start over.")
 
     def forget(self, tokens: list[str]) -> None:
         if not tokens:
