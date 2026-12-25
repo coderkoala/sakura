@@ -579,8 +579,11 @@ questions. It adds no new authority: a library capability has the policy, approv
 - `sakura kit new | check | try`. The rules are code, and every rule has a bad example that is refused.
 - A first library of 7 capabilities in 5 files: battery, network, programs, sound, trash. Added 25 December 2026:
   `power.profile` and `power.set_profile` (`src/sakura/library/power.py`, 5 tests), read/change the laptop power
-  profile with `powerprofilesctl`, preview, exact approval, re-check and undo text; library is now 9 capabilities in
-  6 files and `sakura kit check` says all fine.
+  profile with `powerprofilesctl`, preview, exact approval, re-check and undo text; then `screen.brightness` and
+  `screen.set_brightness` (`src/sakura/library/screen.py`, 5 tests), read KDE screen brightness via
+  `qdbus6 org.kde.ScreenBrightness` (kernel backlight cross-check), set the built-in screen brightness 5–100% with
+  preview, exact approval for model calls, re-check and undo text. Library is now 11 capabilities in 7 files and
+  `sakura kit check` says all fine.
 - The shelf: the prompt names subjects, and at most 6 tools are listed below a message. 200 capabilities cost a message no
   more than 7 do.
 - Library tools are for local models only, and none may use the network.
@@ -924,6 +927,16 @@ model package where a model was used; evidence and exact output are in the linke
   `Power profile: performance.`; `preview power.set_profile {"profile":"balanced"}` showed
   `switch the power profile to balanced. It is performance now` with risk `modify`; the real profile stayed
   `performance` (no change was approved or made).
+- **Screen brightness capability** (`src/sakura/library/screen.py`): library tests in `tests/library/test_screen.py`
+  cover read with sysfs cross-check, preview/set/undo with fake KDE brightness and sysfs updates, 5% floor, missing
+  built-in screen and missing program; `sakura kit check` passes all 9 files (11 library capabilities + 2 examples).
+  Live throwaway-home checks against the real KDE ScreenBrightness service: `do screen.brightness` returned
+  `Built-in Screen 100%` with verification passed; instant `how bright is the screen` answered
+  `Screen Built-in Screen: 100%.`; `preview screen.set_brightness {"percent":50}` showed
+  `set the screen brightness to 50%. Built-in Screen is at 100% now` (`mutates=true`, risk `modify`); a model-origin
+  execute returned `approval_required` with the exact preview/digest and did not run. Brightness was 100% before and
+  after the final check. Direct owner `sakura do` for a `modify` library capability runs as the owner's own hand (no
+  model approval card), as designed; the actual change/verification/undo path is covered by the library tests.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 

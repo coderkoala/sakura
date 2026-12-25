@@ -91,3 +91,16 @@ record of the earlier 7-tool library (the shelf prompt and token-budget tests st
 Live on the owner's machine in a throwaway home: `do power.profile` returned `performance` and verified;
 `which power profile is on` answered instantly; `preview power.set_profile {"profile":"balanced"}` showed the
 preview and `modify` risk; no change was executed and the profile stayed `performance`.
+
+### Further added (25 December 2026): screen brightness
+
+`screen.brightness` reads the displays reported by KDE's `org.kde.ScreenBrightness` (label, internal flag, brightness,
+maximum and percent) and cross-checks the built-in screen against `/sys/class/backlight/*` when readable.
+`screen.set_brightness {percent}` sets the built-in screen through `SetBrightness raw 0`, limited to 5–100% so the
+screen cannot go black, with a preview that shows the current brightness, exact model approval, re-check after
+setting, and undo text saying to set it back. `src/sakura/library/screen.py` has 5 tests in
+`tests/library/test_screen.py`; `sakura kit check` passes the whole library (11 capabilities in 7 files plus examples).
+The phrase benchmark was not rerun. Live in a throwaway home: `do screen.brightness` verified `Built-in Screen 100%`,
+instant `how bright is the screen` answered `Screen Built-in Screen: 100%.`, preview showed the target and current
+value with `modify` risk, and a model-origin `screen.set_brightness` returned `approval_required` without changing the
+display (brightness stayed 100%).
