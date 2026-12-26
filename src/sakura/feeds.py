@@ -1,0 +1,241 @@
+"""Feeds: weather and air in Kathmandu, exchange rates, and how long this Ubuntu is supported.
+
+Each is off until the owner switches it on. A feed has one address, written here. What was asked never changes the address, so nothing
+about the owner can go out with it. What came is kept, and a newer copy is fetched only when the kept one is too old.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .contacts import city_today
+from .instant_caps import CURRENCY
+from .verify import VerificationResult
+from .webpage import WebError, fetch, site_of
+
+ON = "feeds.on"
+SKY = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "fog", 48: "fog", 51: "light drizzle", 53: "drizzle", 55: "drizzle", 61: "light rain", 63: "rain", 65: "heavy rain",
+       71: "light snow", 73: "snow", 75: "heavy snow", 80: "showers", 81: "showers", 82: "heavy showers", 95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with hail"}
+# The US air quality index up to which this holds, and what to do.
+AIR = ((50, "good", ""), (100, "moderate", ""), (150, "unhealthy for sensitive people", "a mask helps if your lungs are sensitive"), (200, "unhealthy", "wear a mask outside and do sports indoors"),
+       (300, "very unhealthy", "stay in if you can, and wear a mask outside"), (float("inf"), "hazardous", "stay in and keep the windows shut"))
+
+
+def _weather(data: Any) -> dict[str, Any]:
+    day = data["daily"]
+    rows = zip(day["time"], day["temperature_2m_min"], day["temperature_2m_max"], day["precipitation_sum"], day["weather_code"], strict=True)
+    return {"days": [{"date": date.fromisoformat(when).isoformat(), "low": float(low), "high": float(high), "rain_mm": float(rain or 0), "sky": SKY.get(int(code), "unsettled")}
+                     for when, low, high, rain, code in rows]}
+
+
+def _air(data: Any) -> dict[str, Any]:
+    now = data["current"]
+    return {"pm2_5": float(now["pm2_5"]), "index": int(now["us_aqi"]), "measured": datetime.fromisoformat(now["time"]).isoformat(timespec="minutes")}
+
+
+def _rates(data: Any) -> dict[str, Any]:
+    newest = max(data["data"]["payload"], key=lambda each: each["date"])
+    rates = {row["currency"]["iso3"]: [float(row["buy"]) / int(row["currency"]["unit"]), float(row["sell"]) / int(row["currency"]["unit"])] for row in newest["rates"]}
+    if not rates or not all(re.fullmatch(r"[A-Z]{3}", code) and 0 < buy <= sell for code, (buy, sell) in rates.items()):
+        raise ValueError("no rates")
+    return {"date": date.fromisoformat(newest["date"]).isoformat(), "rates": rates}
+
+
+def _support(data: Any) -> dict[str, Any]:
+    return {"cycles": {str(each["cycle"]): date.fromisoformat(each["eol"]).isoformat() for each in data if isinstance(each.get("eol"), str)}}
+
+
+@dataclass(frozen=True)
+class Feed:
+    about: str
+    address: Callable[[date], str]
+    read: Callable[[Any], dict[str, Any]]
+    hours: int  # how long a copy is good
+
+
+_PLACE = "latitude=27.70&longitude=85.32&timezone=Asia%2FKathmandu"
+FEEDS = {
+    "weather": Feed("weather in Kathmandu for five days", lambda day: f"https://api.open-meteo.com/v1/forecast?{_PLACE}&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,weather_code&forecast_days=5", _weather, 3),
+    "air": Feed("air in Kathmandu, fine dust", lambda day: f"https://air-quality-api.open-meteo.com/v1/air-quality?{_PLACE}&current=pm2_5,us_aqi", _air, 1),
+    # The bank wants the days it should look at. Some days have no rates.
+    "rates": Feed("exchange rates of Nepal Rastra Bank", lambda day: f"https://www.nrb.org.np/api/forex/v1/rates?page=1&per_page=10&from={day - timedelta(days=7)}&to={day}", _rates, 12),
+    "support": Feed("until when each Ubuntu gets updates", lambda day: "https://endoflife.date/api/ubuntu.json", _support, 24 * 14),
+}
+FEED_OF = {"nepal.weather": "weather", "nepal.air": "air", "money.rates": "rates", "system.support": "support"}
+
+
+class FeedError(ValueError):
+    pass
+
+
+def _get(db: Any, key: str, empty: Any) -> Any:
+    row = db.conn.execute("SELECT value FROM session_state WHERE key = ?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else empty
+
+
+def _set(db: Any, key: str, value: Any) -> None:
+    db.conn.execute("DELETE FROM session_state WHERE key = ?", (key,))
+    if value:
+        db.conn.execute("INSERT INTO session_state(key, value) VALUES(?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+    db.conn.commit()
+
+
+def is_on(db: Any, name: str) -> bool:
+    return name in _get(db, ON, [])
+
+
+def switch(db: Any, name: str, on: bool) -> None:
+    """Switching off also forgets what came."""
+    if name not in FEEDS:
+        raise FeedError(f"there is no feed {name!r}. There are: {', '.join(FEEDS)}")
+    _set(db, ON, sorted({*_get(db, ON, []), name} if on else {*_get(db, ON, [])} - {name}))
+    if not on:
+        _set(db, f"feeds.data.{name}", None)
+
+
+def kept(db: Any, name: str) -> dict[str, Any] | None:
+    return _get(db, f"feeds.data.{name}", None)
+
+
+def is_fresh(db: Any, name: str, now: datetime) -> bool:
+    copy = kept(db, name)
+    return copy is not None and timedelta(0) <= now - datetime.fromisoformat(copy["at"]) < timedelta(hours=FEEDS[name].hours)
+
+
+def load(db: Any, name: str, now: datetime, get: Callable[[str], Any] | None = None) -> dict[str, Any]:
+    """The kept copy, or a new one when that is too old. When the site does not answer, an old copy is better than none, and says its age."""
+    if not is_on(db, name):
+        raise FeedError(f"the feed for {FEEDS[name].about} is off. It asks {site_of(FEEDS[name].address(now.date()))} and sends nothing about you. To switch it on: sakura feeds on {name}")
+    if is_fresh(db, name, now):
+        return {**kept(db, name), "problem": ""}
+    address = FEEDS[name].address(city_today())
+    try:
+        page = (get or fetch)(address)
+        if site_of(page.url) != site_of(address):
+            raise WebError(f"{site_of(address)} leads to another site")
+        data = FEEDS[name].read(json.loads(page.text))
+    except (WebError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        problem = str(exc) if isinstance(exc, WebError) else f"{site_of(address)} sent something in another form"
+        if copy := kept(db, name):
+            return {**copy, "problem": problem}
+        raise FeedError(problem) from exc
+    copy = {"at": now.isoformat(timespec="seconds"), "from": site_of(address), "data": data}
+    _set(db, f"feeds.data.{name}", copy)
+    return {**copy, "problem": ""}
+
+
+# ---------------------------------------------------------------------------
+# answers
+
+
+def convert(data: dict[str, Any], amount: float, source: str, target: str) -> dict[str, Any]:
+    """With the middle of buying and selling. A bank or a card takes more."""
+    rates = {code: (buy + sell) / 2 for code, (buy, sell) in data["rates"].items()} | {"NPR": 1.0}
+    if missing := [code for code in (source, target) if code not in rates]:
+        raise FeedError(f"there is no rate for {', '.join(missing)}. There are: {', '.join(sorted(rates))}")
+    return {"amount": amount, "source": source, "target": target, "result": round(amount * rates[source] / rates[target], 2)}
+
+
+def release() -> str:
+    """The number of this Ubuntu, or nothing."""
+    try:
+        facts = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
+    except OSError:
+        return ""
+    return facts.get("VERSION_ID", "").strip('"') if facts.get("ID", "").strip('"') == "ubuntu" else ""
+
+
+def _tail(output: dict[str, Any]) -> str:
+    got = datetime.fromisoformat(output["at"]).astimezone()
+    return f"From {output['from']}, {got:%-d %B %H:%M}." + (f" This may be old: {output['problem']}." if output["problem"] else "")
+
+
+def weather_lines(output: dict[str, Any]) -> list[str]:
+    today, lines = city_today(), []
+    for each in output["data"]["days"]:
+        day = date.fromisoformat(each["date"])
+        if day >= today:
+            name = {0: "Today", 1: "Tomorrow"}.get((day - today).days, f"{day:%A}")
+            lines.append(f"{name}: {each['low']:.0f} to {each['high']:.0f}°C, {each['sky']}" + (f", {each['rain_mm']:g} mm of rain" if each["rain_mm"] >= 0.5 else ""))
+    return [*(lines or ["The kept forecast has ended."]), f"Kathmandu. {_tail(output)}"]
+
+
+def air_lines(output: dict[str, Any]) -> list[str]:
+    dust, index = output["data"]["pm2_5"], output["data"]["index"]
+    _, name, advice = next(step for step in AIR if index <= step[0])
+    return [f"The air in Kathmandu is {name}: index {index}, {dust:g} µg/m³ of fine dust (PM2.5)." + (f" {advice[0].upper()}{advice[1:]}." if advice else ""),
+            f"A model's value for the area, for {output['data']['measured'][11:16]}, not a reading at your door. {_tail(output)}"]
+
+
+def rate_lines(output: dict[str, Any]) -> list[str]:
+    data, said = output["data"], output.get("converted")
+    lines = [f"{said['amount']:,.2f} {said['source']} = {said['result']:,.2f} {said['target']}, at the middle rate; a bank or card takes more."] if said else \
+        [f"1 {code} = {data['rates'][code][0]:g} to {data['rates'][code][1]:g} NPR" for code in ("USD", "EUR", "GBP", "AUD", "INR", "CNY", "JPY") if code in data["rates"]]
+    return [*lines, f"Rates of {data['date']}. {_tail(output)}"]
+
+
+def support_lines(output: dict[str, Any]) -> list[str]:
+    ends = output["data"]["cycles"].get(output["release"])
+    if not output["release"] or not ends:
+        return ["I cannot say: " + ("this is not Ubuntu." if not output["release"] else f"Ubuntu {output['release']} is not in the list."), _tail(output)]
+    days = (date.fromisoformat(ends) - city_today()).days
+    return [f"Ubuntu {output['release']} " + (f"gets updates until {ends}, {days} days from now." if days >= 0 else f"has had no updates since {ends}. Upgrade it."), _tail(output)]
+
+
+def feed_capabilities() -> list[Capability]:
+    def make(name: str, says: str, answer: Any, args: dict[str, ArgSpec], examples: Any, phrases: tuple[str, ...], more: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]) -> Capability:
+        feed = FEED_OF[name]
+
+        def risk(given: dict[str, Any], ctx: CapabilityContext) -> frozenset[str]:
+            """Only a fetch goes out. A feed that is off answers that it is off."""
+            asks = ctx.records is not None and is_on(ctx.records.db, feed) and not is_fresh(ctx.records.db, feed, datetime.now(timezone.utc))
+            return frozenset({"external"}) if asks else frozenset()
+
+        def run(ctx: CapabilityContext, given: dict[str, Any]) -> dict[str, Any]:
+            if ctx.records is None:
+                raise CapabilityError("feeds are not available here")
+            try:
+                output = load(ctx.records.db, feed, datetime.now(timezone.utc))
+                return {**output, **more(output["data"], given)}
+            except FeedError as exc:
+                raise CapabilityError(str(exc)) from exc
+
+        def verify(ctx: CapabilityContext, given: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+            copy = kept(ctx.records.db, feed) or {}
+            same = copy.get("data") == output["data"] and copy.get("at") == output["at"] and all(output[key] == value for key, value in more(output["data"], given).items())
+            return VerificationResult(same, "this is what came and was kept" if same else "the kept copy is another one")
+
+        return Capability(id=name, description=says, args=args, risk=frozenset({"read"}), dynamic_risk_fn=risk, permission=f"ask one fixed address for the {FEEDS[feed].about}, once you switched that on",
+                          idempotency="safe to retry", rollback="none needed", run_fn=run, verify_fn=verify, answer_fn=lambda ctx, given, output: answer(output), timeout_s=25.0, on_shelf=True,
+                          examples=examples, phrases=phrases,
+                          preview_fn=lambda given, ctx: {"mutates": False, "effect": f"read the {FEEDS[feed].about}", "address": FEEDS[feed].address(city_today())})
+
+    money = {"amount": ArgSpec("str", "how much, a number", pattern=r"\d[\d,]*(?:\.\d+)?", max_length=30), "source": ArgSpec("str", "from which currency, three letters", pattern=f"(?i:{CURRENCY})"),
+             "target": ArgSpec("str", "into which currency, else NPR", pattern=f"(?i:{CURRENCY})")}
+
+    def converted(data: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
+        if not given.get("source"):
+            return {}
+        try:
+            amount = float(given.get("amount", "1").replace(",", ""))
+        except ValueError as exc:
+            raise FeedError("the amount is not a number") from exc
+        if not 0 < amount < 1e15:
+            raise FeedError("the amount has to be above zero")
+        return {"converted": convert(data, amount, given["source"].upper(), given.get("target", "NPR").upper())}
+
+    return [
+        make("nepal.weather", "The weather in Kathmandu for the coming days.", weather_lines, {},
+             (("how is the weather", {}), ("what is the weather", {}), ("will it rain tomorrow", {}), ("do I need an umbrella", {})), ("weather", "forecast", "rain"), lambda data, given: {}),
+        make("nepal.air", "The air in Kathmandu: fine dust, and whether a mask helps.", air_lines, {},
+             (("how is the air", {}), ("do I need a mask today", {}), ("what is the air quality", {})), ("air quality", "pollution", "smog"), lambda data, given: {}),
+        make("money.rates", "Exchange rates of Nepal Rastra Bank, and amounts in another currency.", rate_lines, money,
+             (("what is the dollar rate", {}), ("exchange rates", {}), ("convert 100 USD to NPR", {"amount": "100", "source": "usd", "target": "npr"}),
+              ("how much is 100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"}), ("100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"})), ("exchange rate", "dollar", "currency"), converted),
+        make("system.support", "Until when this Ubuntu gets updates.", support_lines, {},
+             (("how long is this ubuntu supported", {}), ("when does my ubuntu reach end of life", {})), ("end of life",), lambda data, given: {"release": release()}),
+    ]

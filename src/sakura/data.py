@@ -46,6 +46,7 @@ from .wellbeing import WellbeingError, WellbeingStore, normalize_checkin_entry
 from .records import RecordError, RecordStore, normalize_record_entry, record_key
 from .voice import VoiceError, VoiceStore, normalize_voice_entry
 from .encryption import EncryptionError, decrypt_text, encrypt_text, is_age_file
+from .pages import forget
 from .privacy import (
     file_mode,
     is_owner_only,
@@ -1035,6 +1036,7 @@ class DataManager:
             self.db.conn.rollback()
             raise
         if replace:
+            forget(self)
             self.db.secure_vacuum()
         result["applied"] = True
         result["added"] = {
@@ -1220,6 +1222,7 @@ class DataManager:
                 for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "records", "voice_memos")
             ):
                 self.db.secure_vacuum()
+            forget(self)
             result["applied"] = True
         return result
 

@@ -595,6 +595,9 @@ class RecordStore:
         self.db.conn.execute("DELETE FROM records WHERE id = ?", (item["id"],))
         self.db.conn.commit()
         self.db.secure_vacuum()
+        from .pages import forget
+
+        forget(self)
         return item
 
     def coming(self, today: date, days: int | None = None) -> list[dict[str, Any]]:

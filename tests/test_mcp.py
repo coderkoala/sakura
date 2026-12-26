@@ -903,7 +903,7 @@ class UseTests(McpCase):
         extra = [{"name": "letter", "description": manual, "inputSchema": {"type": "object", "properties": {"to": {"type": "string", "description": "Who gets the letter. A name, or the word everybody."}}}}]
         self.trust(extra=extra)
         shelf = self.app().planner.shelf
-        self.assertEqual(shelf.offer("how is the weather on a holiday"), "")
+        self.assertNotIn("letter", shelf.offer("how is the weather on a holiday"))
         self.assertIn("- mcp.notes.letter {to?: text (Who gets the letter)}: Send a letter. Asks the user first", shelf.offer("send a letter"))
         self.assertIn("never on a holiday", self.app().executor.execute("tools.find", {"about": "letter"}, source="cli").output["tools"][0], "the rest is there when it looks")
 

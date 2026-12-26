@@ -165,7 +165,7 @@ class MatchingTests(InstantCase):
             "how much is left",
             "is it working",
             "what is running",
-            "how is the weather",
+            "how is the weather in Paris",
             "show me the running shoes",
             "what day is Dashain",
             "clean the repo",

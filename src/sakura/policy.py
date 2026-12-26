@@ -8,6 +8,7 @@ from typing import Any
 
 from .browser import BROWSER_IDS
 from .capabilities import Capability, CapabilityContext, is_sensitive_path, resolve_path
+from .feeds import FEED_OF, is_on
 from .mcp import not_typed, origin
 from .web import LOOKUP_IDS, SEARCH_ID, WebAccess
 
@@ -66,9 +67,10 @@ class Policy:
     def _allowed_beforehand(self, capability: Capability, args: dict[str, Any], ctx: CapabilityContext, risks: set[str], source: str) -> tuple[bool, str]:
         """Whether something the user agreed to earlier covers this request, and the reason for the records.
 
-        There are three such permissions. `[web] mode` is for the two capabilities that look things up, and `looks` in `mcp.toml` for the tools
+        There are four such permissions. `[web] mode` is for the two capabilities that look things up, and `looks` in `mcp.toml` for the tools
         that it names. They never cover words that the user did not type and that are from here. The third is an approval to look at pages in
-        the browser window for the rest of a conversation. All of them waive the approval that `external` needs, and nothing else.
+        the browser window for the rest of a conversation. The fourth is a feed that the owner switched on: its address is
+        fixed in the code, and no argument changes it. All of them waive the approval that `external` needs, and nothing else.
         """
         plain = f"external ({APPROVAL_RISKS['external'] if not origin(capability.id) else 'another program does it, and Sakura cannot see what that sends elsewhere'})"
         if capability.only_looks and risks == {"external"}:
@@ -81,6 +83,9 @@ class Policy:
         if capability.id in BROWSER_IDS:
             looks = risks == {"external"} and ctx.web is not None and ctx.web.window_allowed
             return looks, "allowed beforehand: looking in the browser window was approved for this conversation" if looks else plain
+        if capability.id in FEED_OF and risks == {"read", "external"}:
+            on = ctx.records is not None and is_on(ctx.records.db, FEED_OF[capability.id])
+            return on, f"allowed beforehand: you switched the feed {FEED_OF[capability.id]!r} on" if on else plain
         if self.web is None or not self.web.enabled or capability.id not in LOOKUP_IDS:
             return False, plain
         private = ctx.web.private_words(args["query"]) if capability.id == SEARCH_ID and ctx.web is not None else []

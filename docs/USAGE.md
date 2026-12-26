@@ -1541,6 +1541,20 @@ sakura bookmarks                         # folders of Firefox bookmarks; --folde
 
 Details: [SPEC-upkeep.md](rebuild/SPEC-upkeep.md).
 
+## Weather, air, exchange rates, and pages to read later
+
+```bash
+sakura feeds                             # which feeds there are, the address each one asks, on or off
+sakura feeds on weather                  # weather, air, rates, support; each is off at first
+sakura feeds show air
+sakura feeds off air                     # also forgets what came
+sakura pages save https://example.org/article    # keep its text for reading without a connection
+sakura pages find "solar panels"
+sakura pages show 12
+```
+
+Then ask: "will it rain tomorrow", "do I need a mask today", "convert 100 USD to NPR". Details: [SPEC-feeds.md](rebuild/SPEC-feeds.md).
+
 ## Your repositories
 
 ```bash

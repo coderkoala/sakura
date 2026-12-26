@@ -85,6 +85,8 @@ SUBCOMMANDS = [
     "dash",
     "keep",
     "bookmarks",
+    "feeds",
+    "pages",
     "seen",
     "privacy",
     "voice",

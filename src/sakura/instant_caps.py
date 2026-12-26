@@ -1026,6 +1026,8 @@ def _days_capability() -> Capability:
 
 
 UNITS: dict[str, tuple[str, Decimal]] = {}
+# These are money (`money.rates`) and no units.
+CURRENCY = "(?:npr|usd|eur|gbp|inr|chf|aud|cad|sgd|jpy|cny|sar|qar|thb|aed|myr|krw|sek|dkk|hkd|kwd|bhd|omr)"
 
 
 def _unit_table() -> dict[str, tuple[str, Decimal]]:
@@ -1124,8 +1126,8 @@ def _units_capability() -> Capability:
         description="Convert common units of length, mass, time, volume, data or temperature.",
         args={
             "amount": ArgSpec("str", "amount", required=True, pattern=r"[+-]?\d+(?:\.\d+)?"),
-            "from": ArgSpec("str", "source unit", required=True, pattern=r"[a-z]+"),
-            "to": ArgSpec("str", "target unit", required=True, pattern=r"[a-z]+"),
+            "from": ArgSpec("str", "source unit", required=True, pattern=rf"(?!{CURRENCY}$)[a-z]+"),
+            "to": ArgSpec("str", "target unit", required=True, pattern=rf"(?!{CURRENCY}$)[a-z]+"),
         },
         risk=frozenset({"read"}),
         permission="convert units",
