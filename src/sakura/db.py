@@ -595,6 +595,31 @@ CREATE TABLE IF NOT EXISTS voice_memos (
 CREATE INDEX IF NOT EXISTS idx_voice_recorded ON voice_memos(recorded_at, id);
 """
 
+MIGRATION_21 = """
+CREATE TABLE IF NOT EXISTS records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  fields_json TEXT NOT NULL DEFAULT '{}',
+  due_on TEXT,
+  every TEXT NOT NULL DEFAULT '',
+  closed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_records_kind ON records(kind, closed_at);
+CREATE TABLE IF NOT EXISTS record_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  record_id INTEGER NOT NULL,
+  on_date TEXT NOT NULL,
+  value REAL,
+  note TEXT NOT NULL DEFAULT '',
+  counted INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_record_log ON record_log(record_id, on_date, id);
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -615,7 +640,8 @@ MIGRATIONS = [
     (17, MIGRATION_17),
     (18, MIGRATION_18),
     (19, MIGRATION_19),
-    # 20 is retired: existing databases have it recorded, so a new migration must start at 21.
+    # 20 is retired: existing databases have it recorded, so the next one was 21.
+    (21, MIGRATION_21),
 ]
 
 

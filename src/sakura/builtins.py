@@ -54,6 +54,7 @@ from .watchers import watcher_capabilities
 from .goals import goal_capabilities
 from .ledger import ledger_capabilities
 from .wellbeing import wellbeing_capabilities
+from .records import record_capabilities
 from .privacy_status import privacy_capabilities
 from .voice import voice_capabilities
 from .brief import brief_capabilities
@@ -1188,7 +1189,7 @@ def default_registry() -> CapabilityRegistry:
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
         *watcher_capabilities(), *goal_capabilities(), *ledger_capabilities(),
-        *wellbeing_capabilities(), *privacy_capabilities(), *voice_capabilities(),
+        *wellbeing_capabilities(), *record_capabilities(), *privacy_capabilities(), *voice_capabilities(),
         *brief_capabilities(), *spending_capabilities(), *health_capabilities(),
         *nepal_capabilities(), *persona_capabilities(),
         *tidy_capabilities(),

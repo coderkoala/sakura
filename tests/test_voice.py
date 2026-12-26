@@ -666,7 +666,7 @@ class VoiceCliGatewayTests(VoiceCase):
 
         # Data bundle v11 round-trip, delete, restore, replace and v10 legacy.
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v11")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v12")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual(len(bundle["voice_memos"]), 3)
         self.assertEqual(bundle["voice_memos"][0]["transcript"], first["transcript"])
@@ -674,7 +674,7 @@ class VoiceCliGatewayTests(VoiceCase):
         res = self.run_cli("data", "export", "--out", str(path), "--json")
         self.assertEqual(res.returncode, 0, res.stderr)
         exported = json.loads(res.stdout)
-        self.assertEqual((exported["schema_version"], exported["voice_memos"]), ("sakura.data-export/v11", 3))
+        self.assertEqual((exported["schema_version"], exported["voice_memos"]), ("sakura.data-export/v12", 3))
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         report = app.data.verify_file(path)
         self.assertTrue(report["ok"], report)

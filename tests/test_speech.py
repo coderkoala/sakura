@@ -417,7 +417,7 @@ class VoiceTranscribeCliTests(SpeechCase):
             "data", "export", "--out", str(bundle_path), "--json"
         ).stdout)
         self.assertEqual((exported["schema_version"], exported["voice_memos"]),
-                         ("sakura.data-export/v11", 2))
+                         ("sakura.data-export/v12", 2))
         verified = json.loads(self.run_cli(
             "data", "verify", str(bundle_path), "--json"
         ).stdout)

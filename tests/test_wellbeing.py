@@ -352,7 +352,7 @@ class WellbeingCapabilityCliTests(WellbeingCase):
         # Data bundle v10 round-trip, delete, restore, replace and v9 legacy.
         app.wellbeing.add(date="2026-12-25", mood=4, energy=4, sleep_hours=8.0, stress=2, note="good day")
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v11")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v12")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual(len(bundle["wellbeing"]), 2)
         path = self.tmp / "bundle.json"

@@ -43,6 +43,7 @@ from .watchers import (
 )
 from .goals import GoalError, GoalStore, normalize_goal_entry
 from .wellbeing import WellbeingError, WellbeingStore, normalize_checkin_entry
+from .records import RecordError, RecordStore, normalize_record_entry, record_key
 from .voice import VoiceError, VoiceStore, normalize_voice_entry
 from .encryption import EncryptionError, decrypt_text, encrypt_text, is_age_file
 from .privacy import (
@@ -52,7 +53,7 @@ from .privacy import (
     write_private_json,
 )
 
-DATA_EXPORT_SCHEMA = "sakura.data-export/v11"
+DATA_EXPORT_SCHEMA = "sakura.data-export/v12"
 DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v1",
     "sakura.data-export/v2",
@@ -65,6 +66,7 @@ DATA_EXPORT_SCHEMAS = (
     "sakura.data-export/v9",
     "sakura.data-export/v10",
     "sakura.data-export/v11",
+    "sakura.data-export/v12",
 )
 
 
@@ -260,6 +262,7 @@ class DataManager:
         watchers: WatcherStore | None = None,
         goals: GoalStore | None = None,
         wellbeing: WellbeingStore | None = None,
+        records: RecordStore | None = None,
         voice: VoiceStore | None = None,
         conversation_retention_days: int = 0,
     ):
@@ -278,6 +281,7 @@ class DataManager:
         self.watchers = watchers
         self.goals = goals
         self.wellbeing = wellbeing
+        self.records = records
         self.voice = voice
         self.conversation_retention_days = int(conversation_retention_days)
 
@@ -300,6 +304,7 @@ class DataManager:
         watcher_events = self.watchers.export_events() if self.watchers is not None else []
         goals = self.goals.export_data() if self.goals is not None else []
         wellbeing = self.wellbeing.export_data() if self.wellbeing is not None else []
+        records = self.records.export_data() if self.records is not None else []
         voice_memos = self.voice.export_data() if self.voice is not None else []
         bundle: dict[str, Any] = {
             "schema_version": DATA_EXPORT_SCHEMA,
@@ -322,6 +327,7 @@ class DataManager:
             "watcher_events": watcher_events,
             "goals": goals,
             "wellbeing": wellbeing,
+            "records": records,
             "voice_memos": voice_memos,
         }
         bundle["integrity"] = {
@@ -524,6 +530,15 @@ class DataManager:
             raise DataError(f"invalid wellbeing entry: {exc}", code="backup_invalid_entry") from exc
         if len({entry["date"] for entry in wellbeing}) != len(wellbeing):
             raise DataError("duplicate wellbeing check-in date in bundle", code="backup_invalid_entry")
+        records_raw = payload.get("records", [])
+        if not isinstance(records_raw, list):
+            raise DataError("data export records must be a list", code="backup_invalid_entry")
+        try:
+            records = [normalize_record_entry(raw) for raw in records_raw]
+        except RecordError as exc:
+            raise DataError(f"invalid record: {exc}", code="backup_invalid_entry") from exc
+        if len({record_key(entry) for entry in records}) != len(records):
+            raise DataError("duplicate record in bundle", code="backup_invalid_entry")
         voice_raw = payload.get("voice_memos", [])
         if not isinstance(voice_raw, list):
             raise DataError("data export voice_memos must be a list", code="backup_invalid_entry")
@@ -556,6 +571,7 @@ class DataManager:
             "watcher_events": watcher_events,
             "goals": goals,
             "wellbeing": wellbeing,
+            "records": records,
             "voice_memos": voice_memos,
         }
 
@@ -632,6 +648,7 @@ class DataManager:
         watcher_events = validated["watcher_events"]
         goals = validated["goals"]
         wellbeing = validated["wellbeing"]
+        records = validated["records"]
         voice_memos = validated["voice_memos"]
 
         existing_memory_keys = {
@@ -704,6 +721,7 @@ class DataManager:
             if self.goals is not None
             else set()
         )
+        existing_record_keys = {record_key(entry) for entry in self.records.export_data()} if self.records is not None else set()
         existing_wellbeing_keys = (
             {_wellbeing_key(entry) for entry in self.wellbeing.export_data()}
             if self.wellbeing is not None
@@ -730,6 +748,7 @@ class DataManager:
             watcher_events_to_add = list(watcher_events)
             goals_to_add = list(goals)
             wellbeing_to_add = list(wellbeing)
+            records_to_add = list(records)
             voice_to_add = list(voice_memos)
         else:
             memories_to_add = [
@@ -783,6 +802,7 @@ class DataManager:
             goals_to_add = [
                 entry for entry in goals if _goal_key(entry) not in existing_goal_keys
             ]
+            records_to_add = [entry for entry in records if record_key(entry) not in existing_record_keys]
             wellbeing_to_add = [
                 entry for entry in wellbeing if _wellbeing_key(entry) not in existing_wellbeing_keys
             ]
@@ -870,6 +890,11 @@ class DataManager:
                 "to_add": len(goals_to_add),
                 "skipped_existing": len(goals) - len(goals_to_add),
             },
+            "records": {
+                "in_bundle": len(records),
+                "to_add": len(records_to_add),
+                "skipped_existing": len(records) - len(records_to_add),
+            },
             "wellbeing": {
                 "in_bundle": len(wellbeing),
                 "to_add": len(wellbeing_to_add),
@@ -902,6 +927,8 @@ class DataManager:
             raise DataError("watcher store is not available", code="backup_invalid_entry")
         if goals_to_add and self.goals is None:
             raise DataError("goal store is not available", code="backup_invalid_entry")
+        if records_to_add and self.records is None:
+            raise DataError("record store is not available", code="backup_invalid_entry")
         if wellbeing_to_add and self.wellbeing is None:
             raise DataError("wellbeing store is not available", code="backup_invalid_entry")
         if voice_to_add and self.voice is None:
@@ -924,6 +951,8 @@ class DataManager:
                 self.db.conn.execute("DELETE FROM watched_folders")
                 self.db.conn.execute("DELETE FROM goals")
                 self.db.conn.execute("DELETE FROM wellbeing_checkins")
+                self.db.conn.execute("DELETE FROM record_log")
+                self.db.conn.execute("DELETE FROM records")
                 self.db.conn.execute("DELETE FROM voice_memos")
             for entry in memories_to_add:
                 self.db.conn.execute(
@@ -995,6 +1024,9 @@ class DataManager:
             for entry in wellbeing_to_add:
                 assert self.wellbeing is not None
                 self.wellbeing.insert_normalized(entry, commit=False)
+            for entry in records_to_add:
+                assert self.records is not None
+                self.records.insert_normalized(entry, commit=False)
             for entry in voice_to_add:
                 assert self.voice is not None
                 self.voice.insert_normalized(entry, commit=False)
@@ -1022,6 +1054,7 @@ class DataManager:
             "watcher_events": len(watcher_events_to_add),
             "goals": len(goals_to_add),
             "wellbeing": len(wellbeing_to_add),
+            "records": len(records_to_add),
             "voice_memos": len(voice_to_add),
         }
         return result
@@ -1064,8 +1097,8 @@ class DataManager:
         }
 
     def delete(self, scope: str, *, apply: bool = False) -> dict[str, Any]:
-        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "voice", "all"):
-            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail, captures, expenses, watchers, goals, wellbeing, voice or all")
+        if scope not in ("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "records", "voice", "all"):
+            raise DataError("scope must be memories, conversations, contacts, drafts, waiting, commitments, renewals, mail, captures, expenses, watchers, goals, wellbeing, records, voice or all")
         memories_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
         )
@@ -1110,6 +1143,7 @@ class DataManager:
         goals_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM goals").fetchone()[0]
         )
+        records_count = int(self.db.conn.execute("SELECT COUNT(*) FROM records").fetchone()[0])
         wellbeing_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM wellbeing_checkins").fetchone()[0]
         )
@@ -1137,6 +1171,7 @@ class DataManager:
             "watcher_events": watcher_events_count if scope in ("watchers", "all") else 0,
             "goals": goals_count if scope in ("goals", "all") else 0,
             "wellbeing": wellbeing_count if scope in ("wellbeing", "all") else 0,
+            "records": records_count if scope in ("records", "all") else 0,
             "voice_memos": voice_count if scope in ("voice", "all") else 0,
         }
         if apply:
@@ -1167,8 +1202,13 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM watched_folders")
                 if scope in ("goals", "all"):
                     self.db.conn.execute("DELETE FROM goals")
+                if scope in ("records", "all"):
+                    self.db.conn.execute("DELETE FROM record_log")
+                    self.db.conn.execute("DELETE FROM records")
                 if scope in ("wellbeing", "all"):
                     self.db.conn.execute("DELETE FROM wellbeing_checkins")
+                self.db.conn.execute("DELETE FROM record_log")
+                self.db.conn.execute("DELETE FROM records")
                 if scope in ("voice", "all"):
                     self.db.conn.execute("DELETE FROM voice_memos")
                 self.db.conn.commit()
@@ -1177,7 +1217,7 @@ class DataManager:
                 raise
             if any(
                 result[key]
-                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "voice_memos")
+                for key in ("memories", "messages", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "records", "voice_memos")
             ):
                 self.db.secure_vacuum()
             result["applied"] = True
@@ -1313,6 +1353,7 @@ class DataManager:
         goals_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM goals").fetchone()[0]
         )
+        records_count = int(self.db.conn.execute("SELECT COUNT(*) FROM records").fetchone()[0])
         wellbeing_count = int(
             self.db.conn.execute("SELECT COUNT(*) FROM wellbeing_checkins").fetchone()[0]
         )
@@ -1376,6 +1417,11 @@ class DataManager:
                 }
             )
         try:
+            for entry in (self.records or RecordStore(self.db)).export_data():
+                try:
+                    normalize_record_entry(entry)
+                except RecordError as exc:
+                    errors.append({"code": "record_invalid", "message": f"invalid record: {exc}"})
             wellbeing_store = self.wellbeing or WellbeingStore(self.db)
             for entry in wellbeing_store.export_data():
                 normalize_checkin_entry(entry, require_timestamps=True)
@@ -1486,6 +1532,7 @@ class DataManager:
                 "watcher_events": watcher_events_count,
                 "goals": goals_count,
                 "wellbeing": wellbeing_count,
+                "records": records_count,
                 "voice_memos": voice_count,
             },
         }
@@ -1628,6 +1675,7 @@ class DataManager:
                 "watcher_events": len(validated["watcher_events"]),
                 "goals": len(validated["goals"]),
                 "wellbeing": len(validated["wellbeing"]),
+                "records": len(validated["records"]),
                 "voice_memos": len(validated["voice_memos"]),
                 "include_sensitive": validated["include_sensitive"],
                 "omitted_sensitive_memories": validated["omitted_sensitive_memories"],

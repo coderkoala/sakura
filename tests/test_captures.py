@@ -297,7 +297,7 @@ class CaptureDataBundleTests(CaptureCase):
         expense_capture = app.captures.add("expense: 120 NPR taxi on 2026-12-25")
         app.captures.route(expense_capture["id"])
         bundle = app.data.export_data()
-        self.assertEqual(bundle["schema_version"], "sakura.data-export/v11")
+        self.assertEqual(bundle["schema_version"], "sakura.data-export/v12")
         self.assertEqual(bundle["schema_version"], DATA_EXPORT_SCHEMA)
         self.assertEqual((len(bundle["captures"]), len(bundle["expenses"])), (2, 1))
         path = self.tmp / "bundle.json"

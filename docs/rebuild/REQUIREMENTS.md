@@ -132,7 +132,7 @@ Agreed choices:
 - Sensitivity: `--sensitive` memories are hidden by default (list placeholder, search
   placeholder only, `show --reveal` required, excluded from model `memory.search` and
   default exports; `--include-sensitive` needed to export).
-- Data scope: versioned JSON bundle (`sakura.data-export/v11`; v1–v10 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals + wellbeing check-ins + voice/phone memos +
+- Data scope: versioned JSON bundle (`sakura.data-export/v12`; v1–v11 still accepted) covering active memories + contacts + drafts + waiting + commitments + renewals + mail + captures + expenses + watched folders/files/events + goals + wellbeing check-ins + dated records + voice/phone memos +
   conversations with canonical SHA-256 integrity digest; operational tables outside. Opt-in age-encrypted exports (`--encrypt --recipient`) hold the same bundle as a `0600` ciphertext file.
 - Restore/delete: restore dry-run default, merge missing records by default, replace
   requires `--replace --apply --confirm-replace`; previews by default for `data delete`/
@@ -1477,6 +1477,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R40` | Personal assistant | Read-only deterministic daily brief aggregating calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified `brief.daily` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-brief.md](SPEC-brief.md)) |
 | `R41` | Personal assistant | Explicit confirmed local microphone voice-memo recording via fixed-argv pw-record/parecord/arecord, bounded duration, temporary 0700 audio always removed, optional owner-only 0600 WAV `--out` and local loopback speech transcription into ordinary voice memo; no schema/bundle/capability change | **Implemented** ([SPEC-voice-record.md](SPEC-voice-record.md)) |
 | `R42` | Personal assistant | Read-only deterministic spending summary over local expenses grouped by currency (Decimal totals/averages, today, previous-period delta, largest, recent entries), verified `spending.summary` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-spending.md](SPEC-spending.md)) |
+| `R44` | Personal assistant | Dated records of everyday life: 27 declared kinds on one engine with next dates, logs and streaks; `records.*` capabilities, `sakura records`, `sakura log`; migration 21, bundle v12 | **Implemented** ([SPEC-records.md](SPEC-records.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

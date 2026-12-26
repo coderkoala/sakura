@@ -239,6 +239,7 @@ class CapabilityContext:
     watchers: Any = None
     goals: Any = None
     wellbeing: Any = None
+    records: Any = None
     voice: Any = None
     web: Any = None  # what the question that is being answered may look up (web.Lookups)
     undo_store: Any = None  # newest reversible local file changes, for undo.last

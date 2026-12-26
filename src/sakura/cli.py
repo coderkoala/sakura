@@ -29,6 +29,7 @@ from .watchers_cli import add_parser as add_watchers_parser
 from .goals_cli import add_parser as add_goals_parser
 from .ledger_cli import add_parser as add_ledger_parser
 from .wellbeing_cli import add_parser as add_wellbeing_parser
+from .records_cli import add_parser as add_records_parser
 from .privacy_cli import add_parser as add_privacy_parser
 from .voice_cli import add_parser as add_voice_parser
 from .brief_cli import add_parser as add_brief_parser
@@ -178,6 +179,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_goals_parser(sub)
     add_ledger_parser(sub)
     add_wellbeing_parser(sub)
+    add_records_parser(sub)
     add_privacy_parser(sub)
     add_voice_parser(sub)
     add_brief_parser(sub)
@@ -393,7 +395,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = data_sub.add_parser("delete")
     sp.add_argument(
         "--scope",
-        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "voice", "all"),
+        choices=("memories", "conversations", "contacts", "drafts", "waiting", "commitments", "renewals", "mail", "captures", "expenses", "watchers", "goals", "wellbeing", "records", "voice", "all"),
         required=True,
     )
     sp.add_argument("--apply", action="store_true")

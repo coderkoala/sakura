@@ -16,6 +16,7 @@ from .commitments import commitment_summary
 from .contacts import city_today
 from .goals import goal_summary
 from .renewals import renewal_summary
+from .records import KINDS as RECORD_KINDS, line as record_line
 from .waiting import waiting_summary
 from .wellbeing import build_wellbeing_trends
 from .verify import VerificationResult
@@ -373,6 +374,17 @@ def build_daily_brief(
             "items_total": len(items),
         }
 
+    # Private kinds are only counted: a brief may be read aloud, or sent to the screen of a phone.
+    record_store = getattr(stores, "records", None)
+    coming = record_store.coming(today) if record_store is not None else []
+    named = [item for item in coming if RECORD_KINDS[item["kind"]].area != "health"]
+    records_section: dict[str, Any] = {
+        "due_total": len(coming),
+        "health_total": len(coming) - len(named),
+        "items": [{"id": item["id"], "kind": item["kind"], "title": item["title"], "state": item["state"], "next_due": item["next_due"],
+                   "line": record_line(item, today)} for item in named[:MAX_LIST]],
+    }
+
     focus: list[str] = []
     if approvals_section["pending"]:
         focus.append(f"{approvals_section['pending']} approval(s) waiting for your decision")
@@ -391,6 +403,11 @@ def build_daily_brief(
         focus.append(f"Renewal {item['status']}: {item['item']} ({item['expires_on']})")
     for item in reminders_section["overdue"]:
         focus.append(f"Reminder overdue: {item['message']} (due {item['due_date']})")
+    for item in records_section["items"]:
+        if item["state"] in ("overdue", "today"):
+            focus.append(item["line"])
+    if records_section["health_total"]:
+        focus.append(f"{records_section['health_total']} health record(s) due: sakura records due")
     for event in calendar_section["events"]:
         if event["is_today"]:
             focus.append(_event_focus_line(event))
@@ -433,6 +450,7 @@ def build_daily_brief(
         "captures": captures_section,
         "watchers": watchers_section,
         "wellbeing": wellbeing_section,
+        "records": records_section,
         "focus": focus[:MAX_FOCUS],
         "focus_total": len(focus),
     }
@@ -650,6 +668,13 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
     if average_parts:
         lines.append("- 7-day average: " + ", ".join(average_parts))
 
+    records = output.get("records") or {}
+    if records.get("due_total"):
+        lines.append(f"Records: {records['due_total']} due or coming up")
+        lines += [f"- {item['line']}" for item in records["items"]]
+        if records["health_total"]:
+            lines.append(f"- {records['health_total']} about health: sakura records due")
+
     approvals = output.get("approvals") or {}
     lines.append(f"Approvals: {approvals.get('pending', 0)} pending")
     if approvals.get("pending"):
@@ -663,7 +688,7 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
 def _preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     return {
         "mutates": False,
-        "effect": "read local calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals for a daily brief",
+        "effect": "read local calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing, records and pending approvals for a daily brief",
     }
 
 

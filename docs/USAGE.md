@@ -1418,6 +1418,28 @@ sakura wellbeing delete 2026-12-20
   replaces atomically; `data verify` validates wellbeing rows and reports `wellbeing`.
   Migrations are now 19.
 
+## Records: bills, habits, medicine, warranties, decisions
+
+One place for everything that has a date or a log. `sakura records kinds` shows every kind and its fields.
+
+```bash
+sakura records add bill Internet amount=1500 currency=NPR --due 2027-01-05   # comes back every month
+sakura records add habit Walk
+sakura records add medicine Iron dose=1 stock=30
+sakura records add decision "Use SQLite" why="no server to run"              # asks you again in 90 days
+sakura log internet 1500                 # paid
+sakura log walk --on yesterday
+sakura records                           # what is late, due or coming up
+sakura records list habit
+sakura records show internet             # with its log
+sakura records edit internet amount=1700
+sakura records unlog 12                  # take one entry back
+```
+
+Or ask: "what is due this week", "when was my last haircut", "who owes me money", "what is my net worth". Dates can be
+`2027-01-05`, `tomorrow`, `+10d` or `'BS 2083-09-21'`. Everything stays on this computer. Details:
+[SPEC-records.md](rebuild/SPEC-records.md).
+
 ## Unified capture inbox
 
 Quickly capture anything locally now and triage it later. Capturing only stores the text
@@ -1754,7 +1776,7 @@ sakura drafts mark-sent 1 --sha256 <body-sha256-from-show>
 - **Exports/restores/verification:**
   - `memory export` writes `sakura.memory-export/v2` (accepts v1 on import); `export
     --out` uses atomic owner-only `0600` writes.
-  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v11` JSON
+  - `data export [--out F] [--include-sensitive]` writes a `sakura.data-export/v12` JSON
     bundle of active memories + all conversations + contacts + drafts + waiting items +
     commitments + renewals + indexed mail + captures + expenses + watched folders/files/
     events + goals + wellbeing check-ins + voice/phone memos with a canonical SHA-256

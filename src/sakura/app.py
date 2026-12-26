@@ -51,6 +51,7 @@ from .watchers import WatcherStore, watcher_capabilities
 from .goals import GoalStore, goal_capabilities
 from .ledger import ledger_capabilities
 from .wellbeing import WellbeingStore, wellbeing_capabilities
+from .records import RecordStore, record_capabilities
 from .privacy_status import privacy_capabilities
 from .voice import VoiceStore, voice_capabilities
 from .brief import brief_capabilities
@@ -79,6 +80,7 @@ class SakuraApp:
     watchers: WatcherStore
     goals: GoalStore
     wellbeing: WellbeingStore
+    records: RecordStore
     voice: VoiceStore
     conversations: ConversationStore
     data: DataManager
@@ -147,6 +149,7 @@ class SakuraApp:
         watchers = WatcherStore(db)
         goals = GoalStore(db)
         wellbeing = WellbeingStore(db)
+        records = RecordStore(db)
         voice = VoiceStore(db)
         conversations = ConversationStore(db)
         documents = DocumentIndex(db, config)
@@ -166,6 +169,7 @@ class SakuraApp:
             watchers=watchers,
             goals=goals,
             wellbeing=wellbeing,
+            records=records,
             voice=voice,
             conversation_retention_days=config.conversation_retention_days,
         )
@@ -188,6 +192,7 @@ class SakuraApp:
             watcher_store=watchers,
             goal_store=goals,
             wellbeing_store=wellbeing,
+            record_store=records,
             voice_store=voice,
             session_manager=sessions,
             undo_store=undo,
@@ -232,6 +237,7 @@ class SakuraApp:
             *goal_capabilities(),
             *ledger_capabilities(),
             *wellbeing_capabilities(),
+            *record_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),
@@ -280,6 +286,7 @@ class SakuraApp:
             watchers=watchers,
             goals=goals,
             wellbeing=wellbeing,
+            records=records,
             voice=voice,
             conversations=conversations,
             data=data,
@@ -347,6 +354,7 @@ class SakuraApp:
             watchers=self.watchers,
             goals=self.goals,
             wellbeing=self.wellbeing,
+            records=self.records,
             voice=self.voice,
         )
 

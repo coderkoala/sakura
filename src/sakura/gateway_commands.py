@@ -23,6 +23,7 @@ from .watchers import event_line as watcher_event_line, folder_summary_line, inb
 from .goals import format_goal, goals_lines, review_lines
 from .ledger import ledger_lines, trust_lines
 from .wellbeing import format_checkin, trend_lines
+from .records import RecordError, also_due, line as record_line, show_lines as record_show_lines
 from .privacy_status import privacy_lines
 from .brief import brief_lines
 from .spending import spending_lines
@@ -74,6 +75,7 @@ class GatewayCommands:
                 "  ledger [today|week|approvals]  read-only action ledger from audit, approvals, undo and jobs records",
                 "  trust                    read-only trust levels: what runs without asking, what needs approval, usage history",
                 "  wellbeing [list|show DATE|trend [DAYS]]  local self-reported check-ins and trend summaries (add/edit via CLI)",
+                "  records [due|list [KIND]|show ID]  bills, habits, medicine, warranties and other dated records (add/log via CLI)",
                 "  privacy                  read-only privacy/encryption boundaries: storage modes, egress, secrets, guardrails",
                 "  voice [list [DAYS]|show ID|actions [DAYS]]  local voice/phone transcripts and deterministic action suggestions (add/import/transcribe/record/accept via CLI)",
                 "  brief [today|week|DAYS]  read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, mail, captures, watchers and wellbeing",
@@ -957,6 +959,24 @@ class GatewayCommands:
                 )
         else:
             lines = [f"error: {result.error or result.status}"]
+        self.emit_block(lines)
+
+    def handle_records(self, tokens: list[str]) -> None:
+        store, today = self.app.records, city_today()
+        sub = tokens[0].lower() if tokens else "due"
+        try:
+            if sub == "due" and len(tokens) <= 1:
+                lines = [record_line(item, today) for item in store.coming(today)] + also_due(self.app, today, None) or ["Nothing is due."]
+            elif sub == "list" and len(tokens) <= 2:
+                items = store.list(tokens[1] if len(tokens) > 1 else None, today=today)
+                lines = [record_line(item, today) for item in items] or ["There is nothing yet. To add something: sakura records add KIND TITLE"]
+            elif sub == "show" and len(tokens) > 1:
+                item = store.find(" ".join(tokens[1:]), today)
+                lines = record_show_lines(item, store.log_of(item["id"]), today)
+            else:
+                lines = ["usage: records [due|list [KIND]|show ID]  (add, edit and log via CLI: sakura records, sakura log)"]
+        except RecordError as exc:
+            lines = [f"error: {exc}"]
         self.emit_block(lines)
 
     def handle_wellbeing(self, tokens: list[str]) -> None:

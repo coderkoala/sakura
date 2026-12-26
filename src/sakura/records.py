@@ -1,0 +1,780 @@
+"""Dated records of everyday life: one engine, many declared kinds.
+
+"When did I last see the dentist", a bill, a habit, a medicine, a warranty, a decision to look at again in 90 days: each is a
+title, a few fields, perhaps a next date, and a log. A kind says which fields there are and how its next date comes about:
+
+- `log`:    `every` after the last entry (dentist, habit, oil change)
+- `period`: the first date plus one `every` for each entry (rent: paying late settles one month, not all of them)
+- `ladder`: longer and longer pauses while the answer is known (facts to remember)
+- `once`:   one date. An entry settles it when the kind says so (a decision looked at again), or not (a warranty)
+
+Nothing is stored that can be worked out, so taking an entry back takes back what followed from it. Local only: no network,
+no model, nothing collected by itself.
+"""
+
+import calendar
+import json
+import math
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Iterable
+
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .contacts import city_today
+from .db import utc_now
+from .nepal import bs_to_ad
+from .verify import VerificationResult
+
+MAX_TITLE = 200
+MAX_TEXT = 4000
+MAX_LOG = 100_000
+LADDER = (1, 3, 7, 16, 35, 90, 180, 365)
+BAD_CHARS = frozenset(chr(code) for code in (*range(0, 9), 11, 12, *range(14, 32), 127))
+
+
+class RecordError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Field:
+    name: str
+    about: str
+    type: str = "text"  # text | number | date | list
+    required: bool = False
+
+
+@dataclass(frozen=True)
+class Kind:
+    id: str
+    area: str
+    about: str
+    fields: tuple[Field, ...] = ()
+    rule: str = "once"
+    every: str = ""
+    first_after: str = ""  # the first date when none is given, counted from today
+    lead_days: int = 0  # shown as coming up this many days before
+    settles: bool = True  # for `once`: whether an entry settles the date
+    done: str = "done"  # what an entry says
+    unit: str = ""  # what an entry's number means
+    needs_date: bool = False
+
+
+F = Field
+KINDS: dict[str, Kind] = {kind.id: kind for kind in (
+    # time and habits
+    Kind("routine", "life", "something done every so often: dentist, haircut, calling home, a backup", rule="log", every="6m", lead_days=7),
+    Kind("habit", "life", "a daily or weekly habit with a streak", rule="log", every="1d"),
+    Kind("checklist", "life", "steps to tick off: a trip, a move, a release", (F("steps", "the steps", "list", True),), settles=False),
+    Kind("capsule", "life", "a note to yourself, shown on its date", (F("text", "the note", required=True),), needs_date=True, done="read"),
+    # health
+    Kind("medicine", "health", "a medicine or supplement, with what is left of it",
+         (F("dose", "how much each time", "number"), F("stock", "how much there is now", "number"), F("for", "what it is for"),
+          F("generic", "generic name"), F("expires", "date on the pack", "date")), rule="log", every="1d", done="taken", unit="dose"),
+    Kind("symptom", "health", "pain or a symptom, with entries from 1 to 10", (F("place", "where"),), settles=False, done="noted", unit="severity"),
+    Kind("vaccine", "health", "a shot and its booster", (F("batch", "batch number"), F("place", "where it was given"), F("file", "certificate file")),
+         lead_days=30, done="given"),
+    Kind("measure", "health", "a number to follow: weight, blood pressure, a run", (F("unit", "its unit"), F("goal", "what you aim for", "number")),
+         settles=False, done="measured", unit="value"),
+    Kind("emergency", "health", "one line of the emergency card: blood group, an allergy, who to call", (F("value", "what it says", required=True),), settles=False),
+    # money
+    Kind("bill", "money", "rent, internet, a card: when it is due and when you paid", (F("amount", "how much", "number"), F("currency", "such as NPR"), F("where", "how it is paid")),
+         rule="period", every="1m", lead_days=5, needs_date=True, done="paid", unit="amount"),
+    Kind("subscription", "money", "a charge that comes back by itself", (F("amount", "how much", "number"), F("currency", "such as NPR"), F("cancel", "how to cancel it")),
+         rule="period", every="1m", lead_days=7, needs_date=True, done="charged", unit="amount"),
+    Kind("owed", "money", "money someone owes you, or you owe them",
+         (F("who", "the person", required=True), F("direction", "to me or by me", required=True), F("amount", "how much", "number", True), F("currency", "such as NPR")),
+         lead_days=3, settles=False, done="paid", unit="amount"),
+    Kind("account", "money", "an account or a thing of value, with its balance over time", (F("currency", "such as NPR"),), settles=False, done="balance", unit="balance"),
+    # things
+    Kind("item", "things", "something you own, for the insurance or for finding it", (F("place", "where it is"), F("serial", "serial number"), F("price", "what it cost", "number"),
+         F("currency", "such as NPR"), F("bought", "when", "date"), F("file", "photo or receipt")), settles=False),
+    Kind("warranty", "things", "a purchase and when its warranty ends", (F("serial", "serial number"), F("shop", "where you bought it"), F("bought", "when", "date"), F("file", "receipt")),
+         lead_days=30, settles=False, needs_date=True, done="claimed"),
+    Kind("vehicle", "things", "service, blue book, insurance or pollution test of a vehicle", (F("vehicle", "which one"), F("km", "reading at the last service", "number")),
+         rule="log", every="1y", lead_days=30, unit="km"),
+    Kind("key", "things", "a token, key or password to change now and then. Never the secret itself", (F("project", "where it is used"),),
+         rule="log", every="6m", lead_days=14, done="changed"),
+    # mind
+    Kind("decision", "mind", "what you decided and why, to look at again", (F("why", "the reasons", required=True), F("project", "which project")), first_after="90d", done="looked at"),
+    Kind("lesson", "mind", "something learned, or a mistake and what it taught", (F("lesson", "what to do next time", required=True), F("about", "a few key words")), settles=False),
+    Kind("fact", "mind", "something to remember for good", (F("answer", "the answer", required=True),), rule="ladder", done="answered", unit="1 when you knew it, 0 when not"),
+    Kind("highlight", "mind", "a passage worth seeing again", (F("text", "the passage", required=True), F("source", "where it is from")), rule="ladder", done="seen"),
+    Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number")), settles=False, done="read up to", unit="page"),
+    Kind("answer", "mind", "a good answer to keep, with where it came from", (F("answer", "the answer", required=True), F("source", "where it is from")), settles=False),
+    # people
+    Kind("gift", "people", "ideas, sizes, tastes and what someone cannot eat", (F("who", "the person", required=True), F("note", "idea, size or dislike", required=True)), settles=False, done="given"),
+    Kind("intro", "people", "two people you introduced, to ask how it went", (F("who", "both names", required=True),), first_after="30d", done="asked"),
+    # travel
+    Kind("stay", "travel", "days in another country, against what a visa allows", (F("country", "which country", required=True), F("arrived", "first day", "date", True), F("left", "last day", "date"),
+         F("allowed", "days allowed", "number")), settles=False),
+    Kind("packing", "travel", "a packing list to use again", (F("steps", "what to pack", "list", True),), settles=False),
+)}
+AREAS = tuple(dict.fromkeys(kind.area for kind in KINDS.values()))
+
+
+# ---------------------------------------------------------------------------
+# dates
+
+
+def parse_every(value: Any) -> str:
+    """`3d`, `2w`, `1m`, `1y`, or "3 days". Kept as it was said: a month is not 30 days."""
+    text = re.sub(r"\s+", "", str(value or "").lower())
+    text = {"daily": "1d", "weekly": "1w", "monthly": "1m", "yearly": "1y"}.get(text, text)
+    match = re.fullmatch(r"(\d{1,4})(d|days?|w|weeks?|m|months?|y|years?)", text)
+    if not match or int(match[1]) == 0:
+        raise RecordError("say how often as a number and d, w, m or y, such as 6m")
+    return f"{int(match[1])}{match[2][0]}"
+
+
+def step(day: date, every: str, times: int = 1) -> date:
+    """`times` periods after `day`, counted from it at once: the 31st stays the 31st after a short month."""
+    number, unit = int(every[:-1]) * times, every[-1]
+    try:
+        if unit in "dw":
+            return day + timedelta(days=number * (7 if unit == "w" else 1))
+        months = day.month - 1 + number * (12 if unit == "y" else 1)
+        year, month = day.year + months // 12, months % 12 + 1
+        return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+    except (OverflowError, ValueError) as exc:
+        raise RecordError("that date is too far away") from exc
+
+
+def parse_day(value: Any, today: date) -> date:
+    """2026-12-31, today, tomorrow, yesterday, +10d, in 3 weeks, or a Nepali date as BS 2083-09-16."""
+    text = " ".join(str(value or "").lower().split())
+    near = {"today": 0, "tomorrow": 1, "yesterday": -1}
+    if text in near:
+        return today + timedelta(days=near[text])
+    if match := re.fullmatch(r"(?:\+|in )\s*(.+)", text):
+        return step(today, parse_every(match[1]))
+    if match := re.fullmatch(r"(?:bs )(\d{4})-(\d{1,2})-(\d{1,2})|(\d{4})-(\d{1,2})-(\d{1,2}) bs", text):
+        year, month, day = (int(each) for each in match.groups() if each)
+        try:
+            return bs_to_ad(year, month, day)
+        except ValueError as exc:
+            raise RecordError(str(exc)) from exc
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        try:
+            return date.fromisoformat(text)
+        except ValueError as exc:
+            raise RecordError(f"{value} is not a real date") from exc
+    raise RecordError("give a date as YYYY-MM-DD, today, tomorrow, +10d or BS 2083-09-16")
+
+
+# ---------------------------------------------------------------------------
+# what goes in
+
+
+def _text(value: Any, name: str, most: int, *, required: bool = False, one_line: bool = False) -> str:
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        raise RecordError(f"{name} has to be text")
+    text = value.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if any(char in BAD_CHARS for char in text) or (one_line and ("\n" in text or "\t" in text)):
+        raise RecordError(f"{name} has characters that do not belong in it")
+    if required and not text:
+        raise RecordError(f"{name} is needed")
+    if len(text) > most:
+        raise RecordError(f"{name} is longer than {most} characters")
+    return text
+
+
+def _number(value: Any, name: str) -> float | int:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise RecordError(f"{name} has to be a number")
+    try:
+        number = float(value.replace(",", "")) if isinstance(value, str) else float(value)
+    except ValueError as exc:
+        raise RecordError(f"{name} has to be a number") from exc
+    if not math.isfinite(number) or abs(number) > 1e15:
+        raise RecordError(f"{name} is not a usable number")
+    return int(number) if number == int(number) else number
+
+
+def get_kind(name: Any) -> Kind:
+    text = str(name or "").strip().lower()
+    for each in (text, text.removesuffix("s"), re.sub(r"ies$", "y", text)):
+        if each in KINDS:
+            return KINDS[each]
+    raise RecordError(f"there is no kind {name!r}. There are: {', '.join(KINDS)}")
+
+
+def clean_fields(kind: Kind, given: Any, today: date) -> dict[str, Any]:
+    if not isinstance(given, dict):
+        raise RecordError("fields have to be names with values")
+    known = {field.name: field for field in kind.fields}
+    if unknown := sorted(set(given) - set(known)):
+        raise RecordError(f"a {kind.id} has no {', '.join(unknown)}. It has: {', '.join(known) or 'only a title'}")
+    out: dict[str, Any] = {}
+    for name, field in known.items():
+        value = given.get(name)
+        if value in (None, "", []):
+            if field.required:
+                raise RecordError(f"a {kind.id} needs {name}: {field.about}")
+            continue
+        if field.type == "number":
+            out[name] = _number(value, name)
+        elif field.type == "date":
+            out[name] = parse_day(value, today).isoformat()
+        elif field.type == "list":
+            items = value if isinstance(value, list) else [each for each in re.split(r"[\n;]", str(value))]
+            items = [_text(each, name, 300, one_line=True) for each in items]
+            out[name] = [each for each in items if each][:200]
+            if not out[name] and field.required:
+                raise RecordError(f"a {kind.id} needs {name}: {field.about}")
+        else:
+            out[name] = _text(value, name, MAX_TEXT, required=field.required)
+    if kind.id == "owed":
+        direction = {"me": "to me", "to me": "to me", "in": "to me", "by me": "by me", "out": "by me", "i owe": "by me"}.get(out["direction"].lower())
+        if not direction:
+            raise RecordError("direction is `to me` or `by me`")
+        out["direction"] = direction
+    if "currency" in out:
+        out["currency"] = out["currency"].upper()
+        if not re.fullmatch(r"[A-Z]{3}", out["currency"]):
+            raise RecordError("a currency has three letters, such as NPR")
+    return out
+
+
+def _stamp(value: Any, name: str) -> str:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise RecordError(f"{name} is not a time") from exc
+    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def normalize_record_entry(raw: Any) -> dict[str, Any]:
+    """A record from an export, checked as strictly as one that is typed in."""
+    if not isinstance(raw, dict):
+        raise RecordError("a record has to be an object")
+    kind = get_kind(raw.get("kind"))
+    today = city_today()
+    due = raw.get("due_on")
+    entries = raw.get("log", [])
+    if not isinstance(entries, list) or len(entries) > MAX_LOG:
+        raise RecordError("a record's log has to be a list")
+    log = []
+    for each in entries:
+        if not isinstance(each, dict):
+            raise RecordError("an entry in a log has to be an object")
+        log.append({
+            "on_date": parse_day(each.get("on_date"), today).isoformat(),
+            "value": None if each.get("value") is None else _number(each["value"], "value"),
+            "note": _text(each.get("note"), "note", MAX_TEXT),
+            "counted": bool(each.get("counted", True)),
+            "created_at": _stamp(each.get("created_at"), "created_at"),
+        })
+    return {
+        "kind": kind.id,
+        "title": _text(raw.get("title"), "title", MAX_TITLE, required=True, one_line=True),
+        "fields": clean_fields(kind, raw.get("fields", {}), today),
+        "due_on": parse_day(due, today).isoformat() if due else None,
+        "every": parse_every(raw["every"]) if raw.get("every") else "",
+        "closed_at": _stamp(raw["closed_at"], "closed_at") if raw.get("closed_at") else None,
+        "created_at": _stamp(raw.get("created_at"), "created_at"),
+        "updated_at": _stamp(raw.get("updated_at"), "updated_at"),
+        "log": log,
+    }
+
+
+# ---------------------------------------------------------------------------
+# what follows from it
+
+
+def next_due(record: dict[str, Any], log: list[dict[str, Any]]) -> date | None:
+    """`log` is newest first."""
+    kind, first = KINDS[record["kind"]], date.fromisoformat(record["due_on"]) if record["due_on"] else None
+    counted = [each for each in log if each["counted"]]
+    if record["closed_at"]:
+        return None
+    if kind.rule == "log" and record["every"]:
+        if not counted:
+            return first or date.fromisoformat(record["created_on"])
+        return step(max(date.fromisoformat(each["on_date"]) for each in counted), record["every"])
+    if kind.rule == "period" and first and record["every"]:
+        return step(first, record["every"], len(counted))
+    if kind.rule == "ladder":
+        if not counted:
+            return first or date.fromisoformat(record["created_on"]) + timedelta(days=1)
+        known = 0
+        for each in counted:  # how often it was known in a row, up to now
+            if each["value"] is not None and each["value"] <= 0:
+                break
+            known += 1
+        return date.fromisoformat(counted[0]["on_date"]) + timedelta(days=LADDER[min(known, len(LADDER) - 1)] if known else 1)
+    if first and not (kind.settles and counted):
+        return first
+    return None
+
+
+def _streak(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> int:
+    """Entries in a row, each within one `every` of the next. Today still open does not break it."""
+    days = sorted({date.fromisoformat(each["on_date"]) for each in log if each["on_date"] <= today.isoformat()}, reverse=True)
+    if not days or step(days[0], record["every"]) < today:
+        return 0
+    count = 1
+    for later, earlier in zip(days, days[1:]):
+        if step(earlier, record["every"]) < later:
+            break
+        count += 1
+    return count
+
+
+def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> dict[str, Any]:
+    """The record with everything that can be worked out from it. `log` is newest first."""
+    kind, due = KINDS[record["kind"]], next_due(record, log)
+    out = {**record, "area": kind.area, "entries": len(log), "last": log[0] if log else None, "next_due": due.isoformat() if due else None,
+           "days_left": (due - today).days if due else None}
+    out["state"] = ("closed" if record["closed_at"] else "none" if due is None else "overdue" if due < today else "today" if due == today
+                    else "soon" if (due - today).days <= kind.lead_days else "later")
+    fields = record["fields"]
+    numbers = [each for each in log if each["value"] is not None]
+    if kind.id == "habit":
+        out["streak"] = _streak(record, log, today)
+        out["last_30_days"] = len({each["on_date"] for each in log if today - timedelta(days=30) < date.fromisoformat(each["on_date"]) <= today})
+    if kind.id == "medicine" and "stock" in fields:
+        dose = fields.get("dose", 1)
+        out["left"] = round(max(0, fields["stock"] - sum(each["value"] if each["value"] is not None else dose for each in log)), 3)
+        each_day = dose / max(1, (step(today, record["every"]) - today).days) if record["every"] else 0
+        out["days_of_stock"] = int(out["left"] / each_day) if each_day else None
+        out["refill"] = out["days_of_stock"] is not None and out["days_of_stock"] <= 7
+    if kind.id == "owed":
+        out["open_amount"] = round(fields["amount"] - sum(each["value"] or 0 for each in numbers), 2)
+    if kind.id in ("measure", "account", "symptom") and numbers:
+        month_ago = [each for each in numbers if date.fromisoformat(each["on_date"]) <= today - timedelta(days=30)]
+        out["latest"] = numbers[0]["value"]
+        out["change_30_days"] = round(numbers[0]["value"] - month_ago[0]["value"], 3) if month_ago else None
+    if kind.id == "checklist":
+        ticked = {int(each["value"]) for each in numbers}
+        out["steps_left"] = [f"{number}. {text}" for number, text in enumerate(fields["steps"], 1) if number not in ticked]
+    if kind.id == "stay":
+        last = min(today, date.fromisoformat(fields["left"])) if fields.get("left") else today
+        out["days_there"] = max(0, (last - date.fromisoformat(fields["arrived"])).days + 1)  # both the first and the last day count
+        if "allowed" in fields:
+            out["days_allowed_left"] = int(fields["allowed"]) - out["days_there"]
+    return out
+
+
+def when(days: int) -> str:
+    if days == 0:
+        return "today"
+    if days in (1, -1):
+        return "tomorrow" if days == 1 else "yesterday"
+    return f"in {days} days" if days > 0 else f"{-days} days ago"
+
+
+def line(item: dict[str, Any], today: date) -> str:
+    """One record in one line."""
+    kind, fields, parts = KINDS[item["kind"]], item["fields"], []
+    amount = f"{fields['amount']:,} {fields.get('currency', '')}".strip() if "amount" in fields else ""
+    if item["kind"] == "owed":
+        parts.append(f"{fields['who']} owes you" if fields["direction"] == "to me" else f"you owe {fields['who']}")
+        parts.append(f"{item['open_amount']:,} {fields.get('currency', '')}".strip())
+    elif amount:
+        parts.append(amount)
+    if item["state"] == "closed":
+        parts.append("closed")
+    elif item["days_left"] is not None:
+        left = item["days_left"]
+        parts.append(f"was due {when(left)}" if left < 0 else f"due {when(left)}")
+    if "streak" in item:
+        parts.append(f"streak {item['streak']}")
+    if "left" in item:
+        parts.append(f"{item['left']:g} left" + (f", enough for {item['days_of_stock']} days" if item["days_of_stock"] is not None else ""))
+    if "latest" in item:
+        change = item["change_30_days"]
+        unit = fields.get("unit") or fields.get("currency") or ""
+        parts.append(f"{item['latest']:,g} {unit}".strip() + (f" ({change:+,g} in 30 days)" if change is not None else ""))
+    if "steps_left" in item:
+        parts.append(f"{len(item['steps_left'])} of {len(fields['steps'])} steps left")
+    if "days_there" in item:
+        parts.append(f"{item['days_there']} days" + (f", {item['days_allowed_left']} allowed days left" if "days_allowed_left" in item else ""))
+    if item["last"] and "latest" not in item and "steps_left" not in item:
+        parts.append(f"last {kind.done} {when((date.fromisoformat(item['last']['on_date']) - today).days)}")
+    for name in ("why", "lesson", "answer", "value", "note", "text"):
+        if fields.get(name) and not (item["kind"] == "fact"):
+            parts.append(" ".join(str(fields[name]).split())[:120])
+    return f"#{item['id']} {item['title']} ({item['kind']})" + (": " + "; ".join(parts) if parts else "")
+
+
+def show_lines(item: dict[str, Any], log: list[dict[str, Any]], today: date) -> list[str]:
+    kind = KINDS[item["kind"]]
+    lines = [line(item, today)]
+    lines += [f"  {name}: {'; '.join(value) if isinstance(value, list) else value}" for name, value in item["fields"].items()]
+    lines += [f"  left to do: {each}" for each in item.get("steps_left", [])]
+    if item["next_due"]:
+        lines.append(f"  next: {item['next_due']}" + (f", every {item['every']}" if item["every"] else ""))
+    for each in log[:20]:
+        number = f" {each['value']:,g}" if each["value"] is not None else ""
+        lines.append(f"  {each['on_date']} {kind.done}{number}" + (f": {each['note']}" if each["note"] else "") + f"  [entry {each['id']}]")
+    if len(log) > 20:
+        lines.append(f"  and {len(log) - 20} older entries")
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# the store
+
+
+class RecordStore:
+    def __init__(self, db: Any):
+        self.db = db
+
+    def _row(self, row: Any) -> dict[str, Any]:
+        created = datetime.fromisoformat(row["created_at"]).astimezone().date().isoformat()
+        return {"id": int(row["id"]), "kind": row["kind"], "title": row["title"], "fields": json.loads(row["fields_json"]), "due_on": row["due_on"],
+                "every": row["every"], "closed_at": row["closed_at"], "created_at": row["created_at"], "updated_at": row["updated_at"], "created_on": created}
+
+    def log_of(self, record_id: int) -> list[dict[str, Any]]:
+        rows = self.db.conn.execute("SELECT * FROM record_log WHERE record_id = ? ORDER BY on_date DESC, id DESC", (record_id,)).fetchall()
+        return [{"id": int(row["id"]), "on_date": row["on_date"], "value": row["value"], "note": row["note"], "counted": bool(row["counted"]),
+                 "created_at": row["created_at"]} for row in rows]
+
+    def get(self, record_id: int, today: date | None = None) -> dict[str, Any]:
+        row = self.db.conn.execute("SELECT * FROM records WHERE id = ?", (int(record_id),)).fetchone()
+        if row is None:
+            raise RecordError(f"there is no record {record_id}")
+        record = self._row(row)
+        return describe(record, self.log_of(record["id"]), today or city_today())
+
+    def add(self, kind: str, title: str, *, fields: dict[str, Any] | None = None, due: str | None = None, every: str | None = None,
+            today: date | None = None) -> dict[str, Any]:
+        known, day = get_kind(kind), today or city_today()
+        title = _text(title, "title", MAX_TITLE, required=True, one_line=True)
+        values = clean_fields(known, fields or {}, day)
+        if every and known.rule not in ("log", "period"):
+            raise RecordError(f"a {known.id} does not come back")
+        first = parse_day(due, day) if due else step(day, known.first_after) if known.first_after else None
+        if first is None and known.needs_date:
+            raise RecordError(f"a {known.id} needs a date: --due YYYY-MM-DD")
+        twin = self.db.conn.execute("SELECT id FROM records WHERE kind = ? AND lower(title) = lower(?) AND closed_at IS NULL", (known.id, title)).fetchone()
+        if twin:
+            raise RecordError(f"there is already an open {known.id} {title!r}: #{twin['id']}")
+        now = utc_now()
+        cursor = self.db.conn.execute(
+            "INSERT INTO records(kind, title, fields_json, due_on, every, closed_at, created_at, updated_at) VALUES(?,?,?,?,?,NULL,?,?)",
+            (known.id, title, json.dumps(values, ensure_ascii=False, sort_keys=True), first.isoformat() if first else None,
+             parse_every(every or known.every) if (every or known.every) else "", now, now))
+        self.db.conn.commit()
+        return self.get(int(cursor.lastrowid), day)
+
+    def list(self, kind: str | None = None, *, closed: bool = False, words: str = "", area: str | None = None, today: date | None = None) -> list[dict[str, Any]]:
+        day = today or city_today()
+        found = []
+        for row in self.db.conn.execute("SELECT * FROM records ORDER BY id").fetchall():
+            record = self._row(row)
+            if (kind and record["kind"] != get_kind(kind).id) or (area and KINDS[record["kind"]].area != area) or (record["closed_at"] and not closed):
+                continue
+            if words:
+                text = " ".join([record["title"], record["kind"], *(str(value) for value in record["fields"].values())]).lower()
+                if not all(word in text for word in words.lower().split()):
+                    continue
+            found.append(describe(record, self.log_of(record["id"]), day))
+        return found
+
+    def find(self, what: str, today: date | None = None) -> dict[str, Any]:
+        """By number, by title, or by words that fit only one open record."""
+        text = " ".join(str(what or "").split()).removeprefix("#")
+        if not text:
+            raise RecordError("say which record")
+        if text.isdigit():
+            return self.get(int(text), today)
+        items = self.list(today=today)
+        title = [item for item in items if item["title"].lower() == text.lower()]
+        words = [item for item in items if set(text.lower().split()) <= set(re.findall(r"\w+", item["title"].lower()))]
+        found = title or words
+        if len(found) == 1:
+            return found[0]
+        if not found:
+            raise RecordError(f"there is no open record called {text!r}")
+        raise RecordError(f"{text!r} fits several: " + ", ".join(f"#{item['id']} {item['title']} ({item['kind']})" for item in found[:6]))
+
+    def log(self, what: str | int, *, value: Any = None, on: str | None = None, note: str = "", today: date | None = None) -> dict[str, Any]:
+        day = today or city_today()
+        item = self.find(str(what), day)
+        if item["closed_at"]:
+            raise RecordError(f"#{item['id']} is closed. To open it again: sakura records reopen {item['id']}")
+        kind, number = KINDS[item["kind"]], None if value in (None, "") else _number(value, "the number")
+        date_of = parse_day(on, day) if on else day
+        if date_of > day:
+            raise RecordError("an entry says what happened, so its date cannot be in the future")
+        if kind.id in ("measure", "account", "owed", "symptom") and number is None:
+            raise RecordError(f"a {kind.id} needs a number: sakura log {item['title']!r} NUMBER")
+        if kind.id == "symptom" and not 1 <= (number or 0) <= 10:
+            raise RecordError("severity goes from 1 to 10")
+        if kind.id == "checklist" and (number is None or number != int(number) or not 1 <= number <= len(item["fields"]["steps"])):
+            raise RecordError(f"say which step, from 1 to {len(item['fields']['steps'])}")
+        note = _text(note, "note", MAX_TEXT)
+        self.db.conn.execute("INSERT INTO record_log(record_id, on_date, value, note, counted, created_at) VALUES(?,?,?,?,1,?)",
+                             (item["id"], date_of.isoformat(), number, note, utc_now()))
+        self.db.conn.commit()
+        return self.get(item["id"], day)
+
+    def unlog(self, entry_id: int) -> dict[str, Any]:
+        row = self.db.conn.execute("SELECT record_id FROM record_log WHERE id = ?", (int(entry_id),)).fetchone()
+        if row is None:
+            raise RecordError(f"there is no entry {entry_id}")
+        self.db.conn.execute("DELETE FROM record_log WHERE id = ?", (int(entry_id),))
+        self.db.conn.commit()
+        self.db.secure_vacuum()
+        return self.get(int(row["record_id"]))
+
+    def edit(self, record_id: int, *, title: str | None = None, fields: dict[str, Any] | None = None, due: str | None = None,
+             every: str | None = None, today: date | None = None) -> dict[str, Any]:
+        day = today or city_today()
+        item = self.get(record_id, day)
+        kind = KINDS[item["kind"]]
+        values = clean_fields(kind, {**item["fields"], **(fields or {})}, day)
+        if every and kind.rule not in ("log", "period"):
+            raise RecordError(f"a {kind.id} does not come back")
+        if kind.id == "medicine" and "stock" in (fields or {}):
+            # What was taken before came out of the old pack. `left` is the stock less everything ever taken, so it goes on top.
+            values["stock"] += round(sum(each["value"] if each["value"] is not None else values.get("dose", 1) for each in self.log_of(item["id"])), 3)
+        new_due = parse_day(due, day).isoformat() if due else item["due_on"]
+        self.db.conn.execute("UPDATE records SET title=?, fields_json=?, due_on=?, every=?, updated_at=? WHERE id=?",
+                             (_text(title, "title", MAX_TITLE, required=True, one_line=True) if title is not None else item["title"],
+                              json.dumps(values, ensure_ascii=False, sort_keys=True), new_due, parse_every(every) if every else item["every"], utc_now(), item["id"]))
+        # A new date starts the count again: what was logged before belongs to the old one.
+        if due:
+            self.db.conn.execute("UPDATE record_log SET counted = 0 WHERE record_id = ?", (item["id"],))
+        self.db.conn.commit()
+        return self.get(item["id"], day)
+
+    def close(self, record_id: int, *, reopen: bool = False) -> dict[str, Any]:
+        item = self.get(record_id)
+        self.db.conn.execute("UPDATE records SET closed_at=?, updated_at=? WHERE id=?", (None if reopen else item["closed_at"] or utc_now(), utc_now(), item["id"]))
+        self.db.conn.commit()
+        return self.get(item["id"])
+
+    def delete(self, record_id: int) -> dict[str, Any]:
+        item = self.get(record_id)
+        self.db.conn.execute("DELETE FROM record_log WHERE record_id = ?", (item["id"],))
+        self.db.conn.execute("DELETE FROM records WHERE id = ?", (item["id"],))
+        self.db.conn.commit()
+        self.db.secure_vacuum()
+        return item
+
+    def coming(self, today: date, days: int | None = None) -> list[dict[str, Any]]:
+        """What is late, due today, or coming up: within `days`, or within each kind's own notice."""
+        items = [item for item in self.list(today=today) if item["days_left"] is not None]
+        wanted = [item for item in items if (item["days_left"] <= days if days is not None else item["state"] in ("overdue", "today", "soon")) or item.get("refill")]
+        return sorted(wanted, key=lambda item: (item["days_left"], item["title"].lower()))
+
+    def export_data(self) -> list[dict[str, Any]]:
+        out = []
+        for row in self.db.conn.execute("SELECT * FROM records ORDER BY id").fetchall():
+            record = self._row(row)
+            log = [{key: each[key] for key in ("on_date", "value", "note", "counted", "created_at")} for each in reversed(self.log_of(record["id"]))]
+            out.append({**{key: value for key, value in record.items() if key not in ("id", "created_on")}, "log": log})
+        return out
+
+    def insert_normalized(self, entry: dict[str, Any], *, commit: bool = True) -> None:
+        cursor = self.db.conn.execute(
+            "INSERT INTO records(kind, title, fields_json, due_on, every, closed_at, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
+            (entry["kind"], entry["title"], json.dumps(entry["fields"], ensure_ascii=False, sort_keys=True), entry["due_on"], entry["every"],
+             entry["closed_at"], entry["created_at"], entry["updated_at"]))
+        for each in entry["log"]:
+            self.db.conn.execute("INSERT INTO record_log(record_id, on_date, value, note, counted, created_at) VALUES(?,?,?,?,?,?)",
+                                 (cursor.lastrowid, each["on_date"], each["value"], each["note"], int(each["counted"]), each["created_at"]))
+        if commit:
+            self.db.conn.commit()
+
+
+def record_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+    return entry["kind"], entry["title"], entry["created_at"]
+
+
+def totals(items: Iterable[dict[str, Any]]) -> dict[str, float]:
+    """Net worth: the last balance of every account, for each currency by itself. Nothing is converted."""
+    sums: dict[str, float] = {}
+    for item in items:
+        if item["kind"] == "account" and "latest" in item:
+            currency = item["fields"].get("currency", "NPR")
+            sums[currency] = round(sums.get(currency, 0) + item["latest"], 2)
+    return dict(sorted(sums.items()))
+
+
+# ---------------------------------------------------------------------------
+# what Sakura can do with it
+
+
+def _store(ctx: CapabilityContext) -> RecordStore:
+    store = getattr(ctx, "records", None)
+    if store is None:
+        raise CapabilityError("records are not available here")
+    return store
+
+
+def _guard(call: Any) -> Any:
+    try:
+        return call()
+    except RecordError as exc:
+        raise CapabilityError(str(exc)) from exc
+
+
+def also_due(ctx: CapabilityContext, today: date, days: int | None) -> list[str]:
+    """Promises and renewals have stores of their own, but "what is due" means them too."""
+    found: list[tuple[int, str]] = []
+    horizon = 7 if days is None else days
+    if getattr(ctx, "commitments", None) is not None:
+        for item in ctx.commitments.list(within_days=horizon, today=today):
+            left = (date.fromisoformat(item["due_date"]) - today).days
+            found.append((left, f"{item['task']} (commitment #{item['id']}): {'was due' if left < 0 else 'due'} {when(left)}"))
+    if getattr(ctx, "renewals", None) is not None:
+        for item in ctx.renewals.list(today=today):
+            left = (date.fromisoformat(item["expires_on"]) - today).days
+            if left <= (item["lead_days"] if days is None else days):
+                found.append((left, f"{item['item']} (renewal #{item['id']}): {'expired' if left < 0 else 'expires'} {when(left)}"))
+    return [text for _, text in sorted(found)]
+
+
+def _due_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    today = city_today()
+    return {"as_of": today.isoformat(), "items": _guard(lambda: _store(ctx).coming(today, args.get("days"))),
+            "others": also_due(ctx, today, args.get("days"))}
+
+
+def _due_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
+    today = date.fromisoformat(output["as_of"])
+    return [*(line(item, today) for item in output["items"]), *output["others"]] or ["Nothing is due."]
+
+
+def _list_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    today = city_today()
+    items = _guard(lambda: _store(ctx).list(args.get("kind"), words=args.get("words") or "", today=today))
+    return {"as_of": today.isoformat(), "kind": args.get("kind"), "count": len(items), "items": items[:50], "net_worth": totals(items)}
+
+
+def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
+    today = date.fromisoformat(output["as_of"])
+    lines = [line(item, today) for item in output["items"]]
+    if output["net_worth"] and args.get("kind") == "account":
+        lines.append("together: " + ", ".join(f"{value:,g} {currency}" for currency, value in output["net_worth"].items()))
+    if output["count"] > len(output["items"]):
+        lines.append(f"and {output['count'] - len(output['items'])} more")
+    return lines or [f"There is no {args.get('kind') or 'record'} yet. To add one: sakura records add {args.get('kind') or 'KIND'} TITLE"]
+
+
+def _last_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    today = city_today()
+    return {"as_of": today.isoformat(), "item": _guard(lambda: _store(ctx).find(args["what"], today))}
+
+
+def _last_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    item, today = output["item"], date.fromisoformat(output["as_of"])
+    if not item["last"]:
+        said = f"{item['title']}: nothing logged yet"
+    else:
+        day = date.fromisoformat(item["last"]["on_date"])
+        said = f"{item['title']}: last {KINDS[item['kind']].done} on {day:%A, %-d %B %Y}, {when((day - today).days)}"
+    if item["days_left"] is not None:
+        said += f". Next {when(item['days_left'])}" if item["days_left"] >= 0 else f". It was due {when(item['days_left'])}"
+    return said + "."
+
+
+def _same(run: Any) -> Any:
+    def verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+        try:
+            again = run(ctx, args)
+        except CapabilityError as exc:
+            return VerificationResult(False, str(exc))
+        return VerificationResult(again == output, "read again, the same" if again == output else "the records changed meanwhile")
+    return verify
+
+
+def _looks(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    return {"mutates": False, "effect": "read your local records"}
+
+
+def _add_values(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Kind, dict[str, Any]]:
+    kind = get_kind(args["kind"])
+    try:
+        fields = json.loads(args.get("fields") or "{}")
+    except ValueError as exc:
+        raise RecordError("fields has to be a JSON object") from exc
+    return kind, clean_fields(kind, fields, city_today())
+
+
+def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    kind, fields = _guard(lambda: _add_values(ctx, args))
+    return {"mutates": True, "effect": f"add a {kind.id} to your local records", "title": args["title"], **fields,
+            "due": args.get("due") or "", "every": args.get("every") or kind.every}
+
+
+def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    kind, fields = _guard(lambda: _add_values(ctx, args))
+    return {"item": _guard(lambda: _store(ctx).add(kind.id, args["title"], fields=fields, due=args.get("due"), every=args.get("every")))}
+
+
+def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    item = _guard(lambda: _store(ctx).find(args["what"]))
+    return {"mutates": True, "effect": f"log that #{item['id']} {item['title']} was {KINDS[item['kind']].done}", "on": args.get("on") or "today",
+            "number": args.get("value") or "", "note": args.get("note") or ""}
+
+
+def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    return {"item": _guard(lambda: _store(ctx).log(args["what"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
+
+
+def _kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    try:
+        item = _store(ctx).get(output["item"]["id"], city_today())
+    except (RecordError, KeyError) as exc:
+        return VerificationResult(False, str(exc))
+    return VerificationResult(item == output["item"], f"#{item['id']} is stored" if item == output["item"] else "what is stored differs")
+
+
+def _changed_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    return line(output["item"], city_today())
+
+
+def _quiet(value: Any) -> Any:
+    """What the audit log keeps. It is never cut, so a symptom that is deleted must not live on in it."""
+    if not isinstance(value, dict):
+        return value
+    return {key: "(not kept)" if key in ("fields", "note", "value", "number", "title", "item", "items", "others", "net_worth", "words", "what", "effect", "error", "preview") else each
+            for key, each in value.items()}
+
+
+def record_capabilities() -> list[Capability]:
+    read = dict(risk=frozenset({"read"}), permission="read your local records", idempotency="read-only; safe to retry", rollback="none needed (read-only)",
+                preview_fn=_looks, timeout_s=10.0, on_shelf=True, model_local_only=True, log_fn=_quiet)
+    write = dict(risk=frozenset({"modify"}), permission="change your local records", idempotency="not safe to repeat", verify_fn=_kept,
+                 answer_fn=_changed_answer, timeout_s=10.0, on_shelf=True, model_local_only=True, log_fn=_quiet)
+    return [
+        Capability(
+            id="records.due", description="What is late, due or coming up: bills, habits, medicine, warranties, promises, renewals.",
+            args={"days": ArgSpec("int", "look this many days ahead", min_value=0, max_value=3660)},
+            run_fn=_due_run, verify_fn=_same(_due_run), answer_fn=_due_answer, phrases=("due", "bills", "habits", "overdue"),
+            examples=(("what is due", {}), ("what is overdue", {}), ("what is due today", {"days": 0}), ("what is due this week", {"days": 7}),
+                      ("which bills are due", {}), ("what is coming up", {}), ("what is due this month", {"days": 30})), **read),
+        Capability(
+            id="records.list", description="List records of one kind, or those with certain words in them.",
+            args={"kind": ArgSpec("str", "one kind", choices=tuple(KINDS)), "words": ArgSpec("str", "words that have to be in it", max_length=200)},
+            run_fn=_list_run, verify_fn=_same(_list_run), answer_fn=_list_answer, phrases=("records", *KINDS),
+            examples=(("show my habits", {"kind": "habit"}), ("list my bills", {"kind": "bill"}), ("show my subscriptions", {"kind": "subscription"}),
+                      ("show my medicines", {"kind": "medicine"}), ("what is my net worth", {"kind": "account"}), ("who owes me money", {"kind": "owed"}),
+                      ("show my decisions", {"kind": "decision"}), ("show my reading list", {"kind": "reading"}), ("show my warranties", {"kind": "warranty"}),
+                      ("show my emergency card", {"kind": "emergency"}), ("show my checklists", {"kind": "checklist"})), **read),
+        Capability(
+            id="records.last", description="When something was last done, and when it is next: dentist, haircut, a bill, a backup.",
+            args={"what": ArgSpec("str", "its title or number", required=True, max_length=MAX_TITLE)},
+            run_fn=_last_run, verify_fn=_same(_last_run), answer_fn=_last_answer, phrases=("last time", "when did i last"),
+            examples=(("when did i last log dentist", {"what": "dentist"}), ("when was my last haircut", {"what": "haircut"}),
+                      ("when was the last backup", {"what": "backup"}), ("when is my next dentist", {"what": "dentist"})), **read),
+        Capability(
+            id="records.add", description="Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones.",
+            args={"kind": ArgSpec("str", "which kind", required=True, choices=tuple(KINDS)), "title": ArgSpec("str", "a short name", required=True, max_length=MAX_TITLE),
+                  "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}', max_length=MAX_TEXT),
+                  "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20)},
+            preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
+        Capability(
+            id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
+            args={"what": ArgSpec("str", "the record's title or number", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it", max_length=30),
+                  "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT)},
+            preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
+    ]
