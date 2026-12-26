@@ -1204,6 +1204,7 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM goals")
                 if scope in ("records", "all"):
                     self.db.conn.execute("DELETE FROM record_log")
+                    self.db.conn.execute("DELETE FROM session_state WHERE key LIKE 'focus.%'")
                     self.db.conn.execute("DELETE FROM records")
                 if scope in ("wellbeing", "all"):
                     self.db.conn.execute("DELETE FROM wellbeing_checkins")

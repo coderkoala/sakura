@@ -1440,6 +1440,24 @@ Or ask: "what is due this week", "when was my last haircut", "who owes me money"
 `2027-01-05`, `tomorrow`, `+10d` or `'BS 2083-09-21'`. Everything stays on this computer. Details:
 [SPEC-records.md](rebuild/SPEC-records.md).
 
+## Tasks, a plan for the day and the focus timer
+
+```bash
+sakura todo add "Call the bank" --minutes 10 --context phone --due tomorrow
+sakura todo                              # what can be done now
+sakura todo next --minutes 15            # what fits into 15 minutes
+sakura todo later "Call the bank" +3d    # or: someday
+sakura todo done "Call the bank"
+sakura todo plan                         # tasks put into the free time of today
+sakura focus start "Tax form" --for 25m  # nothing pops up until then
+sakura focus stop
+sakura focus spent --days 7              # where the time went
+sakura quiet 2h                          # keep notifications off the screen; sakura quiet off
+```
+
+Or ask: "what can I do in 15 minutes", "plan my day", "is my week too full", "what did I spend my time on". Details:
+[SPEC-focus.md](rebuild/SPEC-focus.md).
+
 ## Unified capture inbox
 
 Quickly capture anything locally now and triage it later. Capturing only stores the text

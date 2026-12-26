@@ -19,6 +19,7 @@ from typing import Any
 
 from .approvals import ApprovalError
 from .capabilities import CapabilityContext
+from .focus import quiet_until
 from .db import Database, utc_now
 from .executor import Executor
 from .privacy import redact_secrets
@@ -793,6 +794,8 @@ class JobManager:
             (utc_now(), job_id, title, body),
         )
         self.db.conn.commit()
+        if quiet_until(self.db):  # it stays in `sakura jobs notifications`
+            return
         env = dict(os.environ)
         if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
             return

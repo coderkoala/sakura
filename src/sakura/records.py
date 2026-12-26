@@ -59,6 +59,7 @@ class Kind:
     done: str = "done"  # what an entry says
     unit: str = ""  # what an entry's number means
     needs_date: bool = False
+    closes: bool = False  # an entry finishes the record
 
 
 F = Field
@@ -68,6 +69,11 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("habit", "life", "a daily or weekly habit with a streak", rule="log", every="1d"),
     Kind("checklist", "life", "steps to tick off: a trip, a move, a release", (F("steps", "the steps", "list", True),), settles=False),
     Kind("capsule", "life", "a note to yourself, shown on its date", (F("text", "the note", required=True),), needs_date=True, done="read"),
+    # work
+    Kind("task", "work", "something to do", (F("minutes", "how long it may take", "number"), F("context", "where or with what: computer, phone, errands, home"),
+         F("project", "which project"), F("waiting", "who or what it waits for"), F("from", "not before this day", "date"), F("someday", "yes when it has no hurry")),
+         lead_days=3, closes=True),
+    Kind("time", "work", "time worked on something, written by `sakura focus`", (F("project", "which project"),), settles=False, done="worked", unit="minutes"),
     # health
     Kind("medicine", "health", "a medicine or supplement, with what is left of it",
          (F("dose", "how much each time", "number"), F("stock", "how much there is now", "number"), F("for", "what it is for"),
@@ -359,6 +365,12 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
     return out
 
 
+def put_off(item: dict[str, Any], today: date) -> bool:
+    """A task for someday, or not before a later day."""
+    fields = item["fields"]
+    return item["kind"] == "task" and (str(fields.get("someday", "")).lower() in ("yes", "true", "1") or fields.get("from", "") > today.isoformat())
+
+
 def when(days: int) -> str:
     if days == 0:
         return "today"
@@ -393,6 +405,11 @@ def line(item: dict[str, Any], today: date) -> str:
         parts.append(f"{len(item['steps_left'])} of {len(fields['steps'])} steps left")
     if "days_there" in item:
         parts.append(f"{item['days_there']} days" + (f", {item['days_allowed_left']} allowed days left" if "days_allowed_left" in item else ""))
+    if item["kind"] == "task":
+        parts += [f"{fields['minutes']:g} min"] if "minutes" in fields else []
+        parts += [f"@{fields['context'].removeprefix('@')}"] if "context" in fields else []
+        parts += [f"waiting for {fields['waiting']}"] if "waiting" in fields else []
+        parts += ["put off"] if put_off(item, today) else []
     if item["last"] and "latest" not in item and "steps_left" not in item:
         parts.append(f"last {kind.done} {when((date.fromisoformat(item['last']['on_date']) - today).days)}")
     for name in ("why", "lesson", "answer", "value", "note", "text"):
@@ -511,6 +528,8 @@ class RecordStore:
         note = _text(note, "note", MAX_TEXT)
         self.db.conn.execute("INSERT INTO record_log(record_id, on_date, value, note, counted, created_at) VALUES(?,?,?,?,1,?)",
                              (item["id"], date_of.isoformat(), number, note, utc_now()))
+        if kind.closes:
+            self.db.conn.execute("UPDATE records SET closed_at = ? WHERE id = ?", (utc_now(), item["id"]))
         self.db.conn.commit()
         return self.get(item["id"], day)
 
@@ -519,6 +538,8 @@ class RecordStore:
         if row is None:
             raise RecordError(f"there is no entry {entry_id}")
         self.db.conn.execute("DELETE FROM record_log WHERE id = ?", (int(entry_id),))
+        if KINDS[self.get(int(row["record_id"]))["kind"]].closes:
+            self.db.conn.execute("UPDATE records SET closed_at = NULL WHERE id = ?", (int(row["record_id"]),))
         self.db.conn.commit()
         self.db.secure_vacuum()
         return self.get(int(row["record_id"]))
@@ -560,7 +581,7 @@ class RecordStore:
 
     def coming(self, today: date, days: int | None = None) -> list[dict[str, Any]]:
         """What is late, due today, or coming up: within `days`, or within each kind's own notice."""
-        items = [item for item in self.list(today=today) if item["days_left"] is not None]
+        items = [item for item in self.list(today=today) if item["days_left"] is not None and not put_off(item, today)]
         wanted = [item for item in items if (item["days_left"] <= days if days is not None else item["state"] in ("overdue", "today", "soon")) or item.get("refill")]
         return sorted(wanted, key=lambda item: (item["days_left"], item["title"].lower()))
 
