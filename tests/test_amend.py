@@ -53,6 +53,11 @@ class AmendTests(unittest.TestCase):
         self.do("undo.last")
         self.assertEqual(sorted(self.titles()), ["Dentist", "Team call"])
 
+    def test_the_card_shows_local_time(self):
+        args = {"summary": "Lunch", "start": f"{self.day}T13:00:00", "end": f"{self.day}T14:00:00", "timezone": "Asia/Kathmandu"}
+        preview = self.ask("calendar.add_event", **args).preview
+        self.assertEqual(preview["start"], f"{self.day}T13:00+05:45")
+
     def test_a_free_stretch_says_how_long_it_is(self):
         slots = self.app.calendar.available(from_date=self.day.isoformat(), to_date=self.day.isoformat(), include_weekends=True)["slots"]
         self.assertEqual([each["free_until"][11:16] for each in slots], ["10:15", "14:45", "17:00"])

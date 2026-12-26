@@ -16,7 +16,7 @@ from test_streaming import stream_config, text_events
 
 from sakura import context
 from sakura.config import ROLE_NAMES, config_from_dict
-from sakura.context import Prompt, earlier_turns, estimate_tokens, message_tokens, recent_messages
+from sakura.context import CLAIMS, Prompt, earlier_turns, estimate_tokens, message_tokens, recent_messages
 from sakura.conversations import ConversationStore
 from sakura.gateway import Gateway
 from sakura.proc import CancelToken
@@ -456,6 +456,14 @@ class CarryOnTests(ConversationTestCase):
         app, model = self.start(lambda body, n: answer("I've set the reminder.") if n == 1 else answer("It is a sunny day."))
         self.assertIn("changed nothing", app.planner.ask("remind me").unchecked)
         self.assertNotIn("changed nothing", app.planner.ask("how is it").unchecked or "")
+        app, model = self.start(lambda body, n: tool("cap_time__now", {}) if n == 1 else answer("I've moved it to noon."))
+        self.assertIn("changed nothing", app.planner.ask("move it").unchecked)
+
+    def test_claims_in_nepali(self):
+        for text in ("रिमाइन्डर सेट गरें।", "ठिक छ, म भोलि सम्झाउनेछु।", "यो नोट मेटाएँ।", "रिमाइन्डर सेट गरिदिएको छु।", "I'll remind you tomorrow."):
+            self.assertTrue(CLAIMS.search(text), text)
+        for text in ("के म सेट गरूँ?", "यो हप्ता एउटा मात्र कुरा छ।", "तपाईंले थप गरेको छैन।", "कति बजे सम्झाउने?", "Shall I set it?", "Should I set it for 9?", "If I set it, it rings."):
+            self.assertFalse(CLAIMS.search(text), text)
 
     def test_after_an_approval_the_claim_is_true(self):
         app, model = self.start(lambda body, n: self.two_calls() if n == 1 else answer("Done, I've restarted it. I moved on."))

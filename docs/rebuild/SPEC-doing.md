@@ -29,7 +29,8 @@ Code: `src/sakura/amend.py`, `context.py`, `planner.py`. Tests: `tests/test_amen
 
 - **Nothing is said to have run when it has not.** Asked in Nepali for a reminder, the model answered "The user approved, so it ran" without calling a tool; it copied the form in which earlier approvals are
   shown to it. An answer in that form is now contradicted on the screen and asked for once more; the second time it is no answer. An English answer such as "I've set the reminder" with no tool called gets the
-  line "Sakura changed nothing for this answer." Such claims in Nepali, or in other words, are not recognised.
+  line "Sakura changed nothing for this answer." The common Nepali forms
+  (सेट गरें, मेटाएँ, सम्झाउनेछु) are recognised too, and a claim after tools that only read is marked as well. Claims in other words are not recognised.
 - **New tools:** `calendar.list`, `calendar.move`, `calendar.cancel` (by the title, not the UID; both can be undone; nobody else is told), `memory.forget`, `records.unlog` ("I didn't take it after all"),
   `goals.add`. A name that fits several is refused with the names. Sensitive notes are not found by `memory.forget`.
 - `calendar.available` says how long each free stretch goes on. Before, "am I free tomorrow afternoon" was answered "fully booked".

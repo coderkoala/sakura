@@ -33,7 +33,15 @@ WAS_EMPTY = "[Sakura, not the user: your last reply was empty. Go on with what t
 WAS_UNTRUE = "[Sakura, not the user: nothing has run. You wrote that a tool ran, but you did not call one. Call the tool now if the user asked for something to be done, and never write such a line yourself.]"
 # Only `approval_outcome` writes so. A small model copies it from the earlier turns in place of calling the tool.
 SAYS_IT_RAN = re.compile(r"\bI asked to run [a-z_]+\.[\w.]+ ?\{|\bThe user approved [a-z_]+\.[\w.]+ ?\{|\bThe user approved, so it ran\b|\bIt ran and succeeded\. Check:")
-CLAIMS = re.compile(r"\bI(?:'ve| have)? (?:just )?(?:set|added|moved|cancelled|canceled|saved|logged|deleted|removed|renamed|sent|created|scheduled)\b|^(?:Done|Added|Saved|Logged|Moved|Cancelled|Deleted|Reminder set)\b", re.I | re.M)
+CLAIMS = re.compile(
+    r"(?<!shall )(?<!should )(?<!could )(?<!can )(?<!may )(?<!would )(?<!if )(?<!did )(?<!once )(?<!when )(?<!before )\bI(?:'ve| have)? (?:just |now |already )?(?:set|added|moved|cancelled|canceled|saved|logged|deleted|removed|renamed|sent|created|scheduled)\b"
+    r"|\bI(?:'ll| will) remind you\b"
+    r"|^(?:Done|Added|Saved|Logged|Moved|Cancelled|Deleted|Reminder set)\b"
+    # Nepali says who did it in the verb: गरें "I did", थपिदिएँ "I added it for you", सम्झाउनेछु "I will remind".
+    r"|(?:सेट|सुरक्षित|सेभ|रद्द|डिलिट|थप|दर्ता|सिर्जना|नोट|लग) ?(?:गरें|गरेँ|गरिदिएँ|गरिदिएं|गरिदिएको छु|गरेको छु|गरिसकें|गरिसकेँ|गरियो)(?![\u0900-\u0963])"
+    r"|(?:थपें|थपेँ|थपिदिएँ|हटाएँ|हटाएं|हटाइदिएँ|मेटाएँ|मेटाएं|मेटाइदिएँ|सारें|सारेँ|सारिदिएँ|राखें|राखेँ|राखिदिएँ|पठाएँ|पठाएं|पठाइदिएँ|सम्झाउनेछु|सम्झाइदिनेछु|सम्झाइदिन्छु)(?![\u0900-\u0963])",
+    re.I | re.M,
+)
 WAS_CUT = "[Sakura, not the user: your last reply ran out of room before it said anything. Think less, and answer the user now in a few sentences.]"
 # Notes the user typed. Anything else in memory stays reachable through memory.search, as untrusted data.
 TYPED_SOURCES = ("cli", "gateway")

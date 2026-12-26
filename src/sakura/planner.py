@@ -899,6 +899,10 @@ class Planner:
             names = [step["capability_id"] for step in steps if step.get("capability_id") in self.shelf.capabilities]
             return {"tools": list(dict.fromkeys(names))} if names else {}
 
+        def did_change() -> bool:
+            """Reading something first does not make "I've moved it" true."""
+            return any(step.get("status") == "succeeded" and self.registry.get(step["capability_id"]).changes for step in steps)
+
         usage_total: dict[str, Any] = {}
         # `max_steps` rounds may lead nowhere. Each one that gets the question further adds one, up to `most_steps`.
         max_steps = self.config.planner_max_steps
@@ -1131,7 +1135,7 @@ class Planner:
                     unchecked = ""
                 else:
                     unchecked = self._unchecked(text, answer, steps, resolved.entry, lookups)
-                changed = "" if steps or after or not CLAIMS.search(answer) else "Sakura changed nothing for this answer."
+                changed = "" if after or did_change() or not CLAIMS.search(answer) else "Sakura changed nothing for this answer."
                 unchecked = " ".join(part for part in (changed, unchecked, calc_note) if part)
                 only = min(lookups.came_from) if lookups is not None and len(lookups.came_from) == 1 else ""
                 known = lookups.known_to(answer) if lookups is not None and not only else {}
