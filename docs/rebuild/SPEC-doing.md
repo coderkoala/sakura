@@ -36,6 +36,15 @@ Code: `src/sakura/amend.py`, `context.py`, `planner.py`. Tests: `tests/test_amen
 - `calendar.available` says how long each free stretch goes on. Before, "am I free tomorrow afternoon" was answered "fully booked".
 - `records.log` with a `kind` does not begin a habit beside a medicine of that name.
 
+## Asked in Nepali (27 December 2026)
+
+Code: `src/sakura/nepali_words.py`, `shelf.py`, `context.py`. Tests: `tests/test_nepali_words.py`.
+
+- Tools are offered by the words they share with a message, and they are described in English. "Move the dentist to Thursday" in Nepali was offered nothing that fits, and the model set a reminder in place of
+  moving the event. The usual Nepali request words now count as their English ones, for all tools; the model still reads the user's own words. Nepali written in Latin letters is not covered.
+- Nepali words are compared whole. Before, they fell apart at each vowel sign, and "how are you" was offered the calendar.
+- Phone numbers are to be copied in the digits they are stored in: one written in Devanagari digits got a digit too many. This is an instruction to the model and not a check.
+
 ## Saying yes (27 December 2026)
 
 Asked in a real terminal and not only looked at as a preview: a `y` after "Sakura wants to run ..." went to the model as a new question, and nothing ran. Only `approve` worked.

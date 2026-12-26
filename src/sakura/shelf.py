@@ -12,6 +12,7 @@ from typing import Any, Callable, Iterable
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .context import estimate_tokens
+from .nepali_words import in_english, split
 from .schema import in_short
 from .verify import VerificationResult
 from .words import words
@@ -86,6 +87,11 @@ def subject(capability_id: str) -> str:
     return rest.partition(".")[0] if first == "mcp" else first
 
 
+def _terms(text: str) -> list[str]:
+    rest, nepali = split(text)
+    return [*words(rest), *nepali]
+
+
 class Shelf:
     """`about` says what an MCP server is for, by its name."""
 
@@ -93,7 +99,7 @@ class Shelf:
         self.about = about or {}
         self.capabilities = {capability.id: capability for capability in capabilities if capability.on_shelf}
         self._words = {
-            capability.id: Counter(words(" ".join([
+            capability.id: Counter(_terms(" ".join([
                 *[re.sub(r"[._-]", " ", capability.id.removeprefix("mcp."))] * 2, first_sentence(capability.description), *capability.phrases,
                 *(f"{name.replace('_', ' ')} {'' if spec.type == 'json' else spec.description} {' '.join(spec.choices or ())}" for name, spec in capability.args.items()),
             ])))
@@ -133,7 +139,7 @@ class Shelf:
 
     def find(self, text: str, allows: Callable[[str], bool] = lambda capability_id: True) -> list[Capability]:
         """The tools that have something in common with a text, the best first. When two fit equally well, one that only looks comes first."""
-        wanted = set(words(text))
+        wanted = set(_terms(f"{text} {in_english(text)}"))
         scores = {
             capability_id: sum(
                 math.log(1 + len(self._words) / self._common[word]) ** 2 * counted[word] / (counted[word] + 1)

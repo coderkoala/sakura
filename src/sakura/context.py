@@ -170,6 +170,9 @@ def system_prompt(
         "english": "English",
         "nepali": "Nepali (Devanagari)",
     }.get(language, "English or Nepali, matching the user's question")
+    if language != "english":
+        # A small model that turned 9841000001 into Devanagari digits added one.
+        language_rule += "; phone numbers in the digits given"
     style_rule = {
         "concise": "brief and answer-first",
         "normal": "clear and direct",
