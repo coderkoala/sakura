@@ -31,6 +31,7 @@ from .ledger_cli import add_parser as add_ledger_parser
 from .wellbeing_cli import add_parser as add_wellbeing_parser
 from .focus_cli import add_parser as add_focus_parser
 from .history_cli import add_parser as add_history_parser
+from .sheets_cli import add_parser as add_sheets_parser
 from .records_cli import add_parser as add_records_parser
 from .privacy_cli import add_parser as add_privacy_parser
 from .voice_cli import add_parser as add_voice_parser
@@ -184,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_records_parser(sub)
     add_focus_parser(sub)
     add_history_parser(sub)
+    add_sheets_parser(sub)
     add_privacy_parser(sub)
     add_voice_parser(sub)
     add_brief_parser(sub)

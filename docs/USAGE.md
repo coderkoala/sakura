@@ -1473,6 +1473,20 @@ sakura evening                           # what is done, what is left, three que
 Or ask: "what do I know about Priya", "what did I do yesterday", "on this day", "how was my month", "year in review". Every line names
 where it is from. Details: [SPEC-history.md](rebuild/SPEC-history.md).
 
+## Money ahead, sheets and templates
+
+```bash
+sakura records add budget Food amount=15000 currency=NPR words="food groceries momo"
+sakura money                             # budgets this month
+sakura money outlook --days 60           # bills, subscriptions and debts ahead
+sakura money unusual                     # charged twice, or much more than usual
+sakura template trip "Pokhara"           # a ready checklist; sakura template alone lists them
+sakura sheet emergency                   # also: doctor, inventory, trip
+sakura sheet doctor --days 60 --out ~/doctor.md
+```
+
+Or ask: "how is my budget", "what bills are coming", "was I charged twice". Details: [SPEC-money-sheets.md](rebuild/SPEC-money-sheets.md).
+
 ## Unified capture inbox
 
 Quickly capture anything locally now and triage it later. Capturing only stores the text

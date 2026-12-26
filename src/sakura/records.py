@@ -87,6 +87,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     # money
     Kind("bill", "money", "rent, internet, a card: when it is due and when you paid", (F("amount", "how much", "number"), F("currency", "such as NPR"), F("where", "how it is paid")),
          rule="period", every="1m", lead_days=5, needs_date=True, done="paid", unit="amount"),
+    Kind("budget", "money", "the most you want to spend in a month on something", (F("amount", "how much a month", "number", True), F("currency", "such as NPR", required=True),
+         F("words", "words in an expense that belong to it, if not the title")), settles=False),
     Kind("subscription", "money", "a charge that comes back by itself", (F("amount", "how much", "number"), F("currency", "such as NPR"), F("cancel", "how to cancel it")),
          rule="period", every="1m", lead_days=7, needs_date=True, done="charged", unit="amount"),
     Kind("owed", "money", "money someone owes you, or you owe them",
@@ -355,7 +357,7 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         month_ago = [each for each in numbers if date.fromisoformat(each["on_date"]) <= today - timedelta(days=30)]
         out["latest"] = numbers[0]["value"]
         out["change_30_days"] = round(numbers[0]["value"] - month_ago[0]["value"], 3) if month_ago else None
-    if kind.id == "checklist":
+    if kind.id in ("checklist", "packing"):
         ticked = {int(each["value"]) for each in numbers}
         out["steps_left"] = [f"{number}. {text}" for number, text in enumerate(fields["steps"], 1) if number not in ticked]
     if kind.id == "stay":
@@ -524,7 +526,7 @@ class RecordStore:
             raise RecordError(f"a {kind.id} needs a number: sakura log {item['title']!r} NUMBER")
         if kind.id == "symptom" and not 1 <= (number or 0) <= 10:
             raise RecordError("severity goes from 1 to 10")
-        if kind.id == "checklist" and (number is None or number != int(number) or not 1 <= number <= len(item["fields"]["steps"])):
+        if kind.id in ("checklist", "packing") and (number is None or number != int(number) or not 1 <= number <= len(item["fields"]["steps"])):
             raise RecordError(f"say which step, from 1 to {len(item['fields']['steps'])}")
         note = _text(note, "note", MAX_TEXT)
         self.db.conn.execute("INSERT INTO record_log(record_id, on_date, value, note, counted, created_at) VALUES(?,?,?,?,1,?)",
