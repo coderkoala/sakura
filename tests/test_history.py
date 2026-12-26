@@ -26,6 +26,9 @@ class HistoryCase(unittest.TestCase):
             patch = mock.patch(f"sakura.{name}.city_today", return_value=DAY)
             patch.start()
             self.addCleanup(patch.stop)
+        patch = mock.patch("sakura.records.utc_now", return_value=f"{DAY}T06:00:00+00:00")  # else a record is made on the day of the test run
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def fill(self):
         app = self.app

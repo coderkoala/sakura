@@ -642,7 +642,8 @@ class VoiceCliGatewayTests(VoiceCase):
 
         said: list[str] = []
         gateway = Gateway(app, output_fn=said.append, interactive=False)
-        self.assertTrue(gateway.handle_line("voice list 7"))
+        with mock.patch("sakura.voice.city_today", return_value=date(2026, 12, 26)):
+            self.assertTrue(gateway.handle_line("voice list 7"))
         text = "\n".join(said)
         self.assertIn("Voice memos — last 7 day(s)", text)
         self.assertIn("verification: passed", text)
@@ -653,7 +654,8 @@ class VoiceCliGatewayTests(VoiceCase):
         self.assertIn("remind: stretch", text)
         self.assertIn("action suggestions:", text)
         said.clear()
-        self.assertTrue(gateway.handle_line("voice actions 7"))
+        with mock.patch("sakura.voice.city_today", return_value=date(2026, 12, 26)):
+            self.assertTrue(gateway.handle_line("voice actions 7"))
         text = "\n".join(said)
         self.assertIn("Voice actions — last 7 day(s)", text)
         self.assertIn("verification: passed", text)

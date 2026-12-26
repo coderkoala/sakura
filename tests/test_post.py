@@ -1,6 +1,6 @@
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -137,7 +137,7 @@ class PostCase(unittest.TestCase):
         self.assertTrue(post.leave_by(self.app, NOW.replace(hour=9, minute=30))[0]["late"])
 
     def test_a_trip_is_named_when_the_calendar_is_empty(self):
-        self.app.records.add("trip", "Pokhara", fields={"from": "2027-01-10", "until": "2027-01-14", "place": "Lakeside"})
+        self.app.records.add("trip", "Pokhara", fields={"from": (date.today() + timedelta(days=15)).isoformat(), "until": (date.today() + timedelta(days=19)).isoformat(), "place": "Lakeside"})
         for name in ("calendar.next", "calendar.leave"):
             done = self.app.executor.execute(name, {}, actor="user", source="cli")
             self.assertIn("Pokhara", f"{done.output} {done.error}", name)

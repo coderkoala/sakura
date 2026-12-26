@@ -421,7 +421,7 @@ class GoalCapabilityCliTests(GoalsCase):
         said.clear()
         self.assertTrue(gateway.handle_line("goals due"))
         due_text = "\n".join(said)
-        if 0 <= (date(2027, 1, 1) - date.today()).days <= 7:
+        if (date(2027, 1, 1) - date.today()).days <= 7:  # due soon, and later overdue
             self.assertIn("Run 5k", due_text)
         else:
             self.assertIn("No active goals due within 7 day(s).", due_text)

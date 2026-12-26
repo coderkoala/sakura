@@ -894,8 +894,8 @@ class UseTests(McpCase):
         found = self.app().executor.execute("tools.find", {"about": "gardening"}, source="cli").output
         self.assertEqual([each.split()[0] for each in found["tools"]][:3], ["mcp.notes.look", "mcp.notes.numbers", "mcp.notes.write_note"])
         self.assertEqual((len(found["tools"]), found["more"]), (8, ["mcp.notes.end {}", "mcp.notes.much {size}"]))
-        found = self.app().executor.execute("tools.find", {"about": "house notes"}, source="cli").output  # the name of the server alone: all fit equally
-        self.assertEqual([each.split()[0] for each in found["tools"]][1:4], ["mcp.notes.look", "mcp.notes.numbers", "mcp.notes.fail"])
+        found = self.app().executor.execute("tools.find", {"about": "house notes"}, source="cli").output  # the name of the server alone: all of its tools fit equally
+        self.assertEqual([each.split()[0] for each in found["tools"] if each.startswith("mcp.notes.")][1:4], ["mcp.notes.look", "mcp.notes.numbers", "mcp.notes.fail"])
 
     def test_a_message_shows_what_a_tool_does_and_not_its_manual(self):
         """Real servers describe a tool in ten lines. Its first sentence finds it, and is what the model reads below a message."""

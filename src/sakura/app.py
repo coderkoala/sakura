@@ -49,6 +49,7 @@ from .shelf import Shelf, find_capability
 from .tasks import TaskManager
 from .tidy import pdf_capabilities, tidy_capabilities
 from .feeds import feed_capabilities
+from .asks import ask_capabilities
 from .journeys import journey_capabilities
 from .pages import page_capabilities
 from .upkeep import upkeep_capabilities
@@ -263,6 +264,7 @@ class SakuraApp:
             *feed_capabilities(),
             *page_capabilities(),
             *journey_capabilities(),
+            *ask_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),

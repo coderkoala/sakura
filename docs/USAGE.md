@@ -1604,6 +1604,12 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Ask for it in plain words
+
+These need no command and no model: "what does my week look like", "are my backups ok", "when is VAT due", "what have I done for my goals",
+"what did I learn about docker", "what matters today", "which reminders do I ignore", "is my calendar in order", "what do my watched pages say",
+"how warm did this computer get", "which subscriptions got more expensive".
+
 ## Fewer messages, a trial of rules, goals, old papers
 
 ```bash

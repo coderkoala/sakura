@@ -27,6 +27,7 @@ class RecordsCase(unittest.TestCase):
         self.addCleanup(self.app.close)
         self.store = self.app.records
         patches = [mock.patch(f"sakura.{name}.city_today", return_value=DAY) for name in ("records", "records_cli", "brief")]
+        patches.append(mock.patch("sakura.records.utc_now", return_value=f"{DAY}T06:00:00+00:00"))  # else a record is made on the day of the test run
         for each in patches:
             each.start()
             self.addCleanup(each.stop)

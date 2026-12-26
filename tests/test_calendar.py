@@ -206,13 +206,13 @@ class CalendarStoreTests(CalendarCase):
 class CalendarCapabilityAndUndoTests(CalendarCase):
     def test_instant_availability_and_capability_verification(self):
         app = self.open_app()
-        now = datetime(2026, 12, 28, 8, 0, tzinfo=timezone.utc)
-        app.calendar.add_event("Standup", "2026-12-28T09:00Z", "2026-12-28T10:00Z", timezone_name="UTC")
-        # Use explicit dates through the capability so the result is deterministic.
+        now = datetime(2096, 12, 31, 8, 0, tzinfo=timezone.utc)
+        app.calendar.add_event("Standup", "2096-12-31T09:00Z", "2096-12-31T10:00Z", timezone_name="UTC")
+        # Free time in the past is never offered, so the day is far ahead. Use explicit dates through the capability so the result is deterministic.
         result = app.executor.execute(
             "calendar.available",
             {
-                "duration_minutes": 90, "from_date": "2026-12-28", "to_date": "2026-12-28",
+                "duration_minutes": 90, "from_date": "2096-12-31", "to_date": "2096-12-31",
                 "timezone": "UTC", "work_start": "09:00", "work_end": "17:00",
                 "buffer_minutes": 15, "max_results": 3,
             },
@@ -220,7 +220,7 @@ class CalendarCapabilityAndUndoTests(CalendarCase):
         )
         self.assertEqual(result.status, "succeeded", result.error)
         self.assertTrue(result.verification["passed"])
-        self.assertEqual(result.output["slots"][0]["start"], "2026-12-28T10:15:00+00:00")
+        self.assertEqual(result.output["slots"][0]["start"], "2096-12-31T10:15:00+00:00")
         self.assertIn("calendar_sha256", result.output)
         preview = app.executor.execute("calendar.available", {"duration_minutes": 60}, dry_run=True)
         self.assertEqual(preview.status, "preview")
