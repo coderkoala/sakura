@@ -1,0 +1,311 @@
+"""The owner's repositories: how they stand, a week of work, notes for a release, what to look at before a review, a page to hand over,
+branches that are done, and errors that were solved before.
+
+Git is only read, with fixed arguments and never over the network, so "behind" means behind what was fetched last. The one thing that
+changes something deletes branches whose commits are all in the main branch, after the owner said yes to exactly those.
+"""
+
+import re
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, resolve_path
+from .checkups import _git
+from .contacts import city_today
+from .records import RecordError
+from .verify import VerificationResult
+
+STALE_DAYS = 60
+LASTING = {"main", "master", "develop", "dev", "trunk", "staging", "production", "gh-pages"}  # never listed as finished
+MARK = re.compile(r"\b(?:TODO|FIXME|XXX)\b")
+KINDS_OF_CHANGE = (("feat", "New"), ("fix", "Fixed"), ("perf", "Faster"), ("docs", "Documentation"))
+
+
+def git(ctx: Any, root: Path, *args: str) -> str | None:
+    # A repository may name programs to run in its configuration. None of them is wanted for looking.
+    env = {**ctx.env, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    code, out, _ = _git(root, env, ctx.cancel_token, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false", *args, timeout_s=15.0)
+    return out if code == 0 else None
+
+
+def _lines(text: str | None) -> list[str]:
+    return [line for line in (text or "").splitlines() if line.strip()]
+
+
+def find_repo(ctx: Any, what: str | None) -> tuple[Path, dict[str, Any] | None]:
+    """A repository by the title of its record, by its folder, or the one the user is in."""
+    known = None
+    if what:
+        known = next((item for item in ctx.records.list("repo") if item["title"].lower() == what.lower()), None)
+    root = resolve_path(known["fields"]["path"] if known else what or ".", ctx.cwd)
+    check_sensitive_path(root)
+    top = git(ctx, root, "rev-parse", "--show-toplevel") if root.is_dir() else None
+    if not top:
+        raise RecordError(f"{what or root} is not a git repository. To name one: sakura records add repo NAME path=FOLDER")
+    return Path(top.strip()), known
+
+
+def main_branch(ctx: Any, root: Path, known: dict[str, Any] | None = None) -> str:
+    names = [known["fields"]["main"]] if known and known["fields"].get("main") else ["main", "master"]
+    for name in names:
+        if not name.startswith("-") and git(ctx, root, "show-ref", "--verify", f"refs/heads/{name}") is not None:
+            return name
+    raise RecordError(f"{root.name} has no branch {' or '.join(names)}. To say which it is: sakura records edit NAME main=BRANCH")
+
+
+def card(ctx: Any, root: Path) -> dict[str, Any]:
+    status = _lines(git(ctx, root, "status", "--porcelain=v1", "--branch"))
+    header = status[0][3:] if status and status[0].startswith("## ") else ""
+    ahead, behind = (int(found[1]) if (found := re.search(rf"\[.*{word} (\d+)", header)) else 0 for word in ("ahead", "behind"))
+    branch = (git(ctx, root, "branch", "--show-current") or "").strip()
+    last = (git(ctx, root, "log", "-1", "--format=%cs%x09%s") or "").strip().partition("\t")
+    old = (datetime.now().astimezone() - timedelta(days=STALE_DAYS)).timestamp()
+    stale = [name for name, _, when in (line.partition("\t") for line in _lines(git(ctx, root, "for-each-ref", "refs/heads", "--format=%(refname:short)%09%(committerdate:unix)")))
+             if when.isdigit() and int(when) < old and name != branch]
+    marks = [line for line in _lines(git(ctx, root, "grep", "-IcE", r"\b(TODO|FIXME|XXX)\b")) if line.rpartition(":")[2].isdigit()]
+    return {"name": root.name, "path": str(root), "branch": branch or "no branch", "upstream": "..." in header, "ahead": ahead, "behind": behind, "changed": len(status) - bool(header),
+            "last_day": last[0], "last": last[2], "stale": stale, "todos": sum(int(line.rpartition(":")[2]) for line in marks),
+            "stashes": len(_lines(git(ctx, root, "stash", "list")))}
+
+
+def overview(ctx: Any) -> dict[str, Any]:
+    cards, missing = [], []
+    for item in ctx.records.list("repo"):
+        try:
+            root, _ = find_repo(ctx, item["title"])
+            cards.append({**card(ctx, root), "name": item["title"]})
+        except (RecordError, CapabilityError):
+            missing.append(item["title"])
+    return {"repos": cards, "missing": missing}
+
+
+def _mine(ctx: Any, root: Path, first: date, last: date) -> list[str]:
+    email = (git(ctx, root, "config", "user.email") or "").strip()
+    if not email:
+        return []
+    return _lines(git(ctx, root, "log", "--all", "--no-merges", "--fixed-strings", f"--author=<{email}>", f"--since={first}T00:00:00", f"--until={last}T23:59:59", "--format=%h%x09%cs%x09%s"))
+
+
+def week(ctx: Any, today: date, days: int) -> dict[str, Any]:
+    first, repos = today - timedelta(days=days - 1), []
+    for item in ctx.records.list("repo"):
+        try:
+            root, _ = find_repo(ctx, item["title"])
+        except (RecordError, CapabilityError):
+            continue
+        commits = [dict(zip(("id", "day", "subject"), line.split("\t", 2))) for line in _mine(ctx, root, first, today)]
+        if commits:
+            repos.append({"name": item["title"], "count": len(commits), "days": len({each["day"] for each in commits}), "commits": commits[:15]})
+    return {"from": first.isoformat(), "to": today.isoformat(), "repos": sorted(repos, key=lambda each: -each["count"])}
+
+
+def release_notes(ctx: Any, root: Path) -> dict[str, Any]:
+    """The commits since the last tag, sorted by what they say they are, and files that ask for care."""
+    tag = (git(ctx, root, "describe", "--tags", "--abbrev=0") or "").strip()
+    span = [f"{tag}..HEAD"] if tag else ["HEAD"]
+    commits = [line.split("\t", 1) for line in _lines(git(ctx, root, "log", "--no-merges", "--format=%h%x09%s", "-n", "500", *span, "--"))]
+    groups: dict[str, list[str]] = {}
+    breaking = []
+    for commit, subject in ((each[0], each[1] if len(each) > 1 else "") for each in commits):
+        found = re.match(r"(\w+)(?:\([^)]*\))?(!)?:\s*(.+)", subject)
+        title = dict(KINDS_OF_CHANGE).get(found[1].lower(), "Other") if found else "Other"
+        groups.setdefault(title, []).append(f"{found[3] if found and title != 'Other' else subject} ({commit})")
+        breaking += [f"{subject} ({commit})"] if found and found[2] else []
+    files = _lines(git(ctx, root, "diff", "--name-only", tag, "HEAD", "--")) if tag else []
+    care = [name for name in files if re.search(r"migration|schema|lock$|lock\.json$|requirements.*\.txt$|\.env", name, re.I)]
+    return {"name": root.name, "since": tag, "count": len(commits), "groups": {title: groups[title][:40] for title in (*(each[1] for each in KINDS_OF_CHANGE), "Other") if title in groups},
+            "breaking": breaking, "look_at": care[:20], "clean": not _lines(git(ctx, root, "status", "--porcelain=v1"))}
+
+
+def review_prep(ctx: Any, root: Path, known: dict[str, Any] | None) -> dict[str, Any]:
+    main = main_branch(ctx, root, known)
+    base = (git(ctx, root, "merge-base", main, "HEAD") or "").strip()
+    if not base:
+        raise RecordError(f"this branch shares nothing with {main}")
+    files, added = [], 0
+    for line in _lines(git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--numstat", base, "--")):
+        plus, minus, name = line.split("\t", 2)
+        files.append({"path": name, "added": int(plus) if plus.isdigit() else 0, "removed": int(minus) if minus.isdigit() else 0})
+        added += files[-1]["added"]
+    names = [each["path"] for each in files]
+    tests = [name for name in names if re.search(r"(^|/)(tests?|spec|__tests__)(/|$)|(^|/)test_|[._-](test|spec)\.", name)]
+    code = [name for name in names if name not in tests and re.search(r"\.(py|js|ts|tsx|jsx|go|rs|java|kt|c|cc|cpp|rb|php|sh)$", name)]
+    said = " ".join(tests).lower()
+    diff = git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, "--") or ""
+    notes, at = [], ""
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            at = line[6:]
+        elif line.startswith("+") and not is_sensitive_path(root / at):
+            if MARK.search(line):
+                notes.append(f"{at}: {line[1:].strip()[:120]}")
+            elif re.search(r"<<<<<<<|>>>>>>>|\bbreakpoint\(\)|\bdebugger\b|console\.log\(|\bpdb\b", line):
+                notes.append(f"{at}: left over? {line[1:].strip()[:100]}")
+    return {"name": root.name, "branch": (git(ctx, root, "branch", "--show-current") or "").strip(), "against": main, "files": len(files), "added": added,
+            "removed": sum(each["removed"] for each in files), "biggest": sorted(files, key=lambda each: -(each["added"] + each["removed"]))[:8],
+            "untested": [name for name in code if Path(name).stem.lower() not in said][:20], "notes": notes[:20]}
+
+
+def handover(ctx: Any, root: Path, today: date) -> dict[str, Any]:
+    """What somebody needs who goes on with it."""
+    now, words = card(ctx, root), {root.name.lower()} | {item["title"].lower() for item in ctx.records.list("repo") if resolve_path(item["fields"]["path"], ctx.cwd) == root}
+
+    def about(kind: str) -> list[dict[str, Any]]:
+        return [item for item in ctx.records.list(kind, today=today) if str(item["fields"].get("project", "")).lower() in words]
+
+    return {"card": now, "files": [line[3:] for line in _lines(git(ctx, root, "status", "--porcelain=v1")) if not is_sensitive_path(root / line[3:])][:20],
+            "commits": _lines(git(ctx, root, "log", "-8", "--format=%cs %s")), "decisions": [f"{item['title']}: {item['fields']['why']}" for item in about("decision")],
+            "tasks": [item["title"] for item in about("task")], "fixes": [f"{item['title']}: {item['fields']['fix']}" for item in about("fix")],
+            "deploys": [f"{item['title']}, {item['last']['on_date'] if item['last'] else 'no date'}" for item in about("deploy")]}
+
+
+def done_branches(ctx: Any, root: Path, known: dict[str, Any] | None) -> dict[str, str]:
+    """Branches whose commits are all in the main branch and that no worktree has open, with the commit each points to."""
+    main = main_branch(ctx, root, known)
+    in_use = {line.removeprefix("branch refs/heads/") for line in _lines(git(ctx, root, "worktree", "list", "--porcelain")) if line.startswith("branch ")}
+    rows = (line.split("\t", 1) for line in _lines(git(ctx, root, "for-each-ref", "refs/heads", f"--merged=refs/heads/{main}", "--format=%(refname:short)%09%(objectname)")))
+    return {name: commit for name, commit in rows if name != main and name not in in_use and name not in LASTING}
+
+
+def solved_before(ctx: Any, error: str) -> list[dict[str, Any]]:
+    """Fixes whose error has the most words in common. Numbers, paths and addresses say nothing about an error."""
+    def words(text: str) -> set[str]:
+        return {word for word in re.findall(r"[a-z_]{3,}", re.sub(r"0x[0-9a-f]+|(?:/[\w.-]+)+|\d+", " ", text.lower())) if word not in {"the", "and", "for", "with", "line", "file", "error"}}
+    wanted, found = words(error), []
+    for item in ctx.records.list("fix"):
+        known = words(item["fields"]["error"] + " " + item["title"])
+        share = len(wanted & known) / len(wanted | known) if wanted and known else 0
+        if share >= 0.3 or (known and known <= wanted):
+            found.append((share, item))
+    return [{"id": item["id"], "title": item["title"], "fix": item["fields"]["fix"], "alike": round(share, 2)} for share, item in sorted(found, key=lambda each: -each[0])[:5]]
+
+
+# ---------------------------------------------------------------------------
+# in words
+
+
+def overview_lines(output: dict[str, Any]) -> list[str]:
+    lines = []
+    for each in output["repos"]:
+        said = [f"{each['changed']} changed" if each["changed"] else "", f"{each['ahead']} to push" if each["ahead"] else "", f"{each['behind']} behind" if each["behind"] else "",
+                "" if each["upstream"] else "never pushed", f"{len(each['stale'])} old branches" if each["stale"] else "", f"{each['stashes']} stashed" if each["stashes"] else "",
+                f"{each['todos']} TODO" if each["todos"] else ""]
+        lines.append(f"{each['name']} on {each['branch']}: " + (", ".join(part for part in said if part) or "nothing open") + (f". Last: {each['last_day']} {each['last']}" if each["last"] else ""))
+    lines += [f"{name}: its folder is not a git repository any more" for name in output["missing"]]
+    return lines or ["No repository is named yet. To name one: sakura records add repo NAME path=FOLDER"]
+
+
+def week_lines(output: dict[str, Any]) -> list[str]:
+    lines = []
+    for each in output["repos"]:
+        lines += [f"{each['name']}: {each['count']} commits on {each['days']} days", *(f"- {commit['day']} {commit['subject']}" for commit in each["commits"])]
+    return lines or [f"No commits of yours from {output['from']} to {output['to']} in the repositories you named."]
+
+
+def notes_lines(output: dict[str, Any]) -> list[str]:
+    lines = [f"{output['name']}: {output['count']} commits since {output['since'] or 'the beginning, there is no tag'}"]
+    lines += ["Breaks something:", *(f"- {each}" for each in output["breaking"])] if output["breaking"] else []
+    for title, rows in output["groups"].items():
+        lines += [f"{title}:", *(f"- {row}" for row in rows)]
+    lines += ["Look at before the release: " + ", ".join(output["look_at"])] if output["look_at"] else []
+    return lines if output["clean"] else [*lines, "There are changes that are not committed."]
+
+
+def review_lines(output: dict[str, Any]) -> list[str]:
+    if not output["files"]:
+        return [f"{output['branch'] or output['name']} has no changes against {output['against']}."]
+    lines = [f"{output['branch']} against {output['against']}: {output['files']} files, +{output['added']} -{output['removed']}"]
+    lines += [f"- {each['path']}  +{each['added']} -{each['removed']}" for each in output["biggest"]]
+    lines += ["No test names these: " + ", ".join(output["untested"])] if output["untested"] else []
+    return lines + (["Look at:", *(f"- {each}" for each in output["notes"])] if output["notes"] else [])
+
+
+def handover_lines(output: dict[str, Any]) -> list[str]:
+    now = output["card"]
+    lines = [f"# {now['name']}", "", f"Branch {now['branch']}, {now['ahead']} to push, {now['behind']} behind, {now['changed']} files changed."]
+    for title, key in (("Not committed", "files"), ("Last commits", "commits"), ("Open tasks", "tasks"), ("Decisions", "decisions"), ("Known fixes", "fixes"), ("Deploys", "deploys")):
+        lines += ["", f"## {title}", "", *(f"- {each}" for each in output[key])] if output[key] else []
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# what Sakura can do with it
+
+
+def _quiet(value: Any) -> Any:
+    return {key: each if key in ("capability", "stage", "reasons", "days", "repo") else "(not kept)" for key, each in value.items()} if isinstance(value, dict) else value
+
+
+def _chosen(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, dict[str, str]]:
+    try:
+        root, known = find_repo(ctx, args.get("repo"))
+        return root, done_branches(ctx, root, known)
+    except RecordError as exc:
+        raise CapabilityError(str(exc)) from exc
+
+
+def _tidy_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    root, branches = _chosen(ctx, args)
+    if not branches:
+        raise CapabilityError(f"{root.name} has no finished branches")
+    return {"mutates": True, "effect": f"delete {len(branches)} local branches of {root} whose commits are all in the main branch",
+            "branches": [f"{name} ({commit[:9]})" for name, commit in branches.items()]}
+
+
+def _tidy_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    root, branches = _chosen(ctx, args)
+    gone = {}
+    for name, commit in branches.items():
+        # Only while the branch still points to the commit that was approved.
+        if git(ctx, root, "update-ref", "-d", f"refs/heads/{name}", commit) is not None:
+            gone[name] = commit
+    return {"path": str(root), "deleted": gone, "kept": sorted(set(branches) - set(gone))}
+
+
+def _tidy_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    left = [name for name in output["deleted"] if git(ctx, Path(output["path"]), "show-ref", "--verify", f"refs/heads/{name}") is not None]
+    return VerificationResult(not left and not output["kept"], "the branches are gone" if not left and not output["kept"] else f"still there: {', '.join([*left, *output['kept']])}")
+
+
+def repo_capabilities() -> list[Capability]:
+    which = {"repo": ArgSpec("str", "a repository by its name or folder, else the one you are in", max_length=500)}
+
+    def make(name: str, says: str, work: Any, answer: Any, args: dict[str, ArgSpec], examples: Any, phrases: tuple[str, ...]) -> Capability:
+        def run(ctx: CapabilityContext, given: dict[str, Any]) -> dict[str, Any]:
+            if ctx.records is None:
+                raise CapabilityError("your local records are not available here")
+            try:
+                return work(ctx, given)
+            except RecordError as exc:
+                raise CapabilityError(str(exc)) from exc
+
+        def verify(ctx: CapabilityContext, given: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+            same = run(ctx, given) == output
+            return VerificationResult(same, "read again, the same" if same else "something changed meanwhile")
+
+        return Capability(id=name, description=says, args=args, risk=frozenset({"read"}), permission="read your git repositories and records", idempotency="read-only; safe to retry",
+                          rollback="none needed (read-only)", run_fn=run, verify_fn=verify, answer_fn=lambda ctx, given, output: answer(output),
+                          preview_fn=lambda given, ctx: {"mutates": False, "effect": "read your git repositories and records"}, timeout_s=60.0, on_shelf=True, examples=examples,
+                          phrases=phrases, log_fn=_quiet)
+
+    return [
+        make("repos.overview", "How all named git repositories stand: branch, changes, to push, old branches, TODO.", lambda ctx, given: overview(ctx), overview_lines, {},
+             (("how are my repos", {}), ("show my repos", {}), ("what is not pushed", {})), ("repositories", "repos")),
+        make("repos.week", "Your own commits of the last days in all named repositories.", lambda ctx, given: week(ctx, city_today(), given.get("days", 7)), week_lines,
+             {"days": ArgSpec("int", "how many days back", min_value=1, max_value=366)}, (("what did I commit this week", {}), ("what did I commit today", {"days": 1})), ("commits", "standup")),
+        make("repos.release", "What a release contains: the commits since the last tag, sorted, and files that need care.", lambda ctx, given: release_notes(ctx, find_repo(ctx, given.get("repo"))[0]),
+             notes_lines, which, (("release notes", {}), ("what changed since the last release", {}), ("what changed since the last tag", {})), ("changelog", "release")),
+        make("repos.review", "This branch before a review: size, files without tests, leftovers.", lambda ctx, given: review_prep(ctx, *find_repo(ctx, given.get("repo"))), review_lines, which,
+             (("prepare my review", {}), ("is my branch ready for review", {})), ("code review", "branch")),
+        make("repos.handover", "A page for somebody who goes on with a repository.", lambda ctx, given: handover(ctx, find_repo(ctx, given.get("repo"))[0], city_today()), handover_lines, which,
+             (("write a handover", {}), ("where was I", {}), ("where was I in this project", {})), ("handover", "handoff")),
+        make("fixes.find", "Whether an error was solved before, and how.", lambda ctx, given: {"items": solved_before(ctx, given["error"])},
+             lambda output: [f"#{each['id']} {each['title']}: {each['fix']}" for each in output["items"]] or ["Nothing like it is written down. To keep one: sakura records add fix TITLE error='...' fix='...'"],
+             {"error": ArgSpec("text", "the error as it was printed", required=True, max_length=4000)}, (("have I seen the error no module named requests", {"error": "no module named requests"}),),
+             ("known error", "seen before")),
+        Capability(id="repos.tidy", description="Delete local git branches whose commits are all in the main branch.", args=which, risk=frozenset({"modify", "destructive"}),
+                   permission="delete finished branches in one repository", idempotency="not safe to repeat", rollback="git branch NAME COMMIT, with the commits from the preview",
+                   preview_fn=_tidy_preview, run_fn=_tidy_run, verify_fn=_tidy_verify, binding_fn=lambda args, ctx: "|".join(f"{name}:{commit}" for name, commit in sorted(_chosen(ctx, args)[1].items())),
+                   answer_fn=lambda ctx, given, output: [f"deleted {name}, it was at {commit[:9]}" for name, commit in output["deleted"].items()], timeout_s=60.0, on_shelf=True, always_approval=True),
+    ]

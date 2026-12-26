@@ -74,6 +74,12 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
          F("project", "which project"), F("waiting", "who or what it waits for"), F("from", "not before this day", "date"), F("someday", "yes when it has no hurry")),
          lead_days=3, closes=True),
     Kind("time", "work", "time worked on something, written by `sakura focus`", (F("project", "which project"),), settles=False, done="worked", unit="minutes"),
+    Kind("repo", "work", "a git repository to keep an eye on", (F("path", "its folder", required=True), F("main", "its main branch, when it is not main or master")), settles=False),
+    Kind("fix", "work", "an error and what solved it", (F("error", "the error as it was printed", required=True), F("fix", "what solved it", required=True), F("project", "which project")),
+         settles=False, done="seen again"),
+    Kind("benchmark", "work", "a number to compare with the last run", (F("unit", "its unit"), F("better", "lower or higher"), F("project", "which project")),
+         settles=False, done="measured", unit="value"),
+    Kind("deploy", "work", "what went out, when and with which commit", (F("project", "which project"), F("commit", "which commit")), settles=False, done="deployed"),
     # health
     Kind("medicine", "health", "a medicine or supplement, with what is left of it",
          (F("dose", "how much each time", "number"), F("stock", "how much there is now", "number"), F("for", "what it is for"),
@@ -353,10 +359,14 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         out["refill"] = out["days_of_stock"] is not None and out["days_of_stock"] <= 7
     if kind.id == "owed":
         out["open_amount"] = round(fields["amount"] - sum(each["value"] or 0 for each in numbers), 2)
-    if kind.id in ("measure", "account", "symptom") and numbers:
+    if kind.id in ("measure", "account", "symptom", "benchmark") and numbers:
         month_ago = [each for each in numbers if date.fromisoformat(each["on_date"]) <= today - timedelta(days=30)]
         out["latest"] = numbers[0]["value"]
         out["change_30_days"] = round(numbers[0]["value"] - month_ago[0]["value"], 3) if month_ago else None
+    if kind.id == "benchmark" and len(numbers) > 1 and numbers[1]["value"]:
+        change = (numbers[0]["value"] - numbers[1]["value"]) / abs(numbers[1]["value"]) * 100
+        out["change_percent"] = round(change, 1)
+        out["worse"] = (change if fields.get("better", "lower").lower() != "higher" else -change) > 5
     if kind.id in ("checklist", "packing"):
         ticked = {int(each["value"]) for each in numbers}
         out["steps_left"] = [f"{number}. {text}" for number, text in enumerate(fields["steps"], 1) if number not in ticked]
@@ -404,6 +414,8 @@ def line(item: dict[str, Any], today: date) -> str:
         change = item["change_30_days"]
         unit = fields.get("unit") or fields.get("currency") or ""
         parts.append(f"{item['latest']:,g} {unit}".strip() + (f" ({change:+,g} in 30 days)" if change is not None else ""))
+    if "change_percent" in item:
+        parts.append(f"{item['change_percent']:+g}% since the last run" + (", worse" if item["worse"] else ""))
     if "steps_left" in item:
         parts.append(f"{len(item['steps_left'])} of {len(fields['steps'])} steps left")
     if "days_there" in item:
@@ -522,7 +534,7 @@ class RecordStore:
         date_of = parse_day(on, day) if on else day
         if date_of > day:
             raise RecordError("an entry says what happened, so its date cannot be in the future")
-        if kind.id in ("measure", "account", "owed", "symptom") and number is None:
+        if kind.id in ("measure", "account", "owed", "symptom", "benchmark") and number is None:
             raise RecordError(f"a {kind.id} needs a number: sakura log {item['title']!r} NUMBER")
         if kind.id == "symptom" and not 1 <= (number or 0) <= 10:
             raise RecordError("severity goes from 1 to 10")

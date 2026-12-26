@@ -80,6 +80,8 @@ SUBCOMMANDS = [
     "sheet",
     "template",
     "money",
+    "repos",
+    "seen",
     "privacy",
     "voice",
     "brief",

@@ -1,0 +1,58 @@
+"""`sakura repos` and `sakura seen`."""
+
+import os
+import sys
+from typing import Any
+
+from .app import SakuraApp
+from .cli_common import _add_json, _interactive_approver, _print_execution
+from .focus_cli import _run
+from .records import RecordError, line
+from .contacts import city_today
+
+
+def add_parser(sub: Any) -> None:
+    repos = sub.add_parser("repos", help="your git repositories: how they stand, your week, release notes, review, handover, finished branches")
+    commands = repos.add_subparsers(dest="repos_command")
+    _add_json(commands.add_parser("overview", help="how all named repositories stand"))
+    sp = commands.add_parser("add", help="name a repository: sakura repos add [FOLDER] [--name NAME]")
+    sp.add_argument("folder", nargs="?", default=".")
+    sp.add_argument("--name")
+    sp.add_argument("--main", help="its main branch, when it is not main or master")
+    _add_json(sp)
+    sp = commands.add_parser("week", help="your own commits")
+    sp.add_argument("--days", type=int, default=7)
+    _add_json(sp)
+    for name, about in (("release", "what changed since the last tag"), ("review", "this branch before a review"), ("handover", "a page for somebody who goes on with it"),
+                        ("tidy", "delete branches whose commits are all in the main branch, after you said yes")):
+        sp = commands.add_parser(name, help=about)
+        sp.add_argument("repo", nargs="?", help="name or folder, else the one you are in")
+        _add_json(sp)
+    repos.set_defaults(func=_cmd_repos)
+
+    sp = sub.add_parser("seen", help="whether an error was solved before: sakura seen 'ModuleNotFoundError: ...'")
+    sp.add_argument("error", nargs="+")
+    _add_json(sp)
+    sp.set_defaults(func=lambda app, args: _run(app, args, "fixes.find", {"error": " ".join(args.error)}))
+
+
+def _cmd_repos(app: SakuraApp, args: Any) -> int:
+    command, as_json = args.repos_command or "overview", bool(getattr(args, "json", False))
+    if command == "add":
+        from .repos import find_repo, main_branch
+        ctx = app.executor.context()
+        try:
+            root, _ = find_repo(ctx, os.path.abspath(os.path.expanduser(args.folder)))
+            fields = {"path": str(root), **({"main": args.main} if args.main else {})}
+            main_branch(ctx, root, {"fields": fields})
+            print(line(app.records.add("repo", args.name or root.name, fields=fields), city_today()))
+            return 0
+        except (RecordError, ValueError, RuntimeError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    if command == "week":
+        return _run(app, args, "repos.week", {"days": args.days})
+    if command == "tidy":
+        given = {"repo": args.repo} if args.repo else {}
+        return _print_execution(app.executor.execute("repos.tidy", given, actor="user", source="cli", interactive_approver=_interactive_approver(as_json)), as_json)
+    return _run(app, args, f"repos.{command}", {"repo": getattr(args, "repo", None)})

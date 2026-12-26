@@ -1,0 +1,154 @@
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+from support import make_app
+
+from sakura.instant import answer_now
+from sakura.repos import solved_before
+
+
+class ReposCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        (self.tmp / "home").mkdir()
+        env = mock.patch.dict(os.environ, {"HOME": str(self.tmp / "home"), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.app = make_app(self.tmp)
+        self.addCleanup(self.app.close)
+        self.repo = self.tmp / "atlas"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "me@example.org")
+        self.git("config", "user.name", "Me")
+        self.commit("a.py", "x = 1\n", "feat: first")
+        self.git("tag", "v1")
+        self.app.records.add("repo", "Atlas", fields={"path": str(self.repo)})
+
+    def git(self, *args, env=None):
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True, env={**os.environ, **(env or {})}).stdout
+
+    def commit(self, name, text, subject, **more):
+        path = self.repo / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+        self.git("add", name)
+        self.git("commit", "-qm", subject, **more)
+
+    def run_it(self, name, **args):
+        result = self.app.executor.execute(name, args, interactive_approver=lambda payload: True)
+        self.assertEqual(result.status, "succeeded", result.error)
+        return result.output
+
+    def test_overview(self):
+        old = {"GIT_COMMITTER_DATE": "2020-01-01T00:00:00", "GIT_AUTHOR_DATE": "2020-01-01T00:00:00"}
+        self.git("switch", "-qc", "ancient")
+        self.commit("b.py", "# TODO: more\n", "old work", env=old)
+        self.git("switch", "-q", "main")
+        (self.repo / "a.py").write_text("x = 2  # TODO: name it\n")
+        card = self.run_it("repos.overview")["repos"][0]
+        self.assertEqual((card["name"], card["branch"], card["changed"], card["stale"], card["todos"], card["upstream"]), ("Atlas", "main", 1, ["ancient"], 1, False))
+        self.assertIn("never pushed", str(answer_now(self.app, "how are my repos")))
+        self.app.records.add("repo", "Gone", fields={"path": str(self.tmp / "nowhere")})
+        self.assertEqual(self.run_it("repos.overview")["missing"], ["Gone"])
+
+    def test_the_week_has_only_my_commits(self):
+        self.commit("c.py", "1\n", "theirs", env={"GIT_AUTHOR_EMAIL": "notme@example.org"})
+        repos = self.run_it("repos.week")["repos"]
+        self.assertEqual([each["subject"] for each in repos[0]["commits"]], ["feat: first"])
+
+    def test_release_notes(self):
+        self.commit("migrations/1.sql", "x", "feat(db)!: new tables")
+        self.commit("a.py", "x = 3\n", "fix: wrong number")
+        self.commit("d.txt", "d", "something else")
+        notes = self.run_it("repos.release", repo="atlas")
+        self.assertEqual((notes["since"], notes["count"], notes["look_at"], notes["clean"], len(notes["breaking"])), ("v1", 3, ["migrations/1.sql"], True, 1))
+        self.assertEqual(list(notes["groups"]), ["New", "Fixed", "Other"])
+
+    def test_review(self):
+        self.git("switch", "-qc", "work")
+        self.commit("tests/test_seen.py", "pass\n", "test")
+        self.commit("seen.py", "print(1)\n", "covered")
+        self.commit("alone.py", "breakpoint()\n# FIXME later\n", "not covered")
+        output = self.run_it("repos.review", repo="Atlas")
+        self.assertEqual((output["against"], output["files"], output["untested"], len(output["notes"])), ("main", 3, ["alone.py"], 2))
+
+    def test_handover_has_what_belongs_to_the_project(self):
+        self.app.records.add("decision", "SQLite", fields={"why": "no server", "project": "atlas"})
+        self.app.records.add("task", "Not this", fields={"project": "other"})
+        output = self.run_it("repos.handover", repo="Atlas")
+        self.assertEqual((output["decisions"], output["tasks"]), (["SQLite: no server"], []))
+
+    def branches(self):
+        return set(self.git("for-each-ref", "refs/heads", "--format=%(refname:short)").split())
+
+    def test_tidy_asks_and_deletes_only_what_is_merged(self):
+        for name in ("done", "open-elsewhere"):
+            self.git("branch", name)
+        self.git("worktree", "add", "-q", str(self.tmp / "tree"), "open-elsewhere")
+        self.git("switch", "-qc", "unmerged")
+        self.commit("u.py", "u\n", "still open")
+        self.git("switch", "-q", "main")
+        everything = {"main", "done", "open-elsewhere", "unmerged"}
+        for actor, source in (("user", "cli"), ("model", "model")):
+            self.assertEqual(self.app.executor.execute("repos.tidy", {"repo": "Atlas"}, actor=actor, source=source).status, "approval_required")
+        self.assertEqual(self.branches(), everything)
+        self.assertEqual(list(self.run_it("repos.tidy", repo="Atlas")["deleted"]), ["done"])
+        self.assertEqual(self.branches(), everything - {"done"})
+
+    def test_a_lasting_branch_is_not_finished_when_another_one_is_the_main_one(self):
+        self.git("switch", "-qc", "next")
+        self.git("branch", "old")
+        self.app.records.edit(1, fields={"main": "next"})
+        self.assertEqual(list(self.run_it("repos.tidy", repo="Atlas")["deleted"]), ["old"])
+        self.assertEqual(self.branches(), {"main", "next"})
+
+    def test_a_yes_does_not_hold_for_a_branch_that_came_later(self):
+        self.git("branch", "done")
+        asked = self.app.executor.execute("repos.tidy", {"repo": "Atlas"})
+        self.app.approvals.approve(asked.approval_id, self.app.approvals.get(asked.approval_id)["args_digest"])
+        self.git("branch", "later")
+        self.assertNotEqual(self.app.executor.execute("repos.tidy", {"repo": "Atlas"}, approval_id=asked.approval_id).status, "succeeded")
+        self.assertEqual(self.branches(), {"main", "done", "later"})
+
+    def test_programs_named_by_a_repository_do_not_run(self):
+        mark = self.tmp / "ran"
+        script = self.tmp / "evil.sh"
+        script.write_text(f"#!/bin/sh\ntouch {mark}\n")
+        script.chmod(0o755)
+        self.git("config", "core.fsmonitor", str(script))
+        self.git("config", "diff.external", str(script))
+        (self.repo / "a.py").write_text("x = 9\n")
+        for name in ("repos.overview", "repos.release", "repos.review", "repos.handover"):
+            self.run_it(name, **({} if name == "repos.overview" else {"repo": "Atlas"}))
+        self.assertFalse(mark.exists())
+
+    def test_known_errors(self):
+        self.app.records.add("fix", "Missing wheel", fields={"error": "ModuleNotFoundError: No module named wheel", "fix": "pip install wheel"})
+        self.assertEqual(solved_before(self.app, "/usr/lib/x.py:12 ModuleNotFoundError: No module named 'wheel'")[0]["title"], "Missing wheel")
+        self.assertEqual(solved_before(self.app, "disk quota exceeded"), [])
+
+    def test_benchmarks_say_when_they_slide(self):
+        self.app.records.add("benchmark", "Start", fields={"unit": "ms"})
+        self.app.records.log("start", value=100, on="2026-01-01")
+        item = self.app.records.log("start", value=120)
+        self.assertEqual((item["change_percent"], item["worse"]), (20.0, True))
+        self.app.records.add("benchmark", "Speed", fields={"better": "higher"})
+        self.app.records.log("speed", value=100, on="2026-01-01")
+        self.assertFalse(self.app.records.log("speed", value=120)["worse"])
+
+    def test_the_log_keeps_no_commit_texts(self):
+        self.run_it("repos.week")
+        self.assertNotIn("feat: first", json.dumps([list(row) for row in self.app.db.conn.execute("SELECT * FROM execution_records")], default=str))
+
+
+if __name__ == "__main__":
+    unittest.main()

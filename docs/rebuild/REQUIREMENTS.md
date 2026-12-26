@@ -1481,6 +1481,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R45` | Personal assistant | Tasks by time and place, a plan for the day, too full days, a focus timer with estimates against the clock, and a quiet switch; `todo.*`, `calendar.load`, `focus.spent`; no migration | **Implemented** ([SPEC-focus.md](SPEC-focus.md)) |
 | `R46` | Personal assistant | One timeline over every store: search, a page for a person or topic, a day, this day in other years, a month or year in review, a journal and the evening; `history.*`; no migration | **Implemented** ([SPEC-history.md](SPEC-history.md)) |
 | `R47` | Personal assistant | Budgets, payments ahead, odd charges (`money.*`), sheets for an emergency, the doctor, the insurance and a trip, and checklist templates; no migration | **Implemented** ([SPEC-money-sheets.md](SPEC-money-sheets.md)) |
+| `R48` | Developer | Named repositories at a glance, own commits, release notes, review preparation, handover, finished branches deleted after approval, known fixes, benchmarks and deploys; `repos.*`, `fixes.find`; no migration | **Implemented** ([SPEC-repos.md](SPEC-repos.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

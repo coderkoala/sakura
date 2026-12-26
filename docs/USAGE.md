@@ -1487,6 +1487,24 @@ sakura sheet doctor --days 60 --out ~/doctor.md
 
 Or ask: "how is my budget", "what bills are coming", "was I charged twice". Details: [SPEC-money-sheets.md](rebuild/SPEC-money-sheets.md).
 
+## Your repositories
+
+```bash
+sakura repos add ~/code/atlas            # name a repository once
+sakura repos                             # branch, changes, to push, old branches, TODO
+sakura repos week                        # your own commits
+sakura repos release atlas                 # release notes since the last tag
+sakura repos review                      # this branch before a review
+sakura repos handover atlas
+sakura repos tidy atlas                  # delete finished branches, after you said yes
+sakura records add fix "Missing wheel" error="No module named wheel" fix="pip install wheel"
+sakura seen "ModuleNotFoundError: No module named 'wheel'"
+sakura records add benchmark "Cold start" unit=ms
+sakura log "Cold start" 420              # says how it compares with the last run
+```
+
+Git is only read and never asked over the network. Details: [SPEC-repos.md](rebuild/SPEC-repos.md).
+
 ## Unified capture inbox
 
 Quickly capture anything locally now and triage it later. Capturing only stores the text
