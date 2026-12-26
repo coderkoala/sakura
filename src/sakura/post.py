@@ -343,7 +343,8 @@ def next_meeting(ctx: Any, now: datetime) -> dict[str, Any]:
 
     ahead = sorted((each for each in ctx.calendar.read_events() if datetime.fromisoformat(each["end"]) > now), key=lambda each: each["start"])
     if not ahead:
-        raise CalendarError("nothing is planned")
+        trip = next_trip(ctx, now)
+        raise CalendarError("nothing is planned in the calendar" + (f". The next trip is {trip['title']}{' (' + trip['place'] + ')' if trip['place'] else ''}, from {trip['from']}" if trip else ""))
     event = ahead[0]
     text = " ".join(str(event.get(name) or "") for name in ("summary", "description", "location")).lower()
     people = [contact for contact in ctx.contacts.export_data()
@@ -352,6 +353,12 @@ def next_meeting(ctx: Any, now: datetime) -> dict[str, Any]:
     start = datetime.fromisoformat(event["start"]).astimezone(ctx.calendar.zone(None)[0])
     return {"summary": event.get("summary", ""), "start": start.isoformat(timespec="minutes"), "location": event.get("location", ""), "link": link[0] if link else "",
             "people": [{**about(ctx, contact["name"]), "items": about(ctx, contact["name"])["items"][:5]} for contact in people[:6]]}
+
+
+def next_trip(ctx: Any, now: datetime) -> dict[str, str] | None:
+    """The trip that is on or comes next. It has days and no hour."""
+    trips = sorted((each for each in ctx.records.list("trip") if each["fields"]["until"] >= now.date().isoformat()), key=lambda each: each["fields"]["from"]) if ctx.records else []
+    return {"title": trips[0]["title"], "place": trips[0]["fields"].get("place", ""), "from": trips[0]["fields"]["from"], "until": trips[0]["fields"]["until"]} if trips else None
 
 
 def leave_by(ctx: Any, now: datetime) -> list[dict[str, Any]]:
@@ -433,8 +440,9 @@ def meeting_lines(output: dict[str, Any]) -> list[str]:
 
 
 def leave_lines(output: dict[str, Any]) -> list[str]:
+    trip = [f"The next trip is {output['trip']['title']}, from {output['trip']['from']}."] if output.get("trip") else []
     return [f"{each['summary']} at {each['place']}, {each['start'][11:16]}: " + ("leave now" if each["late"] else f"leave by {datetime.fromisoformat(each['leave']):%A %H:%M}") + f" ({each['minutes']} min)"
-            for each in output["items"]] or ["No event of the next two days is at a place whose way I know. To name one: sakura records add place Office minutes=25"]
+            for each in output["items"]] or ["No event of the next two days is at a place whose way I know. To name one: sakura records add place Office minutes=25", *trip]
 
 
 def _quiet(value: Any) -> Any:
@@ -474,6 +482,6 @@ def post_capabilities() -> list[Capability]:
              days, (("did any mail bounce", {}), ("was all my mail delivered", {})), ("bounced", "undelivered")),
         make("calendar.next", "The next event, with what is known about the people in it.", lambda ctx, given, now: next_meeting(ctx, now), meeting_lines, {},
              (("prepare my next meeting", {}), ("what is my next meeting", {}), ("who am I meeting next", {})), ("meeting", "prepare")),
-        make("calendar.leave", "When to leave for the next events, by the known way to their place.", lambda ctx, given, now: {"items": leave_by(ctx, now)}, leave_lines, {},
+        make("calendar.leave", "When to leave for the next events, by the known way to their place.", lambda ctx, given, now: {"items": leave_by(ctx, now), "trip": next_trip(ctx, now)}, leave_lines, {},
              (("when do I have to leave", {}), ("when should I leave", {})), ("leave", "travel time")),
     ]

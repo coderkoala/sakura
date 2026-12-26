@@ -136,6 +136,12 @@ class PostCase(unittest.TestCase):
         self.assertEqual((datetime.fromisoformat(way["leave"]).astimezone(timezone.utc).strftime("%H:%M"), way["late"]), ("09:25", False))
         self.assertTrue(post.leave_by(self.app, NOW.replace(hour=9, minute=30))[0]["late"])
 
+    def test_a_trip_is_named_when_the_calendar_is_empty(self):
+        self.app.records.add("trip", "Pokhara", fields={"from": "2027-01-10", "until": "2027-01-14", "place": "Lakeside"})
+        for name in ("calendar.next", "calendar.leave"):
+            done = self.app.executor.execute(name, {}, actor="user", source="cli")
+            self.assertIn("Pokhara", f"{done.output} {done.error}", name)
+
     def test_merging_loses_nothing(self):
         one = self.app.contacts.add("Priya Shah", emails=["priya@x.org"], notes="likes tea")
         two = self.app.contacts.add("Priya S.", emails=["Priya@x.org", "p@y.org"], org="Acme", notes="moved")

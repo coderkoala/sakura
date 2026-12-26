@@ -79,7 +79,8 @@ class FeedTests(FeedCase):
         feeds.switch(self.app.db, "rates", True)
         with mock.patch("sakura.feeds.fetch", side_effect=self.send("rates")):
             done = self.app.executor.execute("money.rates", {"amount": "4711.5", "source": "USD"}, actor="user", source="cli")
-        self.assertEqual(done.output["converted"], {"amount": 4711.5, "source": "USD", "target": "NPR", "result": 702013.5})
+        self.assertEqual(done.output["converted"], {"amount": 4711.5, "source": "USD", "target": "NPR", "result": 702013.5, "middle_rate": "1 USD = 149 NPR",
+                                                    "at_the_bank": 697302.0, "bank_rate": "1 USD = 148 NPR"})
         self.assertEqual(self.asked, [feeds.FEEDS["rates"].address(date(2026, 12, 26))])
         self.assertNotIn("4711", self.asked[0])
 
@@ -117,6 +118,9 @@ class FeedTests(FeedCase):
         self.assertIn("not in the list", lines("support", feeds.support_lines, release="20.04"))
         data = feeds.FEEDS["rates"].read(SENT["rates"])
         self.assertEqual(feeds.convert(data, 149, "NPR", "USD")["result"], 1.0)
+        self.assertEqual(feeds.convert(data, 300, "NPR", "USD")["at_the_bank"], 2.0, "you buy at the higher rate")
+        self.assertEqual(feeds.convert(data, 2, "USD", "NPR")["at_the_bank"], 296.0, "and sell at the lower one")
+        self.assertNotIn("at_the_bank", feeds.convert(data, 2, "USD", "INR"))
         with self.assertRaises(feeds.FeedError):
             feeds.convert(data, 1, "XXX", "NPR")
 

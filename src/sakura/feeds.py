@@ -137,7 +137,14 @@ def convert(data: dict[str, Any], amount: float, source: str, target: str) -> di
     rates = {code: (buy + sell) / 2 for code, (buy, sell) in data["rates"].items()} | {"NPR": 1.0}
     if missing := [code for code in (source, target) if code not in rates]:
         raise FeedError(f"there is no rate for {', '.join(missing)}. There are: {', '.join(sorted(rates))}")
-    return {"amount": amount, "source": source, "target": target, "result": round(amount * rates[source] / rates[target], 2)}
+    out = {"amount": amount, "source": source, "target": target, "result": round(amount * rates[source] / rates[target], 2),
+           "middle_rate": f"1 {source} = {rates[source] / rates[target]:.6g} {target}"}
+    if "NPR" in (source, target) and source != target:  # a bank buys foreign money low and sells it high
+        foreign = source if target == "NPR" else target
+        buy, sell = data["rates"][foreign]
+        out["at_the_bank"] = round(amount * buy, 2) if target == "NPR" else round(amount / sell, 2)
+        out["bank_rate"] = f"1 {foreign} = {buy if target == 'NPR' else sell:g} NPR"
+    return out
 
 
 def release() -> str:
@@ -173,7 +180,7 @@ def air_lines(output: dict[str, Any]) -> list[str]:
 
 def rate_lines(output: dict[str, Any]) -> list[str]:
     data, said = output["data"], output.get("converted")
-    lines = [f"{said['amount']:,.2f} {said['source']} = {said['result']:,.2f} {said['target']}, at the middle rate; a bank or card takes more."] if said else \
+    lines = [f"{said['amount']:,.2f} {said['source']} = {said['result']:,.2f} {said['target']} at the middle rate" + (f". The bank gives you {said['at_the_bank']:,.2f} {said['target']}" if "at_the_bank" in said else "") + ". A card takes more."] if said else \
         [f"1 {code} = {data['rates'][code][0]:g} to {data['rates'][code][1]:g} NPR" for code in ("USD", "EUR", "GBP", "AUD", "INR", "CNY", "JPY") if code in data["rates"]]
     return [*lines, f"Rates of {data['date']}. {_tail(output)}"]
 
@@ -230,9 +237,9 @@ def feed_capabilities() -> list[Capability]:
 
     return [
         make("nepal.weather", "The weather in Kathmandu for the coming days.", weather_lines, {},
-             (("how is the weather", {}), ("what is the weather", {}), ("will it rain tomorrow", {}), ("do I need an umbrella", {})), ("weather", "forecast", "rain"), lambda data, given: {}),
-        make("nepal.air", "The air in Kathmandu: fine dust, and whether a mask helps.", air_lines, {},
-             (("how is the air", {}), ("do I need a mask today", {}), ("what is the air quality", {})), ("air quality", "pollution", "smog"), lambda data, given: {}),
+             (("how is the weather", {}), ("what is the weather", {}), ("will it rain tomorrow", {}), ("do I need an umbrella", {})), ("weather", "forecast", "rain", "go outside"), lambda data, given: {}),
+        make("nepal.air", "The air outside in Kathmandu: fine dust, whether a mask helps, and whether sports outside are fine.", air_lines, {},
+             (("how is the air", {}), ("do I need a mask today", {}), ("what is the air quality", {})), ("air quality", "pollution", "smog", "jogging", "running", "cycling", "go outside"), lambda data, given: {}),
         make("money.rates", "Exchange rates of Nepal Rastra Bank, and amounts in another currency.", rate_lines, money,
              (("what is the dollar rate", {}), ("exchange rates", {}), ("convert 100 USD to NPR", {"amount": "100", "source": "usd", "target": "npr"}),
               ("how much is 100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"}), ("100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"})), ("exchange rate", "dollar", "currency"), converted),

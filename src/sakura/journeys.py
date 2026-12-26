@@ -247,7 +247,7 @@ def journey_capabilities() -> list[Capability]:
 
     return [
         make("history.trip", "One trip: dates, events, tickets, packing, papers that end too early, spending.", lambda ctx, given, today: packet(ctx, given.get("trip"), today), packet_lines,
-             {"trip": ArgSpec("str", "which trip, else the next one", max_length=200)}, (("show my next trip", {}), ("prepare my trip", {}), ("what did my trip cost", {})), ("trip", "itinerary")),
+             {"trip": ArgSpec("str", "which trip, else the next one", max_length=200)}, (("show my next trip", {}), ("prepare my trip", {}), ("what did my trip cost", {})), ("trip", "itinerary", "journey", "holiday", "leave for")),
         make("history.trips", "Where the user has been: trips and stays abroad with their dates.", lambda ctx, given, today: {"items": been(ctx, today)}, been_lines, {},
              (("where have I been", {}), ("list my trips", {})), ("travelled",)),
         make("brief.missed", "What came in and fell due while the user was away.", lambda ctx, given, today: missed(ctx, given.get("since"), today), missed_lines,
