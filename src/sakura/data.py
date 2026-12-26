@@ -1192,6 +1192,7 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM renewals")
                 if scope in ("mail", "all"):
                     self.db.conn.execute("DELETE FROM mail_messages")
+                    self.db.conn.execute("DELETE FROM session_state WHERE key LIKE 'mail.%'")
                 if scope in ("captures", "all"):
                     self.db.conn.execute("DELETE FROM captures")
                 if scope in ("expenses", "all"):

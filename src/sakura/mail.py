@@ -618,7 +618,10 @@ class MailStore:
         messages = [_row_mail(row) for row in rows]
         unread_total = sum(1 for item in messages if item["unread"])
         if not include_read:
-            messages = [item for item in messages if item["unread"]]
+            from .post import resting
+
+            left_out = resting(self, today)
+            messages = [item for item in messages if item["unread"] and item["thread_id"] not in left_out]
         summaries = [mail_summary(item, today, me=me) for item in messages]
         counts = {category: 0 for category in CATEGORIES}
         for item in summaries:

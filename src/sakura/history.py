@@ -157,6 +157,9 @@ def about(ctx: Any, name: str) -> dict[str, Any]:
         hits = [each for each in ctx.contacts.export_data() if any(_has({"text": known, "more": ""}, words) for known in (each["name"], *each["aliases"]))]
         if len(hits) == 1:
             contact = hits[0]
+            first = contact["name"].split()[0].lower()
+            if sum(first == word for each in ctx.contacts.export_data() for word in each["name"].lower().split()[:1]) == 1:
+                ways.append(_words(first))  # nobody else has it, so it means this one
             ways += [_words(each) for each in (contact["name"], *contact["aliases"], *contact["emails"])]
     found = _sorted([item for item in everything(ctx) if any(way and _has(item, way) for way in ways) and item["kind"] != "contact"])
     return {"name": contact["name"] if contact else name, "contact": contact and {key: contact[key] for key in

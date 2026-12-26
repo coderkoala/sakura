@@ -4,6 +4,7 @@ import sys
 from datetime import date, timedelta
 from typing import Any
 
+from .post_cli import add_contact_commands
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
 from .contacts import ContactError, city_today, format_card, summary_line, summary_of
@@ -93,6 +94,7 @@ def add_parser(sub: Any) -> None:
     _add_json(sp)
 
     parser.set_defaults(func=_cmd_contacts)
+    add_contact_commands(cs)
 
 
 def _day(raw: str | None) -> str | None:

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .post_cli import add_mail_commands
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json, provenance_execution
 from .contacts import city_today
@@ -95,6 +96,7 @@ def add_parser(sub: Any) -> None:
     _add_json(sp)
 
     parser.set_defaults(func=_cmd_mail)
+    add_mail_commands(ms)
 
 
 def _read_body(args: Any) -> str:

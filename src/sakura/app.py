@@ -55,6 +55,7 @@ from .focus import focus_capabilities
 from .history import history_capabilities
 from .money import money_capabilities
 from .repos import repo_capabilities
+from .post import post_capabilities
 from .records import RecordStore, record_capabilities
 from .privacy_status import privacy_capabilities
 from .voice import VoiceStore, voice_capabilities
@@ -246,6 +247,7 @@ class SakuraApp:
             *history_capabilities(),
             *money_capabilities(),
             *repo_capabilities(),
+            *post_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),

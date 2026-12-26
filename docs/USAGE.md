@@ -1487,6 +1487,27 @@ sakura sheet doctor --days 60 --out ~/doctor.md
 
 Or ask: "how is my budget", "what bills are coming", "was I charged twice". Details: [SPEC-money-sheets.md](rebuild/SPEC-money-sheets.md).
 
+## More from mail, and before a meeting
+
+```bash
+sakura mail me you@example.org           # once: which addresses are yours
+sakura mail brief 12                     # the thread of mail 12: decided, not answered, dates
+sakura mail papers                       # receipts, bills, tickets, invitations
+sakura mail promises                     # not in your list yet; --take 1 adds the first
+sakura mail newsletters                  # unread automatic mail by sender
+sakura mail rest 12 +3d                  # out of the queue until then, or until an answer
+sakura mail signatures                   # phones and roles your contacts do not have yet
+sakura mail notes                        # mail to yourself: "todo: ..." goes to the capture inbox
+sakura records add template Quote subject="Quote {invoice_no}" text="Hi {first_name}, here is the quote."
+sakura mail template Quote --to Priya invoice_no=12
+sakura mail away until 2027-01-05        # then: sakura mail away drafts
+sakura records add place Office minutes=25
+sakura contacts same                     # contacts that may be one person
+```
+
+Or ask: "prepare my next meeting", "when do I have to leave", "did any mail bounce". Replies become drafts; nothing is sent. Details:
+[SPEC-post.md](rebuild/SPEC-post.md).
+
 ## Your repositories
 
 ```bash

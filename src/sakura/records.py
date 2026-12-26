@@ -118,6 +118,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number")), settles=False, done="read up to", unit="page"),
     Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
     Kind("answer", "mind", "a good answer to keep, with where it came from", (F("answer", "the answer", required=True), F("source", "where it is from")), settles=False),
+    Kind("template", "work", "a mail to write again and again, with {first_name}, {date} or your own names in braces", (F("text", "the mail", required=True), F("subject", "its subject")), settles=False),
+    Kind("place", "travel", "a place you go to, and how long the way takes", (F("minutes", "the way in minutes, rather too long", "number", True), F("spare", "minutes to spare, else 10", "number")), settles=False),
     # people
     Kind("gift", "people", "ideas, sizes, tastes and what someone cannot eat", (F("who", "the person", required=True), F("note", "idea, size or dislike", required=True)), settles=False, done="given"),
     Kind("intro", "people", "two people you introduced, to ask how it went", (F("who", "both names", required=True),), first_after="30d", done="asked"),
@@ -660,6 +662,14 @@ def also_due(ctx: CapabilityContext, today: date, days: int | None) -> list[str]
         for item in ctx.commitments.list(within_days=horizon, today=today):
             left = (date.fromisoformat(item["due_date"]) - today).days
             found.append((left, f"{item['task']} (commitment #{item['id']}): {'was due' if left < 0 else 'due'} {when(left)}"))
+    if getattr(ctx, "contacts", None) is not None:
+        for item in ctx.contacts.list(limit=100000):
+            if match := re.fullmatch(r"(\d{2})-(\d{2})", item.get("birthday") or ""):
+                # Born on 29 February: the 28th in other years.
+                days_of = [date(year, int(match[1]), min(int(match[2]), calendar.monthrange(year, int(match[1]))[1])) for year in (today.year, today.year + 1)]
+                left = (next(day for day in days_of if day >= today) - today).days
+                if left <= horizon:
+                    found.append((left, f"{item['name']} has a birthday {when(left)}"))
     if getattr(ctx, "renewals", None) is not None:
         for item in ctx.renewals.list(today=today):
             left = (date.fromisoformat(item["expires_on"]) - today).days
