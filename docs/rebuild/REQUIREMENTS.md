@@ -1479,6 +1479,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R42` | Personal assistant | Read-only deterministic spending summary over local expenses grouped by currency (Decimal totals/averages, today, previous-period delta, largest, recent entries), verified `spending.summary` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-spending.md](SPEC-spending.md)) |
 | `R44` | Personal assistant | Dated records of everyday life: 27 declared kinds on one engine with next dates, logs and streaks; `records.*` capabilities, `sakura records`, `sakura log`; migration 21, bundle v12 | **Implemented** ([SPEC-records.md](SPEC-records.md)) |
 | `R45` | Personal assistant | Tasks by time and place, a plan for the day, too full days, a focus timer with estimates against the clock, and a quiet switch; `todo.*`, `calendar.load`, `focus.spent`; no migration | **Implemented** ([SPEC-focus.md](SPEC-focus.md)) |
+| `R46` | Personal assistant | One timeline over every store: search, a page for a person or topic, a day, this day in other years, a month or year in review, a journal and the evening; `history.*`; no migration | **Implemented** ([SPEC-history.md](SPEC-history.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

@@ -52,6 +52,7 @@ from .goals import GoalStore, goal_capabilities
 from .ledger import ledger_capabilities
 from .wellbeing import WellbeingStore, wellbeing_capabilities
 from .focus import focus_capabilities
+from .history import history_capabilities
 from .records import RecordStore, record_capabilities
 from .privacy_status import privacy_capabilities
 from .voice import VoiceStore, voice_capabilities
@@ -240,6 +241,7 @@ class SakuraApp:
             *wellbeing_capabilities(),
             *record_capabilities(),
             *focus_capabilities(),
+            *history_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),

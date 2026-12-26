@@ -1458,6 +1458,21 @@ sakura quiet 2h                          # keep notifications off the screen; sa
 Or ask: "what can I do in 15 minutes", "plan my day", "is my week too full", "what did I spend my time on". Details:
 [SPEC-focus.md](rebuild/SPEC-focus.md).
 
+## Looking back, and everything about somebody
+
+```bash
+sakura about Priya                       # what is open with them first, then the rest
+sakura history search passport           # notes, mail, events, promises, records and documents at once
+sakura history day yesterday
+sakura history years                     # around this day in other years
+sakura history review                    # this month; also: year, last month, 2026-11, 2025
+sakura journal "Finished the wall."
+sakura evening                           # what is done, what is left, three questions for the journal
+```
+
+Or ask: "what do I know about Priya", "what did I do yesterday", "on this day", "how was my month", "year in review". Every line names
+where it is from. Details: [SPEC-history.md](rebuild/SPEC-history.md).
+
 ## Unified capture inbox
 
 Quickly capture anything locally now and triage it later. Capturing only stores the text

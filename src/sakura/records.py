@@ -108,6 +108,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("fact", "mind", "something to remember for good", (F("answer", "the answer", required=True),), rule="ladder", done="answered", unit="1 when you knew it, 0 when not"),
     Kind("highlight", "mind", "a passage worth seeing again", (F("text", "the passage", required=True), F("source", "where it is from")), rule="ladder", done="seen"),
     Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number")), settles=False, done="read up to", unit="page"),
+    Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
     Kind("answer", "mind", "a good answer to keep, with where it came from", (F("answer", "the answer", required=True), F("source", "where it is from")), settles=False),
     # people
     Kind("gift", "people", "ideas, sizes, tastes and what someone cannot eat", (F("who", "the person", required=True), F("note", "idea, size or dislike", required=True)), settles=False, done="given"),

@@ -754,7 +754,6 @@ def contact_capabilities() -> list[Capability]:
                 ("what is Priya's phone number", {"name": "priya"}),
                 ("who is Priya", {"name": "priya"}),
                 ("tell me about Priya", {"name": "priya"}),
-                ("what do I know about Priya", {"name": "priya"}),
             ),
             on_shelf=True,
             answer_fn=_card_answer,
