@@ -71,7 +71,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("capsule", "life", "a note to yourself, shown on its date", (F("text", "the note", required=True),), needs_date=True, done="read"),
     # work
     Kind("task", "work", "something to do", (F("minutes", "how long it may take", "number"), F("context", "where or with what: computer, phone, errands, home"),
-         F("project", "which project"), F("waiting", "who or what it waits for"), F("from", "not before this day", "date"), F("someday", "yes when it has no hurry")),
+         F("project", "which project"), F("waiting", "who or what it waits for"), F("from", "not before this day", "date"), F("someday", "yes when it has no hurry"), F("only", "a network or computer: hidden until you are there")),
          lead_days=3, closes=True),
     Kind("time", "work", "time worked on something, written by `sakura focus`", (F("project", "which project"),), settles=False, done="worked", unit="minutes"),
     Kind("repo", "work", "a git repository to keep an eye on", (F("path", "its folder", required=True), F("main", "its main branch, when it is not main or master")), settles=False),

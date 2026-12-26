@@ -1604,6 +1604,16 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Tasks that come back, a release
+
+```bash
+sakura todo add "Print the form" --only HomeWifi      # hidden until this computer is on that network, or has that name
+sakura todo add "Sign the lease" --waiting Priya       # comes back when a mail from Priya is in the local mail index
+sakura repos tag minor                                 # shows version, notes and what is in the way; `--yes` commits and tags, pushes nothing
+```
+
+Details: [SPEC-comeback.md](rebuild/SPEC-comeback.md).
+
 ## Routines from words, your sites, before a trip
 
 ```bash

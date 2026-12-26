@@ -18,7 +18,7 @@ def add_parser(sub: Any) -> None:
     sp = commands.add_parser("add", help="add a task: sakura todo add 'Call the bank' --context phone --minutes 10 --due tomorrow")
     sp.add_argument("title")
     for name, about in (("due", "a date, tomorrow or +3d"), ("minutes", "how long it may take: 15, 1h"), ("context", "computer, phone, errands, home"),
-                        ("project", "which project"), ("waiting", "who or what it waits for")):
+                        ("project", "which project"), ("waiting", "who or what it waits for; a mail from them brings it back"), ("only", "a network or computer: hidden until you are there")):
         sp.add_argument(f"--{name}", help=about)
     _add_json(sp)
     sp = commands.add_parser("next", help="what can be done now")
@@ -96,7 +96,7 @@ def _cmd_todo(app: SakuraApp, args: Any) -> int:
     command, today = args.todo_command or "next", city_today()
     try:
         if command == "add":
-            fields = {name: getattr(args, name) for name in ("context", "project", "waiting") if getattr(args, name)}
+            fields = {name: getattr(args, name) for name in ("context", "project", "waiting", "only") if getattr(args, name)}
             if args.minutes:
                 fields["minutes"] = parse_minutes(args.minutes)
             return _show(args, app.records.add("task", args.title, fields=fields, due=args.due))

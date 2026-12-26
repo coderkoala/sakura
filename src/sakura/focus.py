@@ -177,8 +177,12 @@ def time_spent(ctx: Any, today: date, days: int) -> dict[str, Any]:
 
 
 def open_tasks(ctx: Any, today: date) -> list[dict[str, Any]]:
-    """What can be done now, the most pressing first."""
+    """What can be done now and here, the most pressing first."""
+    from .comeback import elsewhere
+
     tasks = [item for item in ctx.records.list("task", today=today) if not put_off(item, today) and not item["fields"].get("waiting")]
+    away = elsewhere(ctx, tasks)
+    tasks = [item for item in tasks if item["id"] not in away]
     return sorted(tasks, key=lambda item: (item["days_left"] if item["days_left"] is not None else 9999, item["id"]))
 
 

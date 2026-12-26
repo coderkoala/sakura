@@ -471,6 +471,16 @@ def _reading_when_due(app: SakuraApp) -> None:
         print(f"no reading of this computer: {type(exc).__name__}", file=sys.stderr)
 
 
+def _come_back(app: SakuraApp) -> None:
+    """Tasks that waited for a place or an answer. A fault here must not make the worker fail."""
+    from .comeback import come_back
+
+    try:
+        come_back(app)
+    except Exception as exc:
+        print(f"no look at waiting tasks: {type(exc).__name__}", file=sys.stderr)
+
+
 def _pages_when_due(app: SakuraApp) -> None:
     """The pages that the owner has watched. A fault here must not make the worker fail."""
     from .onpages import look_when_due
@@ -613,6 +623,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                 once=True, poll_interval=args.poll, max_jobs=args.max_jobs
             )
             _reading_when_due(app)
+            _come_back(app)
             _pages_when_due(app)
             if args.json:
                 _emit_json({"processed": processed})

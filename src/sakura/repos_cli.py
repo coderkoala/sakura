@@ -5,7 +5,7 @@ import sys
 from typing import Any
 
 from .app import SakuraApp
-from .cli_common import _add_json, _interactive_approver, _print_execution
+from .cli_common import _add_json, _emit_json, _interactive_approver, _print_execution
 from .focus_cli import _run
 from .records import RecordError, line
 from .contacts import city_today
@@ -28,6 +28,11 @@ def add_parser(sub: Any) -> None:
         sp = commands.add_parser(name, help=about)
         sp.add_argument("repo", nargs="?", help="name or folder, else the one you are in")
         _add_json(sp)
+    sp = commands.add_parser("tag", help="make a release here: version, commit and tag; pushes nothing. sakura repos tag minor")
+    sp.add_argument("version", help="1.2.0, or major, minor, patch")
+    sp.add_argument("repo", nargs="?")
+    sp.add_argument("--yes", action="store_true")
+    _add_json(sp)
     repos.set_defaults(func=_cmd_repos)
 
     sp = sub.add_parser("seen", help="whether an error was solved before: sakura seen 'ModuleNotFoundError: ...'")
@@ -38,6 +43,21 @@ def add_parser(sub: Any) -> None:
 
 def _cmd_repos(app: SakuraApp, args: Any) -> int:
     command, as_json = args.repos_command or "overview", bool(getattr(args, "json", False))
+    if command == "tag":
+        from .comeback import release
+        from .repos import notes_lines
+        try:
+            made = release(app.executor.context(), args.repo, args.version, yes=args.yes)
+        except (RecordError, UnicodeDecodeError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        if as_json:
+            _emit_json(made)
+            return 0
+        print("\n".join(notes_lines(made["notes"])))
+        print(f"{made['old'] or 'no version'} -> {made['new']}, tag {made['tag']}" + (f", in {', '.join(made['files'])}" if made["files"] else ""))
+        print("Done here. Nothing was pushed; that is yours to do." if made["made"] else f"Not yet: {'; '.join(made['problems'])}" if made["problems"] else "To make it: --yes")
+        return 0
     if command == "add":
         from .repos import find_repo, main_branch
         ctx = app.executor.context()
