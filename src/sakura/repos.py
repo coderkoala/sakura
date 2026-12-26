@@ -5,7 +5,9 @@ Git is only read, with fixed arguments and never over the network, so "behind" m
 changes something deletes branches whose commits are all in the main branch, after the owner said yes to exactly those.
 """
 
+import json
 import re
+import shutil
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,7 @@ from typing import Any
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, resolve_path
 from .checkups import _git
 from .contacts import city_today
+from .proc import run_process
 from .records import RecordError
 from .verify import VerificationResult
 
@@ -22,10 +25,10 @@ MARK = re.compile(r"\b(?:TODO|FIXME|XXX)\b")
 KINDS_OF_CHANGE = (("feat", "New"), ("fix", "Fixed"), ("perf", "Faster"), ("docs", "Documentation"))
 
 
-def git(ctx: Any, root: Path, *args: str) -> str | None:
+def git(ctx: Any, root: Path, *args: str, most: int = 65536) -> str | None:
     # A repository may name programs to run in its configuration. None of them is wanted for looking.
     env = {**ctx.env, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
-    code, out, _ = _git(root, env, ctx.cancel_token, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false", *args, timeout_s=15.0)
+    code, out, _ = _git(root, env, ctx.cancel_token, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false", *args, timeout_s=15.0, most=most)
     return out if code == 0 else None
 
 
@@ -118,13 +121,59 @@ def release_notes(ctx: Any, root: Path) -> dict[str, Any]:
             "breaking": breaking, "look_at": care[:20], "clean": not _lines(git(ctx, root, "status", "--porcelain=v1"))}
 
 
+WHOLE = 8_000_000  # characters of a change that are looked at
+
+# Security rules of ruff (they come from bandit) that are seldom a false alarm. It runs here, asks no site and runs none of the code.
+RISKS = "S102,S105,S106,S107,S113,S202,S301,S302,S306,S307,S321,S323,S324,S501,S502,S503,S506,S507,S602,S604,S605,S608,S609,S612,S701"
+LOOKS_RISKY = (
+    (r"\.(js|jsx|ts|tsx|mjs|cjs|vue|svelte)$", (
+        (r"(?<![\w.])eval\(|\bnew Function\(", "runs text as code"), (r"\.(?:inner|outer)HTML\s*=(?!=)|dangerouslySetInnerHTML|document\.write\(|v-html=", "puts text into the page as HTML"),
+        (r"rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED", "trusts any certificate"), (r"\bexec(?:Sync)?\(\s*(?:`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)", "puts a value into a shell command"),
+        (r"\bquery\(\s*`[^`]*\$\{", "puts a value into a database query"))),
+    (r"\.(sh|bash|zsh)$|(^|/)Dockerfile", (
+        (r"\b(?:curl|wget)\b[^|#]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b", "runs what a site sends"), (r"\bchmod\s+(?:-R\s+)?(?:0?777|a\+rwx)\b", "lets everybody write"), (r"\bcurl\b[^#]*\s(?:-k|--insecure)\b", "trusts any certificate"),
+        (r"(?<![\w-])eval\s+[\"']?\$", "runs text as code"))),
+)
+
+
+def risks(ctx: Any, root: Path, names: list[str], diff: str) -> tuple[list[str], str]:
+    """What is risky in the lines that are new, and what was not looked at."""
+    new: dict[str, dict[int, str]] = {}
+    at, number = "", 0
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            at = line[6:]
+        elif match := re.match(r"@@ -\S+ \+(\d+)", line):
+            number = int(match[1])
+        elif line.startswith("+"):
+            new.setdefault(at, {})[number] = line[1:]
+            number += 1
+    names = [name for name in names if name in new and not is_sensitive_path(root / name) and (root / name).is_file() and not (root / name).is_symlink()]
+    found = [(name, row, says) for name in names for files, rules in LOOKS_RISKY if re.search(files, name) for row, text in new[name].items() for pattern, says in rules
+             if re.search(pattern, text) and not re.match(r"\s*(?://|#|\*)", text)]
+    python, missing = [name for name in names if name.endswith(".py")][:300], ""
+    if python:
+        tool = shutil.which("ruff", path=ctx.env.get("PATH"))
+        done = run_process([tool, "check", "--isolated", "--no-cache", "--exit-zero", "--output-format=json", f"--select={RISKS}", "--", *python], timeout_s=30.0, env=ctx.env, cwd=str(root), max_output_chars=5_000_000) if tool else None
+        try:
+            for each in json.loads(done.stdout if done and done.returncode == 0 else ""):
+                name, row = str(Path(each["filename"]).relative_to(root)), each["location"]["row"]
+                if any(line in new.get(name, {}) for line in range(row, each["end_location"]["row"] + 1)):
+                    found.append((name, row, str(each["message"])))
+        except (ValueError, KeyError, TypeError):
+            missing = "Python was not looked at for risks: " + ("ruff gave no answer" if tool else "ruff is not installed (uv tool install ruff)")
+    return [f"{name}:{row} {says}" for name, row, says in sorted(set(found))][:30], missing
+
+
 def review_prep(ctx: Any, root: Path, known: dict[str, Any] | None) -> dict[str, Any]:
     main = main_branch(ctx, root, known)
     base = (git(ctx, root, "merge-base", main, "HEAD") or "").strip()
     if not base:
         raise RecordError(f"this branch shares nothing with {main}")
     files, added = [], 0
-    for line in _lines(git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--numstat", base, "--")):
+    for line in _lines(git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--numstat", base, "--", most=WHOLE)):
+        if line.count("\t") != 2:  # where a very long list was cut
+            continue
         plus, minus, name = line.split("\t", 2)
         files.append({"path": name, "added": int(plus) if plus.isdigit() else 0, "removed": int(minus) if minus.isdigit() else 0})
         added += files[-1]["added"]
@@ -132,7 +181,8 @@ def review_prep(ctx: Any, root: Path, known: dict[str, Any] | None) -> dict[str,
     tests = [name for name in names if re.search(r"(^|/)(tests?|spec|__tests__)(/|$)|(^|/)test_|[._-](test|spec)\.", name)]
     code = [name for name in names if name not in tests and re.search(r"\.(py|js|ts|tsx|jsx|go|rs|java|kt|c|cc|cpp|rb|php|sh)$", name)]
     said = " ".join(tests).lower()
-    diff = git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, "--") or ""
+    diff = git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, "--", most=WHOLE) or ""
+    cut = "...[truncated]\n" in diff or diff.endswith("...[truncated]")
     notes, at = [], ""
     for line in diff.splitlines():
         if line.startswith("+++ "):
@@ -142,7 +192,10 @@ def review_prep(ctx: Any, root: Path, known: dict[str, Any] | None) -> dict[str,
                 notes.append(f"{at}: {line[1:].strip()[:120]}")
             elif re.search(r"<<<<<<<|>>>>>>>|\bbreakpoint\(\)|\bdebugger\b|console\.log\(|\bpdb\b", line):
                 notes.append(f"{at}: left over? {line[1:].strip()[:100]}")
-    return {"name": root.name, "branch": (git(ctx, root, "branch", "--show-current") or "").strip(), "against": main, "files": len(files), "added": added,
+    risky, unseen = risks(ctx, root, code, diff)
+    if cut:
+        unseen = ". ".join(each for each in (unseen, "The change is too large to look at all of it: the risks and notes are from its first part only") if each)
+    return {"name": root.name, "branch": (git(ctx, root, "branch", "--show-current") or "").strip(), "against": main, "risks": risky, "not_looked_at": unseen, "files": len(files), "added": added,
             "removed": sum(each["removed"] for each in files), "biggest": sorted(files, key=lambda each: -(each["added"] + each["removed"]))[:8],
             "untested": [name for name in code if Path(name).stem.lower() not in said][:20], "notes": notes[:20]}
 
@@ -218,6 +271,8 @@ def review_lines(output: dict[str, Any]) -> list[str]:
     lines = [f"{output['branch']} against {output['against']}: {output['files']} files, +{output['added']} -{output['removed']}"]
     lines += [f"- {each['path']}  +{each['added']} -{each['removed']}" for each in output["biggest"]]
     lines += ["No test names these: " + ", ".join(output["untested"])] if output["untested"] else []
+    lines += ["May be a security risk:", *(f"- {each}" for each in output["risks"])] if output.get("risks") else []
+    lines += [output["not_looked_at"]] if output.get("not_looked_at") else []
     return lines + (["Look at:", *(f"- {each}" for each in output["notes"])] if output["notes"] else [])
 
 

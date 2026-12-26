@@ -1013,8 +1013,8 @@ def backup_check_capability() -> Capability:
 # what is going on in this project
 
 
-def _git(root: Path, env: dict[str, str], cancel_token: Any, *args: str, timeout_s: float = 5.0) -> tuple[int | None, str, str]:
-    result = run_process(["git", "-C", str(root), *args], timeout_s=timeout_s, env=env, cancel_token=cancel_token)
+def _git(root: Path, env: dict[str, str], cancel_token: Any, *args: str, timeout_s: float = 5.0, most: int = 65536) -> tuple[int | None, str, str]:
+    result = run_process(["git", "-C", str(root), *args], timeout_s=timeout_s, env=env, cancel_token=cancel_token, max_output_chars=most)
     if result.cancelled:
         raise CapabilityError("project check cancelled")
     return result.returncode, result.stdout, result.stderr or (result.error or "")

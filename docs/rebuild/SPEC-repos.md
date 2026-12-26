@@ -7,6 +7,8 @@ external diff programs or the network. So "behind" means behind what was fetched
 
 - `repos.overview`, `repos.week` (commits by the repository's own `user.email`), `repos.release`, `repos.review`, `repos.handover`.
 - `repos.review` names changed code files that no changed test names, new TODO marks and likely leftovers. That is a hint, not a review.
+  It also names security risks in the new lines: for Python with the security rules of `ruff`, for JavaScript, shell and Dockerfiles with a few patterns. Nothing is asked over the network, a
+  project's own settings cannot switch it off, and without `ruff` it says that Python was not looked at. Go, Rust, Java and PHP have no such rules here.
 - `repos.tidy` is the only one that changes something. It always asks, also the owner. The approval holds for exactly those branches at
   exactly those commits; a branch that moved stays. The current branch, the main branch, names like `main`, `develop` or `production`, and branches open in a worktree are never listed.
   A deleted branch comes back with `git branch NAME COMMIT`; the commit is in the preview and the result.
