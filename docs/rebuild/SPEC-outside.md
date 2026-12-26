@@ -12,8 +12,9 @@ Tests: `tests/test_outside.py`.
 - **Nepali.** Days, hours and amounts of a capture are understood in Devanagari and in Latin letters. A year from 2070 in Nepali digits is a Nepali year. Text recognition reads
   English and Nepali together once installed. Speech goes to the local speech server when one answers, else to `whisper-cli` on the processor.
   The general model only tells which language it hears; Nepali then goes to a model trained on it (`ngo-nepali-asr-v3`, Apache-2.0). Downloads are compared with fixed checksums.
-- **Advisories.** osv.dev gets the ecosystem, name and version of packages from npm, PyPI and crates.io. Packages from another registry, git or a folder are counted and never sent. An
-  answer in another form is an error, not good news. `yarn.lock`, `pnpm-lock.yaml`, `go.sum`, `composer.lock` and `Gemfile.lock` are named as not read.
+- **Advisories.** osv.dev gets the ecosystem, name and version of packages from npm, PyPI, crates.io, Packagist and RubyGems. Packages from another registry, git or a folder are counted and never sent. An
+  answer in another form is an error, not good news. `go.sum` is named as not read: it does not tell a private module from a public one.
+  pnpm and the later yarn do not write down the registry; where another one is set up, none of their packages are sent.
 - **Mailing lists.** Only the way that the mail's header names. With RFC 8058 one encrypted request to a public address, no redirects; else a draft; else the page is
   named. Never for mail marked as spam. The model has no tool for it.
 - **Declined by the owner:** Home Assistant (9.8), load-shedding times (15.6).

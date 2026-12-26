@@ -100,6 +100,27 @@ class ReposCase(unittest.TestCase):
         self.assertEqual(len(output["risks"]), 2)
         self.assertIn("ruff is not installed", "\n".join(review_lines(output)))
 
+    def test_risks_in_other_languages(self):
+        self.git("switch", "-qc", "work")
+        risky = {
+            "a.go": ['cfg := &tls.Config{InsecureSkipVerify: true}', 'exec.Command("sh", "-c", name)', 'db.Query(fmt.Sprintf("select * from t where a=%s", a))', 'h := md5.New()', 'x := template.HTML(name)'],
+            "b.rs": ['let c = c.danger_accept_invalid_certs(true);', 'unsafe { *p = 1; }', 'sqlx::query(&format!("select {}", a))'],
+            "C.java": ['Runtime.getRuntime().exec("ls " + name);', 'st.executeQuery("select * from t where a=" + a);', 'new ObjectInputStream(in);', 'MessageDigest.getInstance("MD5");'],
+            "d.kt": ['db.rawQuery("select * from t where a=$a", null)'],
+            "e.php": ['<?php', 'eval($x);', 'shell_exec("ls $x");', '$db->query("select * from t where a=$a");', 'echo $_GET["a"];', 'unserialize($x);', 'include $_GET["page"];', "DB::select('select * from t where a=' . $a);", '$q->whereRaw("a = $a");'],
+        }
+        fine = {
+            "a2.go": ['exec.Command("sh", "-c", "ls")', 'db.Query("select * from t where a=$1", a)', 'cfg := &tls.Config{InsecureSkipVerify: false}', '// md5.New()', 'x := template.HTML("<b>")'],
+            "b2.rs": ['sqlx::query("select 1")', '#![forbid(unsafe_code)]', 'let unsafe_name = 1;'],
+            "C2.java": ['st.prepareStatement("select * from t where a=?");', 'MessageDigest.getInstance("SHA-256");', 'pool.execute(task);'],
+            "e2.php": ['<?php', '$db->prepare("select * from t where a=?");', 'echo htmlspecialchars($_GET["a"]);', '$x->eval($y);', 'include "a.php";', 'curl_exec($c);', '$this->system($x);',
+                        '$p = Pattern::query()->find($id) ?? throw new E("No $id");', '$c = $request->query("{$side}_code", "");', 'public static function system(array $menu): string', '| eval() is blocked', "DB::select('select * from ' . self::TABLE);", 'DB::statement("DROP INDEX {$t}_idx");', "proc_open([PHP_BINARY, $file], [], $pipes);", "unserialize($x, ['allowed_classes' => false]);", 'DB::select("select 1 where a = ?", [$a]);'],
+        }
+        for name, text in {**risky, **fine}.items():
+            self.commit(name, "\n".join(text) + "\n", name)
+        found = {each.split(" ")[0] for each in self.run_it("repos.review", repo="Atlas")["risks"]}
+        self.assertEqual(found, {f"{name}:{row}" for name, text in risky.items() for row, line in enumerate(text, 1) if line != "<?php"})
+
     def test_review_of_a_large_change(self):
         self.git("switch", "-qc", "work")
         self.commit("a.js", "".join(f"const a{number} = {number};\n" for number in range(9000)), "long")

@@ -118,17 +118,38 @@ class AdviceTests(Base):
         with mock.patch.object(advice, "find_repo", lambda ctx, what: (self.repo, None)):
             return advice.look(self.app.executor.context(), send=send, get=get)
 
+    def test_other_lock_files(self):
+        old = '# yarn lockfile v1\n\n"@babel/core@^7.0.0", "@babel/core@^7.1.0":\n  version "7.1.2"\n  resolved "https://registry.yarnpkg.com/@babel/core/-/core-7.1.2.tgz#abc"\n\nown@1.0.0:\n  version "1.0.0"\n  resolved "https://npm.my-company.example/own.tgz"\n'
+        self.assertEqual(advice._yarn(old), ({("npm", "@babel/core", "7.1.2")}, 1))
+        new = '__metadata:\n  version: 8\n\n"lodash@npm:^4.17.0":\n  version: 4.17.15\n  resolution: "lodash@npm:4.17.15"\n\n"shop@workspace:.":\n  version: 0.0.0-use.local\n  resolution: "shop@workspace:."\n'
+        self.assertEqual(advice._yarn(new), ({("npm", "lodash", "4.17.15")}, 0))
+        pnpm = ("lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies: {}\n\npackages:\n\n  '@babel/core@7.1.2':\n    resolution: {integrity: sha512-a}\n\n  lodash@4.17.15:\n    resolution: {integrity: sha512-b}\n\n"
+                "  own@1.0.0:\n    resolution: {integrity: sha512-c, tarball: https://npm.my-company.example/own.tgz}\n\nsnapshots:\n\n  hidden@1.0.0: {}\n")
+        self.assertEqual(advice._pnpm(pnpm), ({("npm", "@babel/core", "7.1.2"), ("npm", "lodash", "4.17.15")}, 1))
+        self.assertEqual(advice._pnpm("lockfileVersion: 5.4\npackages:\n\n  /react-dom/18.2.0_react@18.2.0:\n    resolution: {integrity: sha512-a}\n")[0], {("npm", "react-dom", "18.2.0")})
+        self.assertEqual(advice._pnpm("lockfileVersion: '6.0'\npackages:\n\n  /react-dom@18.2.0(react@18.2.0):\n    resolution: {integrity: sha512-a}\n")[0], {("npm", "react-dom", "18.2.0")})
+        url = {"notification-url": "https://packagist.org/downloads/"}
+        self.assertEqual(advice._composer(json.dumps({"packages": [{"name": "symfony/http-kernel", "version": "v5.4.0", **url}, {"name": "my/own", "version": "1.0.0"}], "packages-dev": [{"name": "a/b", "version": "dev-main", **url}]})),
+                         ({("Packagist", "symfony/http-kernel", "5.4.0")}, 2))
+        gems = "GIT\n  remote: https://github.com/me/own.git\n  specs:\n    own (1.0)\n      rack\n\nGEM\n  remote: https://rubygems.org/\n  specs:\n    nokogiri (1.13.0-x86_64-linux)\n      racc (~> 1.4)\n    rack (2.2.3)\n\nDEPENDENCIES\n  rack\n"
+        self.assertEqual(advice._gems(gems), ({("RubyGems", "nokogiri", "1.13.0"), ("RubyGems", "rack", "2.2.3")}, 1))
+        (self.repo / "pnpm-lock.yaml").write_text(pnpm)
+        self.assertEqual(self.look()["asked"], 2)
+        (self.repo / ".npmrc").write_text("@babel:registry=https://npm.my-company.example/\n")
+        found = self.look()
+        self.assertEqual((found["asked"], found["not_sent"], len(self.sent)), (0, 3, 1))
+
     def test_only_public_packages_are_named(self):
         self.lock(lodash={"version": "4.17.15", "resolved": NPM + "lodash/-/lodash-4.17.15.tgz"}, own={"version": "1.0.0", "resolved": "https://npm.my-company.example/own.tgz"},
                   linked={"link": True, "resolved": "packages/linked"}, git={"version": "2.0.0", "resolved": "git+ssh://git@github.com/me/git.git#abc"})
         (self.repo / "uv.lock").write_text('[[package]]\nname="flask"\nversion="3.0.0"\nsource={registry="https://pypi.org/simple"}\n[[package]]\nname="mine"\nversion="1"\nsource={editable="."}\n')
         (self.repo / "Cargo.lock").write_text('[[package]]\nname="serde"\nversion="1.0.1"\nsource="registry+https://github.com/rust-lang/crates.io-index"\n[[package]]\nname="inner"\nversion="0.1.0"\n')
         (self.repo / "requirements.txt").write_text("--index-url https://pypi.my-company.example\nhidden==1.0\n")
-        (self.repo / "yarn.lock").touch()
+        (self.repo / "go.sum").touch()
         found = self.look()
         self.assertEqual({(each["package"]["name"], each["version"]) for each in self.sent[0][1]}, {("lodash", "4.17.15"), ("flask", "3.0.0"), ("serde", "1.0.1")})
         self.assertNotRegex(json.dumps(self.sent), "secret-project|own|mine|inner|hidden|shop")
-        self.assertEqual((found["not_sent"], found["unread"]), (5, ["yarn.lock"]))
+        self.assertEqual((found["not_sent"], found["unread"]), (5, ["go.sum"]))
         rows = advice.by_package(found)
         self.assertEqual([(each["package"], each["to"], len(each["ids"])) for each in rows], [("lodash", "4.17.21", 2)])
         self.assertNotIn("\x1b", "".join(advice.lines(found)))

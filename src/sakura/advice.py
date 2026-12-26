@@ -5,6 +5,7 @@ files, and no package that does not come from a public registry, because the nam
 """
 
 import json
+import os
 import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -66,11 +67,83 @@ def _pinned(text: str) -> tuple[set[Package], int]:
     return {("PyPI", name, version) for name, version in re.findall(r"(?m)^\s*([A-Za-z0-9][\w.-]*)(?:\[[^\]]*\])?==([\w.!+-]+)", text)}, 0
 
 
+def _yarn(text: str) -> tuple[set[Package], int]:
+    """The first form says where a package came from. The later one does not: see `_other_registry`."""
+    out, left = set(), 0
+    for block in re.split(r"\n(?=\S)", text):
+        head = re.match(r'"?((?:@[^/@\s"]+/)?[^@\s",]+)@(?:npm:((?:@[^/@\s"]+/)?[^@\s",]+)@)?', block)
+        version = re.search(r'(?m)^  version:? "?([^"\s]+)"?$', block)
+        if not head or not version or block.startswith(("#", "__metadata")):
+            continue
+        came = re.search(r'(?m)^  (resolved|resolution):? "([^"]+)"', block)
+        if came and came[1] == "resolved" and re.match(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/", came[2]):
+            out.add(("npm", head[2] or head[1], version[1]))
+        elif came and came[1] == "resolution" and (own := re.fullmatch(r"((?:@[^/@]+/)?[^@/]+)@npm:([\w.+-]+)", came[2])):
+            out.add(("npm", own[1], own[2]))
+        elif not (came and "@workspace:" in came[2]):
+            left += 1
+    return out, left
+
+
+def _pnpm(text: str) -> tuple[set[Package], int]:
+    out, left = set(), 0
+    if not re.search(r"(?m)^lockfileVersion:", text):
+        raise ValueError("another form")
+    part = re.search(r"(?ms)^packages:\n(.*?)(?=^\S|\Z)", text)
+    for block in re.split(r"\n(?=  \S)", "\n" + part[1] if part else "")[1:]:
+        key = re.match(r"  '?/?((?:@[^/@\s']+/)?[^/@\s'():]+)[@/](\d[\w.+-]*?)(?:[_(][^']*)?'?:(?:\s|$)", block)
+        if key and "tarball:" not in block and re.search(r"resolution: \{integrity:", block):
+            out.add(("npm", key[1], key[2].partition("_")[0]))
+        else:
+            left += 1
+    return out, left
+
+
+def _composer(text: str) -> tuple[set[Package], int]:
+    data, out, left = json.loads(text), set(), 0
+    for each in [*data["packages"], *(data.get("packages-dev") or [])]:
+        if str(each.get("notification-url", "")).startswith("https://packagist.org/") and re.match(r"v?\d", str(each["version"])):
+            out.add(("Packagist", str(each["name"]), str(each["version"]).removeprefix("v")))
+        else:
+            left += 1
+    return out, left
+
+
+def _gems(text: str) -> tuple[set[Package], int]:
+    out, left = set(), 0
+    for block in re.split(r"\n(?=\S)", text):
+        rows = re.findall(r"(?m)^    ([\w.-]+) \(([^)\s]+)\)$", block)
+        if not re.match(r"(?:GEM|GIT|PATH|PLUGIN SOURCE)\b", block):
+            continue
+        if block.startswith("GEM") and re.findall(r"(?m)^  remote: (\S+)", block) == ["https://rubygems.org/"]:
+            out |= {("RubyGems", name, re.sub(r"-(?=[a-z]).*", "", version)) for name, version in rows}
+        else:
+            left += len(rows)
+    return out, left
+
+
+def _other_registry(root: Path, folder: Path) -> bool:
+    """pnpm and the later yarn do not write down from which registry a package came. Where another one is set up, none of their names may go out."""
+    if any(re.fullmatch(r"(?i)(?:npm_config|yarn_npm|yarn).*registry.*", name) for name in os.environ):
+        return True
+    places = [Path.home(), *(each for each in (folder, *folder.parents) if each == root or root in each.parents)]
+    for each in (place / name for place in places for name in (".npmrc", ".yarnrc", ".yarnrc.yml", "pnpm-workspace.yaml")):
+        try:
+            text = each.read_text(encoding="utf-8") if each.exists() else ""
+        except (OSError, ValueError):
+            return True
+        for line in text.splitlines():
+            if re.search(r"(?i)registr", line) and not re.search(r"https://registry\.(?:npmjs\.org|yarnpkg\.com)/?[\"']?\s*$", line):
+                return True
+    return False
+
+
 READERS: dict[str, Callable[[str], tuple[set[Package], int]]] = {
     "package-lock.json": _npm, "npm-shrinkwrap.json": _npm, "uv.lock": lambda text: _toml("PyPI", text), "poetry.lock": lambda text: _toml("PyPI", text),
     "Cargo.lock": lambda text: _toml("crates.io", text), "requirements.txt": _pinned,
+    "yarn.lock": _yarn, "pnpm-lock.yaml": _pnpm, "composer.lock": _composer, "Gemfile.lock": _gems,
 }
-UNREAD = {"yarn.lock", "pnpm-lock.yaml", "go.sum", "composer.lock", "Gemfile.lock"}
+UNREAD = {"go.sum"}  # it does not tell a private module from a public one
 
 
 def packages(root: Path) -> dict[str, Any]:
@@ -94,7 +167,11 @@ def packages(root: Path) -> dict[str, Any]:
             elif each.name in READERS and each.stat().st_size <= MOST_BYTES:
                 name = str(each.relative_to(root))
                 try:
-                    rows, private = READERS[each.name](each.read_text(encoding="utf-8"))
+                    text = each.read_text(encoding="utf-8")
+                    rows, private = READERS[each.name](text)
+                    silent = each.name == "pnpm-lock.yaml" or (each.name == "yarn.lock" and "__metadata:" in text)
+                    if silent and rows and _other_registry(root, folder):
+                        rows, private = set(), private + len(rows)
                 except (OSError, ValueError, KeyError, TypeError, AttributeError):
                     unread.append(name)
                     continue

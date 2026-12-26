@@ -133,6 +133,25 @@ LOOKS_RISKY = (
     (r"\.(sh|bash|zsh)$|(^|/)Dockerfile", (
         (r"\b(?:curl|wget)\b[^|#]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b", "runs what a site sends"), (r"\bchmod\s+(?:-R\s+)?(?:0?777|a\+rwx)\b", "lets everybody write"), (r"\bcurl\b[^#]*\s(?:-k|--insecure)\b", "trusts any certificate"),
         (r"(?<![\w-])eval\s+[\"']?\$", "runs text as code"))),
+    (r"\.go$", (
+        (r"InsecureSkipVerify\s*:\s*true", "trusts any certificate"), (r"exec\.Command(?:Context)?\([^)]*\"(?:ba|z)?sh\"\s*,\s*\"-c\"\s*,(?!\s*\"[^\"]*\"\s*\))", "puts a value into a shell command"),
+        (r"\.(?:Query|QueryRow|Exec)(?:Context)?\([^)]*(?:fmt\.Sprintf\(|\"\s*\+)", "puts a value into a database query"), (r"\btemplate\.(?:HTML|JS)\((?!\s*[\"`])", "puts text into the page as HTML"),
+        (r"\b(?:md5|sha1)\.(?:New|Sum)\w*\(", "uses a hash that is broken for security"))),
+    (r"\.rs$", (
+        (r"danger_accept_invalid_(?:certs|hostnames)\(\s*true", "trusts any certificate"), (r"\bunsafe\s*(?:\{|fn\b|impl\b)", "is not checked by the compiler (unsafe)"),
+        (r"\bquery(?:_as|_scalar)?(?:::<[^>]*>)?\(\s*&?format!\(", "puts a value into a database query"), (r"\.arg\(\s*&?format!\(", "puts a value into a command; mind it when that is a shell"))),
+    (r"\.(java|kt|kts)$", (
+        (r"\.exec\(\s*\"[^\"]*\"\s*\+", "puts a value into a shell command"), (r"\b(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery|rawQuery|execSQL)\(\s*\"(?:[^\"]*\"\s*\+|[^\"]*\$\{?\w)", "puts a value into a database query"),
+        (r"\bnew\s+ObjectInputStream\(|\bObjectInputStream\(", "builds objects from foreign data"), (r"ALLOW_ALL_HOSTNAME|NoopHostnameVerifier|checkServerTrusted\([^)]*\)\s*(?:throws \w+\s*)?\{\s*\}", "trusts any certificate"),
+        (r"MessageDigest\.getInstance\(\s*\"(?:MD5|SHA-?1)\"", "uses a hash that is broken for security"))),
+    (r"\.(php|phtml)$", (
+        (r"(?<![\w>:$])(?<!function )eval\((?!\))", "runs text as code"), (r"(?<![\w>:$])(?<!function )(?:exec|shell_exec|system|passthru|popen|proc_open)\s*\((?!\s*\[)[^;]*\$", "puts a value into a shell command"),
+        # Only text that is SQL: `Model::query()->find($id)` and `$request->query("{$side}_code")` are none.
+        (r"(?i)(?:->|::|\b)(?:query|exec|select|insert|update|delete|statement|unprepared|prepare|mysqli_query)\s*\([^\"';]*(?:\"\s*(?:select|insert|update|delete|with)\s[^\"]*\$|(?P<q>[\"'])\s*(?:select|insert|update|delete|with)\s(?:(?!(?P=q)).)*(?P=q)\s*\.(?!\s*(?:['\"]|(?:self|static|[A-Z]\w*)::[A-Z_]+\b|(?-i:[A-Z][A-Z_]+)\b)))"
+         r"|(?:DB::raw|(?:where|select|orderBy|having|groupBy)Raw)\(\s*\"[^\"]*\$", "puts a value into a database query"),
+        (r"\b(?:echo|print)\b(?![^;]*(?:htmlspecialchars|htmlentities|intval|\(int\)))[^;]*\$_(?:GET|POST|REQUEST|COOKIE)\b|<\?=\s*\$_(?:GET|POST|REQUEST|COOKIE)\b|\{!!\s*(?:\$_|request\()", "puts text into the page as HTML"),
+        (r"(?<![\w>:$])(?<!function )unserialize\s*\(\s*\$(?!.*allowed_classes.{0,6}=>\s*false)", "builds objects from foreign data"), (r"(?<![\w>:$])(?:include|require)(?:_once)?\b[^;]*\$_(?:GET|POST|REQUEST|COOKIE)\b", "runs a file that a visitor names"),
+        (r"CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*(?:,|=>)\s*(?:false|0)\b", "trusts any certificate"))),
 )
 
 
@@ -150,7 +169,7 @@ def risks(ctx: Any, root: Path, names: list[str], diff: str) -> tuple[list[str],
             number += 1
     names = [name for name in names if name in new and not is_sensitive_path(root / name) and (root / name).is_file() and not (root / name).is_symlink()]
     found = [(name, row, says) for name in names for files, rules in LOOKS_RISKY if re.search(files, name) for row, text in new[name].items() for pattern, says in rules
-             if re.search(pattern, text) and not re.match(r"\s*(?://|#|\*)", text)]
+             if re.search(pattern, text) and not re.match(r"\s*(?://|#(?!\[)|/?\*|\|\s)", text)]
     python, missing = [name for name in names if name.endswith(".py")][:300], ""
     if python:
         tool = shutil.which("ruff", path=ctx.env.get("PATH"))

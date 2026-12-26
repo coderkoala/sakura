@@ -45,3 +45,9 @@ In a throwaway home, with the local model at 32K, through the real sandbox:
   "succeeded" into memory and was lost: all of that is read-only now. A folder above the project showed only a part of what
   is there: a result about a hidden path now says so.
 - With `-p` pi reads standard input to its end. In a script, add `</dev/null`.
+
+## Other languages and lock files (27 December 2026)
+
+- `repos.review` also has security patterns for Go, Rust, Java and Kotlin, and PHP. They look at one line at a time and do not follow a value, so they miss what is spread over lines and may name something harmless.
+  The PHP ones were tuned on real Laravel code: `Model::query()` is no database query, and constants, table names in schema changes and argument lists are left out. The others were only tried on made-up lines.
+- The advisories check also reads `yarn.lock`, `pnpm-lock.yaml`, `composer.lock` and `Gemfile.lock` (see [SPEC-outside.md](SPEC-outside.md)).
