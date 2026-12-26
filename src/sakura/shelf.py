@@ -12,7 +12,7 @@ from typing import Any, Callable, Iterable
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .context import estimate_tokens
-from .nepali_words import in_english, split
+from .nepali_words import days, in_english, split
 from .schema import in_short
 from .verify import VerificationResult
 from .words import words
@@ -188,6 +188,8 @@ class Shelf:
             lines.append(text_line)
             listed.append(name)
         lines += self._others(text, listed, allows)
+        if lines and (named := days(text)):
+            lines.append(f"[{named}]")
         return "\n".join([OFFER_TITLE, *lines]) if lines else ""
 
     def _others(self, text: str, listed: Iterable[str], allows: Callable[[str], bool]) -> list[str]:

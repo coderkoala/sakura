@@ -4,7 +4,7 @@ from pathlib import Path
 
 from support import make_app
 
-from sakura.nepali_words import in_english
+from sakura.nepali_words import days, in_english
 
 
 class NepaliWordsTests(unittest.TestCase):
@@ -23,6 +23,24 @@ class NepaliWordsTests(unittest.TestCase):
             self.assertIn(tool, find(text), text)
         for text in ("तिमीलाई कस्तो छ?", "नेपालको राजधानी के हो?", "जीवनको अर्थ के हो?"):
             self.assertEqual(find(text), [], text)
+
+        for text, tool in (
+            ("dentist lai bihibar bihana 11 baje sarideu", "calendar.move"), ("bholi ko meeting radda gara", "calendar.cancel"), ("aja tarkari ma 450 kharcha bhayo", "money.spent"),
+            ("malai bholi asha lai phone garna samjhau", "reminder.set"), ("mero blood group birsideu", "memory.forget"), ("asha ko number kati ho?", "contacts.find"),
+            ("ma bholi kati bela fursad chhu", "calendar.available"), ("maile ausadhi khaye", "records.log"), ("mero yo hapta ke ke chha?", "calendar.list"),
+        ):
+            self.assertIn(tool, find(text), text)
+        self.assertEqual(find("timi lai kasto chha?"), [])
+
+    def test_days(self):
+        for text, day in (("bihibar bihana", "Thursday"), ("Aitabar", "Sunday"), ("sombar ma", "Monday"), ("mangalbar", "Tuesday"), ("budhabar", "Wednesday"),
+                          ("sukrabar", "Friday"), ("shanibar", "Saturday"), ("बिहीबारको बैठक", "Thursday"), ("भोलिको बैठक", "tomorrow"), ("parsi", "the day after tomorrow")):
+            self.assertTrue(days(text).endswith(f" is {day}"), (text, days(text)))
+        self.assertEqual(days("a bar on thursday, parsing"), "")
+
+    def test_english_is_left_alone(self):
+        for text in ("open the file", "call me when the bill is paid", "ho ho ho, merry christmas", "what is the number of the meeting", "mera is a brand", "Aja sent a photo", "rename the file birthday"):
+            self.assertEqual(in_english(text), "", text)
 
     def test_words(self):
         self.assertEqual(in_english("move the dentist"), "")

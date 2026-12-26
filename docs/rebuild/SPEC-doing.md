@@ -41,7 +41,9 @@ Code: `src/sakura/amend.py`, `context.py`, `planner.py`. Tests: `tests/test_amen
 Code: `src/sakura/nepali_words.py`, `shelf.py`, `context.py`. Tests: `tests/test_nepali_words.py`.
 
 - Tools are offered by the words they share with a message, and they are described in English. "Move the dentist to Thursday" in Nepali was offered nothing that fits, and the model set a reminder in place of
-  moving the event. The usual Nepali request words now count as their English ones, for all tools; the model still reads the user's own words. Nepali written in Latin letters is not covered.
+  moving the event. The usual Nepali request words now count as their English ones, for all tools; the model still reads the user's own words. Nepali in Latin letters
+  ("malai bholi samjhau") counts too, in the usual spellings, once a word shows that the text is Nepali.
+- The model is told which day a Nepali day name is: it took "bihibar" for Tuesday.
 - Nepali words are compared whole. Before, they fell apart at each vowel sign, and "how are you" was offered the calendar.
 - Phone numbers are to be copied in the digits they are stored in: one written in Devanagari digits got a digit too many. This is an instruction to the model and not a check.
 
