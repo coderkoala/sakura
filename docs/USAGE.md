@@ -1555,6 +1555,23 @@ sakura pages show 12
 
 Then ask: "will it rain tomorrow", "do I need a mask today", "convert 100 USD to NPR". Details: [SPEC-feeds.md](rebuild/SPEC-feeds.md).
 
+## Trips, invoices, a tax year, a sick day
+
+```bash
+sakura records add trip Pokhara from=2027-01-10 until=2027-01-14 place=Pokhara
+sakura trip                              # dates, events, tickets from mail, packing, papers that end too early, spending
+sakura trip all                          # where you have been
+sakura missed                            # what came in and fell due while you were away
+sakura records add invoice 2026-14 client=Priya amount=50000 currency=NPR --due +30d
+sakura log 2026-14 20000                 # a part was paid
+sakura invoices                          # what is open; --remind 2026-14 writes a draft
+sakura year 2082/83                      # spending by budget, paid invoices, receipts; Nepal's year or 2026
+sakura sick                              # away drafts, quiet for today, what to move; `sakura sick off`
+sakura prompt                            # the running timer or an event within the hour, for your shell prompt
+```
+
+Details: [SPEC-journeys.md](rebuild/SPEC-journeys.md).
+
 ## Your repositories
 
 ```bash

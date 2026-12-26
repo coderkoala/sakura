@@ -100,6 +100,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("owed", "money", "money someone owes you, or you owe them",
          (F("who", "the person", required=True), F("direction", "to me or by me", required=True), F("amount", "how much", "number", True), F("currency", "such as NPR")),
          lead_days=3, settles=False, done="paid", unit="amount"),
+    Kind("invoice", "money", "an invoice you sent, until it is paid", (F("client", "who has to pay", required=True), F("amount", "how much", "number", True), F("currency", "such as NPR")),
+         lead_days=3, settles=False, needs_date=True, done="paid", unit="amount"),
     Kind("account", "money", "an account or a thing of value, with its balance over time", (F("currency", "such as NPR"),), settles=False, done="balance", unit="balance"),
     # things
     Kind("item", "things", "something you own, for the insurance or for finding it", (F("place", "where it is"), F("serial", "serial number"), F("price", "what it cost", "number"),
@@ -127,6 +129,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     # travel
     Kind("stay", "travel", "days in another country, against what a visa allows", (F("country", "which country", required=True), F("arrived", "first day", "date", True), F("left", "last day", "date"),
          F("allowed", "days allowed", "number")), settles=False),
+    Kind("trip", "travel", "a trip, to put together what belongs to it", (F("from", "first day", "date", True), F("until", "last day", "date", True), F("place", "where"), F("country", "which country")), settles=False),
     Kind("packing", "travel", "a packing list to use again", (F("steps", "what to pack", "list", True),), settles=False),
 )}
 AREAS = tuple(dict.fromkeys(kind.area for kind in KINDS.values()))
@@ -345,6 +348,8 @@ def _streak(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> i
 def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> dict[str, Any]:
     """The record with everything that can be worked out from it. `log` is newest first."""
     kind, due = KINDS[record["kind"]], next_due(record, log)
+    if kind.id in ("owed", "invoice") and record["fields"]["amount"] - sum(each["value"] or 0 for each in log) < 0.005:
+        due = None  # paid in full
     out = {**record, "area": kind.area, "entries": len(log), "last": log[0] if log else None, "next_due": due.isoformat() if due else None,
            "days_left": (due - today).days if due else None}
     out["state"] = ("closed" if record["closed_at"] else "none" if due is None else "overdue" if due < today else "today" if due == today
@@ -360,7 +365,7 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         each_day = dose / max(1, (step(today, record["every"]) - today).days) if record["every"] else 0
         out["days_of_stock"] = int(out["left"] / each_day) if each_day else None
         out["refill"] = out["days_of_stock"] is not None and out["days_of_stock"] <= 7
-    if kind.id == "owed":
+    if kind.id in ("owed", "invoice"):
         out["open_amount"] = round(fields["amount"] - sum(each["value"] or 0 for each in numbers), 2)
     if kind.id in ("measure", "account", "symptom", "benchmark") and numbers:
         month_ago = [each for each in numbers if date.fromisoformat(each["on_date"]) <= today - timedelta(days=30)]
@@ -403,7 +408,7 @@ def line(item: dict[str, Any], today: date) -> str:
         parts.append(f"{fields['who']} owes you" if fields["direction"] == "to me" else f"you owe {fields['who']}")
         parts.append(f"{item['open_amount']:,} {fields.get('currency', '')}".strip())
     elif amount:
-        parts.append(amount)
+        parts.append(amount if item["kind"] != "invoice" else f"{fields['client']} has {item['open_amount']:,} of {amount} to pay")
     if item["state"] == "closed":
         parts.append("closed")
     elif item["days_left"] is not None:
@@ -537,7 +542,7 @@ class RecordStore:
         date_of = parse_day(on, day) if on else day
         if date_of > day:
             raise RecordError("an entry says what happened, so its date cannot be in the future")
-        if kind.id in ("measure", "account", "owed", "symptom", "benchmark") and number is None:
+        if kind.id in ("measure", "account", "owed", "invoice", "symptom", "benchmark") and number is None:
             raise RecordError(f"a {kind.id} needs a number: sakura log {item['title']!r} NUMBER")
         if kind.id == "symptom" and not 1 <= (number or 0) <= 10:
             raise RecordError("severity goes from 1 to 10")

@@ -116,7 +116,7 @@ def promises(ctx: Any, days: int, today: date) -> list[dict[str, Any]]:
     return found[:50]
 
 
-def papers(ctx: Any, days: int, today: date) -> list[dict[str, Any]]:
+def papers(ctx: Any, days: int, today: date, most: int = 50) -> list[dict[str, Any]]:
     """Receipts, bills, tickets and invitations, with the amount and the date they name."""
     out = []
     for message in ctx.mail.export_data():
@@ -133,7 +133,7 @@ def papers(ctx: Any, days: int, today: date) -> list[dict[str, Any]]:
         due = find_deadline(text, _day(message))
         out.append({"mail": message["id"], "kind": kind, "who": _who(message), "subject": message["subject"], "day": _day(message).isoformat(),
                     "amount": chosen["amount"].replace(",", "") if chosen else None, "currency": SIGNS.get(code, code) or None, "date": due[0].isoformat() if due else None})
-    return sorted(out, key=lambda each: each["day"], reverse=True)[:50]
+    return sorted(out, key=lambda each: each["day"], reverse=True)[:most]
 
 
 def newsletters(ctx: Any) -> list[dict[str, Any]]:

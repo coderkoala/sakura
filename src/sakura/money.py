@@ -61,6 +61,9 @@ def outlook(ctx: Any, today: date, days: int) -> dict[str, Any]:
             sign = 1 if item["fields"]["direction"] == "to me" else -1
             entries.append({"day": item["next_due"], "title": f"{item['title']} ({item['fields']['who']})", "amount": str(sign * _amount(item["open_amount"])),
                             "currency": item["fields"].get("currency", "NPR")})
+    for item in ctx.records.list("invoice", today=today):
+        if item["next_due"] and item["next_due"] <= end.isoformat() and item["open_amount"] > 0:
+            entries.append({"day": item["next_due"], "title": f"invoice {item['title']} ({item['fields']['client']})", "amount": str(_amount(item["open_amount"])), "currency": item["fields"].get("currency", "NPR")})
     entries.sort(key=lambda each: (each["day"], each["title"]))
     sums: dict[str, dict[str, Decimal]] = {}
     for each in entries:
