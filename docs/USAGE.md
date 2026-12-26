@@ -1621,7 +1621,7 @@ and nothing is done with it before you accept it there. Details: [SPEC-dues.md](
 sakura phone inbox ~/Phone               # what the phone shares into this folder is taken: sounds, photos, text line by line; `off` ends it
 sakura phone buttons                     # what to enter in KDE Connect for Done, Later and What is next on the phone
 sakura board Shopping --add milk --send  # a list as a plain file; shared back, what is new or ticked there comes in
-scripts/install-nepali.sh                # once: text and speech recognition for Nepali, on this computer (1.1 GB)
+scripts/install-nepali.sh                # once: text and speech recognition for Nepali, on this computer (2 GB)
 sakura capture add "भोलि बिहान ९ बजे औषधि खान सम्झाऊ"
 sakura say "नमस्ते"                       # read aloud
 sakura advisories shop --tasks           # known security problems of its packages; `sakura advisories on` looks once a week

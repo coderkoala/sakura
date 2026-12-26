@@ -251,6 +251,7 @@ class SpeechTargetAndFileTests(SpeechCase):
 
 
 class TranscribeAudioServerTests(SpeechCase):
+    @mock.patch("sakura.nepali.hearing", lambda: None)  # what is installed here must not matter
     def test_transcribe_multipart_headers_and_error_paths(self):
         self.server = self.start_server()
         config = make_config(self.url, model="whisper-test")

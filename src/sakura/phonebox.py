@@ -67,7 +67,7 @@ def _waiting(place: Path, now: float) -> list[Path]:
             continue
         if now - each.stat().st_mtime >= SETTLED_S or now < each.stat().st_mtime:
             out.append(each)
-    return out
+    return sorted(out, key=lambda each: each.suffix.lower() in AUDIO_TYPES)  # listening takes longest
 
 
 def order(app: Any, text: str) -> str | None:

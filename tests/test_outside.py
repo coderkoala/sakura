@@ -73,6 +73,27 @@ class NepaliTests(unittest.TestCase):
             self.assertEqual(nepali.ocr_options()[-1], "eng+nep")
 
 
+    def test_nepali_is_heard_by_the_model_for_nepali(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict("os.environ", {"XDG_DATA_HOME": folder}), mock.patch("sakura.nepali.shutil.which", return_value="/usr/bin/ffmpeg"):
+            place = Path(folder) / "sakura" / "whisper"
+            place.mkdir(parents=True)
+            (place / "whisper-cli").touch(mode=0o755)
+            (place / nepali.GENERAL).touch()
+            for spoken, language, own, wanted in (("ne", "", True, [nepali.GENERAL, nepali.FOR_NEPALI]), ("en", "", True, [nepali.GENERAL] * 2), ("ne", "", False, [nepali.GENERAL]),
+                                                  ("ne", "ne", True, [nepali.FOR_NEPALI]), ("ne", "en", True, [nepali.GENERAL])):
+                (place / nepali.FOR_NEPALI).touch() if own else (place / nepali.FOR_NEPALI).unlink(missing_ok=True)
+                used = []
+
+                def run(argv, **more):
+                    if argv[0] == "ffmpeg":
+                        Path(argv[-1]).touch()
+                    else:
+                        used.append(Path(argv[2]).name)
+                    return SimpleNamespace(returncode=0, stdout="[BLANK_AUDIO] a word\n", stderr=f"auto-detected language: {spoken} (p = 0.9)" if "-dl" in argv else "", error=None)
+                with mock.patch.object(nepali, "run_process", run):
+                    self.assertEqual((nepali.hear(Path("/x.wav"), language), used), ("a word", wanted))
+
+
 class AdviceTests(Base):
     def setUp(self):
         super().setUp()
@@ -221,8 +242,9 @@ class PhoneTests(Base):
     def test_a_sound(self):
         self.come("memo.m4a")
         self.come("memo2.m4a")
+        self.come("note.txt", "todo: x")
         with mock.patch.object(phonebox, "transcribe_audio", lambda config, path: {"text": "Call the bank tomorrow"}):
-            self.assertRegex(self.take()[0]["said"], "voice memo #1")
+            self.assertEqual([each["file"] for each in self.take()], ["note.txt", "memo.m4a"])
         self.assertTrue((self.place / "memo2.m4a").exists(), "one at a time")
 
     def test_a_photo_that_cannot_be_read_stays(self):
