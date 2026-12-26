@@ -1,6 +1,7 @@
+import json
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -11,6 +12,7 @@ from sakura.dues import deadlines
 from sakura.journeys_cli import put_off_while_ill
 from sakura.records import RecordError, parse_day
 from sakura.rules import _belongs
+from sakura.upkeep import dash, dash_lines
 
 TODAY = date(2026, 12, 27)  # a Sunday
 NOW = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
@@ -80,6 +82,17 @@ class ClosingTests(unittest.TestCase):
             self.app.db.conn.execute(put, (name, '{"ref": "abc1234"}', approval, NOW.isoformat(), NOW.isoformat(), status))
         self.assertEqual(sorted((each["host"], each["what"], each["status"]) for each in closing.deploys(self.ctx, TODAY)), [("db", "migrate abc1234", "verification_failed"), ("web", "deploy abc1234", "succeeded")])
         self.assertEqual(len(closing.deploys(self.ctx, TODAY, host="web")), 1)
+
+    def test_other_computers_on_the_one_screen(self):
+        def say():
+            return "\n".join(dash_lines(dash(self.ctx, datetime.now(timezone.utc))))
+        self.assertNotIn("Other computers", say())
+        hosts = [{"name": "web", "verdict": "ok", "findings": []}, {"name": "db", "verdict": "warning", "findings": ["low memory"]}]
+        for ago, rows in ((9, hosts), (3, hosts), (0, hosts[:1])):
+            at = (datetime.now(timezone.utc) - timedelta(days=ago)).isoformat()
+            self.app.db.conn.execute("INSERT INTO jobs(id, kind, payload_json, state, created_at, updated_at, finished_at, result_json) VALUES(?, 'capability', ?, 'scheduled', ?, ?, ?, ?)",
+                                     (f"job{ago}", json.dumps({"capability_id": "remote.fleet"}), at, at, at, json.dumps({"hosts": rows})))
+            self.assertIn({9: "9 days ago: db: low memory", 3: "3 days ago: db: low memory", 0: "today: all 1 are all right"}[ago], say())
 
     def test_ill_and_a_new_file(self):
         for kind, due in (("task", "2026-12-28"), ("task", "2027-01-20"), ("bill", "2026-12-28")):

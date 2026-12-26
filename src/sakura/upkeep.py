@@ -38,6 +38,16 @@ HELD = {"notes": "memories", "conversations": "conversations", "contacts": "cont
 # now
 
 
+def _others(db: Any, today: date) -> dict[str, Any] | None:
+    """Computers with a problem in the last report that a job made. No computer is asked now."""
+    row = db.conn.execute("SELECT finished_at, result_json FROM jobs WHERE kind = 'capability' AND payload_json LIKE '%\"remote.fleet\"%' AND result_json IS NOT NULL ORDER BY finished_at DESC LIMIT 1").fetchone()
+    if row is None:
+        return None
+    day = datetime.fromisoformat(row["finished_at"]).astimezone().date()
+    hosts = json.loads(row["result_json"]).get("hosts") or []
+    return {"days": (today - day).days, "all": len(hosts), "wrong": [f"{each['name']}: {(each.get('findings') or [each['verdict']])[0]}" for each in hosts if each["verdict"] != "ok"]}
+
+
 def dash(ctx: Any, now: datetime) -> dict[str, Any]:
     zone = ctx.calendar.zone(None)[0]
     today = now.astimezone(zone).date()
@@ -54,7 +64,7 @@ def dash(ctx: Any, now: datetime) -> dict[str, Any]:
     return {"date": today.isoformat(), "weather": f"{sky['sky']}, {sky['low']:.0f} to {sky['high']:.0f} C" if sky else None, "top": [each["title"] for each in top(ctx.records.db, ctx.records, today) if each["day"] == today.isoformat()], "timer": timer["title"] if timer else None,
             "events": [{"at": datetime.fromisoformat(each["start"]).astimezone(zone).strftime("%H:%M"), "what": each.get("summary", "")} for each in events[:6]],
             "tasks": [{"id": each["id"], "title": each["title"], "late": bool(each["next_due"] and each["next_due"] < today.isoformat())} for each in open_tasks(ctx, today)[:3]],
-            "due": [{"id": each["id"], "title": each["title"], "kind": each["kind"]} for each in due[:6]], "due_all": len(due), "approvals": waiting}
+            "due": [{"id": each["id"], "title": each["title"], "kind": each["kind"]} for each in due[:6]], "due_all": len(due), "approvals": waiting, "others": _others(ctx.records.db, today)}
 
 
 # ---------------------------------------------------------------------------
@@ -285,6 +295,9 @@ def dash_lines(output: dict[str, Any]) -> list[str]:
         lines.append("Due: " + ", ".join(each["title"] for each in output["due"]) + (f" and {more} more" if more else ""))
     if output["approvals"]:
         lines.append(f"{output['approvals']} waiting for your approval: sakura approvals list")
+    if others := output.get("others"):
+        age = "today" if others["days"] <= 0 else "yesterday" if others["days"] == 1 else f"{others['days']} days ago"
+        lines.append(f"Other computers, looked at {age}: " + ("; ".join(others["wrong"]) or f"all {others['all']} are all right"))
     return lines
 
 

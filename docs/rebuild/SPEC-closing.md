@@ -6,6 +6,7 @@ Requirement `R70`. Code: `src/sakura/closing.py`, `rules.py`, `journeys_cli.py`,
 - `journal --draft` lists what the day left behind. It is written down only with `--yes`, and entries are never changed afterwards.
 - `month` compares a month that still runs with the same days of the month before.
 - `deploys` reads Sakura's own log: every approved command on another computer, also a failed one, and the `deploy` records written by hand.
+- `dash` shows the other computers from the last report that a job made (`jobs submit --capability remote.fleet --every 7d`), with its age. It asks none of them.
 - `sick --move` moves tasks and never a bill or a paper.
 - A rule on a folder says where a new file seems to belong. It moves nothing.
 - **Not built, because a rule forbids it:** old logs and briefs are not pruned by themselves (`AGENTS.md`: only an explicit prune or delete removes data). `machine clean` names the command
