@@ -1495,6 +1495,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R59` | Personal assistant | Focus in rounds, what a change does to a day, which reminders help, tax dates and Nepali due dates; no migration | **Implemented** ([SPEC-rounds.md](SPEC-rounds.md)) |
 | `R60` | Personal assistant | Repeating events, changes that keep the rest of the calendar file, the days ahead, notes after a meeting, old notes that fit; no migration | **Implemented** ([SPEC-threads.md](SPEC-threads.md)) |
 | `R61` | Personal assistant | Text of photos, receipts as expenses, a look at photo and video folders, readings of this computer over time; no migration | **Implemented** ([SPEC-pictures.md](SPEC-pictures.md)) |
+| `R62` | Personal assistant | Pages looked at again and again, entries from a CSV file, subscriptions that got dearer; no migration | **Implemented** ([SPEC-onpages.md](SPEC-onpages.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

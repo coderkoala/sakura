@@ -122,6 +122,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("highlight", "mind", "a passage worth seeing again", (F("text", "the passage", required=True), F("source", "where it is from")), rule="ladder", done="seen"),
     Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number")), settles=False, done="read up to", unit="page"),
     Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
+    Kind("page", "mind", "a page looked at again and again, made by `sakura watch add`", (F("link", "its address", required=True), F("find", "words to look for"), F("number", "yes for the number after them"),
+         F("above", "tell above this", "number"), F("below", "tell below this", "number"), F("hours", "how often", "number")), settles=False, done="changed", unit="value"),
     Kind("scan", "mind", "the text of a photo or paper, written by `sakura scan`", (F("file", "where the picture is", required=True), F("text", "what it says")), settles=False),
     Kind("answer", "mind", "a good answer to keep, with where it came from", (F("answer", "the answer", required=True), F("source", "where it is from")), settles=False),
     Kind("template", "work", "a mail to write again and again, with {first_name}, {date} or your own names in braces", (F("text", "the mail", required=True), F("subject", "its subject")), settles=False),

@@ -1604,6 +1604,18 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Pages to watch, entries from a file
+
+```bash
+sakura watch add Laptop https://shop.example/laptop --find "Price" --below 90000
+sakura watch add Release https://project.example/releases --hours 12
+sakura watch                             # what each said last; `now`, `again` and `drop` with its name
+sakura take Weight weight.csv            # entries of a record from a CSV file; `--yes` keeps them
+sakura dearer                            # subscriptions that cost more than the time before
+```
+
+Only the address you give is asked, and nothing is sent with it. A site that refuses is not asked again. Details: [SPEC-onpages.md](rebuild/SPEC-onpages.md).
+
 ## Pictures, receipts, media
 
 ```bash

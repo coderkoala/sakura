@@ -471,6 +471,16 @@ def _reading_when_due(app: SakuraApp) -> None:
         print(f"no reading of this computer: {type(exc).__name__}", file=sys.stderr)
 
 
+def _pages_when_due(app: SakuraApp) -> None:
+    """The pages that the owner has watched. A fault here must not make the worker fail."""
+    from .onpages import look_when_due
+
+    try:
+        look_when_due(app)
+    except Exception as exc:
+        print(f"no look at the pages: {type(exc).__name__}", file=sys.stderr)
+
+
 def _cmd_jobs(app: SakuraApp, args) -> int:
     sub = args.jobs_command
     try:
@@ -603,6 +613,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                 once=True, poll_interval=args.poll, max_jobs=args.max_jobs
             )
             _reading_when_due(app)
+            _pages_when_due(app)
             if args.json:
                 _emit_json({"processed": processed})
             else:
