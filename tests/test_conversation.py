@@ -471,6 +471,35 @@ class CarryOnTests(ConversationTestCase):
         self.assertEqual(say("restart nginx", "new", "approve"), 1)
         self.assertEqual((self.tmp / "restarts").read_text(), "restart nginx\n" * 3)
 
+    def test_yes_and_no_right_after_the_question(self):
+        app, model = self.start(lambda body, n: self.two_calls() if "restart nginx" in str(body["messages"][-1]["content"]) else answer(f"answer {n}"))
+        answers, asked, shown = [], [], []
+
+        def typed(prompt):
+            if "more" in prompt:
+                return ""
+            asked.append(prompt)
+            return answers.pop(0)
+
+        gateway = Gateway(app, input_fn=typed, output_fn=shown.append, interactive=True)
+        restarts = self.tmp / "restarts"
+        gateway.handle_line("restart nginx")
+        answers.append("n")
+        gateway.handle_line("y")  # a yes opens the card and approves nothing by itself
+        self.assertEqual((len(asked), restarts.exists()), (1, False))
+        self.assertIn("args digest", "\n".join(shown))
+        gateway.handle_line("restart nginx")
+        before = len(model.requests)
+        gateway.handle_line("No.")
+        self.assertEqual((len(model.requests), len(asked), app.approvals.list("pending")), (before, 1, []))
+        gateway.handle_line("restart nginx")
+        answers.append("y")
+        gateway.handle_line("हुन्छ")
+        self.assertEqual(restarts.read_text(), "restart nginx\n")
+        before = len(model.requests)
+        gateway.handle_line("ok")  # nothing was asked now: it is a word to the model
+        self.assertEqual((len(model.requests), len(asked)), (before + 1, 2))
+
 
 class ClockTests(unittest.TestCase):
     def test_saved_times_become_the_same_stamp(self):

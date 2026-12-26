@@ -22,3 +22,13 @@ Found by asking the live model 48 everyday requests on 27 December 2026, against
 - A fifth set of 22 led to `programs.open` and `files.open` (`opening.py`): a program or document opens in a session of its own and stays open; what may run something is refused. `files.rename` can be undone.
   Both used to need `shell.run`. `records.log` is offered for "I went running" and "Bikash gave me back 2000". A question about weather, air or rates names the feed when that is off. `spending.summary` says how many
   captured expenses are not counted yet.
+
+## Saying yes (27 December 2026)
+
+Asked in a real terminal and not only looked at as a preview: a `y` after "Sakura wants to run ..." went to the model as a new question, and nothing ran. Only `approve` worked.
+
+- Right after Sakura has asked, `y`, `yes`, `ok`, `हो` and the like open the card with the exact request. **The card still asks, and only that yes approves.** `n`, `no`, `cancel`, `होइन` decline without the model.
+  Later, or when nothing was asked, these words go to the model as before. `approve` stays.
+- The question says in plain words what would happen, from the preview.
+- `sakura ask` at a terminal offers the same card, so that nobody has to open `?sakura` to say yes.
+- `undo that` is `?undo`.

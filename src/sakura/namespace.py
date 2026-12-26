@@ -154,7 +154,7 @@ def _route_work_capability(prefix: str, tokens: list[str], kind: str) -> RouteRe
 
 
 def _route_undo(tokens: list[str]) -> RouteResult:
-    if tokens:
+    if [each for each in tokens if each.lower().strip(".!") not in ("that", "it", "this", "the", "last", "one", "change", "thing", "please")]:
         return _help_unknown("usage: ?undo")
     return RouteResult("capability", "undo.last", {})
 

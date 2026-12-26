@@ -1630,7 +1630,7 @@ sakura remind "buy cake" "friday 9am"               # also tonight, tomorrow mor
 sakura ask "where did I put my passport?"           # the place of an `item` record comes before files
 ```
 
-Each change is shown and waits for your approval. Details: [SPEC-doing.md](rebuild/SPEC-doing.md).
+Each change is shown and waits for your approval: `y` shows exactly what would happen and asks once more, `n` drops it. Details: [SPEC-doing.md](rebuild/SPEC-doing.md).
 
 ## From the phone, shared lists, Nepali, advisories, mailing lists
 

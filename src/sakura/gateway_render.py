@@ -31,7 +31,7 @@ def for_the_user(result: ExecutionResult) -> Any:
 
 
 def ask_on_screen(
-    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "type approve"
+    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "y shows it in full and asks, n drops it"
 ) -> PlanResult:
     """Show a whole exchange with the model at a terminal. `ask` is `Planner.ask` or `carry_on` with its request."""
     token = CancelToken()
@@ -75,7 +75,8 @@ def explain(result: PlanResult, theme: Theme, registry: Any, decide: str) -> lis
         return [
             theme("warn", "?") + lines[0],
             *lines[1:],
-            "  Nothing has run. To see exactly what would, and decide: " + theme("accent", decide),
+            *(["  That would " + clean(str(preview["effect"])).replace("\n", " ")[:300]] if preview.get("effect") and not preview.get("steps") else []),
+            "  Nothing has run. " + theme("accent", decide),
         ]
     if result.status == "model_unavailable":
         started = result.model_start or {}

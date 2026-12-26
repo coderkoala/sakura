@@ -170,6 +170,15 @@ def _interruptible() -> Iterator[None]:
         signal.signal(signal.SIGINT, previous)
 
 
+YES = frozenset(("y", "yes", "yeah", "yep", "ok", "okay", "sure", "do it", "go ahead", "yes please", "please do", "approved", "हो", "हुन्छ", "गर", "ho", "huncha"))
+NO = frozenset(("n", "no", "nope", "no thanks", "don't", "dont", "do not", "cancel", "never mind", "nevermind", "stop", "होइन", "पर्दैन", "हुन्न", "hoina", "pardaina"))
+
+
+def _reply(line: str) -> str:
+    said = " ".join(line.lower().strip(" .!,").split())
+    return "yes" if said in YES else "no" if said in NO else ""
+
+
 class Gateway(GatewayCommands):
     def __init__(
         self,
@@ -832,6 +841,16 @@ class Gateway(GatewayCommands):
 
     # ---- approving what the model asked for --------------------------------
 
+    def decline(self) -> None:
+        """The owner said no to what the model has just asked for."""
+        record = next((item for item in self.app.approvals.list("pending") if self._paused and item["id"] == self._paused.approval_id), None)
+        self._paused = None
+        if record is None:
+            self.write("Nothing is waiting for approval.")
+            return
+        self.app.approvals.deny(record["id"], record["args_digest"])
+        self.write("Declined. Nothing was run.")
+
     def handle_approve(self, tokens: list[str]) -> None:
         """Show one waiting request in full and let the user decide. Only typing this gets here.
 
@@ -986,6 +1005,13 @@ class Gateway(GatewayCommands):
         if stripped.startswith("?"):
             bridge = self.app.manifest_bridge()
             self._route(route_text(stripped, cwd=os.getcwd(), manifest_bridge=bridge))
+            return True
+        if self._paused and self.interactive and (reply := _reply(stripped)):
+            # Sakura has just asked. A yes shows the whole request, and only the yes below that one approves it.
+            if reply == "yes":
+                self.handle_approve([])
+            else:
+                self.decline()
             return True
         tokens = stripped.split()
         command = ALIASES.get(tokens[0].lower(), tokens[0].lower())

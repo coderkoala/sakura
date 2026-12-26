@@ -27,6 +27,10 @@ from sakura.proc import CancelToken
 
 
 class CalculationTests(unittest.TestCase):
+    def test_a_date_is_no_result(self):
+        made = [{"code": "1 + 1", "result": "2"}]
+        self.assertEqual(uncalculated("when", "due 2027-01-28, was 2026-12-29, 77 left", made), ["77"])
+
     def test_arithmetic_loops_dates_statistics_and_text(self):
         cases = {
             "'strawberry'.count('r')": "3",
