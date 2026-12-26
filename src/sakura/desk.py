@@ -108,7 +108,7 @@ def finish(app: Any, job_id: str) -> int:
 def snooze(app: Any, job_id: str, when: str) -> dict[str, Any]:
     job = app.jobs.get(job_id)
     finish(app, job_id)
-    return app.jobs.submit_reminder(str(job["payload"]["message"]), due_at=when, nag_seconds=job["payload"].get("nag"))
+    return app.jobs.submit_reminder(str(job["payload"]["message"]), due_at=when, nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")))
 
 
 # ---------------------------------------------------------------------------

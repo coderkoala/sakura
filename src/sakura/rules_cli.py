@@ -22,6 +22,7 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("time", nargs="*", help="in 20m, at 18:00, tomorrow 9:30, 2027-01-10T08:00")
     sp.add_argument("--every", help="repeat, such as 1d or 2h")
     sp.add_argument("--nag", metavar="TIME", help="ask again after this time, up to five times, until you press Done or say --done")
+    sp.add_argument("--phone", action="store_true", help="on the phone too: sakura phone")
     sp.add_argument("--done", metavar="ID", help="it is done, stop asking again")
     sp.add_argument("--ask", metavar="ID", help="show one with its buttons; for the worker")
     sp.add_argument("--drop", metavar="ID", help="cancel one")
@@ -78,7 +79,7 @@ def _cmd_remind(app: SakuraApp, args: Any) -> int:
         if when[0].isdigit() and when[-1] in "smhd" and " " not in when:
             when = f"in {when}"
         job = app.jobs.submit_reminder(args.text, due_at=when, interval_seconds=parse_duration_seconds(args.every) if args.every else None,
-                                       nag_seconds=parse_duration_seconds(args.nag) if args.nag else None)
+                                       nag_seconds=parse_duration_seconds(args.nag) if args.nag else None, phone=args.phone)
     except JobError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

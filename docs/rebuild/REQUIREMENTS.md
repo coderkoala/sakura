@@ -1491,6 +1491,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R55` | Personal assistant | Buttons under a reminder, reminders that ask again, offers for what is copied, an icon in the tray, parcels; no migration | **Implemented** ([SPEC-desk.md](SPEC-desk.md)) |
 | `R56` | Personal assistant | Papers put where they belong, attachments out of mails, a kit for a claim, details for forms; no migration | **Implemented** ([SPEC-filing.md](SPEC-filing.md)) |
 | `R57` | Work cockpit | Why checks on GitHub are red, pull requests by what they wait for, a page for an incident; no migration | **Implemented** ([SPEC-forge.md](SPEC-forge.md)) |
+| `R58` | Personal assistant | Alerts on the phone through KDE Connect, sending files, the age and proof of backups, one line after a start; no migration | **Implemented** ([SPEC-devices.md](SPEC-devices.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

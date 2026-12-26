@@ -108,6 +108,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
          F("currency", "such as NPR"), F("bought", "when", "date"), F("file", "photo or receipt")), settles=False),
     Kind("parcel", "things", "a delivery on its way, until it arrived", (F("number", "tracking number"), F("carrier", "who brings it"), F("shop", "where you ordered")), done="arrived"),
     Kind("detail", "things", "something forms ask for: your address, a passport number", (F("value", "what to write", required=True),), settles=False),
+    Kind("backup", "things", "a backup, with where it is; an entry means one was read back", (F("path", "its folder or file", required=True), F("days", "how old it may get, else 2", "number")), rule="log", every="30d", lead_days=3, done="read back"),
     Kind("warranty", "things", "a purchase and when its warranty ends", (F("serial", "serial number"), F("shop", "where you bought it"), F("bought", "when", "date"), F("file", "receipt")),
          lead_days=30, settles=False, needs_date=True, done="claimed"),
     Kind("vehicle", "things", "service, blue book, insurance or pollution test of a vehicle", (F("vehicle", "which one"), F("km", "reading at the last service", "number")),

@@ -21,6 +21,7 @@ from typing import Any, Callable
 from .approvals import ApprovalError
 from .capabilities import CapabilityContext
 from .focus import quiet_until
+from .devices import SECOND_STEP, chosen, tell_phone
 from .db import Database, utc_now
 from .executor import Executor
 from .privacy import redact_secrets
@@ -431,6 +432,7 @@ class JobManager:
         retry_base_seconds: int = 60,
         notify: bool = True,
         nag_seconds: int | None = None,
+        phone: bool = False,
     ) -> dict[str, Any]:
         """`nag_seconds`: ask again after that time, up to five times, until the owner says it is done."""
         if nag_seconds is not None and nag_seconds < 60:
@@ -441,7 +443,7 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {})},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
@@ -813,6 +815,10 @@ class JobManager:
         if made is None:
             return
         row = self.db.conn.execute("SELECT kind FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        payload = json.loads(self.db.conn.execute("SELECT payload_json FROM jobs WHERE id = ?", (job_id,)).fetchone()[0] or "{}") if row["kind"] == "reminder" else {}
+        if payload.get("phone") or (payload.get("nag") and MOST_NAGS - payload.get("nag_left", 0) >= SECOND_STEP and chosen(self.db)):
+            if not quiet_until(self.db) and (problem := tell_phone(self.db, made[1])):
+                self._append_log(job_id, "phone", problem)
         # A reminder that the owner set is not held by the hours of sleep, only by the switch and a timer.
         self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep(), buttons=row["kind"] == "reminder")
 

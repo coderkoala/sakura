@@ -1591,6 +1591,19 @@ sakura incident "Shop is down" --unit shop.service   # a page with errors, commi
 
 The first two ask GitHub with your `gh` login and change nothing there. Details: [SPEC-forge.md](rebuild/SPEC-forge.md).
 
+## Phone, other computers, backups
+
+```bash
+sakura phone                             # paired devices; `sakura phone use NAME` lets alerts go there, `off` ends it
+sakura remind "call home" 20m --phone    # on the phone too. With --nag it goes there by itself from the second time on
+sakura send photo.jpg phone              # or to a computer of remote.toml, where the copy is compared
+sakura records add backup Laptop path=/mnt/disk/backup days=2
+sakura backups                           # how old they are; `sakura backups prove Laptop` reads the newest one back
+sakura up                                # is everything up after a start
+```
+
+The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
+
 ## Trips, invoices, a tax year, a sick day
 
 ```bash

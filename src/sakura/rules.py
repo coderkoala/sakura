@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from . import declared, feeds
 from .contacts import city_today
+from .devices import tell_phone
 from .declared import DeclarationError
 from .feeds import FeedError, _get, _set
 from .focus import State, quiet_until
@@ -52,6 +53,7 @@ when = "mail"                # new mail
 from = "boss@example.org"    # a part of the name or address
 do = "todo"
 say = "Answer {what}"
+# With do = "notify" a rule can also have phone = true: sakura phone
 
 [rules.pause]
 when = "desk"                # minutes since the screen was last locked
@@ -93,6 +95,7 @@ class Rule:
     args: dict[str, Any] | None = None
     again: int | None = None  # seconds
     through: bool = False
+    phone: bool = False
 
 
 @dataclass
@@ -155,7 +158,7 @@ def _parse(name: str, value: Any) -> Rule:
     if not isinstance(when, str) or when not in CONDITIONS:
         raise DeclarationError(f"{where}: when must be one of: {', '.join(CONDITIONS)}")
     known, needed = CONDITIONS[when]
-    declared.only_keys(table, known | {"when", "do", "say", "run", "args", "again", "through"}, where)
+    declared.only_keys(table, known | {"when", "do", "say", "run", "args", "again", "through", "phone"}, where)
     if missing := sorted(needed - set(table)):
         raise DeclarationError(f"{where} needs: {', '.join(missing)}")
     told = {key: table[key] for key in known if key in table}
@@ -184,15 +187,15 @@ def _parse(name: str, value: Any) -> Rule:
     say, run = table.get("say", ""), table.get("run", "")
     if not all(isinstance(each, str) and not declared.CONTROL.search(each) for each in (say, run)) or len(say) > 300:
         raise DeclarationError(f"{where}: say and run must be one line of text")
-    if not isinstance(table.get("through", False), bool):
-        raise DeclarationError(f"{where}: through must be true or false")
+    if not all(isinstance(table.get(key, False), bool) for key in ("through", "phone")):
+        raise DeclarationError(f"{where}: through and phone must be true or false")
     try:
         again = parse_duration_seconds(table["again"]) if "again" in table else None
     except JobError as exc:
         raise DeclarationError(f"{where}: again: {exc}") from exc
     if again is not None and (when in HAPPENS or again < 300):
         raise DeclarationError(f"{where}: again is for what lasts, such as disk or due, and is at least 5m")
-    return Rule(name, when, told, do, say, run, declared.table(table.get("args", {}), f"{where}: args"), again, table.get("through", False))
+    return Rule(name, when, told, do, say, run, declared.table(table.get("args", {}), f"{where}: args"), again, table.get("through", False), table.get("phone", False))
 
 
 def sleeps_until(config: RuleConfig, now: datetime) -> datetime | None:
@@ -418,6 +421,8 @@ def _act(app: Any, rule: Rule, found: Found, now: datetime, asleep: bool) -> tup
             return "failed", result.error or result.status
         say = "\n".join(app.registry.get(rule.run).answer_fn(app.executor.context(), result.args, result.output)) or say
     shown = app.jobs.announce(title, say, held=asleep and not rule.through, through=rule.through)
+    if shown and rule.phone and (problem := tell_phone(app.db, say)):
+        return "told", f"not on the phone: {problem}"
     return ("told", "") if shown else ("held", "asleep" if asleep else "quiet")
 
 
