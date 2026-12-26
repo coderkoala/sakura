@@ -5,6 +5,7 @@ becomes a voice memo, a photo a scan, a text goes line by line into the capture 
 can be taken back. An approval is never given from there: the phone cannot show exactly what would be approved.
 """
 
+import fcntl
 import os
 import re
 import shutil
@@ -71,6 +72,13 @@ def _waiting(place: Path, now: float) -> list[Path]:
 
 
 def order(app: Any, text: str) -> str | None:
+    """One order after the other: whoever presses Later and then Done at once means both, in that sequence."""
+    with open(app.paths.data_dir / "orders.lock", "a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _order(app, text)
+
+
+def _order(app: Any, text: str) -> str | None:
     """`done`, `done 12`, `snooze 1h`, `snooze 12 1h`. Without a number the last reminder is meant. None: it is no order."""
     match = ORDER.fullmatch(" ".join(text.split()))
     if not match:
@@ -85,7 +93,7 @@ def order(app: Any, text: str) -> str | None:
             return f"Done: {item['title']}"
         app.jobs.submit_reminder(item["title"], due_at="+" + wait.replace(" ", ""), phone=True)
         return f"Again in {wait}: {item['title']}"
-    last = next(iter(sorted((each for each in app.jobs.list(limit=500) if each["kind"] == "reminder" and each.get("finished_at")), key=lambda each: each["finished_at"], reverse=True)), None)
+    last = next(iter(sorted((each for each in app.jobs.list(limit=500) if each["kind"] == "reminder" and each["state"] == "succeeded" and each.get("finished_at")), key=lambda each: each["finished_at"], reverse=True)), None)
     if last is None:
         raise JobError("no reminder has come yet")
     message = str(last["payload"]["message"])

@@ -269,6 +269,12 @@ class PhoneTests(Base):
         self.app.db.conn.execute("UPDATE jobs SET state = 'succeeded', finished_at = ? WHERE id = ?", (NOW.isoformat(), job["id"]))
         self.assertEqual(phonebox.order(self.app, "snooze 2h"), "Again in 2h: Medicine")
         self.assertEqual([each["payload"]["message"] for each in self.app.jobs.list("scheduled")], ["Medicine"])
+        phonebox.order(self.app, "done")
+        self.assertEqual(self.app.jobs.list("scheduled"), [], "done after later: it does not come again")
+        self.app.db.conn.execute("UPDATE jobs SET state = 'cancelled', finished_at = '2099-01-01T00:00:00+00:00' WHERE id != ?", (job["id"],))
+        self.app.jobs.submit_reminder("Never came", due_at="+1h")
+        self.app.jobs.cancel(self.app.jobs.list("scheduled")[0]["id"])
+        self.assertEqual(phonebox.order(self.app, "done"), "Done: Medicine")
 
     def test_a_list_that_comes_back(self):
         phonebox.board(self.app, "Shopping", add=["milk", "rice", "soap"])

@@ -3,6 +3,7 @@ import os
 import tempfile
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -12,9 +13,11 @@ from sakura import devices
 from sakura.devices import DeviceError
 from sakura.focus import be_quiet
 from sakura.remote import load_remote
+from sakura.desk import finish
 from sakura.rules import load_rules, tick
 
 PHONE = "a1b2c3d4e5f6a7b8c9d0"
+NEW, OLD = "b" * 20, "c" * 20
 
 
 class DeviceCase(unittest.TestCase):
@@ -25,7 +28,7 @@ class DeviceCase(unittest.TestCase):
         self.bin, self.log = self.tmp / "bin", self.tmp / "log"
         self.bin.mkdir()
         (self.tmp / "home").mkdir()
-        write_executable(self.bin / "kdeconnect-cli", f'#!/bin/sh\ncase "$1" in --list-available|--list-devices) echo "{PHONE} My Phone";; *) echo "$@" >> {self.log}; [ ! -e {self.tmp}/away ] || {{ echo "Device not reachable" >&2; exit 1; }};; esac\n')
+        write_executable(self.bin / "kdeconnect-cli", f'#!/bin/sh\ncase "$1" in --list-devices) echo "- My Phone: {PHONE} (paired and reachable)"; echo "- New: one: {NEW} (reachable)"; echo "- Old: {OLD} (paired)"; echo "3 devices found" >&2;; *) echo "$@" >> {self.log}; [ ! -e {self.tmp}/away ] || {{ echo "Device not reachable" >&2; exit 1; }};; esac\n')
         patch = mock.patch.dict("os.environ", {**env_with_fake_bin(self.bin), "DISPLAY": "", "WAYLAND_DISPLAY": "", "SAKURA_SYSTEMD_RUN": ""})
         patch.start()
         self.addCleanup(patch.stop)
@@ -46,6 +49,12 @@ class PhoneTests(DeviceCase):
             devices.choose(self.app.db, "Other")
         self.assertEqual(devices.choose(self.app.db, "my phone")["id"], PHONE)
         self.assertIsNone(devices.choose(self.app.db, None))
+        self.assertIsNone(devices.chosen(self.app.db))
+
+    def test_a_phone_that_is_only_seen_is_not_chosen(self):
+        self.assertEqual([(each["name"], each["paired"], each["here"]) for each in devices.phones()], [("My Phone", True, True), ("New: one", False, True), ("Old", True, False)])
+        with self.assertRaisesRegex(DeviceError, "not paired yet"):
+            devices.choose(self.app.db, "New: one")
         self.assertIsNone(devices.chosen(self.app.db))
 
     def test_reminders(self):
@@ -77,6 +86,23 @@ class PhoneTests(DeviceCase):
         self.app.jobs.worker(once=True)
         self.assertEqual(self.app.jobs.get(job["id"])["state"], "succeeded")
         self.assertTrue(any(each["stream"] == "phone" and "not reachable" in each["line"] for each in self.app.jobs.logs(job["id"])))
+
+    def test_what_the_phone_missed_comes_when_it_is_back(self):
+        devices.choose(self.app.db, "My Phone")
+        (self.tmp / "away").touch()
+        jobs = [self.app.jobs.submit_reminder(text, phone=True) for text in ("tea", "rent")]
+        self.app.jobs.worker(once=True)
+        before = len(self.sent())
+        with mock.patch("sakura.devices.phones", lambda run: [{"id": PHONE, "paired": True, "here": False}]):
+            self.assertEqual(devices.tell_missed(self.app.db), 0)
+        self.assertEqual(len(self.sent()), before, "it is not tried while the phone is away")
+        finish(self.app, jobs[1]["id"])
+        (self.tmp / "away").unlink()
+        self.assertEqual((devices.tell_missed(self.app.db), devices.tell_missed(self.app.db)), (1, 0))
+        self.assertRegex(self.sent()[-1], r"--ping-msg=tea \(from \d\d:\d\d\)$")
+        devices.missed(self.app.db, "old", "x", datetime.now(timezone.utc) - timedelta(hours=13))
+        self.assertEqual(devices.tell_missed(self.app.db), 0)
+        self.assertEqual(devices._kept(self.app.db), [])
 
     def test_a_rule(self):
         devices.choose(self.app.db, "My Phone")

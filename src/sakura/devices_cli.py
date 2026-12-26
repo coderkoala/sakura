@@ -88,7 +88,7 @@ def _cmd_phone(app: SakuraApp, args: Any) -> int:
     except (DeviceError, RecordError, JobError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    said = [f"- {each['name']}: {'in reach' if each['here'] else 'not in reach'}" + (", gets the alerts" if now and now["id"] == each["id"] else "") for each in rows]
+    said = [f"- {each['name']}: {'in reach' if each['here'] else 'not in reach'}{'' if each['paired'] else ', not paired yet: kdeconnect-cli --pair -d ' + each['id']}" + (", gets the alerts" if now and now["id"] == each["id"] else "") for each in rows]
     return _done(args, {"devices": rows, "chosen": now}, "\n".join(said) or "No device is paired. Install KDE Connect on the phone, open it in the same network and pair it with this computer. Then: sakura phone use NAME")
 
 

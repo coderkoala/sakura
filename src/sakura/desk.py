@@ -14,6 +14,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .devices import done_with
+from .feeds import _get, _set
 from .focus import State, quiet_until
 from .jobs import JobError
 from .rounds import note_answer
@@ -93,6 +95,9 @@ def ask_reminder(app: Any, job_id: str, ask: Callable[[PopUp], str] = show) -> s
     return pressed
 
 
+LATER = "reminders.later"  # which reminder was put off, and the one that comes in its place
+
+
 def _root(job: dict[str, Any]) -> str:
     return str(job["payload"].get("nag_root") or job["id"])
 
@@ -100,6 +105,13 @@ def _root(job: dict[str, Any]) -> str:
 def finish(app: Any, job_id: str) -> int:
     """The owner did it: what would have asked again is cancelled. A reminder that repeats each day goes on."""
     root, count = _root(app.jobs.get(job_id)), 0
+    done_with(app.db, root)
+    later = _get(app.db, LATER, {})
+    if (again := later.pop(root, None)) is not None:  # it was put off before
+        _set(app.db, LATER, later)
+        if any(each["id"] == again for each in app.jobs.list("scheduled", limit=500)):
+            app.jobs.cancel(again)
+            count += 1
     for each in app.jobs.list("scheduled", limit=500):
         if each["kind"] == "reminder" and each["id"] != root and _root(each) == root:
             app.jobs.cancel(each["id"])
@@ -110,7 +122,9 @@ def finish(app: Any, job_id: str) -> int:
 def snooze(app: Any, job_id: str, when: str) -> dict[str, Any]:
     job = app.jobs.get(job_id)
     finish(app, job_id)
-    return app.jobs.submit_reminder(str(job["payload"]["message"]), due_at=when, nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")))
+    made = app.jobs.submit_reminder(str(job["payload"]["message"]), due_at=when, nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")))
+    _set(app.db, LATER, dict([*_get(app.db, LATER, {}).items(), (_root(job), made["id"])][-50:]))
+    return made
 
 
 # ---------------------------------------------------------------------------

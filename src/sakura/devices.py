@@ -19,6 +19,7 @@ from .privacy import redact_secrets
 from .proc import run_process
 
 KEY = "phone"
+MISSED, MOST_MISSED = "phone.missed", 20
 SECOND_STEP = 2  # from which time of asking again a reminder also goes to the phone
 
 Run = Callable[..., Any]
@@ -35,20 +36,16 @@ class DeviceError(ValueError):
 def _connect(run: Run, *argv: str, timeout_s: float = 10.0) -> str:
     if not shutil.which("kdeconnect-cli"):
         raise DeviceError("this needs KDE Connect: sudo apt install kdeconnect, and its app on the phone")
-    done = run(["kdeconnect-cli", *argv], timeout_s=timeout_s, env=dict(os.environ))
+    done = run(["kdeconnect-cli", *argv], timeout_s=timeout_s, env={**os.environ, "LC_ALL": "C.UTF-8", "LANGUAGE": "en"})  # its words are read
     if done.returncode != 0:
         raise DeviceError((done.stderr or done.error or done.stdout or "KDE Connect did not answer").strip().splitlines()[0][:200])
     return done.stdout
 
 
 def phones(run: Run = run_process) -> list[dict[str, Any]]:
-    """The paired devices, and which can be reached now."""
-    def listed(which: str) -> dict[str, str]:
-        rows = (each.strip().split(" ", 1) for each in _connect(run, which, "--id-name-only").splitlines())
-        return {row[0]: row[1].strip() for row in rows if len(row) == 2 and re.fullmatch(r"[0-9A-Za-z_-]{16,64}", row[0])}
-
-    here = listed("--list-available")
-    return [{"id": number, "name": name, "here": number in here} for number, name in {**listed("--list-devices"), **here}.items()]
+    """The devices KDE Connect knows or sees, whether each is paired, and whether it can be reached now."""
+    rows = (re.fullmatch(r"- (.*): ([0-9A-Za-z_-]{16,64})(?: \((.*)\))?", each.strip()) for each in _connect(run, "--list-devices").splitlines())
+    return [{"id": row[2], "name": row[1].strip(), "paired": "paired" in (row[3] or ""), "here": "reachable" in (row[3] or "")} for row in rows if row]
 
 
 def chosen(db: Any) -> dict[str, str] | None:
@@ -61,6 +58,8 @@ def choose(db: Any, name: str | None, run: Run = run_process) -> dict[str, Any] 
     found = None
     if name is not None:
         fitting = [each for each in phones(run) if name.lower() in (each["name"].lower(), each["id"].lower())]
+        if len(fitting) == 1 and not fitting[0]["paired"]:
+            raise DeviceError(f"{fitting[0]['name']} is not paired yet. Ask it with `kdeconnect-cli --pair -d {fitting[0]['id']}` and accept on the phone, then do this again")
         if len(fitting) != 1:
             raise DeviceError(f"no paired device is called {name}. Pair it in the KDE Connect app first, with both in the same network")
         found = {"id": fitting[0]["id"], "name": fitting[0]["name"]}
@@ -81,6 +80,45 @@ def tell_phone(db: Any, text: str, run: Run = run_process) -> str | None:
     except DeviceError as exc:
         return str(exc)
     return None
+
+
+def _kept(db: Any, rows: list[dict[str, str]] | None = None) -> list[dict[str, str]]:
+    """What the phone has missed; with `rows`, that is kept from now on."""
+    if rows is not None:
+        db.conn.execute("DELETE FROM session_state WHERE key = ?", (MISSED,))
+        if rows:
+            db.conn.execute("INSERT INTO session_state(key, value) VALUES(?, ?)", (MISSED, json.dumps(rows[-MOST_MISSED:], ensure_ascii=False)))
+        db.conn.commit()
+        return rows
+    row = db.conn.execute("SELECT value FROM session_state WHERE key = ?", (MISSED,)).fetchone()
+    return json.loads(row["value"]) if row else []
+
+
+def missed(db: Any, text: str, root: str, now: datetime | None = None) -> None:
+    """The phone was out of reach. The same reminder is kept once, however often it asked."""
+    if chosen(db) is not None:
+        _kept(db, [*(each for each in _kept(db) if each["root"] != root), {"root": root, "text": redact_secrets(" ".join(text.split()))[0][:280], "at": (now or datetime.now(timezone.utc)).isoformat()}])
+
+
+def done_with(db: Any, root: str) -> None:
+    if rows := _kept(db):
+        _kept(db, [each for each in rows if each["root"] != root])
+
+
+def tell_missed(db: Any, now: datetime | None = None, run: Run = run_process) -> int:
+    """Tell the phone what it missed, once it is back. What is older than half a day is dropped."""
+    from .focus import quiet_until
+
+    rows, phone, now = _kept(db), chosen(db), now or datetime.now(timezone.utc)
+    if not rows:
+        return 0
+    fresh = [each for each in rows if phone and now - datetime.fromisoformat(each["at"]) < timedelta(hours=12)]
+    if fresh and (quiet_until(db) or not any(each["here"] and each["paired"] and each["id"] == phone["id"] for each in phones(run))):
+        _kept(db, fresh)
+        return 0
+    left = [each for each in fresh if tell_phone(db, f"{each['text']} (from {datetime.fromisoformat(each['at']).astimezone():%H:%M})", run)]
+    _kept(db, left)
+    return len(fresh) - len(left)
 
 
 # ---------------------------------------------------------------------------

@@ -21,7 +21,7 @@ from typing import Any, Callable
 from .approvals import ApprovalError
 from .capabilities import CapabilityContext, off_limits
 from .focus import quiet_until
-from .devices import SECOND_STEP, chosen, tell_phone
+from .devices import SECOND_STEP, chosen, missed, tell_phone
 from .db import Database, utc_now
 from .executor import Executor
 from .privacy import redact_secrets
@@ -862,6 +862,7 @@ class JobManager:
 
             if not quiet_until(self.db) and not is_muted(self.db, *made) and (problem := tell_phone(self.db, made[1])):
                 self._append_log(job_id, "phone", problem)
+                missed(self.db, made[1], str(payload.get("nag_root") or job_id))
         # A reminder that the owner set is not held by the hours of sleep, only by the switch and a timer.
         self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep(), buttons=row["kind"] == "reminder")
 

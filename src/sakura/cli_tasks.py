@@ -494,9 +494,10 @@ def _forwarded(app: SakuraApp) -> None:
 def _from_outside(app: SakuraApp) -> None:
     """The phone's folder and the weekly look at packages, when the owner switched them on. A fault here must not make the worker fail."""
     from .advice import look_when_due
+    from .devices import tell_missed
     from .phonebox import arrivals
 
-    for what, work in (("the phone's folder", arrivals), ("the packages", look_when_due)):
+    for what, work in (("what the phone missed", lambda app: tell_missed(app.db)), ("the phone's folder", arrivals), ("the packages", look_when_due)):
         try:
             work(app)
         except Exception as exc:
