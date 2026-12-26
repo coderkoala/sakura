@@ -109,6 +109,13 @@ def needs_network(row: Any) -> bool:
     return bool(payload.get("online")) or str(payload.get("capability_id", "")).startswith(("remote.", "web.", "browser."))
 
 
+_WEEK = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_PARTS = {"morning": 8, "noon": 12, "afternoon": 14, "evening": 18, "night": 20, "tonight": 20}
+_CLOCK = re.compile(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?")
+_DAY = re.compile(r"(?:(?:on |next |this )?(?P<day>today|day after tomorrow|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day))?\s*(?:in the |this |at )?(?P<part>morning|noon|afternoon|evening|night|tonight)?"
+                  r"(?:(?:^|\s+)(?:at\s+)?(?P<clock>\d{1,2}(?::\d{2})?\s*(?:am|pm)?))?")
+
+
 def parse_when(value: str | None, now: datetime | None = None) -> str:
     current = _now_dt(now)
     # A moment in UTC says when it is, not where the owner is: "tomorrow 9am" is nine in the morning here.
@@ -124,6 +131,23 @@ def parse_when(value: str | None, now: datetime | None = None) -> str:
     if match:
         seconds = parse_duration_seconds(match.group(1))
         return (current + timedelta(seconds=seconds)).astimezone(timezone.utc).isoformat(timespec="seconds")
+    # A day by name and a part of the day: "friday 9am", "tomorrow morning", "tonight". A day alone means nine in the morning.
+    named = _DAY.fullmatch(lowered)
+    if named and (named["day"] or named["part"]) and not (named["day"] == "today" and not (named["part"] or named["clock"])):
+        clock = _CLOCK.fullmatch(named["clock"] or "")
+        hour, minute = _PARTS.get(named["part"] or "", 9), 0
+        if clock:
+            hour, minute = int(clock[1]), int(clock[2] or 0)
+            if (clock[3] and not 1 <= hour <= 12) or hour > 23 or minute > 59:
+                raise JobError(f"invalid time of day: {value!r}")
+            late = clock[3] == "pm" or (not clock[3] and hour < 12 and named["part"] in ("afternoon", "evening", "night", "tonight"))
+            hour = hour % 12 + (12 if late else 0) if clock[3] or late else hour
+        word = named["day"]
+        ahead = {None: 0, "today": 0, "tomorrow": 1, "day after tomorrow": 2}.get(word)
+        if ahead is None:  # a weekday is the next one, never today
+            ahead = (_WEEK.index(word[:3]) - local.weekday() - 1) % 7 + 1
+        day = local.date() + timedelta(days=ahead)
+        return local.replace(year=day.year, month=day.month, day=day.day, hour=hour, minute=minute, second=0, microsecond=0).astimezone(timezone.utc).isoformat(timespec="seconds")
     # Local time-of-day forms: "22:00", "at 22:00", "tomorrow 9:30", "today 18:15", "10pm".
     clock = re.fullmatch(r"(?:(today|tomorrow)\s+)?(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", lowered)
     if clock and (":" in lowered or clock.group(4) or lowered.startswith(("at ", "today ", "tomorrow ", "today at ", "tomorrow at "))):
@@ -149,7 +173,7 @@ def parse_when(value: str | None, now: datetime | None = None) -> str:
         parsed = datetime.fromisoformat(candidate)
     except ValueError as exc:
         raise JobError(
-            f"invalid time {value!r}; use ISO-8601, a local time such as 'at 22:00' or 'tomorrow 9:30', or relative forms such as '+10m'"
+            f"invalid time {value!r}; use ISO-8601, a local time such as 'at 22:00', 'tomorrow 9:30', 'friday 9am' or 'tonight', or relative forms such as '+10m'"
         ) from exc
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=local.tzinfo)

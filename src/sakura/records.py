@@ -172,7 +172,7 @@ def step(day: date, every: str, times: int = 1) -> date:
 
 
 def parse_day(value: Any, today: date) -> date:
-    """2026-12-31, today, tomorrow, yesterday, +10d, in 3 weeks, or a Nepali date as BS 2083-09-16 or 10 Poush."""
+    """2026-12-31, today, tomorrow, yesterday, +10d, in 3 weeks, -2d, 3 days ago, or a Nepali date as BS 2083-09-16 or 10 Poush."""
     text = " ".join(str(value or "").lower().split())
     if is_nepali(text) or re.search("[०-९]", text):
         text, own_digits = text.translate(BACK), bool(re.search("[०-९]", text))
@@ -188,6 +188,8 @@ def parse_day(value: Any, today: date) -> date:
         return today + timedelta(days=(("mon", "tues", "wednes", "thurs", "fri", "satur", "sun").index(match[1]) - today.weekday() - 1) % 7 + 1)
     if match := re.fullmatch(r"(?:\+|in )\s*(.+)", text):
         return step(today, parse_every(match[1]))
+    if match := re.fullmatch(r"-\s*(\d{1,4} ?(?:d|w|m|y))|(\d{1,4} (?:day|week|month|year)s?) ago", text):
+        return step(today, parse_every(match[1] or match[2]), -1)
     if match := re.fullmatch(r"(?:bs )(\d{4})-(\d{1,2})-(\d{1,2})|(\d{4})-(\d{1,2})-(\d{1,2}) bs", text):
         year, month, day = (int(each) for each in match.groups() if each)
         try:

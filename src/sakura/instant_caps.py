@@ -451,6 +451,9 @@ def _lookup_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             place = item["fields"].get("place") or item["fields"].get("file")
             if place:
                 record_results.append({"kind": "record", "id": item["id"], "text": f"{item['title']}: {place}"[:200]})
+        for item in ctx.records.list(words=" ".join(terms))[:20]:  # what is only called so: "the gate thing" is a task
+            if all(each["id"] != item["id"] for each in record_results) and all(term in item["title"].casefold() for term in terms):
+                record_results.append({"kind": "record", "id": item["id"], "text": f"{item['title']} ({item['kind']}" + (f", due {item['next_due']}" if item.get("next_due") else "") + ")"})
     results = [*record_results[:3], *document_results[:3], *note_results[:3], *file_results[:6]]
     return {
         "query": query,
@@ -537,7 +540,7 @@ def _lookup_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
 def lookup_capability() -> Capability:
     return Capability(
         id="lookup.find",
-        description="Where something is: a thing of the owner with its place, a file, a note or a line in a document.",
+        description="Where or what something is: a thing, task or bill of the owner by its name, a file, a note or a line in a document.",
         args={
             "query": ArgSpec(
                 "str", "name or words", required=True, pattern=r"(?!-).{1,100}"

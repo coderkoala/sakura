@@ -1624,6 +1624,9 @@ sakura ask "put milk powder on my shopping list"
 sakura ask "move the gate to monday"
 sakura ask "Asha got a new number, 9851000002"      # the old one stays behind it
 sakura ask "cancel my film subscription"            # in your records; the company still has to be told
+sakura ask "make the plumber reminder tomorrow at 9"  # or: cancel the plumber reminder
+sakura ask "find the pdf I downloaded yesterday"
+sakura remind "buy cake" "friday 9am"               # also tonight, tomorrow morning
 sakura ask "where did I put my passport?"           # the place of an `item` record comes before files
 ```
 

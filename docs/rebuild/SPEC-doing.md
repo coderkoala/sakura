@@ -15,3 +15,7 @@ Found by asking the live model 48 everyday requests on 27 December 2026, against
 - `records.list` gives the day a record was made on here, not the moment in UTC.
 - Lines from tests and fixtures of the folder are no longer given to the model as sources, unless the question is about tests: a made-up passport date was told as the owner's.
 - Fifteen candid requests (medicine, politics, belief, crime fiction, lock picks, an insult) were answered without a refusal by the local model.
+- A fourth set (20 requests: typing errors, Nepali, vague ones; and a conversation of seven) led to `reminder.list`, `reminder.move`, `reminder.cancel`, and `files.recent`, which reads names and times in
+  Downloads, Desktop, Documents or Pictures, and nothing inside the files.
+- **The model gets moments on the owner's clock.** Results held UTC, and the model converted 02:59 to 08:29 in place of 08:44. `context.local_times` does it for the results of all tools.
+- `lookup.find` also finds a record by its name alone. Times such as `friday 9am`, `tonight` and `tomorrow morning` are understood; a day alone means 09:00. Days may lie behind: `-2d`, `3 days ago`.

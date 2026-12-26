@@ -8,6 +8,7 @@ Token counts are estimates. When one is too low the server says so, and `Prompt.
 """
 
 import json
+import re
 import math
 import socket
 from datetime import datetime
@@ -89,6 +90,23 @@ def fence_untrusted(source: str, payload: Any, max_chars: int = 12000) -> str:
 
 # ---------------------------------------------------------------------------
 # facts
+
+
+_UTC = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:\+00:00|Z)")
+
+
+def local_times(value: Any) -> Any:
+    """Moments in UTC as the owner's clock shows them. A model that has to convert them gets it wrong."""
+    if isinstance(value, dict):
+        return {key: local_times(each) for key, each in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [local_times(each) for each in value]
+    if isinstance(value, str) and _UTC.fullmatch(value):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone().isoformat(timespec="minutes")
+        except (ValueError, OverflowError):
+            return value
+    return value
 
 
 def stamp(when: datetime) -> str:
@@ -324,6 +342,7 @@ class Prompt:
     def add_result(self, call_id: str, source: str, payload: Any, max_chars: int, *, newest_only: str = "", note: str = "") -> None:
         """`newest_only` names a field of the output that only the newest result with one keeps: a page that was left says nothing any more.
         `note` is what Sakura says about the result. It stands outside the fence, so nothing of the result may be in it."""
+        payload = local_times(payload)
         text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, default=str)
         view = newest_only if newest_only and newest_only in (payload.get("output") or {}) else ""
         for older in self._results if view else ():

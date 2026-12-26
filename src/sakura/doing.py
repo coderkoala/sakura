@@ -3,18 +3,23 @@
 Each has had a command. As tools of the local model they are shown and approved one by one like every other change.
 """
 
+import os
+import re
+import time
 import json
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
+from pathlib import Path
 from typing import Any, Callable
 
 from .amounts import money
-from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .captures import CaptureError
 from .contacts import ContactError, city_today, normalize_contact_entry
 from .devices import DeviceError
 from .drafts import DraftError, normalize_draft_entry
+from .instant_caps import SKIP_DIRS
 from .jobs import JobError, parse_when
 from .phonebox import board
 from .records import KINDS, RecordError, clean_fields, line, parse_day
@@ -62,6 +67,73 @@ def _reminded(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, An
     job = _jobs(ctx).get(output["id"])
     good = job["kind"] == "reminder" and job["due_at"] == output["at"] and job["payload"]["message"] == args["message"].strip()
     return VerificationResult(good, "the reminder is set" if good else "the reminder is not as it was asked for")
+
+
+def _coming(ctx: CapabilityContext) -> list[dict[str, Any]]:
+    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"]} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
+    return sorted(rows, key=lambda each: each["at"])
+
+
+def _which(ctx: CapabilityContext, what: str) -> dict[str, Any]:
+    """The one reminder that is meant: by its number or by words that it holds."""
+    rows, words = _coming(ctx), set(re.findall(r"[^\W_]+", what.casefold())) - {"the", "a", "my", "to", "reminder", "remind", "me", "about", "one"}
+    fitting = [each for each in rows if each["id"] == what.strip()] or [each for each in rows if words and words <= set(re.findall(r"[^\W_]+", each["message"].casefold()))]
+    if len(fitting) != 1:
+        said = "; ".join(f"{each['message']} ({_local(each['at'])}, {each['id']})" for each in (fitting or rows)[:8])
+        if not fitting and ctx.records is not None and (known := [each for each in ctx.records.list() if words and words <= set(re.findall(r"[^\W_]+", each["title"].casefold()))]):
+            raise JobError(f"no reminder fits {what!r}, but the {known[0]['kind']} #{known[0]['id']} {known[0]['title']} does: use records.edit or records.close for it")
+        raise JobError((f"several reminders fit {what!r}" if fitting else f"no reminder fits {what!r}") + (f": {said}" if said else ". None is set"))
+    return fitting[0]
+
+
+def _put(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    old, due = _which(ctx, args["what"]), _due({"when": args["when"]})
+    job = _jobs(ctx).get(old["id"])
+    made = _jobs(ctx).submit_reminder(old["message"], due_at=due, interval_seconds=job["interval_seconds"], nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")))
+    _jobs(ctx).cancel(old["id"])
+    return {"id": made["id"], "old": old["id"], "message": old["message"], "at": made["due_at"]}
+
+
+def _was_put(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = _jobs(ctx).get(output["old"])["state"] == "cancelled" and any(each["id"] == output["id"] and each["at"] == output["at"] for each in _coming(ctx))
+    return VerificationResult(good, "it comes once, at the new time" if good else "the reminders are not as they were asked for")
+
+
+def _drop(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    old = _which(ctx, args["what"])
+    _jobs(ctx).cancel(old["id"])
+    return old
+
+
+def _dropped(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = _jobs(ctx).get(output["id"])["state"] == "cancelled"
+    return VerificationResult(good, "it will not come" if good else "it is still set")
+
+
+PLACES = ("Downloads", "Desktop", "Documents", "Pictures")
+
+
+def _recent(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    root = Path.home() / args.get("folder", "Downloads")
+    ending, words = "." + args.get("ending", "").lower().lstrip("."), args.get("words", "").casefold().split()
+    since, found, seen = time.time() - 86400 * args.get("days", 30), [], 0
+    for current, folders, names in os.walk(root, followlinks=False):
+        deep = len(Path(current).relative_to(root).parts)
+        folders[:] = [each for each in folders if deep < 2 and not each.startswith(".") and each not in SKIP_DIRS and not is_sensitive_path(Path(current) / each)]
+        for name in names:
+            path, seen = Path(current) / name, seen + 1
+            if seen > 20_000:
+                break
+            if name.startswith(".") or path.is_symlink() or (ending != "." and path.suffix.lower() != ending) or any(each not in name.casefold() for each in words) or is_sensitive_path(path):
+                continue
+            try:
+                moment = path.stat().st_mtime
+            except OSError:
+                continue
+            if moment >= since:
+                found.append((moment, path))
+    found.sort(key=lambda each: -each[0])
+    return {"folder": str(root), "items": [{"name": path.name, "path": str(path), "at": datetime.fromtimestamp(moment, timezone.utc).isoformat(timespec="seconds")} for moment, path in found[:10]]}
 
 
 def _expense(args: dict[str, Any]) -> dict[str, Any]:
@@ -237,11 +309,32 @@ def doing_capabilities() -> list[Capability]:
         return Capability(id=name, description=says, args=args, risk=frozenset({"modify"}), permission="change what you keep in Sakura", idempotency="not safe to repeat", rollback=undo,
                           preview_fn=_guard(effect), run_fn=_guard(run), verify_fn=verify, answer_fn=answer, timeout_s=10.0, on_shelf=True, model_local_only=True, log_fn=_quiet, phrases=phrases)
 
+    def look(name: str, says: str, args: dict[str, ArgSpec], effect: str, run: Any, answer: Any, examples: Any, phrases: tuple[str, ...]) -> Capability:
+        return Capability(id=name, description=says, args=args, risk=frozenset({"read"}), permission=effect, idempotency="read-only; safe to retry", rollback="none needed (read-only)",
+                          preview_fn=lambda given, ctx: {"mutates": False, "effect": effect}, run_fn=_guard(run), answer_fn=answer, timeout_s=10.0, on_shelf=True, model_local_only=True, log_fn=_quiet,
+                          verify_fn=lambda ctx, given, output: VerificationResult(isinstance(output.get("items"), list), "read"), examples=examples, phrases=phrases)
+
     return [
+        look("reminder.list", "Which reminders are set, and when each comes.", {}, "read your reminders", lambda ctx, args: {"items": _coming(ctx)[:50]},
+             lambda ctx, args, output: [f"- {_local(each['at'])}: {each['message']}" for each in output["items"]] or ["No reminder is set."],
+             (("what reminders do I have", {}), ("show my reminders", {}), ("which reminders are set", {}), ("list my reminders", {})), ("reminders", "reminder")),
+        look("files.recent", "The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: \"the pdf I downloaded yesterday\". Names and times only.",
+             {"folder": ArgSpec("str", "which one, else Downloads", choices=PLACES), "ending": ArgSpec("str", "only this kind, such as pdf", pattern=r"\.?[A-Za-z0-9]{1,8}"),
+              "words": ArgSpec("str", "only names with these words", max_length=100), "days": ArgSpec("int", "not older than this, else 30", min_value=1, max_value=3660)},
+             "read names of files", _recent, lambda ctx, args, output: [f"- {each['name']} ({_local(each['at'])}): {each['path']}" for each in output["items"]] or [f"Nothing like that is in {output['folder']}."],
+             (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
         make("reminder.set", "Remind the owner of something at a time: a message pops up then. For \"remind me to ...\", not the calendar.",
              {"message": ArgSpec("str", "what to be reminded of, in the owner's words", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},
              lambda args, ctx: {"mutates": True, "effect": f"remind you on {_local(_due(args))}: {args['message']}"}, _remind, _reminded,
              lambda ctx, args, output: f"I will remind you on {_local(output['at'])}: {output['message']}", "sakura jobs cancel ID", ("remind me", "reminder", "सम्झाऊ", "सम्झाउनु", "samjhau")),
+        make("reminder.move", "Move a reminder that is set to another time.",
+             {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},
+             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"move the reminder {old['message']!r} from {_local(old['at'])} to {_local(_due(args))}"})(_which(ctx, args["what"])),
+             _put, _was_put, lambda ctx, args, output: f"I will remind you on {_local(output['at'])}: {output['message']}", "move it back the same way", ("move the reminder", "remind me later", "change the reminder", "make it", "instead")),
+        make("reminder.cancel", "Cancel a reminder that is set, so that it does not come.",
+             {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300)},
+             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"cancel the reminder {old['message']!r} of {_local(old['at'])}"})(_which(ctx, args["what"])),
+             _drop, _dropped, lambda ctx, args, output: f"Cancelled: {output['message']}", "set it again", ("cancel the reminder", "delete the reminder", "don't remind me", "drop", "stop reminding")),
         make("money.spent", "Write down money that was spent: \"I spent 350 rupees on a taxi\".",
              {"amount": ArgSpec("str", "the number", required=True, max_length=30), "what": ArgSpec("str", "on what", required=True, max_length=200),
               "currency": ArgSpec("str", "three letters, else NPR", pattern=r"[A-Za-z]{3}"), "day": ArgSpec("str", "when it was not today", max_length=30)},

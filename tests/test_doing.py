@@ -1,6 +1,8 @@
+import os
 import tempfile
+import time
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -8,9 +10,12 @@ from unittest import mock
 from support import make_app
 
 from sakura.contacts import city_today
+from sakura.context import local_times
 from sakura.dues import last_time
+from sakura.jobs import JobError, parse_when
 from sakura.knowledge import gather, is_example
 from sakura.phonebox import board, open_folder
+from sakura.records import parse_day
 
 
 class DoingTests(unittest.TestCase):
@@ -56,6 +61,66 @@ class DoingTests(unittest.TestCase):
         self.app.records.add("subscription", "Films", due="+9d", fields={"cancel": "films.example/account"})
         self.assertEqual(self.do("records.close", what="Films")["cancel"], "films.example/account")
         self.assertEqual(self.app.records.list("subscription"), [])
+
+    def test_reminders_are_moved_and_cancelled(self):
+        for message in ("call the plumber", "call mum"):
+            self.do("reminder.set", message=message, when="+5h")
+        for name, args in (("reminder.cancel", {}), ("reminder.move", {"when": "tomorrow 9am"})):
+            for what in ("call", "dentist", "the"):
+                self.assertNotIn(self.ask(name, what=what, **args).status, ("approval_required", "succeeded"), what)
+        self.assertNotIn(self.ask("reminder.move", what="mum", when="2020-01-01 09:00").status, ("approval_required", "succeeded"))
+        self.do("reminder.move", what="the plumber", when="tomorrow 9am")
+        rows = self.ask("reminder.list").output["items"]
+        self.assertEqual(sorted(each["message"] for each in rows), ["call mum", "call the plumber"])
+        self.app.jobs.submit_reminder("take vitamin", due_at="+3h", interval_seconds=86400, phone=True)
+        self.do("reminder.move", what="vitamin", when="tomorrow 7am")
+        job = next(each for each in self.app.jobs.list("scheduled") if each["payload"]["message"] == "take vitamin")
+        self.assertEqual((job["interval_seconds"], job["payload"]["phone"]), (86400, True))
+        self.do("reminder.cancel", what="vitamin")
+        self.do("reminder.cancel", what="plumber reminder")
+        self.assertEqual([each["message"] for each in self.ask("reminder.list").output["items"]], ["call mum"])
+
+    def test_what_is_only_called_so(self):
+        self.app.records.add("task", "Fix the gate", due="tomorrow")
+        self.assertIn("Fix the gate (task, due ", str(self.ask("lookup.find", query="gate").output["results"]))
+        self.assertIn("records.edit", self.ask("reminder.move", what="gate", when="tomorrow 9am").error)
+
+    def test_the_model_reads_the_owners_clock(self):
+        with mock.patch.dict("os.environ", {"TZ": "Asia/Kathmandu"}):
+            time.tzset()
+            try:
+                self.assertEqual(local_times({"at": "2026-12-27T02:59:00+00:00", "a": ["2026-12-27T02:59:00Z", "said 2026-12-27T02:59:00Z", 3, "2026-12-27"]}),
+                                 {"at": "2026-12-27T08:44+05:45", "a": ["2026-12-27T08:44+05:45", "said 2026-12-27T02:59:00Z", 3, "2026-12-27"]})
+            finally:
+                os.environ.pop("TZ", None)
+                time.tzset()
+
+    def test_newest_files(self):
+        place = self.tmp / "Downloads"
+        (place / "a").mkdir(parents=True)
+        for name, age in (("old.pdf", 40), ("bill.pdf", 1), ("a/new.PDF", 0), ("x.zip", 0), (".hidden.pdf", 0), ("id_rsa", 0)):
+            (place / name).write_text("x")
+            os.utime(place / name, (time.time() - age * 86400 - 60,) * 2)
+        self.assertEqual([each["name"] for each in self.ask("files.recent", ending="pdf").output["items"]], ["new.PDF", "bill.pdf"])
+        self.assertEqual([each["name"] for each in self.ask("files.recent", ending=".pdf", words="old", days=60).output["items"]], ["old.pdf"])
+        self.assertNotIn("id_rsa", str(self.ask("files.recent").output))
+        self.assertEqual(self.ask("files.recent", folder="Pictures").output["items"], [])
+        self.assertNotEqual(self.ask("files.recent", folder="../.ssh").status, "succeeded")
+
+    def test_times_as_people_say_them(self):
+        now = datetime(2026, 12, 27, 10, 0, tzinfo=timezone(timedelta(hours=5, minutes=45)))  # a Sunday
+        for text, want in (("friday 9am", "2027-01-01 09:00"), ("on monday at 18:30", "2026-12-28 18:30"), ("next sunday", "2027-01-03 09:00"), ("tomorrow", "2026-12-28 09:00"),
+                           ("tomorrow morning", "2026-12-28 08:00"), ("tonight", "2026-12-27 20:00"), ("tonight at 9", "2026-12-27 21:00"), ("this evening", "2026-12-27 18:00"),
+                           ("day after tomorrow 12am", "2026-12-29 00:00"), ("tomorrow 9", "2026-12-28 09:00"), ("tomorrow in the evening", "2026-12-28 18:00"),
+                           ("at 22:00", "2026-12-27 22:00"), ("9am", "2026-12-28 09:00"), ("9:30", "2026-12-28 09:30"), ("today 18:15", "2026-12-27 18:15")):
+            self.assertEqual(datetime.fromisoformat(parse_when(text, now)).astimezone(now.tzinfo).strftime("%Y-%m-%d %H:%M"), want, text)
+        for text in ("today", "9", "friday 25:00", "friday 13pm", "someday", "on", "at"):
+            with self.assertRaises(JobError, msg=text):
+                parse_when(text, now)
+
+    def test_days_behind(self):
+        for text, day in (("-2d", date(2026, 12, 25)), ("3 days ago", date(2026, 12, 24)), ("1 month ago", date(2026, 11, 27)), ("- 1w", date(2026, 12, 20))):
+            self.assertEqual(parse_day(text, date(2026, 12, 27)), day)
 
     def test_changes(self):
         task = self.app.records.add("task", "Fix the gate", due="+1d")
