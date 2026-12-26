@@ -110,6 +110,8 @@ SUBCOMMANDS = [
     "routines",
     "rules",
     "remind",
+    "clip",
+    "tray",
     "remote",
     "mcp",
     "web",

@@ -30,6 +30,7 @@ from .session import SessionError
 TERMINAL_STATES = ("succeeded", "failed", "verification_failed", "cancelled", "denied", "approval_invalid", "approval_required")
 SCHEDULED_APPROVAL_AFTER_SECONDS = 24 * 60 * 60  # an approval for a later run lasts 24 hours after its scheduled time
 SCHEDULED_APPROVAL_SLACK_SECONDS = 10  # covers the truncation to whole seconds between now and due
+MOST_NAGS = 5
 MAX_LOG_CHARS = 100_000  # of what a command, or its check, prints
 ACTIVE_STATES = ("queued", "scheduled", "running", "approval_required")
 WORKER_HEARTBEAT_KEY = "jobs.worker.last_seen"
@@ -429,14 +430,18 @@ class JobManager:
         max_attempts: int = 1,
         retry_base_seconds: int = 60,
         notify: bool = True,
+        nag_seconds: int | None = None,
     ) -> dict[str, Any]:
+        """`nag_seconds`: ask again after that time, up to five times, until the owner says it is done."""
+        if nag_seconds is not None and nag_seconds < 60:
+            raise JobError("ask again after at least a minute")
         if not isinstance(message, str) or not message.strip():
             raise JobError("reminder message must be non-empty")
         if len(message) > 2000:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify)},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
@@ -773,6 +778,10 @@ class JobManager:
             "details": {"logged": logged},
         }
         if verification["passed"]:
+            if payload.get("nag") and payload.get("nag_left", 0) > 0:
+                again = datetime.now(timezone.utc) + timedelta(seconds=payload["nag"])
+                self._insert_job("reminder", {**payload, "nag_left": payload["nag_left"] - 1, "nag_root": payload.get("nag_root") or job_id}, due_at=again.isoformat(timespec="seconds"),
+                                 interval_seconds=None, max_attempts=1, retry_base_seconds=60)
             return self._finish_job(job_id, "succeeded", 0, result, None, verification)
         return self._finish_job(
             job_id, "verification_failed", 0, result, verification["message"], verification
@@ -805,9 +814,9 @@ class JobManager:
             return
         row = self.db.conn.execute("SELECT kind FROM jobs WHERE id = ?", (job_id,)).fetchone()
         # A reminder that the owner set is not held by the hours of sleep, only by the switch and a timer.
-        self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep())
+        self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep(), buttons=row["kind"] == "reminder")
 
-    def announce(self, title: str, body: str, *, job_id: str | None = None, held: bool = False, through: bool = False) -> bool:
+    def announce(self, title: str, body: str, *, job_id: str | None = None, held: bool = False, through: bool = False, buttons: bool = False) -> bool:
         """Keep a notification and show it, unless it is held back. Whether it was shown."""
         title, body = redact_secrets(title)[0][:160], redact_secrets(body)[0][:500]
         self.db.conn.execute(
@@ -822,6 +831,8 @@ class JobManager:
         env = dict(os.environ)
         if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
             return True
+        if buttons and job_id and self._ask_apart(job_id, env):
+            return True
         binary = shutil.which("notify-send", path=env.get("PATH"))
         if not binary:
             return True
@@ -830,6 +841,18 @@ class JobManager:
         except Exception:
             pass
         return True
+
+    def _ask_apart(self, job_id: str, env: dict[str, str]) -> bool:
+        """A pop-up with buttons waits for an answer, and what the worker started ends with the worker. So it gets a unit of its own."""
+        runner = shutil.which("systemd-run", path=env.get("PATH"))
+        if env.get("SAKURA_SYSTEMD_RUN") != "1" or not runner or self.repo_root is None:
+            return False
+        kept = [f"--setenv={name}={env[name]}" for name in ("SAKURA_HOME", "SAKURA_DB", "SAKURA_CONFIG") if env.get(name)]
+        argv = [runner, "--user", "--collect", "--quiet", "--property=RuntimeMaxSec=12h", *kept, str(self.repo_root / "bin" / "sakura"), "remind", "--ask", job_id]
+        try:
+            return run_process(argv, timeout_s=5.0, env=env).returncode == 0
+        except Exception:
+            return False
 
     def _finish_job(
         self,

@@ -1559,13 +1559,16 @@ Then ask: "will it rain tomorrow", "do I need a mask today", "convert 100 USD to
 
 ```bash
 sakura remind "call home" at 18:00       # also: in 20m, tomorrow 9:30; --every 1d; without words, what is coming
+sakura remind "pay rent" at 9:00 --nag 30m   # asks again, up to five times, until Done
+sakura clip                              # what the copied text is good for; `sakura clip on` offers it after each copy
+sakura tray on                           # an icon: what is next, a note, quiet; yellow when something needs you
 sakura rules template > ~/.config/sakura/rules.toml
 sakura rules check                       # what each rule would do now, without doing it
 sakura rules log                         # what fired, what was held back, and why
 ```
 
 A rule says when (a time, an event, new mail, something due, a new file in a watched folder, disk, battery, a failed service, a network, air,
-an exchange rate) and what to do: tell you, note a task, or look something up. A rule can only read. Details: [SPEC-rules.md](rebuild/SPEC-rules.md).
+an exchange rate) and what to do: tell you, note a task, or look something up. A rule can only read. A reminder has buttons: Done, in 10 minutes, in an hour, tomorrow. Details: [SPEC-rules.md](rebuild/SPEC-rules.md).
 
 ## Trips, invoices, a tax year, a sick day
 

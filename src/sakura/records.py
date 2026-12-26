@@ -106,6 +106,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     # things
     Kind("item", "things", "something you own, for the insurance or for finding it", (F("place", "where it is"), F("serial", "serial number"), F("price", "what it cost", "number"),
          F("currency", "such as NPR"), F("bought", "when", "date"), F("file", "photo or receipt")), settles=False),
+    Kind("parcel", "things", "a delivery on its way, until it arrived", (F("number", "tracking number"), F("carrier", "who brings it"), F("shop", "where you ordered")), done="arrived"),
     Kind("warranty", "things", "a purchase and when its warranty ends", (F("serial", "serial number"), F("shop", "where you bought it"), F("bought", "when", "date"), F("file", "receipt")),
          lead_days=30, settles=False, needs_date=True, done="claimed"),
     Kind("vehicle", "things", "service, blue book, insurance or pollution test of a vehicle", (F("vehicle", "which one"), F("km", "reading at the last service", "number")),
