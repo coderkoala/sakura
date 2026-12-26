@@ -62,6 +62,8 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("--dry-run", action="store_true")
     _add_json(sp)
 
+    sp = cs.add_parser("check", help="what is wrong or old in the calendar file; changes nothing")
+    _add_json(sp)
     parser.set_defaults(func=_cmd_calendar)
 
 
@@ -99,6 +101,15 @@ def _cmd_calendar(app: SakuraApp, args) -> int:
                 if not events:
                     print("No calendar events.")
             return 0
+        if sub == "check":
+            from .threads import lint, utc_now
+
+            found = lint(app.calendar, utc_now())
+            if args.json:
+                _emit_json(found)
+            else:
+                print("\n".join(f"- {each['event']}: {each['wrong']}" + (f"  [{each['uid']}]" if each["uid"] else "") for each in found) or "The calendar is in order.")
+            return int(bool(found))
         if sub == "show":
             event = app.calendar.get_event(args.uid, timezone=args.tz)
             if args.json:

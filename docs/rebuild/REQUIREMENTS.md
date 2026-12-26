@@ -1493,6 +1493,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R57` | Work cockpit | Why checks on GitHub are red, pull requests by what they wait for, a page for an incident; no migration | **Implemented** ([SPEC-forge.md](SPEC-forge.md)) |
 | `R58` | Personal assistant | Alerts on the phone through KDE Connect, sending files, the age and proof of backups, one line after a start; no migration | **Implemented** ([SPEC-devices.md](SPEC-devices.md)) |
 | `R59` | Personal assistant | Focus in rounds, what a change does to a day, which reminders help, tax dates and Nepali due dates; no migration | **Implemented** ([SPEC-rounds.md](SPEC-rounds.md)) |
+| `R60` | Personal assistant | Repeating events, changes that keep the rest of the calendar file, the days ahead, notes after a meeting, old notes that fit; no migration | **Implemented** ([SPEC-threads.md](SPEC-threads.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

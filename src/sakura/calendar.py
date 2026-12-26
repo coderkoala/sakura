@@ -191,95 +191,272 @@ def _event_line(name: str, value: str) -> list[str]:
     return _fold(f"{name}:{_escape(value)}") if value else []
 
 
-def _serialize(events: list[dict[str, Any]]) -> str:
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//Sakura//Local Calendar 1.0//EN",
-        "CALSCALE:GREGORIAN",
-    ]
-    for event in sorted(events, key=lambda item: (item["start"], item["uid"])):
-        start = datetime.fromisoformat(event["start"])
-        end = datetime.fromisoformat(event["end"])
-        lines.append("BEGIN:VEVENT")
-        lines.extend(_fold("UID:" + event["uid"]))
-        lines.extend(_fold("DTSTAMP:" + _ics_dt(datetime.fromisoformat(event["updated_at"]))))
-        lines.extend(_fold("CREATED:" + _ics_dt(datetime.fromisoformat(event["created_at"]))))
-        lines.extend(_fold("LAST-MODIFIED:" + _ics_dt(datetime.fromisoformat(event["updated_at"]))))
-        lines.extend(_fold("DTSTART:" + _ics_dt(start)))
-        lines.extend(_fold("DTEND:" + _ics_dt(end)))
-        lines.extend(_event_line("SUMMARY", event["summary"]))
-        lines.extend(_event_line("DESCRIPTION", event["description"]))
-        lines.extend(_event_line("LOCATION", event["location"]))
-        lines.append("END:VEVENT")
-    lines.append("END:VCALENDAR")
-    return "\r\n".join(lines) + "\r\n"
-
-
-def _parse_ics(text: str, default_tz: Any) -> list[dict[str, Any]]:
-    events: list[dict[str, Any]] = []
-    inside = False
-    raw: list[str] = []
-    seen_uids: set[str] = set()
-    for line in _unfold(text):
-        if line.strip() == "BEGIN:VEVENT":
-            inside = True
-            raw = []
-            continue
-        if line.strip() == "END:VEVENT":
-            if not inside:
+def _changed(text: str, default_tz: Any, change: dict[str, dict[str, Any] | None], new: dict[str, Any] | None = None) -> str:
+    """The same file with some events changed (None: taken out) and one added. All the rest stays as it is."""
+    if not text.strip():
+        text = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Sakura//Local Calendar 1.0//EN\nCALSCALE:GREGORIAN\nEND:VCALENDAR\n"
+    out: list[str] = []
+    for is_event, lines in _blocks(text):
+        if is_event and lines[-1].strip() == "END:VEVENT":
+            uid = _read_block(lines, default_tz)["uid"]
+            if uid in change:
+                after = change[uid]
+                out += _event_lines(after, _others(lines)) if after else []
                 continue
-            inside = False
-            props: dict[str, tuple[str, dict[str, str]]] = {}
-            for prop in raw:
-                head, sep, value = prop.partition(":")
-                if not sep:
-                    continue
-                parts = head.split(";")
-                name = parts[0].strip().upper()
-                params: dict[str, str] = {}
-                for part in parts[1:]:
-                    key, _, val = part.partition("=")
-                    params[key.strip().upper()] = val.strip().strip('"')
+        out += lines
+    if new is not None:
+        ends = [index for index, line in enumerate(out) if line.strip() == "END:VCALENDAR"]
+        if not ends:
+            raise CalendarError("the calendar file has no end: END:VCALENDAR is missing")
+        out[ends[-1]: ends[-1]] = _event_lines(new, [])
+    return "\r\n".join(out).rstrip("\r\n") + "\r\n"
+
+
+OWN = frozenset({"UID", "DTSTAMP", "CREATED", "LAST-MODIFIED", "DTSTART", "DTEND", "DURATION", "SUMMARY", "DESCRIPTION", "LOCATION"})
+SEEN_DAYS = 400  # how far back and ahead a repeating event is written out
+WEEKDAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
+
+
+def _prop(line: str) -> tuple[str, dict[str, str], str]:
+    """Name, parameters and value. A colon inside quotes belongs to a parameter."""
+    match = re.match(r'((?:[^":]|"[^"]*")*):(.*)', line, re.DOTALL)
+    if not match:
+        return "", {}, ""
+    parts = re.findall(r'(?:[^";]|"[^"]*")+', match[1])
+    params = {}
+    for part in parts[1:]:
+        key, _, val = part.partition("=")
+        params[key.strip().upper()] = val.strip().strip('"')
+    return parts[0].strip().upper() if parts else "", params, match[2]
+
+
+def _duration(value: str) -> timedelta:
+    match = re.fullmatch(r"\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", value.strip().upper())
+    if not match or not any(match.groups()):
+        raise CalendarError(f"invalid ICS duration: {value}")
+    weeks, days, hours, minutes, seconds = (int(each or 0) for each in match.groups())
+    return timedelta(weeks=weeks, days=days, hours=hours, minutes=minutes, seconds=seconds)
+
+
+def _blocks(text: str) -> list[tuple[bool, list[str]]]:
+    """The file in pieces: (is an event, its lines as they are)."""
+    out: list[tuple[bool, list[str]]] = [(False, [])]
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if line.strip() == "BEGIN:VEVENT":
+            out.append((True, []))
+        out[-1][1].append(line)
+        if line.strip() == "END:VEVENT" and out[-1][0]:
+            out.append((False, []))
+    return [each for each in out if each[1]]
+
+
+def _read_block(lines: list[str], default_tz: Any) -> dict[str, Any]:
+    """One event. What stands in an alarm inside it is not about the event."""
+    props: dict[str, tuple[str, dict[str, str]]] = {}
+    skipped: list[tuple[str, dict[str, str]]] = []
+    depth = 0
+    for line in _unfold("\n".join(lines))[1:-1]:
+        if line.startswith("BEGIN:"):
+            depth += 1
+        elif line.startswith("END:"):
+            depth -= 1
+        elif not depth:
+            name, params, value = _prop(line)
+            if name == "EXDATE":
+                skipped += [(each, params) for each in value.split(",")]
+            elif name:
                 props[name] = (value, params)
-            if "DTSTART" not in props:
-                raise CalendarError("calendar event is missing DTSTART")
-            start = _parse_ics_dt(*props["DTSTART"], default_tz)
-            if "DTEND" in props:
-                end = _parse_ics_dt(*props["DTEND"], default_tz)
+    if "DTSTART" not in props:
+        raise CalendarError("calendar event is missing DTSTART")
+    start = _parse_ics_dt(*props["DTSTART"], default_tz)
+    value, params = props["DTSTART"]
+    whole_day = params.get("VALUE", "").upper() == "DATE" or len(value.strip()) == 8
+    if "DTEND" in props:
+        end = _parse_ics_dt(*props["DTEND"], default_tz)
+    elif "DURATION" in props:
+        end = start + _duration(props["DURATION"][0])
+    else:
+        end = start + (timedelta(days=1) if whole_day else timedelta(hours=1))
+    if end <= start:
+        raise CalendarError("calendar event ends before or at its start")
+    uid = _unescape(props.get("UID", ("", {}))[0]).strip()
+    if not uid:
+        uid = "imported-" + hashlib.sha256(
+            f"{start.isoformat()}|{end.isoformat()}|{props.get('SUMMARY', ('', {}))[0]}".encode()
+        ).hexdigest()[:12] + "@sakura.local"
+    stamp = _parse_ics_dt(*props["DTSTAMP"], default_tz) if "DTSTAMP" in props else start
+    created = _parse_ics_dt(*props["CREATED"], default_tz) if "CREATED" in props else stamp
+    updated = _parse_ics_dt(*props["LAST-MODIFIED"], default_tz) if "LAST-MODIFIED" in props else created
+    event = {
+        "uid": uid,
+        "summary": _unescape(props.get("SUMMARY", ("", {}))[0]).strip() or "(untitled)",
+        "start": _iso(start),
+        "end": _iso(end),
+        "description": _unescape(props.get("DESCRIPTION", ("", {}))[0]),
+        "location": _unescape(props.get("LOCATION", ("", {}))[0]),
+        "created_at": _iso(created),
+        "updated_at": _iso(updated),
+    }
+    if "RECURRENCE-ID" in props:
+        event["instead_of"] = _iso(_parse_ics_dt(*props["RECURRENCE-ID"], default_tz))
+    if "RRULE" in props:
+        event["repeats"] = props["RRULE"][0].strip().upper()
+        event["_zone"] = _zone(params["TZID"])[0] if params.get("TZID") else timezone.utc if value.strip().upper().endswith("Z") else default_tz
+        event["_skipped"] = {_iso(_parse_ics_dt(each, how, default_tz)) for each, how in skipped}
+    return event
+
+
+def _month_days(year: int, month: int, byday: list[tuple[int, int]], number: int | None, day: int) -> list[date]:
+    last = calendar_days(year, month)
+    if byday:
+        out = []
+        for nth, weekday in byday:
+            fitting = [each for each in range(1, last + 1) if date(year, month, each).weekday() == weekday]
+            picked = fitting if nth == 0 else fitting[nth - 1: nth] if nth > 0 else fitting[nth:][:1] if -nth <= len(fitting) else []
+            out += [date(year, month, each) for each in picked]
+        return sorted(set(out))
+    wanted = day if number is None else number if number > 0 else last + 1 + number
+    return [date(year, month, wanted)] if 1 <= wanted <= last else []
+
+
+def calendar_days(year: int, month: int) -> int:
+    return ((date(year + month // 12, month % 12 + 1, 1)) - date(year, month, 1)).days
+
+
+def rule_dates(rule: str, first: datetime, until: datetime) -> list[datetime] | None:
+    """When a repeating event starts, up to `until`. None: a rule that is not understood. The clock time stays the same in the zone of `first`."""
+    parts = dict(each.split("=", 1) for each in rule.split(";") if "=" in each)
+    every = parts.pop("FREQ", "")
+    monday_first = parts.pop("WKST", "MO") == "MO"
+    try:
+        step, count = int(parts.pop("INTERVAL", "1")), int(parts.pop("COUNT", "0"))
+        stop = parts.pop("UNTIL", "")
+        if stop:
+            end = _parse_ics_dt(stop, {}, first.tzinfo) + (timedelta(days=1, seconds=-1) if len(stop) == 8 else timedelta(0))
+            until = min(until, end)
+        byday = []
+        for each in parts.pop("BYDAY", "").split(","):
+            if each:
+                match = re.fullmatch(r"([+-]?\d)?([A-Z]{2})", each)
+                if not match or (match[1] and every != "MONTHLY"):
+                    return None
+                byday.append((int(match[1] or 0), WEEKDAYS.index(match[2])))
+        number = int(parts.pop("BYMONTHDAY")) if "BYMONTHDAY" in parts else None
+        if "BYMONTH" in parts and (every != "YEARLY" or int(parts.pop("BYMONTH")) != first.month):
+            return None
+    except (ValueError, CalendarError):
+        return None
+    if (parts or step < 1 or every not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY") or (every == "DAILY" and (byday or number)) or (every == "WEEKLY" and number)
+            or (every == "YEARLY" and (byday or number not in (None, first.day))) or (every == "WEEKLY" and byday and step > 1 and not monday_first)):
+        return None
+    found: list[datetime] = []
+    monday = first.date() - timedelta(days=first.weekday())
+    for turn in range(40_000):
+        try:
+            if every == "DAILY":
+                days, begin = [first.date() + timedelta(days=turn * step)], first.date() + timedelta(days=turn * step)
+            elif every == "WEEKLY":
+                begin = monday + timedelta(weeks=turn * step)
+                days = sorted(begin + timedelta(days=weekday) for _, weekday in (byday or [(0, first.weekday())]))
             else:
-                end = start + timedelta(hours=1)
-            if end <= start:
-                raise CalendarError("calendar event ends before or at its start")
-            uid = _unescape(props.get("UID", ("", {}))[0]).strip()
-            if not uid:
-                uid = "imported-" + hashlib.sha256(
-                    f"{start.isoformat()}|{end.isoformat()}|{props.get('SUMMARY', ('', {}))[0]}".encode()
-                ).hexdigest()[:12] + "@sakura.local"
-            if uid in seen_uids:
-                raise CalendarError(f"duplicate calendar event UID: {uid}")
-            seen_uids.add(uid)
-            stamp = _parse_ics_dt(*props["DTSTAMP"], default_tz) if "DTSTAMP" in props else start
-            created = _parse_ics_dt(*props["CREATED"], default_tz) if "CREATED" in props else stamp
-            updated = _parse_ics_dt(*props["LAST-MODIFIED"], default_tz) if "LAST-MODIFIED" in props else created
-            summary = _unescape(props.get("SUMMARY", ("", {}))[0]).strip() or "(untitled)"
-            events.append(
-                {
-                    "uid": uid,
-                    "summary": summary,
-                    "start": _iso(start),
-                    "end": _iso(end),
-                    "description": _unescape(props.get("DESCRIPTION", ("", {}))[0]),
-                    "location": _unescape(props.get("LOCATION", ("", {}))[0]),
-                    "created_at": _iso(created),
-                    "updated_at": _iso(updated),
-                }
-            )
+                months = first.month - 1 + turn * step * (12 if every == "YEARLY" else 1)
+                begin = date(first.year + months // 12, months % 12 + 1, 1)
+                days = _month_days(begin.year, begin.month, byday, number, first.day)
+        except (OverflowError, ValueError):
+            break
+        if datetime.combine(begin, time.min, tzinfo=first.tzinfo) > until:
+            break
+        for day in days:
+            at = datetime.combine(day, first.time(), tzinfo=first.tzinfo)
+            if at < first:
+                continue
+            if at > until or (count and len(found) >= count):
+                return found
+            found.append(at)
+    return found
+
+
+def _written_out(event: dict[str, Any], moved: set[str], now: datetime) -> list[dict[str, Any]]:
+    """A repeating event as single ones, around today. A rule that is not understood gives the first one only."""
+    plain = {key: value for key, value in event.items() if not key.startswith("_")}
+    start, end = datetime.fromisoformat(event["start"]), datetime.fromisoformat(event["end"])
+    dates = rule_dates(event["repeats"], start.astimezone(event["_zone"]), now + timedelta(days=SEEN_DAYS))
+    if dates is None:
+        return [plain]
+    out = []
+    for at in dates:
+        begin = _iso(at)
+        if datetime.fromisoformat(begin) + (end - start) < now - timedelta(days=SEEN_DAYS) or begin in event["_skipped"] or begin in moved:
             continue
-        if inside:
-            raw.append(line)
+        out.append({**plain, "uid": f"{event['uid']}#{at:%Y%m%dT%H%M}", "start": begin, "end": _iso(at.astimezone(timezone.utc) + (end - start))})
+    return out
+
+
+def _parse_ics(text: str, default_tz: Any, now: datetime | None = None) -> list[dict[str, Any]]:
+    """All events. Those that repeat are written out."""
+    base = _base_events(text, default_tz)
+    moved: dict[str, set[str]] = {}
+    for event in base:
+        if "instead_of" in event:
+            moved.setdefault(event["uid"], set()).add(event["instead_of"])
+    events = []
+    for event in base:
+        if "repeats" in event:
+            events += _written_out(event, moved.get(event["uid"], set()), now or datetime.now(timezone.utc))
+        elif "instead_of" in event:
+            events.append({**{key: value for key, value in event.items() if key != "instead_of"}, "uid": f"{event['uid']}#{datetime.fromisoformat(event['instead_of']):%Y%m%dT%H%MZ}"})
+        else:
+            events.append(event)
     events.sort(key=lambda item: (item["start"], item["uid"]))
     return events
+
+
+def _base_events(text: str, default_tz: Any) -> list[dict[str, Any]]:
+    """The events as the file has them, one for each entry."""
+    events, seen = [], set()
+    for is_event, lines in _blocks(text):
+        if not is_event or lines[-1].strip() != "END:VEVENT":
+            continue
+        event = _read_block(lines, default_tz)
+        key = (event["uid"], event.get("instead_of"))
+        if key in seen:
+            raise CalendarError(f"duplicate calendar event UID: {event['uid']}")
+        seen.add(key)
+        events.append(event)
+    return events
+
+
+def _event_lines(event: dict[str, Any], kept: list[str]) -> list[str]:
+    return [
+        "BEGIN:VEVENT",
+        *_fold("UID:" + event["uid"]),
+        "DTSTAMP:" + _ics_dt(datetime.fromisoformat(event["updated_at"])),
+        "CREATED:" + _ics_dt(datetime.fromisoformat(event["created_at"])),
+        "LAST-MODIFIED:" + _ics_dt(datetime.fromisoformat(event["updated_at"])),
+        "DTSTART:" + _ics_dt(datetime.fromisoformat(event["start"])),
+        "DTEND:" + _ics_dt(datetime.fromisoformat(event["end"])),
+        *_event_line("SUMMARY", event["summary"]),
+        *_event_line("DESCRIPTION", event["description"]),
+        *_event_line("LOCATION", event["location"]),
+        *kept,
+        "END:VEVENT",
+    ]
+
+
+def _others(lines: list[str]) -> list[str]:
+    """What an event has besides the fields that Sakura writes: people, alarms, categories."""
+    kept: list[str] = []
+    depth, keep = 0, False
+    for line in lines[1:-1]:
+        if not line.startswith((" ", "\t")):
+            if line.startswith("BEGIN:"):
+                depth += 1
+            keep = depth > 0 or _prop(line)[0] not in OWN
+            if line.startswith("END:"):
+                depth -= 1
+        if keep and line:
+            kept.append(line)
+    return kept
 
 
 def _ceil_5(when: datetime) -> datetime:
@@ -334,8 +511,20 @@ class CalendarStore:
         tz, _name = self._default_zone()
         return _parse_ics(text, tz)
 
-    def _write_events(self, events: list[dict[str, Any]]) -> None:
-        write_private_text(self.path, _serialize(events))
+    def base_events(self) -> list[dict[str, Any]]:
+        """As the file has them: a repeating event once."""
+        return _base_events(self.raw_text() or "", self._default_zone()[0])
+
+    def _write(self, change: dict[str, dict[str, Any] | None], new: dict[str, Any] | None = None) -> None:
+        write_private_text(self.path, _changed(self.raw_text() or "", self._default_zone()[0], change, new))
+
+    def _own(self, ref: str) -> dict[str, Any]:
+        """The entry in the file that a change is about."""
+        text = str(ref or "").strip()
+        event = self._resolve([each for each in self.base_events() if "instead_of" not in each], text.partition("#")[0])
+        if "#" in text and "repeats" in event:
+            raise CalendarError(f"this is one of an event that repeats, and I can only delete all of them, with its UID {event['uid']}")
+        return {key: value for key, value in event.items() if not key.startswith("_")}
 
     def _resolve(self, events: list[dict[str, Any]], ref: str) -> dict[str, Any]:
         if not isinstance(ref, str) or not ref.strip():
@@ -384,7 +573,10 @@ class CalendarStore:
         return out
 
     def get_event(self, uid: str, *, timezone: str | None = None) -> dict[str, Any]:
-        event = self._resolve(self.read_events(), uid)
+        events = self.read_events()
+        event = next((each for each in events if each["uid"] == str(uid).strip()), None)
+        if event is None:
+            event = {key: value for key, value in self._resolve([each for each in self.base_events() if "instead_of" not in each], uid).items() if not key.startswith("_")}
         return self._out_event(event, timezone)
 
     def add_event(
@@ -408,7 +600,7 @@ class CalendarStore:
             raise CalendarError("calendar end must be after start")
         if end_at - start_at > timedelta(days=MAX_SPAN_DAYS):
             raise CalendarError(f"calendar event may span at most {MAX_SPAN_DAYS} days")
-        events = self.read_events()
+        self.base_events()  # a file that cannot be read is not written to
         uid = uuid.uuid4().hex[:12] + "@sakura.local"
         stamp = _iso(now or datetime.now(timezone.utc))
         event = {
@@ -421,8 +613,7 @@ class CalendarStore:
             "created_at": stamp,
             "updated_at": stamp,
         }
-        events.append(event)
-        self._write_events(events)
+        self._write({}, event)
         return self._out_event(event, tz_name)
 
     def edit_event(
@@ -437,8 +628,9 @@ class CalendarStore:
         timezone_name: str | None = None,
         now: datetime | None = None,
     ) -> dict[str, Any]:
-        events = self.read_events()
-        event = self._resolve(events, uid)
+        event = self._own(uid)
+        if "repeats" in event:
+            raise CalendarError("this event repeats, and I cannot change those. Change it in the program it comes from")
         tz, tz_name = self.zone(timezone_name)
         updated = dict(event)
         if summary is not None:
@@ -456,15 +648,12 @@ class CalendarStore:
         if datetime.fromisoformat(updated["end"]) - datetime.fromisoformat(updated["start"]) > timedelta(days=MAX_SPAN_DAYS):
             raise CalendarError(f"calendar event may span at most {MAX_SPAN_DAYS} days")
         updated["updated_at"] = _iso(now or datetime.now(timezone.utc))
-        events = [updated if item["uid"] == event["uid"] else item for item in events]
-        self._write_events(events)
+        self._write({event["uid"]: updated})
         return self._out_event(updated, tz_name)
 
     def delete_event(self, uid: str) -> dict[str, Any]:
-        events = self.read_events()
-        event = self._resolve(events, uid)
-        remaining = [item for item in events if item["uid"] != event["uid"]]
-        self._write_events(remaining)
+        event = self._own(uid)
+        self._write({event["uid"]: None})
         return {"deleted": event["uid"], "event": event}
 
     def available(

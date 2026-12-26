@@ -1604,6 +1604,20 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## The days ahead, meetings, old notes
+
+```bash
+sakura ahead                             # seven days: events, what is due, holidays, what is too tight
+sakura calendar check                    # duplicates, events that cannot be read, series that ended; changes nothing
+sakura after Standup --decided "Ship on Monday" --todo "Write the notes"
+sakura again database migration          # old lessons, decisions and notes that fit; without words, those that fit your tasks
+sakura links                             # people, projects and places, and what names them
+sakura everywhere passport               # all stores, saved pages and past conversations
+sakura top 4 9 12                        # what matters tomorrow; `sakura dash` shows it then
+```
+
+Repeating events are shown one by one, 400 days back and ahead. Details: [SPEC-threads.md](rebuild/SPEC-threads.md).
+
 ## Rounds, what if, tax dates
 
 ```bash
