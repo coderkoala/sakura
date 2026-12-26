@@ -7,10 +7,13 @@ from datetime import date, datetime, timezone
 from types import SimpleNamespace
 from typing import Any
 
+from .amounts import lines as amount_lines
+from .amounts import plain, ways
 from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .devices import backup_lines, backups
+from .dues import deadline_lines, deadlines, last_time, last_time_lines
 from .goals import GoalError
 from .onpages import dearer, pages
 from .pictures import heat
@@ -53,8 +56,15 @@ def _heat_lines(output: dict[str, Any]) -> list[str]:
 
 
 def _page_lines(output: dict[str, Any]) -> list[str]:
-    return [f"{each['title']}: " + (f"stopped, {each['problem']}" if each["stopped"] else each["problem"] or (f"{each['value']:,g}" if each["value"] is not None else " ".join(each["text"].split())[:160] or "not looked at yet"))
+    return [f"{each['title']}: " + (f"stopped, {each['problem']}" if each["stopped"] else each["problem"] or (f"{plain(each['value'])}" if each["value"] is not None else " ".join(each["text"].split())[:160] or "not looked at yet"))
             + (f" (looked on {_day(each['at'][:10])})" if each["at"] else "") for each in output["items"]] or ["No page is watched. To watch one: sakura watch add NAME ADDRESS"]
+
+
+def _ways(text: str) -> dict[str, str]:
+    try:
+        return ways(text)
+    except ValueError as exc:
+        raise CapabilityError(str(exc)) from exc
 
 
 def _quiet(value: Any) -> Any:
@@ -110,10 +120,21 @@ def ask_capabilities() -> list[Capability]:
              lambda output: [f"- {each['text']}: {each['times']} times, done {each['done']}, put off {each['later']}, closed {each['closed']}" + (f". {each['idea'].capitalize()}" if each["idea"] else "") for each in output["items"]] or ["There is too little to say yet: a reminder has to come three times."],
              (("which reminders do I ignore", {}), ("which reminders help me", {})), ("ignored reminders",)),
         make("money.dearer", "Subscriptions that cost more than the time before.", lambda ctx, given, now: {"items": dearer(ctx.records)},
-             lambda output: [f"- {each['title']}: {each['now']:,g}, before {each['before']:,g} (+{each['more']:g}%)" for each in output["items"]] or ["No subscription cost more than the time before."],
+             lambda output: [f"- {each['title']}: {plain(each['now'])}, before {plain(each['before'])} (+{each['more']:g}%)" for each in output["items"]] or ["No subscription cost more than the time before."],
              (("did any subscription get more expensive", {}), ("which subscriptions got more expensive", {}), ("which subscriptions got dearer", {})), ("more expensive",)),
         make("history.watched", "What the pages that the owner has watched said last. Looks at no site.", watched, _page_lines,
              (("what do my watched pages say", {}), ("did a watched page change", {}), ("which pages do you watch", {})), ("watched pages",)),
+        make("brief.deadlines", "Every deadline in one dated list: records, promises, goals, renewals, answers, and days read in mail, notes and documents.",
+             lambda ctx, given, now: {"today": city_today().isoformat(), "items": deadlines(ctx, city_today(), given.get("days", 30))},
+             lambda output: deadline_lines(output["items"], date.fromisoformat(output["today"])),
+             (("what are my deadlines", {}), ("show all my deadlines", {}), ("which deadlines are coming up", {}), ("what are my deadlines in the next 60 days", {"days": 60})), ("deadlines", "deadline"),
+             {"days": ArgSpec("int", "how many days ahead", min_value=1, max_value=366)}),
+        make("history.how", "Look here first for how the owner did or set up something before: the steps from lessons, notes, finished tasks, documents and jobs.", lambda ctx, given, now: last_time(ctx, given["what"], city_today()), last_time_lines,
+             (("how did I deploy the website last time", {"what": "deploy the website"}), ("how did I renew my passport last time", {"what": "renew my passport"})), ("last time", "how did I", "steps", "did", "set up", "again"),
+             {"what": ArgSpec("str", "what was done, in a few words", required=True, max_length=200)}),
+        make("nepal.amount", "An amount in lakh and crore, in thousands, in words and in Nepali numerals.", lambda ctx, given, now: _ways(given["amount"]), amount_lines,
+             (("how much is 1234567 in lakh", {"amount": "1234567"}), ("write 1234567 in lakh and crore", {"amount": "1234567"}), ("how many lakh is 45 million", {"amount": "45 million"})), ("lakh", "crore"),
+             {"amount": ArgSpec("str", "such as 1234567 or 2.5 lakh", required=True, max_length=40)}),
         make("calendar.check", "What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended.", lambda ctx, given, now: {"items": lint(ctx.calendar, now)},
              lambda output: [f"- {each['event']}: {each['wrong']}" for each in output["items"]] or ["The calendar is in order."],
              (("is my calendar in order", {}), ("are there duplicates in my calendar", {}), ("what is wrong in my calendar", {})), ("calendar duplicates",)),

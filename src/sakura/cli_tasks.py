@@ -481,6 +481,16 @@ def _come_back(app: SakuraApp) -> None:
         print(f"no look at waiting tasks: {type(exc).__name__}", file=sys.stderr)
 
 
+def _forwarded(app: SakuraApp) -> None:
+    """Mail that the owner sent to himself. A fault here must not make the worker fail."""
+    from .dues import forwarded
+
+    try:
+        forwarded(app)
+    except Exception as exc:
+        print(f"no look at forwarded mail: {type(exc).__name__}", file=sys.stderr)
+
+
 def _pages_when_due(app: SakuraApp) -> None:
     """The pages that the owner has watched. A fault here must not make the worker fail."""
     from .onpages import look_when_due
@@ -625,6 +635,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
             _reading_when_due(app)
             _come_back(app)
             _pages_when_due(app)
+            _forwarded(app)
             if args.json:
                 _emit_json({"processed": processed})
             else:

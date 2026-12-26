@@ -3,6 +3,7 @@
 import sys
 from typing import Any
 
+from .amounts import money
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
 from .contacts import city_today
@@ -118,7 +119,7 @@ def _cmd_records(app: SakuraApp, args: Any) -> int:
                 return 0
             print("\n".join(line(item, today) for item in items) or "There is nothing yet. To add something: sakura records add KIND TITLE")
             if args.kind and get_kind(args.kind).id == "account" and items:
-                print("together: " + ", ".join(f"{value:,g} {currency}" for currency, value in totals(items).items()))
+                print("together: " + ", ".join(money(value, currency) for currency, value in totals(items).items()))
             return 0
         if command == "show":
             item = store.find(args.what, today)

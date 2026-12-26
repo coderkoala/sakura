@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
+from .amounts import money
 from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import ContactError, city_today
@@ -173,7 +174,7 @@ def remind_client(ctx: Any, which: str, today: date) -> dict[str, Any]:
     except ContactError:
         contact = {"name": row["client"], "emails": []}
     late = f"was due on {row['due']}" if row["late"] else f"is due on {row['due']}"
-    body = f"Hi {contact['name'].split()[0]},\n\ninvoice {row['title']} over {_amount(row['open']):,} {row['currency']} {late}. Could you tell me when I can expect the payment?\n\nThank you"
+    body = f"Hi {contact['name'].split()[0]},\n\ninvoice {row['title']} over {money(_amount(row['open']), row['currency'])} {late}. Could you tell me when I can expect the payment?\n\nThank you"
     return ctx.drafts.add(to=contact["emails"][:1], subject=f"Invoice {row['title']}", body=body)
 
 
@@ -189,7 +190,7 @@ def packet_lines(output: dict[str, Any]) -> list[str]:
     lines += [f"- ticket: {each['subject']}  [mail #{each['mail']}]" for each in output["tickets"]]
     lines += [f"- {each['title']}: " + (f"{len(each['left'])} left: {', '.join(each['left'][:6])}" if each["left"] else "all done") for each in output["lists"]]
     if output["spent"]:
-        lines.append("Spent: " + ", ".join(f"{_amount(value):,} {code}" for code, value in output["spent"].items())
+        lines.append("Spent: " + ", ".join(money(_amount(value), code) for code, value in output["spent"].items())
                      + (f", together about {output['spent_npr']:,.0f} NPR at the rates of {output['rates_of']}" if output["spent_npr"] is not None else ""))
     return lines
 
@@ -210,7 +211,7 @@ def missed_lines(output: dict[str, Any]) -> list[str]:
 
 def year_lines(output: dict[str, Any]) -> list[str]:
     def said(sums: dict[str, str]) -> str:
-        return ", ".join(f"{_amount(value):,} {code}" for code, value in sums.items()) or "nothing"
+        return ", ".join(money(_amount(value), code) for code, value in sums.items()) or "nothing"
     lines = [f"{output['year']}, {output['from']} to {output['to']}: {output['count']} expenses, {said(output['all'])}. Invoices paid: {said(output['income'])}."]
     lines += [f"- {title}: {said(sums)}" for title, sums in output["groups"].items()]
     lines += [f"{len(output['receipts'])} mails with a receipt or bill:", *(f"- {each['day']} {each['who']}" + (f", {each['amount']} {each['currency'] or ''}".rstrip() if each["amount"] else "") + f"  [mail #{each['mail']}]"
@@ -219,7 +220,7 @@ def year_lines(output: dict[str, Any]) -> list[str]:
 
 
 def invoice_lines(output: dict[str, Any]) -> list[str]:
-    return [f"- #{each['id']} {each['title']}, {each['client']}: {_amount(each['open']):,} {each['currency']}, " + (f"{each['late']} days late" if each["late"] else f"due {each['due']}") for each in output["items"]] \
+    return [f"- #{each['id']} {each['title']}, {each['client']}: {money(_amount(each['open']), each['currency'])}, " + (f"{each['late']} days late" if each["late"] else f"due {each['due']}") for each in output["items"]] \
         or ["No invoice is open. To add one: sakura records add invoice 2026-14 client=Priya amount=50000 --due +30d"]
 
 

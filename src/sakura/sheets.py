@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from .amounts import money
 from .privacy import write_private_text
 from .records import KINDS, RecordError, line
 
@@ -81,7 +82,7 @@ def inventory(ctx: Any, today: date, days: int = 0) -> list[str]:
     for item in [*ctx.records.list("item", today=today), *ctx.records.list("warranty", today=today)]:
         fields = item["fields"]
         said = [f"serial {fields['serial']}" if fields.get("serial") else "", f"bought {fields['bought']}" if fields.get("bought") else "",
-                f"{fields['price']:,} {fields.get('currency', '')}".strip() if "price" in fields else "", f"in {fields['place']}" if fields.get("place") else "",
+                money(fields["price"], fields.get("currency", "")) if "price" in fields else "", f"in {fields['place']}" if fields.get("place") else "",
                 f"warranty until {item['due_on']}" if item["kind"] == "warranty" else "", f"file: {fields['file']}" if fields.get("file") else ""]
         rows.append(f"{item['title']}: " + "; ".join(each for each in said if each) if any(said) else item["title"])
         if "price" in fields:
@@ -89,7 +90,7 @@ def inventory(ctx: Any, today: date, days: int = 0) -> list[str]:
             sums[currency] = sums.get(currency, 0) + fields["price"]
     if not rows:
         raise RecordError("nothing you own is listed. To add something: sakura records add item Laptop serial=X price=150000 currency=NPR")
-    return [f"# What I own, {today}", "", *(f"- {row}" for row in rows), "", *(f"Together: {value:,} {name}" for name, value in sorted(sums.items()))]
+    return [f"# What I own, {today}", "", *(f"- {row}" for row in rows), "", *(f"Together: {money(value, name)}" for name, value in sorted(sums.items()))]
 
 
 def trip(ctx: Any, today: date, days: int = 30) -> list[str]:

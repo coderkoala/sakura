@@ -151,8 +151,20 @@ def _clock(value: str, seconds: str | None = None) -> str:
     return f"{int(hour):02d}:{int(minute):02d}" + (f":{int(seconds):02d}" if seconds else ":00")
 
 
-def _parse_event(rest: str) -> dict[str, Any]:
-    rest = rest.strip()
+def _day_in_words(rest: str, now: datetime) -> str:
+    """`dentist tomorrow 3pm` and `dentist 2027-01-04 10:00` with the day and the hour in front, where they are read."""
+    said = re.match(r"^(?P<what>.*?\S)\s+(?P<when>(?:today|tomorrow)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)?|\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2})$", rest, flags=re.IGNORECASE)
+    if not said or "@" in rest:
+        return rest
+    try:
+        start = datetime.fromisoformat(parse_when(said["when"], now)).astimezone()
+    except JobError:
+        return rest
+    return f"{start:%Y-%m-%d %H:%M} {said['what']}"
+
+
+def _parse_event(rest: str, now: datetime) -> dict[str, Any]:
+    rest = _day_in_words(rest.strip(), now)
     summary = rest
     when = None
     if "@" in rest:
@@ -267,7 +279,7 @@ def parse_capture(text: str, *, now: datetime | None = None, base_date: date | N
                 task = _clean_fragment(rest[:start] + " " + rest[end:]) or rest
             return {"destination": "todo", "fields": {"task": task, "due_date": due, "due_text": due_text}}
         if kind == "event":
-            return {"destination": "event", "fields": _parse_event(rest)}
+            return {"destination": "event", "fields": _parse_event(rest, current)}
         if kind == "expense":
             return {"destination": "expense", "fields": _parse_expense(rest, base)}
         return {"destination": "note", "fields": {"text": rest}}
@@ -406,7 +418,7 @@ def capture_summary(item: dict[str, Any]) -> str:
     if dest == "todo" and fields.get("due_date"):
         extra = f" (due {fields['due_date']})"
     elif dest == "reminder" and fields.get("at"):
-        extra = f" (at {fields['at']})"
+        extra = f" (at {datetime.fromisoformat(fields['at']).astimezone():%a %-d %b %Y %H:%M})"
     elif dest == "event" and fields.get("start"):
         extra = f" (start {fields['start']})"
     elif dest == "expense" and fields.get("amount"):

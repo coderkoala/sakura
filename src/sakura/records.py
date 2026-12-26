@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .amounts import money, plain
 from .contacts import city_today
 from .db import utc_now
 from .nepal import ad_to_bs, bs_month, bs_to_ad
@@ -417,12 +418,12 @@ def when(days: int) -> str:
 def line(item: dict[str, Any], today: date) -> str:
     """One record in one line."""
     kind, fields, parts = KINDS[item["kind"]], item["fields"], []
-    amount = f"{fields['amount']:,} {fields.get('currency', '')}".strip() if "amount" in fields else ""
+    amount = money(fields["amount"], fields.get("currency", "")) if "amount" in fields else ""
     if item["kind"] == "owed":
         parts.append(f"{fields['who']} owes you" if fields["direction"] == "to me" else f"you owe {fields['who']}")
-        parts.append(f"{item['open_amount']:,} {fields.get('currency', '')}".strip())
+        parts.append(money(item["open_amount"], fields.get("currency", "")))
     elif amount:
-        parts.append(amount if item["kind"] != "invoice" else f"{fields['client']} has {item['open_amount']:,} of {amount} to pay")
+        parts.append(amount if item["kind"] != "invoice" else f"{fields['client']} has {money(item['open_amount'], fields.get('currency', ''))} of {amount} to pay")
     if item["state"] == "closed":
         parts.append("closed")
     elif item["days_left"] is not None:
@@ -435,7 +436,7 @@ def line(item: dict[str, Any], today: date) -> str:
     if "latest" in item:
         change = item["change_30_days"]
         unit = fields.get("unit") or fields.get("currency") or ""
-        parts.append(f"{item['latest']:,g} {unit}".strip() + (f" ({change:+,g} in 30 days)" if change is not None else ""))
+        parts.append(money(item["latest"], unit) + (f" ({'+' if change >= 0 else ''}{money(change, unit).removesuffix(unit).strip()} in 30 days)" if change is not None else ""))
     if "change_percent" in item:
         parts.append(f"{item['change_percent']:+g}% since the last run" + (", worse" if item["worse"] else ""))
     if "steps_left" in item:
@@ -463,7 +464,7 @@ def show_lines(item: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
     if item["next_due"]:
         lines.append(f"  next: {item['next_due']}" + (f", every {item['every']}" if item["every"] else ""))
     for each in log[:20]:
-        number = f" {each['value']:,g}" if each["value"] is not None else ""
+        number = f" {plain(each['value'])}" if each["value"] is not None else ""
         lines.append(f"  {each['on_date']} {kind.done}{number}" + (f": {each['note']}" if each["note"] else "") + f"  [entry {each['id']}]")
     if len(log) > 20:
         lines.append(f"  and {len(log) - 20} older entries")
@@ -722,7 +723,7 @@ def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     today = date.fromisoformat(output["as_of"])
     lines = [line(item, today) for item in output["items"]]
     if output["net_worth"] and args.get("kind") == "account":
-        lines.append("together: " + ", ".join(f"{value:,g} {currency}" for currency, value in output["net_worth"].items()))
+        lines.append("together: " + ", ".join(money(value, currency) for currency, value in output["net_worth"].items()))
     if output["count"] > len(output["items"]):
         lines.append(f"and {output['count'] - len(output['items'])} more")
     return lines or [f"There is no {args.get('kind') or 'record'} yet. To add one: sakura records add {args.get('kind') or 'KIND'} TITLE"]

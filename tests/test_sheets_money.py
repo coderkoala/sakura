@@ -94,7 +94,7 @@ class SheetTests(Case):
         doctor = make_sheet(self.app, "doctor", DAY)
         self.assertIn("2026-12-20  Headache (left): 7 of 10, after work", doctor)
         self.assertNotIn("2026-01-20", doctor)
-        self.assertRegex(make_sheet(self.app, "inventory", DAY), r"(?s)Laptop: serial X1; 150,000 NPR.*Phone: serial P2; warranty until 2027-06-01.*Together: 150,000 NPR")
+        self.assertRegex(make_sheet(self.app, "inventory", DAY), r"(?s)Laptop: serial X1; 1,50,000 NPR.*Phone: serial P2; warranty until 2027-06-01.*Together: 1,50,000 NPR")
         trip = make_sheet(self.app, "trip", DAY)
         for part in ("Flight, Gate 4", "Passport runs out on 2027-05-01", "Blood group"):
             self.assertIn(part, trip)

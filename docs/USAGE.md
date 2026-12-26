@@ -1604,6 +1604,17 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Deadlines, the last time, lakh and crore, mail to yourself
+
+```bash
+sakura deadlines --days 60               # records, promises, goals, renewals, awaited answers, and days read in mail, notes and documents
+sakura lasttime deploy the website       # what you wrote down, finished or ran about it; Sakura does not read the shell history
+sakura lakh 1234567                      # 12,34,567 (12 lakh 34 thousand 567), also from `2.5 crore`; rupees are now grouped so everywhere
+```
+
+A mail from one of your own addresses (`sakura me ADDRESS`) whose subject begins with `todo:`, `note:`, `expense:`, `remind:` or `event:` lands in `sakura capture inbox`,
+and nothing is done with it before you accept it there. Details: [SPEC-dues.md](rebuild/SPEC-dues.md).
+
 ## Ask for it in plain words
 
 These need no command and no model: "what does my week look like", "are my backups ok", "when is VAT due", "what have I done for my goals",

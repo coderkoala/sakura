@@ -9,6 +9,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
+from .amounts import plain
 from .feeds import _get, _set
 from .records import RecordError
 from .terminal import clean
@@ -86,9 +87,9 @@ def look(app: Any, item: dict[str, Any], now: datetime, read: Read = _patient) -
         beyond = "above" if high is not None and value > high else "below" if low is not None and value < low else ""
         old = state.get("value")
         if beyond and beyond != state.get("beyond", ""):
-            told = f"{value:,g}, {beyond} {high if beyond == 'above' else low:,g}"
+            told = f"{plain(value)}, {beyond} {plain(high if beyond == 'above' else low)}"
         elif low is None and high is None and not first and value != old:
-            told = f"{value:,g}, before {old:,g}" + (f" ({(value - old) / abs(old):+.1%})" if old else "")
+            told = f"{plain(value)}, before {plain(old)}" + (f" ({(value - old) / abs(old):+.1%})" if old else "")
         state["beyond"] = beyond
         if value != old:
             app.records.log(item["id"], value=value)

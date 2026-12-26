@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from statistics import median
 from typing import Any
 
+from .amounts import money
 from .contacts import city_today
 from .records import RecordError, step, when
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
@@ -95,8 +96,8 @@ def budget_lines(output: dict[str, Any]) -> list[str]:
     lines = []
     for each in output["budgets"]:
         left = _amount(each["limit"]) - _amount(each["spent"])
-        mark = f"over by {-left:,}" if left < 0 else f"{left:,} left"
-        lines.append(f"{each['title']}: {_amount(each['spent']):,} of {_amount(each['limit']):,} {each['currency']} ({each['percent']}%), {mark}")
+        mark = f"over by {money(-left, each['currency'])}" if left < 0 else f"{money(left, each['currency'])} left"
+        lines.append(f"{each['title']}: {money(_amount(each['spent']), each['currency'])} of {money(_amount(each['limit']), each['currency'])} ({each['percent']}%), {mark}")
     if not lines:
         return ["There is no budget yet. To set one: sakura records add budget Food amount=15000 currency=NPR words='food groceries momo'"]
     return [*lines, f"{output['days_left']} days are left in {output['month']}."]
@@ -104,8 +105,8 @@ def budget_lines(output: dict[str, Any]) -> list[str]:
 
 def outlook_lines(output: dict[str, Any]) -> list[str]:
     today = date.fromisoformat(output["from"])
-    lines = [f"{each['day']} ({when((date.fromisoformat(each['day']) - today).days)})  {_amount(each['amount']):+,} {each['currency']}  {each['title']}" for each in output["entries"]]
-    lines += [f"{name}: {_amount(row['out']):,} to pay, {_amount(row['in']):,} to come" for name, row in output["sums"].items()]
+    lines = [f"{each['day']} ({when((date.fromisoformat(each['day']) - today).days)})  {'' if _amount(each['amount']) < 0 else '+'}{money(_amount(each['amount']), each['currency'])}  {each['title']}" for each in output["entries"]]
+    lines += [f"{name}: {money(_amount(row['out']), name).removesuffix(name).strip()} to pay, {money(_amount(row['in']), name).removesuffix(name).strip()} to come" for name, row in output["sums"].items()]
     lines += [f"no amount is known for: {', '.join(output['no_amount'])}"] if output["no_amount"] else []
     return lines or [f"No bill, subscription or debt has a date until {output['to']}."]
 

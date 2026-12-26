@@ -139,7 +139,7 @@ class SpendingSummaryTests(SpendingCase):
         lines = spending_lines(output)
         self.assertEqual(lines[0], "Spending — last 7 day(s) ending 2026-12-26")
         self.assertIn(
-            "NPR: 1250.00 across 3 expense(s) (average 416.67); today 450.00; "
+            "NPR: 1,250.00 across 3 expense(s) (average 416.67); today 450.00; "
             "previous 7 day(s): 800.00 (up 450.00)",
             lines,
         )

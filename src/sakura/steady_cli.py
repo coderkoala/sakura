@@ -6,10 +6,13 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .amounts import lines as amount_lines
+from .amounts import ways
 from .app import SakuraApp
 from .checkups import _human_bytes
 from .cli_common import _add_json, _emit_json
 from .contacts import city_today
+from .dues import deadline_lines, deadlines, last_time, last_time_lines
 from .feeds import _get
 from .goals import GoalError
 from .jobs import JobError, parse_duration_seconds
@@ -40,6 +43,18 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("--off", action="store_true")
     _add_json(sp)
     sp.set_defaults(func=_safely(_cmd_buddy))
+    sp = sub.add_parser("deadlines", help="everything with a deadline in one dated list, also days read in mail, notes and documents")
+    sp.add_argument("--days", type=int, default=30)
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_deadlines))
+    sp = sub.add_parser("lasttime", help="how you did something the last time: sakura lasttime deploy the website")
+    sp.add_argument("what", nargs="+")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_lasttime))
+    sp = sub.add_parser("lakh", help="an amount in lakh and crore, in words and in Nepali numerals: sakura lakh 1234567")
+    sp.add_argument("amount", nargs="+")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_lakh))
     sp = sub.add_parser("retire", help="files that nobody changed for years, to the trash; shows them first, and undo brings them back")
     sp.add_argument("folder")
     sp.add_argument("--years", type=int, default=7)
@@ -117,6 +132,24 @@ def _cmd_buddy(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
     first = datetime.now(timezone.utc) + timedelta(seconds=seconds)
     job = app.jobs.submit_reminder(f"{goal['title']}: what did you do for it, and what is the next small step? {end}", due_at=first.isoformat(timespec="seconds"), interval_seconds=seconds)
     return {"job": job["id"], "first": first.isoformat()}, [f"I ask about {goal['title']} every {args.every}, first on {first.astimezone():%A %-d %B at %H:%M}. To end it: sakura buddy {goal['id']} --off"]
+
+
+def _cmd_deadlines(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    found = deadlines(app.executor.context(), city_today(), max(1, min(args.days, 366)))
+    return found, deadline_lines(found, city_today())
+
+
+def _cmd_lasttime(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    found = last_time(app.executor.context(), " ".join(args.what), city_today())
+    return found, last_time_lines(found)
+
+
+def _cmd_lakh(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    try:
+        found = ways(" ".join(args.amount))
+    except ValueError as exc:
+        raise RecordError(str(exc)) from exc
+    return found, amount_lines(found)
 
 
 def _cmd_retire(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:

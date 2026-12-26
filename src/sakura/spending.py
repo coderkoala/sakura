@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
+from .amounts import money
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .verify import VerificationResult
@@ -170,6 +171,10 @@ def build_spending_summary(
     }
 
 
+def _said(row: dict[str, Any], amount: str) -> str:
+    return money(Decimal(amount), row["currency"]).removesuffix(row["currency"]).strip()
+
+
 def spending_lines(output: dict[str, Any]) -> list[str]:
     days = int(output["days"])
     to_date = output["to_date"]
@@ -188,23 +193,23 @@ def spending_lines(output: dict[str, Any]) -> list[str]:
         return lines
     for item in currencies:
         line = (
-            f"{item['currency']}: {item['total']} across {item['count']} expense(s)"
+            f"{item['currency']}: {_said(item, item['total'])} across {item['count']} expense(s)"
         )
         if item.get("average") is not None:
-            line += f" (average {item['average']})"
-        line += f"; today {item['today']['total']}"
-        line += f"; previous {days} day(s): {item['previous']['total']}"
+            line += f" (average {_said(item, item['average'])})"
+        line += f"; today {_said(item, item['today']['total'])}"
+        line += f"; previous {days} day(s): {_said(item, item['previous']['total'])}"
         if item["direction"] == "same":
             line += " (same)"
         elif item["direction"] == "up":
-            line += f" (up {item['delta']})"
+            line += f" (up {_said(item, item['delta'])})"
         else:
-            line += f" (down {item['delta'].lstrip('-')})"
+            line += f" (down {_said(item, item['delta'].lstrip('-'))})"
         lines.append(line)
         largest = item.get("largest")
         if largest:
             lines.append(
-                f"- largest: {largest['currency']} {largest['amount']} on "
+                f"- largest: {largest['currency']} {_said(largest, largest['amount'])} on "
                 f"{largest['spent_on']} — {largest['note']}"
             )
     recent = output.get("recent") or []
@@ -212,7 +217,7 @@ def spending_lines(output: dict[str, Any]) -> list[str]:
         lines.append("Recent:")
         for entry in recent:
             lines.append(
-                f"- {entry['spent_on']} {entry['currency']} {entry['amount']} "
+                f"- {entry['spent_on']} {entry['currency']} {_said(entry, entry['amount'])} "
                 f"{entry['note']} [#{entry['id']}]"
             )
     return lines

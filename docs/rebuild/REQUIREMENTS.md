@@ -1501,6 +1501,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R65` | Personal assistant | Questions to a paper, pages in short, why a command failed, passages of a page, one search window; no migration | **Implemented** ([SPEC-reading.md](SPEC-reading.md)) |
 | `R66` | Personal assistant | Muting, a trial of the rules, what was done for a goal, being asked about it, old papers to the trash; no migration | **Implemented** ([SPEC-steady.md](SPEC-steady.md)) |
 | `R67` | Personal assistant | Plain questions for the days ahead, backups, tax dates, goals, old lessons and more, `src/sakura/asks.py`; read-only, no migration | **Implemented** ([SPEC-asks.md](SPEC-asks.md)) |
+| `R68` | Personal assistant | One list of deadlines, how something was done last time, lakh and crore, mail to oneself; no migration | **Implemented** ([SPEC-dues.md](SPEC-dues.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

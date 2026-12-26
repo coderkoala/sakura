@@ -61,7 +61,9 @@ def ahead(ctx: Any, first: date, days: int) -> list[dict[str, Any]]:
     """Each day with its events, what is due, holidays, and what is too tight."""
     zone, out = ctx.calendar.zone(None)[0], []
     events, notes = ctx.calendar.read_events(), {each["date"]: each["notes"] for each in look_ahead(ctx, first, days)["days"]}
-    due = ctx.records.list(today=first)
+    from .dues import deadlines  # it compares words with this module
+
+    due = [each for each in deadlines(ctx, first, days) if each["sure"] and each["kind"] != "event"]
     for number in range(days):
         day = first + timedelta(days=number)
         begin = datetime(day.year, day.month, day.day, tzinfo=zone)
@@ -71,7 +73,7 @@ def ahead(ctx: Any, first: date, days: int) -> list[dict[str, Any]]:
             start, stop = (datetime.fromisoformat(each[name]).astimezone(zone) for name in ("start", "end"))
             if start < end and stop > begin:
                 here.append((f"{start:%H:%M} " if start >= begin and stop - start < timedelta(hours=23) else "") + each["summary"])
-        out.append({"day": day.isoformat(), "events": here, "due": [each["title"] for each in due if each["next_due"] == day.isoformat()],
+        out.append({"day": day.isoformat(), "events": here, "due": [each["text"] for each in due if each["day"] == day.isoformat()],
                     "holidays": [each.name for each in today_events(day)], "tight": notes[day.isoformat()]})
     return out
 

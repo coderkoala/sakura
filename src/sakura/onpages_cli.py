@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .amounts import plain
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
 from .contacts import city_today
@@ -60,7 +61,7 @@ def _page(app: SakuraApp, name: str) -> dict[str, Any]:
 def _shown(found: dict[str, Any]) -> str:
     if found["problem"]:
         return f"{found['title']}: {found['problem']}"
-    return f"{found['title']}: " + (found["told"] or (f"{found['value']:,g}" if found["value"] is not None else "nothing new" if not found["first"] else f"kept {len(found['text'].split())} words or more to compare with"))
+    return f"{found['title']}: " + (found["told"] or (f"{plain(found['value'])}" if found["value"] is not None else "nothing new" if not found["first"] else f"kept {len(found['text'].split())} words or more to compare with"))
 
 
 def _cmd_watch(app: SakuraApp, args: Any) -> int:
@@ -82,7 +83,7 @@ def _cmd_watch(app: SakuraApp, args: Any) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     rows = [{key: value for key, value in each.items() if key != "item"} for each in pages(app)]
-    lines = [f"- #{each['id']} {each['title']}: " + (f"stopped: {each['problem']}" if each["stopped"] else each["problem"] or (f"{each['value']:,g}" if each["value"] is not None else f"every {each['hours']} hours"))
+    lines = [f"- #{each['id']} {each['title']}: " + (f"stopped: {each['problem']}" if each["stopped"] else each["problem"] or (f"{plain(each['value'])}" if each["value"] is not None else f"every {each['hours']} hours"))
              + (f", looked {each['at'][:16].replace('T', ' ')} UTC" if each["at"] else "") for each in rows]
     return _say(args, rows, "\n".join(lines) or "No page is watched. To watch one: sakura watch add NAME ADDRESS")
 
@@ -103,4 +104,4 @@ def _cmd_take(app: SakuraApp, args: Any) -> int:
 
 def _cmd_dearer(app: SakuraApp, args: Any) -> int:
     rows = dearer(app.records)
-    return _say(args, rows, "\n".join(f"- {each['title']}: {each['now']:,g}, before {each['before']:,g} (+{each['more']:g}%)" for each in rows) or "No subscription cost more than the time before.")
+    return _say(args, rows, "\n".join(f"- {each['title']}: {plain(each['now'])}, before {plain(each['before'])} (+{each['more']:g}%)" for each in rows) or "No subscription cost more than the time before.")
