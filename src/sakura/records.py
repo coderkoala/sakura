@@ -884,5 +884,6 @@ def record_capabilities() -> list[Capability]:
             args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it", max_length=30),
                   "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT),
                   "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain", choices=("measure", "symptom", "habit", "routine", "benchmark"))},
+            phrases=("i went", "i did", "i took", "today i", "paid", "finished", "gave me back", "went running", "habit"),
             preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
     ]

@@ -85,6 +85,12 @@ def _expense_rows(stores: Any) -> list[dict[str, Any]]:
     return list(store.expenses(limit=1000))
 
 
+def _waiting(stores: Any) -> int:
+    """Expenses that were captured and not accepted yet. They are in no total."""
+    store = getattr(stores, "captures", None)
+    return sum(each["suggested_destination"] == "expense" for each in store.list(limit=1000)) if hasattr(store, "list") else 0
+
+
 def build_spending_summary(
     stores: Any,
     *,
@@ -168,11 +174,17 @@ def build_spending_summary(
         "count": len(current),
         "currencies": currencies,
         "recent": [_entry(row) for row in recent_rows[:RECENT_LIMIT]],
+        "not_counted_yet_in_capture_inbox": _waiting(stores),
     }
 
 
 def _said(row: dict[str, Any], amount: str) -> str:
     return money(Decimal(amount), row["currency"]).removesuffix(row["currency"]).strip()
+
+
+def _waiting_line(output: dict[str, Any]) -> list[str]:
+    count = output.get("not_counted_yet_in_capture_inbox") or 0
+    return [f"Not counted: {count} expense(s) that wait for you in sakura capture inbox"] if count else []
 
 
 def spending_lines(output: dict[str, Any]) -> list[str]:
@@ -190,7 +202,7 @@ def spending_lines(output: dict[str, Any]) -> list[str]:
         else:
             lines.append(f"No expenses recorded in the {days} day(s) ending {to_date}.")
         lines.append('Add one with: sakura capture "expense: 450 NPR lunch"')
-        return lines
+        return lines + _waiting_line(output)
     for item in currencies:
         line = (
             f"{item['currency']}: {_said(item, item['total'])} across {item['count']} expense(s)"
@@ -220,7 +232,7 @@ def spending_lines(output: dict[str, Any]) -> list[str]:
                 f"- {entry['spent_on']} {entry['currency']} {_said(entry, entry['amount'])} "
                 f"{entry['note']} [#{entry['id']}]"
             )
-    return lines
+    return lines + _waiting_line(output)
 
 
 def _preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:

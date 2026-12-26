@@ -19,6 +19,7 @@ from .data import DataManager
 from .db import Database
 from .documents import DocumentIndex
 from .doing import doing_capabilities
+from .opening import opening_capabilities
 from .drafts import DraftStore, draft_capabilities
 from .executor import Executor
 from .jobs import JobManager
@@ -269,6 +270,7 @@ class SakuraApp:
             *journey_capabilities(),
             *ask_capabilities(),
             *doing_capabilities(),
+            *opening_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),

@@ -19,3 +19,6 @@ Found by asking the live model 48 everyday requests on 27 December 2026, against
   Downloads, Desktop, Documents or Pictures, and nothing inside the files.
 - **The model gets moments on the owner's clock.** Results held UTC, and the model converted 02:59 to 08:29 in place of 08:44. `context.local_times` does it for the results of all tools.
 - `lookup.find` also finds a record by its name alone. Times such as `friday 9am`, `tonight` and `tomorrow morning` are understood; a day alone means 09:00. Days may lie behind: `-2d`, `3 days ago`.
+- A fifth set of 22 led to `programs.open` and `files.open` (`opening.py`): a program or document opens in a session of its own and stays open; what may run something is refused. `files.rename` can be undone.
+  Both used to need `shell.run`. `records.log` is offered for "I went running" and "Bikash gave me back 2000". A question about weather, air or rates names the feed when that is off. `spending.summary` says how many
+  captured expenses are not counted yet.

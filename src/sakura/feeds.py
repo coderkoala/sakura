@@ -84,6 +84,20 @@ def _set(db: Any, key: str, value: Any) -> None:
     db.conn.commit()
 
 
+_ASKS = {
+    "weather": r"\b(?:weather|forecast|umbrella|will it (?:rain|snow)|going to (?:rain|snow)|how (?:hot|cold|warm) (?:is|will))\b|मौसम|पानी पर्छ",
+    "air": r"\b(?:air quality|aqi|smog|air pollution)\b", "rates": r"\b(?:exchange rates?|(?:dollar|euro|usd|eur|inr) (?:rate|price))\b",
+}
+
+
+def feed_for(question: str) -> str | None:
+    """The feed that answers it. Weather and air are those of Kathmandu, so a question about another place is not for them."""
+    found = next((name for name, words in _ASKS.items() if re.search(words, question, re.I)), None)
+    place = re.search(r"\b(?:in|at|for) ([A-Z]\w+)", question)
+    away = place and place[1].lower() not in ("kathmandu", "ktm", "nepal", "lalitpur", "patan", "bhaktapur", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    return None if away and found in ("weather", "air") else found
+
+
 def is_on(db: Any, name: str) -> bool:
     return name in _get(db, ON, [])
 

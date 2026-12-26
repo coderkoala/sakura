@@ -36,6 +36,7 @@ from .conversations import ConversationStore
 from .db import Database, utc_now
 from . import knowledge
 from .executor import ExecutionResult, Executor
+from .feeds import FEEDS, feed_for, is_on
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
 from .models import ModelRegistry, ModelResolutionError
@@ -668,7 +669,15 @@ class Planner:
         def cancelled_result(**extra: Any) -> PlanResult:
             return PlanResult("cancelled", error="cancelled", **extra)
 
-        if piped is None and (self.web is None or not self.web.enabled) and may_be_outdated(text):
+        feed = feed_for(text)
+        if piped is None and feed and self.db is not None and not is_on(self.db, feed):
+            answer = f"{FEEDS[feed].about[0].upper()}{FEEDS[feed].about[1:]}: that feed is off. It sends nothing about you. To switch it on: sakura feeds on {feed}"
+            if self.web is None or not self.web.enabled:
+                answer += "\nTo look up anything else: sakura web on"
+                if on_text is not None:
+                    on_text(answer)
+                return PlanResult("succeeded", answer=answer, role=role, web_handoff=search_words(text))
+        if piped is None and not feed and (self.web is None or not self.web.enabled) and may_be_outdated(text):
             query = search_words(text)
             answer = (
                 f"Search words: {query}\n"
