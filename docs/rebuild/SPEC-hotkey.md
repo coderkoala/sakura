@@ -65,3 +65,8 @@ local llama.cpp model:
 A fresh throwaway home without `models verify primary` refused the model call with the clear message
 `[model_verification_failed: model package is not verified; run: sakura models verify primary]`; verification in the
 home is required (and is what the owner's real home already has).
+
+## Used off-screen with everyday requests (27 December 2026)
+
+Asking, approving, declining and undoing worked. The approval dialog had its one important line in the middle of JSON and the expiry in UTC. It now begins with what would happen in plain words and how to undo it;
+the exact request stays below it in full. A declined request is said once.

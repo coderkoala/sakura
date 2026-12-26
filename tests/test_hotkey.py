@@ -21,6 +21,12 @@ from sakura.verify import VerificationResult
 
 
 class HotkeyCoreTests(unittest.TestCase):
+    def test_the_plain_sentence_comes_first(self):
+        text = hotkey.approval_text({"capability_id": "records.edit", "args": {"due": "friday"}, "args_digest": "abc", "preview": {"effect": "change the task", "rollback": "change it back"}})
+        self.assertTrue(text.startswith("Change the task.\nTo undo it: change it back\n\nIn full:\nCapability: records.edit"), text)
+        self.assertIn('"due": "friday"', text)
+        self.assertTrue(hotkey.approval_text({"capability_id": "x"}).startswith("Capability: x"))
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

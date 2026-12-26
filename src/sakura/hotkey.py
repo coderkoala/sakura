@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 from .approvals import ApprovalError
 from .capabilities import CapabilityError
+from .context import local_times
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
 from .instant import answer_now
@@ -124,12 +125,18 @@ def approval_text(payload: dict[str, Any]) -> str:
     """The same facts as the gateway approval card, in plain text for a dialog."""
     preview = payload.get("preview") or {}
     capability = payload.get("capability_id") or preview.get("capability") or "?"
-    lines = [
+    effect, steps = str(preview.get("effect") or ""), preview.get("steps") or []
+    lines = [effect[:1].upper() + effect[1:] + ("" if effect.endswith(".") else ".")] if effect else []
+    lines += [f"{number}. {step.get('step')} (on {step.get('on')})" for number, step in enumerate(steps, start=1)]
+    if preview.get("rollback") and not steps:
+        lines.append(f"To undo it: {preview['rollback']}")
+    lines += ["", "In full:"] if lines else []
+    lines += [
         f"Capability: {capability}",
         f"Asked by: {'the model' if payload.get('source') == 'model' or payload.get('actor') == 'model' else 'you'}",
         f"Risk: {', '.join(payload.get('risk') or preview.get('risk') or []) or 'unspecified'}",
         f"Approval id: {payload.get('id') or payload.get('approval_id') or '-'}",
-        f"Expires: {payload.get('expires_at') or '-'}",
+        f"Expires: {local_times(payload.get('expires_at')) or '-'}",
         f"Digest: {payload.get('args_digest') or '-'}",
     ]
     reasons = payload.get("reasons") or []
@@ -526,7 +533,7 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
     if not _qt_available():
         print("error: the hotkey window needs PyQt6 and a display (or install kdialog for the fallback)", file=sys.stderr)
         return 1
-    from PyQt6.QtCore import QThread, QTimer, pyqtSignal
+    from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
     from PyQt6.QtWidgets import (
         QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
     )
@@ -647,6 +654,16 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
             layout = QVBoxLayout(self)
             body = QPlainTextEdit(approval_text(payload))
             body.setReadOnly(True)
+            effect = clean(str((payload.get("preview") or {}).get("effect") or "")).replace("\n", " ")
+            if effect:
+                headline = QLabel(effect[:1].upper() + effect[1:])
+                headline.setTextFormat(Qt.TextFormat.PlainText)  # a file name is no markup
+                headline.setWordWrap(True)
+                font = headline.font()
+                font.setPointSizeF(font.pointSizeF() * 1.25)
+                font.setBold(True)
+                headline.setFont(font)
+                layout.addWidget(headline)
             layout.addWidget(body, 1)
             wanted = (payload.get("preview") or {}).get("confirm")
             self.confirm = None
@@ -754,7 +771,8 @@ def run_qt(app_factory: Callable[[], Any] | None = None, *, auto_close_ms: int |
             if payload.get("error") and not self._wrote_chunk:
                 self.append_chunk(f"[{payload.get('status')}: {payload['error']}]")
             elif payload.get("error"):
-                self.append_chunk(f"\n[{payload['error']}]")
+                if payload["error"] != "approval declined by user":  # the window has said so already
+                    self.append_chunk(f"\n[{payload['error']}]")
             self.busy = False
             self._wrote_chunk = False
             self._streaming = False
