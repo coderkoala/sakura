@@ -1489,6 +1489,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R53` | Personal assistant | One trip put together, where you have been, what you missed, a tax year in sums, invoices, a sick day, words for the prompt; no migration | **Implemented** ([SPEC-journeys.md](SPEC-journeys.md)) |
 | `R54` | Personal assistant | Rules of the owner on the minute of the jobs worker, with sleep hours, a dry run and a log; `sakura remind`; pauses at the desk, a forgotten timer, hours kept free; no migration | **Implemented** ([SPEC-rules.md](SPEC-rules.md)) |
 | `R55` | Personal assistant | Buttons under a reminder, reminders that ask again, offers for what is copied, an icon in the tray, parcels; no migration | **Implemented** ([SPEC-desk.md](SPEC-desk.md)) |
+| `R56` | Personal assistant | Papers put where they belong, attachments out of mails, a kit for a claim, details for forms; no migration | **Implemented** ([SPEC-filing.md](SPEC-filing.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

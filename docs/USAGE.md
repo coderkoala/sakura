@@ -1570,6 +1570,17 @@ sakura rules log                         # what fired, what was held back, and w
 A rule says when (a time, an event, new mail, something due, a new file in a watched folder, disk, battery, a failed service, a network, air,
 an exchange rate) and what to do: tell you, note a task, or look something up. A rule can only read. A reminder has buttons: Done, in 10 minutes, in an hour, tomorrow. Details: [SPEC-rules.md](rebuild/SPEC-rules.md).
 
+## Papers: filing, attachments, claims, forms
+
+```bash
+sakura file ~/Downloads/scan.pdf         # where it belongs and under which name; --yes moves it, `sakura undo` takes it back
+sakura file --mail 12 --yes              # save the attachments of a mail
+sakura claim "Washing machine" --reason "It leaks since Monday" --with photo.jpg
+sakura forms                             # what forms ask for, and what you have not written down
+```
+
+Details: [SPEC-filing.md](rebuild/SPEC-filing.md).
+
 ## Trips, invoices, a tax year, a sick day
 
 ```bash
