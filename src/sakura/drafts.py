@@ -700,7 +700,16 @@ def _check_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         report = _draft_store(ctx).check(args["id"], contacts=ctx.contacts, today=today)
     except DraftError as exc:
         raise CapabilityError(str(exc)) from exc
-    return {**report, "state": draft["state"], "subject": draft["subject"]}
+    return _with_spelling(ctx, draft, report)
+
+
+def _with_spelling(ctx: CapabilityContext, draft: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
+    """The report, and what the owner's glossary writes in another way."""
+    from .upkeep import spellings
+
+    found = spellings(ctx.records, f"{draft['subject']}\n{draft['body']}") if ctx.records is not None else []
+    more = [_issue("spelling", "warning", f"you write {right!r}, not {wrong!r}") for wrong, right in found]
+    return {**report, "warnings": [*report["warnings"], *more], "passed": report["passed"] and not more, "state": draft["state"], "subject": draft["subject"]}
 
 
 def _check_capability_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -710,7 +719,7 @@ def _check_capability_verify(ctx: CapabilityContext, args: dict[str, Any], outpu
         fresh = _draft_store(ctx).check(args["id"], contacts=ctx.contacts, today=today)
     except (KeyError, TypeError, ValueError, DraftError) as exc:
         return VerificationResult(False, str(exc), {})
-    expected = {**fresh, "state": draft["state"], "subject": draft["subject"]}
+    expected = _with_spelling(ctx, draft, fresh)
     if expected != output:
         return VerificationResult(False, "draft changed during the send-check", {})
     if fresh["blockers"]:

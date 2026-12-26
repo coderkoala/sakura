@@ -1484,6 +1484,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R48` | Developer | Named repositories at a glance, own commits, release notes, review preparation, handover, finished branches deleted after approval, known fixes, benchmarks and deploys; `repos.*`, `repos.fixes`; no migration | **Implemented** ([SPEC-repos.md](SPEC-repos.md)) |
 | `R49` | Personal assistant | Threads in brief, papers and promises from mail, newsletters, resting threads, signatures, bounces, templates, notes to oneself, drafts while away, the next meeting, when to leave, merging contacts; no migration | **Implemented** ([SPEC-post.md](SPEC-post.md)) |
 | `R50` | This computer | What changed since yesterday, disk forecast, network diagnosis, updates and restarts, clean-up candidates, key ages, timers and containers, forgotten servers, certificate ends; no migration | **Implemented** ([SPEC-machine.md](SPEC-machine.md)) |
+| `R51` | Personal assistant | One small screen, times across time zones, stale things, double notes, papers that end, old files, what is stored, why something was done, glossary, bookmarks; no migration | **Implemented** ([SPEC-upkeep.md](SPEC-upkeep.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

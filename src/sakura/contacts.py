@@ -731,6 +731,7 @@ def contact_capabilities() -> list[Capability]:
                 ("look up contact Priya", {"query": "priya"}),
                 ("look up Priya in my contacts", {"query": "priya"}),
                 ("who do I know at Acme", {"query": "acme"}),
+                ("who knows about plumbing", {"query": "plumbing"}),
             ),
             on_shelf=True,
             answer_fn=_find_answer,

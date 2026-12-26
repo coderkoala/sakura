@@ -1524,6 +1524,23 @@ sakura machine cert example.org   # when a site's certificate ends; connects to 
 Each `sakura machine` keeps one small reading. The disk forecast needs three of them over at least two days. Details:
 [SPEC-machine.md](rebuild/SPEC-machine.md).
 
+## One screen, and looking after what you keep
+
+```bash
+sakura dash                              # events left today, next tasks, what is due, approvals
+sakura keep stale                        # tasks, habits, lists and goals without a sign of life
+sakura keep notes                        # double notes, notes that end soon
+sakura keep papers ~/Documents           # papers whose file name says when they end
+sakura keep old ~/Documents --years 7    # files nobody changed for years; moves nothing
+sakura keep together Priya --minutes 45  # times within everybody's working day
+sakura keep map                          # what Sakura keeps about you, and where
+sakura keep why                          # why the last action was done
+sakura records add word Kathmandu not=Katmandu    # the check before sending puts it right
+sakura bookmarks                         # folders of Firefox bookmarks; --folder NAME --take reads one in
+```
+
+Details: [SPEC-upkeep.md](rebuild/SPEC-upkeep.md).
+
 ## Your repositories
 
 ```bash

@@ -46,6 +46,7 @@ from .session import SessionManager
 from .shelf import Shelf, find_capability
 from .tasks import TaskManager
 from .tidy import pdf_capabilities, tidy_capabilities
+from .upkeep import upkeep_capabilities
 from .undo import UndoStore, undo_capabilities
 from .waiting import WaitingStore, waiting_capabilities
 from .watchers import WatcherStore, watcher_capabilities
@@ -250,6 +251,7 @@ class SakuraApp:
             *repo_capabilities(),
             *post_capabilities(),
             *machine_capabilities(),
+            *upkeep_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),

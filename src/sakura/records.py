@@ -119,6 +119,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
     Kind("answer", "mind", "a good answer to keep, with where it came from", (F("answer", "the answer", required=True), F("source", "where it is from")), settles=False),
     Kind("template", "work", "a mail to write again and again, with {first_name}, {date} or your own names in braces", (F("text", "the mail", required=True), F("subject", "its subject")), settles=False),
+    Kind("word", "mind", "how you write a name or a word", (F("not", "other spellings, to be put right", "list"), F("means", "what it means")), settles=False),
     Kind("place", "travel", "a place you go to, and how long the way takes", (F("minutes", "the way in minutes, rather too long", "number", True), F("spare", "minutes to spare, else 10", "number")), settles=False),
     # people
     Kind("gift", "people", "ideas, sizes, tastes and what someone cannot eat", (F("who", "the person", required=True), F("note", "idea, size or dislike", required=True)), settles=False, done="given"),
