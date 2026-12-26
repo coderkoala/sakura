@@ -171,6 +171,16 @@ def bs_new_year(bs_year: int) -> date:
     return bs_new_year(2057) - timedelta(days=days)
 
 
+_MONTH_NAMES = {**{name.lower(): number for number, name in enumerate(BS_MONTHS_EN, 1)}, **{name: number for number, name in enumerate(BS_MONTHS_NE, 1)},
+                "baishakh": 1, "jeth": 2, "jestha": 2, "asar": 3, "ashadh": 3, "asadh": 3, "saun": 4, "shrawan": 4, "sawan": 4, "bhadau": 5, "bhadra": 5, "asoj": 6, "ashoj": 6, "ashwin": 6, "kattik": 7,
+                "mangshir": 8, "marga": 8, "push": 9, "paush": 9, "pus": 9, "phagun": 11, "phalgun": 11, "fagun": 11, "chait": 12, "chaitra": 12}
+
+
+def bs_month(name: str) -> int | None:
+    """The number of a Nepali month, in the spellings that are common."""
+    return _MONTH_NAMES.get(name.lower())
+
+
 def bs_month_length(bs_year: int, month: int) -> int:
     _assert_bs_year(bs_year)
     if isinstance(month, bool) or not isinstance(month, int) or not 1 <= month <= 12:

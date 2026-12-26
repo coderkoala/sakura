@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from .focus import State, quiet_until
 from .jobs import JobError
+from .rounds import note_answer
 from .privacy import redact_secrets
 
 SNOOZE = {"10m": ("In 10 minutes", "+10m"), "1h": ("In an hour", "+1h"), "tomorrow": ("Tomorrow", "+24h")}
@@ -84,6 +85,7 @@ def ask_reminder(app: Any, job_id: str, ask: Callable[[PopUp], str] = show) -> s
         raise JobError(f"{job_id} is not a reminder")
     message = str(job["payload"]["message"])
     pressed = ask(PopUp("Reminder", redact_secrets(message)[0][:500], (("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items()))))
+    note_answer(app.db, message, "done" if pressed == "done" else "later" if pressed in SNOOZE else "closed")
     if pressed == "done":
         finish(app, job_id)
     elif pressed in SNOOZE:

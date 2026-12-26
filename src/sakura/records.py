@@ -23,7 +23,7 @@ from typing import Any, Iterable
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import utc_now
-from .nepal import bs_to_ad
+from .nepal import ad_to_bs, bs_month, bs_to_ad
 from .verify import VerificationResult
 
 MAX_TITLE = 200
@@ -166,7 +166,7 @@ def step(day: date, every: str, times: int = 1) -> date:
 
 
 def parse_day(value: Any, today: date) -> date:
-    """2026-12-31, today, tomorrow, yesterday, +10d, in 3 weeks, or a Nepali date as BS 2083-09-16."""
+    """2026-12-31, today, tomorrow, yesterday, +10d, in 3 weeks, or a Nepali date as BS 2083-09-16 or 10 Poush."""
     text = " ".join(str(value or "").lower().split())
     near = {"today": 0, "tomorrow": 1, "yesterday": -1}
     if text in near:
@@ -179,12 +179,19 @@ def parse_day(value: Any, today: date) -> date:
             return bs_to_ad(year, month, day)
         except ValueError as exc:
             raise RecordError(str(exc)) from exc
+    if (match := re.fullmatch(r"([0-9०-९]{1,2}) ([^\W\d_]+(?:[\u0900-\u097f]*))(?: ([0-9०-९]{4}))?", text)) and (month := bs_month(match[2])):
+        year = int(match[3]) if match[3] else ad_to_bs(today)["year"]
+        try:
+            found = bs_to_ad(year, month, int(match[1]))
+            return found if match[3] or found >= today else bs_to_ad(year + 1, month, int(match[1]))
+        except ValueError as exc:
+            raise RecordError(str(exc)) from exc
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
         try:
             return date.fromisoformat(text)
         except ValueError as exc:
             raise RecordError(f"{value} is not a real date") from exc
-    raise RecordError("give a date as YYYY-MM-DD, today, tomorrow, +10d or BS 2083-09-16")
+    raise RecordError("give a date as YYYY-MM-DD, today, tomorrow, +10d, 10 Poush or BS 2083-09-16")
 
 
 # ---------------------------------------------------------------------------

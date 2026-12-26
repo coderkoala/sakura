@@ -1604,6 +1604,18 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Rounds, what if, tax dates
+
+```bash
+sakura rounds start "Tax form" --check   # four times 25 minutes with pauses; `sakura rounds stop` logs the time without the pauses
+sakura whatif 2027-01-08 10:00 2h        # what one more event would do to that day; `sakura whatif tomorrow off`
+sakura tuning                            # which reminders you act on, and which to drop or move
+sakura taxdates --keep                   # the next usual tax dates of Nepal, put into what is due
+sakura records add bill Rent --due "10 Poush"
+```
+
+Details: [SPEC-rounds.md](rebuild/SPEC-rounds.md).
+
 ## Trips, invoices, a tax year, a sick day
 
 ```bash

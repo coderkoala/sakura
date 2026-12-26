@@ -1492,6 +1492,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R56` | Personal assistant | Papers put where they belong, attachments out of mails, a kit for a claim, details for forms; no migration | **Implemented** ([SPEC-filing.md](SPEC-filing.md)) |
 | `R57` | Work cockpit | Why checks on GitHub are red, pull requests by what they wait for, a page for an incident; no migration | **Implemented** ([SPEC-forge.md](SPEC-forge.md)) |
 | `R58` | Personal assistant | Alerts on the phone through KDE Connect, sending files, the age and proof of backups, one line after a start; no migration | **Implemented** ([SPEC-devices.md](SPEC-devices.md)) |
+| `R59` | Personal assistant | Focus in rounds, what a change does to a day, which reminders help, tax dates and Nepali due dates; no migration | **Implemented** ([SPEC-rounds.md](SPEC-rounds.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

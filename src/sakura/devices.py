@@ -203,7 +203,7 @@ def started(app: Any, health: dict[str, Any] | None = None) -> dict[str, Any]:
     from .machine import _failed_units, _missing_mounts
     from .selfhealth import collect_pa_health
 
-    checks, wrong = (health or collect_pa_health(app))["checks"], []
+    checks, wrong = (health or collect_pa_health(app, model_timeout_s=4.0))["checks"], []
     wrong += [text for name, text in (("jobs_timer", "reminders do not run"), ("model_server", "the model does not answer"), ("embedding_server", "search by meaning does not answer")) if checks[name]["status"] != "green"]
     wrong += [f"{place} is not mounted" for place in _missing_mounts()]
     wrong += [f"{unit.removesuffix(' (yours)')} failed" for unit in _failed_units(app.executor.context()) if not re.match(r"(?:drkonqi|apport)-coredump", unit)]
