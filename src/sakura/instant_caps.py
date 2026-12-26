@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from .knowledge import is_example
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .documents import citation_text
 from .memory import MemoryError as NoteError
@@ -379,6 +380,7 @@ def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple
                     len(line_hits) < 5
                     and content_scanned < 120
                     and path.suffix.lower() in TEXT_SUFFIXES
+                    and not is_example(path)
                     and terms
                 ):
                     try:

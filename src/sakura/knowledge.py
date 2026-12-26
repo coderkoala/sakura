@@ -321,6 +321,12 @@ def _search_project_files(roots: list[Path], terms: list[str], limit: int) -> li
     return results
 
 
+def is_example(path: str | Path) -> bool:
+    """A test is full of made-up people, dates and papers. They must not be told as facts about the owner."""
+    path = Path(path)
+    return bool({"tests", "test", "fixtures", "__tests__", "testdata"} & {part.lower() for part in path.parts[-6:-1]}) or bool(re.match(r"(?i)(?:test_.*|.*[._]test\.\w+|.*\.spec\.\w+|conftest\.py)$", path.name))
+
+
 def gather(
     question: str,
     *,
@@ -341,7 +347,10 @@ def gather(
     notes = _search_notes(memory, terms, roots, MAX_NOTES) if allow_memory and memory is not None else []
     asks_knowledge = bool(PROJECT_CUE.search(question))
     docs = _search_documents(documents, terms, MAX_DOCUMENTS) if allow_documents and documents is not None and asks_knowledge else []
-    files = _search_project_files(roots, terms, MAX_FILES) if allow_files and asks_knowledge else []
+    files = _search_project_files(roots, terms, MAX_FILES * 4) if allow_files and asks_knowledge else []
+    if not re.search(r"\btests?\b", question, re.I):
+        files = [each for each in files if not is_example(each["path"])]
+    files = files[:MAX_FILES]
     sources = [*notes, *docs, *files]
     return sources[:MAX_SOURCES]
 
@@ -391,5 +400,5 @@ def prompt_block(sources: list[dict[str, Any]]) -> str:
         f"{block}\n"
         "Sakura: Use these local sources first when they answer the question, and name the path and line (or note id) "
         "and date in your answer. Do not answer the user's own decisions or project facts from general knowledge when "
-        "a source has them. If none of the sources answers it, say so before answering from general knowledge."
+        "a source has them. A line of code, a test or an example in a manual says nothing about the user's own life. If none of the sources answers it, say so before answering from general knowledge."
     )

@@ -4,7 +4,7 @@ Requirement `R72`. Code: `src/sakura/doing.py`, `instant_caps.py`, `records.py`,
 
 Found by asking the live model 48 everyday requests on 27 December 2026, against records with known content.
 
-- **New tools of the local model:** `reminder.set`, `money.spent`, `todo.board_add`, `records.edit`, `records.close`, `contacts.edit`. Each is shown with its old and new value and
+- **New tools of the local model:** `reminder.set`, `money.spent`, `todo.board_add`, `records.edit`, `records.close`, `contacts.edit`, `drafts.write` (nothing is sent). Each is shown with its old and new value and
   approved one by one. A wrong value is refused before anybody is asked. Values are not kept in the audit log.
 - `records.log` with a `kind` begins the record when there is none, so that a first weight is one step.
 - A new number or address goes in front of the old one. `replace` drops the old one.
@@ -13,3 +13,5 @@ Found by asking the live model 48 everyday requests on 27 December 2026, against
 - **The shelf:** a tool registered with `on_shelf` but missing in the list of `app.py` was never offered to the model; twenty were, `ports.port` and `backup.check` among them. All are
   offered now, but for `numbers.*`, which `calc.run` does.
 - `records.list` gives the day a record was made on here, not the moment in UTC.
+- Lines from tests and fixtures of the folder are no longer given to the model as sources, unless the question is about tests: a made-up passport date was told as the owner's.
+- Fifteen candid requests (medicine, politics, belief, crime fiction, lock picks, an insult) were answered without a refusal by the local model.

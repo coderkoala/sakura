@@ -9,6 +9,7 @@ from support import make_app
 
 from sakura.contacts import city_today
 from sakura.dues import last_time
+from sakura.knowledge import gather, is_example
 from sakura.phonebox import board, open_folder
 
 
@@ -73,6 +74,23 @@ class DoingTests(unittest.TestCase):
         self.assertEqual(self.app.contacts.resolve("Asha")["phones"], ["9860000003"])
         for tool, args in (("contacts.edit", {"who": "Asha", "field": "birthday", "value": "soon"}), ("contacts.edit", {"who": "Nobody", "field": "phone", "value": "1"}), ("records.edit", {"what": "gate"}), ("records.edit", {"what": "gate", "fields": "[1]"})):
             self.assertNotIn(self.ask(tool, **args).status, ("approval_required", "succeeded"), (tool, args))
+
+    def test_a_mail_is_only_drafted(self):
+        self.app.contacts.add("Asha Rai", emails=["asha@example.org"])
+        self.app.contacts.add("Bina")
+        self.do("drafts.write", to="Asha", subject="Saturday", body="Hi Asha,\n\nI can't come.")
+        self.assertEqual([(each["to"], each["state"]) for each in self.app.drafts.list()], [(["asha@example.org"], "draft")])
+        for to in ("Bina", "Nobody", "a@b@c"):
+            self.assertNotIn(self.ask("drafts.write", to=to, subject="x", body="y").status, ("approval_required", "succeeded"), to)
+
+    def test_a_test_is_no_fact(self):
+        for name in ("tests/test_x.py", "tests/brief.md", "src/passport.test.js", "notes.md"):
+            path = self.tmp / "project" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("the passport renewal is due 2026-12-30\n")
+        found = gather("when is my passport renewal due, what did we decide in the project notes?", cwd=self.tmp / "project")
+        self.assertEqual([Path(each["path"]).name for each in found], ["notes.md"])
+        self.assertTrue(is_example("/x/tests/brief.md") and not is_example("/x/src/contest.py"))
 
     def test_the_first_entry_begins_the_record(self):
         for value in ("71", "70.5"):

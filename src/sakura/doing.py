@@ -14,12 +14,13 @@ from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityErro
 from .captures import CaptureError
 from .contacts import ContactError, city_today, normalize_contact_entry
 from .devices import DeviceError
+from .drafts import DraftError, normalize_draft_entry
 from .jobs import JobError, parse_when
 from .phonebox import board
 from .records import KINDS, RecordError, clean_fields, line, parse_day
 from .verify import VerificationResult
 
-FAULTS = (RecordError, CaptureError, JobError, DeviceError, ContactError, ValueError)
+FAULTS = (RecordError, CaptureError, JobError, DeviceError, ContactError, DraftError, ValueError)
 
 
 def _quiet(value: Any) -> Any:
@@ -178,6 +179,37 @@ def _person_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     return VerificationResult(good, "the contact is changed" if good else "what is stored differs")
 
 
+def _letter(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if None in (ctx.drafts, ctx.contacts):
+        raise CapabilityError("drafts are not available here")
+    to = args["to"].strip()
+    if "@" not in to:
+        card = ctx.contacts.resolve(to)
+        if not card["emails"]:
+            raise ContactError(f"{card['name']} has no mail address in your contacts")
+        to = card["emails"][0]
+    entry = {"to": [to], "subject": " ".join(args["subject"].split()), "body": args["body"]}
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    normalize_draft_entry({**entry, "state": "draft", "created_at": now, "updated_at": now})  # refused before anybody is asked
+    return entry
+
+
+def _letter_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    entry = _letter(ctx, args)
+    return {"mutates": True, "effect": f"put a draft to {entry['to'][0]} into your outbox. Nothing is sent", "subject": entry["subject"], "body": entry["body"]}
+
+
+def _letter_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    made = ctx.drafts.add(**_letter(ctx, args))
+    return {"id": made["id"], "to": made["to"], "subject": made["subject"]}
+
+
+def _letter_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    kept = ctx.drafts.get(output["id"])
+    good = (kept["to"], kept["subject"], kept["state"]) == (output["to"], output["subject"], "draft")
+    return VerificationResult(good, "the draft is in the outbox, not sent" if good else "what is stored differs")
+
+
 def _end_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     item = ctx.records.find(args["what"])
     how = item["fields"].get("cancel")
@@ -218,6 +250,9 @@ def doing_capabilities() -> list[Capability]:
         make("todo.board_add", "Put something on a shared list, such as Shopping. For things to buy, not a task.",
              {"what": ArgSpec("str", "what to put there", required=True, max_length=300), "name": ArgSpec("str", "which list, such as Shopping", required=True, max_length=60)},
              _list_effect, _on_list, _listed, lambda ctx, args, output: f"{output['name']}: {', '.join(output['open'])}", "tick it: sakura board NAME --done WHAT", ("shopping list", "on my list", "to buy")),
+        make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent.",
+             {"to": ArgSpec("str", "a contact's name or a mail address", required=True, max_length=300), "subject": ArgSpec("str", "the subject", required=True, max_length=200), "body": ArgSpec("text", "the whole mail", required=True, max_length=20_000)},
+             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0]} waits in the outbox: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")),
         make("records.edit", "Change a record: move a task or bill to another day, a new title, amount or place.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200), "due": ArgSpec("str", "the new day: monday, tomorrow, +3d or 2026-12-31", max_length=30),
               "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000)},
