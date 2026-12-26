@@ -1416,7 +1416,7 @@ data bundle v11); no model/network/write. Details: [SPEC-spending.md](SPEC-spend
   read-only `spending` (30d), `spending today` (1), `spending week` (7), `spending month`
   (30), `spending DAYS` (1–366) in COMMANDS/help; instant examples `spending summary`,
   `show my spending summary`, `how much did I spend`, `how much did I spend today`
-  (1d), `how much did I spend this week` (7d), `how much did I spend this month` (30d),
+  (1d), `how much did I spend this week` (7d), `how much did I spend in the last 30 days` (30d),
   `what did I spend on recently`, `my expenses summary`, `spending trend`.
 - `tests/test_spending.py` adds 3 tests (multi-currency/current+previous/outside windows/
   decimal precision/filters/human lines/validation/no mutation; empty summary + verified
@@ -1505,6 +1505,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R69` | Personal assistant | The owner's own limits, sealed notes, the computer with the free GPU, jobs that wait for a network, a trip sheet; no migration | **Implemented** ([SPEC-limits.md](SPEC-limits.md)) |
 | `R70` | Personal assistant | Time for a task, a drafted journal page, birthdays, the month in money, a deploy log, tasks while ill; no migration | **Implemented** ([SPEC-closing.md](SPEC-closing.md)) |
 | `R71` | Personal assistant | What comes from the phone, shared lists, Nepali input and recognition, security advisories, leaving mailing lists; no migration | **Implemented** ([SPEC-outside.md](SPEC-outside.md)) |
+| `R72` | Personal assistant | Tools for what people say in passing: reminders, expenses, lists, moving a date, a contact that changed; every tool meant for the shelf is offered; no migration | **Implemented** ([SPEC-doing.md](SPEC-doing.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

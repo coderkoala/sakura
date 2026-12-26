@@ -126,7 +126,7 @@ def last_time(ctx: Any, about: str, today: date) -> dict[str, Any]:
         return len(wanted & _telling(text))
 
     least = min(2, len(wanted))
-    notes = [(fits(f"{each['text']} {each['more']}"), each) for each in everything(ctx) if each["kind"] in ("note", "lesson", "decision", "journal", "task", "checklist", "time", "voice")]
+    notes = [(fits(f"{each['text']} {each['more']}"), each) for each in everything(ctx) if each["kind"] in ("note", "fix", "answer", "lesson", "decision", "journal", "task", "checklist", "time", "voice")]
     # One shared word is enough when nothing shares more: the note may say "deploy" where the question says "put online".
     enough = least if any(score >= least for score, _ in notes) else 1
     notes = sorted(((score, each) for score, each in notes if score >= enough), key=lambda pair: (pair[0], pair[1]["day"] or ""), reverse=True)

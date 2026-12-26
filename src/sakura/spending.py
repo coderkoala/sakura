@@ -304,7 +304,7 @@ def spending_capabilities() -> list[Capability]:
                 ("how much did I spend", {}),
                 ("how much did I spend today", {"days": 1}),
                 ("how much did I spend this week", {"days": 7}),
-                ("how much did I spend this month", {"days": 30}),
+                ("how much did I spend in the last 30 days", {"days": 30}),
                 ("what did I spend on recently", {}),
                 ("my expenses summary", {}),
                 ("spending trend", {}),

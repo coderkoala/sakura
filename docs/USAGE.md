@@ -1318,7 +1318,7 @@ sakura spending --on 2026-12-26 --days 7 --json
   prints guidance and the capture example.
 - **Instant & gateway:** examples `spending summary`, `show my spending summary`,
   `how much did I spend`, `how much did I spend today` (1 day), `how much did I spend
-  this week` (7 days), `how much did I spend this month` (30 days), `what did I spend on
+  this week` (7 days), `how much did I spend in the last 30 days` (30 days), `what did I spend on
   recently`, `my expenses summary`, `spending trend`; gateway read-only `spending` (30
   days), `spending today`, `spending week`, `spending month`, `spending DAYS` (1–366).
 - **No storage change:** reads the existing `expenses` table only; migration stays 19 /
@@ -1614,6 +1614,20 @@ sakura lakh 1234567                      # 12,34,567 (12 lakh 34 thousand 567), 
 
 A mail from one of your own addresses (`sakura me ADDRESS`) whose subject begins with `todo:`, `note:`, `expense:`, `remind:` or `event:` lands in `sakura capture inbox`,
 and nothing is done with it before you accept it there. Details: [SPEC-dues.md](rebuild/SPEC-dues.md).
+
+## Say what happened
+
+```bash
+sakura ask "remind me to call mum at 7 this evening"
+sakura ask "I spent 350 rupees on a taxi"          # wrong? sakura capture expenses --drop ID
+sakura ask "put milk powder on my shopping list"
+sakura ask "move the gate to monday"
+sakura ask "Asha got a new number, 9851000002"      # the old one stays behind it
+sakura ask "cancel my film subscription"            # in your records; the company still has to be told
+sakura ask "where did I put my passport?"           # the place of an `item` record comes before files
+```
+
+Each change is shown and waits for your approval. Details: [SPEC-doing.md](rebuild/SPEC-doing.md).
 
 ## From the phone, shared lists, Nepali, advisories, mailing lists
 

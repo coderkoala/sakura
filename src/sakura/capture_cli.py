@@ -106,7 +106,8 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("id", type=int)
     _add_json(sp)
 
-    sp = cs.add_parser("expenses", help="list captured expense records")
+    sp = cs.add_parser("expenses", help="list captured expense records; --drop ID deletes one that is wrong")
+    sp.add_argument("--drop", type=int, metavar="ID")
     sp.add_argument("--limit", type=int, default=100)
     _add_json(sp)
 
@@ -208,6 +209,10 @@ def _cmd_capture(app: SakuraApp, args) -> int:
             else:
                 print(f"Deleted capture #{args.id}." if removed else "Capture not found.")
             return 0 if removed else 1
+        if sub == "expenses" and args.drop is not None:
+            gone = app.captures.drop_expense(args.drop)
+            _emit_json(gone) if args.json else print(f"Deleted: {gone['amount']} {gone['currency']} {gone['note']}, {gone['spent_on']}")
+            return 0
         if sub == "expenses":
             items = app.captures.expenses(limit=args.limit)
             if args.json:

@@ -1,0 +1,113 @@
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from support import make_app
+
+from sakura.contacts import city_today
+from sakura.dues import last_time
+from sakura.phonebox import board, open_folder
+
+
+class DoingTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        patch = mock.patch.dict("os.environ", {"HOME": str(self.tmp)})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.app = make_app(self.tmp)
+        self.addCleanup(self.app.close)
+
+    def ask(self, tool, /, **args):
+        return self.app.executor.execute(tool, args, actor="model", source="cli")
+
+    def do(self, tool, /, **args):
+        first = self.ask(tool, **args)
+        self.assertEqual(first.status, "approval_required", (tool, first.status, getattr(first, "error", "")))
+        self.app.approvals.approve(first.approval_id, first.args_digest)
+        done = self.app.executor.execute(tool, args, actor="model", source="cli", approval_id=first.approval_id)
+        self.assertEqual(done.status, "succeeded", (tool, done.error))
+        return done.output
+
+    def test_nothing_without_approval(self):
+        self.app.records.add("subscription", "Films", due="+9d")
+        open_folder(self.app.db, str(self.tmp / "Phone"))
+        for name, args in (("reminder.set", {"message": "x", "when": "tomorrow 9am"}), ("money.spent", {"amount": "5", "what": "tea"}), ("todo.board_add", {"what": "milk", "name": "Shopping"}), ("records.close", {"what": "Films"})):
+            self.assertEqual(self.ask(name, **args).status, "approval_required", name)
+        self.assertEqual((self.app.jobs.list("scheduled"), self.app.captures.expenses(), len(self.app.records.list("subscription")), list((self.tmp / "Phone" / "Lists").iterdir())), ([], [], 1, []))
+
+    def test_each_does_what_was_shown(self):
+        self.do("reminder.set", message="call mum", when="tomorrow 7pm")
+        self.assertEqual([(each["kind"], each["payload"]["message"]) for each in self.app.jobs.list("scheduled")], [("reminder", "call mum")])
+        spent = self.do("money.spent", amount="1,350", what="taxi", day="yesterday")["expense"]
+        self.assertEqual((spent["amount"], spent["currency"], spent["spent_on"]), ("1350", "NPR", (city_today() - timedelta(days=1)).isoformat()))
+        self.app.captures.drop_expense(spent["id"])
+        self.assertEqual(self.app.captures.expenses(), [])
+        open_folder(self.app.db, str(self.tmp / "Phone"))
+        self.do("todo.board_add", what="milk powder", name="Shopping")
+        self.assertEqual(self.ask("todo.board", name="shopping").output["open"], ["milk powder"])
+        self.assertEqual(board(self.app, "Shopping")["open"], ["milk powder"])
+        self.app.records.add("subscription", "Films", due="+9d", fields={"cancel": "films.example/account"})
+        self.assertEqual(self.do("records.close", what="Films")["cancel"], "films.example/account")
+        self.assertEqual(self.app.records.list("subscription"), [])
+
+    def test_changes(self):
+        task = self.app.records.add("task", "Fix the gate", due="+1d")
+        self.do("records.edit", what="gate", due="monday")
+        moved = date.fromisoformat(self.app.records.get(task["id"])["next_due"])
+        self.assertEqual((moved.weekday(), moved > city_today()), (0, True))
+        self.app.records.add("bill", "Internet", fields={"amount": 1500, "currency": "NPR"}, due="+3d")
+        self.do("records.edit", what="Internet", fields='{"amount": 1600}')
+        self.assertEqual(self.app.records.find("Internet")["fields"], {"amount": 1600, "currency": "NPR"})
+        self.app.contacts.add("Asha Rai", phones=["9841000001"], notes="met in Pokhara")
+        self.do("contacts.edit", who="Asha", field="phone", value="9851000002")
+        self.do("contacts.edit", who="Asha", field="notes", value="likes tea")
+        card = self.app.contacts.resolve("Asha")
+        self.assertEqual((card["phones"], card["notes"]), (["9851000002", "9841000001"], "met in Pokhara\nlikes tea"))
+        self.do("contacts.edit", who="Asha", field="phone", value="9860000003", replace=True)
+        self.assertEqual(self.app.contacts.resolve("Asha")["phones"], ["9860000003"])
+        for tool, args in (("contacts.edit", {"who": "Asha", "field": "birthday", "value": "soon"}), ("contacts.edit", {"who": "Nobody", "field": "phone", "value": "1"}), ("records.edit", {"what": "gate"}), ("records.edit", {"what": "gate", "fields": "[1]"})):
+            self.assertNotIn(self.ask(tool, **args).status, ("approval_required", "succeeded"), (tool, args))
+
+    def test_the_first_entry_begins_the_record(self):
+        for value in ("71", "70.5"):
+            self.do("records.log", what="Weight", value=value, kind="measure")
+        self.assertNotIn(self.ask("records.log", what="I weigh 71 kg", kind="measure").status, ("approval_required", "succeeded"))
+        weight = self.app.records.list("measure")
+        self.assertEqual((len(weight), weight[0]["latest"], len(self.app.records.log_of(weight[0]["id"]))), (1, 70.5, 2))
+
+    def test_every_tool_for_the_shelf_is_offered(self):
+        meant = {each.id for each in self.app.registry.list() if each.on_shelf and not each.id.startswith("numbers.")}
+        self.assertEqual(meant - set(self.app.planner.shelf.capabilities), set())
+
+    def test_wrong_values_are_refused_before_approval(self):
+        for name, args in (("reminder.set", {"message": "x", "when": "2020-01-01 09:00"}), ("reminder.set", {"message": "x", "when": "soon"}), ("money.spent", {"amount": "-5", "what": "x"}), ("money.spent", {"amount": "NaN", "what": "x"}),
+                           ("money.spent", {"amount": "5", "what": "x", "day": "tomorrow"}), ("records.close", {"what": "nothing"}), ("todo.board_add", {"what": "x", "name": "../x"})):
+            self.assertNotIn(self.ask(name, **args).status, ("approval_required", "succeeded"), (name, args))
+
+    def test_what_is_on_record_is_found(self):
+        self.app.records.add("item", "Passport", fields={"place": "blue drawer"})
+        self.app.records.add("fix", "Printer", fields={"error": "offline", "fix": "restart cups"})
+        looked = self.app.executor.execute("lookup.find", {"query": "my passport"}, actor="user", source="cli")
+        self.assertEqual(looked.status, "succeeded", looked.error)
+        found = looked.output["results"]
+        self.assertIn("lookup.find", self.app.planner.shelf.offer("where did I put my passport?"))
+        self.assertIn("lookup.find", self.app.planner.shelf.offer("मेरो पासपोर्ट कहाँ छ?"))
+        self.assertEqual((found[0]["kind"], found[0]["text"]), ("record", "Passport: blue drawer"))
+        ctx = self.app.executor.context()
+        self.assertIn("restart cups", last_time(ctx, "printer offline", city_today())["notes"][0]["more"])
+
+    def test_this_month_is_the_month(self):
+        self.app.captures.insert_expense_normalized({"capture_id": None, "amount": "10", "currency": "NPR", "note": "x", "spent_on": "2026-11-30", "source": "cli", "created_at": "2026-11-30T00:00:00+00:00"})
+        with mock.patch("sakura.asks.city_today", lambda: date(2026, 12, 2)):
+            output = self.ask("money.month", month="this").output
+        self.assertEqual((output["from"], output["to"], SimpleNamespace(**output).sums.get("NPR", {}).get("now", "0")), ("2026-12-01", "2026-12-02", "0"))
+
+
+if __name__ == "__main__":
+    unittest.main()

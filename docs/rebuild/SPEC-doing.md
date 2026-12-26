@@ -1,0 +1,15 @@
+# R72: say what happened
+
+Requirement `R72`. Code: `src/sakura/doing.py`, `instant_caps.py`, `records.py`, `app.py`. Tests: `tests/test_doing.py`.
+
+Found by asking the live model 48 everyday requests on 27 December 2026, against records with known content.
+
+- **New tools of the local model:** `reminder.set`, `money.spent`, `todo.board_add`, `records.edit`, `records.close`, `contacts.edit`. Each is shown with its old and new value and
+  approved one by one. A wrong value is refused before anybody is asked. Values are not kept in the audit log.
+- `records.log` with a `kind` begins the record when there is none, so that a first weight is one step.
+- A new number or address goes in front of the old one. `replace` drops the old one.
+- `records.close` on a subscription says that the company still has to be told.
+- `lookup.find` looks at the place of a record first. `history.how` also knows `fix` and `answer` records.
+- **The shelf:** a tool registered with `on_shelf` but missing in the list of `app.py` was never offered to the model; twenty were, `ports.port` and `backup.check` among them. All are
+  offered now, but for `numbers.*`, which `calc.run` does.
+- `records.list` gives the day a record was made on here, not the moment in UTC.

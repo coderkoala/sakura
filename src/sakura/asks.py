@@ -13,7 +13,7 @@ from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .closing import birthday_lines, birthdays, deploy_lines, deploys, month_lines, month_review, slots
 from .contacts import city_today
-from .devices import backup_lines, backups
+from .devices import DeviceError, backup_lines, backups
 from .dues import deadline_lines, deadlines, last_time, last_time_lines
 from .goals import GoalError
 from .onpages import dearer, pages
@@ -66,6 +66,13 @@ def _ways(text: str) -> dict[str, str]:
     try:
         return ways(text)
     except ValueError as exc:
+        raise CapabilityError(str(exc)) from exc
+
+
+def _board(ctx: Any, name: str) -> dict[str, Any]:
+    try:
+        return board(SimpleNamespace(db=ctx.records.db), name)
+    except DeviceError as exc:
         raise CapabilityError(str(exc)) from exc
 
 
@@ -145,11 +152,11 @@ def ask_capabilities() -> list[Capability]:
         make("contacts.birthdays", "Whose birthday is near.", lambda ctx, given, now: {"today": city_today().isoformat(), "items": birthdays(ctx, city_today(), given.get("days", 30))},
              lambda output: birthday_lines(output["items"], date.fromisoformat(output["today"])), (("whose birthday is next", {}), ("which birthdays are coming up", {}), ("who has a birthday soon", {})), ("birthday", "birthdays"),
              {"days": ArgSpec("int", "how many days ahead", min_value=1, max_value=366)}),
-        make("money.month", "A month in money: spending next to the month before, what costs more, subscriptions by the year.", lambda ctx, given, now: month_review(ctx, given.get("month"), city_today()), month_lines,
-             (("how was last month in money", {}), ("review my money for last month", {}), ("which subscriptions should I reconsider", {})), ("money review", "monthly money"), {"month": ArgSpec("str", "as 2026-12, else the last one", max_length=7)}),
+        make("money.month", "A month in money: spending next to the month before, what costs more, subscriptions by the year.", lambda ctx, given, now: month_review(ctx, f"{city_today():%Y-%m}" if given.get("month") == "this" else given.get("month"), city_today()), month_lines,
+             (("how was last month in money", {}), ("how much did I spend this month", {"month": "this"}), ("review my money for last month", {}), ("which subscriptions should I reconsider", {})), ("money review", "monthly money"), {"month": ArgSpec("str", "this, or as 2026-12, else the last one", max_length=7)}),
         make("repos.deploys", "What was changed on other computers and when.", lambda ctx, given, now: {"items": deploys(ctx, city_today(), given.get("days", 30))}, lambda output: deploy_lines(output["items"]),
              (("what was deployed lately", {}), ("what did I deploy this month", {}), ("what changed on production", {})), ("deployed", "deploys"), {"days": ArgSpec("int", "how many days back", min_value=1, max_value=3660)}),
-        make("todo.board", "What is on a shared list, such as Shopping.", lambda ctx, given, now: board(ctx, given["name"]),
+        make("todo.board", "What is on a shared list, such as Shopping.", lambda ctx, given, now: _board(ctx, given["name"]),
              lambda output: [f"{output['name']}:", *(f"- {each}" for each in output["open"])] if output["open"] else [f"Nothing is open on {output['name']}."],
              (("what is on the shopping list", {"name": "shopping"}), ("what is on the packing list", {"name": "packing"})), ("shared list", "shopping list"), {"name": ArgSpec("str", "which list", required=True, max_length=60)}),
         make("calendar.check", "What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended.", lambda ctx, given, now: {"items": lint(ctx.calendar, now)},

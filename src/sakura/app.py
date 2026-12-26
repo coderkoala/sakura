@@ -18,6 +18,7 @@ from .conversations import ConversationStore
 from .data import DataManager
 from .db import Database
 from .documents import DocumentIndex
+from .doing import doing_capabilities
 from .drafts import DraftStore, draft_capabilities
 from .executor import Executor
 from .jobs import JobManager
@@ -267,6 +268,7 @@ class SakuraApp:
             *page_capabilities(),
             *journey_capabilities(),
             *ask_capabilities(),
+            *doing_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),
@@ -277,6 +279,9 @@ class SakuraApp:
             *local_caps,
             *routine_caps,
         ]
+        # A tool that is registered for the shelf and forgotten in the list above was never offered to the model.
+        listed = {capability.id for capability in shelf_caps}
+        shelf_caps += [each for each in registry.list() if each.on_shelf and each.id not in listed and not each.id.startswith("numbers.")]  # calc.run does those
         shelf = Shelf(shelf_caps, {name: server.about for name, server in mcp.config.servers.items()})
         registry.register(find_capability(shelf))
         planner = Planner(

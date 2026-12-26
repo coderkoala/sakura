@@ -51,6 +51,7 @@ from .system import collect_status, local_timezone_name, timezone_names, utc_off
 from .tidy import pdf_capabilities, tidy_capabilities
 from .feeds import feed_capabilities
 from .asks import ask_capabilities
+from .doing import doing_capabilities
 from .journeys import journey_capabilities
 from .pages import page_capabilities
 from .upkeep import upkeep_capabilities
@@ -1201,6 +1202,7 @@ def default_registry() -> CapabilityRegistry:
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
         *watcher_capabilities(), *goal_capabilities(), *ledger_capabilities(),
         *wellbeing_capabilities(), *record_capabilities(), *focus_capabilities(), *history_capabilities(), *money_capabilities(), *repo_capabilities(), *post_capabilities(), *machine_capabilities(), *upkeep_capabilities(), *feed_capabilities(), *page_capabilities(), *journey_capabilities(), *ask_capabilities(), *privacy_capabilities(), *voice_capabilities(),
+        *doing_capabilities(),
         *brief_capabilities(), *spending_capabilities(), *health_capabilities(),
         *nepal_capabilities(), *persona_capabilities(),
         *tidy_capabilities(),

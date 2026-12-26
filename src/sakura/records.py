@@ -726,7 +726,9 @@ def _due_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, 
 def _list_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     today = city_today()
     items = _guard(lambda: _store(ctx).list(args.get("kind"), words=args.get("words") or "", today=today))
-    return {"as_of": today.isoformat(), "kind": args.get("kind"), "count": len(items), "items": items[:50], "net_worth": totals(items)}
+    return {"as_of": today.isoformat(), "kind": args.get("kind"), "count": len(items),
+            # A moment in UTC reads like yesterday in the morning; the day it was here says it right.
+            "items": [{key: value for key, value in each.items() if key not in ("created_at", "updated_at")} for each in items[:50]], "net_worth": totals(items)}
 
 
 def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
@@ -791,12 +793,35 @@ def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    new = _begins(ctx, args)
+    if new:
+        _guard(lambda: _number(args["value"], "the number") if args.get("value") else None)
+        return {"mutates": True, "effect": f"begin the {new.id} {args['what']} and log its first entry", "on": args.get("on") or "today", "number": args.get("value") or "", "note": args.get("note") or ""}
     item = _guard(lambda: _store(ctx).find(args["what"]))
     return {"mutates": True, "effect": f"log that #{item['id']} {item['title']} was {KINDS[item['kind']].done}", "on": args.get("on") or "today",
             "number": args.get("value") or "", "note": args.get("note") or ""}
 
 
+def _begins(ctx: CapabilityContext, args: dict[str, Any]) -> Kind | None:
+    """The first weight has nothing to be logged to. With a kind the record is made in the same step."""
+    if not args.get("kind"):
+        return None
+    name = args["what"].strip().lower()
+    if any(each["title"].lower() == name for each in _store(ctx).list(args["kind"])):
+        return None
+    if args["kind"] in ("measure", "symptom", "benchmark") and args.get("value") in (None, ""):
+        raise CapabilityError(f"a new {args['kind']} needs a short name and its number, such as what=Weight value=71")
+    return get_kind(args["kind"])
+
+
 def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if new := _begins(ctx, args):
+        made = _guard(lambda: _store(ctx).add(new.id, args["what"]))
+        try:
+            return {"item": _guard(lambda: _store(ctx).log(made["id"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
+        except CapabilityError:
+            _store(ctx).delete(made["id"])
+            raise
     return {"item": _guard(lambda: _store(ctx).log(args["what"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
 
 
@@ -854,7 +879,8 @@ def record_capabilities() -> list[Capability]:
             preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
-            args={"what": ArgSpec("str", "the record's title or number", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it", max_length=30),
-                  "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT)},
+            args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it", max_length=30),
+                  "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT),
+                  "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain", choices=("measure", "symptom", "habit", "routine", "benchmark"))},
             preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
     ]

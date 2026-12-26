@@ -521,6 +521,14 @@ class CaptureStore:
         ).fetchall()
         return [_row_expense(row) for row in rows]
 
+    def drop_expense(self, expense_id: int) -> dict[str, Any]:
+        """One that was noted by mistake."""
+        item = self.get_expense(expense_id)
+        self.db.conn.execute("DELETE FROM expenses WHERE id = ?", (item["id"],))
+        self.db.conn.commit()
+        self.db.secure_vacuum()
+        return item
+
     def get_expense(self, expense_id: int) -> dict[str, Any]:
         row = self.db.conn.execute("SELECT * FROM expenses WHERE id = ?", (int(expense_id),)).fetchone()
         if row is None:

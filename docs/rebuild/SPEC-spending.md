@@ -54,7 +54,7 @@ Runs `spending.summary` through the executor with provenance, audit and verifica
 days), `spending today` (1), `spending week` (7), `spending month` (30), `spending DAYS`
 (1–366); other forms print usage. Instant examples: `spending summary`,
 `show my spending summary`, `how much did I spend`, `how much did I spend today`
-(days 1), `how much did I spend this week` (days 7), `how much did I spend this month`
+(days 1), `how much did I spend this week` (days 7), `how much did I spend in the last 30 days`
 (days 30), `what did I spend on recently`, `my expenses summary`, `spending trend`.
 
 ## Tests and live smoke

@@ -442,7 +442,14 @@ def _lookup_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
                     )
         except Exception:
             document_results = []
-    results = [*document_results[:3], *note_results[:3], *file_results[:6]]
+    # A thing with its place on record comes first: "where is my passport" is seldom about a file.
+    record_results: list[dict[str, Any]] = []
+    if ctx.records is not None and terms:
+        for item in ctx.records.list(words=" ".join(terms))[:20]:
+            place = item["fields"].get("place") or item["fields"].get("file")
+            if place:
+                record_results.append({"kind": "record", "id": item["id"], "text": f"{item['title']}: {place}"[:200]})
+    results = [*record_results[:3], *document_results[:3], *note_results[:3], *file_results[:6]]
     return {
         "query": query,
         "results": results,
@@ -458,7 +465,11 @@ def _lookup_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
         return VerificationResult(False, "lookup results missing")
     for item in results:
         kind = item.get("kind")
-        if kind == "file":
+        if kind == "record":
+            known = {each["id"]: each["title"] for each in ctx.records.list()} if ctx.records is not None else {}
+            if not str(item.get("text", "")).startswith(known.get(item.get("id"), "\0")[:200]):
+                return VerificationResult(False, f"record result is not there: #{item.get('id')}")
+        elif kind == "file":
             path = Path(str(item.get("path", "")))
             if is_sensitive_path(path) or not path.is_file():
                 return VerificationResult(False, f"file result is not there: {path}")
@@ -512,6 +523,8 @@ def _lookup_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
             lines.append(f"{item['path']}:{item['line']}: {item['text']}")
         elif item["kind"] == "note":
             lines.append(f"note {item['id']}: {item['text']}")
+        elif item["kind"] == "record":
+            lines.append(f"{item['text']} (record #{item['id']})")
         elif item["kind"] == "document":
             lines.append(f"{item['citation']}: {item['snippet']}")
     if len(results) > 8:
@@ -522,7 +535,7 @@ def _lookup_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
 def lookup_capability() -> Capability:
     return Capability(
         id="lookup.find",
-        description="Find files, notes and indexed document lines by name or words.",
+        description="Where something is: a thing of the owner with its place, a file, a note or a line in a document.",
         args={
             "query": ArgSpec(
                 "str", "name or words", required=True, pattern=r"(?!-).{1,100}"
@@ -558,6 +571,8 @@ def lookup_capability() -> Capability:
             ("find documents about deploy", {"query": "deploy"}),
         ),
         aliases=(("on", "about"), ("regarding", "about"), ("locate", "find"), ("search", "find")),
+        phrases=("where did i put", "where is my", "कहाँ"),
+        model_local_only=True,
         answer_fn=_lookup_answer,
     )
 
