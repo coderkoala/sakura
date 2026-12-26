@@ -1,12 +1,12 @@
 # Example: direct llama.cpp provider using the preferred Qwen4 candidate.
 # Merge semantics: this file overrides only the listed values; unlisted roles/models
 # keep the Sakura defaults. For a complete file use `sakura config init --stdout`.
-# Keep the server bound to loopback with an 8K default context (explicit 16K mode
-# below changes context_mode and requires --ctx-size 16384 on the server).
+# Keep the server bound to loopback with a 32K default context (the explicit 64K mode
+# below changes context_mode and requires --ctx-size 65536 on the server).
 
 [models]
-context_mode = "default" # "extended" for explicit 16K mode
-inference_profile = "expert-cache-8k"
+context_mode = "default" # "extended" for explicit 64K mode
+inference_profile = "expert-cache-32k"
 
 [models.providers.llama-cpp-local]
 type = "llama_cpp"
@@ -20,8 +20,8 @@ timeout_s = 120.0
 provider = "llama-cpp-local"
 model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS"
 revision = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530"
-context_length = 8192
-context_extended = 16384
+context_length = 32768
+context_extended = 65536
 quantization = "UD-IQ3_XXS"
 license = "Apache-2.0"
 package_files = [

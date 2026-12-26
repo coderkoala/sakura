@@ -82,7 +82,7 @@ Or run straight from the checkout without installing:
 Optional LLM planning uses direct pinned llama.cpp (`127.0.0.1:8080/v1`) as the local
 model backend, with a generic local OpenAI-compatible endpoint (`127.0.0.1:8081/v1`)
 for auxiliary roles such as embeddings/speech. The default preferred candidate is
-`huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS` with the `expert-cache-8k` profile
+`huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS` with the `expert-cache-32k` profile
 (measured fastest on this 30.65 GiB RAM / 8 GiB VRAM laptop; Q4_K_M/IQ4_XS remain
 selectable catalog alternatives; never silently substituted). Optional user-level
 systemd management is available through `sakura models service render|install|status|

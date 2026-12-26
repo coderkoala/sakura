@@ -750,8 +750,8 @@ startup flags set hardware/runtime properties.
 ```toml
 [models]
 default_role = "primary"
-context_mode = "default"                # "extended" for explicit 16K mode (16384)
-inference_profile = "expert-cache-8k"    # see `sakura models profiles`
+context_mode = "default"                # "extended" for the model's context_extended (65536)
+inference_profile = "expert-cache-32k"   # see `sakura models profiles`
 
 [models.providers.llama-cpp-local]
 type = "llama_cpp"                    # llama_cpp | openai_compatible | cloud_openai_compatible
@@ -771,8 +771,8 @@ provider = "llama-cpp-local"           # direct pinned CUDA llama.cpp preferred 
 model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS"
 revision = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530"
 model_path = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf"
-context_length = 8192
-context_extended = 16384
+context_length = 32768
+context_extended = 65536
 quantization = "UD-IQ3_XXS"
 license = "Apache-2.0"                # required non-empty metadata for package-backed entries
 package_files = [                      # all declared package shards/files (relative to model_path dir)
@@ -837,7 +837,7 @@ max_mutating_calls_per_window = 0
 
 - **Preferred candidate:** `huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS` is the
   default primary/coding/fast/heavy/vision candidate through direct `llama-cpp-local`,
-  with default profile `expert-cache-8k` (fit-auto + 3 GiB MoE cache). On the target
+  with default profile `expert-cache-32k` (fit-auto + 3 GiB MoE cache). On the target
   laptop its 28.74 GB footprint fits in 30.65 GiB usable RAM and measured ~55 tok/s
   warm decode / ~549 tok/s long-prompt processing with a 45-run capability gate at 100%;
   Q4_K_M (`qwen4-35b-a3b-q4-k-m`) and IQ4_XS (`qwen4-35b-a3b-iq4-xs`) remain selectable
@@ -845,9 +845,9 @@ max_mutating_calls_per_window = 0
   never silently substitutes another model. See `docs/rebuild/PROFILE-SWEEP.md`,
   `docs/rebuild/INFERENCE-BENCHMARK.md` and
   `examples/sakura-llama-server.service.example`.
-- **Context:** 8192 tokens default (`context_length`), explicit 16384 mode
-  (`context_extended`). Start `llama-server` with `--ctx-size 8192` (or `16384` for
-  explicit 16K mode). Never allocate a million-token window by default.
+- **Context:** 32768 tokens default (`context_length`), explicit 65536 mode
+  (`context_extended`), as measured in `docs/rebuild/CONTEXT-BENCHMARK.md`. Start `llama-server` with `--ctx-size 32768`
+  (or `65536` for the extended mode). Never allocate a million-token window by default.
 - **Local-only enforcement:** local provider URLs that are not `127.0.0.1`/`localhost`/
   `::1`/other loopback are rejected at config load. Configured cloud providers are not
   probed by `models status` and are never selected implicitly or after a local failure.

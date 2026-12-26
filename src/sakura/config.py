@@ -125,8 +125,9 @@ def _default_dict() -> dict[str, Any]:
                     "model": PREFERRED_MODEL,
                     "revision": PREFERRED_REVISION,
                     "model_path": PREFERRED_MODEL_PATH,
-                    "context_length": 8192,
-                    "context_extended": 16384,
+                    # Measured: docs/rebuild/CONTEXT-BENCHMARK.md
+                    "context_length": 32768,
+                    "context_extended": 65536,
                     "quantization": "UD-IQ3_XXS",
                     "license": _QWEN4_LICENSE,
                     "knows_until": _QWEN4_KNOWS_UNTIL,
@@ -625,7 +626,7 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         raise ConfigError(f"default_role must be one of {ROLE_NAMES}")
     context_mode = str(models.get("context_mode", "default"))
     if context_mode not in ("default", "extended"):
-        raise ConfigError("models.context_mode must be 'default' (8192) or 'extended' (16384)")
+        raise ConfigError("models.context_mode must be 'default' (the model's context_length) or 'extended' (its context_extended)")
     inference_profile = str(models.get("inference_profile", DEFAULT_PROFILE))
     if inference_profile not in PROFILES:
         raise ConfigError(

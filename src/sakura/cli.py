@@ -131,7 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
     save_group = p_ask.add_mutually_exclusive_group()
     save_group.add_argument("--save", action="store_true", help="store this question and answer in the local conversation log (off by default)")
     save_group.add_argument("--no-save", action="store_true", help="kept for compatibility: conversations are not saved by default")
-    p_ask.add_argument("--extended-context", action="store_true", help="explicit 16K context mode (default is 8K)")
+    p_ask.add_argument("--extended-context", action="store_true", help="the model's extended context (64K; the default is 32K)")
     p_ask.add_argument("--timeout", type=float, help="overall ask deadline in seconds (default: planner.ask_timeout_s)")
     p_ask.add_argument("--no-stream", action="store_true", help="disable SSE streaming (blocking request)")
     p_ask.add_argument("--piped", action="store_true", help="also read what is piped in, to its end, as the text that the question is about")

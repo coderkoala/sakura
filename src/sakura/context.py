@@ -17,7 +17,7 @@ from typing import Any, Callable, Iterable
 from .system import local_timezone_name, utc_offset
 
 ANSWER_TOKENS = 1536  # kept free for the model's thinking and its answer
-MAX_ANSWER_TOKENS = 2048
+MAX_ANSWER_TOKENS = 2048  # or an eighth of a long context
 MARGIN_TOKENS = 128  # the chat template's own markers
 HISTORY_SHARE = 0.35  # of the context, at most
 RESULT_SHARE = 0.6  # of what is left, for one tool result
@@ -289,7 +289,7 @@ class Prompt:
 
     def answer_tokens(self, messages: list[dict[str, Any]]) -> int:
         used = self._tools_tokens + MARGIN_TOKENS + sum(map(message_tokens, messages))
-        return max(256, min(MAX_ANSWER_TOKENS, self.limit - used))
+        return max(256, min(max(MAX_ANSWER_TOKENS, self.limit // 8), self.limit - used))
 
     def add_piped(self, piped: Any) -> None:
         """Put text that the user piped in below their question, as much of it as fits."""

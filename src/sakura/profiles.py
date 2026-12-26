@@ -122,9 +122,21 @@ PROFILES: dict[str, InferenceProfile] = {
         description="Explicit 16K context with automatic fit; otherwise same as fit-auto-8k.",
         context_length=16384,
     ),
+    "expert-cache-32k": InferenceProfile(
+        name="expert-cache-32k",
+        description="Default: automatic fit + 3 GiB MoE expert cache (~7 GiB VRAM), 32K context at the speed of 8K.",
+        context_length=32768,
+        moe_cache_mib=3072,
+    ),
+    "expert-cache-64k": InferenceProfile(
+        name="expert-cache-64k",
+        description="Like expert-cache-32k with 64K context; writes about 15 % slower.",
+        context_length=65536,
+        moe_cache_mib=3072,
+    ),
     "expert-cache-8k": InferenceProfile(
         name="expert-cache-8k",
-        description="Default: automatic fit + 3 GiB MoE expert cache (best measured speed; ~7 GiB VRAM), 8K context.",
+        description="Automatic fit + 3 GiB MoE expert cache (~7 GiB VRAM), 8K context. The default until 26 December 2026.",
         context_length=8192,
         moe_cache_mib=3072,
     ),
@@ -137,7 +149,7 @@ PROFILES: dict[str, InferenceProfile] = {
     ),
 }
 
-DEFAULT_PROFILE = "expert-cache-8k"
+DEFAULT_PROFILE = "expert-cache-32k"
 
 
 def get_profile(name: str | None = None) -> InferenceProfile:

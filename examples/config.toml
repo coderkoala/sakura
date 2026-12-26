@@ -1,7 +1,7 @@
 [models]
 default_role = "primary"
 context_mode = "default"
-inference_profile = "expert-cache-8k"
+inference_profile = "expert-cache-32k"
 
 [models.providers.llama-cpp-local]
 type = "llama_cpp"
@@ -22,8 +22,8 @@ provider = "llama-cpp-local"
 model = "huihui_ai/Qwen4-abliterated:35b-a3b-UD-IQ3_XXS"
 revision = "sha256:bba9912b0b7ac3027746f47668cee08df06f88ab7c3b4558b75dee4b767ca530"
 model_path = "~/.local/share/sakura/models/qwen4-iq3-xxs/qwen4-iq3-xxs-00001-of-00002.gguf"
-context_length = 8192
-context_extended = 16384
+context_length = 32768
+context_extended = 65536
 quantization = "UD-IQ3_XXS"
 license = "Apache-2.0"
 package_files = [{ path = "qwen4-iq3-xxs-00001-of-00002.gguf", sha256 = "3a85f7f0f05de65cd2fded85d732eddeba26f4a8c5039ecc1ccc8911f3963834", size_bytes = 17214963808, role = "model" }, { path = "qwen4-iq3-xxs-00002-of-00002.gguf", sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", size_bytes = 11520258240, role = "model" }, { path = "qwen4-iq3-xxs-mmproj.gguf", sha256 = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", size_bytes = 902822144, role = "projector" }]

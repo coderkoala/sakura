@@ -271,7 +271,7 @@ speech = "local-embed"
         profile_data = json.loads(res.stdout)
         profile_names = [p["name"] for p in profile_data["profiles"]]
         self.assertIn("fit-auto-8k", profile_names)
-        self.assertIn("expert-cache-8k", profile_names)
+        self.assertIn("expert-cache-32k", profile_names)
         res = self.run_cli(
             "models",
             "launch-command",
@@ -281,7 +281,7 @@ speech = "local-embed"
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         launch = json.loads(res.stdout)
-        self.assertEqual(launch["profile"], "expert-cache-8k")
+        self.assertEqual(launch["profile"], "expert-cache-32k")
         self.assertIn("--alias", launch["argv"])
         self.assertEqual(launch["argv"][launch["argv"].index("--alias") + 1], launch["model"])
         self.assertIn("127.0.0.1", launch["argv"])

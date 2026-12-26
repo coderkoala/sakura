@@ -18,7 +18,7 @@ from sakura.config import (
     load_config,
 )
 from sakura.models import ModelRegistry, ModelResolutionError
-from sakura.profiles import InferenceProfile
+from sakura.profiles import PROFILES, InferenceProfile
 from sakura.providers import ChatRequest, OpenAICompatibleProvider, build_provider
 
 
@@ -105,8 +105,8 @@ class ConfigProviderTests(unittest.TestCase):
         self.assertIn("iq3-xxs", config.role_model("primary").model_path or "")
         self.assertIn("qwen4-35b-a3b-q4-k-m", config.catalog)
         self.assertIn("qwen4-35b-a3b-iq4-xs", config.catalog)
-        self.assertEqual(config.role_model("primary").context_length, 8192)
-        self.assertEqual(config.role_model("primary").context_extended, 16384)
+        self.assertEqual(config.role_model("primary").context_length, 32768)
+        self.assertEqual(config.role_model("primary").context_extended, 65536)
         self.assertEqual(config.role_model("primary").provider, "llama-cpp-local")
         self.assertEqual(config.providers["llama-cpp-local"].type, "llama_cpp")
         self.assertEqual(config.providers["openai-local"].locality, "local")
@@ -122,12 +122,12 @@ class ConfigProviderTests(unittest.TestCase):
         repo = Path(__file__).resolve().parents[1]
         default_example = load_config(repo / "examples" / "config.toml")
         self.assertEqual(default_example.context_mode, "default")
-        self.assertEqual(default_example.role_context_length("primary"), 8192)
-        self.assertEqual(default_example.role_context_length("primary", True), 16384)
+        self.assertEqual(default_example.role_context_length("primary"), 32768)
+        self.assertEqual(default_example.role_context_length("primary", True), 65536)
         self.assertEqual(default_example.to_dict(), config_from_dict({}).to_dict())
         llama_example = load_config(repo / "examples" / "config-llama-cpp.toml")
         self.assertEqual(llama_example.provider_for_model("qwen4-35b-a3b").type, "llama_cpp")
-        self.assertEqual(llama_example.role_context_length("primary", True), 16384)
+        self.assertEqual(llama_example.role_context_length("primary", True), 65536)
         provider = build_provider(llama_example.provider_for_model("qwen4-35b-a3b"))
         argv = provider.launch_command(
             "~/model-00001-of-00002.gguf",
@@ -158,9 +158,11 @@ class ConfigProviderTests(unittest.TestCase):
         self.assertEqual(cache_argv[cache_argv.index("--sleep-idle-seconds") + 1], "1200")
         self.assertNotIn("--sleep-idle-seconds", InferenceProfile("stay", "", sleep_idle_seconds=0).flags())
         extended = config_from_dict({"models": {"context_mode": "extended"}})
-        self.assertEqual(extended.role_context_length("primary"), 16384)
-        self.assertEqual(extended.role_context_length("primary", False), 8192)
-        self.assertEqual(default_config().inference_profile, "expert-cache-8k")
+        self.assertEqual(extended.role_context_length("primary"), 65536)
+        self.assertEqual(extended.role_context_length("primary", False), 32768)
+        self.assertEqual(default_config().inference_profile, "expert-cache-32k")
+        # The default profile and the default model have to agree, or Sakura counts on room that the server lacks.
+        self.assertEqual(PROFILES[default_config().inference_profile].context_length, default_config().role_context_length("primary"))
         with self.assertRaises(ConfigError):
             config_from_dict({"models": {"context_mode": "million"}})
         with self.assertRaises(ConfigError):
