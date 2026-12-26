@@ -90,10 +90,8 @@ def parse_duration_seconds(value: str | int | float) -> int:
 
 def parse_when(value: str | None, now: datetime | None = None) -> str:
     current = _now_dt(now)
-    if now is None:
-        local = current.astimezone()
-    else:
-        local = current
+    # A moment in UTC says when it is, not where the owner is: "tomorrow 9am" is nine in the morning here.
+    local = current if now is not None and current.utcoffset() else current.astimezone()
     if value is None or not str(value).strip():
         return current.astimezone(timezone.utc).isoformat(timespec="seconds")
     text = str(value).strip()

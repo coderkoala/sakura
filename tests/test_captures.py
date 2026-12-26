@@ -36,7 +36,7 @@ class CaptureParseTests(unittest.TestCase):
         self.assertEqual(relative["fields"]["at"], "2026-12-26T09:10:00+00:00")
         at_clock = parse_capture("remind: call bank at 2030-01-02 10:00", now=now, base_date=base)
         self.assertEqual(at_clock["fields"]["text"], "call bank")
-        self.assertTrue(at_clock["fields"]["at"].startswith("2030-01-02T10:00:00"))
+        self.assertEqual(datetime.fromisoformat(at_clock["fields"]["at"]), datetime(2030, 1, 2, 10).astimezone())  # the clock on the wall here
         no_time = parse_capture("remind: stretch", now=now, base_date=base)
         self.assertEqual(no_time["destination"], "reminder")
         self.assertIsNone(no_time["fields"]["at"])

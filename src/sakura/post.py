@@ -357,7 +357,7 @@ def next_meeting(ctx: Any, now: datetime) -> dict[str, Any]:
 
 def next_trip(ctx: Any, now: datetime) -> dict[str, str] | None:
     """The trip that is on or comes next. It has days and no hour."""
-    trips = sorted((each for each in ctx.records.list("trip") if each["fields"]["until"] >= now.date().isoformat()), key=lambda each: each["fields"]["from"]) if ctx.records else []
+    trips = sorted((each for each in ctx.records.list("trip") if each["fields"]["until"] >= now.astimezone().date().isoformat()), key=lambda each: each["fields"]["from"]) if ctx.records else []
     return {"title": trips[0]["title"], "place": trips[0]["fields"].get("place", ""), "from": trips[0]["fields"]["from"], "until": trips[0]["fields"]["until"]} if trips else None
 
 
