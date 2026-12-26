@@ -7,8 +7,11 @@ Requirement `R54`. Code: `src/sakura/rules.py`, `src/sakura/rules_cli.py`, `JobM
   two workers from acting twice.
 - **What happens** (`time`, `event`, `ended`, `mail`, `file`) fires once each. A time that passed while the computer was off fires when it is back, on
   the same day. Mail and files from before the rule was first looked at are left alone.
-- **What lasts** (`disk`, `battery`, `unit`, `network`, `air`, `rate`, `due`) fires when it begins, and again after `again`. When it ends and comes back it
+- **What lasts** (`desk`, `timer`, `protected`, `disk`, `battery`, `unit`, `network`, `air`, `rate`, `due`) fires when it begins, and again after `again`. When it ends and comes back it
   fires again, but not within 30 minutes of the last time.
+- **At the desk** (`desk`, `timer`, `protected`). `desk` counts minutes since the screen was locked or the computer slept: Plasma on Wayland does not
+  tell how long nobody typed, so leaving without locking counts as sitting. It is silent while it is quiet. `timer` asks about a focus timer without an
+  end. `protected` names events of the next two weeks that lie in hours to keep free; it moves nothing.
 - **What a rule may do.** Tell, note a task, or run a tool that only reads. The policy is asked each time; whatever needs an approval is refused and
   makes no request. The one exception to "only reads" are the feeds, which the owner switches on by name.
 - **Sleep.** Between the hours nothing of rules and jobs pops up. The owner's own reminders do, and so do rules with `through = true`. `sakura quiet` and a

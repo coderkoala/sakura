@@ -6,6 +6,7 @@ or sends something needs an approval, and nobody is there to give one. What fire
 
 import copy
 import fcntl
+import os
 import re
 import shutil
 from dataclasses import dataclass
@@ -52,6 +53,28 @@ from = "boss@example.org"    # a part of the name or address
 do = "todo"
 say = "Answer {what}"
 
+[rules.pause]
+when = "desk"                # minutes since the screen was last locked
+over = 50
+again = "50m"
+say = "Stand up, drink something and look out of the window. {minutes} minutes"
+
+[rules.coffee]
+when = "time"
+at = "14:30"
+say = "The last coffee of the day, for a bedtime at 22:30"
+
+[rules.forgotten]
+when = "timer"               # a focus timer without an end
+over = 120
+again = "1h"
+
+[rules.friday]
+when = "protected"           # an event was put into hours you keep free
+from = "13:00"
+until = "17:00"
+days = ["fri"]
+
 [rules.disk]
 when = "disk"                # also: battery, unit, network, air, rate, due, file
 over = 85
@@ -94,6 +117,9 @@ CONDITIONS: dict[str, tuple[set[str], set[str]]] = {
     "network": ({"name"}, set()),
     "air": ({"over"}, {"over"}),
     "rate": ({"currency", "over", "under"}, {"currency"}),
+    "desk": ({"over"}, {"over"}),
+    "timer": ({"over"}, {"over"}),
+    "protected": ({"from", "until", "days"}, {"from", "until"}),
 }
 HAPPENS = {"time", "event", "ended", "mail", "file"}  # once each; the others are states, which can last and come back
 
@@ -134,9 +160,9 @@ def _parse(name: str, value: Any) -> Rule:
         raise DeclarationError(f"{where} needs: {', '.join(missing)}")
     told = {key: table[key] for key in known if key in table}
     for key, each in told.items():
-        if key == "at":
-            _clock(each, f"{where}: at")
-        elif key == "days" and when == "time":
+        if key == "at" or (when == "protected" and key in ("from", "until")):
+            _clock(each, f"{where}: {key}")
+        elif key == "days" and when in ("time", "protected"):
             if not isinstance(each, list) or not each or not all(day in DAYS for day in each):
                 raise DeclarationError(f"{where}: days must be a list of {', '.join(DAYS)}")
         elif key in ("over", "under", "before", "days"):
@@ -148,6 +174,8 @@ def _parse(name: str, value: Any) -> Rule:
             raise DeclarationError(f"{where}: {key} must be one line of text")
     if when in ("battery", "rate") and not {"over", "under"} & set(told):
         raise DeclarationError(f"{where} needs over or under")
+    if when == "protected" and told["from"] >= told["until"]:
+        raise DeclarationError(f"{where}: from must be before until")
     do = table.get("do", "run" if "run" in table else "notify")
     if do not in ("notify", "todo", "run"):
         raise DeclarationError(f"{where}: do must be notify, todo or run")
@@ -301,8 +329,52 @@ def _feed(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str,
     return [(code, f"1 {code} is {middle:g} NPR", {"rate": middle})] if _within(middle, rule.set) else []
 
 
+def _desk(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str, Any]) -> list[Found]:
+    """Minutes since the screen was last locked or the computer slept. The desktop does not say when the owner is away without locking it."""
+    from .machine import _ask
+
+    ctx, last = app.executor.context(), state.get("seen")
+    state["seen"] = now.isoformat()
+    session = (_ask(ctx, "loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value") or "").strip()
+    locked = not session or (_ask(ctx, "loginctl", "show-session", session, "-p", "LockedHint", "--value") or "").strip() != "no"
+    if locked or not last or now - datetime.fromisoformat(last) > timedelta(minutes=5):
+        state["sat"] = None if locked else now.isoformat()
+        state["keys"] = {}
+        return []
+    begun = datetime.fromisoformat(state.get("sat") or now.isoformat())
+    state["sat"] = begun.isoformat()
+    minutes = round((now - begun).total_seconds() / 60)
+    # A pause that is held back until later is no use.
+    return [("desk", f"you have been at the computer for {minutes} minutes", {"minutes": minutes})] if minutes > rule.set["over"] and not quiet_until(app.db, now) else []
+
+
+def _timer(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str, Any]) -> list[Found]:
+    """A timer without an end that was perhaps forgotten."""
+    timer = State(app.db).get("timer")
+    if not timer or timer.get("minutes"):
+        return []
+    minutes = round((now - datetime.fromisoformat(timer["started_at"])).total_seconds() / 60)
+    return [(timer["started_at"], f"still on {timer['title']}? The timer has run for {minutes} minutes: sakura focus stop", {"minutes": minutes})] if minutes > rule.set["over"] else []
+
+
+def _protected(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str, Any]) -> list[Found]:
+    """Events of the next two weeks that lie in hours the owner wants to keep free."""
+    out = []
+    for each in app.calendar.read_events():
+        start, end = datetime.fromisoformat(each["start"]).astimezone(), datetime.fromisoformat(each["end"]).astimezone()
+        if end <= now or start > now + timedelta(days=14):
+            continue
+        for number in range(min((end.date() - start.date()).days, 14) + 1):
+            day = start + timedelta(days=number)
+            first, last = (day.replace(hour=int(clock[:2]), minute=int(clock[3:]), second=0, microsecond=0) for clock in (rule.set["from"], rule.set["until"]))
+            if DAYS[day.weekday()] in rule.set.get("days", DAYS) and start < last and end > first:
+                out.append((f"{each['uid']} {each['start']}", f"{each['summary']} on {day:%a %-d %b} is in the hours you keep free", {}))
+                break
+    return out
+
+
 LOOK: dict[str, Callable[..., list[Found]]] = {"time": _time, "event": _event, "ended": _event, "mail": _mail, "due": _due, "file": _file, "disk": _disk, "battery": _battery, "unit": _unit,
-                                               "network": _network, "air": _feed, "rate": _feed}
+                                               "network": _network, "air": _feed, "rate": _feed, "desk": _desk, "timer": _timer, "protected": _protected}
 
 
 # ---------------------------------------------------------------------------
@@ -385,7 +457,6 @@ def tick(app: Any, now: datetime | None = None) -> int:
 
 def _tick(app: Any, now: datetime | None) -> int:
     now = now or datetime.now(timezone.utc)
-    _timer_over(app, now)
     config: RuleConfig = app.rules
     asleep, quiet = sleeps_until(config, now) is not None, quiet_until(app.db, now) is not None
     _after_quiet(app, now, asleep or quiet)
@@ -413,15 +484,6 @@ def _tick(app: Any, now: datetime | None) -> int:
         write_log(app.db, now, rule.name, each[1], did, why)
         acted += did != "failed"
     return acted
-
-
-def _timer_over(app: Any, now: datetime) -> None:
-    """A focus timer with an end says so once. It goes on until the owner stops it."""
-    store = State(app.db)
-    timer = store.get("timer")
-    if timer and timer.get("minutes") and not timer.get("told") and now >= datetime.fromisoformat(timer["started_at"]) + timedelta(minutes=timer["minutes"]):
-        store.set("timer", {**timer, "told": True})
-        app.jobs.announce("Sakura", f"{timer['minutes']} minutes are over: {timer['title']}. To stop it: sakura focus stop", through=True)
 
 
 def _after_quiet(app: Any, now: datetime, quiet: bool) -> None:

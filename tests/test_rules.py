@@ -47,7 +47,7 @@ class RuleCase(unittest.TestCase):
 class FileTests(RuleCase):
     def test_the_template_is_right_and_a_mistake_is_named(self):
         self.rules(rules.TEMPLATE)
-        self.assertEqual(sorted(self.app.rules.rules), ["boss", "disk", "meeting", "morning"])
+        self.assertEqual(sorted(self.app.rules.rules), ["boss", "coffee", "disk", "forgotten", "friday", "meeting", "morning", "pause"])
         for text, said in (('[rules.x]\nwhen = "moon"', "when must be"), ('[rules.x]\nwhen = "disk"', "needs: over"), ('[rules.x]\nwhen = "time"\nat = "25:00"', "time such as"),
                            ('[rules.x]\nwhen = "disk"\nover = 80\nagain = "10s"', "at least 5m"), ('[rules.x]\nwhen = "mail"\nagain = "1h"', "for what lasts"), ('[rules.x]\nwhen = "unit"\nexec = "rm"', "unknown settings"),
                            ('[rules.x]\nwhen = "unit"\ndo = "run"', "goes together"), ('[rules.x]\nwhen = "battery"', "over or under"), ('[sleep]\nfrom = "22:00"', "until must be")):
@@ -176,10 +176,40 @@ class TickTests(RuleCase):
         self.assertIn("tea", self.told())
 
     def test_a_timer_that_ran_out_says_so_once(self):
-        start_timer(self.app, "Report", 25, NOW)
-        for later in (0, 24, 25, 26):
+        start_timer(self.app, "Report", 25, datetime.now(timezone.utc) - timedelta(minutes=26))
+        for _ in range(3):
+            self.app.jobs.worker(once=True)
+        self.assertEqual(self.told(), ["Time is up: Report"])
+
+    def test_a_forgotten_timer(self):
+        self.rules('[rules.still]\nwhen = "timer"\nover = 60\nagain = "1h"')
+        start_timer(self.app, "Report", None, NOW)
+        for later in (0, 60, 61, 62, 121, 122):
             tick(self.app, NOW + later * MINUTE)
-        self.assertEqual(self.told(), ["25 minutes are over: Report. To stop it: sakura focus stop"])
+        self.assertEqual([each.split("?")[0] for each in self.told()], ["still on Report"] * 2)
+
+    def test_a_pause_counts_from_the_last_lock(self):
+        self.rules('[rules.pause]\nwhen = "desk"\nover = 50\nagain = "50m"\nsay = "up"')
+        locked, told = {}, []
+        with mock.patch("sakura.machine._ask", side_effect=lambda ctx, *argv: "3" if "show-user" in argv else "yes" if locked.get("on") else "no"):
+            for later in range(0, 200):
+                locked["on"] = later == 90
+                before = len(self.told())
+                tick(self.app, NOW + later * MINUTE)
+                told += [later] if len(self.told()) > before else []
+            self.assertEqual(told, [51, 142, 192], "locked at 90, so the next is 51 minutes after 91")
+            tick(self.app, NOW + 400 * MINUTE)
+            tick(self.app, NOW + 401 * MINUTE)
+        self.assertEqual(len(self.told()), 3, "it slept in between")
+
+    def test_hours_that_are_kept_free(self):
+        self.rules('[rules.friday]\nwhen = "protected"\nfrom = "13:00"\nuntil = "17:00"\ndays = ["fri"]')
+        friday = (NOW + timedelta(days=6)).replace(hour=12)
+        for name, start, hours in (("Before", friday, 1), ("Into", friday, 2), ("Long", friday.replace(hour=9), 10), ("Saturday", friday + timedelta(days=1, hours=2), 1), ("Later", friday + timedelta(days=21, hours=2), 1)):
+            self.app.calendar.add_event(summary=name, start=start.isoformat(), end=(start + timedelta(hours=hours)).isoformat())
+        for later in (0, 1):
+            tick(self.app, NOW + later * MINUTE)
+        self.assertEqual(sorted(each.split(" ")[0] for each in self.told()), ["Into", "Long"])
 
 
 class ShowTests(RuleCase):

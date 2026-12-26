@@ -1487,7 +1487,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R51` | Personal assistant | One small screen, times across time zones, stale things, double notes, papers that end, old files, what is stored, why something was done, glossary, bookmarks; no migration | **Implemented** ([SPEC-upkeep.md](SPEC-upkeep.md)) |
 | `R52` | Personal assistant | Feeds that the owner switches on one by one (weather, air, exchange rates, Ubuntu support), and web pages kept as text; no migration | **Implemented** ([SPEC-feeds.md](SPEC-feeds.md)) |
 | `R53` | Personal assistant | One trip put together, where you have been, what you missed, a tax year in sums, invoices, a sick day, words for the prompt; no migration | **Implemented** ([SPEC-journeys.md](SPEC-journeys.md)) |
-| `R54` | Personal assistant | Rules of the owner on the minute of the jobs worker, with sleep hours, a dry run and a log; `sakura remind`; a timer that ran out says so; no migration | **Implemented** ([SPEC-rules.md](SPEC-rules.md)) |
+| `R54` | Personal assistant | Rules of the owner on the minute of the jobs worker, with sleep hours, a dry run and a log; `sakura remind`; pauses at the desk, a forgotten timer, hours kept free; no migration | **Implemented** ([SPEC-rules.md](SPEC-rules.md)) |
 | `R55` | Personal assistant | Buttons under a reminder, reminders that ask again, offers for what is copied, an icon in the tray, parcels; no migration | **Implemented** ([SPEC-desk.md](SPEC-desk.md)) |
 
 Smaller ideas (all now built; kept here as a record):
