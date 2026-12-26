@@ -23,3 +23,13 @@ conversation. This file records them; code and tests that follow them are in the
 | Step 8 | Report on all computers | Read-only status only | `sakura remote fleet [HOST] [--json]`, gateway `remote fleet`, and model tool `remote.fleet`; verdict first, per-host facts/findings (memory, disk, load, uptime, failed services), no files or secrets. |
 | Step 8 | Hotkey window | Design first, then answered follow-up: KDE Plasma Wayland, Ctrl+Alt+Space, quick prompt + one-line status, PyQt6 with kdialog fallback, approve/deny inside window with exact preview | Built: `sakura hotkey` (`src/sakura/hotkey.py`, `hotkey_cli.py`): streaming quick prompt, one-line status with pending approvals, exact approval dialog (production typed confirm), kdialog fallback, KDE shortcut instructions; `SPEC-hotkey.md`, `tests/test_hotkey.py`. |
 | Step 8 follow-up | Persistent local embedding server in the real home | Yes; "80XX are left alone" — use loopback port `5656` | Installed persistent `bge-small-en-v1.5` Q8_0 model under `~/.local/share/sakura/models/bge-small-en-v1.5/` and owner-only `0600` `sakura-embedding.service` enabled/active on `127.0.0.1:5656`; owner config `[models.providers.embed-local]` + catalog override + `embeddings = "qwen3-embedding-local"`; verified real-home `docs add --embeddings`, vector-only hybrid search (`feline pet care`, `personal finance`, `growing vegetables at home`), and temporary test root removal. |
+
+## 26 December 2026
+
+| Decision | Answer |
+| --- | --- |
+| The Discord worker | Removed entirely, with its plan. |
+| How pi may work | Free inside the project folder, with access to memory; outside it with the owner's say-so (`SPEC-code.md`). This stands beside decision 14: everywhere else a shell command still needs an exact approval. |
+| Context of 8,192 tokens | "Paltry": raise it for everything, not only coding, as far as it measures well. |
+| Live data (weather, air, exchange rates and the like) | Feeds that the owner switches on one by one. Each has one fixed address, is off at first and sends nothing personal. Web search still asks each time. |
+| Finished groups of features | Merge into `sakura-next` and push to `coderkoala/sakura` when `scripts/check.sh` is green. |

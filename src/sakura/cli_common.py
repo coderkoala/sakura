@@ -88,6 +88,7 @@ SUBCOMMANDS = [
     "browser",
     "screen",
     "hotkey",
+    "code",
     "status",
     "undo",
     "shell",
