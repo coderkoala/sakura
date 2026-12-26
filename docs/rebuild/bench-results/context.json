@@ -1,0 +1,169 @@
+[
+ {
+  "context": 8192,
+  "moe_cache_mib": 3072,
+  "gpu_before_mib": 347,
+  "load_s": 4.7,
+  "short": {
+   "wall_s": 7.5,
+   "prompt_tokens": 33,
+   "read_tokens": 20,
+   "read_tok_s": 59.0,
+   "write_tok_s": 41.7
+  },
+  "full": {
+   "wall_s": 12.8,
+   "prompt_tokens": 7988,
+   "read_tokens": 7975,
+   "read_tok_s": 693.5,
+   "write_tok_s": 37.6,
+   "found": [
+    "harbour",
+    "orchard",
+    "library",
+    "foundry",
+    "observatory"
+   ]
+  },
+  "follow_up": {
+   "text": "The largest code is the observatory: 94105.",
+   "wall_s": 0.8,
+   "prompt_tokens": 8062,
+   "read_tokens": 26,
+   "read_tok_s": 63.5,
+   "write_tok_s": 38.0,
+   "right": true
+  },
+  "gpu_peak_mib": 7076,
+  "ram_available_mib": 22651
+ },
+ {
+  "context": 16384,
+  "moe_cache_mib": 3072,
+  "gpu_before_mib": 347,
+  "load_s": 4.7,
+  "short": {
+   "wall_s": 7.5,
+   "prompt_tokens": 33,
+   "read_tokens": 20,
+   "read_tok_s": 65.1,
+   "write_tok_s": 41.6
+  },
+  "full": {
+   "wall_s": 23.6,
+   "prompt_tokens": 15956,
+   "read_tokens": 15943,
+   "read_tok_s": 715.6,
+   "write_tok_s": 36.7,
+   "found": [
+    "harbour",
+    "orchard",
+    "library",
+    "foundry",
+    "observatory"
+   ]
+  },
+  "follow_up": {
+   "text": "The largest code is the orchard's: 83594.",
+   "wall_s": 0.8,
+   "prompt_tokens": 16030,
+   "read_tokens": 26,
+   "read_tok_s": 69.6,
+   "write_tok_s": 37.0,
+   "right": true
+  },
+  "gpu_peak_mib": 7072,
+  "ram_available_mib": 22594
+ },
+ {
+  "context": 32768,
+  "moe_cache_mib": 3072,
+  "gpu_before_mib": 347,
+  "load_s": 4.4,
+  "short": {
+   "wall_s": 7.7,
+   "prompt_tokens": 33,
+   "read_tokens": 20,
+   "read_tok_s": 61.3,
+   "write_tok_s": 40.6
+  },
+  "full": {
+   "wall_s": 47.2,
+   "prompt_tokens": 32196,
+   "read_tokens": 32183,
+   "read_tok_s": 701.6,
+   "write_tok_s": 37.4,
+   "found": [
+    "harbour",
+    "orchard",
+    "library",
+    "foundry",
+    "observatory"
+   ]
+  },
+  "follow_up": {
+   "text": "The largest code is the observatory's: **90107**.",
+   "wall_s": 0.9,
+   "prompt_tokens": 32270,
+   "read_tokens": 26,
+   "read_tok_s": 66.6,
+   "write_tok_s": 35.5,
+   "right": true
+  },
+  "gpu_peak_mib": 7054,
+  "ram_available_mib": 22538
+ },
+ {
+  "context": 65536,
+  "moe_cache_mib": 3072,
+  "gpu_before_mib": 347,
+  "load_s": 5.0,
+  "short": {
+   "wall_s": 8.7,
+   "prompt_tokens": 33,
+   "read_tokens": 20,
+   "read_tok_s": 58.3,
+   "write_tok_s": 35.6
+  },
+  "full": {
+   "wall_s": 104.1,
+   "prompt_tokens": 65346,
+   "read_tokens": 65333,
+   "read_tok_s": 637.1,
+   "write_tok_s": 31.3,
+   "found": [
+    "harbour",
+    "orchard",
+    "library",
+    "foundry",
+    "observatory"
+   ]
+  },
+  "follow_up": {
+   "text": "library: 97019",
+   "wall_s": 0.7,
+   "prompt_tokens": 65420,
+   "read_tokens": 26,
+   "read_tok_s": 57.1,
+   "write_tok_s": 31.8,
+   "right": true
+  },
+  "gpu_peak_mib": 7112,
+  "ram_available_mib": 22455
+ },
+ {
+  "context": 131072,
+  "moe_cache_mib": 3072,
+  "gpu_before_mib": 347,
+  "load_s": 5.0,
+  "short": {
+   "wall_s": 13.4,
+   "prompt_tokens": 33,
+   "read_tokens": 20,
+   "read_tok_s": 43.8,
+   "write_tok_s": 23.1
+  },
+  "error": "HTTPError: HTTP Error 400: Bad Request",
+  "gpu_peak_mib": 7072
+ }
+]
