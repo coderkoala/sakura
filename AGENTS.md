@@ -84,6 +84,8 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   for saved rows), versioned memory/conversation data bundle
   export/restore/delete/verify, owner-only 0700/0600 atomic storage, secure delete/VACUUM;
   no implicit ingestion/auto-deletion/auto-export.
+- `src/sakura/rules.py` — `rules.toml`: conditions looked at once a minute by the jobs worker. A rule only reads (`why_not_run`); state is kept
+  before anything is done, so nothing repeats each minute.
 - `src/sakura/jobs.py` — persistent single-shot jobs/reminders, worker, logs,
   cancellation, retry, independent verification, systemd user service+timer render/install.
 - `src/sakura/tasks.py` — durable multi-step static typed-capability tasks in separate

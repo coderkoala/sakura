@@ -5,6 +5,7 @@ independent verification; command jobs require a separate verify argv and are ne
 considered successful from exit code zero alone.
 """
 
+import html
 import json
 import os
 import re
@@ -15,7 +16,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .approvals import ApprovalError
 from .capabilities import CapabilityContext
@@ -168,6 +169,8 @@ class JobManager:
         self.default_timeout_s = default_timeout_s
         self.repo_root = repo_root
         self.session_manager = session_manager
+        self.asleep: Callable[[], bool] = lambda: False
+        self.each_minute: Callable[[], Any] | None = None  # the rules of the owner
 
     # ---- row helpers -----------------------------------------------------
 
@@ -611,16 +614,29 @@ class JobManager:
         if once:
             self._record_worker_heartbeat()
             processed = len(self.run_pending(max_jobs=max_jobs))
+            self._look_at_rules()
             self._record_worker_heartbeat()
             return processed
+        looked = 0.0
         try:
             while True:
                 self._record_worker_heartbeat()
+                if time.monotonic() - looked >= 60 or not looked:
+                    looked = time.monotonic()
+                    self._look_at_rules()
                 did = self.run_once()
                 if did is None:
                     time.sleep(max(0.05, poll_interval))
         except KeyboardInterrupt:
             return 0
+
+    def _look_at_rules(self) -> None:
+        """After the jobs: whatever goes wrong with a rule, reminders have been given."""
+        try:
+            if self.each_minute is not None:
+                self.each_minute()
+        except Exception as exc:
+            print(f"rules: {exc}", file=sys.stderr)
 
     def _execute_job(self, job: dict[str, Any]) -> dict[str, Any]:
         kind = job["kind"]
@@ -787,25 +803,33 @@ class JobManager:
         made = self._notification_text(job_id, status, error)
         if made is None:
             return
-        title, body = made
+        row = self.db.conn.execute("SELECT kind FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        # A reminder that the owner set is not held by the hours of sleep, only by the switch and a timer.
+        self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep())
+
+    def announce(self, title: str, body: str, *, job_id: str | None = None, held: bool = False, through: bool = False) -> bool:
+        """Keep a notification and show it, unless it is held back. Whether it was shown."""
         title, body = redact_secrets(title)[0][:160], redact_secrets(body)[0][:500]
         self.db.conn.execute(
             "INSERT INTO notifications(ts, job_id, title, body) VALUES(?,?,?,?)",
             (utc_now(), job_id, title, body),
         )
+        if held or (not through and quiet_until(self.db)):  # it stays in `sakura jobs notifications`
+            self.db.conn.execute("INSERT INTO session_state(key, value) VALUES('rules.held', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")
+            self.db.conn.commit()
+            return False
         self.db.conn.commit()
-        if quiet_until(self.db):  # it stays in `sakura jobs notifications`
-            return
         env = dict(os.environ)
         if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
-            return
+            return True
         binary = shutil.which("notify-send", path=env.get("PATH"))
         if not binary:
-            return
-        try:
-            run_process([binary, "--app-name=Sakura", title, body], timeout_s=2.0, env=env)
+            return True
+        try:  # the desktop reads tags in the body, and a mail can bring some
+            run_process([binary, "--app-name=Sakura", "--", title, html.escape(body, quote=False)], timeout_s=2.0, env=env)
         except Exception:
             pass
+        return True
 
     def _finish_job(
         self,

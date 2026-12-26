@@ -108,6 +108,8 @@ SUBCOMMANDS = [
     "manifest",
     "local",
     "routines",
+    "rules",
+    "remind",
     "remote",
     "mcp",
     "web",

@@ -1,6 +1,7 @@
 """Composition root wiring the bounded Sakura subsystems."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .approvals import ApprovalStore
@@ -37,6 +38,7 @@ from .policy import Policy
 from .remote import RemoteConfig, load_remote, remote_capabilities
 from .renewals import RenewalStore, renewal_capabilities
 from .routines import RoutineConfig, load_routines, routine_capabilities
+from .rules import RuleConfig, load_rules, sleeps_until, tick
 from .screen import ScreenAccess, screen_capabilities
 from .selfhealth import health_capabilities
 from .nepal import nepal_capabilities
@@ -112,6 +114,7 @@ class SakuraApp:
     undo: UndoStore
     local: LocalConfig
     routines: RoutineConfig
+    rules: RuleConfig
     config_file: Path
 
     @classmethod
@@ -226,6 +229,8 @@ class SakuraApp:
         local_caps = list(local_capabilities(local))
         for capability in local_caps:
             registry.register(capability)
+        rules = load_rules(paths.rules_path)
+        jobs.asleep = lambda: sleeps_until(app.rules, datetime.now(timezone.utc)) is not None
         routines = load_routines(paths.routines_path)
         routine_caps = routine_capabilities(routines, registry, tasks)
         for capability in routine_caps:
@@ -328,9 +333,11 @@ class SakuraApp:
             undo=undo,
             local=local,
             routines=routines,
+            rules=rules,
             config_file=Path(config_path).expanduser() if config_path is not None else paths.config_file,
         )
         executor.app = app
+        jobs.each_minute = lambda: tick(app)
         app.set_web(config.web_mode)
         app.set_browser(config.browser_mode)
         app.set_screen(config.screen_mode)

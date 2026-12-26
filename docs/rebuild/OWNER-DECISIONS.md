@@ -32,4 +32,6 @@ conversation. This file records them; code and tests that follow them are in the
 | How pi may work | Free inside the project folder, with access to memory; outside it with the owner's say-so (`SPEC-code.md`). This stands beside decision 14: everywhere else a shell command still needs an exact approval. |
 | Context of 8,192 tokens | "Paltry": raise it for everything, not only coding, as far as it measures well. |
 | Live data (weather, air, exchange rates and the like) | Feeds that the owner switches on one by one. Each has one fixed address, is off at first and sends nothing personal. Web search still asks each time. |
+| Reminders | The new Sakura sends them (`sakura-jobs.timer`, installed 2026-12-26 after a test reminder arrived). The old `sakura-pa.timer` is off; its files stay. |
+| Always on | A tray icon and a clipboard watcher. The watcher is off until the owner switches it on, skips what password managers mark as secret, and stores nothing. |
 | Finished groups of features | Merge into `sakura-next` and push to `coderkoala/sakura` when `scripts/check.sh` is green. |

@@ -1209,6 +1209,9 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM record_log")
                     self.db.conn.execute("DELETE FROM session_state WHERE key LIKE 'focus.%'")
                     self.db.conn.execute("DELETE FROM records")
+                if scope in ("mail", "commitments", "watchers", "records", "all"):  # what rules said quotes all of these
+                    self.db.conn.execute("DELETE FROM session_state WHERE key = 'rules.log' OR (key LIKE 'rules.%' AND ? = 'all')", (scope,))
+                    self.db.conn.execute("DELETE FROM notifications WHERE job_id IS NULL")
                 if scope in ("wellbeing", "all"):
                     self.db.conn.execute("DELETE FROM wellbeing_checkins")
                 if scope in ("voice", "all"):
