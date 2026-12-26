@@ -4,10 +4,12 @@ The clipboard is read when the owner asks, or by a watcher that they switched on
 not looked at, what looks like a secret is dropped, and nothing that was copied is kept unless a button is pressed.
 """
 
+import html
 import re
 import shutil
 import subprocess
 import sys
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -20,32 +22,68 @@ SNOOZE = {"10m": ("In 10 minutes", "+10m"), "1h": ("In an hour", "+1h"), "tomorr
 SECRET_TYPE = "x-kde-passwordManagerHint"
 MOST = 500  # a longer text is something to read, not a number or an address
 
-Ask = Callable[[list[str]], str]
 Offer = tuple[str, str, list[str]]  # what it is, the button, the command of Sakura
 
 
-def _press(argv: list[str]) -> str:
-    """The name of the button that was pressed, or nothing."""
+@dataclass(frozen=True)
+class PopUp:
+    title: str
+    body: str
+    buttons: tuple[tuple[str, str], ...] = ()
+    stays_ms: int = 0  # 0: until it is answered
+    passing: bool = False  # the desktop does not keep it in its list
+
+
+def show(pop_up: PopUp, longest_s: float = 12 * 3600) -> str:
+    """The name of the button that was pressed, or nothing.
+
+    It speaks to the desktop itself. `notify-send` leaves the buttons out where AppArmor keeps it from asking whether there can be any, as on
+    Ubuntu; and Plasma takes a pop-up away as soon as whoever sent it is gone, so one connection sends and then listens.
+    """
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=12 * 3600, check=False)
-    except (OSError, subprocess.TimeoutExpired):
+        from gi.repository import Gio, GLib
+    except ImportError:  # the system's python3-gi; without it there are no buttons
+        subprocess.run(["notify-send", "--app-name=Sakura", "--", pop_up.title, html.escape(pop_up.body, quote=False)], timeout=5, check=False)
         return ""
-    return done.stdout.strip()
+    name, path = "org.freedesktop.Notifications", "/org/freedesktop/Notifications"
+    loop, early, state = GLib.MainLoop(), [], {"id": None, "pressed": ""}
+
+    def heard(_bus: Any, _sender: str, _path: str, _interface: str, signal: str, values: Any) -> None:
+        number, said = values.unpack()[:2]
+        if state["id"] is None:
+            early.append((signal, number, said))
+        elif number == state["id"] and signal in ("ActionInvoked", "NotificationClosed"):
+            if signal == "ActionInvoked" and not state["pressed"]:
+                state["pressed"] = str(said)
+            loop.quit()
+
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        ear = bus.signal_subscribe(name, name, None, path, None, Gio.DBusSignalFlags.NONE, heard)
+        try:
+            actions = [each for pair in pop_up.buttons for each in pair]
+            hints = {"transient": GLib.Variant("b", True)} if pop_up.passing else {}
+            given = GLib.Variant("(susssasa{sv}i)", ("Sakura", 0, "", pop_up.title, html.escape(pop_up.body, quote=False), actions, hints, pop_up.stays_ms))
+            state["id"] = bus.call_sync(name, path, name, "Notify", given, None, Gio.DBusCallFlags.NONE, 10_000, None).unpack()[0]
+            if any(number == state["id"] for _signal, number, _said in early):
+                return next((str(said) for signal, number, said in early if number == state["id"] and signal == "ActionInvoked"), "")
+            clock = GLib.timeout_add(int(longest_s * 1000), lambda: loop.quit() or True)
+            loop.run()
+            GLib.source_remove(clock)
+        finally:
+            bus.signal_unsubscribe(ear)
+    except GLib.Error:
+        return ""
+    return str(state["pressed"])
 
 
-def _pop_up(title: str, body: str, buttons: list[tuple[str, str]], *options: str) -> list[str]:
-    import html
-
-    return ["notify-send", "--app-name=Sakura", *options, *(f"--action={name}={label}" for name, label in buttons), "--", title, html.escape(body, quote=False)]
-
-
-def ask_reminder(app: Any, job_id: str, ask: Ask = _press) -> str:
+def ask_reminder(app: Any, job_id: str, ask: Callable[[PopUp], str] = show) -> str:
     """Show a reminder that stays until it is answered, and do what the button says."""
     job = app.jobs.get(job_id)
     if job["kind"] != "reminder":
         raise JobError(f"{job_id} is not a reminder")
     message = str(job["payload"]["message"])
-    pressed = ask(_pop_up("Reminder", redact_secrets(message)[0][:500], [("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items())], "--expire-time=0"))
+    pressed = ask(PopUp("Reminder", redact_secrets(message)[0][:500], (("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items()))))
     if pressed == "done":
         finish(app, job_id)
     elif pressed in SNOOZE:
@@ -115,7 +153,7 @@ def read_clipboard(run: Callable[..., Any] = subprocess.run) -> str | None:
         return None
 
 
-def on_copy(app: Any, run: Callable[..., Any] = subprocess.run, ask: Ask = _press, act: Callable[[list[str]], Any] | None = None, now: datetime | None = None) -> str:
+def on_copy(app: Any, run: Callable[..., Any] = subprocess.run, ask: Callable[[PopUp], str] = show, act: Callable[[list[str]], Any] | None = None, now: datetime | None = None) -> str:
     """The watcher calls this after each copy. Links are left out: they are copied all day."""
     if quiet_until(app.db, now) or app.jobs.asleep():
         return ""
@@ -123,7 +161,7 @@ def on_copy(app: Any, run: Callable[..., Any] = subprocess.run, ask: Ask = _pres
     if not made:
         return ""
     # The text itself is not shown: a pop-up stays in the list of the desktop.
-    pressed = ask(_pop_up("Sakura", f"You copied {made[0][0]}.", [(str(index), each[1]) for index, each in enumerate(made)], "--expire-time=8000", "--hint=int:transient:1"))
+    pressed = ask(PopUp("Sakura", f"You copied {made[0][0]}.", tuple((str(index), each[1]) for index, each in enumerate(made)), 8000, True))
     if pressed.isdigit() and int(pressed) < len(made):
         (act or run_sakura)(made[int(pressed)][2])
     return pressed
@@ -132,7 +170,7 @@ def on_copy(app: Any, run: Callable[..., Any] = subprocess.run, ask: Ask = _pres
 def run_sakura(argv: list[str]) -> None:
     """One command of Sakura, with its answer as a pop-up."""
     done = subprocess.run([*launcher(), *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
-    subprocess.run(_pop_up("Sakura", (done.stdout if done.returncode == 0 else done.stderr).strip()[:300], [], "--expire-time=6000"), timeout=5, check=False)
+    show(PopUp("Sakura", (done.stdout if done.returncode == 0 else done.stderr).strip()[:300], stays_ms=6000))
 
 
 # ---------------------------------------------------------------------------

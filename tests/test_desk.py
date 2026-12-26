@@ -1,3 +1,9 @@
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -39,14 +45,14 @@ class ReminderTests(DeskCase):
             with self.subTest(pressed):
                 job, seen = self.app.jobs.submit_reminder("tea <b>"), []
                 self.app.jobs.worker(once=True)
-                desk.ask_reminder(self.app, job["id"], ask=lambda argv: seen.append(argv) or pressed)
-                self.assertEqual(seen[0][-3:], ["--", "Reminder", "tea &lt;b&gt;"])
+                desk.ask_reminder(self.app, job["id"], ask=lambda pop_up: seen.append(pop_up) or pressed)
+                self.assertEqual((seen[0].body, len(seen[0].buttons), seen[0].stays_ms), ("tea <b>", 4, 0))
                 self.assertEqual(len(self.waiting()), left)
                 for each in self.app.jobs.list("scheduled"):
                     self.app.jobs.cancel(each["id"])
         other = self.app.jobs.submit_command(["true"], ["true"])
         with self.assertRaises(JobError):
-            desk.ask_reminder(self.app, other["id"], ask=lambda argv: "done")
+            desk.ask_reminder(self.app, other["id"], ask=lambda pop_up: "done")
 
     def test_it_asks_again_until_it_is_done(self):
         job = self.app.jobs.submit_reminder("pay rent", nag_seconds=600)
@@ -68,7 +74,7 @@ class ReminderTests(DeskCase):
     def test_a_snooze_asks_once_and_keeps_asking_after_it(self):
         job = self.app.jobs.submit_reminder("pay rent", nag_seconds=600)
         self.app.jobs.worker(once=True)
-        desk.ask_reminder(self.app, job["id"], ask=lambda argv: "1h")
+        desk.ask_reminder(self.app, job["id"], ask=lambda pop_up: "1h")
         self.assertEqual([each["payload"].get("nag") for each in self.app.jobs.list("scheduled")], [600])
 
     def test_the_worker_gives_it_a_unit_of_its_own(self):
@@ -86,6 +92,49 @@ class ReminderTests(DeskCase):
             self.app.jobs.submit_reminder("tea")
             self.app.jobs.worker(once=True)
             self.assertIn("plain", log.read_text(), "without a unit it is still shown")
+
+
+DESKTOP = """
+import json, sys
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.Notifications"><method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/>'
+    '<arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="out"/></method></interface></node>')
+def say(signal, types, *values):
+    bus.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", signal, GLib.Variant(types, values))
+def called(_bus, _who, _path, _interface, _method, given, answer):
+    print(json.dumps(given.unpack()), flush=True)
+    answer.return_value(GLib.Variant("(u)", (7,)))
+    def later():
+        say("ActionInvoked", "(us)", 6, "done")
+        say(*{"press": ("ActionInvoked", "(us)", 7, "10m"), "close": ("NotificationClosed", "(uu)", 7, 2), "wait": ("NotificationClosed", "(uu)", 6, 2)}[given.unpack()[3]])
+    GLib.timeout_add(100, later)
+bus.register_object("/org/freedesktop/Notifications", node.interfaces[0], called, None, None)
+Gio.bus_own_name_on_connection(bus, "org.freedesktop.Notifications", 0, lambda *_: print("ready", flush=True), None)
+GLib.MainLoop().run()
+"""
+
+
+@unittest.skipUnless(shutil.which("dbus-run-session") and importlib.util.find_spec("gi"), "needs dbus-run-session and python3-gi")
+class ShowTests(DeskCase):
+    def test_the_answer_is_the_one_to_this_pop_up(self):
+        """On a bus of its own, with a desktop that answers by the title of the pop-up."""
+        (self.tmp / "desktop.py").write_text(DESKTOP)
+        (self.tmp / "run.py").write_text("""
+import json, subprocess, sys
+desktop = subprocess.Popen([sys.executable, sys.argv[1]], stdout=subprocess.PIPE, text=True)
+assert desktop.stdout.readline() == "ready\\n"
+from sakura.desk import PopUp, show
+for title in ("press", "close", "wait"):
+    print(json.dumps([show(PopUp(title, "say <b>", (("done", "Done"), ("10m", "Later"))), longest_s=0.5), json.loads(desktop.stdout.readline())]))
+desktop.kill()
+desktop.wait()
+""")
+        source = str(Path(desk.__file__).resolve().parents[1])
+        done = subprocess.run(["dbus-run-session", "--", sys.executable, str(self.tmp / "run.py"), str(self.tmp / "desktop.py")], capture_output=True, text=True, timeout=60, env={**os.environ, "PYTHONPATH": source})
+        rows = [json.loads(row) for row in done.stdout.splitlines()]
+        self.assertEqual([row[0] for row in rows], ["10m", "", ""], done.stderr)
+        self.assertEqual(rows[0][1][4:6], ["say &lt;b&gt;", ["done", "Done", "10m", "Later"]])
 
 
 class ClipTests(DeskCase):
@@ -126,13 +175,13 @@ class ClipTests(DeskCase):
     def test_the_watcher_offers_and_does_not_show_the_text(self):
         seen, did = [], []
         run = self.clipboard("ram@example.org")
-        desk.on_copy(self.app, run, ask=lambda argv: seen.append(" ".join(argv)) or "1", act=did.append)
+        desk.on_copy(self.app, run, ask=lambda pop_up: seen.append(str(pop_up)) or "1", act=did.append)
         self.assertNotIn("ram@", seen[0])
         self.assertEqual(did, [["contacts", "add", "--email=ram@example.org", "--", "ram"]])
         for text in ("https://example.org", "some words"):
-            desk.on_copy(self.app, self.clipboard(text), ask=lambda argv: self.fail("asked"), act=did.append)
+            desk.on_copy(self.app, self.clipboard(text), ask=lambda pop_up: self.fail("asked"), act=did.append)
         be_quiet(self.app.db, 10)
-        desk.on_copy(self.app, run, ask=lambda argv: self.fail("asked"), act=did.append)
+        desk.on_copy(self.app, run, ask=lambda pop_up: self.fail("asked"), act=did.append)
         self.assertEqual(self.app.db.conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0], 0)
 
     def test_switching(self):
