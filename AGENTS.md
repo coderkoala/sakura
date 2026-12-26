@@ -3,7 +3,7 @@
 Sakura is a local-first personal assistant rebuilt from the former Open
 Interpreter/Codex checkout. The Rust/Codex engine and all upstream build/install/runtime
 paths are intentionally removed. Runtime code is standard-library Python 3.11+ with
-SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required. Only the optional browser window (`browser/`) uses Node.
+SQLite/FTS5; no network dependencies and no Node/Rust toolchain are required. Only the optional browser window (`browser/`) and the coding harness (`coding/`) use Node.
 
 What to build next, and the rules for it: `docs/rebuild/PLAN.md`; answered owner decisions are
 recorded in `docs/rebuild/OWNER-DECISIONS.md` (and design proposals for screen reading/hotkey window
@@ -36,6 +36,8 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   `examples/capabilities/README.md`, the rules are code in `kit_check.py`, and `shelf.py` is how a model finds one.
 - `src/sakura/browser.py` + `browser/` — the browser window that the owner shares with the local model, and its Node driver. Both sides check
   the rules of `docs/rebuild/SPEC-browser.md`; `fake_browser.py` has to answer like the driver (`test_both_answer_alike`).
+- `src/sakura/coding.py` + `coding_cli.py` + `coding/` — `sakura code`: pi in a bubblewrap sandbox, free in one project, with a broker
+  for memory and for what needs the owner's yes. Contract: `docs/rebuild/SPEC-code.md`. The rules are in `coding.py`, never in `sakura.js`.
 - `src/sakura/policy.py` — model-independent allow/approval/deny rules, canonical args
   digest, path/sensitive-location/workspace restrictions.
 - `src/sakura/approvals.py` — exact-args SHA-256 approval requests, approve/deny/consume
@@ -380,7 +382,7 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   files using `recipients.txt`; values pass on stdin, never enter `sakura.db`, prompts,
   retrieval, logs or output, and Sakura never decrypts existing `.age` files.
 - Keep modules focused and small; comments explain intent/invariants, not restating code.
-  Do not reintroduce Rust/Codex/Bazel/npm engine paths. `browser/` is the one place with npm packages.
+  Do not reintroduce Rust/Codex/Bazel/npm engine paths. `browser/` and `coding/` are the only places with npm packages.
 
 ## Exact commands
 

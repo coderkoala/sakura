@@ -20,7 +20,7 @@ APPROVAL_RISKS = {
     "privileged": "it needs special rights",
 }
 ALLOWED_ACTORS = frozenset({"user", "model"})
-ALLOWED_SOURCES = frozenset({"cli", "deterministic", "model", "job", "task"})
+ALLOWED_SOURCES = frozenset({"cli", "deterministic", "model", "job", "task", "code"})
 
 
 @dataclass

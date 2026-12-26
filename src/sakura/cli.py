@@ -8,6 +8,7 @@ from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
 from .browser_cli import add_parser as add_browser_parser
 from .screen_cli import add_parser as add_screen_parser
+from .coding_cli import add_parser as add_code_parser
 from .hotkey_cli import add_parser as add_hotkey_parser
 from .config import ConfigError, ROLE_NAMES
 from .db import DatabaseUnavailable
@@ -184,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_browser_parser(sub)
     add_screen_parser(sub)
     add_hotkey_parser(sub)
+    add_code_parser(sub)
 
     p_perm = sub.add_parser("permissions", help="show policy/approval rules")
     _add_json(p_perm)

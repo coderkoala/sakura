@@ -31,3 +31,6 @@ Thumbs.db
 
 # The browser driver's packages (sakura browser setup)
 browser/node_modules/
+
+# The coding harness: pi and its packages (sakura code setup)
+coding/node_modules/

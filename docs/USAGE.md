@@ -1275,6 +1275,20 @@ sakura brief --on 2026-12-26 --json
 - **No storage change:** no new tables/bundle fields and no writes; migration stays 19 /
   data bundle v11.
 
+## Coding with pi
+
+```bash
+sakura code setup                     # once: installs pi, about 165 MB
+cd ~/projects/thing && sakura code    # opens pi in this folder
+sakura code "make the tests pass"     # starts with a task
+sakura code -- --continue             # goes on with this project's last session
+sakura code --allow-read ~/notes --net
+```
+
+Pi works in that folder without asking. The rest of your home folder is hidden, and there is no network. For anything else it
+asks through Sakura, and you see the exact command first. It can search your notes and documents. Commit before a big task: it may
+change any file in the folder. Rules and limits: [SPEC-code.md](rebuild/SPEC-code.md).
+
 ## Spending summary
 
 A strictly read-only deterministic summary of local expenses captured through the
