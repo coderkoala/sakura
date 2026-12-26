@@ -817,7 +817,9 @@ class JobManager:
         row = self.db.conn.execute("SELECT kind FROM jobs WHERE id = ?", (job_id,)).fetchone()
         payload = json.loads(self.db.conn.execute("SELECT payload_json FROM jobs WHERE id = ?", (job_id,)).fetchone()[0] or "{}") if row["kind"] == "reminder" else {}
         if payload.get("phone") or (payload.get("nag") and MOST_NAGS - payload.get("nag_left", 0) >= SECOND_STEP and chosen(self.db)):
-            if not quiet_until(self.db) and (problem := tell_phone(self.db, made[1])):
+            from .steady import is_muted
+
+            if not quiet_until(self.db) and not is_muted(self.db, *made) and (problem := tell_phone(self.db, made[1])):
                 self._append_log(job_id, "phone", problem)
         # A reminder that the owner set is not held by the hours of sleep, only by the switch and a timer.
         self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep(), buttons=row["kind"] == "reminder")
@@ -829,6 +831,11 @@ class JobManager:
             "INSERT INTO notifications(ts, job_id, title, body) VALUES(?,?,?,?)",
             (utc_now(), job_id, title, body),
         )
+        from .steady import is_muted
+
+        if is_muted(self.db, title, body):
+            self.db.conn.commit()
+            return False
         if held or (not through and quiet_until(self.db)):  # it stays in `sakura jobs notifications`
             self.db.conn.execute("INSERT INTO session_state(key, value) VALUES('rules.held', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")
             self.db.conn.commit()

@@ -32,6 +32,7 @@ from .wellbeing_cli import add_parser as add_wellbeing_parser
 from .focus_cli import add_parser as add_focus_parser
 from .history_cli import add_parser as add_history_parser
 from .sheets_cli import add_parser as add_sheets_parser
+from .steady_cli import add_parser as add_steady_parser
 from .reading_cli import add_parser as add_reading_parser
 from .hints_cli import add_parser as add_hints_parser
 from .onpages_cli import add_parser as add_onpages_parser
@@ -217,6 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_pictures_parser(sub)
     add_onpages_parser(sub)
     add_hints_parser(sub)
+    add_steady_parser(sub)
     add_reading_parser(sub)
     add_privacy_parser(sub)
     add_voice_parser(sub)

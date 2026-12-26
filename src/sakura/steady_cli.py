@@ -1,0 +1,130 @@
+"""`sakura mute`, `sakura trial`, `sakura evidence`, `sakura buddy` and `sakura retire`."""
+
+import os
+import sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from .app import SakuraApp
+from .checkups import _human_bytes
+from .cli_common import _add_json, _emit_json
+from .contacts import city_today
+from .feeds import _get
+from .goals import GoalError
+from .jobs import JobError, parse_duration_seconds
+from .records import RecordError
+from .steady import TRIAL, TRIED, evidence, mute, muted, rate, retire, trial, unmute, verdicts
+
+
+def add_parser(sub: Any) -> None:
+    sp = sub.add_parser("mute", help="never show messages with these words again: sakura mute 'disk is' [--days 30]; without words: what is muted")
+    sp.add_argument("words", nargs="*")
+    sp.add_argument("--days", type=int, help="only for so long")
+    sp.add_argument("--off", action="store_true", help="show them again")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_mute))
+    sp = sub.add_parser("trial", help="let your rules only say what they would do for some days, and rate it")
+    sp.add_argument("what", nargs="?", choices=("show", "on", "off", "good", "bad"), default="show")
+    sp.add_argument("numbers", nargs="*", type=int, help="with on: for how many days, else 7; with good and bad: which")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_trial))
+    sp = sub.add_parser("evidence", help="what you did for your goals lately, from what is written down anyway")
+    sp.add_argument("goal", nargs="?", type=int)
+    sp.add_argument("--days", type=int, default=7)
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_evidence))
+    sp = sub.add_parser("buddy", help="be asked about one goal again and again: sakura buddy 3 --every 7d")
+    sp.add_argument("goal", type=int)
+    sp.add_argument("--every", default="7d")
+    sp.add_argument("--off", action="store_true")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_buddy))
+    sp = sub.add_parser("retire", help="files that nobody changed for years, to the trash; shows them first, and undo brings them back")
+    sp.add_argument("folder")
+    sp.add_argument("--years", type=int, default=7)
+    sp.add_argument("--yes", action="store_true")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_retire))
+
+
+def _safely(work: Any) -> Any:
+    def run(app: SakuraApp, args: Any) -> int:
+        try:
+            output, lines = work(app, args)
+        except (RecordError, GoalError, JobError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        _emit_json(output) if args.json else print("\n".join(lines))
+        return 0
+
+    return run
+
+
+def _cmd_mute(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    words = " ".join(args.words)
+    if words and args.off:
+        unmute(app.db, words)
+        return {"words": words}, [f"Messages with {words!r} are shown again."]
+    if words:
+        made = mute(app.db, words, args.days)
+        return made, [f"Messages with {made['words']!r} are not shown" + (f" until {made['until'][:10]}" if made["until"] else "") + ". They stay in sakura jobs notifications."]
+    rows = muted(app.db)
+    return rows, [f"- {each['words']}" + (f", until {each['until'][:10]}" if each["until"] else "") for each in rows] or ["Nothing is muted."]
+
+
+def _cmd_trial(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    if args.what == "on":
+        made = trial(app.db, args.numbers[0] if args.numbers else 7)
+        return made, [f"Until {made['until'][:10]} your rules only note what they would do, and after that until you say: sakura trial off"]
+    if args.what == "off":
+        trial(app.db, None)
+        return None, ["Your rules act again."]
+    if args.what in ("good", "bad"):
+        if not args.numbers:
+            raise RecordError("say which numbers")
+        count = rate(app.db, args.numbers, args.what == "good")
+        return {"rated": count}, [f"{count} rated as {args.what}."]
+    rows, sums, now = _get(app.db, TRIED, []), verdicts(app.db), _get(app.db, TRIAL, None)
+    lines = [f"#{each['id']} {datetime.fromisoformat(each['at']).astimezone():%a %H:%M}  {each['rule']} would {each['do']}: {each['what']}" + {None: "", True: "  (good)", False: "  (bad)"}[each["good"]] for each in rows[-30:]]
+    lines += [f"{each['rule']}: {each['times']} times, {each['good']} good, {each['bad']} bad. {each['idea'].capitalize()}" for each in sums]
+    return {"trial": now, "rows": rows, "rules": sums}, lines or ["The trial runs, and no rule has fired yet." if now else "No trial runs. To start one: sakura trial on 7"]
+
+
+def _cmd_evidence(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    today, ctx = city_today(), app.executor.context()
+    goals = [app.goals.get(args.goal)] if args.goal else [each for each in app.goals.export_data() if each["status"] == "active"]
+    found = [evidence(ctx, each, today, max(1, min(args.days, 366))) for each in goals]
+    lines = []
+    for each in found:
+        lines.append(f"#{each['id']} {each['goal']}, {each['progress']}%: " + (f"{each['minutes']} minutes worked, " if each["minutes"] else "") + (f"{len(each['items'])} things since {each['from']}" if each["items"] else f"nothing since {each['from']}"))
+        lines += [f"  - {item['day']} {item['text']}" for item in each["items"][:8]]
+        lines += [f"  To write down how it stands: sakura goals update {each['id']} --progress N --note '...'"] if not each["updates"] else []
+    return found, lines or ["There is no goal. To set one: sakura goals add"]
+
+
+def _cmd_buddy(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    goal = app.goals.get(args.goal)
+    end = f"sakura evidence {goal['id']}"
+    old = [each for each in app.jobs.list("scheduled") if each["kind"] == "reminder" and str(each["payload"].get("message", "")).endswith(end)]
+    for each in old:
+        app.jobs.cancel(each["id"])
+    if args.off:
+        return {"ended": len(old)}, [f"I do not ask about {goal['title']} any more." if old else "I was not asking about it."]
+    seconds = parse_duration_seconds(args.every)
+    if seconds < 86400:
+        raise RecordError("once a day is the most")
+    first = datetime.now(timezone.utc) + timedelta(seconds=seconds)
+    job = app.jobs.submit_reminder(f"{goal['title']}: what did you do for it, and what is the next small step? {end}", due_at=first.isoformat(timespec="seconds"), interval_seconds=seconds)
+    return {"job": job["id"], "first": first.isoformat()}, [f"I ask about {goal['title']} every {args.every}, first on {first.astimezone():%A %-d %B at %H:%M}. To end it: sakura buddy {goal['id']} --off"]
+
+
+def _cmd_retire(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    found = retire(app, Path(args.folder), args.years, city_today(), dict(os.environ), yes=args.yes)
+    count = len(found["files"])
+    if not count:
+        return found, [f"Nothing in {found['folder']} is older than {args.years} years."]
+    if args.yes:
+        return found, [f"{found['moved']} files are in the trash. To bring them back: sakura undo", *([f"Then it stopped: {found['problem']}"] if found["problem"] else [])]
+    return found, [*(f"- {each}" for each in found["files"][:30]), *([f"and {count - 30} more"] if count > 30 else []), f"{count} files, {_human_bytes(found['bytes'])}, not changed since {date.fromordinal(city_today().toordinal() - round(365.25 * args.years))}. To move them to the trash: --yes",
+                   *(["Papers for the tax office may have to be kept longer than that."] if args.years < 7 else [])]

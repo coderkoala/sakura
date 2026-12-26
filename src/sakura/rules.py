@@ -484,7 +484,14 @@ def _tick(app: Any, now: datetime | None) -> int:
                 write_log(app.db, now, name, "", "failed", str(exc))
     if not config.problem and state != before:
         _set(app.db, "rules.state", state)
+    from .steady import on_trial, would
+
+    trying = on_trial(app, now)
     for rule, each in todo:
+        if trying:
+            would(app.db, now, rule.name, rule.do, each[1])
+            write_log(app.db, now, rule.name, each[1], "only noted", "trial")
+            continue
         try:
             did, why = _act(app, rule, each, now, asleep)
         except Exception as exc:

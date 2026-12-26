@@ -1604,6 +1604,19 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Fewer messages, a trial of rules, goals, old papers
+
+```bash
+sakura mute "disk is" --days 30          # not shown any more, but kept in `sakura jobs notifications`; `--off` ends it
+sakura trial on 7                        # for a week your rules only note what they would do; `sakura trial good 3 4`, `bad 5`, `off`
+sakura evidence                          # what you did for each goal this week, from what is written down anyway
+sakura buddy 3 --every 7d                # be asked about one goal; `--off` ends it
+sakura retire ~/Documents/Old --years 7  # lists files nobody changed; `--yes` moves them to the trash, `sakura undo` brings them back
+```
+
+A long job on another computer runs as a job here: `sakura jobs submit --capability remote.HOST.COMMAND --args '{}'`, and `sakura jobs` shows its result.
+Details: [SPEC-steady.md](rebuild/SPEC-steady.md).
+
 ## Read for me, and one window for all
 
 ```bash
