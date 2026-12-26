@@ -1431,58 +1431,6 @@ data bundle v11); no model/network/write. Details: [SPEC-spending.md](SPEC-spend
   today 1/EUR down/JPY empty; 4 instant questions; data verify ok; 4 bad-arg paths exit 1;
   temp cleaned.
 
-### `R43` Local Discord draft/auto-send worker scaffold (`mewa`) — **IMPLEMENTED** (26 December 2026)
-
-Twentieth PA slice: a separate local Discord worker process/service scaffold using only the
-official Discord bot REST API (no personal user token/self-bot support), testable against
-a mock loopback API without credentials. Default mode `draft` never sends to Discord and
-routes eligible replies into the local draft outbox; mode `send` replies automatically via
-the official bot API. Outward identity defaults to **mewa** with configurable disappointed
-persona/template (Sakura is the internal cowl and is not named in replies unless the owner
-puts it there). Details: [SPEC-discord.md](SPEC-discord.md).
-
-- Config `~/.config/sakura/discord.toml` (`SAKURA_DISCORD` override) + `sakura discord
-  template`: enabled/mode draft|send/api_base (only https://discord.com/api/v10 or
-  loopback mock)/token_env or owner-only 0600 token_file (file precedence; never logged)/
-  allowed_channels/allowed_authors (fail-closed non-empty when enabled)/bot_user_id/
-  trigger mention|all/poll limit & interval/rolling max drafts+sent per window/author
-  cooldown/identity (`mewa` default)/persona (`highly disdained, completely disappointed,
-  uninterested` default)/reply_template (only `{author}`, `{persona}`, `{identity}`, <=2000)/
-  request timeout. Readiness validator refuses enabled workers missing channels/authors,
-  mention-trigger bot id or token.
-- Migration 20 adds operational `discord_seen` (unique message id, channel/author,
-  redacted preview, timestamps, action draft/sent/skip, reason/detail, draft_id,
-  external_id; action/time and author/time indexes) and `discord_worker_state`
-  (last_poll_at/last_error/last_summary); excluded from the data bundle (stays
-  `sakura.data-export/v11`), drafts created in draft mode remain normal outbox drafts.
-  Policy order: seen dedupe; allowed channel; webhook/bot/self skip; allowed author;
-  mention trigger; non-empty visible content; replies-disabled/rolling rate limit/author
-  cooldown; then draft (`DraftStore.add` to `ID@discord.invalid`, subject/in_reply_to) or
-  send (`POST /channels/{id}/messages`, `message_reference`, `allowed_mentions {parse:[]}`,
-  `Authorization: Bot TOKEN`, audits `sent` + external_id; no local draft). Send failures
-  audit `send_failed` with redacted detail; fetch errors (401/403/429/HTTP/unreachable/
-  invalid JSON) record redacted last_error and clear on next success; tokens never printed.
-- CLI `sakura discord template|status|log|worker [--once|--poll S]|systemd render|install
-  [--dir|--dry-run|--force]` (`discord_worker.py`, `discord_cli.py`); continuous worker
-  loop catches cycle errors, disabled exits 0 without API requests; separate
-  `sakura-discord.service` rendered/installed owner-only 0600 (no token, no systemctl).
-  Read-only verified local-only shelf capability `discord.status {}` reports config/
-  readiness/issues/mode/policy/limits/token availability (never token/template)/identity/
-  persona/log summary/recent decisions/drafts waiting/worker state; gateway read-only
-  `discord [status|log [LIMIT]]`; instant `discord status`, `discord worker status`,
-  `is my discord worker on`, `show discord worker status`.
-- `tests/test_discord.py` adds 4 tests (config/template/token/unit; draft worker mock API
-  policy/limits/cooldown/dedupe/persona; send mode POST payloads/external ids/send_failed/
-  401 redaction/recovery; CLI/status/log/gateway/instant/disabled/errors/systemd CLI).
-  Live throwaway-home smoke against controlled loopback mock Discord API (no live
-  Discord/token used): template; verified status draft mode/ready/identity mewa/persona;
-  draft worker 8 messages -> 2 drafts (mewa disappointed body in outbox) + 6 skips
-  (not_mentioned/author_not_allowed/bot_author/webhook_message/author_cooldown/rate_limited),
-  GET-only; rerun seen 8/new 0; log 8 rows; instant status; v11 export drafts 2 verified;
-  systemd render/install 0600/dry-run; send mode mock -> 2 POSTs with persona content and
-  message_reference/allowed_mentions, external ids 9001/9002, no new drafts; missing/wrong
-  token (401 redacted)/disabled/bad api_base/bad log limit errors handled; temp cleaned.
-
 ### Pending candidate requirements (from research brainstorm)
 
 Prioritized only after R5.1 finishes and we choose interactively:
@@ -1529,7 +1477,6 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R40` | Personal assistant | Read-only deterministic daily brief aggregating calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified `brief.daily` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-brief.md](SPEC-brief.md)) |
 | `R41` | Personal assistant | Explicit confirmed local microphone voice-memo recording via fixed-argv pw-record/parecord/arecord, bounded duration, temporary 0700 audio always removed, optional owner-only 0600 WAV `--out` and local loopback speech transcription into ordinary voice memo; no schema/bundle/capability change | **Implemented** ([SPEC-voice-record.md](SPEC-voice-record.md)) |
 | `R42` | Personal assistant | Read-only deterministic spending summary over local expenses grouped by currency (Decimal totals/averages, today, previous-period delta, largest, recent entries), verified `spending.summary` capability, instant/CLI/gateway, no schema/bundle change | **Implemented** ([SPEC-spending.md](SPEC-spending.md)) |
-| `R43` | Personal assistant | Local Discord draft/auto-send worker scaffold (`mewa` identity, configurable disappointed persona) using official bot REST API only: allowlists/trigger loop prevention, dedupe, rolling rate limit/cooldown, audit log, draft outbox or bot send, systemd unit, verified `discord.status`, mock-API tests/smoke, migration 20 operational tables (bundle stays v11) | **Implemented** ([SPEC-discord.md](SPEC-discord.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
@@ -1707,16 +1654,6 @@ Smaller ideas (all now built; kept here as a record):
   model/network; Decimal arithmetic ROUND_HALF_UP to 2 decimals; optional currency filter
   normalized uppercase; verification re-runs recorded as_of/days/currency and fails if
   inputs changed; no owner real-home setup change.
-- R43: Discord worker uses only an official bot token via `https://discord.com/api/v10`
-  or loopback mock (never a personal user token/self-bot; bot replies carry BOT tag and
-  cannot read/answer existing personal-account DMs); default mode draft never POSTs to
-  Discord and routes replies to the local outbox, mode send posts through the official
-  bot API; outward identity defaults `mewa` and Sakura/engineer are not added to replies;
-  fail-closed allowlists/trigger/token/owner-only token file; bots/webhooks/self skipped,
-  message-id dedupe, rolling rate limit, author cooldown; token never printed/stored in
-  status/logs/errors/unit; migration 20 operational tables excluded from bundle v11;
-  deterministic template/persona only (no model-generated contextual replies); no live
-  Discord network/token/service enablement in this slice.
 
 ## Live verification and remaining gaps (25 December 2026)
 
@@ -1948,17 +1885,6 @@ model package where a model was used; evidence and exact output are in the linke
   450.00, EUR down, JPY empty message; 4 instant questions answered; data verify ok and
   capture expenses still 11; 4 bad-argument paths (on/days/currency) exit 1; temp home
   cleaned, owner homes untouched.
-- **Discord worker scaffold (`mewa`)** (`SPEC-discord.md`): tests in
-  `tests/test_discord.py` (4 tests) and live throwaway-home smoke with
-  `TZ=Asia/Kathmandu` against a controlled loopback mock Discord API (no live
-  Discord/token used): template; draft-mode `status` verified ready/identity mewa/
-  persona/disappointed; draft worker 8 messages -> 2 local drafts (mewa persona body) and
-  6 skips (not_mentioned, author_not_allowed, bot_author, webhook_message, author_cooldown,
-  rate_limited), single GET with Bot auth, no POST; rerun seen 8/new 0; log 8 rows; instant
-  status; v11 export drafts 2 verified; systemd render/install 0600/dry-run; send mode on
-  mock API -> 2 POSTs with content/message_reference/allowed_mentions and external ids
-  9001/9002, no new drafts; missing/wrong token (401 redacted in stderr/status), disabled
-  no requests, invalid api_base, bad log limit handled; temp cleaned, owner homes untouched.
 
 Remaining gaps and owner-dependent setup (not failures of the live checks above):
 
@@ -2037,16 +1963,3 @@ the assistant. Each is optional; Sakura works without them, and features can be 
     server. To enable audio transcription, run any local OpenAI-compatible speech server on loopback (for example a
     whisper.cpp server exposing `/audio/transcriptions`) and point the role/catalog/provider at it; check
     `sakura models status`. Without it, `sakura voice add|import` and all other features work unchanged.
-11. **Discord worker (owner-only bot token + scope).** The draft/auto-send scaffold is built
-    and mock-tested, but live Discord is disabled and no token exists. To enable: create an
-    official Discord bot application displayed as **mewa** (BOT tag, not a personal
-    account), enable Message Content Intent, invite it to the chosen server/channels with
-    Read Messages/Read Message History/Send Messages permissions; store its token in
-    owner-only `~/.config/sakura/discord.token` (`chmod 600`) or `SAKURA_DISCORD_TOKEN`;
-    copy `sakura discord template` to `~/.config/sakura/discord.toml`, set `enabled = true`,
-    allowed channel/author IDs ("everyone I need to answer to"), `bot_user_id`, trigger,
-    identity `mewa`, persona/reply_template and `mode = "draft"` first (inspect
-    `sakura drafts`) then `mode = "send"` for autonomous bot replies. Enable the separate
-    `sakura-discord.service` only with explicit owner approval; the machine must be awake
-    and online. Never use a personal user token/self-bot (Discord ToS/account risk); a bot
-    cannot read/reply to the owner's existing personal-account DMs, only DMs sent to it.

@@ -92,7 +92,6 @@ src/sakura/
   recorder.py                  Explicit bounded local microphone recording via fixed-argv pw-record/parecord/arecord; temp private dir removed, no shell/model capability
   brief.py, brief_cli.py       Read-only deterministic daily brief across calendar, reminders, commitments, goals, waiting, renewals, mail, captures, watchers, wellbeing and pending approvals; verified brief.daily capability + CLI
   spending.py, spending_cli.py Read-only deterministic spending summary by currency with previous-period comparison/today/largest/recent; verified spending.summary capability + CLI
-  discord_worker.py, discord_cli.py Local Discord draft/auto-send worker (official bot REST API only; mockable loopback API); mewa identity/persona, allowlists, loop prevention, rate limits, dedupe, audit, draft outbox or bot send, systemd unit scaffold, verified discord.status capability + CLI
   data.py                      Private data bundle export/restore/verify/delete/prune; SHA-256 integrity; secure VACUUM
   documents.py                 Opt-in document root grants, extraction/chunking/citations, FTS5 + optional local hybrid embeddings
   privacy.py                   Owner-only 0700/0600 directory/file helpers and atomic private writes
@@ -579,11 +578,6 @@ Separate tables per concern (FTS5 where searchable):
   the returned transcript; no audio is recorded from the microphone, copied or stored;
   deterministically suggested actions are only written by `voice accept`; data bundle
   v11; secure delete.
-- `discord_seen` (migration 20): local Discord worker decision audit log (unique message
-  id, channel/author, redacted content preview, processed_at, action draft/sent/skip,
-  reason/detail, draft_id/external_id) and `discord_worker_state` (last poll/error/summary).
-  Operational tables only — excluded from the data bundle; drafts created in Discord draft
-  mode are ordinary drafts in bundle v11. No personal user-token/self-bot support.
 - `jobs`, `job_logs`: persistent single-shot jobs/reminders, schedule, state, attempts,
   PID, result/error, cancellation, logs.
 - `tasks`, `task_steps` (migration v3): durable ordered typed-capability plans,

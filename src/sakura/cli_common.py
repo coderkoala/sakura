@@ -72,7 +72,6 @@ SUBCOMMANDS = [
     "voice",
     "brief",
     "spending",
-    "discord",
     "conversations",
     "data",
     "jobs",

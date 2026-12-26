@@ -158,7 +158,6 @@ sakura goals add TITLE [--area A] [--horizon H] [--target DATE] [--progress N] [
 sakura review weekly [--on YYYY-MM-DD] [--json]
 sakura brief [--on YYYY-MM-DD] [--days N] [--json]
 sakura spending [--days N] [--on YYYY-MM-DD] [--currency CODE] [--json]
-sakura discord template|status [--json]|log [--limit N] [--action draft|sent|skip] [--json]|worker [--once] [--poll S] [--json]|systemd render|install [--dir DIR] [--dry-run] [--force] [--json]
 sakura ledger [--on DATE] [--days N] [--since DATE] [--until DATE] [--capability ID] [--actor user|model] [--status STATUS] [--limit N] [--approvals] [--json]
 sakura trust [--json]
 sakura wellbeing add [--date DATE|today|yesterday] --mood N [--energy N] [--sleep H] [--stress N] [--note TEXT]|list [--days N] [--from DATE] [--to DATE] [--limit N]|show DATE|ID|edit DATE|ID [fields...]|delete DATE|ID|trend [--days N] [--on DATE] [--json]
@@ -1240,7 +1239,7 @@ sakura review weekly --on 2026-12-26   # verified read-only review (defaults to 
 - **Gateway:** read-only `goals [list|show ID|due]` and `review [weekly]`.
 - **Data bundle:** `data export` (now v11) includes `goals` (with each goal's `updates`
   history); `data delete --scope goals|all`; restore validates/merges/replaces atomically;
-  `data verify` validates goal rows and reports `goals`. Migrations are now 20.
+  `data verify` validates goal rows and reports `goals`. Migrations are now 19.
 
 ## Daily brief
 
@@ -1310,78 +1309,6 @@ sakura spending --on 2026-12-26 --days 7 --json
   days), `spending today`, `spending week`, `spending month`, `spending DAYS` (1–366).
 - **No storage change:** reads the existing `expenses` table only; migration stays 19 /
   data bundle v11.
-
-## Discord worker (draft-only or auto-send)
-
-A separate local Discord worker scaffold using only the **official Discord bot REST API**
-(never a personal user token/self-bot). The outward identity defaults to **mewa**; Sakura
-is only the internal cowl and is not named in replies unless you put it in the template.
-Default mode `draft` sends nothing to Discord and routes eligible replies into Sakura's
-local draft outbox; mode `send` posts replies automatically through the bot API. It can be
-tested entirely against a loopback mock API without credentials.
-
-```toml
-# ~/.config/sakura/discord.toml (print the annotated version: sakura discord template)
-[discord]
-enabled = true
-mode = "draft"                    # "draft" (outbox only) or "send" (official bot auto-replies)
-api_base = "https://discord.com/api/v10"   # or a loopback mock URL
-token_env = "SAKURA_DISCORD_TOKEN"
-# token_file = "~/.config/sakura/discord.token"  # optional owner-only 0600 file; takes precedence
-allowed_channels = ["123456789012345678"]
-allowed_authors = ["234567890123456789"]     # IDs of everyone you need to answer
-bot_user_id = "345678901234567890"            # required for trigger = "mention"
-trigger = "mention"                           # "mention" or "all"
-max_drafts_per_window = 3
-window_seconds = 3600
-author_cooldown_seconds = 86400
-identity = "mewa"
-persona = "highly disdained, completely disappointed, uninterested"
-reply_template = "I'm away, {author}. I'm completely disappointed this needed my attention, and I'm not interested in discussing it right now. I'll respond when I can be bothered. — {identity}"
-```
-
-```bash
-sakura discord template
-sakura discord status
-sakura discord log --limit 20
-sakura discord worker --once
-sakura discord systemd render
-sakura discord systemd install --dry-run
-```
-
-- **Config & safety:** `api_base` must be `https://discord.com/api/v10` or a loopback mock
-  URL. Token comes from an owner-only `0600` `token_file` or `token_env` env var and is
-  never printed/stored in status, logs, errors or the unit. Enabled worker requires
-  non-empty `allowed_channels` and `allowed_authors`, `bot_user_id` for `mention` trigger,
-  and a token; disabled config makes no API requests. `identity`/`persona` and
-  `reply_template` placeholders `{author}`/`{persona}`/`{identity}` are configurable.
-- **Policy & audit:** loop prevention skips bots, webhooks, self, unlisted channels/authors,
-  non-mentions (for `mention` trigger) and empty visible content; per-message dedupe uses
-  a unique Discord message id; rolling rate limit counts drafts+sent per window with zero
-  disabling replies; per-author cooldown; all decisions are logged in `discord_seen`
-  (`draft`/`sent`/`skip`, reason, redacted detail, draft/external id, <=200-char preview)
-  with worker state in `discord_worker_state` (migration 20; operational tables are not in
-  the data bundle; drafts created in draft mode are exported via the normal outbox v11).
-- **Modes:** `draft` creates a local draft (`to=AUTHOR_ID@discord.invalid`, subject
-  `Discord reply to AUTHOR in #CHANNEL`, `in_reply_to=discord:CHANNEL:MSG`) and never
-  POSTs to Discord. `send` POSTs `/channels/{id}/messages` with `message_reference`,
-  `allowed_mentions: {parse: []}` and `Authorization: Bot TOKEN`, audits action `sent` and
-  `external_id`, and creates no local draft; send failures audit `send_failed` with redacted
-  detail. Fetch errors (401/403/429/HTTP/unreachable/invalid JSON) record `last_error` with
-  token redaction and clear on the next successful cycle.
-- **CLI/gateway/instant:** `worker --once` polls once; continuous worker loops until
-  SIGINT/SIGTERM (`--poll` 1–300s). `status` runs the read-only verified local-only shelf
-  capability `discord.status` (config/policy/limits/token availability and log summary, no
-  token/template); `log` reads the local audit rows; `systemd render|install` writes the
-  separate `sakura-discord.service` (`0600`, no systemctl, no token). Gateway read-only
-  `discord [status|log [LIMIT]]`; instant `discord status`, `discord worker status`,
-  `is my discord worker on`, `show discord worker status`.
-- **Live enablement is owner-only:** create an official Discord bot application displayed
-  as **mewa** (BOT tag, not a personal account), enable Message Content Intent, invite to
-  chosen channels, store the token in `~/.config/sakura/discord.token` (`0600`) or env,
-  fill IDs/template/mode, test draft mode, then enable `sakura-discord.service` only with
-  owner approval. Never use a personal user token/self-bot: it violates Discord terms.
-  A bot can only read/reply to DMs sent to the bot, not the owner's existing personal DMs.
 
 ## Action ledger and trust levels
 
@@ -1475,7 +1402,7 @@ sakura wellbeing delete 2026-12-20
 - **Data bundle v10:** `data export` adds `wellbeing` (check-ins incl. notes/timestamps,
   unique dates); `data delete --scope wellbeing|all`; restore validates/merges by date/
   replaces atomically; `data verify` validates wellbeing rows and reports `wellbeing`.
-  Migrations are now 20.
+  Migrations are now 19.
 
 ## Unified capture inbox
 
@@ -1597,7 +1524,7 @@ sakura voice delete 2
 - **Data bundle v11:** adds `voice_memos` (transcripts, metadata, timestamps; v1–v10
   accepted); merge skips duplicates by source/recorded-at/transcript; replace atomic;
   `data delete --scope voice|all`; `data verify` validates rows and reports `voice_memos`.
-  Migrations are now 20.
+  Migrations are now 19.
 
 ## Local mail index and triage queue
 
