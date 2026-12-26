@@ -32,6 +32,7 @@ from .wellbeing_cli import add_parser as add_wellbeing_parser
 from .focus_cli import add_parser as add_focus_parser
 from .history_cli import add_parser as add_history_parser
 from .sheets_cli import add_parser as add_sheets_parser
+from .forge_cli import add_parser as add_forge_parser
 from .filing_cli import add_parser as add_filing_parser
 from .desk_cli import add_parser as add_desk_parser
 from .rules_cli import add_parser as add_rules_parser
@@ -202,6 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_rules_parser(sub)
     add_desk_parser(sub)
     add_filing_parser(sub)
+    add_forge_parser(sub)
     add_privacy_parser(sub)
     add_voice_parser(sub)
     add_brief_parser(sub)

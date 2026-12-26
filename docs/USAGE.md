@@ -1581,6 +1581,16 @@ sakura forms                             # what forms ask for, and what you have
 
 Details: [SPEC-filing.md](rebuild/SPEC-filing.md).
 
+## GitHub and incidents
+
+```bash
+sakura ci                                # why the checks are red: first error, since which commits, whether a test wavers
+sakura prs                               # open pull requests of your named repositories, by what they wait for
+sakura incident "Shop is down" --unit shop.service   # a page with errors, commits and alerts in order, and what a report has to answer
+```
+
+The first two ask GitHub with your `gh` login and change nothing there. Details: [SPEC-forge.md](rebuild/SPEC-forge.md).
+
 ## Trips, invoices, a tax year, a sick day
 
 ```bash

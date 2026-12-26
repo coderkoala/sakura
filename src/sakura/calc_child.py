@@ -77,6 +77,7 @@ def wall(machine):
     add(0x06, 0, 0, REFUSE)  # everything else
     code = (_Filter * len(steps))(*steps)
     program = _Program(len(steps), code)
+    libc.prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE: being killed for a forbidden call is no crash to report to the desktop
     if libc.prctl(38, 1, 0, 0, 0) or libc.prctl(22, 2, ctypes.byref(program), 0, 0):
         raise SystemExit("no wall, no calculation")
 

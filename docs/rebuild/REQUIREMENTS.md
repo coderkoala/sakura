@@ -1490,6 +1490,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R54` | Personal assistant | Rules of the owner on the minute of the jobs worker, with sleep hours, a dry run and a log; `sakura remind`; pauses at the desk, a forgotten timer, hours kept free; no migration | **Implemented** ([SPEC-rules.md](SPEC-rules.md)) |
 | `R55` | Personal assistant | Buttons under a reminder, reminders that ask again, offers for what is copied, an icon in the tray, parcels; no migration | **Implemented** ([SPEC-desk.md](SPEC-desk.md)) |
 | `R56` | Personal assistant | Papers put where they belong, attachments out of mails, a kit for a claim, details for forms; no migration | **Implemented** ([SPEC-filing.md](SPEC-filing.md)) |
+| `R57` | Work cockpit | Why checks on GitHub are red, pull requests by what they wait for, a page for an incident; no migration | **Implemented** ([SPEC-forge.md](SPEC-forge.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 
