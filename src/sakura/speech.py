@@ -46,6 +46,10 @@ class SpeechError(RuntimeError):
     pass
 
 
+class NoServer(SpeechError):
+    """No speech server is set up, or none answers."""
+
+
 @dataclass(frozen=True)
 class SpeechTarget:
     provider_id: str
@@ -62,7 +66,7 @@ def speech_target(config: Any) -> SpeechTarget:
     try:
         category = config.roles.get("speech")
         if not category:
-            raise SpeechError(
+            raise NoServer(
                 "no speech model role is configured; set [models.roles] speech to a local speech model"
             )
         entry = config.role_model("speech")
@@ -159,7 +163,24 @@ def _detail(text: str) -> str:
     return cleaned[:300]
 
 
-def transcribe_audio(
+def transcribe_audio(config: Any, path: str | Path, *, language: str = "") -> dict[str, Any]:
+    """With the speech server when one answers, else with the program of `scripts/install-nepali.sh`. Both are on this computer."""
+    from .nepali import hear, hearing
+
+    try:
+        return _ask_server(config, path, language=language)
+    except NoServer:
+        if hearing() is None:
+            raise
+    read_audio_file(path)  # what may be read is the same for both
+    try:
+        text = hear(Path(path).expanduser(), str(language or "").strip())
+    except ValueError as exc:
+        raise SpeechError(str(exc)) from exc
+    return {"text": text, "provider_id": "whisper-program", "model": "whisper.cpp", "filename": Path(path).name}
+
+
+def _ask_server(
     config: Any,
     path: str | Path,
     *,
@@ -201,7 +222,7 @@ def transcribe_audio(
             f"local speech server returned HTTP {exc.code} for {url}{suffix}"
         ) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise SpeechError(f"could not reach local speech server at {url}: {_detail(str(exc))}") from exc
+        raise NoServer(f"could not reach local speech server at {url}: {_detail(str(exc))}") from exc
     if len(response_body) > MAX_RESPONSE_BYTES:
         raise SpeechError("local speech server response exceeds 4 MiB")
     try:

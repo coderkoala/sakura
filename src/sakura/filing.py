@@ -16,6 +16,7 @@ from .capabilities import is_sensitive_path
 from .documents import _Skip, _extract_text, _is_secret_like
 from .privacy import write_private_text
 from .post import MONEY, SIGNS
+from .nepali import ocr_options
 from .proc import run_process
 from .undo import UndoError, _move_path, move_to_trash
 
@@ -51,7 +52,7 @@ def text_of(path: Path) -> str:
     if path.suffix.lower() in PICTURES:
         if not (tool := shutil.which("tesseract")):
             return ""
-        done = run_process([tool, str(path), "-"], timeout_s=60.0, max_output_chars=50_000)
+        done = run_process([tool, str(path), "-", *ocr_options()], timeout_s=60.0, max_output_chars=50_000)
         return done.stdout if done.returncode == 0 else ""
     try:
         return _extract_text(path)[0]

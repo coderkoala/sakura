@@ -17,6 +17,7 @@ from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityErro
 from .commitments import CommitmentError, find_deadline
 from .contacts import city_today
 from .db import utc_now
+from .nepali import in_english
 from .jobs import JobError, parse_when
 from .verify import VerificationResult
 
@@ -261,6 +262,7 @@ def parse_capture(text: str, *, now: datetime | None = None, base_date: date | N
     cleaned = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     if len(cleaned) > MAX_TEXT:
         raise CaptureError(f"capture text exceeds {MAX_TEXT} characters")
+    cleaned = in_english(cleaned, base)
     match = PREFIX_RE.match(cleaned)
     if match:
         kind = match.group(1).lower()

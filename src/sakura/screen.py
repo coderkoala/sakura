@@ -16,6 +16,7 @@ from typing import Any
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .config import Config
 from .privacy import redact_secrets
+from .nepali import ocr_options
 from .proc import run_process
 from .verify import VerificationResult
 from .words import visible
@@ -67,7 +68,7 @@ class ScreenAccess:
         tesseract = shutil.which("tesseract")
         if not tesseract:
             raise ScreenError("tesseract is not installed")
-        return [tesseract, str(image), "stdout"]
+        return [tesseract, str(image), "stdout", *ocr_options()]
 
     def _run_capture(self, scope: str, image: Path, ctx: CapabilityContext) -> None:
         result = run_process(

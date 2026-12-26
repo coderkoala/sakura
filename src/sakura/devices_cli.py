@@ -6,15 +6,28 @@ from typing import Any
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
 from .devices import DeviceError, backup_lines, backups, choose, chosen, phones, prove, send, started, tell_phone
+from .jobs import JobError
+from .phonebox import arrivals, board, buttons, folder, open_folder, order, share, tell_next
 from .records import RecordError
 
 
 def add_parser(sub: Any) -> None:
     sp = sub.add_parser("phone", help="alerts on your phone through KDE Connect, without a service in between")
-    sp.add_argument("what", nargs="?", choices=("show", "use", "off", "say"), default="show")
-    sp.add_argument("text", nargs="*", help="the name of the phone, or what to say")
+    sp.add_argument("what", nargs="?", choices=("show", "use", "off", "say", "inbox", "take", "order", "tell", "buttons"), default="show")
+    sp.add_argument("text", nargs="*", help="the name of the phone, what to say, or the folder for `inbox`, else off")
     _add_json(sp)
     sp.set_defaults(func=_cmd_phone)
+    sp = sub.add_parser("board", help="a list to share as a plain file: sakura board Shopping --add milk --add rice --send")
+    sp.add_argument("name", nargs="?")
+    sp.add_argument("--add", action="append", metavar="WHAT")
+    sp.add_argument("--done", metavar="WHAT")
+    sp.add_argument("--clear", action="store_true", help="take out what is ticked")
+    sp.add_argument("--send", action="store_true", help="to the phone; share it back and what is new there comes in")
+    _add_json(sp)
+    sp.set_defaults(func=_cmd_board)
+    sp = sub.add_parser("say", help="read a text aloud, also in Nepali")
+    sp.add_argument("text", nargs="+")
+    sp.set_defaults(func=_cmd_say)
     sp = sub.add_parser("send", help="a file to your phone or to a computer of remote.toml: sakura send FILE phone")
     sp.add_argument("what", help="a file, or an address for the phone")
     sp.add_argument("to")
@@ -51,12 +64,60 @@ def _cmd_phone(app: SakuraApp, args: Any) -> int:
             if problem := tell_phone(app.db, text or "Hello from Sakura"):
                 raise DeviceError(problem)
             return _done(args, {"sent": True}, "Sent.")
+        if args.what == "inbox":
+            if not text and (place := folder(app.db)):
+                return _done(args, {"folder": str(place)}, f"What the phone shares is taken from {place}")
+            place = open_folder(app.db, None if text == "off" else text or "~/Phone")
+            return _done(args, {"folder": str(place) if place else None}, f"Now let KDE Connect put it there: its settings on this computer, your phone, Share and receive, {place}" if place else "Nothing is taken from the phone. The folder stays as it is.")
+        if args.what == "take":
+            rows = arrivals(app)
+            return _done(args, rows, "\n".join(f"- {each['file']}: {each['said']}" for each in rows) or "Nothing new came.")
+        if args.what == "order":
+            if (said := order(app, text)) is None:
+                raise DeviceError("say done, done 12, snooze 1h or snooze 12 1h")
+            if chosen(app.db):
+                tell_phone(app.db, said)
+            return _done(args, {"said": said}, said)
+        if args.what == "tell":
+            said = tell_next(app)
+            return _done(args, {"said": said}, said)
+        if args.what == "buttons":
+            rows = buttons()
+            return _done(args, rows, "\n".join(["In the settings of KDE Connect on this computer: your phone, Run commands. Enter:", *(f"- {each['name']}: {each['command']}" for each in rows)]))
         rows, now = phones(), chosen(app.db)
-    except DeviceError as exc:
+    except (DeviceError, RecordError, JobError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     said = [f"- {each['name']}: {'in reach' if each['here'] else 'not in reach'}" + (", gets the alerts" if now and now["id"] == each["id"] else "") for each in rows]
     return _done(args, {"devices": rows, "chosen": now}, "\n".join(said) or "No device is paired. Install KDE Connect on the phone, open it in the same network and pair it with this computer. Then: sakura phone use NAME")
+
+
+def _cmd_board(app: SakuraApp, args: Any) -> int:
+    try:
+        if not args.name:
+            place = folder(app.db)
+            names = [each.stem for each in sorted((place / "Lists").glob("*.txt"))] if place else []
+            return _done(args, names, "\n".join(f"- {each}" for each in names) or "There is no list yet. To begin one: sakura board Shopping --add milk")
+        shown = board(app, args.name, add=args.add, done=args.done, clear=args.clear)
+        said = [f"{shown['name']}:", *(f"[ ] {each}" for each in shown["open"]), *(f"[x] {each}" for each in shown["done"])]
+        if args.send:
+            share(app, args.name)
+            said.append("It went to the phone. KDE Connect does not say whether it arrived.")
+    except (DeviceError, OSError, UnicodeDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return _done(args, shown, "\n".join(said))
+
+
+def _cmd_say(app: SakuraApp, args: Any) -> int:
+    from .nepali import speak
+
+    try:
+        speak(" ".join(args.text))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _cmd_send(app: SakuraApp, args: Any) -> int:

@@ -9,11 +9,13 @@ from .commitments import CommitmentError
 from .contacts import ContactError, city_today
 from .drafts import DraftError
 from .focus_cli import _run
+from .leave import leave, said, way_out
 from .mail import MailError
 from .post import (AWAY, Kept, away, away_drafts, from_template, me, merge_contacts, newsletters, notes_to_self, promises, rest, same_people, set_away, signatures,
                    take_signature)
 from .records import RecordError
 from .cli_common import _add_json, _emit_json
+from .webpage import WebError
 
 
 def _guarded(work: Any) -> Any:
@@ -44,7 +46,7 @@ def add_mail_commands(commands: Any) -> None:
     make("papers", "receipts, bills, tickets and invitations", lambda app, args: _run(app, args, "mail.papers", {"days": args.days}), days)
     make("trouble", "failed deliveries and a full mailbox", lambda app, args: _run(app, args, "mail.trouble", {"days": args.days}), days)
     make("promises", "promises that are not in your list; --take NUMBER adds one", _promises, days, (("--take",), {"type": int, "metavar": "NUMBER"}))
-    make("newsletters", "unread automatic mail by sender; --read SENDER marks it as read here", _guarded(_newsletters), (("--read",), {"metavar": "SENDER"}))
+    make("newsletters", "unread automatic mail by sender; --read SENDER marks it as read here", _guarded(_newsletters), (("--read",), {"metavar": "SENDER"}), (("--leave",), {"metavar": "SENDER", "help": "take you off that list, after you said yes"}), (("--yes",), {"action": "store_true"}))
     make("signatures", "what signatures say about your contacts; --take CONTACT writes it down", _guarded(_signatures), (("--take",), {"type": int, "metavar": "CONTACT"}))
     make("rest", "leave a thread out of the queue until a day or an answer", _guarded(_rest), (("thread",), {}), (("until",), {"nargs": "?", "help": "a date, tomorrow, +3d, or off"}))
     make("me", "your own addresses", _guarded(_me), (("address",), {"nargs": "*"}))
@@ -82,6 +84,17 @@ def _promises(app: SakuraApp, args: Any) -> int:
 
 
 def _newsletters(app: SakuraApp, args: Any) -> Any:
+    if args.leave:
+        way = way_out(app, args.leave)
+        if way["how"] != "page" and not args.yes:
+            print(f"{said(way)} Go on? [y/N] ", end="", file=sys.stderr, flush=True)
+            if sys.stdin.readline().strip().lower() not in ("y", "yes"):
+                raise MailError("nothing was sent")
+        try:
+            done = leave(app, way)
+        except WebError as exc:
+            raise MailError(str(exc)) from exc
+        return {"from": way["from"], "how": way["how"], "said": done}, [done]
     rows = newsletters(app)
     if args.read:
         row = next((each for each in rows if each["from"].lower() == args.read.lower()), None)

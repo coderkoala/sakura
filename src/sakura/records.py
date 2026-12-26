@@ -25,6 +25,7 @@ from .amounts import money, plain
 from .contacts import city_today
 from .db import utc_now
 from .nepal import ad_to_bs, bs_month, bs_to_ad
+from .nepali import BACK, is_nepali, take_day
 from .verify import VerificationResult
 
 MAX_TITLE = 200
@@ -173,6 +174,13 @@ def step(day: date, every: str, times: int = 1) -> date:
 def parse_day(value: Any, today: date) -> date:
     """2026-12-31, today, tomorrow, yesterday, +10d, in 3 weeks, or a Nepali date as BS 2083-09-16 or 10 Poush."""
     text = " ".join(str(value or "").lower().split())
+    if is_nepali(text) or re.search("[०-९]", text):
+        text, own_digits = text.translate(BACK), bool(re.search("[०-९]", text))
+        day, rest = take_day(text, today)
+        if day and not rest:
+            return day
+        if own_digits and re.fullmatch(r"20[789]\d-\d{1,2}-\d{1,2}", text):  # written in Nepali digits, such a year is a Nepali one
+            text = f"bs {text}"
     near = {"today": 0, "tomorrow": 1, "yesterday": -1}
     if text in near:
         return today + timedelta(days=near[text])

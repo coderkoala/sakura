@@ -5,6 +5,7 @@ import sys
 from typing import Any
 
 from .app import SakuraApp
+from .capabilities import CapabilityError
 from .cli_common import _add_json, _emit_json, _interactive_approver, _print_execution
 from .focus_cli import _run
 from .records import RecordError, line
@@ -35,10 +36,37 @@ def add_parser(sub: Any) -> None:
     _add_json(sp)
     repos.set_defaults(func=_cmd_repos)
 
+    sp = sub.add_parser("advisories", help="known security problems of a project's packages. Their names and versions go to osv.dev")
+    sp.add_argument("repo", nargs="?", help="name or folder, else the one you are in; `on` and `off` switch the weekly look")
+    sp.add_argument("--tasks", action="store_true", help="a task for each package that has a fix")
+    _add_json(sp)
+    sp.set_defaults(func=_cmd_advisories)
+
     sp = sub.add_parser("seen", help="whether an error was solved before: sakura seen 'ModuleNotFoundError: ...'")
     sp.add_argument("error", nargs="+")
     _add_json(sp)
     sp.set_defaults(func=lambda app, args: _run(app, args, "repos.fixes", {"error": " ".join(args.error)}))
+
+
+def _cmd_advisories(app: SakuraApp, args: Any) -> int:
+    from .advice import lines, look, queue, switch
+    from .webpage import WebError
+
+    if args.repo in ("on", "off"):
+        switch(app.db, args.repo == "on")
+        print("Once a week I look at each repository of `sakura repos`. Names and versions of its public packages go to osv.dev." if args.repo == "on" else "I look only when you ask.")
+        return 0
+    try:
+        found = look(app.executor.context(), args.repo)
+        made = queue(app, found) if args.tasks else []
+    except (RecordError, WebError, CapabilityError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        _emit_json({**found, "tasks": [each["title"] for each in made]})
+    else:
+        print("\n".join([*lines(found), *([f"{len(made)} tasks: sakura records list task"] if made else [])]))
+    return 0
 
 
 def _cmd_repos(app: SakuraApp, args: Any) -> int:

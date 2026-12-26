@@ -370,6 +370,38 @@ def fetch(url: str, resolve: Resolve = public_addresses, timeout_s: float = PAGE
     raise WebError(f"{site_of(url)} keeps sending Sakura to another address")
 
 
+def post(url: str, body: bytes, kind: str, resolve: Resolve = public_addresses, timeout_s: float = PAGE_TIMEOUT_S) -> tuple[int, bytes]:
+    """Send something the owner agreed to. Only encrypted, only to a public address, and never on to another one."""
+    parts = urlsplit(normalize(url))
+    host = parts.hostname or ""
+    if parts.scheme != "https":
+        raise WebError(f"{site_of(url)} wants it without encryption, and I do not send that")
+    wire: list[socket.socket] = []
+    alarm = threading.Timer(timeout_s, _hang_up, (wire,))
+    alarm.daemon = True
+    connection = http.client.HTTPConnection(host)
+    try:
+        address, port = resolve(host, 443)[0]
+        wire.append(socket.create_connection((address, port), timeout=min(8.0, timeout_s)))
+        alarm.start()
+        wire[0] = ssl.create_default_context().wrap_socket(wire[0], server_hostname=host)
+        connection.sock = wire[0]
+        connection.request("POST", (parts.path or "/") + (f"?{parts.query}" if parts.query else ""), body=body,
+                           headers={"User-Agent": USER_AGENT, "Content-Type": kind, "Accept": "application/json, */*;q=0.1", "Connection": "close"})
+        response = connection.getresponse()
+        answer = response.read(MAX_BYTES + 1)
+        if len(answer) > MAX_BYTES:
+            raise WebError(f"{site_of(url)} answered with too much")
+        return response.status, answer
+    except (OSError, http.client.HTTPException, ValueError, IndexError) as exc:
+        raise WebError(f"{site_of(url)} could not be reached: {type(exc).__name__}") from exc
+    finally:
+        alarm.cancel()
+        connection.close()
+        for each in wire:
+            each.close()
+
+
 # ---------------------------------------------------------------------------
 # a page's text
 

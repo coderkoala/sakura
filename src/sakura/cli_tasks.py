@@ -491,6 +491,18 @@ def _forwarded(app: SakuraApp) -> None:
         print(f"no look at forwarded mail: {type(exc).__name__}", file=sys.stderr)
 
 
+def _from_outside(app: SakuraApp) -> None:
+    """The phone's folder and the weekly look at packages, when the owner switched them on. A fault here must not make the worker fail."""
+    from .advice import look_when_due
+    from .phonebox import arrivals
+
+    for what, work in (("the phone's folder", arrivals), ("the packages", look_when_due)):
+        try:
+            work(app)
+        except Exception as exc:
+            print(f"no look at {what}: {type(exc).__name__}", file=sys.stderr)
+
+
 def _pages_when_due(app: SakuraApp) -> None:
     """The pages that the owner has watched. A fault here must not make the worker fail."""
     from .onpages import look_when_due
@@ -638,6 +650,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
             _come_back(app)
             _pages_when_due(app)
             _forwarded(app)
+            _from_outside(app)
             if args.json:
                 _emit_json({"processed": processed})
             else:

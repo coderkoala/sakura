@@ -35,3 +35,13 @@ conversation. This file records them; code and tests that follow them are in the
 | Reminders | The new Sakura sends them (`sakura-jobs.timer`, installed 2026-12-26 after a test reminder arrived). The old `sakura-pa.timer` is off; its files stay. |
 | Always on | A tray icon and a clipboard watcher. The watcher is off until the owner switches it on, skips what password managers mark as secret, and stores nothing. |
 | Finished groups of features | Merge into `sakura-next` and push to `coderkoala/sakura` when `scripts/check.sh` is green. |
+
+## 27 December 2026
+
+| Decision | Answer |
+| --- | --- |
+| How Sakura reaches the phone | KDE Connect. The owner pairs it. |
+| Security advisories for the packages of projects | Allowed: package names and versions go to a public vulnerability database. |
+| Unsubscribing from mailing lists | Allowed; Sakura asks before each one, because it confirms the address to the sender. |
+| Nepali speech and text recognition | May be downloaded once; it runs locally afterwards. |
+| Home Assistant (9.8), load-shedding times (15.6) | Declined. |

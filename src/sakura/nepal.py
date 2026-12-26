@@ -173,7 +173,9 @@ def bs_new_year(bs_year: int) -> date:
 
 _MONTH_NAMES = {**{name.lower(): number for number, name in enumerate(BS_MONTHS_EN, 1)}, **{name: number for number, name in enumerate(BS_MONTHS_NE, 1)},
                 "baishakh": 1, "jeth": 2, "jestha": 2, "asar": 3, "ashadh": 3, "asadh": 3, "saun": 4, "shrawan": 4, "sawan": 4, "bhadau": 5, "bhadra": 5, "asoj": 6, "ashoj": 6, "ashwin": 6, "kattik": 7,
-                "mangshir": 8, "marga": 8, "push": 9, "paush": 9, "pus": 9, "phagun": 11, "phalgun": 11, "fagun": 11, "chait": 12, "chaitra": 12}
+                "mangshir": 8, "marga": 8, "push": 9, "paush": 9, "pus": 9, "phagun": 11, "phalgun": 11, "fagun": 11, "chait": 12, "chaitra": 12,
+                "वैशाख": 1, "जेष्ठ": 2, "ज्येष्ठ": 2, "असार": 3, "आषाढ": 3, "श्रावण": 4, "भाद्र": 5, "आश्विन": 6, "कार्तिक": 7, "मङ्सिर": 8, "मार्ग": 8, "पुस": 9, "पौष": 9, "फाल्गुन": 11, "फाल्गुण": 11,
+                "चैत्र": 12}
 
 
 def bs_month(name: str) -> int | None:

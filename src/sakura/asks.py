@@ -18,6 +18,7 @@ from .dues import deadline_lines, deadlines, last_time, last_time_lines
 from .goals import GoalError
 from .onpages import dearer, pages
 from .pictures import heat
+from .phonebox import board
 from .records import RecordError, parse_day
 from .rounds import TAX_NOTE, tax_dates, tuning
 from .steady import evidence
@@ -148,6 +149,9 @@ def ask_capabilities() -> list[Capability]:
              (("how was last month in money", {}), ("review my money for last month", {}), ("which subscriptions should I reconsider", {})), ("money review", "monthly money"), {"month": ArgSpec("str", "as 2026-12, else the last one", max_length=7)}),
         make("repos.deploys", "What was changed on other computers and when.", lambda ctx, given, now: {"items": deploys(ctx, city_today(), given.get("days", 30))}, lambda output: deploy_lines(output["items"]),
              (("what was deployed lately", {}), ("what did I deploy this month", {}), ("what changed on production", {})), ("deployed", "deploys"), {"days": ArgSpec("int", "how many days back", min_value=1, max_value=3660)}),
+        make("todo.board", "What is on a shared list, such as Shopping.", lambda ctx, given, now: board(ctx, given["name"]),
+             lambda output: [f"{output['name']}:", *(f"- {each}" for each in output["open"])] if output["open"] else [f"Nothing is open on {output['name']}."],
+             (("what is on the shopping list", {"name": "shopping"}), ("what is on the packing list", {"name": "packing"})), ("shared list", "shopping list"), {"name": ArgSpec("str", "which list", required=True, max_length=60)}),
         make("calendar.check", "What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended.", lambda ctx, given, now: {"items": lint(ctx.calendar, now)},
              lambda output: [f"- {each['event']}: {each['wrong']}" for each in output["items"]] or ["The calendar is in order."],
              (("is my calendar in order", {}), ("are there duplicates in my calendar", {}), ("what is wrong in my calendar", {})), ("calendar duplicates",)),

@@ -1615,6 +1615,22 @@ sakura lakh 1234567                      # 12,34,567 (12 lakh 34 thousand 567), 
 A mail from one of your own addresses (`sakura me ADDRESS`) whose subject begins with `todo:`, `note:`, `expense:`, `remind:` or `event:` lands in `sakura capture inbox`,
 and nothing is done with it before you accept it there. Details: [SPEC-dues.md](rebuild/SPEC-dues.md).
 
+## From the phone, shared lists, Nepali, advisories, mailing lists
+
+```bash
+sakura phone inbox ~/Phone               # what the phone shares into this folder is taken: sounds, photos, text line by line; `off` ends it
+sakura phone buttons                     # what to enter in KDE Connect for Done, Later and What is next on the phone
+sakura board Shopping --add milk --send  # a list as a plain file; shared back, what is new or ticked there comes in
+scripts/install-nepali.sh                # once: text and speech recognition for Nepali, on this computer (1.1 GB)
+sakura capture add "भोलि बिहान ९ बजे औषधि खान सम्झाऊ"
+sakura say "नमस्ते"                       # read aloud
+sakura advisories shop --tasks           # known security problems of its packages; `sakura advisories on` looks once a week
+sakura mail newsletters --leave news@shop.example
+```
+
+Package names and versions go to osv.dev, and only those from public registries. Leaving a list tells the sender that your address is read, so
+each one is asked. Details: [SPEC-outside.md](rebuild/SPEC-outside.md).
+
 ## Time for a task, birthdays, the month in money, what was deployed
 
 ```bash
