@@ -30,6 +30,10 @@ NO_ANSWER = "(no answer: this request was stopped or failed)"
 SHORTENED = "\n...[shortened]...\n"
 LAST_RESULT = "\nNo more tools can be used for this request. Answer the user now with what you have, and say what is missing."
 WAS_EMPTY = "[Sakura, not the user: your last reply was empty. Go on with what the user asked for.]"
+WAS_UNTRUE = "[Sakura, not the user: nothing has run. You wrote that a tool ran, but you did not call one. Call the tool now if the user asked for something to be done, and never write such a line yourself.]"
+# Only `approval_outcome` writes so. A small model copies it from the earlier turns in place of calling the tool.
+SAYS_IT_RAN = re.compile(r"\bI asked to run [a-z_]+\.[\w.]+ ?\{|\bThe user approved [a-z_]+\.[\w.]+ ?\{|\bThe user approved, so it ran\b|\bIt ran and succeeded\. Check:")
+CLAIMS = re.compile(r"\bI(?:'ve| have)? (?:just )?(?:set|added|moved|cancelled|canceled|saved|logged|deleted|removed|renamed|sent|created|scheduled)\b|^(?:Done|Added|Saved|Logged|Moved|Cancelled|Deleted|Reminder set)\b", re.I | re.M)
 WAS_CUT = "[Sakura, not the user: your last reply ran out of room before it said anything. Think less, and answer the user now in a few sentences.]"
 # Notes the user typed. Anything else in memory stays reachable through memory.search, as untrusted data.
 TYPED_SOURCES = ("cli", "gateway")
@@ -378,6 +382,9 @@ class Prompt:
         if self._results:
             self._results[-1]["note"] = LAST_RESULT
             self._write(self._results[-1])
+
+    def was_untrue(self) -> None:
+        self.current.append({"role": "user", "content": WAS_UNTRUE})
 
     def ask_again(self, cut: bool) -> None:
         """The model said nothing. The same request would bring the same reply, so it hears about it."""

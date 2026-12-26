@@ -13,19 +13,23 @@ from types import SimpleNamespace
 from pathlib import Path
 from typing import Any, Callable
 
+from .amend import amend_capabilities
 from .amounts import money
+from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .captures import CaptureError
 from .contacts import ContactError, city_today, normalize_contact_entry
 from .devices import DeviceError
 from .drafts import DraftError, normalize_draft_entry
+from .goals import GoalError
 from .instant_caps import SKIP_DIRS
 from .jobs import JobError, parse_when
+from .memory import MemoryError as NoteError
 from .phonebox import board
 from .records import KINDS, RecordError, clean_fields, line, parse_day
 from .verify import VerificationResult
 
-FAULTS = (RecordError, CaptureError, JobError, DeviceError, ContactError, DraftError, ValueError)
+FAULTS = (RecordError, CaptureError, JobError, DeviceError, ContactError, DraftError, CalendarError, GoalError, NoteError, ValueError)
 
 
 def _quiet(value: Any) -> Any:
@@ -315,6 +319,7 @@ def doing_capabilities() -> list[Capability]:
                           verify_fn=lambda ctx, given, output: VerificationResult(isinstance(output.get("items"), list), "read"), examples=examples, phrases=phrases)
 
     return [
+        *amend_capabilities(make, look),
         look("reminder.list", "Which reminders are set, and when each comes.", {}, "read your reminders", lambda ctx, args: {"items": _coming(ctx)[:50]},
              lambda ctx, args, output: [f"- {_local(each['at'])}: {each['message']}" for each in output["items"]] or ["No reminder is set."],
              (("what reminders do I have", {}), ("show my reminders", {}), ("which reminders are set", {}), ("list my reminders", {})), ("reminders", "reminder")),

@@ -1,0 +1,194 @@
+"""What people say when plans change: an event moves or is off, a note should go, something was not done after all.
+
+The calendar's own tools want the UID of an event, which nobody knows. These take its name. See `doing.py` for the frame around them.
+"""
+
+import re
+from dataclasses import replace
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Callable
+
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .contacts import city_today
+from .goals import HORIZONS
+from .records import parse_day
+from .verify import VerificationResult
+
+_NOISE = {"the", "a", "an", "my", "with", "event", "appointment", "meeting", "note", "about", "that", "is", "to"}
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", text.casefold())) - _NOISE
+
+
+def _one(rows: list[dict[str, Any]], what: str, name: Callable[[dict[str, Any]], str], thing: str) -> dict[str, Any]:
+    want = _words(what) or set(re.findall(r"[^\W_]+", what.casefold()))
+    found = [each for each in rows if want and want <= set(re.findall(r"[^\W_]+", name(each).casefold()))]
+    if len(found) != 1:
+        some = "; ".join(name(each)[:80] for each in (found or rows)[:8])
+        raise CapabilityError(f"{'several' if found else 'no'} {thing} fit {what!r}" + (f": {some}" if some else ""))
+    return found[0]
+
+
+def _calendar(ctx: CapabilityContext) -> Any:
+    if ctx.calendar is None:
+        raise CapabilityError("the calendar is not available here")
+    return ctx.calendar
+
+
+def _events(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any]]:
+    today = city_today()
+    first = parse_day(args["from_day"], today) if args.get("from_day") else today
+    last = parse_day(args["to_day"], today) if args.get("to_day") else first if args.get("from_day") else today + timedelta(days=7)
+    if last < first:
+        raise CapabilityError("the last day is before the first")
+    return [_shown(each) for each in _calendar(ctx).list_events(from_date=first.isoformat(), to_date=last.isoformat())]
+
+
+def _shown(event: dict[str, Any]) -> dict[str, Any]:
+    return {"title": event["summary"], "start": event["start_local"], "end": event["end_local"], **({"place": event["location"]} if event.get("location") else {}), "uid": event["uid"]}
+
+
+def _said(event: dict[str, Any]) -> str:
+    start, end = (datetime.fromisoformat(event[key]) for key in ("start", "end"))
+    return f"{start:%A %-d %B, %H:%M} to {end:%H:%M}"
+
+
+def _event(ctx: CapabilityContext, what: str) -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    coming = [_shown(each) for each in _calendar(ctx).list_events(from_date=city_today().isoformat()) if datetime.fromisoformat(each["end"]) > now]
+    return next((each for each in coming if each["uid"] == what), None) or _one(coming, what, lambda each: each["title"], "coming events")
+
+
+def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], datetime, datetime]:
+    old = _event(ctx, args["what"])
+    start, end = (datetime.fromisoformat(old[key]) for key in ("start", "end"))
+    if not args.get("day") and not args.get("time"):
+        raise CapabilityError("say the new day, the new time, or both")
+    day = parse_day(args["day"], city_today()) if args.get("day") else start.date()
+    clock = [int(each) for each in args["time"].split(":")] if args.get("time") else [start.hour, start.minute]
+    if clock[0] > 23 or clock[1] > 59:
+        raise CapabilityError("the time is given as 14:30")
+    new = start.replace(year=day.year, month=day.month, day=day.day, hour=clock[0], minute=clock[1])
+    if new <= datetime.now(timezone.utc):
+        raise CapabilityError(f"{new:%A %-d %B, %H:%M} is over already")
+    return old, new, new + (end - start)
+
+
+def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    old, start, end = _moved(ctx, args)
+    before = ctx.calendar.raw_text()
+    event = _shown(ctx.calendar.edit_event(old["uid"], start=start.isoformat(), end=end.isoformat()))
+    return {"event": event, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"move {old['title']!r} to {_said(event)}"}
+
+
+def _was_moved(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = _shown(ctx.calendar.get_event(output["event"]["uid"])) == output["event"]
+    return VerificationResult(good, "it is in the calendar at the new time" if good else "the calendar says something else")
+
+
+def _cancel(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    old, before = _event(ctx, args["what"]), ctx.calendar.raw_text()
+    ctx.calendar.delete_event(old["uid"])
+    return {"event": old, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"take {old['title']!r} out of the calendar"}
+
+
+def _was_cancelled(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = all(each["uid"] != output["event"]["uid"] for each in ctx.calendar.list_events())
+    return VerificationResult(good, "it is out of the calendar" if good else "it is still in the calendar")
+
+
+def _note(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.memory is None:
+        raise CapabilityError("notes are not available here")
+    rows = [each for each in ctx.memory.list() if each.get("sensitivity") != "sensitive"]
+    number = args["what"].strip().lstrip("#")
+    return next((each for each in rows if str(each["id"]) == number), None) or _one(rows, args["what"], lambda each: str(each["content"]), "notes")
+
+
+def _forget(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    note = _note(ctx, args)
+    ctx.memory.delete(note["id"])
+    return {"id": note["id"], "content": note["content"]}
+
+
+def _forgotten(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = all(each["id"] != output["id"] for each in ctx.memory.list(include_expired=True))
+    return VerificationResult(good, "the note is gone" if good else "the note is still there")
+
+
+def _entry(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    if ctx.records is None:
+        raise CapabilityError("records are not available here")
+    item = ctx.records.find(args["what"])
+    log = ctx.records.log_of(item["id"])
+    if not log:
+        raise CapabilityError(f"nothing is logged for {item['title']}")
+    return item, max(log, key=lambda each: each["id"])
+
+
+def _entry_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    item, last = _entry(ctx, args)
+    more = "".join(f", {each}" for each in (last["value"], last["note"]) if each not in (None, ""))
+    return {"mutates": True, "effect": f"take back the newest entry of the {item['kind']} #{item['id']} {item['title']}: {last['on_date']}{more}", "entry": last["id"]}
+
+
+def _unlog(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    item, last = _entry(ctx, args)
+    ctx.records.unlog(last["id"])
+    return {"id": item["id"], "title": item["title"], "entry": last["id"], "on_date": last["on_date"]}
+
+
+def _unlogged(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = all(each["id"] != output["entry"] for each in ctx.records.log_of(output["id"]))
+    return VerificationResult(good, "the entry is gone" if good else "the entry is still there")
+
+
+def _goal(args: dict[str, Any]) -> dict[str, Any]:
+    until = parse_day(args["until"], city_today()).isoformat() if args.get("until") else None
+    if until and date.fromisoformat(until) < city_today():
+        raise CapabilityError("that day is over already")
+    return {"title": " ".join(args["title"].split()), "horizon": args.get("horizon", "year"), "target_date": until}
+
+
+def _add_goal(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.goals is None:
+        raise CapabilityError("goals are not available here")
+    made = ctx.goals.add(**_goal(args))
+    return {key: made[key] for key in ("id", "title", "horizon", "target_date")}
+
+
+def _goal_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    kept = ctx.goals.get(output["id"])
+    good = all(kept[key] == value for key, value in output.items())
+    return VerificationResult(good, "the goal is kept" if good else "what is stored differs")
+
+
+def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capability]) -> list[Capability]:
+    def lasting(capability: Capability) -> Capability:
+        return replace(capability, risk=frozenset({"modify", "irreversible"}))
+
+    event = ArgSpec("str", "words of its title", required=True, max_length=300)
+    return [
+        look("calendar.list", "The events in the calendar with their titles and times: a day, this week, or between two days.",
+             {"from_day": ArgSpec("str", "today, tomorrow, friday or 2026-12-31; else from today", max_length=30), "to_day": ArgSpec("str", "the last day; else that one day, or a week from today", max_length=30)},
+             "read the calendar", lambda ctx, args: {"items": _events(ctx, args)}, lambda ctx, args, output: [f"- {_said(each)}: {each['title']}" for each in output["items"]] or ["Nothing is in the calendar then."],
+             (("what is in my calendar", {}), ("what is in my calendar tomorrow", {"from_day": "tomorrow"}), ("show my events", {}), ("what's on this week", {})), ("calendar", "events", "appointments", "this week", "busy", "free", "हप्ता")),
+        make("calendar.move", "Move an event in the calendar to another day or time. What is not said stays as it is, and so does its length.",
+             {"what": event, "day": ArgSpec("str", "the new day: wednesday, tomorrow or 2026-12-31", max_length=30), "time": ArgSpec("str", "the new time, 24 hours, as 14:30", pattern=r"\d{1,2}:\d{2}")},
+             lambda args, ctx: (lambda old, start, end: {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}. Nobody else is told"})(*_moved(ctx, args)),
+             _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
+        make("calendar.cancel", "Take an event out of the calendar.", {"what": event},
+             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"take {old['title']!r} on {_said(old)} out of the calendar. Nobody else is told"})(_event(ctx, args["what"])),
+             _cancel, _was_cancelled, lambda ctx, args, output: f"{output['event']['title']} is out of the calendar.", "?undo", ("cancel the meeting", "cancel the appointment", "delete the event")),
+        lasting(make("memory.forget", "Delete one of the owner's saved notes, for \"forget my ...\".", {"what": ArgSpec("str", "words of the note, or its number", required=True, max_length=300)},
+                     lambda args, ctx: (lambda note: {"mutates": True, "effect": f"delete note {note['id']} for good: {str(note['content'])[:300]}"})(_note(ctx, args)),
+                     _forget, _forgotten, lambda ctx, args, output: f"Note {output['id']} is deleted.", "none: it is deleted for good", ("forget", "delete the note", "delete my note", "remove from memory"))),
+        lasting(make("records.unlog", "Take back what was logged last for a medicine, bill, habit or other record: \"I didn't take it after all\", \"I have not paid that\".",
+                     {"what": ArgSpec("str", "the record's title or number", required=True, max_length=200)}, _entry_effect, _unlog, _unlogged,
+                     lambda ctx, args, output: f"{output['title']}: the entry of {output['on_date']} is taken back.", "log it again", ("didn't", "did not", "after all", "actually no", "wrong entry", "take back"))),
+        make("goals.add", "Begin a goal of the owner: \"I want to read 12 books this year\".",
+             {"title": ArgSpec("str", "the goal", required=True, max_length=200), "until": ArgSpec("str", "the day it should be reached", max_length=30), "horizon": ArgSpec("str", "how far it goes, else year", choices=HORIZONS)},
+             lambda args, ctx: (lambda goal: {"mutates": True, "effect": f"begin the goal {goal['title']!r}" + (f", until {goal['target_date']}" if goal["target_date"] else f", for the {goal['horizon']}")})(_goal(args)),
+             _add_goal, _goal_kept, lambda ctx, args, output: f"Goal #{output['id']}: {output['title']}", "sakura goals delete ID", ("goal", "i want to", "resolution", "this year")),
+    ]

@@ -1622,6 +1622,9 @@ sakura ask "remind me to call mum at 7 this evening"
 sakura ask "I spent 350 rupees on a taxi"          # wrong? sakura capture expenses --drop ID
 sakura ask "put milk powder on my shopping list"
 sakura ask "move the gate to monday"
+sakura ask "move the dentist to wednesday same time"   # also: cancel the team call; what's on this week
+sakura ask "forget my blood group"       # a note; "actually I didn't take my cetirizine" takes back the entry
+sakura ask "I want to read 12 books next year"
 sakura ask "Asha got a new number, 9851000002"      # the old one stays behind it
 sakura ask "cancel my film subscription"            # in your records; the company still has to be told
 sakura ask "make the plumber reminder tomorrow at 9"  # or: cancel the plumber reminder

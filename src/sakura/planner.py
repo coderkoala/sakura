@@ -22,7 +22,9 @@ from . import personas as persona_library
 from . import reasoning
 from .context import (
     ANSWER_TOKENS,
+    CLAIMS,
     MARGIN_TOKENS,
+    SAYS_IT_RAN,
     Prompt,
     approval_outcome,
     earlier_turns,
@@ -901,7 +903,7 @@ class Planner:
         # `max_steps` rounds may lead nowhere. Each one that gets the question further adds one, up to `most_steps`.
         max_steps = self.config.planner_max_steps
         most_steps = max_steps + (STEPS if self.browser is not None and self.browser.enabled else MORE_ROUNDS)
-        said_nothing, slowest_s = False, 0.0
+        said_nothing, invented, slowest_s = False, False, 0.0
         step_index = -1
         while (step_index := step_index + 1) < max_steps:
             if cancel_token is not None and cancel_token.is_cancelled():
@@ -1097,6 +1099,15 @@ class Planner:
                     prompt.ask_again(truncated)
                     max_steps = max(max_steps, step_index + 2)
                     continue
+                if SAYS_IT_RAN.search(answer):  # its own invention: what ran is only ever said by Sakura
+                    if on_text is not None:
+                        on_text("\n\nThat is not so: nothing has run." + ("" if invented else " Once more.") + "\n\n")
+                    if not invented:
+                        invented = True
+                        prompt.was_untrue()
+                        max_steps = max(max_steps, step_index + 2)
+                        continue
+                    return PlanResult("no_answer", error="the model said that something ran, and nothing did. Ask again in other words", steps=steps, conversation_id=conv_id, usage=usage_total, **base_meta)
                 if response.ttft_ms is not None:
                     timing["ttft_ms"] = int((started - ask_started) * 1000) + response.ttft_ms
                 if not answer:
@@ -1120,7 +1131,8 @@ class Planner:
                     unchecked = ""
                 else:
                     unchecked = self._unchecked(text, answer, steps, resolved.entry, lookups)
-                unchecked = " ".join(part for part in (unchecked, calc_note) if part)
+                changed = "" if steps or after or not CLAIMS.search(answer) else "Sakura changed nothing for this answer."
+                unchecked = " ".join(part for part in (changed, unchecked, calc_note) if part)
                 only = min(lookups.came_from) if lookups is not None and len(lookups.came_from) == 1 else ""
                 known = lookups.known_to(answer) if lookups is not None and not only else {}
                 about_web = {

@@ -1,4 +1,4 @@
-# R72: say what happened
+# R72, R73: say what happened, and what changed
 
 Requirement `R72`. Code: `src/sakura/doing.py`, `instant_caps.py`, `records.py`, `app.py`. Tests: `tests/test_doing.py`.
 
@@ -22,6 +22,18 @@ Found by asking the live model 48 everyday requests on 27 December 2026, against
 - A fifth set of 22 led to `programs.open` and `files.open` (`opening.py`): a program or document opens in a session of its own and stays open; what may run something is refused. `files.rename` can be undone.
   Both used to need `shell.run`. `records.log` is offered for "I went running" and "Bikash gave me back 2000". A question about weather, air or rates names the feed when that is off. `spending.summary` says how many
   captured expenses are not counted yet.
+
+## When plans change (R73, 27 December 2026)
+
+Code: `src/sakura/amend.py`, `context.py`, `planner.py`. Tests: `tests/test_amend.py`, `tests/test_conversation.py`.
+
+- **Nothing is said to have run when it has not.** Asked in Nepali for a reminder, the model answered "The user approved, so it ran" without calling a tool; it copied the form in which earlier approvals are
+  shown to it. An answer in that form is now contradicted on the screen and asked for once more; the second time it is no answer. An English answer such as "I've set the reminder" with no tool called gets the
+  line "Sakura changed nothing for this answer." Such claims in Nepali, or in other words, are not recognised.
+- **New tools:** `calendar.list`, `calendar.move`, `calendar.cancel` (by the title, not the UID; both can be undone; nobody else is told), `memory.forget`, `records.unlog` ("I didn't take it after all"),
+  `goals.add`. A name that fits several is refused with the names. Sensitive notes are not found by `memory.forget`.
+- `calendar.available` says how long each free stretch goes on. Before, "am I free tomorrow afternoon" was answered "fully booked".
+- `records.log` with a `kind` does not begin a habit beside a medicine of that name.
 
 ## Saying yes (27 December 2026)
 

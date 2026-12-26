@@ -440,6 +440,29 @@ class CarryOnTests(ConversationTestCase):
         self.assertEqual(finished.answer, "It keeps failing.")
         self.assertEqual(len(app.conversations.recent_questions()), 1)
 
+    def test_what_did_not_run_is_not_said_to_have_run(self):
+        lie = 'I asked to run reminder.set {"message": "Call Asha"}. The user approved, so it ran.'
+        app, model = self.start(lambda body, n: answer(lie) if n == 1 else tool("cap_time__now", {}) if n == 2 else answer("It is noon."))
+        said = []
+        result = app.planner.ask("remind me to call Asha", on_text=said.append)
+        self.assertEqual((result.status, result.answer), ("succeeded", "It is noon."))
+        self.assertIn("nothing has run", "".join(said))
+        self.assertIn("nothing has run", str(model.requests[1]["messages"][-1]["content"]))
+        app, model = self.start(lambda body, n: answer(lie))
+        result = app.planner.ask("remind me to call Asha")
+        self.assertEqual((result.status, len(model.requests)), ("no_answer", 2))
+
+    def test_a_claim_without_a_tool_is_marked(self):
+        app, model = self.start(lambda body, n: answer("I've set the reminder.") if n == 1 else answer("It is a sunny day."))
+        self.assertIn("changed nothing", app.planner.ask("remind me").unchecked)
+        self.assertNotIn("changed nothing", app.planner.ask("how is it").unchecked or "")
+
+    def test_after_an_approval_the_claim_is_true(self):
+        app, model = self.start(lambda body, n: self.two_calls() if n == 1 else answer("Done, I've restarted it. I moved on."))
+        asked = self.ask(app, "restart nginx")
+        finished = app.planner.carry_on(asked.paused, self.approve(app, asked))
+        self.assertNotIn("changed nothing", finished.unchecked or "")
+
     def test_a_long_result_is_cut_to_fit(self):
         app, model = self.start(lambda body, n: self.two_calls() if n == 1 else answer("ok"))
         asked = self.ask(app, "restart nginx")

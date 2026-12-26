@@ -1506,6 +1506,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R70` | Personal assistant | Time for a task, a drafted journal page, birthdays, the month in money, a deploy log, tasks while ill; no migration | **Implemented** ([SPEC-closing.md](SPEC-closing.md)) |
 | `R71` | Personal assistant | What comes from the phone, shared lists, Nepali input and recognition, security advisories, leaving mailing lists; no migration | **Implemented** ([SPEC-outside.md](SPEC-outside.md)) |
 | `R72` | Personal assistant | Tools for what people say in passing: reminders, expenses, lists, moving a date, a contact that changed; every tool meant for the shelf is offered; no migration | **Implemented** ([SPEC-doing.md](SPEC-doing.md)) |
+| `R73` | Personal assistant | Change of plans in words: move or cancel an event by its title, forget a note, take back an entry, begin a goal; an answer that invents a run is not accepted; no migration | **Implemented** ([SPEC-doing.md](SPEC-doing.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

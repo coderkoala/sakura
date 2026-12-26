@@ -809,7 +809,9 @@ def _begins(ctx: CapabilityContext, args: dict[str, Any]) -> Kind | None:
     if not args.get("kind"):
         return None
     name = args["what"].strip().lower()
-    if any(each["title"].lower() == name for each in _store(ctx).list(args["kind"])):
+    words = set(re.findall(r"\w+", name))
+    # "I took my cetirizine" is about the medicine that is there, also when the model calls it a habit.
+    if any(each["title"].lower() == name or (each["kind"] == "medicine" and words and words <= set(re.findall(r"\w+", each["title"].lower()))) for each in _store(ctx).list()):
         return None
     if args["kind"] in ("measure", "symptom", "benchmark") and args.get("value") in (None, ""):
         raise CapabilityError(f"a new {args['kind']} needs a short name and its number, such as what=Weight value=71")

@@ -772,6 +772,7 @@ class CalendarStore:
                             "start_utc": _iso(gap_start),
                             "end_utc": _iso(gap_start + needed),
                             "duration_minutes": duration_minutes,
+                            "free_until": gap_end.astimezone(tz).isoformat(timespec="seconds"),
                             "timezone": tz_name,
                         }
                     )
@@ -798,7 +799,8 @@ def format_slot(slot: dict[str, Any]) -> str:
     start = datetime.fromisoformat(slot["start"])
     end = datetime.fromisoformat(slot["end"])
     tz = slot.get("timezone") or ""
-    return f"{start.strftime('%a %Y-%m-%d %H:%M')}–{end.strftime('%H:%M')} ({tz})"
+    until = datetime.fromisoformat(slot["free_until"]) if slot.get("free_until") else end
+    return f"{start.strftime('%a %Y-%m-%d %H:%M')}–{end.strftime('%H:%M')} ({tz})" + (f", free until {until.strftime('%H:%M')}" if until > end else "")
 
 
 def format_event(event: dict[str, Any]) -> list[str]:
@@ -1091,7 +1093,7 @@ def calendar_capabilities() -> list[Capability]:
     return [
         Capability(
             id="calendar.available",
-            description="Find free slots in the local calendar inside working hours, respecting events and a buffer.",
+            description="Find free slots in the local calendar inside working hours, respecting events and a buffer. One slot for each free stretch; free_until says how long it goes on.",
             args={
                 "duration_minutes": ArgSpec("int", "meeting length in minutes", default=60, min_value=5, max_value=1440),
                 "period": ArgSpec("str", "date window", default="this_week", choices=PERIODS),
