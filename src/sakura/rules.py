@@ -53,6 +53,7 @@ when = "mail"                # new mail
 from = "boss@example.org"    # a part of the name or address
 do = "todo"
 say = "Answer {what}"
+# vip = true instead of from: anybody you marked with sakura contacts edit NAME --vip
 # With do = "notify" a rule can also have phone = true: sakura phone
 
 [rules.pause]
@@ -111,7 +112,7 @@ CONDITIONS: dict[str, tuple[set[str], set[str]]] = {
     "time": ({"at", "days"}, {"at"}),
     "event": ({"before", "words"}, set()),
     "ended": ({"words"}, set()),
-    "mail": ({"from", "words", "needs-you"}, set()),
+    "mail": ({"from", "words", "needs-you", "vip"}, set()),
     "due": ({"days", "kind"}, set()),
     "file": ({"folder"}, set()),
     "disk": ({"over"}, {"over"}),
@@ -170,9 +171,9 @@ def _parse(name: str, value: Any) -> Rule:
                 raise DeclarationError(f"{where}: days must be a list of {', '.join(DAYS)}")
         elif key in ("over", "under", "before", "days"):
             declared.seconds(each, 0, 100_000, f"{where}: {key}")
-        elif key == "needs-you":
+        elif key in ("needs-you", "vip"):
             if not isinstance(each, bool):
-                raise DeclarationError(f"{where}: needs-you must be true or false")
+                raise DeclarationError(f"{where}: {key} must be true or false")
         elif not isinstance(each, str) or not each.strip() or declared.CONTROL.search(each):
             raise DeclarationError(f"{where}: {key} must be one line of text")
     if when in ("battery", "rate") and not {"over", "under"} & set(told):
@@ -250,10 +251,12 @@ def _mail(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str,
     last = state.setdefault("mail", newest)
     state["mail"] = max(last, newest)
     out = []
+    close = {address.lower() for person in app.contacts.export_data() if person["vip"] for address in person["emails"]} if rule.set.get("vip") else set()
     for each in app.mail.list(limit=200) if newest > last else []:
         row = mail_summary(each, now.astimezone().date())
         if each["id"] > last and each["mailbox"] != "sent" and (not rule.set.get("from") or str(rule.set["from"]).lower() in f"{row['from_name']} {row['from_email']}".lower()) \
-                and _said(rule.set.get("words"), row["subject"], each["body"]) and (not rule.set.get("needs-you") or row["category"] == "needs-you"):
+                and _said(rule.set.get("words"), row["subject"], each["body"]) and (not rule.set.get("needs-you") or row["category"] == "needs-you") \
+                and (not rule.set.get("vip") or str(row["from_email"]).lower() in close):
             out.append((str(each["id"]), f"{row['from']}: {row['subject']}", {"id": each["id"]}))
     return out
 

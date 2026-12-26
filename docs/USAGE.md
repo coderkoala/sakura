@@ -1604,6 +1604,18 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Routines from words, your sites, before a trip
+
+```bash
+sakura every friday 17:00 "what is due" "call home"   # shows the rules it would write; `--yes` puts them into rules.toml
+sakura records add site example.org domain_until=2027-05-01
+sakura sites                             # asks each named site for its certificate; the end shows up in what is due
+sakura nudges Pokhara --yes              # papers, packing, check-in, when to leave
+sakura template paperwork "New passport" # a checklist for an office
+```
+
+Details: [SPEC-hints.md](rebuild/SPEC-hints.md).
+
 ## Pages to watch, entries from a file
 
 ```bash

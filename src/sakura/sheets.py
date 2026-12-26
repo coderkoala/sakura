@@ -17,6 +17,8 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
     "trek": ("permits", "guide or route left with somebody", "weather checked", "insurance covers the altitude", "boots worn in", "warm layers", "water treatment",
              "first aid", "head lamp and batteries", "cash", "emergency numbers"),
     "visa": ("which visa and which office", "form", "passport and copies", "photos in the right size", "bank statement", "invitation or booking", "fee", "appointment", "receipt kept"),
+    "paperwork": ("the official page kept: sakura pages save ADDRESS", "which office, and its hours", "the form, and the day it was issued", "originals", "copies", "photos in the right size", "the fee, and how it is paid",
+                  "who has to come in person", "handed in, with the receipt number", "the day to fetch it"),
     "tax": ("income papers", "receipts sorted", "tax already paid", "bank interest", "deductions", "form filled in", "handed in", "receipt kept"),
     "moving": ("contract and deposit", "old place cancelled", "electricity, water, internet", "address changed at the bank", "address changed at work", "boxes labelled",
                "meters read and photographed", "keys handed over"),
