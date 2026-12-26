@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .approvals import ApprovalError
-from .capabilities import CapabilityContext
+from .capabilities import CapabilityContext, off_limits
 from .focus import quiet_until
 from .devices import SECOND_STEP, chosen, tell_phone
 from .db import Database, utc_now
@@ -86,6 +86,27 @@ def parse_duration_seconds(value: str | int | float) -> int:
     if seconds <= 0:
         raise JobError("duration must be positive")
     return seconds
+
+
+WAITS = "waits for the network"
+
+
+def online() -> bool:
+    """Whether any real network is connected. Nothing is asked and nothing is sent."""
+    try:
+        rows = [line.split() for name in ("route", "ipv6_route") for line in Path("/proc/net", name).read_text().splitlines()]
+    except OSError:
+        return True  # not known, so try
+    names = {row[0] for row in rows if len(row) == 11 and row[0] != "Iface"} | {row[-1] for row in rows if len(row) == 10 and row[0] == "0" * 32 and row[1] == "00"}
+    return any(not re.match(r"(?:lo$|docker|br-|virbr|veth|podman|lxc)", each) for each in names)
+
+
+def needs_network(row: Any) -> bool:
+    try:
+        payload = json.loads(row["payload_json"])
+    except (TypeError, ValueError):
+        return False
+    return bool(payload.get("online")) or str(payload.get("capability_id", "")).startswith(("remote.", "web.", "browser."))
 
 
 def parse_when(value: str | None, now: datetime | None = None) -> str:
@@ -170,6 +191,7 @@ class JobManager:
         self.repo_root = repo_root
         self.session_manager = session_manager
         self.asleep: Callable[[], bool] = lambda: False
+        self.online: Callable[[], bool] = online
         self.each_minute: Callable[[], Any] | None = None  # the rules of the owner
 
     # ---- row helpers -----------------------------------------------------
@@ -299,6 +321,7 @@ class JobManager:
         max_attempts: int = 1,
         retry_base_seconds: int = 60,
         notify: bool = True,
+        when_online: bool = False,
     ) -> dict[str, Any]:
         if actor != "user":
             raise JobError("only user CLI may schedule jobs; model-proposed actions need explicit approval")
@@ -378,6 +401,7 @@ class JobManager:
             "source": "job",
             "args_digest": digest,
             "notify": bool(notify),
+            **({"online": True} if when_online else {}),
         }
         if session_snapshot is not None:
             payload["_session_snapshot"] = session_snapshot
@@ -397,6 +421,7 @@ class JobManager:
         max_attempts: int = 1,
         retry_base_seconds: int = 60,
         notify: bool = True,
+        when_online: bool = False,
     ) -> dict[str, Any]:
         if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and "\x00" not in a for a in argv):
             raise JobError("command job requires non-empty argv list")
@@ -414,7 +439,7 @@ class JobManager:
                     "command jobs are not allowed under a restricted session ceiling/budget"
                 )
         workdir = str(Path(cwd or os.getcwd()).expanduser().resolve(strict=False))
-        payload = {"argv": argv, "verify_argv": verify_argv, "cwd": workdir, "notify": bool(notify)}
+        payload = {"argv": argv, "verify_argv": verify_argv, "cwd": workdir, "notify": bool(notify), **({"online": True} if when_online else {})}
         return self._insert_job(
             "command", payload, due_at=due_at, interval_seconds=interval_seconds,
             max_attempts=max_attempts, retry_base_seconds=retry_base_seconds,
@@ -551,6 +576,10 @@ class JobManager:
             candidate = None
             for row in rows:
                 if _is_due(row["due_at"], now_dt):
+                    if needs_network(row) and not self.online():
+                        if row["error"] != WAITS:
+                            conn.execute("UPDATE jobs SET error=? WHERE id=?", (WAITS, row["id"]))
+                        continue
                     candidate = row
                     break
             if candidate is None:
@@ -558,7 +587,7 @@ class JobManager:
                 return None
             now = utc_now()
             conn.execute(
-                """UPDATE jobs SET state='running', started_at=?, updated_at=?, attempts=attempts+1
+                """UPDATE jobs SET state='running', started_at=?, updated_at=?, attempts=attempts+1, error=NULL
                    WHERE id=? AND state IN ('queued','scheduled')""",
                 (now, now, candidate["id"]),
             )
@@ -789,7 +818,7 @@ class JobManager:
 
     def _notification_text(self, job_id: str, status: str, error: str | None) -> tuple[str, str] | None:
         row = self.db.conn.execute(
-            "SELECT kind, payload_json FROM jobs WHERE id = ?", (job_id,)
+            "SELECT kind, payload_json, result_json FROM jobs WHERE id = ?", (job_id,)
         ).fetchone()
         if row is None:
             return None
@@ -806,7 +835,21 @@ class JobManager:
         body = f"{label}: {status}"
         if error:
             body += f" ({error})"
+        elif said := self._answer(payload, row["result_json"]):
+            return f"Sakura: {label}", said
         return f"Sakura job {job_id}", body
+
+    def _answer(self, payload: dict[str, Any], result_json: str | None) -> str:
+        """What a capability that only looks has found. "It succeeded" would be no answer to a question that was asked for each week."""
+        try:
+            capability = self.executor.registry.get(payload["capability_id"])
+            if capability.answer_fn is None or capability.risk != {"read"}:
+                return ""
+            result = json.loads(result_json or "null")
+            said = capability.answer_fn(self.executor.context(), payload.get("args") or {}, result)
+            return "\n".join(said) if isinstance(said, list) else str(said or "")
+        except Exception:  # the message about the job matters more than how it reads
+            return ""
 
     def _notify(self, job_id: str, status: str, error: str | None) -> None:
         made = self._notification_text(job_id, status, error)
@@ -834,6 +877,8 @@ class JobManager:
         if is_muted(self.db, title, body):
             self.db.conn.commit()
             return False
+        if off_limits(f"{title} {body}"):
+            title, body = "Sakura", "Something private: sakura jobs notifications"
         if held or (not through and quiet_until(self.db)):  # it stays in `sakura jobs notifications`
             self.db.conn.execute("INSERT INTO session_state(key, value) VALUES('rules.held', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")
             self.db.conn.commit()

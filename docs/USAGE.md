@@ -1615,6 +1615,20 @@ sakura lakh 1234567                      # 12,34,567 (12 lakh 34 thousand 567), 
 A mail from one of your own addresses (`sakura me ADDRESS`) whose subject begins with `todo:`, `note:`, `expense:`, `remind:` or `event:` lands in `sakura capture inbox`,
 and nothing is done with it before you accept it there. Details: [SPEC-dues.md](rebuild/SPEC-dues.md).
 
+## Off limits, sealed notes, the free computer, offline
+
+```bash
+sakura never ~/Documents/Divorce         # Sakura no longer opens, indexes or lists it; words work too: sakura never "project falcon"; `--off`
+sakura seal "March, bad week"            # type it, Ctrl+D: only your age key can read it; `sakura seal` lists, `sakura unseal 1` reads
+sakura remote pick train --look          # which computer has the most free GPU memory; without --look it runs the declared command there and asks first
+sakura jobs submit --online --exec --verify-argv '["true"]' -- rsync -a a/ box:b/    # waits until there is a network; jobs on other computers always do
+sakura jobs submit --capability remote.fleet --every 7d    # a report on all computers each week
+sakura trip Annapurna --sheet trip.md    # a page for the pocket or for somebody at home
+```
+
+Your list is `never.txt` next to `config.toml`. Drafts with one of its words fail the check before sending, and pop-ups with one only say that something private came.
+Details: [SPEC-limits.md](rebuild/SPEC-limits.md).
+
 ## Ask for it in plain words
 
 These need no command and no model: "what does my week look like", "are my backups ok", "when is VAT due", "what have I done for my goals",

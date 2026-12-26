@@ -23,6 +23,7 @@ from . import declared
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .declared import CONTROL, NAME, NAME_RULE, DeclarationError
 from .fleet import evaluate_status, summary_of, verdict_of
+from .fleet import lines as fleet_lines
 from .policy import PATH_ARG_KEYS
 from .privacy import redact_secrets
 from .proc import run_process
@@ -478,11 +479,28 @@ STATUS_TEXT = "Show load, memory, disk and failed services"
 # One request for everything, so that a look at a host is one login.
 STATUS_SCRIPT = (
     "uname -n; uname -r; nproc; cat /proc/loadavg /proc/uptime; grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; "
-    "df -Pk / | tail -1; systemctl --failed --plain --no-legend --no-pager 2>/dev/null | head -20"
+    "df -Pk / | tail -1; systemctl --failed --plain --no-legend --no-pager 2>/dev/null | head -20; echo --gpu; "
+    "nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>/dev/null; "
+    "for d in /sys/class/drm/card[0-9]*/device; do if [ -r $d/mem_info_vram_total ]; then "
+    "echo amdgpu, $(cat $d/mem_info_vram_total), $(cat $d/mem_info_vram_used), $(cat $d/gpu_busy_percent 2>/dev/null || echo 0); fi; done; true"
 )
 
 
+def _gpus(lines: list[str]) -> list[dict[str, Any]]:
+    """nvidia-smi counts in MiB, the amdgpu driver in bytes."""
+    out = []
+    for line in lines:
+        name, *numbers = [each.strip() for each in line.rsplit(",", 3)]
+        if len(numbers) != 3 or not all(each.isdigit() for each in numbers):
+            continue  # a card without that number says [N/A]
+        size = 1 if name == "amdgpu" else 1024 * 1024
+        total, used, busy = (int(each) for each in numbers)
+        out.append({"name": name, "total_bytes": total * size, "free_bytes": max(0, total - used) * size, "busy_percent": busy})
+    return out
+
+
 def _parse_status(text: str) -> dict[str, Any]:
+    text, _, cards = text.partition("\n--gpu")
     lines = text.splitlines()
     load, uptime = lines[3].split(), lines[4].split()
     memory = {line.split(":")[0]: int(line.split()[1]) * 1024 for line in lines[5:7]}
@@ -496,6 +514,7 @@ def _parse_status(text: str) -> dict[str, Any]:
         "memory": {"total_bytes": memory["MemTotal"], "available_bytes": memory["MemAvailable"]},
         "disk": {"mount": "/", "total_bytes": int(disk[1]) * 1024, "free_bytes": int(disk[3]) * 1024},
         "failed_units": [line.split()[0] for line in lines[8:] if line.strip()],
+        "gpus": _gpus(cards.splitlines()),
     }
 
 
@@ -553,6 +572,7 @@ def _fleet_capability(config: RemoteConfig) -> Capability:
         preview_fn=preview,
         run_fn=run,
         verify_fn=verify,
+        answer_fn=lambda ctx, args, output: fleet_lines(output),
         timeout_s=30.0 * max(1, len(config.hosts)),
     )
 

@@ -59,6 +59,7 @@ def evaluate_status(host: str, environment: str, output: dict[str, Any]) -> dict
             "memory": memory,
             "disk": disk,
             "failed_units": failed,
+            "gpus": output.get("gpus") or [],
         },
     }
 
@@ -108,6 +109,29 @@ def report(app: Any, host: str | None = None) -> dict[str, Any]:
         hosts.append(item)
     summary = summary_of(hosts)
     return {"path": str(config.path), "problem": "", "hosts": hosts, "summary": summary, "verdict": verdict_of(summary)}
+
+
+def _worth(card: dict[str, Any]) -> float:
+    """Free memory, and half of it when somebody is computing on the card."""
+    return card["free_bytes"] * (0.5 if card["busy_percent"] > 50 else 1)
+
+
+def order(payload: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
+    """The computers that answered, the one with the most free GPU memory first. A busy card counts half; without cards the load decides."""
+    out = []
+    for host in payload["hosts"]:
+        if host["name"] not in names or host["verdict"] == "unreachable":
+            continue
+        cards = host["facts"]["gpus"]
+        best = max(cards, key=_worth, default=None)
+        load = host["facts"]["load_average"][0] / max(1, host["facts"]["cpu_count"]) if host["facts"]["load_average"] else 0.0
+        out.append({"name": host["name"], "gpu": best, "load": round(load, 2), "findings": host["findings"]})
+    return sorted(out, key=lambda each: (-_worth(each["gpu"]) if each["gpu"] else 0, each["load"], each["name"]))
+
+
+def order_line(each: dict[str, Any]) -> str:
+    card = each["gpu"]
+    return f"{each['name']}: " + (f"{human_bytes(card['free_bytes'])} of {human_bytes(card['total_bytes'])} free on {card['name']}, {card['busy_percent']}% busy, " if card else "no GPU seen, ") + f"load {each['load']:g} per CPU"
 
 
 def lines(payload: dict[str, Any]) -> list[str]:

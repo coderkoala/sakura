@@ -521,6 +521,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                     max_attempts=max_attempts,
                     retry_base_seconds=retry_base,
                     notify=notify,
+                    when_online=args.online,
                 )
             elif args.reminder:
                 job = app.jobs.submit_reminder(
@@ -549,6 +550,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                     max_attempts=max_attempts,
                     retry_base_seconds=retry_base,
                     notify=notify,
+                    when_online=args.online,
                 )
             else:
                 return 2

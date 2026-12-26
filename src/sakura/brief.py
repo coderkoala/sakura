@@ -15,6 +15,7 @@ from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityErro
 from .commitments import commitment_summary
 from .contacts import city_today
 from .goals import goal_summary
+from .limits import without
 from .renewals import renewal_summary
 from .records import KINDS as RECORD_KINDS, line as record_line
 from .waiting import waiting_summary
@@ -432,7 +433,7 @@ def build_daily_brief(
     if watchers_section["pending"]:
         focus.append(f"{watchers_section['pending']} new watched-file event(s) to review")
 
-    return {
+    return without({
         "as_of": today.isoformat(),
         "window": {
             "from": today.isoformat(),
@@ -453,7 +454,7 @@ def build_daily_brief(
         "records": records_section,
         "focus": focus[:MAX_FOCUS],
         "focus_total": len(focus),
-    }
+    })
 
 
 def _event_focus_line(event: dict[str, Any]) -> str:

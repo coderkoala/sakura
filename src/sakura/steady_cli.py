@@ -16,6 +16,7 @@ from .dues import deadline_lines, deadlines, last_time, last_time_lines
 from .feeds import _get
 from .goals import GoalError
 from .jobs import JobError, parse_duration_seconds
+from .limits import change, limits_path, load, seal, sealed, unseal
 from .records import RecordError
 from .steady import TRIAL, TRIED, evidence, mute, muted, rate, retire, trial, unmute, verdicts
 
@@ -55,6 +56,19 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("amount", nargs="+")
     _add_json(sp)
     sp.set_defaults(func=_safely(_cmd_lakh))
+    sp = sub.add_parser("never", help="what Sakura may never open, index, send or show: a path or words; without: the list")
+    sp.add_argument("what", nargs="*")
+    sp.add_argument("--off", action="store_true", help="take it off the list")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_never))
+    sp = sub.add_parser("seal", help="keep a note only encrypted: sakura seal TITLE, then type it; without a title: the list")
+    sp.add_argument("title", nargs="*")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_seal))
+    sp = sub.add_parser("unseal", help="read a sealed note; age asks for the passphrase of your key")
+    sp.add_argument("number")
+    sp.add_argument("--identity", default="", help="another age key file")
+    sp.set_defaults(func=_cmd_unseal)
     sp = sub.add_parser("retire", help="files that nobody changed for years, to the trash; shows them first, and undo brings them back")
     sp.add_argument("folder")
     sp.add_argument("--years", type=int, default=7)
@@ -150,6 +164,32 @@ def _cmd_lakh(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
     except ValueError as exc:
         raise RecordError(str(exc)) from exc
     return found, amount_lines(found)
+
+
+def _cmd_never(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    if not args.what:
+        paths, words = load(limits_path(app))
+        return {"paths": paths, "words": words}, [f"- {each}" for each in (*paths, *words)] or ["Nothing is on your list. Keys, passwords and Sakura's own settings are always closed."]
+    gone = change(app, " ".join(args.what), drop=args.off)
+    return {"left_the_index": gone}, ["Taken off the list." if args.off else "Sakura no longer opens, indexes, sends or shows it." + (f" {gone} documents left the index." if gone else "")]
+
+
+def _cmd_seal(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    if not args.title:
+        rows = sealed(app)
+        return rows, [f"{each['number']}  {each['at'][:10]}  {each['title']}" for each in rows] or ["Nothing is sealed."]
+    if sys.stdin.isatty():
+        print("Type the note. Ctrl+D on an empty line ends it.", file=sys.stderr)
+    path = seal(app, " ".join(args.title), sys.stdin.read())
+    return {"file": str(path)}, [f"Sealed. The title can be read by anybody with your files, the text only with your key. To read it: sakura unseal {len(sealed(app))}"]
+
+
+def _cmd_unseal(app: SakuraApp, args: Any) -> int:
+    try:
+        return unseal(app, args.number, args.identity)
+    except RecordError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 def _cmd_retire(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:

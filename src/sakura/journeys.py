@@ -77,6 +77,27 @@ def packet(ctx: Any, name: str | None, today: date) -> dict[str, Any]:
             "rates_of": rates["data"]["date"] if total is not None and rates else None, "papers": ends}
 
 
+NEPAL_NUMBERS = "Police 100, tourist police 1144, ambulance 102, fire 101"
+
+
+def trip_sheet(ctx: Any, name: str | None, today: date) -> str:
+    """One page for the pocket or for somebody at home. What Sakura does not know is left as a line to fill in."""
+    trip = packet(ctx, name, today)
+    where = ", ".join(each for each in (trip["place"], trip["country"]) if each)
+    people = [each for each in ctx.contacts.export_data() if "emergency" in {tag.lower() for tag in each["tags"]}] if ctx.contacts else []
+    at_home = trip["country"].lower() in ("", "nepal")
+    lines = [f"# {trip['title']}", "", f"{trip['from']} to {trip['until']}" + (f", {where}" if where else ""), "", "## Days", ""]
+    lines += [f"- {datetime.fromisoformat(each['at']):%a %-d %b %H:%M}  {each['what']}" + (f", {each['where']}" if each["where"] else "") for each in trip["events"]] or ["- (nothing is in the calendar)"]
+    lines += ["", "## If something happens", "", *(f"- {each['name']}: {', '.join(each['phones']) or 'no number is kept'}" for each in people)]
+    lines += [] if people else ["- Somebody at home: ____________  (a contact with the tag emergency goes here)"]
+    lines += [f"- {NEPAL_NUMBERS if at_home else 'Emergency number there: ____________'}", *([] if at_home else ["- Embassy: ____________"]), "- Hospital near by: ____________", "- Insurance, number and phone: ____________"]
+    if any(word in f"{trip['title']} {' '.join(each['title'] for each in trip['lists'])}".lower() for word in ("trek", "hike", "camp", "circuit", "pass")):
+        lines += ["- Permits, with numbers: ____________", "- Guide, and the day to raise the alarm: ____________"]
+    for each in trip["lists"]:
+        lines += ["", f"## {each['title']}", "", *([f"- [ ] {step}" for step in each["left"]] or ["All done."])]
+    return "\n".join(lines) + "\n"
+
+
 def been(ctx: Any, today: date) -> list[dict[str, Any]]:
     """Trips and stays in other countries, newest first."""
     out = []

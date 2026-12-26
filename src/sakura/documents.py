@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .capabilities import is_sensitive_path
+from .capabilities import is_sensitive_path, off_limits
 from .config import is_loopback_url
 from .db import Database, utc_now
 from .net import open_url
@@ -658,6 +658,8 @@ class DocumentIndex:
                     continue
                 try:
                     text, source_kind = _extract_text(path)
+                    if off_limits(text):
+                        raise _Skip("excluded")
                     chunks = chunk_text(text)
                     if not chunks:
                         raise _Skip("empty")

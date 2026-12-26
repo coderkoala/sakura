@@ -129,6 +129,9 @@ SUBCOMMANDS = [
     "deadlines",
     "lasttime",
     "lakh",
+    "never",
+    "seal",
+    "unseal",
     "try",
     "palette",
     "sites",
@@ -817,6 +820,20 @@ def _cmd_remote(app: SakuraApp, args) -> int:
         else:
             print("\n".join(fleet_report.lines(payload)))
         return 0 if payload["verdict"] in ("ok", "warning", "empty") else 1
+    if args.remote_command == "pick" and not remote.problem:
+        names = [name for name, host in remote.hosts.items() if args.command_name in host.commands]
+        if not names:
+            print(f"error: no computer in {remote.path} has the command {args.command_name!r}", file=sys.stderr)
+            return 1
+        found = fleet_report.order(fleet_report.report(app), names)
+        if not args.json:
+            print("\n".join(fleet_report.order_line(each) for each in found) or "None of them answers.")
+        if args.look or not found:
+            if args.json:
+                _emit_json(found)
+            return 0 if found else 1
+        result = app.executor.execute(f"remote.{found[0]['name']}.{args.command_name}", _parse_kv_args(args.args, args.arg), actor="user", source="cli", interactive_approver=_interactive_approver(bool(args.json)))
+        return _print_execution(result, bool(args.json))
     if args.remote_command != "check" or remote.problem or not remote.hosts:
         _emit_json(remote_facts(remote)) if args.json else print("\n".join(remote_lines(remote)))
         return 1 if remote.problem else 0

@@ -58,8 +58,20 @@ def check_sensitive_path(path: Path) -> None:
         raise ArgValidationError(f"refusing sensitive path: {path}")
 
 
+OWNER_PATHS: tuple[str, ...] = ()  # the owner's own list, never.txt (limits.py)
+OWNER_WORDS: tuple[str, ...] = ()
+
+
+def off_limits(text: str) -> str | None:
+    """The first of the owner's words that a text holds."""
+    said = f" {' '.join(re.findall(r'[^\W_]+', text.casefold()))} " if OWNER_WORDS else ""
+    return next((each for each in OWNER_WORDS if f" {' '.join(re.findall(r'[^\W_]+', each))} " in said), None)
+
+
 def is_sensitive_path(path: Path | str) -> bool:
     p = Path(path).expanduser()
+    if OWNER_PATHS and any(each == own or each.startswith(own + os.sep) for each in (os.path.abspath(p), os.path.realpath(p)) for own in OWNER_PATHS):
+        return True
     parts = set(p.parts)
     if parts & SENSITIVE_PARTS:
         return True

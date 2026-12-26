@@ -12,7 +12,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, off_limits
 from .contacts import ContactError, city_today, summary_of
 from .db import utc_now
 from .verify import VerificationResult
@@ -250,6 +250,8 @@ def send_check(
     blockers: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
     recipients = [*draft["to"], *draft["cc"], *draft["bcc"]]
+    if named := off_limits(f"{draft['subject']}\n{draft['body']}"):
+        blockers.append(_issue("off_limits", "blocker", f"it holds words that you never want sent: {named!r} (sakura never)"))
     if not recipients:
         blockers.append(_issue("no_recipient", "blocker", "there is no recipient in to, cc or bcc"))
     body = draft.get("body", "")

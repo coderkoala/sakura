@@ -23,6 +23,7 @@ from .executor import Executor
 from .jobs import JobManager
 from .library import Library
 from .library import load as load_library
+from .limits import apply as apply_limits
 from .local_commands import LocalConfig, load_local, local_capabilities
 from .machine import machine_capabilities
 from .mail import MailStore, mail_capabilities
@@ -230,6 +231,7 @@ class SakuraApp:
         local_caps = list(local_capabilities(local))
         for capability in local_caps:
             registry.register(capability)
+        apply_limits(paths.config_dir / "never.txt")
         rules = load_rules(paths.rules_path)
         jobs.asleep = lambda: sleeps_until(app.rules, datetime.now(timezone.utc)) is not None
         routines = load_routines(paths.routines_path)

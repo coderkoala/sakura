@@ -2,6 +2,7 @@
 
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from .app import SakuraApp
@@ -10,8 +11,9 @@ from .contacts import city_today
 from .drafts import DraftError
 from .focus import State
 from .focus_cli import _run
-from .journeys import remind_client, sick, well
+from .journeys import remind_client, sick, trip_sheet, well
 from .mail import MailError
+from .privacy import write_private_text
 from .records import RecordError
 
 
@@ -24,12 +26,26 @@ def add_parser(sub: Any) -> None:
         sp.set_defaults(func=work)
 
     make("trip", "all about the next trip, or a named one; `all` lists where you have been",
-         lambda app, args: _run(app, args, "history.trips", {}) if args.trip == "all" else _run(app, args, "history.trip", {"trip": args.trip}), ("trip", {"nargs": "?"}))
+         lambda app, args: _cmd_sheet(app, args) if args.sheet else _run(app, args, "history.trips", {}) if args.trip == "all" else _run(app, args, "history.trip", {"trip": args.trip}), ("trip", {"nargs": "?"}), ("--sheet", {"metavar": "FILE", "help": "write a page to print or to give to somebody"}))
     make("missed", "what came in and fell due while you were away", lambda app, args: _run(app, args, "brief.missed", {"since": args.since}), ("since", {"nargs": "?", "help": "a day, else the start of the last trip"}))
     make("year", "a tax year in sums: 2082/83, 2026", lambda app, args: _run(app, args, "money.year", {"year": args.year}), ("year", {"nargs": "?"}))
     make("invoices", "unpaid invoices; --remind NUMBER writes a draft", _cmd_invoices, ("--remind", {"metavar": "NUMBER"}))
     make("sick", "ill today, or until a day: away drafts, quiet, what to move; `off` when you are well", _cmd_sick, ("until", {"nargs": "?"}))
     make("prompt", "a few words for the shell prompt: the timer, or an event within the hour", _cmd_prompt)
+
+
+def _cmd_sheet(app: SakuraApp, args: Any) -> int:
+    try:
+        text = trip_sheet(app.executor.context(), args.trip, city_today())
+        target = Path(args.sheet).expanduser().absolute()
+        if target.exists():
+            raise RecordError(f"{target} is there already")
+        write_private_text(target, text)
+    except (RecordError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    _emit_json({"file": str(target)}) if args.json else print(f"Written to {target}. It holds no spending and no booking numbers from mail; read it before you give it away.")
+    return 0
 
 
 def _cmd_invoices(app: SakuraApp, args: Any) -> int:
