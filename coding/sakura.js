@@ -1,6 +1,8 @@
 // What pi gets from Sakura. Runs inside the sandbox, so nothing here is a safety rule: the rules are in
 // src/sakura/coding.py, on the other side of the two sockets.
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 
 const MODEL = process.env.SAKURA_CODE_MODEL_SOCKET;
 const BROKER = process.env.SAKURA_CODE_BROKER_SOCKET;
@@ -39,8 +41,32 @@ function ask(op, args, signal) {
 
 const words = (description) => ({ type: "string", description });
 
+// Hidden folders look empty or missing. The prompt says so, and the model still believed what it saw, so the result says it too.
+const PROJECT = process.env.SAKURA_CODE_PROJECT;
+const SHOWN = ["/usr", "/etc", "/opt", "/bin", "/lib", "/proc", "/dev", "/tmp", ...JSON.parse(process.env.SAKURA_CODE_OPEN || "[]")];
+const holds = (outer, inner) => inner === outer || inner.startsWith(outer + "/");
+
+export function hiddenPath(input, project = PROJECT, shown = SHOWN) {
+  const text = [input?.command, input?.path, input?.file_path].filter((each) => typeof each === "string").join("\n");
+  for (const [word] of text.matchAll(/(?<![\w.:/])(?:~|\.\.|\/)[^\s'"`;|&<>()$*?]*/g)) {
+    if (word === "/" || word.startsWith("//")) continue;
+    const full = path.resolve(project, word.replace(/^~(?=\/|$)/, os.homedir()));
+    if (holds(project, full)) continue;
+    if (holds(full, project) || !shown.some((each) => holds(each, full))) return full;
+  }
+  return "";
+}
+
 export default async function (pi) {
   await relay();
+  pi.on("tool_result", (event) => {
+    if (!["bash", "read", "ls", "find", "grep", "write", "edit"].includes(event.toolName)) return;
+    const hidden = hiddenPath(event.input);
+    if (hidden) {
+      return { content: [...event.content, { type: "text", text: `[Sakura: ${hidden} is outside the project. What is really there is hidden from `
+        + "this tool, so this result says nothing about it. Use the outside tool to look or to change something there.]" }] };
+    }
+  });
   const tool = (name, label, description, properties, required = Object.keys(properties)) => pi.registerTool({
     name, label, description, parameters: { type: "object", properties, required, additionalProperties: false },
     async execute(_id, params, signal) {

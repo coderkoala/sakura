@@ -32,3 +32,16 @@ documentation. `coding/sakura.js` runs inside and is no safety rule.
   checkout's hooks.
 - With `--net`, pi can reach the internet and also the services on this computer.
 - One model, one slot: a question to Sakura during a coding task waits, and each then has to read its text again.
+
+## Tried for real, 26 December 2026
+
+In a throwaway home, with the local model at 32K, through the real sandbox:
+
+- A project with two bugs: it looked up the owner's note about type hints, fixed both bugs with type hints, ran the tests (43 s), and in
+  the next run committed.
+- A file outside: the owner saw `cat PATH`, said yes, and the right answer came back. Copying a file out: written after a yes, nothing
+  written after a no.
+- **Three faults showed up and were fixed.** A hidden path looked missing, and the model said it did not exist. A copy to a hidden folder
+  "succeeded" into memory and was lost: all of that is read-only now. A folder above the project showed only a part of what
+  is there: a result about a hidden path now says so.
+- With `-p` pi reads standard input to its end. In a script, add `</dev/null`.

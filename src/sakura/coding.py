@@ -24,6 +24,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from .context import notes_for_prompt
+from .model_packages import ModelPackageVerificationError
 from .privacy import ensure_private_dir
 
 PI = Path("node_modules/@earendil-works/pi-coding-agent")
@@ -37,8 +38,9 @@ SYSTEM_LINKS = ("/bin", "/sbin", "/lib", "/lib64")
 RESOLVER = "/run/systemd/resolve"
 
 PROMPT = """You are Sakura's coding side, working in {project} on the user's own computer.
-You may read, change and run anything in this folder without asking. The rest of the home folder is hidden{network}.
-For anything outside, use the `outside` tool: the user is asked and may say no, which is final.
+You may read, change and run anything in this folder without asking. You are in a sandbox{network}: what is outside this folder
+looks as if it did not exist, even when it does. So never tell the user that a path outside is missing because read or bash did not
+find it, and do not trust a list of a folder above this one: it shows only what the sandbox needs. Use the `outside` tool for it: the user is asked and may say no, which is final.
 Before you guess how the user wants something, use `recall`. Check your work by running it, and say plainly what you did not check."""
 
 
@@ -153,6 +155,11 @@ def sandbox_argv(box: Sandbox, inner: list[str], env: dict[str, str]) -> list[st
         argv += ["--bind", str(box.project / ".git"), str(box.project / ".git")]
     for path in guarded:
         argv += ["--ro-bind", str(path), str(path)]
+    # What stands in for the hidden folders is empty memory. Writing there has to fail, or the work is lost without a word.
+    argv += ["--remount-ro", str(box.home), "--remount-ro", "/run", "--remount-ro", "/var"]
+    if _holds(Path("/tmp"), box.project):
+        argv += ["--remount-ro", "/tmp"]
+    argv += ["--remount-ro", "/"]
     if not _keyboard_is_safe():
         argv.append("--new-session")
     argv += ["--chdir", str(box.project)]
@@ -404,12 +411,16 @@ def run(app: Any, make_app: Callable[[], Any], *, project: Path, grants: list[Gr
     entry, provider = resolved.entry, resolved.provider_config
     if provider.locality != "local":
         raise CodingError("the coding model has to be on this computer")
+    try:
+        app.model_packages.require_role("coding")
+    except ModelPackageVerificationError as exc:
+        raise CodingError(str(exc)) from exc
     wake(app, provider.base_url)
     state = state_folder(app.paths.data_dir, project)
     write_settings(state, model=entry.model, context=app.config.role_context_length("coding"))
     node = find_node()
     assert node is not None
-    prompt = PROMPT.format(project=project, network="" if net else ", and there is no network")
+    prompt = PROMPT.format(project=project, network="" if net else " without a network")
     notes = notes_for_prompt(app.memory.list(), str(project))
     if notes:
         prompt += "\nThe user's own notes:\n" + "\n".join(notes)
@@ -419,10 +430,13 @@ def run(app: Any, make_app: Callable[[], Any], *, project: Path, grants: list[Gr
         broker = Broker(sockets / "broker", make_app, project, approve)
         box = Sandbox(project=project, state=state, sockets=sockets, package=package, node=node, home=home,
                       grants=grants, net=net)
-        env = {"HOME": str(home), "USER": os.environ.get("USER", "user"), "PATH": f"{node.parent}:/usr/local/bin:/usr/bin:/bin",
+        # Tools keep caches and settings in a home of the project's own. The real one is not there.
+        env = {"HOME": str(ensure_private_dir(state / "home")), "TMPDIR": str(ensure_private_dir(state / "tmp")), "USER": os.environ.get("USER", "user"), "PATH": f"{node.parent}:/usr/local/bin:/usr/bin:/bin",
                "TERM": os.environ.get("TERM", "dumb"), "LANG": os.environ.get("LANG", "C.UTF-8"), "PI_OFFLINE": "1",
                "PI_CODING_AGENT_DIR": str(state / "agent"), "SAKURA_CODE_PORT": str(PORT),
-               "SAKURA_CODE_MODEL_SOCKET": str(sockets / "model"), "SAKURA_CODE_BROKER_SOCKET": str(sockets / "broker")}
+               "SAKURA_CODE_PROJECT": str(project), "SAKURA_CODE_OPEN": json.dumps([str(each.path) for each in grants]),
+               "SAKURA_CODE_MODEL_SOCKET": str(sockets / "model"), "SAKURA_CODE_BROKER_SOCKET": str(sockets / "broker"),
+               **git_identity(project)}
         for name in ("COLORTERM", "TZ"):
             if os.environ.get(name):
                 env[name] = os.environ[name]
@@ -437,6 +451,20 @@ def run(app: Any, make_app: Callable[[], Any], *, project: Path, grants: list[Gr
             broker.close()
             relay.shutdown()
             relay.server_close()
+
+
+def git_identity(project: Path) -> dict[str, str]:
+    """The name and address for commits. The rest of the owner's git settings can hold sign-ins and stay outside."""
+    env = {}
+    for key, names in (("user.name", ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME")), ("user.email", ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"))):
+        try:
+            value = subprocess.run(["git", "config", "--get", key], cwd=project, capture_output=True, text=True, timeout=10,
+                                   check=False).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            value = ""
+        if value:
+            env.update(dict.fromkeys(names, value))
+    return env
 
 
 def _answers(base_url: str) -> bool:

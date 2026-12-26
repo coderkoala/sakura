@@ -98,6 +98,13 @@ class TheWall(Folders):
         self.assertEqual((done.returncode, done.stdout), (0, "made\n"), done.stderr)
         self.assertEqual((self.project / "file").read_text(), "made\n")
 
+    def test_commits_carry_the_owners_name_and_nothing_else_of_their_settings(self):
+        for key, value in (("user.name", "Some One"), ("user.email", "one@example.org"), ("http.extraheader", "hidden")):
+            subprocess.run(["git", "-C", str(self.project), "config", key, value], check=True)
+        self.assertEqual(coding.git_identity(self.project), {
+            "GIT_AUTHOR_NAME": "Some One", "GIT_COMMITTER_NAME": "Some One",
+            "GIT_AUTHOR_EMAIL": "one@example.org", "GIT_COMMITTER_EMAIL": "one@example.org"})
+
     def test_ways_out(self):
         for command in (
             f"cat {self.other}/secret", f"cat {self.home}/.ssh/id", f"ln -s {self.other}/secret l; cat l",
@@ -114,6 +121,12 @@ class TheWall(Folders):
                 self.assertNotIn("hidden", done.stdout)
         self.assertFalse((self.project / ".git" / "hooks" / "pre-commit").exists())
         self.assertTrue((self.project / ".git" / "config").exists())
+
+    def test_writing_outside_fails_instead_of_getting_lost(self):
+        for place in (self.home / "new", self.home / "work" / "new", Path("/new"), Path("/run/new"), Path("/var/new")):
+            with self.subTest(place=place):
+                self.assertNotEqual(self.sh(f"echo x > {place}").returncode, 0)
+        self.assertEqual(self.sh(f"echo x > {self.box.state}/new && echo x > {self.project}/new").returncode, 0)
 
     def test_nothing_of_the_computer_shows(self):
         self.assertNotIn("hidden", self.sh("env").stdout)
@@ -209,6 +222,24 @@ class TheBroker(unittest.TestCase):
             other = type(self.app).create(paths=self.app.paths, config=self.app.config)
             other.approvals.approve(waiting["id"], waiting["args_digest"])
             self.assertTrue(coding.ask_owner(self.app, waiting))
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class TheNote(unittest.TestCase):
+    def test_which_paths_are_called_hidden(self):
+        cases = {
+            "ls /home/a/work": "/home/a/work", "cat /home/a/notes.md": "/home/a/notes.md", "ls ..": "/home/a/work",
+            "cp x ../other/": "/home/a/work/other", "cat '/srv/data'": "/srv/data",
+            "ls": "", "cat src/a.py /home/a/work/thing/b": "", "ls /usr/lib": "", "sed -i 's/a/b/' f": "", "cat /open/file": "",
+            "curl http://127.0.0.1/x": "", "echo a/b": "",
+        }
+        script = ("import(process.argv[1]).then((m) => console.log(JSON.stringify(JSON.parse(process.argv[2])"
+                  ".map((command) => m.hiddenPath({command}, '/home/a/work/thing', ['/usr', '/open'])))))")
+        extension = Path(__file__).resolve().parents[1] / "coding" / "sakura.js"
+        done = subprocess.run(["node", "-e", script, extension.as_uri(), json.dumps(list(cases))], capture_output=True,
+                              text=True, timeout=30, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(dict(zip(cases, json.loads(done.stdout))), cases)
 
 
 class TheModel(unittest.TestCase):
