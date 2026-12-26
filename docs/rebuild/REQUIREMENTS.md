@@ -1498,6 +1498,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R62` | Personal assistant | Pages looked at again and again, entries from a CSV file, subscriptions that got dearer; no migration | **Implemented** ([SPEC-onpages.md](SPEC-onpages.md)) |
 | `R63` | Personal assistant | Routines from words, rules for mail from VIPs, the end of certificates and domains, reminders before a trip; no migration | **Implemented** ([SPEC-hints.md](SPEC-hints.md)) |
 | `R64` | Personal assistant | Tasks that wait for a place or an answer, a release made on this computer; no migration | **Implemented** ([SPEC-comeback.md](SPEC-comeback.md)) |
+| `R65` | Personal assistant | Questions to a paper, pages in short, why a command failed, passages of a page, one search window; no migration | **Implemented** ([SPEC-reading.md](SPEC-reading.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

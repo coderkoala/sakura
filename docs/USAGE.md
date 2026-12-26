@@ -1604,6 +1604,19 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Read for me, and one window for all
+
+```bash
+sakura paper lease.pdf "how much notice do I have to give"   # answer, with passages and their pages
+sakura pages short 12                    # a kept page in short
+sakura pages clip ADDRESS battery life   # only the passages with these words, as highlights
+sakura try make test                     # runs it; when it fails: why, what to try, and how it was solved before
+sakura palette                           # search all that is kept and all commands, and open what you choose
+```
+
+The model on this computer reads. Every passage it names is looked up in the text, and an answer without one is marked as not proven.
+Details: [SPEC-reading.md](rebuild/SPEC-reading.md).
+
 ## Tasks that come back, a release
 
 ```bash

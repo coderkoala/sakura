@@ -120,7 +120,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("lesson", "mind", "something learned, or a mistake and what it taught", (F("lesson", "what to do next time", required=True), F("about", "a few key words")), settles=False),
     Kind("fact", "mind", "something to remember for good", (F("answer", "the answer", required=True),), rule="ladder", done="answered", unit="1 when you knew it, 0 when not"),
     Kind("highlight", "mind", "a passage worth seeing again", (F("text", "the passage", required=True), F("source", "where it is from")), rule="ladder", done="seen"),
-    Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number")), settles=False, done="read up to", unit="page"),
+    Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number"), F("summary", "in short")), settles=False, done="read up to", unit="page"),
     Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
     Kind("page", "mind", "a page looked at again and again, made by `sakura watch add`", (F("link", "its address", required=True), F("find", "words to look for"), F("number", "yes for the number after them"),
          F("above", "tell above this", "number"), F("below", "tell below this", "number"), F("hours", "how often", "number")), settles=False, done="changed", unit="value"),

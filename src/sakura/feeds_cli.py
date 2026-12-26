@@ -30,6 +30,13 @@ def add_parser(sub: Any) -> None:
         sp = commands.add_parser(name, help=about)
         sp.add_argument(argument)
         _add_json(sp)
+    sp = commands.add_parser("short", help="what a kept page says, in short, by the model on this computer")
+    sp.add_argument("page")
+    _add_json(sp)
+    sp = commands.add_parser("clip", help="keep only the passages with some words, as highlights: sakura pages clip ADDRESS WORDS")
+    sp.add_argument("address")
+    sp.add_argument("words", nargs="+")
+    _add_json(sp)
     pages.set_defaults(func=_cmd_pages)
 
 
@@ -60,6 +67,21 @@ def _cmd_pages(app: SakuraApp, args: Any) -> int:
         elif args.pages_command == "show":
             text = text_of(app.records, args.page)
             _emit_json({"text": text}) if args.json else print(text)
+        elif args.pages_command == "short":
+            from .reading import sum_up
+            from .reading_cli import quote_lines
+
+            text = text_of(app.records, args.page)
+            item = app.records.get(int(args.page)) if args.page.isdigit() else app.records.find(args.page)
+            found = sum_up(app, item["title"], text)
+            if not found["silent"]:
+                app.records.edit(item["id"], fields={"summary": found["answer"][:3500]})
+            _emit_json(found) if args.json else print("\n".join([found["answer"], *quote_lines(found), *([f"Only the first {found['read']}% was read."] if found["read"] < 99 else [])]))
+        elif args.pages_command == "clip":
+            from .reading import clip
+
+            made = clip(app, args.address, " ".join(args.words))
+            _emit_json(made) if args.json else print("\n".join(f"#{each['id']} {each['title']}" for each in made) or "Those passages are kept already.")
         else:
             rows = find(app.records, args.words)
             _emit_json(rows) if args.json else print("\n".join(f"#{each['id']} {each['title']}: {each['text']}" for each in rows) or "No kept page has these words.")
