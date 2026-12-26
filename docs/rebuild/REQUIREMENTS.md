@@ -1494,6 +1494,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R58` | Personal assistant | Alerts on the phone through KDE Connect, sending files, the age and proof of backups, one line after a start; no migration | **Implemented** ([SPEC-devices.md](SPEC-devices.md)) |
 | `R59` | Personal assistant | Focus in rounds, what a change does to a day, which reminders help, tax dates and Nepali due dates; no migration | **Implemented** ([SPEC-rounds.md](SPEC-rounds.md)) |
 | `R60` | Personal assistant | Repeating events, changes that keep the rest of the calendar file, the days ahead, notes after a meeting, old notes that fit; no migration | **Implemented** ([SPEC-threads.md](SPEC-threads.md)) |
+| `R61` | Personal assistant | Text of photos, receipts as expenses, a look at photo and video folders, readings of this computer over time; no migration | **Implemented** ([SPEC-pictures.md](SPEC-pictures.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

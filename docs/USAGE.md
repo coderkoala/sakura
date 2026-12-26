@@ -1604,6 +1604,17 @@ sakura up                                # is everything up after a start
 
 The phone is reached with KDE Connect in your own network. Details: [SPEC-devices.md](rebuild/SPEC-devices.md).
 
+## Pictures, receipts, media
+
+```bash
+sakura scan whiteboard.jpg               # keeps its text, so that searches find it
+sakura receipt esewa.png                 # amount, day, shop and number of the payment; `--yes` makes it an expense, once
+sakura media ~/Videos                    # photos by month, copies, videos without subtitles, unfinished downloads
+sakura machine heat                      # how warm this computer got each day
+```
+
+Text is recognised on this computer. Details: [SPEC-pictures.md](rebuild/SPEC-pictures.md).
+
 ## The days ahead, meetings, old notes
 
 ```bash

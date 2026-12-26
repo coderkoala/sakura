@@ -32,6 +32,7 @@ from .wellbeing_cli import add_parser as add_wellbeing_parser
 from .focus_cli import add_parser as add_focus_parser
 from .history_cli import add_parser as add_history_parser
 from .sheets_cli import add_parser as add_sheets_parser
+from .pictures_cli import add_parser as add_pictures_parser
 from .threads_cli import add_parser as add_threads_parser
 from .rounds_cli import add_parser as add_rounds_parser
 from .devices_cli import add_parser as add_devices_parser
@@ -210,6 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_devices_parser(sub)
     add_rounds_parser(sub)
     add_threads_parser(sub)
+    add_pictures_parser(sub)
     add_privacy_parser(sub)
     add_voice_parser(sub)
     add_brief_parser(sub)

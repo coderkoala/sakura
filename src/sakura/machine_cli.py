@@ -20,6 +20,7 @@ def add_parser(sub: Any) -> None:
     commands = machine.add_subparsers(dest="machine_command")
     for name, about in PARTS.items():
         _add_json(commands.add_parser(name, help=about))
+    _add_json(commands.add_parser("heat", help="how warm it got each day, and this week against the last"))
     sp = commands.add_parser("cert", help="when the certificate of a site ends; connects to that site")
     sp.add_argument("host")
     _add_json(sp)
@@ -35,6 +36,17 @@ def _cmd_machine(app: SakuraApp, args: Any) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         _emit_json(found) if args.json else print(f"The certificate of {found['host']} ends on {found['ends']}, in {found['days']} days.")
+        return 0
+    if args.machine_command == "heat":
+        from .pictures import heat
+
+        found = heat(app.db, datetime.now(timezone.utc))
+        if args.json:
+            _emit_json(found)
+        else:
+            print("\n".join(f"{day}  {value:g} C" for day, value in found["days"].items()) or "There are no readings yet. The jobs timer takes one every six hours.")
+            if found["change"] is not None:
+                print(f"This week is {abs(found['change']):g} degrees {'warmer' if found['change'] > 0 else 'cooler'} than the last." + (" Dust, a fan or a program that runs all the time?" if found["change"] >= 8 else ""))
         return 0
     if args.machine_command == "network":
         found = network(app.executor.context(), look=True)

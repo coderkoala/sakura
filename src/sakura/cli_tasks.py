@@ -456,6 +456,21 @@ def _cmd_session(app: SakuraApp, args) -> int:
         return 1
 
 
+def _reading_when_due(app: SakuraApp) -> None:
+    """How full and warm this computer is, every six hours. It must never keep a reminder from being sent."""
+    from datetime import datetime, timedelta, timezone
+
+    from .machine import readings, take_reading
+
+    now = datetime.now(timezone.utc)
+    try:
+        kept = readings(app.db)
+        if not kept or now - datetime.fromisoformat(kept[-1]["at"]) >= timedelta(hours=6):
+            take_reading(app.executor.context(), now)
+    except Exception as exc:  # any fault here is less important than the jobs
+        print(f"no reading of this computer: {type(exc).__name__}", file=sys.stderr)
+
+
 def _cmd_jobs(app: SakuraApp, args) -> int:
     sub = args.jobs_command
     try:
@@ -587,6 +602,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
             processed = app.jobs.worker(
                 once=True, poll_interval=args.poll, max_jobs=args.max_jobs
             )
+            _reading_when_due(app)
             if args.json:
                 _emit_json({"processed": processed})
             else:
