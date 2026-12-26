@@ -23,6 +23,7 @@ from .jobs import JobManager
 from .library import Library
 from .library import load as load_library
 from .local_commands import LocalConfig, load_local, local_capabilities
+from .machine import machine_capabilities
 from .mail import MailStore, mail_capabilities
 from .manifest import ManifestLoad, load_manifest
 from .manifest_bridge import ManifestBridge, build_manifest_bridge
@@ -248,6 +249,7 @@ class SakuraApp:
             *money_capabilities(),
             *repo_capabilities(),
             *post_capabilities(),
+            *machine_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *brief_capabilities(),

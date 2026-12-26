@@ -1508,6 +1508,22 @@ sakura contacts same                     # contacts that may be one person
 Or ask: "prepare my next meeting", "when do I have to leave", "did any mail bounce". Replies become drafts; nothing is sent. Details:
 [SPEC-post.md](rebuild/SPEC-post.md).
 
+## This computer
+
+```bash
+sakura machine                # what is wrong, what changed since yesterday, when a disk is full
+sakura machine network        # connection, router, names or provider: where the trouble is
+sakura machine updates        # waiting updates, security ones, restart
+sakura machine clean          # what takes room, with the command that clears it; deletes nothing
+sakura machine keys           # age and end of SSH and GPG keys
+sakura machine timers         # timers and containers
+sakura machine servers        # programs you started from a folder that still listen
+sakura machine cert example.org   # when a site's certificate ends; connects to that site
+```
+
+Each `sakura machine` keeps one small reading. The disk forecast needs three of them over at least two days. Details:
+[SPEC-machine.md](rebuild/SPEC-machine.md).
+
 ## Your repositories
 
 ```bash

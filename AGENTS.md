@@ -34,6 +34,8 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   dates, units). `sakura ask` always asks the model.
 - `src/sakura/library/` — more capabilities, one file per subject, written with `kit.py`. The guide is
   `examples/capabilities/README.md`, the rules are code in `kit_check.py`, and `shelf.py` is how a model finds one.
+  The fixed prompt names every tool family (the part of an id before the first dot), and in a context of 4096 tokens there is no room left:
+  put a new tool into a family that exists.
 - `src/sakura/browser.py` + `browser/` — the browser window that the owner shares with the local model, and its Node driver. Both sides check
   the rules of `docs/rebuild/SPEC-browser.md`; `fake_browser.py` has to answer like the driver (`test_both_answer_alike`).
 - `src/sakura/coding.py` + `coding_cli.py` + `coding/` — `sakura code`: pi in a bubblewrap sandbox, free in one project, with a broker

@@ -10,7 +10,7 @@ external diff programs or the network. So "behind" means behind what was fetched
 - `repos.tidy` is the only one that changes something. It always asks, also the owner. The approval holds for exactly those branches at
   exactly those commits; a branch that moved stays. The current branch, the main branch, names like `main`, `develop` or `production`, and branches open in a worktree are never listed.
   A deleted branch comes back with `git branch NAME COMMIT`; the commit is in the preview and the result.
-- `fixes.find` compares an error with those written down, without its numbers, paths and addresses.
+- `repos.fixes` compares an error with those written down, without its numbers, paths and addresses.
 - Records of the kind `benchmark` say how a run compares with the one before; more than 5% in the wrong direction is called worse.
 
 Limits: a branch that was merged by squashing is not seen as finished. Nothing is tagged, pushed or asked from GitHub. No migration.

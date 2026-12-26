@@ -81,6 +81,7 @@ SUBCOMMANDS = [
     "template",
     "money",
     "repos",
+    "machine",
     "seen",
     "privacy",
     "voice",

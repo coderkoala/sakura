@@ -33,7 +33,7 @@ def add_parser(sub: Any) -> None:
     sp = sub.add_parser("seen", help="whether an error was solved before: sakura seen 'ModuleNotFoundError: ...'")
     sp.add_argument("error", nargs="+")
     _add_json(sp)
-    sp.set_defaults(func=lambda app, args: _run(app, args, "fixes.find", {"error": " ".join(args.error)}))
+    sp.set_defaults(func=lambda app, args: _run(app, args, "repos.fixes", {"error": " ".join(args.error)}))
 
 
 def _cmd_repos(app: SakuraApp, args: Any) -> int:

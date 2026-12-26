@@ -300,7 +300,7 @@ def repo_capabilities() -> list[Capability]:
              (("prepare my review", {}), ("is my branch ready for review", {})), ("code review", "branch")),
         make("repos.handover", "A page for somebody who goes on with a repository.", lambda ctx, given: handover(ctx, find_repo(ctx, given.get("repo"))[0], city_today()), handover_lines, which,
              (("write a handover", {}), ("where was I", {}), ("where was I in this project", {})), ("handover", "handoff")),
-        make("fixes.find", "Whether an error was solved before, and how.", lambda ctx, given: {"items": solved_before(ctx, given["error"])},
+        make("repos.fixes", "Whether an error was solved before, and how.", lambda ctx, given: {"items": solved_before(ctx, given["error"])},
              lambda output: [f"#{each['id']} {each['title']}: {each['fix']}" for each in output["items"]] or ["Nothing like it is written down. To keep one: sakura records add fix TITLE error='...' fix='...'"],
              {"error": ArgSpec("text", "the error as it was printed", required=True, max_length=4000)}, (("have I seen the error no module named requests", {"error": "no module named requests"}),),
              ("known error", "seen before")),
