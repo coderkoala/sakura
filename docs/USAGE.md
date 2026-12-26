@@ -1615,6 +1615,19 @@ sakura lakh 1234567                      # 12,34,567 (12 lakh 34 thousand 567), 
 A mail from one of your own addresses (`sakura me ADDRESS`) whose subject begins with `todo:`, `note:`, `expense:`, `remind:` or `event:` lands in `sakura capture inbox`,
 and nothing is done with it before you accept it there. Details: [SPEC-dues.md](rebuild/SPEC-dues.md).
 
+## Time for a task, birthdays, the month in money, what was deployed
+
+```bash
+sakura slot 45 tax form --by friday      # free times before then; `--take 1` puts one into the calendar
+sakura journal --draft                   # a page from what the day left behind; `--draft --yes` writes it down
+sakura birthdays                         # `--letter Asha` puts a draft into the outbox
+sakura month 2026-11                     # spending next to the month before, dearer and unusual charges, subscriptions by the year
+sakura deploys web --days 90             # what was changed on other computers
+sakura sick friday --move                # also moves the tasks that fall due meanwhile
+```
+
+Days can be given as `friday` everywhere. Details: [SPEC-closing.md](rebuild/SPEC-closing.md).
+
 ## Off limits, sealed notes, the free computer, offline
 
 ```bash

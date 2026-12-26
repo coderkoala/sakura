@@ -1503,6 +1503,7 @@ Prioritized only after R5.1 finishes and we choose interactively:
 | `R67` | Personal assistant | Plain questions for the days ahead, backups, tax dates, goals, old lessons and more, `src/sakura/asks.py`; read-only, no migration | **Implemented** ([SPEC-asks.md](SPEC-asks.md)) |
 | `R68` | Personal assistant | One list of deadlines, how something was done last time, lakh and crore, mail to oneself; no migration | **Implemented** ([SPEC-dues.md](SPEC-dues.md)) |
 | `R69` | Personal assistant | The owner's own limits, sealed notes, the computer with the free GPU, jobs that wait for a network, a trip sheet; no migration | **Implemented** ([SPEC-limits.md](SPEC-limits.md)) |
+| `R70` | Personal assistant | Time for a task, a drafted journal page, birthdays, the month in money, a deploy log, tasks while ill; no migration | **Implemented** ([SPEC-closing.md](SPEC-closing.md)) |
 
 Smaller ideas (all now built; kept here as a record):
 

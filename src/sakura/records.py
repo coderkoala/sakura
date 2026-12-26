@@ -176,6 +176,8 @@ def parse_day(value: Any, today: date) -> date:
     near = {"today": 0, "tomorrow": 1, "yesterday": -1}
     if text in near:
         return today + timedelta(days=near[text])
+    if match := re.fullmatch(r"(?:next |on )?(mon|tues|wednes|thurs|fri|satur|sun)day", text):  # the next one, never today
+        return today + timedelta(days=(("mon", "tues", "wednes", "thurs", "fri", "satur", "sun").index(match[1]) - today.weekday() - 1) % 7 + 1)
     if match := re.fullmatch(r"(?:\+|in )\s*(.+)", text):
         return step(today, parse_every(match[1]))
     if match := re.fullmatch(r"(?:bs )(\d{4})-(\d{1,2})-(\d{1,2})|(\d{4})-(\d{1,2})-(\d{1,2}) bs", text):
@@ -196,7 +198,7 @@ def parse_day(value: Any, today: date) -> date:
             return date.fromisoformat(text)
         except ValueError as exc:
             raise RecordError(f"{value} is not a real date") from exc
-    raise RecordError("give a date as YYYY-MM-DD, today, tomorrow, +10d, 10 Poush or BS 2083-09-16")
+    raise RecordError("give a date as YYYY-MM-DD, today, tomorrow, friday, +10d, 10 Poush or BS 2083-09-16")
 
 
 # ---------------------------------------------------------------------------

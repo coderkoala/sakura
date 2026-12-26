@@ -8,6 +8,7 @@ import copy
 import fcntl
 import os
 import re
+import shlex
 import shutil
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -272,6 +273,20 @@ def _due(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str, 
     return out
 
 
+def _belongs(app: Any, event: dict[str, Any]) -> str:
+    """Where a new file seems to belong. It is only said; `sakura file` moves it, and `sakura undo` brings it back."""
+    from .filing import suggest
+
+    try:
+        path = Path(event["path"])
+        if event["kind"] != "new" or not path.is_file() or path.is_symlink() or path.stat().st_size > 20_000_000:
+            return ""
+        kind = suggest(path, Path.home() / "Documents", datetime.now().astimezone().date())["folder"]
+        return f". It looks like {kind}: sakura file {shlex.quote(str(path))}" if kind else ""
+    except Exception:  # a file that cannot be read still came
+        return ""
+
+
 def _file(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str, Any]) -> list[Found]:
     app.watchers.scan(rule.set.get("folder"))
     newest = app.db.conn.execute("SELECT COALESCE(MAX(id), 0) FROM watcher_events").fetchone()[0]
@@ -279,7 +294,7 @@ def _file(app: Any, rule: Rule, now: datetime, since: datetime, state: dict[str,
     state["file"] = max(last, newest)
     if newest <= last:
         return []
-    return [(str(each["id"]), f"{each['kind']} in {each['folder']}: {each['rel_path']}", {"path": each["path"], "id": each["id"]})
+    return [(str(each["id"]), f"{each['kind']} in {each['folder']}: {each['rel_path']}{_belongs(app, each)}", {"path": each["path"], "id": each["id"]})
             for each in app.watchers.list_events(state="all", limit=200) if each["id"] > last and rule.set.get("folder") in (None, each["folder"])]
 
 

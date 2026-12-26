@@ -63,6 +63,10 @@ def deadlines(ctx: Any, today: date, days: int = 30) -> list[dict[str, Any]]:
             add(item["target_date"], item["title"], "goal", f"goal #{item['id']}")
     for item in ctx.renewals.list() if ctx.renewals else []:
         add(item["expires_on"], f"{item['item']} ends", "renewal", f"renewal #{item['id']}")
+    from .closing import birthdays
+
+    for item in birthdays(ctx, today, days):
+        add(item["day"], f"birthday of {item['name']}", "birthday", f"contact #{item['id']}")
     for item in ctx.waiting.export_data() if ctx.waiting else []:
         if item["state"] == "waiting":
             add(item["expected_by"], f"an answer from {item['person']}: {item['question']}", "answer", f"waiting #{item['id']}")

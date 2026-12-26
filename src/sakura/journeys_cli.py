@@ -1,7 +1,7 @@
 """`sakura trip`, `sakura missed`, `sakura invoices`, `sakura sick` and `sakura prompt`."""
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,7 @@ def add_parser(sub: Any) -> None:
     make("missed", "what came in and fell due while you were away", lambda app, args: _run(app, args, "brief.missed", {"since": args.since}), ("since", {"nargs": "?", "help": "a day, else the start of the last trip"}))
     make("year", "a tax year in sums: 2082/83, 2026", lambda app, args: _run(app, args, "money.year", {"year": args.year}), ("year", {"nargs": "?"}))
     make("invoices", "unpaid invoices; --remind NUMBER writes a draft", _cmd_invoices, ("--remind", {"metavar": "NUMBER"}))
-    make("sick", "ill today, or until a day: away drafts, quiet, what to move; `off` when you are well", _cmd_sick, ("until", {"nargs": "?"}))
+    make("sick", "ill today, or until a day: away drafts, quiet, what to move; `off` when you are well", _cmd_sick, ("until", {"nargs": "?"}), ("--move", {"action": "store_true", "help": "put tasks that fall due while you are ill on the day after"}))
     make("prompt", "a few words for the shell prompt: the timer, or an event within the hour", _cmd_prompt)
 
 
@@ -60,6 +60,14 @@ def _cmd_invoices(app: SakuraApp, args: Any) -> int:
     return 0
 
 
+def put_off_while_ill(app: SakuraApp, until: str, today: Any, *, move: bool) -> list[str]:
+    """Only tasks: a bill or a paper stays due however ill somebody is."""
+    due = [each for each in app.records.list("task", today=today) if each["next_due"] and today.isoformat() <= each["next_due"] <= until]
+    for each in due if move else []:
+        app.records.edit(each["id"], due=(date.fromisoformat(until) + timedelta(days=1)).isoformat(), today=today)
+    return [each["title"] for each in due]
+
+
 def _cmd_sick(app: SakuraApp, args: Any) -> int:
     today = city_today()
     if args.until == "off":
@@ -71,9 +79,12 @@ def _cmd_sick(app: SakuraApp, args: Any) -> int:
     except (MailError, RecordError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    done["tasks"] = put_off_while_ill(app, done["until"], today, move=args.move)
     if args.json:
         _emit_json(done)
         return 0
+    if done["tasks"]:
+        print(f"{'Moved to the day after' if args.move else 'Due while you are ill, to move them: sakura sick --move'}: {', '.join(done['tasks'])}")
     print(f"Get well. Nothing pops up today. Until {done['until']} `sakura mail away drafts` answers people who write, as drafts.")
     if done["events"]:
         print("\n".join(["In your calendar, to move or cancel:", *(f"- {datetime.fromisoformat(each['at']):%a %-d %b %H:%M}  {each['what']}" for each in done["events"])]))

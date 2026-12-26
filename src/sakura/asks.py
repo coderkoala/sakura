@@ -11,13 +11,14 @@ from .amounts import lines as amount_lines
 from .amounts import plain, ways
 from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .closing import birthday_lines, birthdays, deploy_lines, deploys, month_lines, month_review, slots
 from .contacts import city_today
 from .devices import backup_lines, backups
 from .dues import deadline_lines, deadlines, last_time, last_time_lines
 from .goals import GoalError
 from .onpages import dearer, pages
 from .pictures import heat
-from .records import RecordError
+from .records import RecordError, parse_day
 from .rounds import TAX_NOTE, tax_dates, tuning
 from .steady import evidence
 from .threads import again, ahead, ahead_lines, lint, top
@@ -135,6 +136,18 @@ def ask_capabilities() -> list[Capability]:
         make("nepal.amount", "An amount in lakh and crore, in thousands, in words and in Nepali numerals.", lambda ctx, given, now: _ways(given["amount"]), amount_lines,
              (("how much is 1234567 in lakh", {"amount": "1234567"}), ("write 1234567 in lakh and crore", {"amount": "1234567"}), ("how many lakh is 45 million", {"amount": "45 million"})), ("lakh", "crore"),
              {"amount": ArgSpec("str", "such as 1234567 or 2.5 lakh", required=True, max_length=40)}),
+        make("calendar.slot", "The first free times for a task before a day, within working hours. Writes nothing.",
+             lambda ctx, given, now: {"items": slots(ctx, given["minutes"], parse_day(given.get("by") or "+7d", city_today()), city_today(), now)},
+             lambda output: [f"- {datetime.fromisoformat(each['start']):%A %-d %B, %H:%M} to {datetime.fromisoformat(each['end']):%H:%M}" for each in output["items"]] or ["There is no free time that long before then."],
+             (("find 45 minutes before friday", {"minutes": 45, "by": "friday"}), ("find 90 minutes before tomorrow", {"minutes": 90, "by": "tomorrow"})), ("find time", "time for"),
+             {"minutes": ArgSpec("int", "how long", required=True, min_value=5, max_value=480), "by": ArgSpec("str", "the last day: friday, tomorrow, +10d or 2026-12-31", max_length=40)}),
+        make("contacts.birthdays", "Whose birthday is near.", lambda ctx, given, now: {"today": city_today().isoformat(), "items": birthdays(ctx, city_today(), given.get("days", 30))},
+             lambda output: birthday_lines(output["items"], date.fromisoformat(output["today"])), (("whose birthday is next", {}), ("which birthdays are coming up", {}), ("who has a birthday soon", {})), ("birthday", "birthdays"),
+             {"days": ArgSpec("int", "how many days ahead", min_value=1, max_value=366)}),
+        make("money.month", "A month in money: spending next to the month before, what costs more, subscriptions by the year.", lambda ctx, given, now: month_review(ctx, given.get("month"), city_today()), month_lines,
+             (("how was last month in money", {}), ("review my money for last month", {}), ("which subscriptions should I reconsider", {})), ("money review", "monthly money"), {"month": ArgSpec("str", "as 2026-12, else the last one", max_length=7)}),
+        make("repos.deploys", "What was changed on other computers and when.", lambda ctx, given, now: {"items": deploys(ctx, city_today(), given.get("days", 30))}, lambda output: deploy_lines(output["items"]),
+             (("what was deployed lately", {}), ("what did I deploy this month", {}), ("what changed on production", {})), ("deployed", "deploys"), {"days": ArgSpec("int", "how many days back", min_value=1, max_value=3660)}),
         make("calendar.check", "What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended.", lambda ctx, given, now: {"items": lint(ctx.calendar, now)},
              lambda output: [f"- {each['event']}: {each['wrong']}" for each in output["items"]] or ["The calendar is in order."],
              (("is my calendar in order", {}), ("are there duplicates in my calendar", {}), ("what is wrong in my calendar", {})), ("calendar duplicates",)),

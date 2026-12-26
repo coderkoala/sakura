@@ -7,6 +7,7 @@ from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
 from .contacts import city_today
 from .focus_cli import _run
+from .closing import journal_page
 from .history import QUESTIONS, evening, write_journal
 from .records import RecordError, parse_day
 
@@ -32,8 +33,10 @@ def add_parser(sub: Any) -> None:
     sp.set_defaults(func=lambda app, args: _run(app, args, "history.about", {"name": " ".join(args.name)}))
 
     sp = sub.add_parser("journal", help="add a few words to your journal")
-    sp.add_argument("text", nargs="+")
+    sp.add_argument("text", nargs="*")
     sp.add_argument("--on", help="the day, when it was not today")
+    sp.add_argument("--draft", action="store_true", help="show a page made from what the day left behind; with --yes it is written down, with your words first")
+    sp.add_argument("--yes", action="store_true")
     _add_json(sp)
     sp.set_defaults(func=_cmd_journal)
 
@@ -54,7 +57,16 @@ def _cmd_history(app: SakuraApp, args: Any) -> int:
 
 def _cmd_journal(app: SakuraApp, args: Any) -> int:
     try:
-        entry = write_journal(app, " ".join(args.text), parse_day(args.on, city_today()) if args.on else None)
+        day, text = parse_day(args.on, city_today()) if args.on else city_today(), " ".join(args.text)
+        if args.draft:
+            page = journal_page(app.executor.context(), day)
+            text = "\n".join(each for each in (text, page) if each)
+            if not page or not args.yes:
+                print(text or "The day left nothing behind that is written down here.")
+                if page:
+                    print("To write it down: --draft --yes, and your own words before it", file=sys.stderr)
+                return 0
+        entry = write_journal(app, text, day)
     except RecordError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

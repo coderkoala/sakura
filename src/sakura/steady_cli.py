@@ -9,15 +9,18 @@ from typing import Any
 from .amounts import lines as amount_lines
 from .amounts import ways
 from .app import SakuraApp
+from .calendar import CalendarError
 from .checkups import _human_bytes
 from .cli_common import _add_json, _emit_json
-from .contacts import city_today
+from .closing import birthday_letter, birthday_lines, birthdays, deploy_lines, deploys, month_lines, month_review, slots
+from .contacts import ContactError, city_today
+from .drafts import DraftError
 from .dues import deadline_lines, deadlines, last_time, last_time_lines
 from .feeds import _get
 from .goals import GoalError
 from .jobs import JobError, parse_duration_seconds
 from .limits import change, limits_path, load, seal, sealed, unseal
-from .records import RecordError
+from .records import RecordError, parse_day
 from .steady import TRIAL, TRIED, evidence, mute, muted, rate, retire, trial, unmute, verdicts
 
 
@@ -69,6 +72,27 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("number")
     sp.add_argument("--identity", default="", help="another age key file")
     sp.set_defaults(func=_cmd_unseal)
+    sp = sub.add_parser("slot", help="free time for a task before a day: sakura slot 45 tax form --by friday; --take 1 puts it into the calendar")
+    sp.add_argument("minutes", type=int)
+    sp.add_argument("what", nargs="+")
+    sp.add_argument("--by", default="+7d")
+    sp.add_argument("--take", type=int, metavar="NUMBER")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_slot))
+    sp = sub.add_parser("birthdays", help="whose birthday is near; --letter NAME puts a draft into the outbox")
+    sp.add_argument("--days", type=int, default=30)
+    sp.add_argument("--letter", metavar="NAME")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_birthdays))
+    sp = sub.add_parser("month", help="a month in money next to the one before: sakura month 2026-11, else the last one")
+    sp.add_argument("month", nargs="?")
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_month))
+    sp = sub.add_parser("deploys", help="what was changed on other computers, and when")
+    sp.add_argument("host", nargs="?", default="")
+    sp.add_argument("--days", type=int, default=30)
+    _add_json(sp)
+    sp.set_defaults(func=_safely(_cmd_deploys))
     sp = sub.add_parser("retire", help="files that nobody changed for years, to the trash; shows them first, and undo brings them back")
     sp.add_argument("folder")
     sp.add_argument("--years", type=int, default=7)
@@ -81,7 +105,7 @@ def _safely(work: Any) -> Any:
     def run(app: SakuraApp, args: Any) -> int:
         try:
             output, lines = work(app, args)
-        except (RecordError, GoalError, JobError) as exc:
+        except (RecordError, GoalError, JobError, ContactError, CalendarError, DraftError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         _emit_json(output) if args.json else print("\n".join(lines))
@@ -190,6 +214,39 @@ def _cmd_unseal(app: SakuraApp, args: Any) -> int:
     except RecordError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+
+def _cmd_slot(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    today, what = city_today(), " ".join(args.what)
+    by = parse_day(args.by, today)
+    found = slots(app.executor.context(), args.minutes, by, today)
+    if not found:
+        raise RecordError(f"there is no free {args.minutes} minutes in working hours until {by:%A %-d %B}")
+    if args.take:
+        if not 1 <= args.take <= len(found):
+            raise RecordError(f"choose 1 to {len(found)}")
+        chosen = found[args.take - 1]
+        app.calendar.add_event(what, chosen["start"], chosen["end"])
+        return chosen, [f"{what} is in your calendar, {datetime.fromisoformat(chosen['start']):%A %-d %B, %H:%M}."]
+    return found, [*(f"{number}. {datetime.fromisoformat(each['start']):%A %-d %B, %H:%M} to {datetime.fromisoformat(each['end']):%H:%M}" for number, each in enumerate(found, 1)), "To put one into the calendar: --take NUMBER"]
+
+
+def _cmd_birthdays(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    if args.letter:
+        draft = birthday_letter(app, args.letter)
+        return draft, [f"Draft #{draft['id']} waits in the outbox. Make it yours: sakura drafts show {draft['id']}"]
+    found = birthdays(app.executor.context(), city_today(), max(1, min(args.days, 366)))
+    return found, birthday_lines(found, city_today())
+
+
+def _cmd_month(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    found = month_review(app.executor.context(), args.month, city_today())
+    return found, month_lines(found)
+
+
+def _cmd_deploys(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
+    found = deploys(app.executor.context(), city_today(), max(1, min(args.days, 3660)), args.host)
+    return found, deploy_lines(found)
 
 
 def _cmd_retire(app: SakuraApp, args: Any) -> tuple[Any, list[str]]:
