@@ -1209,8 +1209,6 @@ class DataManager:
                     self.db.conn.execute("DELETE FROM records")
                 if scope in ("wellbeing", "all"):
                     self.db.conn.execute("DELETE FROM wellbeing_checkins")
-                self.db.conn.execute("DELETE FROM record_log")
-                self.db.conn.execute("DELETE FROM records")
                 if scope in ("voice", "all"):
                     self.db.conn.execute("DELETE FROM voice_memos")
                 self.db.conn.commit()
