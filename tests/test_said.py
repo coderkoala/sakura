@@ -3,10 +3,12 @@
 import json
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
-from sakura import said
+from sakura import doing, said
+from sakura.instant import answer_now
 from support import make_app
 
 
@@ -28,8 +30,10 @@ class ReadingTests(unittest.TestCase):
             ("Remind me to buy milk and eggs tomorrow morning.", "Buy milk and eggs", "tomorrow morning"),
         ):
             self.assertEqual(said.reminder(text), {"message": what, "when": when}, text)
+        self.assertEqual(said.reminder("Remind me every morning at eight to take my medicine."), {"message": "Take my medicine", "when": "at 8:00 am", "every": "day"})
+        self.assertEqual(said.reminder("Remind me to call mother every Sunday at 5 pm."), {"message": "Call mother", "when": "sunday at 5 pm", "every": "week"})
         for text in ("Remind me to call Ram at seven.", "Remind me to call Ram.", "Remind me in five minutes to call Bob and add milk to my list.", "What did you remind me of?",
-                     "Remind me about the rice.", "Remind me every day at 9 am to stretch.", "Remind me to go to the bank when I am home."):
+                     "Remind me about the rice.", "Remind me every day at nine to stretch.", "Remind me every other day at 9 am to stretch.", "Remind me to go to the bank when I am home."):
             self.assertIsNone(said.reminder(text), text)
 
     def test_expenses(self):
@@ -86,6 +90,36 @@ class UndoTests(unittest.TestCase):
                 self.assertNotEqual(state(), before)
                 self.ok("undo.last")
                 self.assertEqual(state(), before)
+
+    def test_when_is_something_that_is_no_festival(self):
+        self.assertIsNone(answer_now(self.app, "when is my dentist appointment"))
+        self.assertEqual(answer_now(self.app, "when is dashain").capability_id, "nepal.calendar")
+
+    def test_a_reminder_that_comes_every_day(self):
+        self.ok("reminder.set", message="Medicine", when="at 8:00 am", every="day")
+        [job] = self.app.jobs.list("scheduled")
+        self.assertEqual(job["interval_seconds"], 86400)
+        self.assertEqual(self.ok("reminder.list")["items"][0]["every"], "day")
+
+    def test_a_time_that_is_over_today_begins_with_the_next_round(self):
+        now = datetime.now(timezone.utc)
+        with mock.patch.object(doing, "parse_when", return_value=(now - timedelta(hours=1)).isoformat(timespec="seconds")):
+            self.assertGreater(datetime.fromisoformat(doing._due({"when": "at 8:00 am", "every": "day"})), now)
+            with self.assertRaises(doing.JobError):
+                doing._due({"when": "at 8:00 am"})
+
+    def test_an_expense_is_corrected_and_not_noted_twice(self):
+        self.ok("money.spent", amount="300", what="a taxi")
+        self.ok("money.correct", what="the taxi", amount="400")
+        self.assertEqual([each["amount"] for each in self.app.captures.expenses()], ["400"])
+        self.ok("undo.last")
+        self.assertEqual([each["amount"] for each in self.app.captures.expenses()], ["300"])
+        self.assertIn("says that already", self.do("money.correct", what="taxi", amount="300").error)
+        self.ok("money.spent", amount="50", what="another taxi")
+        self.assertIn("several expenses", self.do("money.forget", what="taxi").error)
+        self.ok("money.forget", what="another taxi")
+        self.assertEqual(len(self.app.captures.expenses()), 1)
+        self.assertIn("no expense fits", self.do("money.correct", what="train", amount="3").error)
 
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")

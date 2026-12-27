@@ -7,7 +7,7 @@ import os
 import re
 import time
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 from pathlib import Path
@@ -50,8 +50,13 @@ def _local(moment: str) -> str:
     return f"{datetime.fromisoformat(moment).astimezone():%A %-d %B, %H:%M}"
 
 
+EVERY = {"hour": 3600, "day": 86400, "week": 7 * 86400}
+
+
 def _due(args: dict[str, Any]) -> str:
     due = parse_when(args["when"])
+    if (every := EVERY.get(args.get("every", ""))) and datetime.fromisoformat(due) <= datetime.now(timezone.utc):  # eight is over today, so it begins tomorrow
+        due = (datetime.fromisoformat(due) + timedelta(seconds=every)).isoformat(timespec="seconds")
     if datetime.fromisoformat(due) <= datetime.now(timezone.utc):
         raise JobError(f"{_local(due)} is over already")
     return due
@@ -72,26 +77,30 @@ def _like_it(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any
     return [each for each in _coming(ctx) if local_day(each["at"]) == day and wanted and 2 * len(wanted & words(each["message"])) >= len(wanted)]
 
 
+def _often(args: dict[str, Any]) -> str:
+    return f"every {args['every']}, first " if args.get("every") else ""
+
+
 def _remind_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     old = _like_it(ctx, args) if ctx.app is not None else []
-    return {"mutates": True, "effect": f"remind you on {_local(_due(args))}: {args['message']}", **({"already set": "; ".join(f"{each['message']}, {_local(each['at'])}" for each in old[:3])} if old else {})}
+    return {"mutates": True, "effect": f"remind you {_often(args)}on {_local(_due(args))}: {args['message']}", **({"already set": "; ".join(f"{each['message']}, {_local(each['at'])}" for each in old[:3])} if old else {})}
 
 
 def _remind(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old = _like_it(ctx, args)
-    job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args))
+    job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args), interval_seconds=EVERY.get(args.get("every", "")))
     also = {"also_set": [f"{each['message']}, {_local(each['at'])}, {each['id']}" for each in old[:3]], "note": "If the new one replaces an earlier one, cancel that one now with reminder.cancel and its number."} if old else {}
-    return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"], **also}
+    return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"], **({"every": args["every"]} if args.get("every") else {}), **also}
 
 
 def _reminded(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     job = _jobs(ctx).get(output["id"])
-    good = job["kind"] == "reminder" and job["due_at"] == output["at"] and job["payload"]["message"] == args["message"].strip()
+    good = job["kind"] == "reminder" and job["due_at"] == output["at"] and job["payload"]["message"] == args["message"].strip() and job["interval_seconds"] == EVERY.get(args.get("every", ""))
     return VerificationResult(good, "the reminder is set" if good else "the reminder is not as it was asked for")
 
 
 def _coming(ctx: CapabilityContext) -> list[dict[str, Any]]:
-    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"]} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
+    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"], **({"every": name} if (name := next((key for key, seconds in EVERY.items() if seconds == each["interval_seconds"]), "")) else {})} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
     return sorted(rows, key=lambda each: each["at"])
 
 
@@ -180,6 +189,52 @@ def _spend(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 def _spent(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     good = ctx.captures.get_expense(output["expense"]["id"]) == output["expense"]
     return VerificationResult(good, "the expense is stored" if good else "what is stored differs")
+
+
+def _that_expense(ctx: CapabilityContext, what: str) -> dict[str, Any]:
+    """By its number or its words, the newest first. Two on the same day about the same are not guessed between."""
+    if ctx.captures is None:
+        raise CapabilityError("expenses are not available here")
+    rows = sorted(ctx.captures.export_expenses(), key=lambda each: (each["spent_on"], each["id"]), reverse=True)
+    wanted = set(re.findall(r"[^\W_]+", what.casefold())) - {"the", "a", "an", "my", "expense", "last", "for", "on", "one"}
+    fitting = [each for each in rows if str(each["id"]) == what.strip().lstrip("#")] or [each for each in rows if wanted <= set(re.findall(r"[^\W_]+", each["note"].casefold()))]
+    if not fitting:
+        raise CaptureError(f"no expense fits {what!r}. The newest are: " + "; ".join(_cost(each) for each in rows[:5]) if rows else "no expense is noted")
+    if wanted and len(fitting) > 1 and fitting[1]["spent_on"] == fitting[0]["spent_on"]:
+        raise CaptureError(f"several expenses fit {what!r}, give the number: " + "; ".join(f"{each['id']}: {_cost(each)}" for each in fitting[:5]))
+    return fitting[0]
+
+
+def _cost(each: dict[str, Any]) -> str:
+    return f"{money(Decimal(each['amount']), each['currency'])} for {each['note']} on {each['spent_on']}"
+
+
+def _correction(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+    old = _that_expense(ctx, args["what"])
+    new = _expense({"amount": args.get("amount") or old["amount"], "what": args.get("note") or old["note"], "currency": args.get("currency") or old["currency"], "day": args.get("day") or old["spent_on"]})
+    changes = {key: new[key] for key in ("amount", "note", "currency", "spent_on") if new[key] != old[key]}
+    if not changes:
+        raise CaptureError(f"it says that already: {_cost(old)}")
+    return old, changes
+
+
+def _correct_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    old, changes = _correction(ctx, args)
+    return {"mutates": True, "effect": f"correct the expense of {_cost(old)} to {_cost({**old, **changes})}"}
+
+
+def _correct(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    old, changes = _correction(ctx, args)
+    return {"expense": ctx.captures.edit_expense(old["id"], **changes)}
+
+
+def _forget_expense(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    return {"expense": ctx.captures.drop_expense(_that_expense(ctx, args["what"])["id"])}
+
+
+def _forgotten(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = all(each["id"] != output["expense"]["id"] for each in ctx.captures.export_expenses())
+    return VerificationResult(good, "it is no longer noted" if good else "it is still there")
 
 
 def _with_undo(ctx: CapabilityContext, name: str, effect: str, **change: Any) -> dict[str, Any]:
@@ -384,17 +439,18 @@ def doing_capabilities() -> list[Capability]:
     return [
         *amend_capabilities(make, look),
         look("reminder.list", "Which reminders are set, and when each comes.", {}, "read your reminders", lambda ctx, args: {"items": _coming(ctx)[:50]},
-             lambda ctx, args, output: [f"- {_local(each['at'])}: {each['message']}" for each in output["items"]] or ["No reminder is set."],
+             lambda ctx, args, output: [f"- {_local(each['at'])}: {each['message']}{', every ' + each['every'] if each.get('every') else ''}" for each in output["items"]] or ["No reminder is set."],
              (("what reminders do I have", {}), ("show my reminders", {}), ("which reminders are set", {}), ("list my reminders", {})), ("reminders", "reminder")),
         look("files.recent", "The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: \"the pdf I downloaded yesterday\". Names and times only.",
              {"folder": ArgSpec("str", "which one, else Downloads", choices=PLACES), "ending": ArgSpec("str", "only this kind, such as pdf", pattern=r"\.?[A-Za-z0-9]{1,8}"),
               "words": ArgSpec("str", "only names with these words", max_length=100), "days": ArgSpec("int", "not older than this, else 30", min_value=1, max_value=3660)},
              "read names of files", _recent, lambda ctx, args, output: [f"- {each['name']} ({_local(each['at'])}): {each['path']}" for each in output["items"]] or [f"Nothing like that is in {output['folder']}."],
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
-        make("reminder.set", "Remind the owner of something at a time: a message pops up then. For \"remind me to ...\", not the calendar.",
-             {"message": ArgSpec("str", "what to be reminded of, in the owner's words", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},
+        make("reminder.set", "Remind the owner of something at a time: a message pops up then. Also every day or week, such as a medicine at eight. For \"remind me to ...\", not the calendar.",
+             {"message": ArgSpec("str", "what to be reminded of, in the owner's words", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),
+              "every": ArgSpec("str", "only when it comes again and again: every morning is day", choices=tuple(EVERY))},
              _remind_effect, _remind, _reminded,
-             lambda ctx, args, output: f"I will remind you on {_local(output['at'])}: {output['message']}", "sakura jobs cancel ID", ("remind me", "reminder", "सम्झाऊ", "सम्झाउनु", "samjhau")),
+             lambda ctx, args, output: f"I will remind you {_often(args)}on {_local(output['at'])}: {output['message']}", "sakura jobs cancel ID", ("remind me", "reminder", "सम्झाऊ", "सम्झाउनु", "samjhau")),
         make("reminder.move", "Move a reminder that is set to another time.",
              {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},
              lambda args, ctx: (lambda old: {"mutates": True, "effect": f"move the reminder {old['message']!r} from {_local(old['at'])} to {_local(_due(args))}"})(_which(ctx, args["what"])),
@@ -403,11 +459,19 @@ def doing_capabilities() -> list[Capability]:
              {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300)},
              lambda args, ctx: (lambda old: {"mutates": True, "effect": f"cancel the reminder {old['message']!r} of {_local(old['at'])}"})(_which(ctx, args["what"])),
              _drop, _dropped, lambda ctx, args, output: f"Cancelled: {output['message']}", "set it again", ("cancel the reminder", "delete the reminder", "don't remind me", "drop", "stop reminding")),
-        make("money.spent", "Write down money that was spent: \"I spent 350 rupees on a taxi\".",
+        make("money.spent", "Write down money that was spent: \"I spent 350 rupees on a taxi\". To correct one that is noted, money.correct.",
              {"amount": ArgSpec("str", "the number", required=True, max_length=30), "what": ArgSpec("str", "on what", required=True, max_length=200),
               "currency": ArgSpec("str", "three letters, else NPR", pattern=r"[A-Za-z]{3}"), "day": ArgSpec("str", "when it was not today", max_length=30)},
              lambda args, ctx: {"mutates": True, "effect": (lambda each: f"note {money(Decimal(each['amount']), each['currency'])} for {each['note']}, spent on {each['spent_on']}")(_expense(args))}, _spend, _spent,
              lambda ctx, args, output: f"Noted: {money(Decimal(output['expense']['amount']), output['expense']['currency'])} for {output['expense']['note']}.", "sakura capture expenses --drop ID", ("spent", "expense", "i paid for", "bought", "खर्च")),
+        make("money.correct", "Correct an expense that is noted already: \"sorry, that was 400\". Never note it a second time with money.spent.",
+             {"what": ArgSpec("str", "words of the expense, such as taxi, or its number", required=True, max_length=200), "amount": ArgSpec("str", "the right amount", max_length=30), "note": ArgSpec("str", "what it was for", max_length=200),
+              "currency": ArgSpec("str", "three letters", pattern=r"[A-Za-z]{3}"), "day": ArgSpec("str", "the right day", max_length=30)},
+             _correct_effect, _correct, _spent, lambda ctx, args, output: f"It says now: {_cost(output['expense'])}.", "sakura undo", ("that was", "wrong amount", "correct the expense", "not that much", "i meant")),
+        make("money.forget", "Take out an expense that was noted by mistake.",
+             {"what": ArgSpec("str", "words of the expense, or its number", required=True, max_length=200)},
+             lambda args, ctx: {"mutates": True, "effect": f"take out the expense of {_cost(_that_expense(ctx, args['what']))}"}, _forget_expense, _forgotten,
+             lambda ctx, args, output: f"Taken out: {_cost(output['expense'])}.", "none: note it again", ("delete the expense", "remove the expense")),
         make("todo.board_add", "Put something on a shared list, such as Shopping. For things to buy, not a task.",
              {"what": ArgSpec("str", "what to put there", required=True, max_length=300), "name": ArgSpec("str", "which list, such as Shopping", required=True, max_length=60)},
              _list_effect, _on_list, _listed, lambda ctx, args, output: f"{output['name']}: {', '.join(output['open'])}", "tick it: sakura board NAME --done WHAT", ("shopping list", "on my list", "to buy")),

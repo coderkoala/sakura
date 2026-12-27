@@ -45,7 +45,7 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 
 This holds only for these plain words. "Pause the music at ten" goes to the model, which asks you before it does anything.
 
-- "Remind me in twenty minutes to take the rice off the stove", "Remind me to call Ram tomorrow at 5 pm"
+- "Remind me in twenty minutes to take the rice off the stove", "Remind me to call Ram tomorrow at 5 pm", "Remind me every morning at eight to take my medicine"
 - "I spent four hundred and fifty rupees on lunch"
 - "Add milk, eggs and bread to my shopping list"
 - "Undo that", within ten minutes, for a reminder, expense, contact, note, list or event

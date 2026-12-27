@@ -422,10 +422,10 @@ class Talk:
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
         if (done := self._undo_that(text)) is not None:
-            return done
+            return self._remembered(text, done)
         self._steps = 1
         if (done := self._plainly(text)) is not None:
-            return done
+            return self._remembered(text, done)
         if (minutes := timer(text)) is not None:
             named = f"{minutes} minute{'s' if minutes > 1 else ''}"
             wanted, args, done = "reminder.set", {"message": f"The timer for {named} is over", "when": f"+{minutes}m"}, f"A timer for {named}, from now."
@@ -441,6 +441,13 @@ class Talk:
             wanted, args, done = match.capability.id, match.args, "Done."
         return self._now(wanted, args, done)
 
+    def _remembered(self, text: str, done: str) -> str:
+        """The model hears of it with the next question, so that "make it an hour instead" can be understood."""
+        if (history := getattr(self.session, "history", None)) is not None:
+            history.append(self.session.conversation_id, "user", text)
+            history.append(self.session.conversation_id, "assistant", done)
+        return done
+
     def _plainly(self, text: str) -> str | None:
         """A reminder, an expense or things for a list, said in plain words. It is done, she says what she understood, and "undo that" takes it back."""
         has = self.app.registry.has
@@ -449,7 +456,8 @@ class Talk:
             done = self._now("reminder.set", args, "")
             if done == "":
                 made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
-                done = f"I will remind you {_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
+                every = f"every {args['every']}, first " if args.get("every") else ""
+                done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
             return done
         if (args := said.expense(text)) and has("money.spent"):
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")

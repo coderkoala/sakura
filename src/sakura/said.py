@@ -74,6 +74,22 @@ def _when(text: str) -> str | None:
     return said
 
 
+def _again(text: str) -> tuple[str, str] | None:
+    """The first time and how often, from "every morning at eight" and "every Friday at 5 pm"."""
+    match = re.fullmatch(r"every (?:single )?(day|morning|evening|night|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at (.+))?", " ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).split()))
+    if match is None:
+        return None
+    part, clock = match[1], match[2] or ""
+    if part in ("morning", "evening", "night"):
+        clock = clock or {"morning": "8", "evening": "6", "night": "8"}[part]
+        clock = clock if re.search(r"[ap]m$", clock) else f"{clock} {'am' if part == 'morning' else 'pm'}"
+        part = "day"
+    if not clock:
+        return None
+    first = _when(f"at {clock}" if part == "day" else f"{part} at {clock}")
+    return (first, "day" if part == "day" else "week") if first else None
+
+
 def reminder(text: str) -> dict[str, Any] | None:
     """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
     said = re.sub(r"(?: please)?[.!?]*$", "", text.strip(), flags=re.I)
@@ -84,7 +100,10 @@ def reminder(text: str) -> dict[str, Any] | None:
     tries = [(rest[3:each.start()], rest[each.start():].strip()) for each in re.finditer(r"\s", rest)] if rest.lower().startswith("to ") else \
         [(rest[each.end():], rest[:each.start()]) for each in re.finditer(r",? to ", rest)]
     for what, when in tries:
-        if what.strip() and re.match(r"(?:in|at|on|tomorrow|tonight|this|next|today)\b", when, re.I) and (moment := _when(when)):
+        if what.strip() and (again := _again(when)):
+            what = what.strip(" ,.")
+            return {"message": what[:1].upper() + what[1:], "when": again[0], "every": again[1]}
+        if what.strip() and re.match(r"(?:in|at|on|every|tomorrow|tonight|this|next|today)\b", when, re.I) and (moment := _when(when)):
             what = what.strip(" ,.")
             return {"message": what[:1].upper() + what[1:], "when": moment}
     return None

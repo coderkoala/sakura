@@ -6,6 +6,8 @@
   Speech is recognised and made on this computer, in a program without a network. Needs `scripts/install-voice.sh` once.
 - New: import a bank statement (`money.import`), contacts (`contacts.import`) and calendar files (`calendar.import`).
 - New: undo also takes back reminders, expenses, contacts, notes, records and lists. Before, it knew only files and the calendar, and "undo that" offered an older change.
+- New: reminders that come every hour, day or week: "Remind me every morning at eight to take my medicine".
+- New: correct an expense (`money.correct`, "sorry, that was four hundred") or take it out (`money.forget`).
 - New: plain requests by voice (a reminder, an expense, a list) are done at once, without the model.
 - Fixed: "on Friday" could be put on another day of the week. Weekdays are now worked out by Sakura, and a date that does not fit the day that was said is sent back to the model.
 - New: see and arrange windows (`windows.list`, `windows.arrange`, `windows.close`), take a screenshot (`screen.shot`), Wi-Fi and Bluetooth (`radio.status`, `radio.switch`, `radio.device`).

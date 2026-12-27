@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 203 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 205 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -208,13 +208,15 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `money.budget` | This month's budgets against what was spent. |  | read | no |
+| `money.correct` | Correct an expense that is noted already: "sorry, that was 400". Never note it a second time with money.spent. | `what`\*, `amount`, `note`, `currency`, `day` | modify | model |
 | `money.dearer` | Subscriptions that cost more than the time before. |  | read | no |
+| `money.forget` | Take out an expense that was noted by mistake. | `what`\* | modify | model |
 | `money.import` | Import a bank or card statement (CSV): what was spent becomes expenses. For "import my bank statement". | `path`, `currency`, `leave_out` | modify | model |
 | `money.invoices` | Invoices that are not paid yet, and how late they are. |  | read | no |
 | `money.month` | A month in money: spending next to the month before, what costs more, subscriptions by the year. | `month` | read | no |
 | `money.outlook` | Bills, subscriptions and debts of the next weeks, with sums. | `days` | read | no |
 | `money.rates` | Exchange rates of Nepal Rastra Bank, and amounts in another currency. | `amount`, `source`, `target` | read | no |
-| `money.spent` | Write down money that was spent: "I spent 350 rupees on a taxi". | `amount`\*, `what`\*, `currency`, `day` | modify | model |
+| `money.spent` | Write down money that was spent: "I spent 350 rupees on a taxi". To correct one that is noted, money.correct. | `amount`\*, `what`\*, `currency`, `day` | modify | model |
 | `money.unusual` | Charges that came twice or are much larger than usual. | `days` | read | no |
 | `money.year` | A tax year in sums: spending by budget, paid invoices, receipts in mail. | `year` | read | no |
 
@@ -356,7 +358,7 @@ An argument with `*` is needed.
 | `reminder.cancel` | Cancel a reminder that is set, so that it does not come. | `what`\* | modify | model |
 | `reminder.list` | Which reminders are set, and when each comes. |  | read | no |
 | `reminder.move` | Move a reminder that is set to another time. | `what`\*, `when`\* | modify | model |
-| `reminder.set` | Remind the owner of something at a time: a message pops up then. For "remind me to ...", not the calendar. | `message`\*, `when`\* | modify | model |
+| `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day or week, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every` | modify | model |
 
 ## renewals
 

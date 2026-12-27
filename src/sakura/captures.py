@@ -523,6 +523,12 @@ class CaptureStore:
         ).fetchall()
         return [_row_expense(row) for row in rows]
 
+    def edit_expense(self, expense_id: int, **changes: str) -> dict[str, Any]:
+        entry = normalize_expense_entry({**self.get_expense(expense_id), **changes})
+        self.db.conn.execute("UPDATE expenses SET amount = ?, currency = ?, note = ?, spent_on = ? WHERE id = ?", (entry["amount"], entry["currency"], entry["note"], entry["spent_on"], int(expense_id)))
+        self.db.conn.commit()
+        return self.get_expense(expense_id)
+
     def drop_expense(self, expense_id: int) -> dict[str, Any]:
         """One that was noted by mistake."""
         item = self.get_expense(expense_id)

@@ -396,6 +396,8 @@ def answer_now(app: Any, text: str) -> InstantAnswer | None:
     result = app.executor.execute(
         capability.id, match.args, actor="user", source="deterministic", ctx=ctx
     )
+    if capability.id == "nepal.calendar" and match.args.get("query") and not (result.output or {}).get("count") and not (result.output or {}).get("today"):
+        return None  # "when is my dentist appointment" is not about a festival
     if result.status == "succeeded":
         try:
             said = capability.answer_fn(ctx, result.args, result.output or {}) if capability.answer_fn else None
