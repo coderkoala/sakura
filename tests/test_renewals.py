@@ -200,6 +200,20 @@ class RenewalCapabilityAndCliTests(RenewalsCase):
         self.assertIsNotNone(empty)
         self.assertIn("No renewals need attention", empty.answer)
 
+    def test_the_model_can_record_an_expiry_from_talking(self):
+        app = self.open_app()
+        asked = app.executor.execute("renewals.add", {"item": "passport", "expires_on": "2028-03", "kind": "passport"}, actor="model", source="model")
+        self.assertEqual(asked.status, "approval_required", asked.error)
+        self.assertIn("2028-03-01", asked.preview["effect"])
+        app.approvals.approve(asked.approval_id, asked.args_digest)
+        done = app.executor.execute("renewals.add", {"item": "passport", "expires_on": "2028-03", "kind": "passport"}, actor="model", source="model", approval_id=asked.approval_id)
+        self.assertEqual(done.status, "succeeded", done.error)
+        self.assertTrue(done.verification["passed"])
+        self.assertEqual([r["item"] for r in app.renewals.list()], ["passport"])
+        self.assertEqual(app.renewals.list()[0]["expires_on"], "2028-03-01")
+        bad = app.executor.execute("renewals.add", {"item": "x", "expires_on": "whenever"}, actor="model", source="model")
+        self.assertEqual(bad.status, "denied")
+
     def test_cli_add_list_radar_show_edit_delete_and_errors(self):
         today = city_today()
         doc = self.tmp / "insurance.pdf"

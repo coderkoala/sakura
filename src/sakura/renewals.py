@@ -447,8 +447,67 @@ def _radar_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
     return radar_lines(output)
 
 
+EXAMPLE_KINDS = ("passport", "visa", "licence", "insurance", "vehicle", "warranty", "domain", "lease", "other")
+
+
+def _month_to_date(value: Any) -> Any:
+    """Accept YYYY-MM as the first of that month, so "March 2028" (which the model renders 2028-03) is taken."""
+    if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}", value.strip()):
+        return value.strip() + "-01"
+    return value
+
+
+def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    entry = normalize_renewal_entry({"item": args["item"], "kind": args.get("kind", "other"), "expires_on": _month_to_date(args["expires_on"]), "lead_days": args.get("lead_days")})
+    return {"mutates": True, "effect": f"track {entry['item']} ({entry['kind']}), expires {entry['expires_on']}, warn {entry['lead_days']} days before", "expires_on": entry["expires_on"], "lead_days": entry["lead_days"]}
+
+
+def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        row = _store(ctx).add(args["item"], kind=args.get("kind", "other"), expires_on=_month_to_date(args["expires_on"]), lead_days=args.get("lead_days"))
+    except RenewalError as exc:
+        raise CapabilityError(str(exc)) from exc
+    return {"id": row["id"], "item": row["item"], "kind": row["kind"], "expires_on": row["expires_on"], "lead_days": row["lead_days"]}
+
+
+def _add_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    try:
+        row = _store(ctx).get(output["id"])
+    except RenewalError as exc:
+        return VerificationResult(False, str(exc), {})
+    good = row["expires_on"] == output["expires_on"] and row["item"] == output["item"]
+    return VerificationResult(good, "the renewal is tracked" if good else "the renewal is not as it was asked for", {})
+
+
+def _add_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    return f"I'll track {output['item']} — expires {output['expires_on']}, and I'll warn you {output['lead_days']} days before."
+
+
 def renewal_capabilities() -> list[Capability]:
     return [
+        Capability(
+            id="renewals.add",
+            description="Record that a document or subscription expires on a date, so Sakura warns before it lapses: a passport, visa, licence, insurance, domain or warranty.",
+            args={
+                "item": ArgSpec("str", "what expires, such as 'passport' or 'bike insurance'", required=True, max_length=MAX_ITEM, pattern=r".*\S.*"),
+                "expires_on": ArgSpec("str", "the expiry date as YYYY-MM-DD (or YYYY-MM for a whole month)", required=True, max_length=10),
+                "kind": ArgSpec("str", "the sort of thing, such as passport, visa, insurance; else other", max_length=40, pattern=r".*\S.*"),
+                "lead_days": ArgSpec("int", "how many days before to warn; a sensible default is used if left out", min_value=0, max_value=3650),
+            },
+            risk=frozenset({"modify"}),
+            permission="write a renewal into the local records",
+            idempotency="each approved call adds one renewal",
+            rollback="sakura renewals delete ID",
+            always_approval=True,
+            preview_fn=_add_preview,
+            run_fn=_add_run,
+            verify_fn=_add_verify,
+            answer_fn=_add_answer,
+            on_shelf=True,
+            model_local_only=True,
+            timeout_s=10.0,
+            phrases=("expires", "expiry", "renew", "passport expires", "insurance expires", "visa expires", "runs out"),
+        ),
         Capability(
             id="renewals.radar",
             description="Show renewals and document expiries inside their lead-time alert window.",

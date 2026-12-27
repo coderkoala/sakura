@@ -513,6 +513,8 @@ class RecordStore:
         known, day = get_kind(kind), today or city_today()
         title = _text(title, "title", MAX_TITLE, required=True, one_line=True)
         values = clean_fields(known, fields or {}, day)
+        if known.id == "budget":
+            every = None  # a budget is monthly by its nature; "monthly" from the user is not a separate recurrence
         if every and known.rule not in ("log", "period"):
             raise RecordError(f"a {known.id} does not come back")
         first = parse_day(due, day) if due else step(day, known.first_after) if known.first_after else None
@@ -600,6 +602,8 @@ class RecordStore:
         item = self.get(record_id, day)
         kind = KINDS[item["kind"]]
         values = clean_fields(kind, {**item["fields"], **(fields or {})}, day)
+        if kind.id == "budget":
+            every = None
         if every and kind.rule not in ("log", "period"):
             raise RecordError(f"a {kind.id} does not come back")
         if kind.id == "medicine" and "stock" in (fields or {}):

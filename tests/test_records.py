@@ -105,6 +105,14 @@ class RecordsCase(unittest.TestCase):
         with self.assertRaises(RecordError):
             self.log("2")
 
+    def test_a_monthly_budget_ignores_a_redundant_recurrence(self):
+        # The user says "monthly budget"; the model adds every=1m, which must not be rejected.
+        made = self.add("budget", "Food", fields={"amount": 5000, "currency": "NPR", "words": "food, groceries"}, every="1m")
+        self.assertEqual(made["kind"], "budget")
+        edited = self.store.edit(made["id"], fields={"amount": 6000}, every="monthly", today=DAY)
+        self.assertEqual(edited["fields"]["amount"], 6000)
+        self.assertEqual([r["title"] for r in self.store.list("budget")], ["Food"])
+
     def test_money_lists_and_stays(self):
         self.add("owed", "Lunch", fields={"who": "Asha", "direction": "me", "amount": 900})
         self.assertEqual(self.log("lunch", 400)["open_amount"], 500)
