@@ -809,7 +809,7 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     kind, fields = _guard(lambda: _add_values(ctx, args))
     # "steps" of a preview are the steps of a plan, and the cards read them as that.
     own = {("what is on it" if name == "steps" else name): value for name, value in fields.items()}
-    return {"mutates": True, "effect": f"add a {kind.id} to your local records", "title": args["title"], **own,
+    return {"mutates": True, "effect": f"add the {kind.id} {args['title']!r} to your local records", "title": args["title"], **own,
             "due": args.get("due") or "", "every": args.get("every") or kind.every}
 
 

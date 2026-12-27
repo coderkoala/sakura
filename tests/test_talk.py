@@ -100,13 +100,37 @@ class SpokenTests(unittest.TestCase):
     def test_an_id_is_not_read_out_where_the_effect_names_the_thing(self):
         effect = "take 'Haircut' on Thursday 31 December, 11:00 to 12:00 out of the calendar"
         for value in ("85c31c6fa2d2", "85c31c6fa2d2@sakura.local", "85c31c6fa2d2@sakura.local#20261231T051500Z"):
-            self.assertEqual(talk.approval_words({"capability_id": "calendar.cancel", "preview": {"effect": effect}, "args": {"what": value, "all": True}}), f"{effect}. all: True.")
+            self.assertEqual(talk.approval_words({"capability_id": "calendar.cancel", "preview": {"effect": effect}, "args": {"what": value, "all": True}}), f"{effect}.")
             self.assertIn("85c31c6fa2d2", talk.approval_words({"capability_id": "drafts.delete", "preview": {"effect": "delete a draft"}, "args": {"what": value}}))
         steps = [{"effect": effect, "step": "calendar.cancel what=x"}, {"effect": "note it", "step": "memory.save content=x"}]
         said = talk.approval_words({"capability_id": "plan.run", "preview": {"steps": steps}}, [{"what": "Haircut, Thursday 31 December, 11:00 [85c31c6fa2d2@sakura.local]"}, {"content": "85c31c6fa2d2"}])
         self.assertEqual(said, f"1: {effect}. 2: note it. content: 85c31c6fa2d2.")
         self.assertEqual(talk.spoken("A cake in sight. \U0001F382\u2764\uFE0F"), "A cake in sight.")
         self.assertIn("what: dentist", talk.approval_words({"capability_id": "calendar.cancel", "preview": {"effect": effect}, "args": {"what": "dentist"}}))
+
+    def test_what_is_worked_out_is_not_said_twice(self):
+        for tool, effect, args, said in (
+            ("reminder.set", "remind you on Tuesday 29 December, 09:00: tea", {"message": "tea", "when": "tomorrow 9am"}, "remind you on Tuesday 29 December, 09:00: tea."),
+            ("radio.switch", "turn Wi-Fi on. It is on now", {"kind": "wifi", "on": True}, "turn Wi-Fi on. It is on now."),
+            ("focus.quiet", "do not disturb for 1 h 30 min", {"minutes": 90}, "do not disturb for 1 hour 30 minutes."),
+            ("reminder.set", "", {"when": "tomorrow 9am"}, "reminder.set. when: tomorrow 9am."),  # without an effect everything is read
+            ("some.tool", "do it", {"when": "tomorrow 9am"}, "do it. when: tomorrow 9am."),
+        ):
+            self.assertEqual(talk.approval_words({"capability_id": tool, "preview": {"effect": effect}, "args": args}), said)
+
+    def test_a_day_is_said_once_and_only_a_foreign_zone(self):
+        def said(effect):
+            with mock.patch.object(talk, "local_timezone_name", return_value="Asia/Kathmandu"):
+                return talk.approval_words({"capability_id": "calendar.add_event", "preview": {"effect": effect}, "args": {}})
+        day, other = "Saturday 2 January 2027", "Sunday 3 January 2027"
+        self.assertEqual(said(f"add 'Lunch': {day} at 13:00 to {day} at 14:00 (Asia/Kathmandu)"), f"add 'Lunch': {day} at 13:00 to 14:00.")
+        self.assertEqual(said(f"add 'Trip': {day} at 13:00 to {other} at 14:00 (Europe/Berlin)"), f"add 'Trip': {day} at 13:00 to {other} at 14:00 (Europe/Berlin).")
+
+    def test_a_file_is_named_in_words(self):
+        path = f"{Path.home()}/Documents/old/health insurance 2026.pdf"
+        self.assertEqual(talk.approval_words({"capability_id": "files.open", "preview": {"effect": f"open {path} in its program"}, "args": {"path": path}}), "open health insurance 2026.pdf in Documents, old in its program.")
+        for outside in ("/etc/hosts", f"{Path.home()}/../other/a.txt"):
+            self.assertIn(outside, talk.approval_words({"capability_id": "files.open", "preview": {"effect": "open it"}, "args": {"path": outside}}))
 
     def test_steps_that_are_only_words(self):
         said = talk.approval_words({"capability_id": "records.add", "preview": {"effect": "add a project Packing", "steps": ["socks", "charger"]}, "args": {"title": "Packing", "steps": ["socks", "charger"]}})

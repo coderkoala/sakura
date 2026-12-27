@@ -15,6 +15,7 @@ import time
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
+from pathlib import Path
 from typing import Any, Callable
 
 from . import alarm, said, truth
@@ -26,6 +27,7 @@ from .instant import find_match
 from .phonebox import board_of
 from .plans import PLAN_ID
 from .proc import CancelToken
+from .system import local_timezone_name
 from .terminal import clean
 
 GREETINGS = {"hey", "hi", "hei", "hello", "ok", "okay", "he", "a", "yo", "key", "say"}
@@ -221,6 +223,8 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"To switch it on: sakura feeds on (\w+)\.?", r"To switch it on, say: turn on the \1 feed.", text)
     text = re.sub(r"\bNPR:? ?([\d,]*\d)(?:\.00\b)?", r"\1 rupees", text)
     text = re.sub(r"([\d,]*\d)(?:\.00\b)? NPR\b", r"\1 rupees", text)
+    text = re.sub(r"\b(\d+) h\b", lambda each: f"{each[1]} hour{'' if each[1] == '1' else 's'}", text)
+    text = re.sub(r"\b(\d+) min\b", lambda each: f"{each[1]} minute{'' if each[1] == '1' else 's'}", text)
     text = re.sub(r"(\d) ?°C\b", r"\1 degrees", text)
     text = re.sub(r"(\d) ?%", r"\1 percent", text)
     text = re.sub(r"(\d) ?([KMGT])i?B\b", lambda each: f"{each[1]} {({'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
@@ -295,6 +299,22 @@ _ID = r"(?:job[_ ])?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
 MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing shows it: Dentist, Monday 11:00 [ID]
 
 
+# These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
+WORKED_OUT = {
+    "reminder.set": {"when", "alarm"}, "reminder.move": {"when", "only"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"},
+    "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how"},
+}
+
+
+def _placed(path: str) -> str:
+    """`/home/me/Documents/old/a.txt` as "a.txt in Documents, old": the same file, in words. Anything outside the home folder is read in full."""
+    inside = path.removeprefix(f"{Path.home()}/").rstrip("/")
+    if inside == path or not inside or ".." in inside.split("/"):
+        return path
+    *folders, name = inside.split("/")
+    return f"{name} in {', '.join(folders) if folders else 'your home folder'}"
+
+
 def _spread(args: dict[str, Any]) -> dict[str, Any]:
     """The fields of a record come as JSON. Read out are their names and values, and not the brackets."""
     try:
@@ -304,22 +324,34 @@ def _spread(args: dict[str, Any]) -> dict[str, Any]:
     return {"fields": None, **{str(name): value if isinstance(value, list) and value else str(value) if value not in (None, "", [], {}) else "empty" for name, value in fields.items()}} if isinstance(fields, dict) and not set(fields) & set(args) else {}
 
 
-def approval_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
+def _all_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
     """Everything that a yes would be for. Every value that the preview does not name is read out too, except the ID of something it does name."""
     preview = payload.get("preview") or {}
 
     def one(effect: str, args: dict[str, Any], tool: str) -> str:
-        which = tool in SAYS_WHICH and bool(effect)
+        which, known = tool in SAYS_WHICH and bool(effect), WORKED_OUT.get(tool, set()) if effect else set()
         args = {**args, **_spread(args)}
         args = {name: ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value for name, value in args.items()}
-        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if value not in (None, "", [], {}, False) and str(value).lower() not in effect.lower() and not (which and name == "what" and MACHINE_ID.fullmatch(str(value)))]
+        for path in sorted((each for each in args.values() if isinstance(each, str) and _placed(each) != each), key=len, reverse=True):
+            effect = effect.replace(path, _placed(path))
+        args = {name: _placed(value) if isinstance(value, str) else value for name, value in args.items()}
+        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and value not in (None, "", [], {}, False) and str(value).lower() not in effect.lower() and not (which and name == "what" and MACHINE_ID.fullmatch(str(value)))]
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
 
     steps = preview.get("steps")
     if steps and all(isinstance(each, dict) for each in steps):  # a plan; the steps of a project are only words
         known = values if values and len(values) == len(steps) else [{"step": step.get("step")} for step in steps]
         return spoken(". ".join(f"{number}: {one(str(step.get('effect') or ''), args, str(step.get('step') or '').partition(' ')[0])}" for number, (step, args) in enumerate(zip(steps, known), start=1)), whole=True)
-    return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}, str(payload.get("capability_id"))), whole=True)
+    return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}, str(payload.get("capability_id")) if preview.get("effect") else ""), whole=True)
+
+
+_SAME_DAY = re.compile(r"\b(\w+day \d{1,2} \w+(?: \d{4})? at )(\d\d:\d\d) to \1(?=\d\d:\d\d)")
+
+
+def approval_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
+    """The question for a yes, as somebody would say it: a day that begins and ends the same is said once, and the owner's own time zone not at all."""
+    text = _SAME_DAY.sub(r"\1\2 to ", _all_words(payload, values))
+    return text.replace(f" ({zone})", "") if (zone := local_timezone_name()) else text
 
 
 # ---------------------------------------------------------------------------
