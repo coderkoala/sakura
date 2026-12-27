@@ -56,6 +56,7 @@ class ReadingTests(unittest.TestCase):
         text = "Note that I paid 1200 for electricity and 800 for internet."
         self.assertIsNone(said.expense(text))
         self.assertEqual(said.expenses(text), [{"amount": "1200", "what": "electricity"}, {"amount": "800", "what": "internet"}])
+        self.assertEqual([each["amount"] for each in said.expenses("I paid 1,200 for electricity and 800 for internet.")], ["1200", "800"])  # as it is heard
         self.assertIsNone(said.expense("I spent four hundred on tea and two hundred on bread."))
         for text in ("I spent 500 on bread and butter.", "I paid 300 for lunch yesterday and 20 for tea."):
             self.assertEqual(said.expenses(text), [], text)

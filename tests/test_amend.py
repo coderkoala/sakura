@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from zoneinfo import ZoneInfo
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -52,6 +53,43 @@ class AmendTests(unittest.TestCase):
         self.assertEqual(self.titles(), ["Dentist"])
         self.do("undo.last")
         self.assertEqual(sorted(self.titles()), ["Dentist", "Team call"])
+
+    def test_an_event_that_repeats(self):
+        monday = self.day + timedelta(days=(0 - self.day.weekday()) % 7)
+        made = self.do("calendar.add_event", summary="Gym", start=f"{monday}T04:00", repeats="monday, thursday", timezone="Asia/Kathmandu")["event"]
+        self.assertIn("DTSTART;TZID=Asia/Kathmandu:", self.app.calendar.raw_text())
+        self.assertEqual(made["repeats"], "FREQ=WEEKLY;BYDAY=MO,TH")
+        zone = ZoneInfo("Asia/Kathmandu")
+        times = lambda: [datetime.fromisoformat(each["start"]).astimezone(zone) for each in self.app.calendar.list_events() if each["summary"] == "Gym"]
+        first = times()
+        self.assertEqual({(each.weekday(), each.hour) for each in first}, {(0, 4), (3, 4)})
+        self.do("calendar.cancel", what="the next gym")
+        self.assertEqual(times(), first[1:])
+        moved = self.do("calendar.move", what="gym", time="18:00")["event"]
+        self.assertNotIn("#", moved["uid"])
+        self.assertEqual(times()[1:], first[2:])
+        self.do("undo.last")
+        self.assertEqual(times(), first[1:])
+        self.do("calendar.cancel", what="gym", all=True)
+        self.assertEqual((times(), self.titles()), ([], ["Dentist", "Team call"]))
+
+    def test_the_first_time_is_on_one_of_the_days(self):
+        thursday = self.day + timedelta(days=(3 - self.day.weekday()) % 7)
+        friday = thursday + timedelta(days=1)
+        event = self.do("calendar.add_event", summary="Choir", start=f"{friday}T19:00", end=f"{friday}T21:00", repeats="thursday")["event"]
+        start, end = (datetime.fromisoformat(event[key]) for key in ("start_local", "end_local"))
+        self.assertEqual((start.weekday(), end - start), (3, timedelta(hours=2)))
+        self.assertIn("it repeats every", self.ask("calendar.add_event", summary="x", start=f"{friday}T19:00", repeats="fortnight").error)
+
+    def test_which_day_is_tomorrow_is_not_left_to_the_model(self):
+        tomorrow = city_today() + timedelta(days=1)
+        self.app.calendar.add_event("Lunch", f"{tomorrow}T12:00:00", f"{tomorrow}T13:00:00")
+        self.assertEqual([(each["title"], each["day"]) for each in self.ask("calendar.list").output["items"]][0], ("Lunch", "tomorrow"))
+
+    def test_a_note_is_changed(self):
+        self.app.memory.add("user", "Trip ideas: tents and a stove")
+        self.do("memory.change", what="tents", text="Trip ideas: two tents and a stove")
+        self.assertEqual([each["content"] for each in self.app.memory.list()], ["Trip ideas: two tents and a stove"])
 
     def test_one_of_two_with_the_same_name(self):
         other = self.day + timedelta(days=1)

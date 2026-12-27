@@ -289,6 +289,9 @@ class AtOnceTests(TalkCase):
         self.talk("I paid 90 for a bus and 60 for tea.", "Undo that.", "Goodbye.", session=session).converse()
         self.assertEqual((kept(), session.asked), (2, []))
 
+    def test_seven_am_as_it_is_heard(self):
+        self.assertEqual(talk.tidy("Gym on Monday at 7 um."), "Gym on Monday at 7 am.")
+
     def test_another_year_is_said(self):
         year = datetime.now().year
         self.assertIn(f"March {year + 2}", talk.spoken(f"It expires {year + 2}-03-01."))

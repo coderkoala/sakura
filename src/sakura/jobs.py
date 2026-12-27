@@ -200,10 +200,10 @@ def _systemd_quote(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def next_month(moment: datetime, day: int) -> datetime:
-    """The same time of day on that day of the next month, or on its last day when it is shorter."""
+def next_month(moment: datetime, day: int, months: int = 1) -> datetime:
+    """The same time of day on that day, one month or more later, or on its last day when it is shorter."""
     here = moment.astimezone()
-    year, month = (here.year + 1, 1) if here.month == 12 else (here.year, here.month + 1)
+    year, month = here.year + (here.month - 1 + months) // 12, (here.month - 1 + months) % 12 + 1
     clock = here.replace(tzinfo=None, year=year, month=month, day=min(day, monthrange(year, month)[1]))
     return clock.astimezone().astimezone(timezone.utc)
 
@@ -498,8 +498,9 @@ class JobManager:
         alarm: bool = False,
         workdays: bool = False,
         month_day: int | None = None,
+        months: int = 1,
     ) -> dict[str, Any]:
-        """`month_day`: one that repeats comes once a month, on that day. `workdays`: one that comes every day leaves out Saturday and Sunday. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
+        """`month_day`: one that repeats comes once in so many `months`, on that day. `workdays`: one that comes every day leaves out Saturday and Sunday. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
         if nag_seconds is not None and nag_seconds < 60:
             raise JobError("ask again after at least a minute")
         if not isinstance(message, str) or not message.strip():
@@ -508,7 +509,7 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"month_day": month_day} if month_day else {})},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"month_day": month_day, "months": months} if month_day else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
@@ -1008,7 +1009,7 @@ class JobManager:
             payload = json.loads(row["payload_json"])
             workdays, month_day = bool(payload.get("workdays")), payload.get("month_day")
             while next_due <= now_dt or (workdays and is_weekend(next_due)):
-                next_due = next_month(next_due, month_day) if month_day else next_due + timedelta(seconds=int(interval))
+                next_due = next_month(next_due, month_day, payload.get("months", 1)) if month_day else next_due + timedelta(seconds=int(interval))
             next_state = "paused" if pause_requested else "scheduled"
         self.db.conn.execute(
             """UPDATE jobs SET state=?, finished_at=?, updated_at=?, exit_code=?, result_json=?,

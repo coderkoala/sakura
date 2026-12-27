@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 220 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 221 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -52,9 +52,9 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `calendar.add_event` | Add a local ICS calendar event (no invitations, preview and undo). | `summary`\*, `start`\*, `end`, `description`, `location`, `timezone` | modify | model |
+| `calendar.add_event` | Add a local ICS calendar event (no invitations, preview and undo). | `summary`\*, `start`\*, `end`, `description`, `location`, `timezone`, `repeats` | modify | model |
 | `calendar.available` | Find free slots in the local calendar inside working hours, respecting events and a buffer. One slot for each free stretch; free_until says how long it goes on. | `duration_minutes`, `period`, `from_date`, `to_date`, `timezone`, `work_start`, `work_end`, `buffer_minutes`, `max_results`, `include_weekends` | read | no |
-| `calendar.cancel` | Take an event out of the calendar. | `what`\* | modify | model |
+| `calendar.cancel` | Take an event out of the calendar. | `what`\*, `all` | modify | model |
 | `calendar.check` | What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended. |  | read | no |
 | `calendar.delete_event` | Delete a local ICS calendar event by UID (preview and undo). | `uid`\* | modify | model |
 | `calendar.edit_event` | Edit a local ICS calendar event by UID (preview and undo). | `uid`\*, `summary`, `start`, `end`, `description`, `location`, `timezone` | modify | model |
@@ -119,7 +119,7 @@ An argument with `*` is needed.
 | `files.checksum` | Show the SHA-256 checksum and size of a file | `path`\* | read | no |
 | `files.duplicates` | Files that are there more than once, by their content, and the room that they take. | `path` | read | no |
 | `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
-| `files.open` | Open a document, picture or film of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it. | `path`\* | modify | model |
+| `files.open` | Open a document, picture, film or folder of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it. | `path`\* | modify | model |
 | `files.pack` | Make a zip file from a file or folder. | `path`\* | modify | model |
 | `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
 | `files.rename` | Give a file or folder another name in the same folder. Nothing is overwritten. | `path`\*, `name`\* | modify | model |
@@ -205,6 +205,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `memory.change` | Change the text of one of the owner's saved notes. | `what`\*, `text`\* | modify | model |
 | `memory.forget` | Delete one of the owner's saved notes, for "forget my ...". | `what`\* | irreversible, modify | always |
 | `memory.save` | Suggest a note; saved only after the user approves it. | `content`\* | modify | always |
 | `memory.search` | Search explicit local user/project memory with SQLite FTS5. | `query`\*, `scope`, `limit` | read | no |
@@ -370,7 +371,7 @@ An argument with `*` is needed.
 | `reminder.cancel` | Cancel a reminder that is set, so that it does not come. | `what`\* | modify | model |
 | `reminder.list` | Which reminders are set, and when each comes. |  | read | no |
 | `reminder.move` | Move a reminder that is set to another time. | `what`\*, `when`\* | modify | model |
-| `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day, week or month, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every`, `alarm` | modify | model |
+| `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every`, `alarm` | modify | model |
 
 ## renewals
 

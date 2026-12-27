@@ -74,6 +74,8 @@ RUNS = frozenset({".desktop", ".sh", ".bash", ".py", ".pl", ".rb", ".js", ".jar"
 def _document(args: dict[str, Any]) -> Path:
     path = Path(args["path"])
     check_sensitive_path(path)
+    if path.is_dir() and not path.is_symlink():
+        return path  # the file manager shows it
     if path.is_symlink() or not path.is_file():
         raise CapabilityError(f"there is no such file: {path}")
     if path.suffix.lower() in RUNS or os.access(path, os.X_OK):
@@ -132,11 +134,11 @@ def opening_capabilities() -> list[Capability]:
             verify_fn=lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and output["entry"] in programs(ctx.env), "the desktop started it"),
             answer_fn=lambda ctx, args, output: f"{output['name']} is open.", phrases=("open", "start", "launch", "run the program"), **shared),
         Capability(
-            id="files.open", description="Open a document, picture or film of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it.",
-            args={"path": ArgSpec("str", "the file", required=True)}, permission="open a file on the screen", idempotency="may open a second window", rollback="close its window",
+            id="files.open", description="Open a document, picture, film or folder of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it.",
+            args={"path": ArgSpec("str", "the file or folder", required=True)}, permission="open a file on the screen", idempotency="may open a second window", rollback="close its window",
             preview_fn=lambda args, ctx: {"mutates": True, "effect": f"open {_document(args)} in its program"}, run_fn=_open_file,
-            verify_fn=lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and Path(output["path"]).is_file(), "the desktop opened it"),
-            answer_fn=lambda ctx, args, output: f"{Path(output['path']).name} is open.", phrases=("open", "open the file", "show me the picture", "play"), **shared),
+            verify_fn=lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and Path(output["path"]).exists(), "the desktop opened it"),
+            answer_fn=lambda ctx, args, output: f"{Path(output['path']).name} is open.", phrases=("open", "open the file", "open the folder", "show me the picture", "play"), **shared),
         Capability(
             id="files.rename", description="Give a file or folder another name in the same folder. Nothing is overwritten.",
             args={"path": ArgSpec("str", "the file", required=True), "name": ArgSpec("str", "the new name, with its ending", required=True, max_length=255)},

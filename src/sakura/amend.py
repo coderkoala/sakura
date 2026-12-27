@@ -14,7 +14,7 @@ from .goals import HORIZONS
 from .records import parse_day
 from .verify import VerificationResult
 
-_NOISE = {"the", "a", "an", "my", "with", "event", "appointment", "meeting", "note", "about", "that", "is", "to"}
+_NOISE = {"next", "upcoming", "the", "a", "an", "my", "with", "event", "appointment", "meeting", "note", "about", "that", "is", "to"}
 
 
 def _words(text: str) -> set[str]:
@@ -42,7 +42,13 @@ def _events(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any]
     last = parse_day(args["to_day"], today) if args.get("to_day") else first if args.get("from_day") else today + timedelta(days=7)
     if last < first:
         raise CapabilityError("the last day is before the first")
-    return [_shown(each) for each in _calendar(ctx).list_events(from_date=first.isoformat(), to_date=last.isoformat())]
+    rows = [_shown(each) for each in _calendar(ctx).list_events(from_date=first.isoformat(), to_date=last.isoformat())]
+    return [{"day": _day_name(datetime.fromisoformat(each["start"]).date(), today), **each} for each in rows]
+
+
+def _day_name(day: date, today: date) -> str:
+    """So that no model has to work out which day is tomorrow."""
+    return {-1: "yesterday", 0: "today", 1: "tomorrow"}.get((day - today).days, f"{day:%A}")
 
 
 def _shown(event: dict[str, Any]) -> dict[str, Any]:
@@ -57,6 +63,9 @@ def _said(event: dict[str, Any]) -> str:
 def _event(ctx: CapabilityContext, what: str) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     coming = [_shown(each) for each in _calendar(ctx).list_events(from_date=city_today().isoformat()) if datetime.fromisoformat(each["end"]) > now]
+    named = [each for each in coming if _words(what) and _words(what) <= set(re.findall(r"[^\W_]+", f"{each['title']} {_said(each)}".casefold()))]
+    if named and "#" in named[0]["uid"] and len({each["uid"].partition("#")[0] for each in named}) == 1:
+        return named[0]  # the next time of one that repeats
     return next((each for each in coming if each["uid"] == what), None) or _one(coming, what, lambda each: f"{each['title']}, {_said(each)} [{each['uid']}]", "coming events")
 
 
@@ -78,7 +87,11 @@ def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any]
 def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old, start, end = _moved(ctx, args)
     before = ctx.calendar.raw_text()
-    event = _shown(ctx.calendar.edit_event(old["uid"], start=start.isoformat(), end=end.isoformat()))
+    if "#" in old["uid"]:  # only this time of one that repeats
+        whole = ctx.calendar.skip(old["uid"])
+        event = _shown(ctx.calendar.add_event(whole["summary"], start.isoformat(), end.isoformat(), description=whole["description"], location=whole["location"]))
+    else:
+        event = _shown(ctx.calendar.edit_event(old["uid"], start=start.isoformat(), end=end.isoformat()))
     return {"event": event, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"move {old['title']!r} to {_said(event)}"}
 
 
@@ -87,14 +100,24 @@ def _was_moved(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, A
     return VerificationResult(good, "it is in the calendar at the new time" if good else "the calendar says something else")
 
 
+def _which_times(old: dict[str, Any], args: dict[str, Any]) -> str:
+    if "#" not in old["uid"]:
+        return f"on {_said(old)}"
+    return "with all its times, past and coming," if args.get("all") else f"on {_said(old)}, only this one time,"
+
+
 def _cancel(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old, before = _event(ctx, args["what"]), ctx.calendar.raw_text()
-    ctx.calendar.delete_event(old["uid"])
+    if "#" in old["uid"] and not args.get("all"):
+        ctx.calendar.skip(old["uid"])
+    else:
+        ctx.calendar.delete_event(old["uid"].partition("#")[0])
     return {"event": old, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"take {old['title']!r} out of the calendar"}
 
 
 def _was_cancelled(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
-    good = all(each["uid"] != output["event"]["uid"] for each in ctx.calendar.list_events())
+    uid = output["event"]["uid"]
+    good = all(each["uid"] != uid and not (args.get("all") and each["uid"].partition("#")[0] == uid.partition("#")[0]) for each in ctx.calendar.list_events())
     return VerificationResult(good, "it is out of the calendar" if good else "it is still in the calendar")
 
 
@@ -115,6 +138,16 @@ def _forget(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 def _forgotten(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     good = all(each["id"] != output["id"] for each in ctx.memory.list(include_expired=True))
     return VerificationResult(good, "the note is gone" if good else "the note is still there")
+
+
+def _rewrite(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    note = _note(ctx, args)
+    return {"id": note["id"], "before": note["content"], "content": ctx.memory.edit(note["id"], args["text"])["content"]}
+
+
+def _rewritten(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = ctx.memory.get(output["id"])["content"] == output["content"]
+    return VerificationResult(good, "the note has the new text" if good else "the note says something else")
 
 
 def _entry(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -178,9 +211,12 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
              {"what": event, "day": ArgSpec("str", "the new day: wednesday, tomorrow or 2026-12-31", max_length=30), "time": ArgSpec("str", "the new time, 24 hours, as 14:30", pattern=r"\d{1,2}:\d{2}")},
              lambda args, ctx: (lambda old, start, end: {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}. Nobody else is told"})(*_moved(ctx, args)),
              _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
-        make("calendar.cancel", "Take an event out of the calendar.", {"what": event},
-             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"take {old['title']!r} on {_said(old)} out of the calendar. Nobody else is told"})(_event(ctx, args["what"])),
-             _cancel, _was_cancelled, lambda ctx, args, output: f"{output['event']['title']} is out of the calendar.", "?undo", ("cancel the meeting", "cancel the appointment", "delete the event")),
+        make("calendar.cancel", "Take an event out of the calendar.", {"what": event, "all": ArgSpec("bool", "of an event that repeats, every time of it and not only the next one")},
+             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"take {old['title']!r} {_which_times(old, args)} out of the calendar. Nobody else is told"})(_event(ctx, args["what"])),
+             _cancel, _was_cancelled, lambda ctx, args, output: f"{output['event']['title']} {_which_times(output['event'], args)} is out of the calendar.", "?undo", ("cancel the meeting", "cancel the appointment", "delete the event")),
+        make("memory.change", "Change the text of one of the owner's saved notes.", {"what": ArgSpec("str", "words of the note, or its number", required=True, max_length=300), "text": ArgSpec("str", "the whole new text", required=True, max_length=4000)},
+             lambda args, ctx: (lambda note: {"mutates": True, "effect": f"change note {note['id']} from {str(note['content'])[:200]!r} to {args['text'][:200]!r}"})(_note(ctx, args)),
+             _rewrite, _rewritten, lambda ctx, args, output: f"The note now says: {output['content']}", "change it back the same way", ("change the note", "edit my note", "correct the note", "update the note")),
         lasting(make("memory.forget", "Delete one of the owner's saved notes, for \"forget my ...\".", {"what": ArgSpec("str", "words of the note, or its number", required=True, max_length=300)},
                      lambda args, ctx: (lambda note: {"mutates": True, "effect": f"delete note {note['id']} for good: {str(note['content'])[:300]}"})(_note(ctx, args)),
                      _forget, _forgotten, lambda ctx, args, output: f"Note {output['id']} is deleted.", "none: it is deleted for good", ("forget", "delete the note", "delete my note", "remove from memory"))),

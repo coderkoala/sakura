@@ -426,6 +426,29 @@ def _base_events(text: str, default_tz: Any) -> list[dict[str, Any]]:
     return events
 
 
+REPEATS = {"day": "FREQ=DAILY", "weekday": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "week": "FREQ=WEEKLY", "month": "FREQ=MONTHLY", "year": "FREQ=YEARLY"}
+
+
+def repeat_rule(said: str) -> tuple[str, set[int]]:
+    """The rule for "week" or for "monday, thursday", and the weekdays that it is about, if it names some."""
+    text = said.strip().lower()
+    if text in REPEATS:
+        return REPEATS[text], set(range(5)) if text == "weekday" else set()
+    days = {WEEKDAYS.index(each[:2].upper()) if re.fullmatch(r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?", each) else -1 for each in re.split(r"[,\s]+(?:and\s+)?", text) if each}
+    if not days or -1 in days:
+        raise CalendarError(f"it repeats every {', '.join(REPEATS)}, or on weekdays such as monday,thursday")
+    return "FREQ=WEEKLY;BYDAY=" + ",".join(WEEKDAYS[each] for each in sorted(days)), days
+
+
+def _times(event: dict[str, Any]) -> list[str]:
+    """One that repeats is written with its zone: 4:00 in Kathmandu is another weekday in UTC."""
+    start, end = (datetime.fromisoformat(event[key]) for key in ("start", "end"))
+    if "zone" not in event:
+        return ["DTSTART:" + _ics_dt(start), "DTEND:" + _ics_dt(end)]
+    zone = _zone(event["zone"])[0]
+    return [*(f"{name};TZID={event['zone']}:{at.astimezone(zone):%Y%m%dT%H%M%S}" for name, at in (("DTSTART", start), ("DTEND", end))), "RRULE:" + event["repeats"]]
+
+
 def _event_lines(event: dict[str, Any], kept: list[str]) -> list[str]:
     return [
         "BEGIN:VEVENT",
@@ -433,8 +456,7 @@ def _event_lines(event: dict[str, Any], kept: list[str]) -> list[str]:
         "DTSTAMP:" + _ics_dt(datetime.fromisoformat(event["updated_at"])),
         "CREATED:" + _ics_dt(datetime.fromisoformat(event["created_at"])),
         "LAST-MODIFIED:" + _ics_dt(datetime.fromisoformat(event["updated_at"])),
-        "DTSTART:" + _ics_dt(datetime.fromisoformat(event["start"])),
-        "DTEND:" + _ics_dt(datetime.fromisoformat(event["end"])),
+        *_times(event),
         *_event_line("SUMMARY", event["summary"]),
         *_event_line("DESCRIPTION", event["description"]),
         *_event_line("LOCATION", event["location"]),
@@ -589,8 +611,10 @@ class CalendarStore:
         location: str = "",
         timezone_name: str | None = None,
         now: datetime | None = None,
+        repeats: str = "",
     ) -> dict[str, Any]:
         tz, tz_name = self.zone(timezone_name)
+        rule, days = repeat_rule(repeats) if repeats else ("", set())
         clean_summary = _clean_text(summary, "summary", MAX_SUMMARY, required=True)
         clean_description = _clean_text(description, "description", MAX_DESCRIPTION, multiline=True)
         clean_location = _clean_text(location, "location", MAX_LOCATION)
@@ -613,8 +637,25 @@ class CalendarStore:
             "created_at": stamp,
             "updated_at": stamp,
         }
-        self._write({}, event)
+        if rule:
+            if days and start_at.astimezone(tz).weekday() not in days:
+                raise CalendarError("the first time is not on one of its weekdays")
+            event["repeats"] = rule
+        self._write({}, {**event, "zone": tz_name} if rule else event)
         return self._out_event(event, tz_name)
+
+    def skip(self, uid: str) -> dict[str, Any]:
+        """Leave out one time of an event that repeats."""
+        event = next((each for each in self.read_events() if each["uid"] == uid), None)
+        if event is None or "repeats" not in event:
+            raise CalendarError("this is not one time of an event that repeats")
+        base, zone, out = uid.partition("#")[0], self._default_zone()[0], []
+        for is_event, lines in _blocks(self.raw_text() or ""):
+            if is_event and lines[-1].strip() == "END:VEVENT" and (read := _read_block(lines, zone))["uid"] == base and "instead_of" not in read:
+                lines = [*lines[:-1], "EXDATE:" + _ics_dt(datetime.fromisoformat(event["start"])), lines[-1]]
+            out += lines
+        write_private_text(self.path, "\r\n".join(out))
+        return event
 
     def edit_event(
         self,
@@ -939,6 +980,17 @@ def _add_words(args: dict[str, Any]) -> dict[str, Any]:
     except CalendarError:
         return {"end": args["start"], **args}  # refused later, with the reason
     start = _in_words(args["start"], zone)
+    if args.get("repeats"):
+        try:
+            days, first = repeat_rule(args["repeats"])[1], datetime.fromisoformat(start)
+            while days and first.weekday() not in days:  # "every Thursday" begins on a Thursday
+                first += timedelta(days=1)
+            if first.strftime("%Y-%m-%d") != start[:10]:
+                old, start = start, first.strftime("%Y-%m-%d") + start[10:]
+                if str(args.get("end", "")).startswith(old[:10]):
+                    args = {**args, "end": start[:10] + args["end"][10:]}
+        except (CalendarError, ValueError):
+            pass  # refused later, with the reason
     if args.get("end"):
         return {**args, "start": start, "end": _in_words(args["end"], zone, start[:10])}
     try:
@@ -955,11 +1007,14 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
         end = parse_datetime(args["end"], tz, "end")
         if end <= start:
             raise CalendarError("calendar end must be after start")
+        if args.get("repeats"):
+            repeat_rule(args["repeats"])
     except CalendarError as exc:
         raise CapabilityError(str(exc)) from exc
+    often = f" every {args['repeats']}, first" if args.get("repeats") else ""
     return {
         "mutates": True,
-        "effect": f"add calendar event {args['summary']!r}: {start.astimezone(tz).isoformat(timespec='minutes')} to {end.astimezone(tz).isoformat(timespec='minutes')} ({tz_name})",
+        "effect": f"add calendar event {args['summary']!r}{often}: {start.astimezone(tz).isoformat(timespec='minutes')} to {end.astimezone(tz).isoformat(timespec='minutes')} ({tz_name})",
         "summary": args["summary"],
         "start": start.astimezone(tz).isoformat(timespec="minutes"),
         "end": end.astimezone(tz).isoformat(timespec="minutes"),
@@ -981,6 +1036,7 @@ def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             description=args.get("description", ""),
             location=args.get("location", ""),
             timezone_name=args.get("timezone"),
+            repeats=args.get("repeats", ""),
         )
     except CalendarError as exc:
         raise CapabilityError(str(exc)) from exc
@@ -1170,9 +1226,10 @@ def calendar_capabilities() -> list[Capability]:
                 "description": ArgSpec("text", "optional notes", max_length=MAX_DESCRIPTION),
                 "location": ArgSpec("str", "optional place", max_length=MAX_LOCATION),
                 "timezone": tz_spec,
+                "repeats": ArgSpec("str", "only when it comes again and again: day, weekday, week, month, year, or its weekdays such as monday,thursday", max_length=80),
             },
             normalize_fn=_add_words,
-            answer_fn=lambda ctx, args, output: f"{output['event']['summary']} is in the calendar: {_day_said(datetime.fromisoformat(output['event']['start_local']))} to {datetime.fromisoformat(output['event']['end_local']):%H:%M}.",
+            answer_fn=lambda ctx, args, output: f"{output['event']['summary']} is in the calendar{' every ' + args['repeats'] + ', first' if args.get('repeats') else ''}: {_day_said(datetime.fromisoformat(output['event']['start_local']))} to {datetime.fromisoformat(output['event']['end_local']):%H:%M}.",
             preview_fn=_add_preview,
             run_fn=_add_run,
             verify_fn=_add_verify,

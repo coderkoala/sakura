@@ -50,6 +50,8 @@ class MonthlyTests(unittest.TestCase):
         self.assertEqual(next_month(at(2027, 1, 31, 9), 31), at(2027, 2, 28, 9))
         self.assertEqual(next_month(at(2027, 2, 28, 9), 31), at(2027, 3, 31, 9))
         self.assertEqual(next_month(at(2027, 12, 1, 9), 1), at(2028, 1, 1, 9))
+        self.assertEqual(next_month(at(2027, 3, 5, 9), 5, 12), at(2028, 3, 5, 9))
+        self.assertEqual(next_month(at(2028, 2, 29, 9), 29, 12), at(2029, 2, 28, 9))
 
     def test_a_monthly_reminder(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.closing(make_app(Path(folder).resolve())) as app:

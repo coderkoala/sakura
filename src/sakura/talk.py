@@ -64,6 +64,7 @@ def words(text: str) -> str:
 
 def tidy(text: str) -> str:
     """What the recogniser wrote, as somebody would have typed it."""
+    text = re.sub(r"\b(\d{1,2}(?::\d\d)?) um\b", r"\1 am", text)  # "seven am", heard as "7 um"
     return " ".join(FILLERS.sub("", text.replace("<unk>", " ")).split())
 
 
