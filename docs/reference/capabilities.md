@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 222 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 223 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -122,6 +122,7 @@ An argument with `*` is needed.
 | `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
 | `files.open` | Open a document, picture, film or folder of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it. | `path`\* | modify | model |
 | `files.pack` | Make a zip file from a file or folder. | `path`\* | modify | model |
+| `files.read` | Read what a document says, to answer about it or sum it up: text, PDF, Word, EPUB. A long one comes in parts. | `path`\*, `part` | read | no |
 | `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
 | `files.rename` | Give a file or folder another name in the same folder. Nothing is overwritten. | `path`\*, `name`\* | modify | model |
 | `files.search` | Search files on this computer by extension, size, name and depth, and folders by name. | `root`, `extensions`, `min_size`, `name_contains`, `max_depth`, `limit` | read | no |

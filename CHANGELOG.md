@@ -11,6 +11,7 @@
 - Fixed: several things in one request failed when a value had a space in it, such as "Lunch with Sita". Two expenses in one sentence were noted as one.
 - Fixed: a program for speech that ended while it started was sometimes taken as ready.
 - New: read what you copied, after a yes each time, and copy a text (`screen.copied`, `screen.copy`).
+- New: ask what a document says, or for a summary: text, PDF, Word and EPUB (`files.read`).
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

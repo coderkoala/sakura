@@ -499,7 +499,7 @@ def doing_capabilities() -> list[Capability]:
              "read names of files", _recent, lambda ctx, args, output: [f"- {each['name']} ({_local(each['at'])}): {each['path']}" for each in output["items"]] or [f"Nothing like that is in {output['folder']}."],
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
         make("reminder.set", "Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For \"remind me to ...\", not the calendar.",
-             {"message": ArgSpec("str", "what to be reminded of, in the owner's words", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),
+             {"message": ArgSpec("str", "what to be reminded of, in the owner's words and in the language of this request", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),
               "every": ArgSpec("str", "only when it comes again and again: every morning is day, Monday to Friday is weekday, the first of every month is month with its next date as when", choices=tuple(EVERY)),
               "alarm": ArgSpec("bool", "it rings until it is stopped: for \"wake me up\" and \"set an alarm\"")},
              _remind_effect, _remind, _reminded,

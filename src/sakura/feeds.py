@@ -346,7 +346,7 @@ def feed_capabilities() -> list[Capability]:
              (("how is the air", {}), ("do I need a mask today", {}), ("what is the air quality", {})), ("air quality", "pollution", "smog", "jogging", "running", "cycling", "go outside"), lambda data, given: {}),
         make("money.rates", "Exchange rates of Nepal Rastra Bank, and amounts in another currency.", rate_lines, money,
              (("what is the dollar rate", {}), ("exchange rates", {}), ("convert 100 USD to NPR", {"amount": "100", "source": "usd", "target": "npr"}),
-              ("how much is 100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"}), ("100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"})), ("exchange rate", "dollar", "currency"), converted),
+              ("how much is 100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"}), ("100 USD in NPR", {"amount": "100", "source": "usd", "target": "npr"})), ("exchange rate", "dollar", "dollars", "euros", "in rupees", "currency"), converted),
         make("system.support", "Until when this Ubuntu gets updates.", support_lines, {},
              (("how long is this ubuntu supported", {}), ("when does my ubuntu reach end of life", {})), ("end of life",), lambda data, given: {"release": release()}),
     ]

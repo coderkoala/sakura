@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+from .said import foreign_money
 from .capabilities import ArgSpec, Capability, CapabilityError
 
 # About fifty words that cannot change what is asked. "why", "how", "not", "can", "if" and "was" are not here.
@@ -333,6 +334,9 @@ def _compiled(capability: Capability) -> list[Template]:
     return templates
 
 
+POINTS = {"it", "that", "them", "those"}
+
+
 def find_match(text: str, capabilities: Iterable[Capability], *, require_ready: bool = True) -> Match | None:
     raw_tokens = tokens_of(text)
     if not raw_tokens:
@@ -367,6 +371,8 @@ def find_match(text: str, capabilities: Iterable[Capability], *, require_ready: 
         candidates = [match for match in candidates if match.rank[1] == most_literal]
     if len(candidates) != 1:
         return None
+    if (POINTS & set(raw_tokens)) - set(tokens_of(candidates[0].example)):
+        return None  # "when do I have to pay it" is about what was said before, and not about tax
     return candidates[0]
 
 
@@ -388,6 +394,7 @@ class InstantAnswer:
 def answer_now(app: Any, text: str) -> InstantAnswer | None:
     """Match, run through the executor, and format a short answer. None means: let the model have the question."""
     started = time.monotonic()
+    text = foreign_money(text)
     match = find_match(text, app.registry.list(), require_ready=True)
     if match is None:
         return None

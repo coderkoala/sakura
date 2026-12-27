@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest import mock
 
 from sakura import doing, said
-from sakura.instant import answer_now
+from sakura.builtins import default_registry
+from sakura.instant import answer_now, find_match
 from support import make_app
 
 
@@ -41,6 +42,17 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(said.expense("I just paid 1,200 for the taxi today."), {"amount": "1200", "what": "the taxi"})
         for text in ("I spent 20 dollars on a book.", "I spent 300 rupees on tea yesterday.", "I spent two hours on this.", "I spent 300 on tea and I paid 50 for the bus."):
             self.assertIsNone(said.expense(text), text)
+
+    def test_dollars_in_words(self):
+        for text in ("What's two hundred dollars in rupees?", "what is $200 in rupees", "How much is 200 dollars?", "how much are 200 US dollars in Nepali rupees"):
+            self.assertEqual(said.foreign_money(text), "how much is 200 USD in NPR", text)
+        for text in ("How much is it?", "What is 5 km in miles?", "How much is a pound of rice?", "What is 200 plus 5?"):
+            self.assertEqual(said.foreign_money(text), text)
+
+    def test_a_question_that_points_back_is_not_matched(self):
+        tools = default_registry().list()
+        self.assertIsNone(find_match("When do I have to pay it?", tools))
+        self.assertEqual(find_match("When do I have to pay tax?", tools).capability.id, "nepal.tax")
 
     def test_the_first_of_every_month(self):
         for text in ("Remind me to pay rent on the first of every month at nine in the morning.", "Remind me on the 1st of every month at 9 am to pay rent."):

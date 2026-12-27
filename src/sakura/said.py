@@ -161,6 +161,19 @@ def expense(text: str) -> dict[str, Any] | None:
     return {"amount": str(amount), "what": match["what"].strip()} if amount else None
 
 
+FOREIGN = {"dollar": "USD", "us dollar": "USD", "euro": "EUR", "pound": "GBP", "indian rupee": "INR", "$": "USD", "€": "EUR", "£": "GBP"}
+ABROAD = re.compile(r"(?:what(?:'s| is| are)|how much (?:is|are)|convert) (?:(?P<sign>[$€£]) ?)?(?P<n>[\w,. ]+?)(?: (?P<name>us dollar|dollar|euro|pound|indian rupee)s?)?(?: (?:in|to|into) (?:nepali |nepalese )?(?:rupees|npr|nrs))?", re.I)
+
+
+def foreign_money(text: str) -> str:
+    """"What's two hundred dollars in rupees?" the way the tool for rates has it. Anything else stays as it is."""
+    match = ABROAD.fullmatch(text.strip().rstrip("?.!").replace("’", "'"))
+    code = FOREIGN.get((match["sign"] or match["name"] or "").lower()) if match else None
+    plain = match["n"].replace(",", "") if match else ""
+    amount = plain if re.fullmatch(r"\d+(?:\.\d+)?", plain) else number(match["n"]) if match else None
+    return f"how much is {amount} {code} in NPR" if code and amount else text
+
+
 def expenses(text: str) -> list[dict[str, Any]]:
     """Two or more in one sentence, each with its own amount: "I paid 1200 for electricity and 800 for internet". Empty when any part is not plain."""
     said = re.sub(r"(?: today)?[.!]*$", "", text.strip(), flags=re.I)

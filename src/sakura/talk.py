@@ -187,6 +187,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
             lines.append(line if line[-1] in ".!?:;,।" else line + ".")
     text = " ".join(lines)
     text = re.sub(r"\bRs\.? ?([\d,.]*\d)", r"\1 rupees", text)
+    text = re.sub(r" ?\?undo (?:takes|puts|brings|restores)[^.]*\.", "", text)  # it is said: undo that
     text = re.sub(r"%(?=\w)", "% ", text)
     text = re.sub(r"To switch it on: sakura feeds on (\w+)\.?", r"To switch it on, say: turn on the \1 feed.", text)
     text = re.sub(r"\bNPR:? ?([\d,]*\d)(?:\.00\b)?", r"\1 rupees", text)
