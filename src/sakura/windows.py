@@ -4,6 +4,7 @@ The script reports through the log of the user's session. So it reports programs
 """
 
 import json
+import re
 import secrets
 import tempfile
 
@@ -70,8 +71,10 @@ def pick(found: list[dict], program: str) -> dict:
         if not front:
             raise kit.Fail("no window is in front")
         return front[0]
-    wanted = program.casefold().replace(" ", "")
-    fits = [each for each in found if wanted in each["program"].replace("-", "").replace("_", "")]
+    def bare(name: str) -> str:
+        return re.sub(r"[\s_-]", "", name.casefold())  # "Google Chrome" is google-chrome
+
+    fits = [each for each in found if bare(program) and bare(program) in bare(each["program"])]
     if not fits:
         raise kit.Fail(f"no window of {program} is open. Open: {', '.join(sorted({each['program'] for each in found})) or 'none'}")
     return sorted(fits, key=lambda each: (not each["front"], each["minimized"]))[0]

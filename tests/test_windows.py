@@ -53,6 +53,11 @@ class WindowTests(LibraryCase):
         self.changes("windows.arrange", action="minimize", program="konsole")
         self.assertIn("Open: firefox, konsole", self.fails("windows.arrange", action="show", program="blender"))
 
+    def test_a_name_with_a_hyphen(self):
+        self.computer["windows"][1]["program"] = "google-chrome"
+        for said in ("google-chrome", "Google Chrome", "chrome"):
+            self.assertEqual(self.preview("windows.arrange", action="show", program=said), "show the window of google-chrome")
+
     def test_closing(self):
         self.changes("windows.close", program="firefox")
         self.computer["asks_to_save"] = True

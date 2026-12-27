@@ -27,6 +27,7 @@
 - Fixed: the spoken question for joining PDFs read the files out garbled. They are now named one after the other, in their order.
 - Fixed: a value was left out of a spoken question when it only happened to be part of another one, such as 10 in "10:00".
 - Changing or deleting a calendar event names its day instead of its ID, and tidying a repository names the branches that go.
+- Fixed: a window whose program has a hyphen in its name, such as google-chrome, could not be shown, minimized or closed.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.
