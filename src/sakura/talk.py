@@ -11,6 +11,7 @@ import re
 import subprocess
 import threading
 import time
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from typing import Any, Callable
@@ -56,6 +57,12 @@ MOST_TO_APPROVE = 60
 MOST_LINES = 3
 MOST_IN_A_ROW = 15  # short things of a list, such as what to buy
 MOST_WHEN_IT_FAILS = 25
+MODEL_STARTS_WITHIN = 180.0  # seconds; a large model is read from the disk first
+STILL_WORKS = "Timers, reminders, lists and other plain requests still work. The reason is on the screen."
+WITHOUT_A_MODEL = {
+    "model_unavailable": f"The language model is not running, and I could not start it. {STILL_WORKS}",
+    "model_verification_failed": f"The language model is not installed, or its files are not as they should be. {STILL_WORKS}",
+}
 
 
 def words(text: str) -> str:
@@ -321,6 +328,8 @@ class Talk:
         self._rest: list[str] = []
         self._token: CancelToken | None = None
         self._all_mine = False  # in a conversation everything that is said is for Sakura
+        self._waking: threading.Thread | None = None
+        self._told_to_wait = False
         self._did: list[str] = []
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
@@ -330,6 +339,8 @@ class Talk:
 
     def _meanwhile(self, event: dict[str, Any]) -> bool:
         """Runs beside the conversation. True when the event has been dealt with."""
+        if event["event"] == "speech" and self._all_mine and self._token is None and not self.ears.saying:
+            self._wake()
         if event["event"] != "heard" or (self._token is None and not self.ears.own_voice(event)):
             return False
         text, saying = words(event["text"]), words(self.ears.saying)
@@ -368,9 +379,42 @@ class Talk:
         self._last = now
         return self.ears.say(now) if self.aloud else True
 
+    def _wake(self) -> None:
+        """After a while without questions the model server lets go of the model. It is loaded again while somebody still speaks."""
+        if self._waking is not None and self._waking.is_alive() or not self.app.config.gateway_preload_model:
+            return
+
+        def load() -> None:
+            with suppress(Exception):  # the question itself reports what is wrong
+                if self._provider().is_asleep() and (preload := self.app.planner.preload()) is not None:
+                    preload()
+
+        self._waking = threading.Thread(target=load, daemon=True)
+        self._waking.start()
+
+    def _provider(self) -> Any:
+        return self.app.planner.models.resolve(self.app.config.default_role).provider
+
+    def _ask(self, text: str, token: CancelToken) -> Any:
+        """Ask, and when the model server had to be started for it, wait and ask again: nobody should have to say it twice."""
+        result = self.session.ask(text, cancel_token=token)
+        if result.status != "model_unavailable" or not (result.model_start or {}).get("ok"):
+            return result
+        self._told_to_wait = True
+        self.tell("sakura", "The language model was not running. It is starting now.")
+        if self.aloud:
+            self.ears.say(["The language model was not running. I am starting it, one moment."], wait=False)
+        until = self.clock() + MODEL_STARTS_WITHIN
+        while self.clock() < until and not token.is_cancelled():
+            with suppress(Exception):
+                if self._provider().health().ok:
+                    break
+            token.event.wait(1.0)
+        return self.session.ask(text, cancel_token=token)
+
     def _one_moment(self, token: CancelToken) -> None:
         """Silence would sound like nobody heard."""
-        if self.aloud and self._token is token and not self.ears.saying:
+        if self.aloud and self._token is token and not self.ears.saying and not self._told_to_wait:
             self.ears.say(["One moment."], wait=False)
 
     # approvals
@@ -447,12 +491,12 @@ class Talk:
             self.say(done)
             return done
         since = truth.newest(self.app)
-        self._shown, self._token = [], CancelToken()
+        self._shown, self._token, self._told_to_wait = [], CancelToken(), False
         patience = threading.Timer(self.patience, self._one_moment, args=(self._token,))
         patience.daemon = True
         patience.start()
         try:
-            result = self.session.ask(text, cancel_token=self._token)
+            result = self._ask(text, self._token)
         finally:
             self._token = None
             patience.cancel()
@@ -467,6 +511,8 @@ class Talk:
         if self._next is None and result.status != "cancelled":
             if result.status == "succeeded":
                 self.say(aloud)
+            elif result.status in WITHOUT_A_MODEL:
+                self.say(WITHOUT_A_MODEL[result.status])
             elif len(said.split()) <= MOST_WHEN_IT_FAILS:
                 self.say(said)
             else:

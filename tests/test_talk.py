@@ -208,6 +208,44 @@ class ConversationTests(TalkCase):
             talking.converse(once=True)
             self.assertEqual(session.asked, asked)
 
+    def model_that_starts(self, ok, *, health=(False, True)):
+        session, states = Session(), deque(health)
+        session.ask = lambda text, cancel_token=None: session.asked.append(text) or (
+            PlanResult("succeeded", answer="Two.") if len(session.asked) > 1 else PlanResult("model_unavailable", error="connection refused", model_start={"attempted": True, "ok": ok}))
+        provider = mock.Mock()
+        provider.health.side_effect = lambda: mock.Mock(ok=states.popleft() if states else True)
+        return session, provider
+
+    def test_a_model_that_has_to_start_is_waited_for(self):
+        session, provider = self.model_that_starts(True)
+        talking = self.talk("What is one and one?", "Goodbye.", session=session)
+        with mock.patch.object(talking, "_provider", return_value=provider):
+            talking.converse()
+        self.assertEqual((session.asked, provider.health.call_count), (["What is one and one?"] * 2, 2))
+        self.assertIn("I am starting it", self.mouth.spoken[0])
+        self.assertEqual(self.mouth.spoken[1], "Two.")
+
+    def test_a_model_that_cannot_start_is_said_in_plain_words(self):
+        session, provider = self.model_that_starts(False)
+        talking = self.talk("What is one and one?", "Goodbye.", session=session)
+        with mock.patch.object(talking, "_provider", return_value=provider):
+            talking.converse()
+        self.assertEqual((len(session.asked), self.mouth.spoken[0]), (1, talk.WITHOUT_A_MODEL["model_unavailable"]))
+        session.ask = lambda text, cancel_token=None: PlanResult("model_verification_failed", error="file missing " * 20)
+        self.talk("One?", "Goodbye.", session=session).converse()
+        self.assertIn("not installed", self.mouth.spoken[0])
+        self.assertIn("connection refused", str(self.shown))  # the reason is there to read
+
+    def test_a_sleeping_model_wakes_while_somebody_speaks(self):
+        talking, loaded = self.talk(), []
+        for asleep, mine in ((True, False), (False, True), (True, True)):
+            talking._all_mine = mine
+            with mock.patch.object(talking, "_provider", return_value=mock.Mock(is_asleep=lambda: asleep)), mock.patch.object(self.app.planner, "preload", return_value=lambda: loaded.append(1)):
+                self.assertFalse(talking._meanwhile({"event": "speech", "began": 1.0}))
+                if talking._waking:
+                    talking._waking.join(5)
+        self.assertEqual(loaded, [1])
+
     def test_again_and_go_on(self):
         session = Session()
         session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="This is a sentence of seven words. " * 20)
