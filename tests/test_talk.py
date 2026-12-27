@@ -21,6 +21,7 @@ from support import make_app
 from sakura import desk, ears, rules_cli, talk, talk_cli
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
+from sakura.phonebox import board_of
 from sakura.config import ConfigError, config_from_dict
 from sakura.context import system_prompt
 from sakura.planner import PlanResult
@@ -264,6 +265,30 @@ class AtOnceTests(TalkCase):
                 session = Session()
                 self.talk(said, session=session).converse(once=True)
                 self.assertEqual((session.asked, execute.called), (asked, not asked))
+
+    def test_plain_requests_need_no_model_and_undo_that_takes_them_back(self):
+        session = Session()
+        self.talk("I spent four hundred and fifty rupees on lunch.", "Undo that.", "Add milk, eggs and bread to my shopping list.", "Undo that.", "Remind me in twenty minutes to take the rice off.", "Undo it please.", "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, [])
+        heard = self.mouth.spoken
+        self.assertEqual(heard[0], "Noted: 450 rupees for lunch.")
+        self.assertIn("Undone: note 450 rupees for lunch", heard[1])
+        self.assertEqual(heard[2], "Milk, eggs and bread are on your Shopping list.")
+        self.assertIn("Undone: put milk on Shopping", heard[3])
+        self.assertRegex(heard[4], r"I will remind you (today|tomorrow) at .+: Take the rice off\.")
+        self.assertIn("Undone: remind you on", heard[5])
+        self.assertEqual(self.app.captures.expenses(), [])
+        self.assertEqual(self.app.jobs.list("scheduled"), [])
+        self.assertFalse(board_of(self.app, "Shopping"))
+
+    def test_undo_that_leaves_older_things_to_the_screen(self):
+        self.app.executor.execute("money.spent", {"amount": "10", "what": "tea"}, actor="user", source="deterministic")
+        self.app.db.conn.execute("UPDATE undo_records SET created_at = '2026-01-01T00:00:00+00:00'")
+        self.app.db.conn.commit()
+        session = Session()
+        self.talk("Undo that.", session=session).converse(once=True)
+        self.assertEqual(session.asked, ["Undo that."])
+        self.assertEqual(len(self.app.captures.expenses()), 1)
 
     def test_anything_more_is_for_the_model(self):
         for said in ("Pause the music at ten.", "Lock the screen and delete my notes.", "Do not pause the music.", "Why is the screen locked?", "Set the volume to 300%.", "The sound is terrible.", "Run the shell command.", "Turn the volume down when I am in a call."):

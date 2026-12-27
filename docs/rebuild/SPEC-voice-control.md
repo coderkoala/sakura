@@ -49,6 +49,8 @@ chosen by its pitch (222 Hz; the first candidate, chitwan, has 144 Hz). `ears.fo
 
 1. The microphone is open only in `sakura talk`, `sakura voice record` and the service of `sakura listen on`.
 2. Sound is never written to a disk. What is said without the name is shown and kept nowhere.
+   A change that was said in plain words (`said.py`: a reminder, an expense, things for a list) is the owner's own command, so it is done at once and repeated aloud. "Undo that" runs at
+   once only for a change of the last ten minutes in the owner's records, a list or the calendar; everything else about undo is decided on the screen.
 3. A spoken yes counts only when `undoable()` holds (for a plan: when each of its steps can be undone), every value was read out, and it began after Sakura had finished speaking. Two tries, then it is a no.
 4. No answers while the screen is locked, as far as the desktop says so (`org.freedesktop.ScreenSaver`).
 5. What is in `talk.AT_ONCE`, and a timer, runs as the owner's own order when the whole sentence matches. Only harmless changes that are seen at once belong there.

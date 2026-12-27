@@ -1,0 +1,135 @@
+"""What somebody says in plain words, read without a model: a reminder, an expense, things for a list. And days that do not fit.
+
+Everything here gives None when it is not sure. The model takes it from there.
+"""
+
+import re
+from datetime import date, timedelta
+from typing import Any
+
+from .jobs import JobError, parse_when
+
+ONES = {word: number for number, word in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+TENS = {word: number * 10 for number, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), start=2)}
+SCALES = {"hundred": 100, "thousand": 1000, "lakh": 100_000, "lakhs": 100_000}
+WEEK = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+MORE_TO_DO = re.compile(r"\b(?:and|then|also) (?:please )?(?:add|put|remind|set|open|play|turn|send|write|text|schedule|cancel|move|delete|tell|show|spent|paid|i)\b|\bthen\b", re.I)
+REMIND = re.compile(r"(?:please )?(?:(?:can|could) you )?remind me (?P<rest>.+)", re.I)
+SPENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:spent|paid) (?P<n>.+?)(?: (?:rupees|rs|npr|nepali rupees))? (?:on|for) (?P<what>.+)", re.I)
+LIST = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:add|put) (?P<what>.+?) (?:to|on|onto|in) (?:my |the |our )?(?P<name>[\w' -]+?) list(?: please)?", re.I)
+OTHER_DAY = re.compile(r"\b(?:yesterday|today|tomorrow|last|ago|on|this|" + "|".join(WEEK) + r")\b", re.I)
+
+
+def number(text: str) -> int | None:
+    """450, 1,200, "four hundred and fifty" and "two thousand three hundred"."""
+    said = text.lower().strip()
+    if re.fullmatch(r"\d{1,3}(?:,\d{2,3})+|\d{1,9}", said):
+        return int(said.replace(",", ""))
+    total = part = 0
+    before = ""  # the kind of the word before: "twenty thirty" is not a number
+    for word in re.sub(r"-", " ", said).split():
+        if word == "and" and before == "scale":
+            continue
+        if word in ("a", "an") and not before:
+            part, before = 1, "one"
+        elif word in ONES and before in ("", "scale") or word in ONES and before == "ten" and 0 < ONES[word] < 10:
+            part, before = part + ONES[word], "one"
+        elif word in TENS and before in ("", "scale"):
+            part, before = part + TENS[word], "ten"
+        elif word in SCALES and before in ("one", "ten") or word in SCALES and word != "hundred" and before == "scale" and part:
+            if word == "hundred":
+                part *= 100
+            else:
+                total, part = total + part * SCALES[word], 0
+            before = "scale"
+        else:
+            return None
+    return total + part if before else None
+
+
+def _when(text: str) -> str | None:
+    """`+20m` or `friday 7:30 pm` from "in twenty minutes" and "on Friday at seven thirty p.m."."""
+    said = " ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).replace(",", " ").split())
+    if match := re.fullmatch(r"in (?:(half an)|(.+?)) (minute|hour)s?", said):
+        count = 0.5 if match[1] else number(match[2])
+        minutes = int(count * (60 if match[3] == "hour" else 1)) if count else 0
+        return f"+{minutes}m" if 1 <= minutes <= 7 * 24 * 60 else None
+    if match := re.fullmatch(r"(.*?\bat )?((?:[a-z]+)(?:[ -][a-z]+){0,2}?) ([ap]m|in the (?:morning|afternoon|evening))", said):  # a clock in words
+        parts = match[2].replace("-", " ").split()
+        hour, minute = ONES.get(parts[0]), number(" ".join(parts[1:])) if parts[1:] else 0
+        if hour and hour <= 12 and minute is not None and minute < 60:
+            said = f"{match[1] or 'at '}{hour}:{minute:02d} {match[3]}"
+    if match := re.fullmatch(r"(.*?)\b(\d{1,2}(?::\d{2})?) in the (morning|afternoon|evening)", said):
+        said = f"{match[1]}{match[2]} {'am' if match[3] == 'morning' else 'pm'}"
+    clock = re.search(r"\b\d{1,2}(:\d{2})?( [ap]m|[ap]m)?$", said)
+    if clock and not clock[2]:
+        return None  # "at seven": in the morning or in the evening?
+    if not clock and not re.search(r"\b(?:tomorrow|tonight|noon|morning|afternoon|evening|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$", said):
+        return None
+    try:
+        parse_when(said)
+    except (JobError, ValueError):
+        return None
+    return said
+
+
+def reminder(text: str) -> dict[str, Any] | None:
+    """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
+    said = re.sub(r"(?: please)?[.!?]*$", "", text.strip(), flags=re.I)
+    said = re.sub(r"\b([ap])\.m\b", r"\1m", said, flags=re.I)
+    if MORE_TO_DO.search(said) or not (match := REMIND.fullmatch(said)):
+        return None
+    rest = match["rest"]
+    tries = [(rest[3:each.start()], rest[each.start():].strip()) for each in re.finditer(r"\s", rest)] if rest.lower().startswith("to ") else \
+        [(rest[each.end():], rest[:each.start()]) for each in re.finditer(r",? to ", rest)]
+    for what, when in tries:
+        if what.strip() and re.match(r"(?:in|at|on|tomorrow|tonight|this|next|today)\b", when, re.I) and (moment := _when(when)):
+            what = what.strip(" ,.")
+            return {"message": what[:1].upper() + what[1:], "when": moment}
+    return None
+
+
+def expense(text: str) -> dict[str, Any] | None:
+    """"I spent four hundred and fifty rupees on lunch". Another currency or another day is for the model."""
+    said = re.sub(r"(?: today)?[.!]*$", "", text.strip(), flags=re.I).replace("’", "'")
+    if MORE_TO_DO.search(said.partition(" ")[2]) or not (match := SPENT.fullmatch(said)) or OTHER_DAY.search(match["what"]):
+        return None
+    amount = number(re.sub(r"^(?:rs\.?|npr) ?", "", match["n"], flags=re.I))
+    return {"amount": str(amount), "what": match["what"].strip()} if amount else None
+
+
+def for_a_list(text: str) -> tuple[str, list[str]] | None:
+    """The list and what goes on it: "Add milk, eggs and bread to my shopping list"."""
+    said = re.sub(r"[.!]*$", "", text.strip())
+    if MORE_TO_DO.search(said) or not (match := LIST.fullmatch(said)):
+        return None
+    things = [each.strip(" .") for each in re.split(r",\s*(?:and )?|\s+and\s+", match["what"])]
+    things = [re.sub(r"^(?:some|a|an) ", "", each, flags=re.I) for each in things if each]
+    return (match["name"].strip(), things) if things and len(things) <= 12 and all(len(each.split()) <= 8 for each in things) else None
+
+
+# days
+
+DAY_KEYS = {"start", "day", "when", "due", "date", "from_day", "from_date"}
+
+
+def wrong_day(text: str, args: dict[str, Any], today: date) -> str:
+    """The words for the model when somebody said Friday and the call has a date that is a Thursday. Empty when it fits or cannot be known."""
+    named = {each.capitalize() for each in re.findall(r"\b(" + "|".join(WEEK) + r")\b", text, re.I)}
+    if len(named) != 1 or re.search(r"\b(?:before|after|except|until|till|since|every|not|from|week|weeks|than)\b|day's\b", text, re.I):
+        return ""
+    [name] = named
+    given = [str(value) for key, value in args.items() if key in DAY_KEYS]
+    for step in args["steps"] if isinstance(args.get("steps"), list) else []:
+        given += [each[1] for each in re.finditer(r"\b(?:" + "|".join(sorted(DAY_KEYS)) + r")=['\"]?(\d{4}-\d{2}-\d{2})", str(step))]
+    for value in given:
+        try:
+            day = date.fromisoformat(value[:10])
+        except ValueError:
+            continue
+        if WEEK[day.weekday()] != name:
+            ahead = today + timedelta(days=(WEEK.index(name) - today.weekday()) % 7)
+            return (f"{day} is a {WEEK[day.weekday()]}, but the user said {name}. The coming {name} is {ahead}, the one before it {ahead - timedelta(days=7)}. "
+                    "Nothing was done. Call it again with the right date, and give the user that date.")
+    return ""

@@ -749,6 +749,9 @@ class Database:
             self.conn.commit()
         try:
             self.conn.execute("PRAGMA secure_delete = ON")
+            from .undo import forget_gone
+
+            forget_gone(self.conn)
             self.conn.execute("VACUUM")
             try:
                 self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

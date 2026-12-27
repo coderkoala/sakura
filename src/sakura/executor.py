@@ -736,6 +736,7 @@ class Executor:
         verification: VerificationResult | None = None
         error: str | None = None
         status = "failed"
+        watch = self.undo_store.watch() if mutating and self.undo_store is not None and capability_id != "undo.last" else None
         try:
             output = capability.run(run_ctx, normalized)
             if not isinstance(output, dict):
@@ -776,6 +777,7 @@ class Executor:
                     error = verification.message
 
         exit_code = None
+        row_actions, whole = watch.stop() if watch is not None else ([], True)
         undo_actions = None
         undo_summary = ""
         if isinstance(output, dict):
@@ -786,6 +788,11 @@ class Executor:
             undo_summary = str(output.pop("_undo_summary", "") or "")
             if isinstance(raw_actions, list) and raw_actions:
                 undo_actions = raw_actions
+        if whole and row_actions:
+            undo_actions = [*(undo_actions or []), *row_actions]
+            undo_summary = undo_summary or str((preview or {}).get("effect") or "")
+        elif not whole:
+            undo_actions = None
         audit_id = self._record(
             audit_context=audit_context,
             request_id=request_id,
@@ -820,6 +827,8 @@ class Executor:
             except Exception as exc:
                 if isinstance(output, dict):
                     output["undo_record_error"] = f"{type(exc).__name__}: {exc}"
+        elif status == "succeeded" and mutating and self.undo_store is not None and capability_id not in ("undo.last", "plan.run"):
+            self.undo_store.cannot(capability_id)
         return ExecutionResult(
             **base,
             status=status,

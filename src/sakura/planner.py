@@ -47,6 +47,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, ProviderError
 from .service import ModelServiceError
+from .said import wrong_day
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
 from . import shell_context
@@ -812,6 +813,7 @@ class Planner:
         local = resolved.provider_config.locality == "local"
         tools, rules = self._tools(session_runtime, resolved.provider_config.locality)
         tried = Tried()
+        slips: set[str] = set()
         calculations: list[dict[str, Any]] = []
         local_sources: list[dict[str, Any]] = []
         if after:
@@ -1218,6 +1220,11 @@ class Planner:
                 if why_not:
                     tool_error(step, call.id, "not_repeated", f"this very call has already failed: {why_not}. Nothing has changed since, "
                                "so it was not run again. Try another way, or tell the user what is in the way")
+                    continue
+                slip = wrong_day(text, args, datetime.now().date())
+                if slip and slip not in slips:  # once: perhaps it is meant so
+                    slips.add(slip)
+                    tool_error(step, call.id, "wrong_day", slip)
                     continue
                 notify("tool", capability_id=capability_id, args=args)
                 tool_started = time.monotonic()

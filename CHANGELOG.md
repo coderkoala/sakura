@@ -4,6 +4,10 @@
 
 - [Talk with Sakura](docs/guide/talking.md): `sakura talk` for a conversation, `sakura listen on` for "Hey Sakura", with answers and reminders read out if you like.
   Speech is recognised and made on this computer, in a program without a network. Needs `scripts/install-voice.sh` once.
+- New: import a bank statement (`money.import`), contacts (`contacts.import`) and calendar files (`calendar.import`).
+- New: undo also takes back reminders, expenses, contacts, notes, records and lists. Before, it knew only files and the calendar, and "undo that" offered an older change.
+- New: plain requests by voice (a reminder, an expense, a list) are done at once, without the model.
+- Fixed: "on Friday" could be put on another day of the week. Weekdays are now worked out by Sakura, and a date that does not fit the day that was said is sent back to the model.
 - New: see and arrange windows (`windows.list`, `windows.arrange`, `windows.close`), take a screenshot (`screen.shot`), Wi-Fi and Bluetooth (`radio.status`, `radio.switch`, `radio.device`).
 - New: see and control what plays (`player.now`, `player.control`), a little louder or quieter (`sound.step`), lock the screen (`screen.lock`), and "set a timer for ten minutes" by voice.
 - A spoken yes approves only what can be undone, after Sakura read out every value. Everything else is decided on the screen.

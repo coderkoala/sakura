@@ -1,0 +1,130 @@
+"""Plain requests that are read without a model, days that do not fit, and undo for what the owner keeps."""
+
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from sakura import said
+from support import make_app
+
+
+class ReadingTests(unittest.TestCase):
+    def test_numbers(self):
+        for text, value in (("450", 450), ("1,200", 1200), ("12,34,567", 1234567), ("four hundred and fifty", 450), ("two thousand three hundred", 2300), ("a hundred", 100), ("twenty-five", 25),
+                            ("one lakh twenty thousand", 120000), ("two hundred thousand", 200000), ("fifteen", 15)):
+            self.assertEqual(said.number(text), value, text)
+        for text in ("", "some", "twenty thirty", "five six", "hundred", "and", "four hundred and", "1,2"):
+            self.assertIn(said.number(text), (None, 400) if text.endswith("and") else (None,), text)
+
+    def test_reminders(self):
+        for text, what, when in (
+            ("Remind me in twenty minutes to take the rice off the stove.", "Take the rice off the stove", "+20m"),
+            ("Remind me to call Ram tomorrow at 5 pm.", "Call Ram", "tomorrow at 5 pm"),
+            ("Please remind me to meet Asha at the station at 7:30 p.m.", "Meet Asha at the station", "at 7:30 pm"),
+            ("Remind me on Friday at seven thirty p.m. to water the plants", "Water the plants", "on friday at 7:30 pm"),
+            ("Remind me in half an hour to stretch, please.", "Stretch", "+30m"),
+            ("Remind me to buy milk and eggs tomorrow morning.", "Buy milk and eggs", "tomorrow morning"),
+        ):
+            self.assertEqual(said.reminder(text), {"message": what, "when": when}, text)
+        for text in ("Remind me to call Ram at seven.", "Remind me to call Ram.", "Remind me in five minutes to call Bob and add milk to my list.", "What did you remind me of?",
+                     "Remind me about the rice.", "Remind me every day at 9 am to stretch.", "Remind me to go to the bank when I am home."):
+            self.assertIsNone(said.reminder(text), text)
+
+    def test_expenses(self):
+        self.assertEqual(said.expense("I spent four hundred and fifty rupees on lunch."), {"amount": "450", "what": "lunch"})
+        self.assertEqual(said.expense("I just paid 1,200 for the taxi today."), {"amount": "1200", "what": "the taxi"})
+        for text in ("I spent 20 dollars on a book.", "I spent 300 rupees on tea yesterday.", "I spent two hours on this.", "I spent 300 on tea and I paid 50 for the bus."):
+            self.assertIsNone(said.expense(text), text)
+
+    def test_lists(self):
+        self.assertEqual(said.for_a_list("Add milk, eggs, and some bread to my shopping list."), ("shopping", ["milk", "eggs", "bread"]))
+        self.assertIsNone(said.for_a_list("Add milk to my shopping list and remind me at 5 pm."))
+        self.assertIsNone(said.for_a_list("Add a meeting tomorrow."))
+
+    def test_a_date_that_is_not_the_day_that_was_said(self):
+        sunday = date(2026, 12, 27)
+        words = said.wrong_day("Put dinner with Ramesh on Friday at seven.", {"start": "2026-12-31T19:00"}, sunday)
+        self.assertIn("2026-12-31 is a Thursday, but the user said Friday. The coming Friday is 2027-01-01", words)
+        self.assertTrue(said.wrong_day("dinner on friday", {"steps": ["calendar.add_event start=2026-12-31T19:00 summary=x"]}, sunday))
+        for text, args in (("dinner on Friday", {"start": "2027-01-01T19:00"}), ("dinner on Friday", {"start": "friday 19:00"}), ("the day after Friday", {"day": "2027-01-02"}), ("Move Friday's dinner to the third", {"day": "2027-01-03"}),
+                           ("from Monday to Friday", {"from_day": "2026-12-28"}), ("dinner tomorrow", {"start": "2026-12-31T19:00"}), ("dinner on Friday", {"summary": "2026-12-31"})):
+            self.assertEqual(said.wrong_day(text, args, sunday), "", text)
+
+
+class UndoTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.app = make_app(Path(tmp.name).resolve())
+        self.addCleanup(self.app.close)
+
+    def do(self, name, /, **args):
+        return self.app.executor.execute(name, args, actor="user", source="deterministic", ctx=self.app.executor.context())
+
+    def ok(self, name, /, **args):
+        result = self.do(name, **args)
+        if result.status == "approval_required":
+            self.app.approvals.approve(result.approval_id, result.args_digest)
+            result = self.app.executor.execute(name, args, actor="user", source="deterministic", ctx=self.app.executor.context(), approval_id=result.approval_id)
+        self.assertEqual(result.status, "succeeded", result.error)
+        return result.output
+
+    def test_each_kind_of_change_goes_back(self):
+        def state():
+            conn = self.app.db.conn
+            return {table: [tuple(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY id")] for table in ("jobs", "contacts", "expenses", "memories", "records", "record_log", "drafts")}
+
+        self.ok("contacts.edit", who="Asha", field="phone", value="9841000001")
+        self.ok("reminder.set", message="Call Ram", when="+20m")
+        for name, args in (("reminder.cancel", {"what": "Call Ram"}), ("reminder.set", {"message": "Tea", "when": "+30m"}), ("reminder.move", {"what": "Call Ram", "when": "+3h"}), ("money.spent", {"amount": "450", "what": "lunch"}),
+                           ("contacts.edit", {"who": "Asha", "field": "phone", "value": "9841000002"}), ("contacts.edit", {"who": "Ramesh", "field": "phone", "value": "9841000003"}), ("memory.save", {"content": "The key is under the mat"})):
+            with self.subTest(name, **args):
+                before = state()
+                self.ok(name, **args)
+                self.assertNotEqual(state(), before)
+                self.ok("undo.last")
+                self.assertEqual(state(), before)
+
+    def test_the_list_goes_back(self):
+        self.ok("todo.board_add", what="milk", name="Shopping")
+        self.ok("todo.board_done", what="milk", name="Shopping")
+        self.ok("undo.last")
+        self.assertEqual(self.ok("todo.board", name="Shopping")["open"], ["milk"])
+        self.ok("undo.last")
+        self.assertEqual(self.do("todo.board", name="Shopping").status, "failed")
+
+    def test_what_was_changed_again_stays_and_does_not_block_the_one_before(self):
+        self.ok("money.spent", amount="10", what="tea")
+        self.ok("contacts.edit", who="Asha", field="phone", value="9841000001")
+        [contact] = self.app.contacts.list()
+        self.app.contacts.edit(contact["id"], role="Doctor")
+        result = self.do("undo.last")
+        self.assertIn("changed again", result.error)
+        self.assertEqual(self.app.contacts.get(contact["id"])["role"], "Doctor")
+        self.ok("undo.last")
+        self.assertEqual(self.app.captures.expenses(), [])
+
+    def test_nothing_of_a_deleted_person_stays_in_the_history(self):
+        self.ok("contacts.edit", who="Asha", field="phone", value="9841000001")
+        self.ok("contacts.edit", who="Asha", field="phone", value="9841000002")
+        self.app.contacts.delete(self.app.contacts.list()[0]["id"])
+        self.assertNotIn("9841000001", json.dumps(self.app.undo.list()))
+
+    def test_a_change_without_undo_is_named(self):
+        self.ok("money.spent", amount="10", what="tea")
+        self.app.undo.cannot("sound.set_volume")
+        look = self.app.registry.get("undo.last").preview({}, self.app.executor.context())
+        self.assertIn("sound.set_volume", look["note"])
+        self.ok("money.spent", amount="20", what="coffee")
+        self.assertNotIn("note", self.app.registry.get("undo.last").preview({}, self.app.executor.context()))
+
+    def test_an_event_takes_the_words_of_the_day(self):
+        event = self.ok("calendar.add_event", summary="Dinner", start="friday 7pm", end="21:00")["event"]
+        start = date.fromisoformat(event["start_local"][:10])
+        self.assertEqual((start.weekday(), event["start_local"][11:16], event["end_local"][:10]), (4, "19:00", start.isoformat()))
+
+
+if __name__ == "__main__":
+    unittest.main()

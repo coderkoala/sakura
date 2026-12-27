@@ -26,7 +26,7 @@ from .goals import GoalError
 from .instant_caps import SKIP_DIRS
 from .jobs import JobError, parse_when
 from .memory import MemoryError as NoteError
-from .phonebox import _boards, board
+from .phonebox import _boards, board, board_of
 from .records import KINDS, RecordError, clean_fields, line, parse_day
 from .verify import VerificationResult
 
@@ -182,8 +182,16 @@ def _spent(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any])
     return VerificationResult(good, "the expense is stored" if good else "what is stored differs")
 
 
+def _with_undo(ctx: CapabilityContext, name: str, effect: str, **change: Any) -> dict[str, Any]:
+    here = SimpleNamespace(db=ctx.records.db)
+    path = board_of(here, name)
+    before = path.read_text(encoding="utf-8") if path else None
+    output = board(here, name, **change)
+    return {**output, "_undo": [{"kind": "file_restore", "path": output["file"], "content": before}], "_undo_summary": effect}
+
+
 def _on_list(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    return board(SimpleNamespace(db=ctx.records.db), args["name"], add=[args["what"]])
+    return _with_undo(ctx, args["name"], f"put {args['what']} on {args['name']}", add=[args["what"]])
 
 
 def _listed(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -202,7 +210,8 @@ def _sole_list(ctx: CapabilityContext, name: str) -> str:
 
 
 def _off_list(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    return board(SimpleNamespace(db=ctx.records.db), _sole_list(ctx, args.get("name", "")), done=args["what"])
+    name = _sole_list(ctx, args.get("name", ""))
+    return _with_undo(ctx, name, f"tick {args['what']} off {name}", done=args["what"])
 
 
 def _off_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:

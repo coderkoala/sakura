@@ -914,6 +914,28 @@ def _binding(args: dict[str, Any], ctx: CapabilityContext) -> str:
     return f"{store.path}:{store.calendar_hash()}"
 
 
+def _in_words(value: str, day: str = "") -> str:
+    """"friday 7pm" as a date and time, so that a weekday is worked out here and not by a model. "20:00" alone is on the day of the start."""
+    from .jobs import JobError, parse_when
+
+    text = value.strip()
+    if re.match(r"\d{4}-\d{2}-\d{2}", text):
+        return text
+    if day and re.fullmatch(r"\d{1,2}:\d{2}", text):
+        return f"{day}T{text.zfill(5)}"
+    try:
+        return datetime.fromisoformat(parse_when(text)).astimezone().strftime("%Y-%m-%dT%H:%M")
+    except (JobError, ValueError):
+        return text  # what is wrong with it is said later
+
+
+def _add_words(args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("timezone"):  # words are about the time here
+        return args
+    start = _in_words(args["start"])
+    return {**args, "start": start, "end": _in_words(args["end"], start[:10])}
+
+
 def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     store = _store(ctx)
     try:
@@ -1132,12 +1154,13 @@ def calendar_capabilities() -> list[Capability]:
             description="Add a local ICS calendar event (no invitations, preview and undo).",
             args={
                 "summary": ArgSpec("str", "event title", required=True, max_length=MAX_SUMMARY, pattern=r".*\S.*"),
-                "start": ArgSpec("str", "start date-time (ISO, local timezone or offset)", required=True, max_length=64),
-                "end": ArgSpec("str", "end date-time (ISO, local timezone or offset)", required=True, max_length=64),
+                "start": ArgSpec("str", "in the user's words, such as friday 19:00 or tomorrow 9am, or ISO", required=True, max_length=64),
+                "end": ArgSpec("str", "the same way, or only the time, such as 20:00", required=True, max_length=64),
                 "description": ArgSpec("text", "optional notes", max_length=MAX_DESCRIPTION),
                 "location": ArgSpec("str", "optional place", max_length=MAX_LOCATION),
                 "timezone": tz_spec,
             },
+            normalize_fn=_add_words,
             preview_fn=_add_preview,
             run_fn=_add_run,
             verify_fn=_add_verify,

@@ -12,7 +12,9 @@ it can be restored. Only Sakura's own temporary files are unlinked on failure.
 import hashlib
 import json
 import os
+import re
 import shutil
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -29,11 +31,101 @@ from .db import utc_now
 from .privacy import create_private_folders, write_private_text
 from .verify import VerificationResult
 
-ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore"})
+ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore", "row"})
+# Tables with what the owner keeps. Each has a column `id`.
+KEPT = ("jobs", "memories", "contacts", "expenses", "captures", "records", "record_log", "goals", "renewals", "wellbeing_checkins", "commitments", "waiting_items", "drafts")
+NO_UNDO = "undo.none"  # in session_state: the newest change that cannot be taken back
 
 
 class UndoError(RuntimeError):
     pass
+
+
+class ChangedSince(UndoError):
+    """Somebody changed it again, so putting the old state back would lose that."""
+
+
+def _row(conn: Any, table: str, row_id: Any) -> dict[str, Any] | None:
+    cursor = conn.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,))
+    row = cursor.fetchone()
+    return dict(zip((each[0] for each in cursor.description), tuple(row))) if row is not None else None
+
+
+def _print(row: dict[str, Any] | None) -> str | None:
+    return hashlib.sha256(json.dumps(row, sort_keys=True, ensure_ascii=False).encode()).hexdigest() if row is not None else None
+
+
+class RowWatch:
+    """What a capability changes in the owner's tables, seen by triggers that only this connection has.
+
+    For each row it keeps how it was before, and only a fingerprint of how it is now. A row that was deleted is not kept: gone is gone.
+    """
+
+    def __init__(self, conn: Any):
+        self.conn = conn
+        self.columns: dict[str, list[str]] = {}
+        self.open: list[list[tuple[str, str, tuple[Any, ...]]]] = []  # a plan runs capabilities inside a capability: the inner one has its own
+        conn.create_function("sakura_note", -1, self._note)
+        for table in KEPT:
+            names = self.columns[table] = [str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")]
+            for what, side in (("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD")) if names else ():
+                values = ", ".join(f'{side}."{name}"' for name in names)
+                conn.execute(f"CREATE TEMP TRIGGER IF NOT EXISTS sakura_{what.lower()}_{table} AFTER {what} ON main.{table} BEGIN SELECT sakura_note('{table}', '{what}', {values}); END")
+
+    def _note(self, table: str, what: str, *values: Any) -> None:
+        if self.open:
+            self.open[-1].append((table, what, values))
+
+    def start(self) -> None:
+        self.open.append([])
+
+    def stop(self) -> tuple[list[dict[str, Any]], bool]:
+        """The actions that take it back, and whether they take back all of it."""
+        first: dict[tuple[str, Any], dict[str, Any] | None] = {}
+        for table, what, values in self.open.pop():
+            row = dict(zip(self.columns[table], values))
+            first.setdefault((table, row["id"]), None if what == "INSERT" else row)
+        actions = []
+        for (table, row_id), before in first.items():
+            now = _row(self.conn, table, row_id)
+            if now is None and before is not None:
+                return [], False
+            if now is not None and now != before:
+                actions.append({"kind": "row", "table": table, "id": row_id, "before": before, "after": _print(now)})
+        return actions, True
+
+
+def _put_row(conn: Any, table: str, row_id: Any, row: dict[str, Any] | None) -> None:
+    if row is None:
+        conn.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
+    elif _row(conn, table, row_id) is None:
+        conn.execute(f"INSERT INTO {table}({', '.join(row)}) VALUES({', '.join('?' for _ in row)})", tuple(row.values()))
+    else:
+        conn.execute(f"UPDATE {table} SET {', '.join(f'{name} = ?' for name in row)} WHERE id = ?", (*row.values(), row_id))
+    conn.commit()
+
+
+def _row_as_left(action: dict[str, Any], conn: Any) -> dict[str, Any]:
+    if conn is None:
+        raise UndoError("the database is not available here")
+    now = _row(conn, action["table"], action["id"])
+    if _print(now) != action["after"]:
+        raise ChangedSince("it was changed again since then" if now else "it is gone already")
+    if action["before"] is not None and set(action["before"]) != set(now or {}):
+        raise UndoError("it is from an older version of Sakura")
+    return now or {}
+
+
+def forget_gone(conn: Any) -> None:
+    """Undo steps about a row that was deleted go with it, so that nothing of it stays behind."""
+    try:
+        for undo_id, text in conn.execute("SELECT id, actions_json FROM undo_records WHERE actions_json LIKE '%\"kind\": \"row\"%'").fetchall():
+            rows = [each for each in json.loads(text) if each.get("kind") == "row" and each.get("table") in KEPT]
+            if any(_row(conn, each["table"], each["id"]) is None for each in rows):
+                conn.execute("DELETE FROM undo_records WHERE id = ?", (undo_id,))
+        conn.commit()
+    except (sqlite3.DatabaseError, ValueError):
+        pass
 
 
 def _home(env: dict[str, str]) -> Path:
@@ -146,12 +238,16 @@ def _absolute(raw: Any, where: str) -> Path:
     return path
 
 
-def apply_action(action: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
+def apply_action(action: dict[str, Any], env: dict[str, str], conn: Any = None) -> dict[str, Any]:
     if not isinstance(action, dict):
         raise UndoError("undo action must be an object")
     kind = action.get("kind")
     if kind not in ACTION_KINDS:
         raise UndoError(f"unknown undo action kind: {kind!r}")
+    if kind == "row":
+        previous = _row_as_left(action, conn)
+        _put_row(conn, action["table"], action["id"], action["before"])
+        return {"kind": "row", "table": action["table"], "id": action["id"], "sha256": _print(action["before"]), "previous": previous}
     if kind == "move":
         source = _absolute(action.get("from"), "from")
         target = _absolute(action.get("to"), "to")
@@ -212,10 +308,12 @@ def apply_action(action: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def revert_action(result: dict[str, Any], env: dict[str, str]) -> None:
+def revert_action(result: dict[str, Any], env: dict[str, str], conn: Any = None) -> None:
     """Best-effort reverse of an action that just ran (used when a multi-action undo fails midway)."""
     kind = result.get("kind")
-    if kind == "move":
+    if kind == "row":
+        _put_row(conn, result["table"], result["id"], result["previous"])
+    elif kind == "move":
         apply_action({"kind": "move", "from": result["to"], "to": result["from"]}, env)
     elif kind == "trash":
         restore_from_trash(result["path"], result["trash_file"], result["trash_info"])
@@ -236,7 +334,13 @@ def validate_actions(actions: Any) -> list[dict[str, Any]]:
         if not isinstance(action, dict) or action.get("kind") not in ACTION_KINDS:
             raise UndoError("undo record has an unknown action")
         kind = action["kind"]
-        if kind == "move":
+        if kind == "row":
+            before = action.get("before")
+            if action.get("table") not in KEPT or not isinstance(action.get("id"), (int, str)) or not isinstance(action.get("after"), str):
+                raise UndoError("undo row has no table, id or fingerprint")
+            if before is not None and not (isinstance(before, dict) and all(re.fullmatch(r"[a-z_]+", str(name)) for name in before)):
+                raise UndoError("undo row has no plain columns")
+        elif kind == "move":
             for key in ("from", "to"):
                 path = _absolute(action.get(key), key)
                 if is_sensitive_path(path):
@@ -263,9 +367,38 @@ def validate_actions(actions: Any) -> list[dict[str, Any]]:
     return checked
 
 
+def _file_print(path: Path) -> str | None:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
 class UndoStore:
     def __init__(self, db: Any):
         self.db = db
+        self._rows: RowWatch | None = None
+
+    def watch(self) -> RowWatch | None:
+        """Begins to look at what changes in the owner's tables. None when a transaction is open."""
+        if self.db.conn.in_transaction:
+            return None
+        if self._rows is None or self._rows.conn is not self.db.conn:
+            self._rows = RowWatch(self.db.conn)
+        self._rows.start()
+        return self._rows
+
+    def newest_without(self) -> str:
+        """The newest change, when it is one that cannot be taken back."""
+        row = self.db.conn.execute("SELECT value FROM session_state WHERE key = ?", (NO_UNDO,)).fetchone()
+        try:
+            note = json.loads(row[0]) if row else {}
+        except (TypeError, ValueError):
+            return ""
+        newest = self.db.conn.execute("SELECT COALESCE(MAX(id), 0) FROM undo_records").fetchone()[0]
+        return str(note.get("capability") or "") if note and newest <= int(note.get("after") or 0) else ""
+
+    def cannot(self, capability_id: str) -> None:
+        newest = self.db.conn.execute("SELECT COALESCE(MAX(id), 0) FROM undo_records").fetchone()[0]
+        self.db.conn.execute("INSERT OR REPLACE INTO session_state(key, value) VALUES(?, ?)", (NO_UNDO, json.dumps({"capability": capability_id, "after": newest})))
+        self.db.conn.commit()
 
     def record(
         self,
@@ -276,6 +409,9 @@ class UndoStore:
         actions: list[dict[str, Any]],
     ) -> int:
         checked = validate_actions(actions)
+        last = {action["path"]: action for action in checked if action["kind"] == "file_restore"}
+        for path, action in last.items():
+            action.setdefault("after", _file_print(Path(path)))
         cur = self.db.conn.execute(
             """INSERT INTO undo_records(audit_id, capability_id, created_at, summary, actions_json, state)
                VALUES(?,?,?,?,?, 'active')""",
@@ -319,6 +455,8 @@ class UndoStore:
         return [self._decode(row) for row in rows]
 
     def mark_undone(self, undo_id: int, *, error: str | None = None) -> None:
+        actions = [{**each, "before": None} if each.get("kind") == "row" else each for each in self.get(undo_id)["actions"]]  # what was is no longer needed
+        self.db.conn.execute("UPDATE undo_records SET actions_json = ? WHERE id = ?", (json.dumps(actions, sort_keys=True, ensure_ascii=False), int(undo_id)))
         self.db.conn.execute(
             "UPDATE undo_records SET state = 'undone', undone_at = ?, error = ? WHERE id = ? AND state = 'active'",
             (utc_now(), error, int(undo_id)),
@@ -352,9 +490,11 @@ def _undo_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any
     record = store.latest_active()
     if record is None:
         return {"mutates": True, "effect": "nothing to undo"}
+    other = store.newest_without()
     return {
         "mutates": True,
         "effect": f"undo: {record['summary']} ({record['capability_id']}, {len(record['actions'])} change(s))",
+        **({"note": f"the newest change was another one, {other}, and it has no undo. This takes back the one before it"} if other else {}),
         "capability_id": record["capability_id"],
         "created_at": record["created_at"],
         "actions": len(record["actions"]),
@@ -375,18 +515,21 @@ def _undo_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     # Preflight every action before changing anything, so a missing path does not leave half an undo.
     try:
         for action in reversed(actions):
-            _preflight(action)
+            _preflight(action, store.db.conn)
+    except ChangedSince as exc:  # it will never fit again, and must not stand in the way of the ones before it
+        store.mark_failed(record["id"], str(exc))
+        raise CapabilityError(f"{record['summary']} cannot be taken back: {exc}. Nothing was changed") from exc
     except UndoError as exc:
         raise CapabilityError(str(exc)) from exc
     applied: list[dict[str, Any]] = []
     try:
         for action in reversed(actions):
-            applied.append(apply_action(action, ctx.env))
+            applied.append(apply_action(action, ctx.env, store.db.conn))
     except Exception as exc:
         rolled_back = True
         for result in reversed(applied):
             try:
-                revert_action(result, ctx.env)
+                revert_action(result, ctx.env, store.db.conn)
             except Exception:
                 rolled_back = False
         if not rolled_back:
@@ -406,10 +549,12 @@ def _undo_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _preflight(action: dict[str, Any]) -> None:
+def _preflight(action: dict[str, Any], conn: Any = None) -> None:
     kind = action["kind"]
     try:
-        if kind == "move":
+        if kind == "row":
+            _row_as_left(action, conn)
+        elif kind == "move":
             source = _absolute(action.get("from"), "from")
             target = _absolute(action.get("to"), "to")
             _safe_source(source)
@@ -428,6 +573,8 @@ def _preflight(action: dict[str, Any]) -> None:
             _safe_source(target)
             if target.exists() and not target.is_file():
                 raise UndoError(f"undo file_restore target is not a file: {target}")
+            if "after" in action and _file_print(target) != action["after"]:
+                raise ChangedSince(f"{target.name} was changed again since then")
         else:
             source = _absolute(action.get("path"), "path")
             stored = _absolute(action.get("trash_file"), "trash_file")
@@ -446,7 +593,7 @@ def _preflight(action: dict[str, Any]) -> None:
 def _undo_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
     return [
         f"Undone: {output.get('undone')} ({output.get('capability_id')}, {output.get('actions')} change(s)).",
-        "The paths were checked afterwards.",
+        "It was checked afterwards.",
     ]
 
 
@@ -468,7 +615,10 @@ def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
             return VerificationResult(False, "invalid undo result item")
         kind = result.get("kind")
         try:
-            if kind == "move":
+            if kind == "row":
+                if result["table"] not in KEPT or _print(_row(store.db.conn, result["table"], result["id"])) != result["sha256"]:
+                    return VerificationResult(False, "it is not as it was before")
+            elif kind == "move":
                 source, target = Path(result["from"]), Path(result["to"])
                 if source.exists() or not target.is_file() or is_sensitive_path(target):
                     return VerificationResult(False, f"move was not undone: {source} -> {target}")
@@ -505,10 +655,10 @@ def undo_capabilities() -> list[Capability]:
     return [
         Capability(
             id="undo.last",
-            description="Take back the last undoable change Sakura made (move files back, restore trashed files, trash created output).",
+            description="Undo the last change Sakura made: a reminder, expense, contact, note, list or event goes back to how it was, and files go back to where they were.",
             args={},
             risk=frozenset({"modify"}),
-            permission="reverse the newest recorded undoable local file change",
+            permission="reverse the newest recorded undoable change on this computer",
             idempotency="each undo record is applied once; repeating undoes the next earlier change",
             rollback="none needed; undo itself restores the earlier state",
             preview_fn=_undo_preview,

@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 200 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 203 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -58,6 +58,7 @@ An argument with `*` is needed.
 | `calendar.check` | What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended. |  | read | no |
 | `calendar.delete_event` | Delete a local ICS calendar event by UID (preview and undo). | `uid`\* | modify | model |
 | `calendar.edit_event` | Edit a local ICS calendar event by UID (preview and undo). | `uid`\*, `summary`, `start`, `end`, `description`, `location`, `timezone` | modify | model |
+| `calendar.import` | Import events from a calendar file (.ics): an invitation, a timetable, or a calendar that Google or Outlook exported. | `path` | modify | model |
 | `calendar.leave` | When to leave for the next events, by the known way to their place. |  | read | no |
 | `calendar.list` | The events in the calendar with their titles and times: a day, this week, or between two days. | `from_day`, `to_day` | read | no |
 | `calendar.load` | Overlapping events, long runs without a pause and days without lunch, for seven days. | `week` | read | no |
@@ -87,6 +88,7 @@ An argument with `*` is needed.
 | `contacts.due` | List local contacts whose reach-out cadence is due or coming due soon. | `within_days` | read | no |
 | `contacts.edit` | Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one. | `who`\*, `field`\*, `value`\*, `replace` | modify | model |
 | `contacts.find` | Search the owner's local contacts by name, email, phone, organisation or private details. | `query`\*, `limit` | read | no |
+| `contacts.import` | Import people from a contacts file (vCard, .vcf), as a phone or Google exports them. | `path` | modify | model |
 
 ## disk
 
@@ -207,6 +209,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `money.budget` | This month's budgets against what was spent. |  | read | no |
 | `money.dearer` | Subscriptions that cost more than the time before. |  | read | no |
+| `money.import` | Import a bank or card statement (CSV): what was spent becomes expenses. For "import my bank statement". | `path`, `currency`, `leave_out` | modify | model |
 | `money.invoices` | Invoices that are not paid yet, and how late they are. |  | read | no |
 | `money.month` | A month in money: spending next to the month before, what costs more, subscriptions by the year. | `month` | read | no |
 | `money.outlook` | Bills, subscriptions and debts of the next weeks, with sums. | `days` | read | no |
@@ -500,7 +503,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `undo.last` | Take back the last undoable change Sakura made (move files back, restore trashed files, trash created output). |  | modify | model |
+| `undo.last` | Undo the last change Sakura made: a reminder, expense, contact, note, list or event goes back to how it was, and files go back to where they were. |  | modify | model |
 
 ## voice
 

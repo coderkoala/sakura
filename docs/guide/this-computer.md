@@ -93,6 +93,23 @@ sakura do radio.device --args '{"device":"JBL","connect":true}'             # on
 
 Windows need KDE Plasma. Sakura sees which programs have a window, not the titles.
 
+### Importing files
+
+```bash
+sakura do money.import                    # the newest .csv in Downloads: what was spent becomes expenses
+sakura do money.import --args '{"path":"~/Downloads/bank.csv","leave_out":"transfer, loan"}'
+sakura do contacts.import                 # the newest .vcf
+sakura do calendar.import                 # the newest .ics
+```
+
+You see what will be added first. An expense with the same day and amount, a person with the same name, number or address, and an event that is there already are not added again.
+`sakura undo` takes a whole import back. Excel files have to be saved as CSV first.
+
+### Undo
+
+`sakura undo` takes back the newest change: a reminder, expense, contact, note, record, list or event goes back to how it was, and files go back to where they were. If it was changed again
+since then, it stays as it is and Sakura says so. What you delete is not kept for undo.
+
 ### The hotkey window
 
 `sakura hotkey --instructions` prints what to enter in the shortcut settings of KDE; Sakura does not change them itself. Type a question and press Enter. The answer

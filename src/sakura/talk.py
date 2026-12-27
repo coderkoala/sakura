@@ -11,14 +11,16 @@ import re
 import subprocess
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from typing import Any, Callable
 
+from . import said
 from .capabilities import CapabilityError
 from .gateway_render import can_go_back, undoable
 from .hotkey import HotkeySession, approval_text
 from .instant import find_match
+from .phonebox import board_of
 from .plans import PLAN_ID
 from .proc import CancelToken
 from .terminal import clean
@@ -40,6 +42,8 @@ NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5
            "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
 LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
+UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
+JUST_NOW = timedelta(minutes=10)
 MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
 MOST_TO_APPROVE = 60
 MOST_LINES = 3
@@ -110,6 +114,12 @@ def timer(text: str) -> int | None:
     return minutes if 1 <= minutes <= 24 * 60 else None
 
 
+def _told(moment: str) -> str:
+    at = datetime.fromisoformat(moment).astimezone()
+    days = (at.date() - datetime.now().astimezone().date()).days
+    return f"{'today' if days == 0 else 'tomorrow' if days == 1 else f'on {at:%A %-d %B}'} at {at:%-I:%M %p}".replace(":00 ", " ")
+
+
 def answer_of(text: str) -> bool | None:
     """Yes, no, or neither. Only a plain yes is a yes."""
     said = words(text)
@@ -166,6 +176,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = " ".join(lines)
     text = re.sub(r"\bRs\.? ?([\d,.]*\d)", r"\1 rupees", text)
     text = re.sub(r"\bNPR:? ?([\d,]*\d)(?:\.00\b)?", r"\1 rupees", text)
+    text = re.sub(r"([\d,]*\d)(?:\.00\b)? NPR\b", r"\1 rupees", text)
     text = re.sub(r"(\d) ?°C\b", r"\1 degrees", text)
     text = re.sub(r"(\d) ?%", r"\1 percent", text)
     text = re.sub(r"(\d) ?([KMGT])i?B\b", lambda each: f"{each[1]} {({'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
@@ -266,6 +277,7 @@ class Talk:
         self._rest: list[str] = []
         self._token: CancelToken | None = None
         self._all_mine = False  # in a conversation everything that is said is for Sakura
+        self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
         ears.on_event = self._meanwhile
 
@@ -409,6 +421,11 @@ class Talk:
 
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
+        if (done := self._undo_that(text)) is not None:
+            return done
+        self._steps = 1
+        if (done := self._plainly(text)) is not None:
+            return done
         if (minutes := timer(text)) is not None:
             named = f"{minutes} minute{'s' if minutes > 1 else ''}"
             wanted, args, done = "reminder.set", {"message": f"The timer for {named} is over", "when": f"+{minutes}m"}, f"A timer for {named}, from now."
@@ -423,6 +440,47 @@ class Talk:
                 return None
             wanted, args, done = match.capability.id, match.args, "Done."
         return self._now(wanted, args, done)
+
+    def _plainly(self, text: str) -> str | None:
+        """A reminder, an expense or things for a list, said in plain words. It is done, she says what she understood, and "undo that" takes it back."""
+        has = self.app.registry.has
+        if (args := said.reminder(text)) and has("reminder.set"):
+            now = datetime.now(timezone.utc)
+            done = self._now("reminder.set", args, "")
+            if done == "":
+                made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
+                done = f"I will remind you {_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
+            return done
+        if (args := said.expense(text)) and has("money.spent"):
+            return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
+        if (found := said.for_a_list(text)) and has("todo.board_add") and (found[0].lower() == "shopping" or board_of(self.app, found[0])):
+            name, things = found
+            name = name[:1].upper() + name[1:]
+            for index, each in enumerate(things):
+                answer = self._now("todo.board_add", {"what": each, "name": name}, "")
+                if answer != "":  # what is on the list already is not said twice
+                    return answer if index == 0 else f"Only {', '.join(things[:index])} went on the list. {answer or 'The next one needs a yes on the screen.'}"
+            self._steps = len(things)
+            both = f"{', '.join(things[:-1]) + ' and ' if things[1:] else ''}{things[-1]}"
+            return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
+        return None
+
+    def _undo_that(self, text: str) -> str | None:
+        """ "Undo that", right after a small change. Anything older, or with files that move, is asked for on the screen."""
+        if not UNDO.fullmatch(words(text)):
+            return None
+        store, back = self.app.undo, []
+        for _step in range(self._steps):
+            record = store.latest_active()
+            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore"} or \
+                    datetime.now(timezone.utc) - datetime.fromisoformat(record["created_at"]) > JUST_NOW:
+                break
+            answer = self._now("undo.last", {}, "")
+            if answer != "":
+                return answer
+            back.append(record["summary"])
+        self._steps = 1
+        return f"Undone: {spoken('; '.join(reversed(back)), whole=True)}" if back else None
 
     def _open(self, text: str) -> str | None:
         """ "Open Firefox", when exactly that is a program in the menu. Files, pages and everything else are for the model."""

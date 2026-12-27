@@ -45,7 +45,17 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 
 This holds only for these plain words. "Pause the music at ten" goes to the model, which asks you before it does anything.
 
+- "Remind me in twenty minutes to take the rice off the stove", "Remind me to call Ram tomorrow at 5 pm"
+- "I spent four hundred and fifty rupees on lunch"
+- "Add milk, eggs and bread to my shopping list"
+- "Undo that", within ten minutes, for a reminder, expense, contact, note, list or event
+
+Sakura says what it understood. If it is not sure, for example about "at seven", the model takes over and asks for a yes.
+
 ## With a yes
+
+"Import my bank statement", "Import the contacts file I downloaded" and "Import the calendar file" take the newest such file in Downloads. See [Importing files](this-computer.md#importing-files).
+
 
 Turning Wi-Fi or Bluetooth on or off and connecting a paired Bluetooth device ("Connect to my JBL speaker") can be approved by voice. Closing a window is decided on the screen,
 because it cannot be taken back.
