@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from support import make_app
+from sakura.instant import answer_now
 
 from sakura.contacts import city_today
 
@@ -85,6 +86,14 @@ class AmendTests(unittest.TestCase):
         tomorrow = city_today() + timedelta(days=1)
         self.app.calendar.add_event("Lunch", f"{tomorrow}T12:00:00", f"{tomorrow}T13:00:00")
         self.assertEqual([(each["title"], each["day"]) for each in self.ask("calendar.list").output["items"]][0], ("Lunch", "tomorrow"))
+
+    def test_the_next_event(self):
+        got = answer_now(self.app, "when is my next appointment")
+        self.assertEqual(got.capability_id, "calendar.next")
+        self.assertIn("Dentist", got.answer)
+        for title in ("dentist", "team call"):
+            self.do("calendar.cancel", what=title)
+        self.assertEqual(answer_now(self.app, "what is my next meeting").answer, "nothing is planned in the calendar")
 
     def test_a_note_is_changed(self):
         self.app.memory.add("user", "Trip ideas: tents and a stove")

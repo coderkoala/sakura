@@ -866,7 +866,7 @@ def record_capabilities() -> list[Capability]:
             args={"days": ArgSpec("int", "look this many days ahead", min_value=0, max_value=3660)},
             run_fn=_due_run, verify_fn=_same(_due_run), answer_fn=_due_answer, phrases=("due", "bills", "habits", "overdue"),
             examples=(("what is due", {}), ("what is overdue", {}), ("what is due today", {"days": 0}), ("what is due this week", {"days": 7}),
-                      ("which bills are due", {}), ("what is coming up", {}), ("what is due this month", {"days": 30})), **read),
+                      ("which bills are due", {}), ("what is due this month", {"days": 30})), **read),
         Capability(
             id="records.list", description="List records of one kind, or those with certain words in them.",
             args={"kind": ArgSpec("str", "one kind", choices=tuple(KINDS)), "words": ArgSpec("str", "words that have to be in it", max_length=200)},

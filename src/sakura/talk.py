@@ -26,7 +26,7 @@ from .proc import CancelToken
 from .terminal import clean
 
 GREETINGS = {"hey", "hi", "hei", "hello", "ok", "okay", "he", "a", "yo", "key", "say"}
-STOP = re.compile(r"(?:please )?(?:stop(?: it| that| talking| please)?|(?:be |keep )?quiet|shut up|enough|that'?s enough|hush|silence|cancel(?: that| it)?|never ?mind)")
+STOP = re.compile(r"(?:please )?(?:stop(?: it| that| now| there| talking| speaking| please)?|stopping|stopped|(?:be |keep )?quiet|shut up|enough|that'?s enough|hush|silence|cancel(?: that| it)?|never ?mind)")
 BYE = re.compile(r"(?:ok(?:ay)? )?(?:good ?bye|bye(?: bye)?|that'?s all|that is all|that will be all|stop listening|go to sleep)(?: thanks?| thank you| for now)?")
 YES = re.compile(r"(?:oh )?(?:yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do it|confirm|confirmed|please do|that'?s right)(?: (?:yes|please|sure|ok|okay|go ahead|do it|do that|that'?s right|correct|go for it|thank you|thanks))*")
 NO = re.compile(r"(?:no|nope|nah|don'?t|do not|stop|cancel|never ?mind|wait|wrong|not now|hold on)\b.*")
@@ -325,8 +325,11 @@ class Talk:
     def say(self, text: str, most: int = MOST_WORDS) -> bool:
         lines = [each for each in text.splitlines() if spoken(each)]
         if len(lines) > MOST_LINES + 1:  # a listing: its beginning, and the rest for "go on"
-            now, self._rest = portion(pieces(spoken("\n".join(lines[:MOST_LINES]))), most)
-            self._rest += pieces(spoken("\n".join(lines[MOST_LINES:])))
+            deep, count = [len(each) - len(each.lstrip()) for each in lines], MOST_LINES
+            while count < len(lines) and (lines[count - 1].rstrip().endswith(":") or deep[count] > deep[count - 1]):
+                count += 1  # a heading is not the last thing that is said
+            now, self._rest = portion(pieces(spoken("\n".join(lines[:count]))), most)
+            self._rest += pieces(spoken("\n".join(lines[count:])))
         else:
             now, self._rest = portion(pieces(spoken(text)), most)
         if self._rest:
@@ -521,6 +524,8 @@ class Talk:
         if not UNDO.fullmatch(words(text)):
             return None
         store, back = self.app.undo, []
+        if store.newest_without():
+            return "The last change cannot be taken back."  # and an older one is not what "that" means
         for _step in range(self._steps):
             record = store.latest_active()
             if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash"} or \

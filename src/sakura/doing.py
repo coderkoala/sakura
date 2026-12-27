@@ -8,6 +8,7 @@ import re
 import time
 import json
 from datetime import date, datetime, timedelta, timezone
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 from pathlib import Path
@@ -449,6 +450,12 @@ def _hand_over(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"id": draft["id"], "to": draft["to"], "sha256": draft["body_sha256"], "returncode": 0}
 
 
+def _drop_draft(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    draft = _the_draft(ctx, args)
+    ctx.drafts.delete(draft["id"])
+    return {"id": draft["id"], "to": draft["to"]}
+
+
 def _end_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     item = ctx.records.find(args["what"])
     how = item["fields"].get("cancel")
@@ -532,6 +539,10 @@ def doing_capabilities() -> list[Capability]:
              {"id": ArgSpec("int", "which draft; the newest if left out", min_value=1)}, _hand_over_effect, _hand_over,
              lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and ctx.drafts.get(output["id"])["body_sha256"] == output["sha256"], "the mail program took it"),
              lambda ctx, args, output: "The mail is open in your mail program. Read it, and press Send there.", "close the window without sending", ("send the mail", "send it", "send the draft", "open the draft")),
+        replace(make("drafts.delete", "Delete a draft that waits in the outbox, for good.", {"id": ArgSpec("int", "its number, as drafts.queue shows it", required=True, min_value=1)},
+             lambda args, ctx: (lambda draft: {"mutates": True, "effect": f"delete for good draft #{draft['id']} to {', '.join(draft['to'])}, {draft['subject']!r}"})(_the_draft(ctx, args)), _drop_draft,
+             lambda ctx, args, output: VerificationResult(all(each["id"] != output["id"] for each in ctx.drafts.list()), "looked in the outbox"),
+             lambda ctx, args, output: f"The draft to {', '.join(output['to'])} is deleted.", "none: it is deleted for good", ("delete the draft", "throw away the draft", "discard the mail")), risk=frozenset({"modify", "irreversible"})),
         make("records.edit", "Change a record: move a task or bill to another day, a new title, amount or place.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200), "due": ArgSpec("str", "the new day: monday, tomorrow, +3d or 2026-12-31", max_length=30),
               "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000)},

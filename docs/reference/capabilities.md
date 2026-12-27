@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 221 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 222 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -108,6 +108,7 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `drafts.check` | Run the pre-send guard on one local draft: attachments, links, placeholders, recipients and dates. | `id`\* | read | no |
+| `drafts.delete` | Delete a draft that waits in the outbox, for good. | `id`\* | irreversible, modify | always |
 | `drafts.open` | Open a draft in the owner's mail program, where the owner reads it and presses Send. Sakura itself sends no mail. | `id` | modify | model |
 | `drafts.queue` | List drafts waiting in the local outbox for review and approval. |  | read | no |
 | `drafts.write` | Write a mail to somebody as a draft for the owner's outbox. It is not sent. | `to`\*, `subject`\*, `body`\* | modify | model |

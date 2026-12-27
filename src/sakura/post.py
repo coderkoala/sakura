@@ -481,7 +481,8 @@ def post_capabilities() -> list[Capability]:
              lambda output: [f"- {each['day']} {each['what']}: {each['subject']}  [mail #{each['mail']}]" for each in output["items"]] or ["No failed delivery is in the mail you imported."],
              days, (("did any mail bounce", {}), ("was all my mail delivered", {})), ("bounced", "undelivered")),
         make("calendar.next", "The next event, with what is known about the people in it.", lambda ctx, given, now: next_meeting(ctx, now), meeting_lines, {},
-             (("prepare my next meeting", {}), ("what is my next meeting", {}), ("who am I meeting next", {})), ("meeting", "prepare")),
+             (("prepare my next meeting", {}), ("what is my next meeting", {}), ("when is my next meeting", {}), ("when is my next appointment", {}), ("what is my next appointment", {}), ("what is my next event", {}), ("who am I meeting next", {})),
+             ("meeting", "prepare", "next appointment")),
         make("calendar.leave", "When to leave for the next events, by the known way to their place.", lambda ctx, given, now: {"items": leave_by(ctx, now), "trip": next_trip(ctx, now)}, leave_lines, {},
              (("when do I have to leave", {}), ("when should I leave", {})), ("leave", "travel time")),
     ]

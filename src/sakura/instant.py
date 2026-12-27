@@ -398,6 +398,8 @@ def answer_now(app: Any, text: str) -> InstantAnswer | None:
     )
     if capability.id == "nepal.calendar" and match.args.get("query") and not (result.output or {}).get("count") and not (result.output or {}).get("today"):
         return None  # "when is my dentist appointment" is not about a festival
+    if capability.id == "records.last" and "no open record" in (result.error or ""):
+        return None  # "when is my next appointment" is about the calendar
     if result.status == "succeeded":
         try:
             said = capability.answer_fn(ctx, result.args, result.output or {}) if capability.answer_fn else None

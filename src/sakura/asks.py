@@ -110,7 +110,7 @@ def ask_capabilities() -> list[Capability]:
     days = {"days": ArgSpec("int", "how many days", min_value=1, max_value=31)}
     return [
         make("brief.ahead", "The coming days one by one: appointments, bills and tasks that are due, holidays, days that are too full. The place to look for anything coming up.", lambda ctx, given, now: {"items": ahead(ctx, city_today(), given.get("days", 7))}, lambda output: ahead_lines(output["items"]),
-             (("what does my week look like", {}), ("how does my week look", {}), ("show me the week ahead", {}), ("what does next week look like", {"days": 14}), ("what are the next 3 days like", {"days": 3})), ("week ahead", "coming days", "next days", "next few days", "days ahead", "worry about"), days),
+             (("what is coming up", {}), ("what is coming up this week", {}), ("what does my week look like", {}), ("how does my week look", {}), ("show me the week ahead", {}), ("what does next week look like", {"days": 14}), ("what are the next 3 days like", {"days": 3})), ("week ahead", "coming days", "next days", "next few days", "days ahead", "worry about"), days),
         make("system.backups", "How old each named backup is, and when one was last read back.", lambda ctx, given, now: {"items": [{key: each[key] for key in ("title", "path", "there", "days", "old", "proven")} for each in backups(ctx, now)]},
              lambda output: backup_lines(output["items"]), (("are my backups ok", {}), ("how old are my backups", {}), ("is my backup recent", {})), ("backups",)),
         make("system.heat", "How warm this computer got day by day.", lambda ctx, given, now: heat(ctx.records.db, now), _heat_lines,

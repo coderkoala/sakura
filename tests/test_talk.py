@@ -289,6 +289,17 @@ class AtOnceTests(TalkCase):
         self.talk("I paid 90 for a bus and 60 for tea.", "Undo that.", "Goodbye.", session=session).converse()
         self.assertEqual((kept(), session.asked), (2, []))
 
+    def test_stop_as_it_is_heard_in_noise(self):
+        for heard in ("Stop.", "Stop it.", "Stopping.", "Stop now."):
+            self.assertTrue(talk.STOP.fullmatch(talk.words(heard)), heard)
+        for heard in ("Jez.", "Yast.", "Yes but not now."):  # a yes is never guessed
+            self.assertIsNone(talk.answer_of(heard), heard)
+
+    def test_a_heading_is_not_the_last_thing_said(self):
+        talking = self.talk()
+        talking.say("Sunday:\n  18:00 Shopping\nMonday:\n  11:00 Dentist\n  13:00 Lunch\nTuesday:\n  14:30 Tea")
+        self.assertEqual(self.mouth.spoken[-1].partition(" The rest")[0], "Sunday: 18:00 Shopping. Monday: 11:00 Dentist.")
+
     def test_seven_am_as_it_is_heard(self):
         self.assertEqual(talk.tidy("Gym on Monday at 7 um."), "Gym on Monday at 7 am.")
 

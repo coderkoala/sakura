@@ -7,6 +7,7 @@ from unittest import mock
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from sakura import doing
+from sakura.gateway_render import undoable
 from support import make_app
 
 
@@ -37,6 +38,16 @@ class HandingOverTests(unittest.TestCase):
     def test_an_address_cannot_add_a_field(self):
         draft = {"to": ["a@example.com?bcc=evil@example.com"], "cc": [], "bcc": [], "subject": "x&bcc=evil@example.com", "body": "y"}
         self.assertEqual(set(parse_qs(urlsplit(doing._mailto(draft)).query)), {"subject", "body"})
+
+    def test_a_draft_is_deleted_for_good(self):
+        made = self.app.drafts.add(to=["ram@example.com"], subject="Hi", body="Hi")
+        first = self.app.executor.execute("drafts.delete", {"id": made["id"]}, actor="user", source="deterministic")
+        self.app.approvals.approve(first.approval_id, first.args_digest)
+        done = self.app.executor.execute("drafts.delete", {"id": made["id"]}, actor="user", source="deterministic", approval_id=first.approval_id)
+        self.assertEqual((done.status, self.app.drafts.list()), ("succeeded", []), done.error)
+        waiting = self.app.drafts.add(to=["ram@example.com"], subject="Hi", body="Hi")
+        asked = self.app.executor.execute("drafts.delete", {"id": waiting["id"]}, actor="model", source="model")
+        self.assertEqual((asked.status, undoable(self.app, asked.approval_id)), ("approval_required", False))  # not by a spoken yes
 
     def test_nothing_waits_and_the_model_has_to_ask(self):
         self.assertIn("no draft is waiting", self.do().error)
