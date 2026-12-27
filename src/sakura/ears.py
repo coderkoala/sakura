@@ -173,9 +173,9 @@ class Ears:
         self._echo, self._open_echo = "", echo
         self.loud = 1.0  # lower while somebody speaks over her
         self._worker = subprocess.Popen(argv or worker_argv(only_speak=not microphone), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self._ready = threading.Event()
+        self._ready, self._started = threading.Event(), False  # `_ready` also comes when the program ends, and only its own word says that it started
         threading.Thread(target=self._read, daemon=True).start()
-        if not self._ready.wait(60) or self._worker.poll() is not None:
+        if not self._ready.wait(60) or not self._started or self._worker.poll() is not None:
             self.close()
             raise EarsError(f"the program for speech did not start. To repair it: {INSTALL}")
         if microphone:
@@ -210,6 +210,7 @@ class Ears:
                     continue
                 event = json.loads(body)
                 if event["event"] == "ready":
+                    self._started = True
                     self._ready.set()
                     continue
                 if event["event"] == "said":

@@ -803,6 +803,10 @@ def format_slot(slot: dict[str, Any]) -> str:
     return f"{start.strftime('%a %Y-%m-%d %H:%M')}–{end.strftime('%H:%M')} ({tz})" + (f", free until {until.strftime('%H:%M')}" if until > end else "")
 
 
+def _day_said(when: datetime) -> str:
+    return f"{when:%A %-d %B}{'' if when.year == datetime.now().year else f' {when.year}'}, {when:%H:%M}"
+
+
 def format_event(event: dict[str, Any]) -> list[str]:
     start = datetime.fromisoformat(event.get("start_local") or event["start"])
     end = datetime.fromisoformat(event.get("end_local") or event["end"])
@@ -1168,7 +1172,7 @@ def calendar_capabilities() -> list[Capability]:
                 "timezone": tz_spec,
             },
             normalize_fn=_add_words,
-            answer_fn=lambda ctx, args, output: f"{output['event']['summary']} is in the calendar: {datetime.fromisoformat(output['event']['start_local']):%A %-d %B, %H:%M} to {datetime.fromisoformat(output['event']['end_local']):%H:%M}.",
+            answer_fn=lambda ctx, args, output: f"{output['event']['summary']} is in the calendar: {_day_said(datetime.fromisoformat(output['event']['start_local']))} to {datetime.fromisoformat(output['event']['end_local']):%H:%M}.",
             preview_fn=_add_preview,
             run_fn=_add_run,
             verify_fn=_add_verify,
