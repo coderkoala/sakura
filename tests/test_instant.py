@@ -91,14 +91,28 @@ class MatchingTests(InstantCase):
                 for key, value in wanted.items():
                     self.assertEqual(match.args.get(key), checked.get(key), (text, key))
 
-    def test_every_declared_example_reaches_its_own_capability_and_arguments(self):
-        for capability in self.app.registry.list():
-            for phrase, args in capability.examples:
-                with self.subTest(capability=capability.id, phrase=phrase):
-                    match = find_match(phrase, self.app.registry.list(), require_ready=False)
-                    self.assertIsNotNone(match)
-                    self.assertEqual(match.capability.id, capability.id)
-                    self.assertEqual(match.args, capability.validate(args or {}))
+    def every_declared_example(self, quarter: int) -> None:
+        """Each example against every capability is slow, so four tests share them: scripts/check.sh runs those side by side."""
+        examples = [(capability, phrase, args) for capability in self.app.registry.list() for phrase, args in capability.examples]
+        self.assertGreater(len(examples), 100)
+        for capability, phrase, args in examples[quarter::4]:
+            with self.subTest(capability=capability.id, phrase=phrase):
+                match = find_match(phrase, self.app.registry.list(), require_ready=False)
+                self.assertIsNotNone(match)
+                self.assertEqual(match.capability.id, capability.id)
+                self.assertEqual(match.args, capability.validate(args or {}))
+
+    def test_every_declared_example_reaches_its_own_capability_and_arguments_1(self):
+        self.every_declared_example(0)
+
+    def test_every_declared_example_reaches_its_own_capability_and_arguments_2(self):
+        self.every_declared_example(1)
+
+    def test_every_declared_example_reaches_its_own_capability_and_arguments_3(self):
+        self.every_declared_example(2)
+
+    def test_every_declared_example_reaches_its_own_capability_and_arguments_4(self):
+        self.every_declared_example(3)
 
     def test_two_capabilities_fitting_hands_the_question_to_the_model(self):
         original = self.app.registry.get("time.now")

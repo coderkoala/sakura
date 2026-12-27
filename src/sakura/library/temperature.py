@@ -66,14 +66,20 @@ def now(ctx):
     return read_sensors(ctx)
 
 
+DRIFT_C = 25.0  # between the two readings; a processor that starts to work gets warmer within a second
+
+
 @now.check
 def _(ctx, output):
+    """The same sensors answer again with about the same. Exactly the same would be a coincidence."""
     current = read_sensors(ctx)
-    if current != output:
-        hottest = max((item["temperature_c"] for item in current.get("temperatures", [])), default=None)
-        said = f"the highest temperature is {hottest:g}°C" if hottest is not None else "the fan is at " + ", ".join(f"{item['rpm']} rpm" for item in current.get("fans", []))
-        return False, said
-    return True, "the temperature sensors agree"
+    for kind in ("temperatures", "fans"):
+        if [(item["source"], item["label"]) for item in current[kind]] != [(item["source"], item["label"]) for item in output[kind]]:
+            return False, "other sensors answered the second time"
+    for before, after in zip(output["temperatures"], current["temperatures"]):
+        if abs(before["temperature_c"] - after["temperature_c"]) > DRIFT_C:
+            return False, f"{after['label']} said {before['temperature_c']:g}°C, and then {after['temperature_c']:g}°C"
+    return True, "the same sensors answered again, with about the same temperatures"
 
 
 @now.answer

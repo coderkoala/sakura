@@ -1,0 +1,131 @@
+# Notes and documents
+
+## Notes
+
+```bash
+sakura memory add --scope user "The spare key is with Asha"
+sakura memory add --scope project --project ~/code/atlas "Deploys only on Tuesdays"
+sakura memory search key
+sakura memory list
+sakura memory delete 3
+```
+
+In a conversation, `remember TEXT` and `forget ID` do the same, and `remember this` keeps the last answer.
+
+- A **user** note counts everywhere. A **project** note counts only in that folder.
+- `--sensitive` hides a note from lists, from search and from the model. `sakura memory show ID --reveal` shows it.
+- `--expires-in 30d` lets it run out. It is then ignored, and deleted for good with `sakura data prune --apply`.
+- A model can suggest a note. It is saved only after your yes.
+
+Passwords do not belong in notes: see [Secrets](../privacy-and-safety.md#secrets). A note that nobody but you may ever read can be
+[sealed](../privacy-and-safety.md#sealed-notes).
+
+## Capture now, sort later
+
+```bash
+sakura capture "todo: call Priya by Friday"
+sakura capture "remind: stretch @ 2030-01-01 09:00"
+sakura capture "event: Team meeting @ 2030-01-02 10:00-11:00"
+sakura capture "expense: 450 NPR lunch"
+sakura capture "a thought without a label"
+sakura capture inbox
+sakura capture accept 1                       # do what is suggested
+sakura capture route 2 reminder --at "tomorrow 09:00"     # or decide yourself
+sakura capture drop 3
+```
+
+Nothing happens with a capture before you accept it. `sakura hotkey --capture --instructions` says how to open a small window
+for it with a key.
+
+## Search your documents
+
+Sakura looks only into folders that you name.
+
+```bash
+sakura docs add ~/notes
+sakura docs search "deployment checklist"     # with file and line
+sakura docs refresh                           # after files changed
+sakura docs list
+sakura docs remove ~/notes                    # forgets the folder and all it read there
+sakura docs verify
+```
+
+- **What is read:** text, Markdown, source code, configuration and data files up to 2 MB. PDF needs `pdftotext`; DOCX and EPUB need `pandoc`. At most 2000 files in
+  a folder.
+- **What is left out:** hidden files, links, build folders such as `node_modules`, and whatever looks like a secret (`.env`, `*.pem`, `*.key`, `credentials*`). `sakura docs add` and
+  `sakura docs refresh` say how many files were skipped, and why.
+- **Results come from the index**, so a file that changed since then shows its old text until `sakura docs refresh`.
+- **A folder that is gone**, such as a disk that is not plugged in, keeps its entries.
+- `sakura docs rebuild` reads everything again. `sakura docs clear` forgets all folders. `sakura docs verify` checks the index.
+
+With `--embeddings` it also finds passages that say the same in other words. That needs a local server for embeddings: see
+[Models](../models.md#embeddings-and-speech). Without one, search by words goes on working.
+
+One document, one question:
+
+```bash
+sakura paper lease.pdf "how much notice do I have to give"
+```
+
+The answer comes with the passages it is from. Each passage is looked up in the text, and an answer without one is marked as not proven. This needs a
+model.
+
+## Search everything
+
+```bash
+sakura history search passport                # notes, mail, events, promises, records, documents
+sakura everywhere passport                    # also saved pages and past conversations
+sakura again database migration               # old lessons, decisions and notes that fit
+sakura lasttime deploy the website            # how you did it the last time
+sakura links                                  # people, projects and places, and what names them
+sakura palette                                # one window over all of it, and all commands
+```
+
+## Looking back
+
+```bash
+sakura journal "Finished the wall."
+sakura journal --draft                        # a page from what the day left behind; --yes keeps it
+sakura history day yesterday
+sakura history years                          # around this day in other years
+sakura history review 2026-11                 # a month or a year
+```
+
+## Pages to read later
+
+```bash
+sakura pages save https://example.org/article
+sakura records list reading                   # the reading queue
+sakura pages show 12
+sakura pages find "solar panels"
+sakura pages short 12                         # in short, by the model
+sakura pages clip https://example.org/article battery life     # only the passages with these words
+sakura bookmarks                              # folders of Firefox bookmarks; --folder NAME --take reads one in
+```
+
+Saving visits that one address, without cookies. The text is kept on this computer.
+
+## Voice
+
+Sakura does not listen. You give it a text, an audio file, or an explicit order to record.
+
+```bash
+sakura voice add "I'll send the report by Friday." --source voice
+sakura voice import ~/phone-recorder/meeting.srt --source phone     # also .txt and .vtt
+sakura voice transcribe ~/recordings/call.wav --language en
+sakura voice record --seconds 10 --transcribe                       # asks before it records
+sakura voice extract 2                        # what is in there to do
+sakura voice accept 2 1                       # keep suggestion 1 of memo 2
+sakura voice actions --days 7
+```
+
+Speech is recognised by a [local speech server](../models.md#embeddings-and-speech), never by a service on the internet. The audio is not
+kept unless you name a file with `--out`.
+
+## Keep it tidy
+
+```bash
+sakura keep stale                             # tasks, habits, lists and goals without a sign of life
+sakura keep notes                             # double notes, notes that end soon
+sakura keep map                               # what Sakura keeps about you, and where
+```

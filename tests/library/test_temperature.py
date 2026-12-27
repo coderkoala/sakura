@@ -1,4 +1,5 @@
 from library_case import LibraryCase
+from sakura.capabilities import CapabilityContext
 
 
 class TemperatureTests(LibraryCase):
@@ -33,3 +34,16 @@ class TemperatureTests(LibraryCase):
             if path.is_file():
                 path.unlink()
         self.assertEqual(self.fails("temperature.now"), "no temperature sensors were found on this computer")
+
+    def test_a_sensor_may_move_between_the_two_readings(self):
+        output = self.looks("temperature.now")
+        check = self.app.registry.get("temperature.now").verify
+        context = CapabilityContext(cwd=str(self.home))
+        self.file("/sys/class/hwmon/hwmon1/fan1_input", "3100\n")
+        self.file("/sys/class/hwmon/hwmon2/temp1_input", "66400\n")
+        self.assertTrue(check(context, {}, output).passed)
+        self.file("/sys/class/hwmon/hwmon2/temp1_input", "99000\n")
+        self.assertFalse(check(context, {}, output).passed)
+        self.file("/sys/class/hwmon/hwmon2/temp1_input", "62000\n")
+        self.file("/sys/class/hwmon/hwmon2/temp1_label", "Tccd1\n")
+        self.assertFalse(check(context, {}, output).passed)

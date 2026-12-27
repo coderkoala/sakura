@@ -211,8 +211,10 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   `docs/rebuild/bench-results/`, reports in `docs/rebuild/INFERENCE-BENCHMARK.md` and
   `docs/rebuild/CAPABILITY-BENCHMARK.md`.
 - `schemas/machine-profile.v1.schema.json` — optional integration contract.
-- `docs/rebuild/*` (including `REQUIREMENTS.md` interactive backlog), `docs/USAGE.md`,
-  `docs/integration/dotfiles-manifest.md`, `tests/`.
+- `docs/README.md` is the index of the documentation: `docs/guide/` for users, `docs/reference/` made by `scripts/build_docs.py` (never by hand;
+  run it after a change to a command or capability), `docs/rebuild/*` for specifications and records (including the `REQUIREMENTS.md` backlog).
+  `tests/test_docs.py` parses every `sakura` example with the real command line and follows every link.
+-   `docs/integration/dotfiles-manifest.md`, `tests/`.
 
 ## Execution-flow map
 
@@ -430,5 +432,5 @@ python3 scripts/run_llama_benchmarks.py \
   --out-dir docs/rebuild/bench-results
 ```
 
-See `docs/USAGE.md` and `docs/rebuild/INFERENCE-BENCHMARK.md` for configuration, shell
+See `docs/README.md` and `docs/rebuild/INFERENCE-BENCHMARK.md` for configuration, shell
 integration, jobs/systemd and benchmark commands.

@@ -1,0 +1,510 @@
+# Capabilities
+
+<!-- Made by scripts/build_docs.py from the program. Do not edit. -->
+
+The 189 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+your own and tools of MCP servers come on top.
+
+```bash
+sakura capabilities sound                 # what fits a word
+sakura capabilities sound.set_volume      # everything about one
+sakura preview sound.set_volume --args '{"percent": 40}'
+sakura do sound.set_volume --args '{"percent": 40}'
+```
+
+**Risk.** `read` only looks. `modify` changes something. `privileged` needs special rights, `external` reaches beyond this computer, `destructive` and
+`irreversible` cannot be taken back. **Asks**: `always` means also when you run it yourself; `model` means when a model wants it; `no` means never. What
+is `external` can be allowed beforehand in a few cases: see [Privacy and safety](../privacy-and-safety.md#approving).
+
+An argument with `*` is needed.
+
+[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [captures](#captures) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing)
+
+## backup
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `backup.check` | Find the last backup and check read-only whether it can be opened (JSON checksum, zip, tar, sqlite). | `path` | read | no |
+
+## battery
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `battery.status` | Show how full the battery is, whether it is charging and how long it lasts |  | read | no |
+
+## brief
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `brief.ahead` | The coming days one by one: appointments, bills and tasks that are due, holidays, days that are too full. The place to look for anything coming up. | `days` | read | no |
+| `brief.daily` | Build a deterministic daily brief from local calendar, reminders, commitments, goals, waiting replies, renewals, mail, captures, watchers, wellbeing and pending approvals. | `on`, `days` | read | no |
+| `brief.dash` | One small screen: the rest of today, tasks, what is due, approvals. |  | read | no |
+| `brief.deadlines` | Every deadline in one dated list: records, promises, goals, renewals, answers, and days read in mail, notes and documents. | `days` | read | no |
+| `brief.missed` | What came in and fell due while the user was away. | `since` | read | no |
+
+## calc
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `calc.run` | Calculate with Python; last expression returned. Use for arithmetic, dates and statistics, not computer facts. | `code`\* | read | no |
+
+## calendar
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `calendar.add_event` | Add a local ICS calendar event (no invitations, preview and undo). | `summary`\*, `start`\*, `end`\*, `description`, `location`, `timezone` | modify | model |
+| `calendar.available` | Find free slots in the local calendar inside working hours, respecting events and a buffer. One slot for each free stretch; free_until says how long it goes on. | `duration_minutes`, `period`, `from_date`, `to_date`, `timezone`, `work_start`, `work_end`, `buffer_minutes`, `max_results`, `include_weekends` | read | no |
+| `calendar.cancel` | Take an event out of the calendar. | `what`\* | modify | model |
+| `calendar.check` | What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended. |  | read | no |
+| `calendar.delete_event` | Delete a local ICS calendar event by UID (preview and undo). | `uid`\* | modify | model |
+| `calendar.edit_event` | Edit a local ICS calendar event by UID (preview and undo). | `uid`\*, `summary`, `start`, `end`, `description`, `location`, `timezone` | modify | model |
+| `calendar.leave` | When to leave for the next events, by the known way to their place. |  | read | no |
+| `calendar.list` | The events in the calendar with their titles and times: a day, this week, or between two days. | `from_day`, `to_day` | read | no |
+| `calendar.load` | Overlapping events, long runs without a pause and days without lunch, for seven days. | `week` | read | no |
+| `calendar.move` | Move an event in the calendar to another day or time. What is not said stays as it is, and so does its length. | `what`\*, `day`, `time` | modify | model |
+| `calendar.next` | The next event, with what is known about the people in it. |  | read | no |
+| `calendar.slot` | The first free times for a task before a day, within working hours. Writes nothing. | `minutes`\*, `by` | read | no |
+| `calendar.together` | Times that suit you and people in other time zones. | `people`\*, `minutes`, `days` | read | no |
+
+## captures
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `captures.inbox` | List untriaged quick-capture items and what destination they suggest. | `limit` | read | no |
+
+## commitments
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `commitments.list` | List open local commitments and promised tasks with their deadlines. | `within_days` | read | no |
+
+## contacts
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `contacts.birthdays` | Whose birthday is near. | `days` | read | no |
+| `contacts.card` | Show the local contact card for a person: contact details, last spoke, timezone, language and things to remember. | `name`\* | read | no |
+| `contacts.due` | List local contacts whose reach-out cadence is due or coming due soon. | `within_days` | read | no |
+| `contacts.edit` | Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one. | `who`\*, `field`\*, `value`\*, `replace` | modify | model |
+| `contacts.find` | Search the owner's local contacts by name, email, phone, organisation or private details. | `query`\*, `limit` | read | no |
+
+## disk
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `disk.space` | Show what fills a disk or folder: largest directories and files, read-only. | `path` | read | no |
+
+## docs
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `docs.compare` | Compare two documents (text/PDF/DOCX/EPUB) or two spreadsheets (CSV/TSV/XLSX) read-only. | `left`\*, `right`\*, `max_changes` | read | no |
+| `docs.search` | Search the explicit opt-in local document index with citations. | `query`\*, `limit`, `root`, `embeddings` | read | no |
+
+## drafts
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `drafts.check` | Run the pre-send guard on one local draft: attachments, links, placeholders, recipients and dates. | `id`\* | read | no |
+| `drafts.queue` | List drafts waiting in the local outbox for review and approval. |  | read | no |
+| `drafts.write` | Write a mail to somebody as a draft for the owner's outbox. It is not sent. | `to`\*, `subject`\*, `body`\* | modify | model |
+
+## files
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `files.checksum` | Show the SHA-256 checksum and size of a file | `path`\* | read | no |
+| `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
+| `files.open` | Open a document, picture or film of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it. | `path`\* | modify | model |
+| `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
+| `files.rename` | Give a file or folder another name in the same folder. Nothing is overwritten. | `path`\*, `name`\* | modify | model |
+| `files.search` | Search files on this computer by extension, size, name and depth, and folders by name. | `root`, `extensions`, `min_size`, `name_contains`, `max_depth`, `limit` | read | no |
+
+## focus
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `focus.spent` | How long you worked on what, and whether your estimates hold. | `days` | read | no |
+
+## git
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `git.status` | Read git working tree status for a directory on this computer. | `path` | read | no |
+
+## goals
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `goals.add` | Begin a goal of the owner: "I want to read 12 books this year". | `title`\*, `until`, `horizon` | modify | model |
+| `goals.evidence` | What was done lately for each goal, from finished tasks and time worked. | `days` | read | no |
+| `goals.list` | Show local goals with progress, target dates and due states. | `status`, `area`, `horizon`, `within_days` | read | no |
+
+## history
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `history.about` | All that is kept about a person, project or topic, what is still open first. | `name`\* | read | no |
+| `history.again` | What the owner learned, decided or noted before on a subject. | `about`\* | read | no |
+| `history.day` | What happened on one day, from everything kept here. | `day` | read | no |
+| `history.how` | Look here first for how the owner did or set up something before: the steps from lessons, notes, finished tasks, documents and jobs. | `what`\* | read | no |
+| `history.pages` | Search web pages that the user kept to read later. | `words`\* | read | no |
+| `history.review` | A month or year in review: finished, decided, learned, spent, worked, mood, against the time before. | `period` | read | no |
+| `history.search` | Search everything kept here at once: notes, mail, events, promises, records, documents. | `words`\* | read | no |
+| `history.trip` | One trip: dates, events, tickets, packing, papers that end too early, spending. | `trip` | read | no |
+| `history.trips` | Where the user has been: trips and stays abroad with their dates. |  | read | no |
+| `history.watched` | What the pages that the owner has watched said last. Looks at no site. |  | read | no |
+| `history.years` | What happened around this day in the years before. |  | read | no |
+
+## ledger
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `ledger.actions` | Show what Sakura did from the action ledger (audit, approvals, undo, jobs). | `on`, `days`, `since`, `until`, `capability`, `actor`, `status`, `limit`, `approvals_only` | read | no |
+
+## log
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `log.check` | Say what an app's log says: summarize errors and warnings from a log file or systemd unit. | `target`\* | read | no |
+
+## lookup
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `lookup.find` | Where or what something is: a thing, task or bill of the owner by its name, a file, a note or a line in a document. | `query`\* | read | no |
+
+## mail
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `mail.brief` | A mail thread in brief: decided, not answered, dates, last word. | `thread`\* | read | no |
+| `mail.papers` | Receipts, bills, tickets and invitations that came by mail. | `days` | read | no |
+| `mail.promises` | Promises in mail that are not in the list of commitments yet. | `days` | read | no |
+| `mail.triage` | Show the local mail triage queue: unread messages grouped as needs-you, waiting, FYI or junk with a one-line reason. | `limit` | read | no |
+| `mail.trouble` | Mail that was not delivered, and warnings about a full mailbox. | `days` | read | no |
+
+## media
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `media.convert` | Convert audio/video/image files locally with ffmpeg and verify the output format. | `input`\*, `format`\*, `output`, `force` | modify | model |
+| `media.person` | The photos in which a person is seen, by a name that the owner gave to a face. It knows faces only, not what else is in a photo. | `person`\* | read | no |
+| `media.shelve` | Move finished downloads into the owner's libraries: photos into Pictures by month, films and series with subtitles into Videos, songs into Music. | `source` | modify | always |
+| `media.suggest` | Name media files here and print a conversion command, running nothing. | `format` | read | no |
+
+## memory
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `memory.forget` | Delete one of the owner's saved notes, for "forget my ...". | `what`\* | irreversible, modify | always |
+| `memory.save` | Suggest a note; saved only after the user approves it. | `content`\* | modify | always |
+| `memory.search` | Search explicit local user/project memory with SQLite FTS5. | `query`\*, `scope`, `limit` | read | no |
+
+## money
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `money.budget` | This month's budgets against what was spent. |  | read | no |
+| `money.dearer` | Subscriptions that cost more than the time before. |  | read | no |
+| `money.invoices` | Invoices that are not paid yet, and how late they are. |  | read | no |
+| `money.month` | A month in money: spending next to the month before, what costs more, subscriptions by the year. | `month` | read | no |
+| `money.outlook` | Bills, subscriptions and debts of the next weeks, with sums. | `days` | read | no |
+| `money.rates` | Exchange rates of Nepal Rastra Bank, and amounts in another currency. | `amount`, `source`, `target` | read | no |
+| `money.spent` | Write down money that was spent: "I spent 350 rupees on a taxi". | `amount`\*, `what`\*, `currency`, `day` | modify | model |
+| `money.unusual` | Charges that came twice or are much larger than usual. | `days` | read | no |
+| `money.year` | A tax year in sums: spending by budget, paid invoices, receipts in mail. | `year` | read | no |
+
+## nepal
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `nepal.abroad` | The weather for seven days in a city outside Nepal. The owner approves each city, because its name goes to a weather service. | `city`\* | external | always |
+| `nepal.air` | The air outside in Kathmandu: fine dust, whether a mask helps, and whether sports outside are fine. |  | read | no |
+| `nepal.amount` | An amount in lakh and crore, in thousands, in words and in Nepali numerals. | `amount`\* | read | no |
+| `nepal.calendar` | Show upcoming Nepal festivals with lead-up windows from a local calendar. | `within_days`, `query`, `today_only` | read | no |
+| `nepal.date` | Convert between Gregorian (AD) and Bikram Sambat (BS) dates and format both scripts. | `date`, `bs_date` | read | no |
+| `nepal.tax` | The next usual dates for VAT, TDS, tax instalments and the income tax return in Nepal. |  | read | no |
+| `nepal.towns` | The weather in a town of Nepal other than Kathmandu, for seven days, such as before a trip. | `town`\* | read | no |
+| `nepal.weather` | The weather in Kathmandu for the coming days. |  | read | no |
+
+## network
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `network.status` | Show whether this computer is online, its network connections and its addresses |  | read | no |
+| `network.trouble` | Where a network problem is: connection, router, names or provider. |  | read | no |
+
+## numbers
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `numbers.arithmetic` | Add, subtract, multiply or divide numbers. | `left`\*, `right`\*, `operation`\* | read | no |
+| `numbers.days` | Count days between dates or until a date. | `start`, `end`\* | read | no |
+| `numbers.letters` | Count letters in text or a chosen letter in it. | `text`\*, `letter` | read | no |
+| `numbers.percent` | Work out a percentage of a number. | `percent`\*, `value`\* | read | no |
+| `numbers.sum` | Add two numbers together. | `a`\*, `b`\* | read | no |
+| `numbers.units` | Convert common units of length, mass, time, volume, data or temperature. | `amount`\*, `from`\*, `to`\* | read | no |
+| `numbers.words` | Count words in a phrase. | `text`\* | read | no |
+
+## pa
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `pa.health` | Check the assistant's own health: jobs timer/worker, model/embedding endpoints, overdue/failed jobs and reminder delivery. | `grace_seconds`, `lookback_days` | read | no |
+
+## packages
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `packages.info` | Show whether a Debian package is installed and which version it has | `name`\* | read | no |
+| `packages.owner` | Show which Debian package owns a file | `path`\* | read | no |
+| `packages.updates` | Waiting updates, security ones among them, and whether a restart is needed. |  | read | no |
+
+## pdf
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `pdf.merge` | Merge two or more PDF files into a new PDF with pdfunite; preview, approval, verification and undo | `inputs`\*, `output`\* | modify | always |
+| `pdf.split` | Split a PDF into one PDF per page with pdfseparate; preview, approval, verification and undo | `input`\*, `output` | modify | always |
+
+## persona
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `persona.list` | List installed local personas/skills and what each is for. |  | read | no |
+| `persona.show` | Show the instructions of one installed local persona/skill (read-only). | `name`\* | read | no |
+
+## plan
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `plan.run` | Run several steps in order and stop at the first one that fails. Use this when the user asks for one thing and then another and any of them changes something: they approve the whole plan once. | `steps`\* | read | no |
+
+## ports
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `ports.listening` | List the TCP ports that are listening on this computer. |  | read | no |
+| `ports.port` | Show which process is listening on a TCP port on this computer. | `port`\* | read | no |
+
+## power
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `power.profile` | Show which power profile this computer is using |  | read | no |
+| `power.set_profile` | Switch this computer between performance, balanced and power-saver | `profile`\* | modify | model |
+
+## privacy
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `privacy.map` | How much Sakura keeps about the owner, by sort, and in which file. |  | read | no |
+| `privacy.status` | Show local privacy and encryption boundaries: storage modes, sensitive data, egress, secrets and encrypted exports. |  | read | no |
+
+## programs
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `programs.installed` | Show whether a program is installed and where it is. | `program`\* | read | no |
+| `programs.open` | Open a program with a window, such as Firefox or the calculator. | `program`\* | modify | model |
+| `programs.running` | Show which running programs use the most processor time or memory right now | `sort` | read | no |
+| `programs.servers` | Programs you started from a folder that still listen on a port. |  | read | no |
+| `programs.timers` | Timers and containers on this computer, with the last and next run. |  | read | no |
+
+## project
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `project.overview` | Summarize what is going on in a project folder: git branch, latest commits, uncommitted changes, recent files. | `path` | read | no |
+
+## records
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `records.add` | Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones. | `kind`\*, `title`\*, `fields`, `due`, `every` | modify | model |
+| `records.close` | End a record without its being done: a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log. | `what`\* | modify | model |
+| `records.due` | What is late, due or coming up: bills, habits, medicine, warranties, promises, renewals. | `days` | read | no |
+| `records.edit` | Change a record: move a task or bill to another day, a new title, amount or place. | `what`\*, `due`, `title`, `fields` | modify | model |
+| `records.last` | When something was last done, and when it is next: dentist, haircut, a bill, a backup. | `what`\* | read | no |
+| `records.list` | List records of one kind, or those with certain words in them. | `kind`, `words` | read | no |
+| `records.log` | Log that something was done, paid, taken or measured: "I paid the internet bill", "I weigh 71 kg". | `what`\*, `value`, `on`, `note`, `kind` | modify | model |
+| `records.unlog` | Take back what was logged last for a medicine, bill, habit or other record: "I didn't take it after all", "I have not paid that". | `what`\* | irreversible, modify | always |
+
+## reminder
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `reminder.cancel` | Cancel a reminder that is set, so that it does not come. | `what`\* | modify | model |
+| `reminder.list` | Which reminders are set, and when each comes. |  | read | no |
+| `reminder.move` | Move a reminder that is set to another time. | `what`\*, `when`\* | modify | model |
+| `reminder.set` | Remind the owner of something at a time: a message pops up then. For "remind me to ...", not the calendar. | `message`\*, `when`\* | modify | model |
+
+## renewals
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `renewals.add` | Record that a document or subscription expires on a date, so Sakura warns before it lapses: a passport, visa, licence, insurance, domain or warranty. | `item`\*, `expires_on`\*, `kind`, `lead_days` | modify | always |
+| `renewals.radar` | Show renewals and document expiries inside their lead-time alert window. | `within_days`, `kind` | read | no |
+| `renewals.sweep` | Papers in a folder whose file name says when they end. | `folder` | read | no |
+
+## repos
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `repos.deploys` | What was changed on other computers and when. | `days` | read | no |
+| `repos.fixes` | Whether an error was solved before, and how. | `error`\* | read | no |
+| `repos.handover` | A page for somebody who goes on with a repository. | `repo` | read | no |
+| `repos.overview` | How all named git repositories stand: branch, changes, to push, old branches, TODO. |  | read | no |
+| `repos.release` | What a release contains: the commits since the last tag, sorted, and files that need care. | `repo` | read | no |
+| `repos.review` | This branch before a review: size, files without tests, leftovers. | `repo` | read | no |
+| `repos.tidy` | Delete local git branches whose commits are all in the main branch. | `repo` | destructive, modify | always |
+| `repos.week` | Your own commits of the last days in all named repositories. | `days` | read | no |
+
+## review
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `review.memory` | Remembered notes that are double, end soon or lost their project. |  | read | no |
+| `review.reminders` | Which reminders get done, put off or closed, and which to drop. |  | read | no |
+| `review.weekly` | Build a weekly review of local goals, commitments, waiting replies, renewals, captures, watchers and calendar. | `on` | read | no |
+
+## routine
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `routine.full-disk` | Routine full-disk: Find what fills the disk: computer check-up and the largest folders/files under a path | `path` | read | no |
+| `routine.morning` | Routine morning: Morning brief: check this computer, whether the last backup is readable, and this project |  | read | no |
+| `routine.share` | Routine share: Prepare a folder to share: overview and size, then sort files into kind folders (asks approval) | `path` | read | no |
+
+## screen
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `screen.brightness` | Show how bright each screen is |  | read | no |
+| `screen.set_brightness` | Set the built-in screen brightness | `percent`\* | modify | model |
+
+## service
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `service.restart` | Restart a systemd service on this computer and verify it is active. | `service`\*, `scope` | modify, privileged | always |
+| `service.status` | Read the state of a systemd service on this computer. | `service`\*, `scope` | read | no |
+
+## shell
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `shell.run` | Run a free-form shell command on this computer when no typed tool can do the job. The exact command and folder are shown for your approval every time; it cannot be put in a plan, task or job. | `command`\*, `cwd`, `timeout_s` | modify | always |
+
+## sound
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `sound.mute` | Mute the sound, or turn it on again | `muted`\* | modify | model |
+| `sound.set_volume` | Set how loud this computer plays | `percent`\* | modify | model |
+| `sound.volume` | Show how loud this computer plays and whether it is muted |  | read | no |
+
+## spending
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `spending.summary` | Summarize local expenses by currency for a local-date window with previous-period comparison, today's total, largest expense and recent entries. | `days`, `on`, `currency` | read | no |
+
+## system
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `system.backups` | How old each named backup is, and when one was last read back. |  | read | no |
+| `system.board` | What is wrong with this computer, what changed since yesterday, and when a disk is full. |  | read | no |
+| `system.checkup` | Check this computer's disk, memory, temperature, failed services and recent log errors; verdict first. |  | read | no |
+| `system.heat` | How warm this computer got day by day. |  | read | no |
+| `system.keys` | Age and end of the SSH and GPG keys here, never their content. |  | read | no |
+| `system.status` | Collect this computer's status: CPU, memory, disk and optional GPU facts. | `include_gpu` | read | no |
+| `system.support` | Until when this Ubuntu gets updates. |  | read | no |
+
+## temperature
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `temperature.now` | Show how hot the processor, graphics, disks and other sensors are, and the fan speed |  | read | no |
+
+## tidy
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `tidy.clean` | Clean old or matching files from a folder by moving them to the trash; preview, approval, verification and undo | `path`\*, `older_than_days`, `extensions`, `max_files` | modify | always |
+| `tidy.clear` | Free disk space: empty the trash, or delete one cache that its program builds again. What there is to clear says tidy.leftovers. | `what`\* | destructive, irreversible, modify | always |
+| `tidy.convert` | Convert many media files in one folder to a format with ffmpeg; preview, approval, verification and undo | `root`, `format`\* | modify | always |
+| `tidy.leftovers` | What takes room on this computer and can go: caches, trash, logs. |  | read | no |
+| `tidy.old` | Files that nobody changed for years, by folder. Moves nothing. | `folder`, `years` | read | no |
+| `tidy.sort` | Sort files in a folder into subfolders by kind, extension or month; preview, approval, verification and undo | `path`\*, `by` | modify | always |
+
+## time
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `time.convert` | Convert a clock time or date-time from one time zone to another (default: this computer's zone). | `when`\*, `from_zone`\*, `to_zone` | read | no |
+| `time.now` | Tell the current date and time here or in another time zone. | `timezone` | read | no |
+
+## todo
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `todo.board` | What is on a shared list, such as Shopping. | `name`\* | read | no |
+| `todo.board_add` | Put something on a shared list, such as Shopping. For things to buy, not a task. | `what`\*, `name`\* | modify | model |
+| `todo.board_done` | Tick something off a shared list, such as Shopping, once it is bought or taken care of. | `what`\*, `name` | modify | model |
+| `todo.next` | Tasks that can be done now, by the time at hand and the place. | `minutes`, `context` | read | no |
+| `todo.plan` | Put due tasks into the free time of today or tomorrow, and say whether they fit. | `day` | read | no |
+| `todo.stale` | Tasks, habits, lists and goals without a sign of life, to keep or drop. |  | read | no |
+| `todo.top` | The one to three tasks chosen for today or tomorrow. |  | read | no |
+
+## tools
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `tools.find` | Find a further tool by subject, to run it with cap_use | `about`\* | read | no |
+
+## trash
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `trash.put` | Move a file or folder to the trash | `path`\* | modify | model |
+
+## trust
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `trust.levels` | Show capability trust levels and usage, approval, undo and job history from local records. |  | read | no |
+| `trust.why` | Why Sakura did something: who asked, which rule, whether it was checked. | `action` | read | no |
+
+## undo
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `undo.last` | Take back the last undoable change Sakura made (move files back, restore trashed files, trash created output). |  | modify | model |
+
+## voice
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `voice.actions` | Show deterministic action suggestions (tasks with deadlines and explicit capture lines) from recent local voice/phone transcripts. | `days`, `on`, `source`, `limit` | read | no |
+| `voice.memos` | Show recent explicit local voice/phone memo transcripts and their action suggestion counts. | `days`, `on`, `source`, `limit` | read | no |
+
+## waiting
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `waiting.list` | List questions or requests sent to people that are still waiting for a reply. | `person`, `older_than_days` | read | no |
+
+## watchers
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `watchers.inbox` | Show pending new, changed or missing files in explicitly watched local folders. | `folder`, `limit`, `folders_only` | read | no |
+
+## wellbeing
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `wellbeing.trends` | Show self-reported wellbeing check-in trends (mood, energy, sleep, stress) from local records. | `days`, `on` | read | no |

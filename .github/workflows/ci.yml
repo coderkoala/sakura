@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, sakura-next]
   pull_request:
   workflow_dispatch:
 
@@ -29,18 +29,10 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Compile Python sources and tests
         run: python3 -m compileall -q src tests scripts
-      - name: Run unit/security/regression tests
+      - name: Tests, safety evals (a skipped check fails) and shell lint
         env:
-          PYTHONPATH: src
-        run: python3 -m unittest discover -s tests -v
-      - name: Safety and reliability eval (a skipped check fails)
-        env:
-          PYTHONPATH: src
-        run: python3 -m sakura eval --strict
-      - name: Shell syntax and lint
-        run: |
-          bash -n shell/sakura.bash scripts/install.sh
-          shellcheck shell/sakura.bash scripts/install.sh
+          JOBS: 4
+        run: bash scripts/check.sh
       - name: Offline CLI smoke tests (no model required)
         env:
           PYTHONPATH: src

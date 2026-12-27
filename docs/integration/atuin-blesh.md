@@ -106,6 +106,6 @@ completion registration and CLI status warnings. Live PTY verification was perfo
 against Atuin 18.24.4 and ble.sh `0.4.0~git20250806.8060b7a-1` (extracted under
 `/tmp/opencode`, never system-installed): both recommended and reversed load orders kept
 history/preexec variables and ble.sh bindings byte-identical across sourcing
-`sakura.bash`, completed `sakura cap` to `capabilities`, dispatched `?git status`, retained
+`sakura.bash`, completed `cap` after `sakura` to `capabilities`, dispatched `?git status`, retained
 the Atuin Ctrl‑R binding, reported `ok` with no warnings for the recommended order, and
 reported `conflict` + `atuin_blesh_source_order` for the reversed order.

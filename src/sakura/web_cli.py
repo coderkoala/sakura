@@ -22,7 +22,7 @@ def switch(app: Any, mode: str) -> list[str]:
     app.set_web(mode)
     lines = [f"web: {mode}. {MEANING[mode]}.", f"  written to {app.config_file}"]
     problem = app.web.problem() if app.web.enabled else ""
-    return lines + ([f"warning: {problem}, so nothing can be looked up yet. docs/USAGE.md says how to start one"] if problem else [])
+    return lines + ([f"warning: {problem}, so nothing can be looked up yet. docs/guide/web-and-programs.md says how to start one"] if problem else [])
 
 
 def recent(app: Any) -> list[dict[str, str]]:

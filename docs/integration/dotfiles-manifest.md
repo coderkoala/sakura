@@ -90,3 +90,50 @@ sakura manifest namespaces
 sakura manifest resolve dotfiles doctor
 sakura health --json
 ```
+
+## Commands and namespaces from the profile (read-only)
+
+The optional versioned machine manifest (`sakura.machine-profile` v1) declares
+`commands` and `gateway_namespaces`. `sakura manifest bridge`, `manifest namespaces`,
+`manifest resolve`, gateway `manifest ...`, `?<namespace>` routes and completion read
+those declarations through a typed, strictly read-only bridge:
+
+```bash
+sakura manifest bridge --json          # sakura.manifest-bridge/v1: typed namespaces/commands + warnings
+sakura manifest namespaces             # declared + command-derived namespaces
+sakura manifest resolve dotfiles doctor  # prints exact argv/command line only
+sakura manifest resolve dotfiles-build test --arg=--json
+sakura dispatch -- ?build test          # typed preview route via ? namespace
+sakura dispatch -- ?core                # namespace/command/operation discovery
+```
+
+- **Typed declarations:** command names/namespaces/operations must be safe identifiers
+  (`[a-z0-9][a-z0-9_-]{0,63}`); operations form the allowed enum; dependencies/deprecated/
+  invocation are typed fields; paths must be absolute and are checked against the
+  executable file (sensitive paths rejected) for `runnable`. Gateway namespaces validate
+  `?name` aliases, skill ids and descriptions; descriptions/invocation are cleaned of
+  control characters. Invalid/duplicate entries are ignored with bridge warnings, never
+  crashed on.
+- **Typed routes:** declared gateway namespaces and command namespaces are merged; command
+  namespaces become `?<namespace>` routes. `?<namespace>` shows metadata/commands;
+  unique-command namespaces accept `?<namespace> <operation> [tokens...]`; multi-command
+  namespaces accept `?<namespace> <command> <operation> [tokens...]`. Extra tokens are
+  bounded (max 32, <=512 chars, no control chars), never shell-evaluated, and no model/
+  planner tool exposes this bridge.
+- **Built-ins always win:** `?sakura`, `?sysadmin`, `?music`, `?files`, `?git` keep their
+  deterministic typed routing even when a manifest declares the same name/alias; manifest
+  metadata for shadowed namespaces remains discoverable and is marked
+  `shadowed_by_builtin`/`(built-in wins)`.
+- **No auto-execution ever:** `manifest bridge|commands|namespaces|resolve`, gateway
+  help/`manifest ...`, `?<namespace>` routes and completion only read/validate/resolve
+  declarations. They never call `subprocess`, execute manifest `path`/`invocation` text,
+  or run commands on manifest load/refresh/gateway start. `resolve` prints the exact
+  shell-quoted command line for explicit user action only (`execution: "disabled"`).
+- **Graceful degradation:** absent/malformed/outdated/incompatible manifests yield an
+  empty bridge (`usable=false`, warnings) and never block built-ins, gateway, CLI, jobs,
+  memory or docs; `manifest resolve`/invalid routes return clear errors (exit 1);
+  gateway `manifest`/`manifest commands`/`manifest namespaces` report warnings.
+- **Schema:** bridge JSON/output uses `schema_version: "sakura.manifest-bridge/v1"`,
+  `execution: "disabled"`, `manifest` source status/schema version/warnings, typed
+  `namespaces` and (for `bridge`) `commands`; completion candidates include manifest
+  namespace aliases and manifest subcommands.
