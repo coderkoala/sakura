@@ -15,6 +15,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from typing import Any, Callable
 
+from .capabilities import CapabilityError
 from .gateway_render import undoable
 from .hotkey import HotkeySession, approval_text
 from .instant import find_match
@@ -32,7 +33,8 @@ HANGS = re.compile(r"\b(?:to|the|a|an|and|or|my|of|because)$")
 FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
 # Said in just these words, these run at once, like a key on the keyboard: each is harmless, seen or heard right away, and taken back by saying the opposite.
-AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.lock")
+AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.lock", "screen.shot", "windows.arrange")
+OPEN = re.compile(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20,
            "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
 LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
@@ -384,10 +386,26 @@ class Talk:
             (wanted, args), done = set_to, "Done."
         else:
             simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
+            if (opened := self._open(text)) is not None:
+                return opened
             match = find_match(re.sub(r"^please | please$|[.!]+$", "", tidy(text).lower().rstrip(".!")), simple, require_ready=False)
             if match is None:
                 return None
             wanted, args, done = match.capability.id, match.args, "Done."
+        return self._now(wanted, args, done)
+
+    def _open(self, text: str) -> str | None:
+        """ "Open Firefox", when exactly that is a program in the menu. Files, pages and everything else are for the model."""
+        if not (match := OPEN.fullmatch(words(text))) or not self.app.registry.has("programs.open"):
+            return None
+        args = {"program": match["program"]}
+        try:
+            self.app.registry.get("programs.open").preview(args, self.app.executor.context())
+        except (CapabilityError, ValueError, OSError):
+            return None
+        return self._now("programs.open", args, "It is open.")
+
+    def _now(self, wanted: str, args: dict[str, Any], done: str) -> str | None:
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None

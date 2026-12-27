@@ -1,5 +1,8 @@
 """Screen brightness through KDE's ScreenBrightness D-Bus service."""
 
+from datetime import datetime
+from pathlib import Path
+
 from sakura import kit
 
 SERVICE = "org.kde.ScreenBrightness"
@@ -162,3 +165,33 @@ def _(ctx):
 def _(ctx, output):
     locked = is_locked(ctx)
     return locked, "the screen is locked" if locked else "the screen is not locked"
+
+
+@kit.capability(
+    "screen.shot",
+    "Take a screenshot and keep it as a picture on this computer",
+    says=[("take a screenshot", {}), ("take a screenshot of this window", {"what": "window"}), ("make a picture of the screen", {}), ("screenshot the whole screen", {"what": "everything"})],
+    args={"what": kit.choice("the window in front, or everything", "everything", "window", default="everything")},
+    risk="modify",
+    undo="Delete the picture; the answer says where it is",
+    needs={"spectacle": "kde-spectacle", "mkdir": "coreutils"},
+)
+def shot(ctx, what):
+    folder = Path.home() / "Pictures" / "Screenshots"
+    kit.run(ctx, "mkdir", "-p", folder)
+    file = folder / f"Sakura {datetime.now():%Y-%m-%d %H-%M-%S}.png"
+    kit.run(ctx, "spectacle", "--background", "--nonotify", "--activewindow" if what == "window" else "--fullscreen", "--output", file, timeout_s=20)
+    kit.wait(ctx, lambda: file.is_file() and file.stat().st_size > 0)
+    return {"file": str(file)}
+
+
+@shot.preview
+def _(ctx, what):
+    return f"take a picture of {'the window in front' if what == 'window' else 'the whole screen'} and keep it in Pictures/Screenshots"
+
+
+@shot.check
+def _(ctx, output, what):
+    file = Path(output["file"])
+    whole = file.is_file() and file.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    return whole, f"{file} is {'there' if whole else 'missing'}"

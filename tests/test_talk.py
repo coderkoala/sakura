@@ -19,6 +19,7 @@ from unittest import mock
 from support import make_app
 
 from sakura import desk, ears, rules_cli, talk, talk_cli
+from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.config import ConfigError, config_from_dict
 from sakura.context import system_prompt
@@ -242,6 +243,20 @@ class AtOnceTests(TalkCase):
                 self.talk(said, session=session).converse(once=True)
                 self.assertEqual((execute.call_args.args[:2], session.asked), (wanted, []))
                 self.assertEqual(self.mouth.spoken, ["Done."])
+
+    def test_opening_a_program_by_its_name(self):
+        def preview(args, ctx):
+            if args["program"] != "firefox":
+                raise CapabilityError("no such program")
+            return {"effect": "open Firefox"}
+
+        real = self.app.registry.get("programs.open")
+        for said, asked in (("Open Firefox.", []), ("Please open the letter from the bank.", ["Please open the letter from the bank."])):
+            with self.subTest(said), mock.patch.object(type(real), "preview", lambda _self, args, ctx: preview(args, ctx)), \
+                    mock.patch.object(self.app.executor, "execute", return_value=SimpleNamespace(status="succeeded", ok=True, error=None)) as execute:
+                session = Session()
+                self.talk(said, session=session).converse(once=True)
+                self.assertEqual((session.asked, execute.called), (asked, not asked))
 
     def test_anything_more_is_for_the_model(self):
         for said in ("Pause the music at ten.", "Lock the screen and delete my notes.", "Do not pause the music.", "Why is the screen locked?", "Set the volume to 300%.", "The sound is terrible.", "Run the shell command.", "Turn the volume down when I am in a call."):

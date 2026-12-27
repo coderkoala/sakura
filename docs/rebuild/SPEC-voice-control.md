@@ -52,4 +52,6 @@ chosen by its pitch (222 Hz; the first candidate, chitwan, has 144 Hz). `ears.fo
 3. A spoken yes counts only when `undoable()` holds, every value was read out, and it began after Sakura had finished speaking. Two tries, then it is a no.
 4. No answers while the screen is locked, as far as the desktop says so (`org.freedesktop.ScreenSaver`).
 5. What is in `talk.AT_ONCE`, and a timer, runs as the owner's own order when the whole sentence matches. Only harmless changes that are seen at once belong there.
-6. While Sakura speaks there is no echo cancellation. What is heard then only counts as "stop" or a call by name, and only when Sakura is not saying those words itself.
+6. Her own voice is taken out of the microphone by PipeWire's echo cancellation, which is loaded only while she listens. While somebody speaks over her she speaks at a fifth of her
+   volume, because the first syllables otherwise come out damaged ("Tape" for "Stop"). Measured with a fake loudspeaker: four of four interruptions understood. In a conversation, two or more
+   words that she is not saying herself interrupt without her name. Hands free, or without echo cancellation, what is heard then only counts as "stop" or a call by name, and only when Sakura is not saying those words itself.

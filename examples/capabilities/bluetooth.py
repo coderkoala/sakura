@@ -13,9 +13,9 @@ def is_on(ctx) -> bool:
     "bluetooth.connected",
     "List the Bluetooth devices that are connected",
     says=[
-        "which bluetooth devices are connected",
-        "are my headphones connected",
-        "is bluetooth on",
+        "list the connected bluetooth devices",
+        "show the bluetooth connections",
+        "show what is connected over bluetooth",
     ],
     needs=NEEDS,
 )

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from library_case import LibraryCase
 
 
@@ -77,3 +79,20 @@ class LockTests(LibraryCase):
     def test_it_locks(self):
         self.assertIn("Programs go on running", self.preview("screen.lock"))
         self.assertEqual(self.changes("screen.lock"), {"locked": True})
+
+
+class ShotTests(LibraryCase):
+    def setUp(self):
+        super().setUp()
+        self.programs.update(spectacle=self.spectacle, mkdir=lambda _p, folder: Path(folder).mkdir(parents=True, exist_ok=True))
+
+    def spectacle(self, *said):
+        self.computer["said"] = said[:-1]
+        Path(said[-1]).parent.mkdir(parents=True, exist_ok=True)
+        Path(said[-1]).write_bytes(b"\x89PNG\r\n\x1a\n...")
+
+    def test_it_keeps_a_picture(self):
+        self.assertIn("the window in front", self.preview("screen.shot", what="window"))
+        file = self.changes("screen.shot", what="window")["file"]
+        self.assertTrue(file.startswith(str(self.home / "Pictures/Screenshots")))
+        self.assertIn("--activewindow", self.computer["said"])

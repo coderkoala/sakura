@@ -20,12 +20,12 @@ sakura talk --once                        # one question and its answer
 sakura talk --aloud                       # with a voice this time; --silent for writing only
 ```
 
-Speak when you hear the two soft tones. You may take a breath in the middle of a sentence.
+Speak when you hear the two soft tones. Sakura lowers its voice while you talk over it. You may take a breath in the middle of a sentence.
 
 | Say | What happens |
 | --- | --- |
 | "Stop" | Sakura stops speaking, or gives up what it is working on |
-| "Sakura, ..." while it speaks | it stops and does the new thing |
+| "Sakura, ..." while it speaks | it stops and does the new thing. In a conversation the name is not needed |
 | "Say that again" | the last answer once more |
 | "Go on" | the rest of a long answer. All of it is on the screen too |
 | "Goodbye", "That's all" | the conversation ends |
@@ -39,10 +39,16 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 
 - "Pause the music", "Next song", "Resume the music": whatever plays in a browser or a player
 - "Turn it up", "Turn the volume down to 30 percent", "Mute the sound"
-- "Lock the screen"
+- "Lock the screen", "Take a screenshot"
+- "Open Firefox", "Switch to the Firefox window", "Minimize this window" (windows need KDE Plasma)
 - "Set a timer for ten minutes". It rings like a reminder, up to a minute late
 
 This holds only for these plain words. "Pause the music at ten" goes to the model, which asks you before it does anything.
+
+## With a yes
+
+Turning Wi-Fi or Bluetooth on or off and connecting a paired Bluetooth device ("Connect to my JBL speaker") can be approved by voice. Closing a window is decided on the screen,
+because it cannot be taken back.
 
 ## Hands free
 
@@ -88,7 +94,8 @@ Sakura may mishear you. Look at the pop-up or listen to what it reads out, above
 | --- | --- |
 | "the program for speech is not installed" | run `bash scripts/install-voice.sh` |
 | It does not hear you | choose the right microphone in the sound settings of the desktop, and look at its level |
-| It answers itself or a video | use headphones, or turn the loudspeaker down |
+| It answers itself | Sakura takes its own voice out of the microphone, which needs PipeWire with `pactl`. Without that, use headphones |
+| It answers a video | give it another name: `sakura listen set name ...` |
 | The first answer takes long | the model is being loaded; Sakura says "One moment" |
 
 If you only have a recording, see [voice memos](notes-and-documents.md#voice).

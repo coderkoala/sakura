@@ -73,6 +73,7 @@ from .repos import repo_capabilities
 from .post import post_capabilities
 from .records import RecordStore, record_capabilities
 from .privacy_status import privacy_capabilities
+from .windows import window_capabilities
 from .voice import VoiceStore, voice_capabilities
 from .brief import brief_capabilities
 from .spending import spending_capabilities
@@ -281,6 +282,7 @@ class SakuraApp:
             *opening_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
+            *window_capabilities(),
             *brief_capabilities(),
             *spending_capabilities(),
             *tidy_capabilities(),

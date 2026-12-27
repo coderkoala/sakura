@@ -81,6 +81,18 @@ sakura hotkey --instructions              # how to open the question window with
 
 The clipboard watcher skips what password managers mark as secret, and stores nothing.
 
+### Windows, screenshots and radios
+
+```bash
+sakura do windows.list
+sakura do windows.arrange --args '{"action":"show","program":"firefox"}'    # show, minimize, maximize or restore
+sakura do screen.shot                     # into Pictures/Screenshots
+sakura do radio.status                    # Wi-Fi, Bluetooth and its devices
+sakura do radio.device --args '{"device":"JBL","connect":true}'             # one that is already paired
+```
+
+Windows need KDE Plasma. Sakura sees which programs have a window, not the titles.
+
 ### The hotkey window
 
 `sakura hotkey --instructions` prints what to enter in the shortcut settings of KDE; Sakura does not change them itself. Type a question and press Enter. The answer

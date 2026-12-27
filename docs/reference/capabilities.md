@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 193 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 200 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -18,7 +18,7 @@ is `external` can be allowed beforehand in a few cases: see [Privacy and safety]
 
 An argument with `*` is needed.
 
-[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [captures](#captures) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing)
+[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [captures](#captures) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
 
 ## backup
 
@@ -325,6 +325,14 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `project.overview` | Summarize what is going on in a project folder: git branch, latest commits, uncommitted changes, recent files. | `path` | read | no |
 
+## radio
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `radio.device` | Connect or disconnect a Bluetooth device that is already paired, by its name | `device`\*, `connect`\* | modify | model |
+| `radio.status` | Show whether Wi-Fi and Bluetooth are on, and which Bluetooth devices are connected |  | read | no |
+| `radio.switch` | Turn Wi-Fi or Bluetooth on or off | `kind`\*, `on`\* | modify | model |
+
 ## records
 
 | Capability | What it does | Arguments | Risk | Asks |
@@ -391,6 +399,7 @@ An argument with `*` is needed.
 | `screen.brightness` | Show how bright each screen is |  | read | no |
 | `screen.lock` | Lock the screen |  | modify | model |
 | `screen.set_brightness` | Set the built-in screen brightness | `percent`\* | modify | model |
+| `screen.shot` | Take a screenshot and keep it as a picture on this computer | `what` | modify | model |
 
 ## service
 
@@ -517,3 +526,11 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `wellbeing.trends` | Show self-reported wellbeing check-in trends (mood, energy, sleep, stress) from local records. | `days`, `on` | read | no |
+
+## windows
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `windows.arrange` | Show, minimize, maximize or restore a window | `action`\*, `program` | modify | model |
+| `windows.close` | Close a window. Its program asks first when something is not saved, as far as it does so | `program` | modify | model |
+| `windows.list` | Show which windows are open |  | read | no |

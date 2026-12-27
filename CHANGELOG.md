@@ -4,6 +4,7 @@
 
 - [Talk with Sakura](docs/guide/talking.md): `sakura talk` for a conversation, `sakura listen on` for "Hey Sakura", with answers and reminders read out if you like.
   Speech is recognised and made on this computer, in a program without a network. Needs `scripts/install-voice.sh` once.
+- New: see and arrange windows (`windows.list`, `windows.arrange`, `windows.close`), take a screenshot (`screen.shot`), Wi-Fi and Bluetooth (`radio.status`, `radio.switch`, `radio.device`).
 - New: see and control what plays (`player.now`, `player.control`), a little louder or quieter (`sound.step`), lock the screen (`screen.lock`), and "set a timer for ten minutes" by voice.
 - A spoken yes approves only what can be undone, after Sakura read out every value. Everything else is decided on the screen.
 - Fixed: `sakura goals` and `sakura audit` alone no longer crash. A command alone shows its list, and an empty list says how to begin.
