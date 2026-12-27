@@ -185,6 +185,9 @@ CLOUD_PROMPT = """You are Sakura, a personal assistant. You have no tools here, 
 PLAN_TOOL = "cap_" + PLAN_ID.replace(".", "__")
 PLAN_RULE = f"""When a request has several steps and any of them changes something, put all of its steps, in order, into one {PLAN_TOOL} call. The user then approves once.
 """
+APPT_TOOL, REMIND_TOOL = ("cap_" + name for name in ("calendar__add_event", "reminder__set"))
+APPOINTMENT_RULE = f"""Appointments vs reminders. A named activity at a clock time — "haircut Friday 11am", "lunch with Asha at 1pm", "dentist Thursday 3pm" — IS an appointment. Always put it on the calendar with {APPT_TOOL} (give it a start and a one-hour end). When the user also says to be reminded of it ("remind me an hour before", "nudge me 30 min before"), make BOTH the event and the {REMIND_TOOL} reminder, together in one {PLAN_TOOL}. Only a bare "remind me to X" with no activity at a fixed clock time is a reminder on its own.
+"""
 SEARCHES_HERE = frozenset({"memory.search", "docs.search", "files.search"})  # none of them reaches what an MCP server has
 SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID, "calc.run"})  # an answer after these is still from memory
 SEARCH_TOOL, BROWSER_TOOL = ("cap_" + name.replace(".", "__") for name in (SEARCH_ID, OPEN_ID))
@@ -329,7 +332,7 @@ class Planner:
                     continue
             tools.append(tool)
         names = {tool["function"]["name"] for tool in tools}
-        rules = (PLAN_RULE if PLAN_TOOL in names else "") + (REMOTE_LEFT_OUT if left_out else "") + (BROWSER_RULE if BROWSER_TOOL in names else "")
+        rules = (PLAN_RULE if PLAN_TOOL in names else "") + (APPOINTMENT_RULE if {APPT_TOOL, REMIND_TOOL} <= names else "") + (REMOTE_LEFT_OUT if left_out else "") + (BROWSER_RULE if BROWSER_TOOL in names else "")
         if locality != "local":
             return tools, rules
         shelf_rule = self.shelf.rule(self._allows(session_runtime))
