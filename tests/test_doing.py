@@ -1,3 +1,4 @@
+import contextlib
 import os
 import tempfile
 import time
@@ -9,6 +10,7 @@ from unittest import mock
 
 from support import make_app
 
+from sakura import doing
 from sakura.contacts import city_today
 from sakura.context import local_times
 from sakura.dues import last_time
@@ -16,6 +18,30 @@ from sakura.jobs import JobError, parse_when
 from sakura.knowledge import gather, is_example
 from sakura.phonebox import board, open_folder
 from sakura.records import parse_day
+
+
+class WeekdayTests(unittest.TestCase):
+    def test_a_weekday_reminder_leaves_out_the_weekend(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.closing(make_app(Path(folder).resolve())) as app:
+            context = app.executor.context()
+            saturday = datetime.now().astimezone().replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            while saturday.weekday() != 5:
+                saturday += timedelta(days=1)
+            due = datetime.fromisoformat(doing._due({"when": saturday.isoformat(), "every": "weekday"})).astimezone()
+            self.assertEqual((due.weekday(), due.hour), (0, 9))
+            result = app.executor.execute("reminder.set", {"message": "Stretch", "when": saturday.isoformat(), "every": "weekday"}, actor="user", source="cli", ctx=context)
+            self.assertEqual(result.status, "succeeded", result.error)
+            self.assertEqual([each["every"] for each in doing._coming(context)], ["weekday"])
+            moved = app.executor.execute("reminder.move", {"what": "stretch", "when": (saturday + timedelta(days=3)).isoformat()}, actor="user", source="cli", ctx=context)
+            self.assertEqual((moved.status, doing._coming(context)[0]["every"]), ("succeeded", "weekday"), moved.error)
+            # A Friday that is done is followed by Monday.
+            now = datetime.now().astimezone()
+            friday = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=(now.weekday() - 4) % 7)
+            job = doing._coming(context)[0]["id"]
+            app.db.conn.execute("UPDATE jobs SET due_at = ? WHERE id = ?", (friday.astimezone(timezone.utc).isoformat(timespec="seconds"), job))
+            app.jobs._finish_job(job, "succeeded", 0, {}, None, None)
+            after = datetime.fromisoformat(app.jobs.get(job)["due_at"]).astimezone()
+            self.assertTrue(after > now and after.weekday() < 5, after)
 
 
 class DoingTests(unittest.TestCase):

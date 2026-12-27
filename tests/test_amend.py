@@ -53,6 +53,16 @@ class AmendTests(unittest.TestCase):
         self.do("undo.last")
         self.assertEqual(sorted(self.titles()), ["Dentist", "Team call"])
 
+    def test_one_of_two_with_the_same_name(self):
+        other = self.day + timedelta(days=1)
+        self.app.calendar.add_event("Dentist", f"{other}T09:00:00", f"{other}T09:30:00")
+        refused = self.ask("calendar.move", what="dentist", time="11:00").error
+        self.assertIn("several", refused)
+        self.assertIn("09:00", refused)
+        moved = self.do("calendar.move", what=f"dentist {other:%A}", time="11:00")["event"]
+        self.assertEqual(datetime.fromisoformat(moved["start"]).date(), other)
+        self.assertEqual(self.do("calendar.move", what=moved["uid"], time="12:00")["event"]["uid"], moved["uid"])
+
     def test_the_card_shows_local_time(self):
         args = {"summary": "Lunch", "start": f"{self.day}T13:00:00", "end": f"{self.day}T14:00:00", "timezone": "Asia/Kathmandu"}
         preview = self.ask("calendar.add_event", **args).preview

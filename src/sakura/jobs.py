@@ -199,6 +199,10 @@ def _systemd_quote(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def is_weekend(moment: datetime) -> bool:
+    return moment.astimezone().weekday() > 4
+
+
 class JobManager:
     def __init__(
         self,
@@ -483,8 +487,9 @@ class JobManager:
         nag_seconds: int | None = None,
         phone: bool = False,
         alarm: bool = False,
+        workdays: bool = False,
     ) -> dict[str, Any]:
-        """`nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
+        """`workdays`: one that comes every day leaves out Saturday and Sunday. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
         if nag_seconds is not None and nag_seconds < 60:
             raise JobError("ask again after at least a minute")
         if not isinstance(message, str) or not message.strip():
@@ -493,7 +498,7 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {})},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
@@ -950,7 +955,7 @@ class JobManager:
         now_dt = datetime.now(timezone.utc)
         now = utc_now()
         row = self.db.conn.execute(
-            """SELECT interval_seconds, due_at, cancel_requested, pause_requested, max_attempts,
+            """SELECT interval_seconds, due_at, payload_json, cancel_requested, pause_requested, max_attempts,
                       retry_base_seconds, attempts FROM jobs WHERE id = ?""",
             (job_id,),
         ).fetchone()
@@ -990,7 +995,8 @@ class JobManager:
             if base_due.tzinfo is None:
                 base_due = base_due.replace(tzinfo=timezone.utc)
             next_due = base_due
-            while next_due <= now_dt:
+            workdays = bool(json.loads(row["payload_json"]).get("workdays"))
+            while next_due <= now_dt or (workdays and is_weekend(next_due)):
                 next_due += timedelta(seconds=int(interval))
             next_state = "paused" if pause_requested else "scheduled"
         self.db.conn.execute(

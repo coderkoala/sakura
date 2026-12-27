@@ -76,7 +76,7 @@ def _when(text: str) -> str | None:
 
 def _again(text: str) -> tuple[str, str] | None:
     """The first time and how often, from "every morning at eight" and "every Friday at 5 pm"."""
-    match = re.fullmatch(r"every (?:single )?(day|morning|evening|night|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at (.+))?", " ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).split()))
+    match = re.fullmatch(r"every (?:single )?(day|weekday|workday|morning|evening|night|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at (.+))?", " ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).split()))
     if match is None:
         return None
     part, clock = match[1], match[2] or ""
@@ -86,8 +86,8 @@ def _again(text: str) -> tuple[str, str] | None:
         part = "day"
     if not clock:
         return None
-    first = _when(f"at {clock}" if part == "day" else f"{part} at {clock}")
-    return (first, "day" if part == "day" else "week") if first else None
+    first = _when(f"at {clock}" if part in ("day", "weekday", "workday") else f"{part} at {clock}")
+    return (first, {"day": "day", "weekday": "weekday", "workday": "weekday"}.get(part, "week")) if first else None
 
 
 def reminder(text: str) -> dict[str, Any] | None:

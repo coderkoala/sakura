@@ -51,13 +51,13 @@ def _shown(event: dict[str, Any]) -> dict[str, Any]:
 
 def _said(event: dict[str, Any]) -> str:
     start, end = (datetime.fromisoformat(event[key]) for key in ("start", "end"))
-    return f"{start:%A %-d %B, %H:%M} to {end:%H:%M}"
+    return f"{start:%A %-d %B}{'' if start.year == city_today().year else f' {start.year}'}, {start:%H:%M} to {end:%H:%M}"
 
 
 def _event(ctx: CapabilityContext, what: str) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     coming = [_shown(each) for each in _calendar(ctx).list_events(from_date=city_today().isoformat()) if datetime.fromisoformat(each["end"]) > now]
-    return next((each for each in coming if each["uid"] == what), None) or _one(coming, what, lambda each: each["title"], "coming events")
+    return next((each for each in coming if each["uid"] == what), None) or _one(coming, what, lambda each: f"{each['title']}, {_said(each)} [{each['uid']}]", "coming events")
 
 
 def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], datetime, datetime]:
@@ -168,7 +168,7 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
     def lasting(capability: Capability) -> Capability:
         return replace(capability, risk=frozenset({"modify", "irreversible"}))
 
-    event = ArgSpec("str", "words of its title", required=True, max_length=300)
+    event = ArgSpec("str", "words of its title, with its day or time if there are several, or what is in [ ] behind it", required=True, max_length=300)
     return [
         look("calendar.list", "The events in the calendar with their titles and times: a day, this week, or between two days.",
              {"from_day": ArgSpec("str", "today, tomorrow, friday or 2026-12-31; else from today", max_length=30), "to_day": ArgSpec("str", "the last day; else that one day, or a week from today", max_length=30)},

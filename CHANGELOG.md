@@ -8,6 +8,7 @@
 - New: undo also takes back reminders, expenses, contacts, notes, records and lists. Before, it knew only files and the calendar, and "undo that" offered an older change.
 - New: reminders that come every hour, day or week: "Remind me every morning at eight to take my medicine".
 - New: correct an expense (`money.correct`, "sorry, that was four hundred") or take it out (`money.forget`).
+- New: reminders for every weekday, Monday to Friday. Dates in another year are said with the year. One of several events with the same title can be named by its day or time.
 - New: headlines from Nepal and the world as feeds (`nepal.news`, `nepal.world_news`), off until you switch them on; feeds can be switched by voice (`nepal.feed`).
 - New: open a draft in your mail program, where you press Send (`drafts.open`).
 - New: unpack and make archives (`files.unpack`, `files.pack`), and find or clear files that are there twice (`files.duplicates`, `tidy.duplicates`).

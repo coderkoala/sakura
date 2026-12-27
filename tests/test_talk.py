@@ -12,13 +12,14 @@ import time
 import unittest
 from collections import deque
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from support import make_app
 
-from sakura import alarm, desk, ears, rules_cli, talk, talk_cli
+from sakura import alarm, desk, ears, rules_cli, said, talk, talk_cli
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.phonebox import board_of
@@ -280,6 +281,12 @@ class AtOnceTests(TalkCase):
         self.assertEqual(self.app.captures.expenses(), [])
         self.assertEqual(self.app.jobs.list("scheduled"), [])
         self.assertFalse(board_of(self.app, "Shopping"))
+
+    def test_another_year_is_said(self):
+        year = datetime.now().year
+        self.assertIn(f"March {year + 2}", talk.spoken(f"It expires {year + 2}-03-01."))
+        self.assertNotIn(str(year), talk.spoken(f"It is on {year}-03-01."))
+        self.assertEqual(said.reminder("Remind me every weekday at 9 am to stretch.")["every"], "weekday")
 
     def test_time_left_and_what_she_can_do(self):
         self.talk("How much time is left on the timer?", "Set a timer for ten minutes.", "How long is left on the timer?", "What can you do?", "Goodbye.", session=(session := Session())).converse()

@@ -139,15 +139,19 @@ def answer_of(text: str) -> bool | None:
 # what is said aloud
 
 
+def _year(when: datetime) -> str:
+    return "" if when.year == datetime.now().year else f" {when.year}"
+
+
 def _moment(match: re.Match[str]) -> str:
     try:
         when = datetime.fromisoformat(match.group().replace("Z", "+00:00"))
     except ValueError:
         return match.group()
     if len(match.group()) == 10:
-        return f"{when:%A} {when.day} {when:%B}"
+        return f"{when:%A} {when.day} {when:%B}{_year(when)}"
     when = when.astimezone() if when.tzinfo else when
-    return f"{when:%A} {when.day} {when:%B} at {when:%H:%M}"
+    return f"{when:%A} {when.day} {when:%B}{_year(when)} at {when:%H:%M}"
 
 
 def _shorter(text: str) -> str:
