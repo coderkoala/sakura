@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import quote
 
 from .amend import amend_capabilities
 from .amounts import money
@@ -27,6 +28,7 @@ from .instant_caps import SKIP_DIRS
 from .jobs import JobError, parse_when
 from .memory import MemoryError as NoteError
 from .alarm import AGAIN
+from .opening import _start
 from .phonebox import _boards, board, board_of
 from .records import KINDS, RecordError, clean_fields, line, parse_day
 from .verify import VerificationResult
@@ -405,6 +407,39 @@ def _letter_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     return VerificationResult(good, "the draft is in the outbox, not sent" if good else "what is stored differs")
 
 
+def _the_draft(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.drafts is None:
+        raise CapabilityError("drafts are not available here")
+    if args.get("id"):
+        return ctx.drafts.get(args["id"])
+    waiting = [each for each in ctx.drafts.list() if each["state"] != "sent"]
+    if not waiting:
+        raise CapabilityError("no draft is waiting")
+    return max(waiting, key=lambda each: each["id"])
+
+
+def _mailto(draft: dict[str, Any]) -> str:
+    more = {"cc": ",".join(draft["cc"]), "bcc": ",".join(draft["bcc"]), "subject": draft["subject"], "body": draft["body"].replace("\r\n", "\n").replace("\n", "\r\n")}
+    address = f"mailto:{quote(','.join(draft['to']), safe='@,')}?" + "&".join(f"{name}={quote(value, safe='@,')}" for name, value in more.items() if value)
+    if len(address) > 30_000:
+        raise CapabilityError("this mail is too long to hand over. Copy it: sakura drafts show")
+    return address
+
+
+def _hand_over_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    draft = _the_draft(ctx, args)
+    _mailto(draft)
+    report = ctx.drafts.check(draft["id"], contacts=ctx.contacts)
+    notes = [each["message"] for each in (*report["blockers"], *report["warnings"])] + ([f"attach yourself: {', '.join(Path(str(each)).name for each in draft['attachments'])}"] if draft["attachments"] else [])
+    return {"mutates": True, "effect": f"open draft #{draft['id']} to {', '.join(draft['to'])}, {draft['subject']!r}, in the mail program. You press Send there", **({"note": "; ".join(notes)} if notes else {})}
+
+
+def _hand_over(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    draft = _the_draft(ctx, args)
+    _start(ctx, ["open", _mailto(draft)], "the mail program")
+    return {"id": draft["id"], "to": draft["to"], "sha256": draft["body_sha256"], "returncode": 0}
+
+
 def _end_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     item = ctx.records.find(args["what"])
     how = item["fields"].get("cancel")
@@ -483,7 +518,11 @@ def doing_capabilities() -> list[Capability]:
              "add it again: sakura board NAME --add WHAT", ("tick off the list", "cross off the list", "bought the", "got the", "already have the")),
         make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent.",
              {"to": ArgSpec("str", "a contact's name or a mail address", required=True, max_length=300), "subject": ArgSpec("str", "the subject", required=True, max_length=200), "body": ArgSpec("text", "the whole mail", required=True, max_length=20_000)},
-             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0]} waits in the outbox: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")),
+             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0]} waits in the outbox. To send it, say: open the draft. To read it: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")),
+        make("drafts.open", "Open a draft in the owner's mail program, where the owner reads it and presses Send. Sakura itself sends no mail.",
+             {"id": ArgSpec("int", "which draft; the newest if left out", min_value=1)}, _hand_over_effect, _hand_over,
+             lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and ctx.drafts.get(output["id"])["body_sha256"] == output["sha256"], "the mail program took it"),
+             lambda ctx, args, output: "The mail is open in your mail program. Read it, and press Send there.", "close the window without sending", ("send the mail", "send it", "send the draft", "open the draft")),
         make("records.edit", "Change a record: move a task or bill to another day, a new title, amount or place.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200), "due": ArgSpec("str", "the new day: monday, tomorrow, +3d or 2026-12-31", max_length=30),
               "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000)},

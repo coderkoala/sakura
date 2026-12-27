@@ -52,6 +52,8 @@ sakura feeds on towns                     # 22 towns of Nepal
 sakura feeds on air
 sakura feeds on rates                     # Nepal Rastra Bank
 sakura feeds on support                   # until when each Ubuntu gets updates
+sakura feeds on news                      # headlines from Nepal, by Onlinekhabar
+sakura feeds on world                     # headlines from the world, by the BBC
 sakura feeds show weather
 sakura feeds off air                      # also forgets what came
 ```

@@ -40,6 +40,8 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 - "Pause the music", "Next song", "Resume the music": whatever plays in a browser or a player
 - "Turn it up", "Turn the volume down to 30 percent", "Mute the sound"
 - "Lock the screen", "Take a screenshot"
+- "Turn on the news feed", then "What is the news?"
+- "Write a mail to Ram that I am late", then "Open the draft": it opens in your mail program, and you press Send
 - "Turn on do not disturb for 45 minutes", "Turn off do not disturb"
 - "How much time is left on the timer?", "What can you do?"
 - "Open Firefox", "Switch to the Firefox window", "Minimize this window" (windows need KDE Plasma)

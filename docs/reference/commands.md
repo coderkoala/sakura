@@ -1146,7 +1146,7 @@ Switch a feed on.
 
 | Argument | Meaning |
 | --- | --- |
-| `weather\|towns\|air\|rates\|support` |  |
+| `weather\|towns\|air\|rates\|support\|news\|world` |  |
 
 ### `sakura feeds off`
 
@@ -1154,7 +1154,7 @@ Switch it off and forget what came.
 
 | Argument | Meaning |
 | --- | --- |
-| `weather\|towns\|air\|rates\|support` |  |
+| `weather\|towns\|air\|rates\|support\|news\|world` |  |
 
 ### `sakura feeds show`
 
@@ -1162,7 +1162,7 @@ What a feed says now.
 
 | Argument | Meaning |
 | --- | --- |
-| `weather\|towns\|air\|rates\|support` |  |
+| `weather\|towns\|air\|rates\|support\|news\|world` |  |
 
 ## `sakura file`
 

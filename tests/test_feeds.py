@@ -48,6 +48,34 @@ class FeedCase(unittest.TestCase):
         raise WebError("no answer")
 
 
+RSS = """<?xml version="1.0"?><rss><channel><title>Site</title>
+<item><title>Older &amp;amp; smaller</title><pubDate>Sat, 26 Dec 2026 05:00:00 +0000</pubDate><description>&lt;p&gt;A &lt;b&gt;bridge&lt;/b&gt;&lt;/p&gt;</description></item>
+<item><title>Newest</title><pubDate>Sat, 26 Dec 2026 07:00:00 +0000</pubDate></item>
+<item><title>No day</title></item></channel></rss>"""
+
+
+class NewsTests(FeedCase):
+    def test_headlines_newest_first_as_plain_text(self):
+        feeds.switch(self.app.db, "news", True)
+        got = feeds.load(self.app.db, "news", NOW, self.send("weather", text=RSS, kind="application/rss+xml"))
+        self.assertEqual([(each["title"], each["about"]) for each in got["data"]["news"]], [("Newest", ""), ("Older & smaller", "A bridge")])
+        self.assertEqual(feeds.news_lines(got)[0], "- Newest")
+
+    def test_a_page_that_is_no_plain_feed_is_refused(self):
+        feeds.switch(self.app.db, "world", True)
+        for text in ('<!DOCTYPE x [<!ENTITY a "b">]><rss><item><title>&a;</title></item></rss>', "<html><p>hello", "<rss></rss>"):
+            with self.subTest(text), self.assertRaises(feeds.FeedError):
+                feeds.load(self.app.db, "world", NOW, self.send("weather", text=text))
+
+    def test_a_feed_is_switched_after_a_yes(self):
+        waiting = self.app.executor.execute("nepal.feed", {"name": "news", "on": True}, actor="model", source="model")
+        self.assertEqual((waiting.status, feeds.is_on(self.app.db, "news")), ("approval_required", False))
+        for on in (True, False):
+            done = self.app.executor.execute("nepal.feed", {"name": "news", "on": on}, actor="user", source="cli")
+            self.assertEqual((done.status, feeds.is_on(self.app.db, "news")), ("succeeded", on), done.error)
+        self.assertIn("already", self.app.executor.execute("nepal.feed", {"name": "news", "on": False}, actor="user", source="cli").error)
+
+
 class FeedTests(FeedCase):
     def test_the_request_does_not_say_which_town(self):
         ask = lambda town: self.app.executor.execute("nepal.towns", {"town": town}, actor="user", source="cli")

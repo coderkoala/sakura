@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 214 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 218 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -108,6 +108,7 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `drafts.check` | Run the pre-send guard on one local draft: attachments, links, placeholders, recipients and dates. | `id`\* | read | no |
+| `drafts.open` | Open a draft in the owner's mail program, where the owner reads it and presses Send. Sakura itself sends no mail. | `id` | modify | model |
 | `drafts.queue` | List drafts waiting in the local outbox for review and approval. |  | read | no |
 | `drafts.write` | Write a mail to somebody as a draft for the owner's outbox. It is not sent. | `to`\*, `subject`\*, `body`\* | modify | model |
 
@@ -234,9 +235,12 @@ An argument with `*` is needed.
 | `nepal.amount` | An amount in lakh and crore, in thousands, in words and in Nepali numerals. | `amount`\* | read | no |
 | `nepal.calendar` | Show upcoming Nepal festivals with lead-up windows from a local calendar. | `within_days`, `query`, `today_only` | read | no |
 | `nepal.date` | Convert between Gregorian (AD) and Bikram Sambat (BS) dates and format both scripts. | `date`, `bs_date` | read | no |
+| `nepal.feed` | Switch a feed on or off: weather, air, rates or news. Only when the owner asks for that, or says yes to it. | `name`\*, `on`\* | modify | model |
+| `nepal.news` | The newest headlines from Nepal. |  | read | no |
 | `nepal.tax` | The next usual dates for VAT, TDS, tax instalments and the income tax return in Nepal. |  | read | no |
 | `nepal.towns` | The weather in a town of Nepal other than Kathmandu, for seven days, such as before a trip. | `town`\* | read | no |
 | `nepal.weather` | The weather in Kathmandu for the coming days. |  | read | no |
+| `nepal.world_news` | The newest headlines from the world. |  | read | no |
 
 ## network
 

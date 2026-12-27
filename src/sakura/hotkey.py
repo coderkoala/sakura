@@ -219,6 +219,10 @@ class HotkeySession:
         instant = answer_now(self.app, text)
         if instant is not None:
             self.on_text(instant.answer + "\n" + instant.provenance)
+            # So that "yes, turn it on" is understood. What a tool found may be somebody else's words: the model reads those only from the tool itself, marked as data.
+            said = f"(Answered by {instant.capability_id}. Call it again to see what it says.)" if instant.result.ok else instant.answer[:400]
+            self.history.append(self.conversation_id, "user", text)
+            self.history.append(self.conversation_id, "assistant", said, {"tools": [instant.capability_id]})
             return PlanResult("succeeded", answer=instant.answer)
         result = self.app.planner.ask(
             text,

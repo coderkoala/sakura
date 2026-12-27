@@ -40,6 +40,7 @@ ADD_IS = "calendar.add_event"
 PUT_ON_A_DAY = re.compile(r"\b(?:put|schedule|book|add|plan|arrange|set up|i have|i've got|there is|there's)\b.*\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)? ?[ap]m)\b", re.I)
 # What people say next is often about what was just done: "make it four".
 FOLLOWS = {ADD_IS: ("calendar.move", "calendar.cancel"), "calendar.move": ("calendar.cancel",), "reminder.set": ("reminder.move", "reminder.cancel"), "money.spent": ("money.correct",),
+           "drafts.write": ("drafts.open",), "nepal.weather": ("nepal.feed",), "nepal.news": ("nepal.feed",), "nepal.world_news": ("nepal.feed",), "nepal.air": ("nepal.feed",), "nepal.towns": ("nepal.feed",), "money.rates": ("nepal.feed",),
            "todo.board_add": ("todo.board",), "todo.board": ("todo.board_add",)}
 SHORT = 6  # words
 OFFERED = 6  # tools listed below a message, at most

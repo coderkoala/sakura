@@ -1,20 +1,24 @@
-"""Feeds: weather and air in Kathmandu, weather in the towns of Nepal, exchange rates, and how long this Ubuntu is supported.
+"""Feeds: weather and air in Kathmandu, weather in the towns of Nepal, exchange rates, headlines, and how long this Ubuntu is supported.
 
 Each is off until the owner switches it on. A feed has one address, written here. What was asked never changes the address, so nothing
 about the owner can go out with it. What came is kept, and a newer copy is fetched only when the kept one is too old.
 """
 
+import html
 import json
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable
+from xml.etree import ElementTree
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .instant_caps import CURRENCY
 from .verify import VerificationResult
+from .words import visible
 from .webpage import WebError, fetch, site_of
 
 ON = "feeds.on"
@@ -60,12 +64,35 @@ def _support(data: Any) -> dict[str, Any]:
     return {"cycles": {str(each["cycle"]): date.fromisoformat(each["eol"]).isoformat() for each in data if isinstance(each.get("eol"), str)}}
 
 
+def _headlines(text: str) -> dict[str, Any]:
+    """The newest of an RSS feed. Its words are somebody else's: plain text, cut short, and never followed."""
+    if re.search(r"<!(?:DOCTYPE|ENTITY)", text, re.I):
+        raise ValueError("not a plain feed")
+    try:
+        entries = list(ElementTree.fromstring(text.encode()).iter("item"))
+    except ElementTree.ParseError as exc:
+        raise ValueError("not a feed") from exc
+    rows = []
+    for each in entries[:30]:
+        title, about = (" ".join(html.unescape(re.sub(r"<[^>]*>", " ", visible(each.findtext(name) or ""))).split()) for name in ("title", "description"))
+        try:
+            at = parsedate_to_datetime(each.findtext("pubDate") or "").astimezone(timezone.utc).isoformat(timespec="seconds")
+        except ValueError:
+            continue
+        if title:
+            rows.append({"title": title[:200], "about": about[:300], "at": at})
+    if not rows:
+        raise ValueError("no news")
+    return {"news": sorted(rows, key=lambda each: each["at"], reverse=True)[:10]}
+
+
 @dataclass(frozen=True)
 class Feed:
     about: str
     address: Callable[[date], str]
     read: Callable[[Any], dict[str, Any]]
     hours: int  # how long a copy is good
+    plain: bool = False  # its text goes to `read`, and not JSON
 
 
 _PLACE = "latitude=27.70&longitude=85.32&timezone=Asia%2FKathmandu"
@@ -77,8 +104,10 @@ FEEDS = {
     # The bank wants the days it should look at. Some days have no rates.
     "rates": Feed("exchange rates of Nepal Rastra Bank", lambda day: f"https://www.nrb.org.np/api/forex/v1/rates?page=1&per_page=10&from={day - timedelta(days=7)}&to={day}", _rates, 12),
     "support": Feed("until when each Ubuntu gets updates", lambda day: "https://endoflife.date/api/ubuntu.json", _support, 24 * 14),
+    "news": Feed("headlines from Nepal, by Onlinekhabar", lambda day: "https://english.onlinekhabar.com/feed", _headlines, 1, plain=True),
+    "world": Feed("headlines from the world, by the BBC", lambda day: "https://feeds.bbci.co.uk/news/world/rss.xml", _headlines, 1, plain=True),
 }
-FEED_OF = {"nepal.weather": "weather", "nepal.towns": "towns", "nepal.air": "air", "money.rates": "rates", "system.support": "support"}
+FEED_OF = {"nepal.weather": "weather", "nepal.towns": "towns", "nepal.air": "air", "money.rates": "rates", "system.support": "support", "nepal.news": "news", "nepal.world_news": "world"}
 
 
 class FeedError(ValueError):
@@ -143,7 +172,7 @@ def is_fresh(db: Any, name: str, now: datetime) -> bool:
 def load(db: Any, name: str, now: datetime, get: Callable[[str], Any] | None = None) -> dict[str, Any]:
     """The kept copy, or a new one when that is too old. When the site does not answer, an old copy is better than none, and says its age."""
     if not is_on(db, name):
-        raise FeedError(f"the feed for {FEEDS[name].about} is off. It asks {site_of(FEEDS[name].address(now.date()))} and sends nothing about you. To switch it on: sakura feeds on {name}")
+        raise FeedError(f"The feed for {FEEDS[name].about} is off. It asks {site_of(FEEDS[name].address(now.date()))} and sends nothing about you. To switch it on: sakura feeds on {name}")
     if is_fresh(db, name, now):
         return {**kept(db, name), "problem": ""}
     address = FEEDS[name].address(city_today())
@@ -151,7 +180,7 @@ def load(db: Any, name: str, now: datetime, get: Callable[[str], Any] | None = N
         page = (get or fetch)(address)
         if site_of(page.url) != site_of(address):
             raise WebError(f"{site_of(address)} leads to another site")
-        data = FEEDS[name].read(json.loads(page.text))
+        data = FEEDS[name].read(page.text if FEEDS[name].plain else json.loads(page.text))
     except (WebError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         problem = str(exc) if isinstance(exc, WebError) else f"{site_of(address)} sent something in another form"
         if copy := kept(db, name):
@@ -236,6 +265,25 @@ def support_lines(output: dict[str, Any]) -> list[str]:
     return [f"Ubuntu {output['release']} " + (f"gets updates until {ends}, {days} days from now." if days >= 0 else f"has had no updates since {ends}. Upgrade it."), _tail(output)]
 
 
+def news_lines(output: dict[str, Any]) -> list[str]:
+    return [*(f"- {each['title']}" for each in output["data"]["news"]), _tail(output)]
+
+
+def _switch_effect(given: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    feed = FEEDS[given["name"]]
+    if ctx.records is None:
+        raise CapabilityError("feeds are not available here")
+    if is_on(ctx.records.db, given["name"]) == given["on"]:
+        raise CapabilityError(f"the feed for {feed.about} is {'on' if given['on'] else 'off'} already")
+    site = site_of(feed.address(city_today()))
+    return {"mutates": True, "effect": f"switch on the feed for {feed.about}. Sakura then asks {site} when you want to know, and sends nothing about you" if given["on"] else f"switch off the feed for {feed.about}, and forget what came"}
+
+
+def _switch_run(ctx: CapabilityContext, given: dict[str, Any]) -> dict[str, Any]:
+    switch(ctx.records.db, given["name"], given["on"])
+    return {"name": given["name"], "on": given["on"]}
+
+
 def feed_capabilities() -> list[Capability]:
     def make(name: str, says: str, answer: Any, args: dict[str, ArgSpec], examples: Any, phrases: tuple[str, ...], more: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]) -> Capability:
         feed = FEED_OF[name]
@@ -279,6 +327,16 @@ def feed_capabilities() -> list[Capability]:
         return {"converted": convert(data, amount, given["source"].upper(), given.get("target", "NPR").upper())}
 
     return [
+        Capability(id="nepal.feed", description="Switch a feed on or off: weather, air, rates or news. Only when the owner asks for that, or says yes to it.",
+                   args={"name": ArgSpec("str", "news is about Nepal, world is news of the world", required=True, choices=tuple(FEEDS)), "on": ArgSpec("bool", "on or off", required=True)}, risk=frozenset({"modify"}),
+                   permission="let Sakura ask one fixed address", idempotency="look first whether it is still needed", rollback="switch it back the same way", preview_fn=_switch_effect, run_fn=_switch_run,
+                   verify_fn=lambda ctx, given, output: VerificationResult(is_on(ctx.records.db, given["name"]) == given["on"], "looked at the setting"),
+                   answer_fn=lambda ctx, given, output: f"The feed for {FEEDS[given['name']].about} is {'on. Ask again now' if given['on'] else 'off'}.", timeout_s=10.0, on_shelf=True,
+                   phrases=("turn on the weather", "turn on the news", "switch on the feed", "turn off the news")),
+        make("nepal.news", "The newest headlines from Nepal.", news_lines, {},
+             (("what is the news", {}), ("read me the news", {}), ("what is in the news", {}), ("news from nepal", {}), ("show the headlines", {})), ("news", "headlines", "happening in Nepal"), lambda data, given: {}),
+        make("nepal.world_news", "The newest headlines from the world.", news_lines, {},
+             (("world news", {}), ("what is happening in the world", {}), ("read me the world news", {}), ("international news", {})), ("world news", "international"), lambda data, given: {}),
         make("nepal.weather", "The weather in Kathmandu for the coming days.", weather_lines, {},
              (("how is the weather", {}), ("what is the weather", {}), ("will it rain tomorrow", {}), ("do I need an umbrella", {})), ("weather", "forecast", "rain", "go outside"), lambda data, given: {}),
         make("nepal.towns", "The weather in a town of Nepal other than Kathmandu, for seven days, such as before a trip.", town_lines,
