@@ -110,10 +110,10 @@ def _cmd_board(app: SakuraApp, args: Any) -> int:
 
 
 def _cmd_say(app: SakuraApp, args: Any) -> int:
-    from .nepali import speak
+    from .ears import read_out
 
     try:
-        speak(" ".join(args.text))
+        read_out(app.config, " ".join(args.text))
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

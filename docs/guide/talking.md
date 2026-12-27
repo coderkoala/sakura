@@ -1,0 +1,83 @@
+# Talking with Sakura
+
+Say what you want instead of typing it, and let Sakura answer with a voice if you like. Everything happens on this computer: no sound and no text
+goes to a service, and no sound is written to the disk.
+
+## Set it up once
+
+```bash
+bash scripts/install-voice.sh             # in Sakura's folder; 900 MB to download, 1.2 GB on the disk
+```
+
+It needs `curl`, `uv`, `bubblewrap` and a microphone. While Sakura listens it uses about 1.5 GB of memory. Speech is understood in English; answers in
+Nepali are read by a Nepali voice.
+
+## Have a conversation
+
+```bash
+sakura talk                               # until you say "goodbye", or two minutes of silence
+sakura talk --once                        # one question and its answer
+sakura talk --aloud                       # with a voice this time; --silent for writing only
+```
+
+Speak when you hear the two soft tones. You may take a breath in the middle of a sentence.
+
+| Say | What happens |
+| --- | --- |
+| "Stop" | Sakura stops speaking, or gives up what it is working on |
+| "Sakura, ..." while it speaks | it stops and does the new thing |
+| "Say that again" | the last answer once more |
+| "Go on" | the rest of a long answer. All of it is on the screen too |
+| "Goodbye", "That's all" | the conversation ends |
+
+For a key that starts it, add a shortcut with the command `sakura talk --once` in the shortcut settings of your desktop. What was heard and answered
+then appears as pop-ups.
+
+## Hands free
+
+Off until you switch it on:
+
+```bash
+sakura listen on                          # also after the next login
+sakura listen                             # is the microphone on, and what is set
+sakura listen off
+```
+
+Say "Hey Sakura" (Saa-ku-ra) and what you want, in one go or after a short pause: "Hey Sakura, what is due this week?" To tell whether it was called, Sakura turns
+speech in the room into text on this computer. What does not begin with its name is dropped at once: it is not shown, not kept and not in any log. While the
+screen is locked, nobody gets an answer. The [tray icon](this-computer.md#on-the-desktop) shows that the microphone is on, and can switch it off.
+
+## The voice
+
+```bash
+sakura listen set reply on                # read answers out
+sakura listen set reminders on            # read reminders out, beside their pop-up
+sakura listen set voice emma              # or bella, nicole, sarah, sky, isabella
+sakura listen set speed fast              # slow, normal, fast
+sakura listen set name jarvis             # what you call it
+sakura say "Dinner is ready"              # read any text out
+```
+
+Long answers are cut after a few sentences, and tables, links and folders are left for the screen. A reminder that looks private is announced without its words.
+
+## What a spoken yes can do
+
+What you say goes the same way as what you type: the same checks, approvals and log.
+
+- **A change on this computer that can be undone** can be approved by voice. Sakura reads out exactly what it will do, with every value, and asks "Shall I?".
+  Only a plain "yes", "go ahead" or the like counts. "Yes, but at ten" does not.
+- **Everything else is decided on the screen:** what cannot be undone, commands, mail, other computers, and anything too long to read out. A video or a guest can say
+  yes too. Without a voice (`reply` off), every approval is on the screen.
+
+Sakura may mishear you. Look at the pop-up or listen to what it reads out, above all for names and numbers.
+
+## When it does not work
+
+| What you see | What to do |
+| --- | --- |
+| "the program for speech is not installed" | run `bash scripts/install-voice.sh` |
+| It does not hear you | choose the right microphone in the sound settings of the desktop, and look at its level |
+| It answers itself or a video | use headphones, or turn the loudspeaker down |
+| The first answer takes long | the model is being loaded; Sakura says "One moment" |
+
+If you only have a recording, see [voice memos](notes-and-documents.md#voice).

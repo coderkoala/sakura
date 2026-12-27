@@ -1,0 +1,388 @@
+"""Talking with Sakura: what counts as calling her, what is said aloud, how a yes is taken, and the conversation itself.
+
+What is heard goes the same way as what is typed in the window (`HotkeySession`): the same policy, checks, approvals and audit log.
+A spoken yes counts only for a change on this computer that can be undone, after every value of it was read out. Anything else is decided
+on the screen, because a loudspeaker, a guest or a video can say yes too. What is heard without Sakura being called is dropped at once.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import threading
+import time
+from datetime import datetime
+from difflib import SequenceMatcher
+from typing import Any, Callable
+
+from .gateway_render import undoable
+from .hotkey import HotkeySession, approval_text
+from .proc import CancelToken
+from .terminal import clean
+
+GREETINGS = {"hey", "hi", "hei", "hello", "ok", "okay", "he", "a", "yo", "key", "say"}
+STOP = re.compile(r"(?:please )?(?:stop(?: it| that| talking| please)?|(?:be |keep )?quiet|shut up|enough|that'?s enough|hush|silence|cancel(?: that| it)?|never ?mind)")
+BYE = re.compile(r"(?:ok(?:ay)? )?(?:good ?bye|bye(?: bye)?|that'?s all|that is all|that will be all|stop listening|go to sleep)(?: thanks?| thank you| for now)?")
+YES = re.compile(r"(?:oh )?(?:yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do it|confirm|confirmed|please do|that'?s right)(?: (?:yes|please|sure|ok|okay|go ahead|do it|do that|that'?s right|correct|go for it|thank you|thanks))*")
+NO = re.compile(r"(?:no|nope|nah|don'?t|do not|stop|cancel|never ?mind|wait|wrong|not now|hold on)\b.*")
+AGAIN = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:say (?:that|it) again|repeat(?: that| it)?|what did you say|pardon|come again)(?: please)?")
+MORE = re.compile(r"(?:please )?(?:go on|carry on|read on|continue|the rest|read (?:me )?the rest|tell me more|and the rest)(?: please)?")
+HANGS = re.compile(r"\b(?:to|the|a|an|and|or|my|of|because)$")
+FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
+ANSWER_WITHIN = 12.0
+MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
+MOST_TO_APPROVE = 60
+MOST_WHEN_IT_FAILS = 25
+
+
+def words(text: str) -> str:
+    """Lower case, without punctuation: for comparing."""
+    return " ".join(re.sub(r"[^\w' ]+", " ", text.lower().replace("’", "'")).split())
+
+
+def tidy(text: str) -> str:
+    """What the recogniser wrote, as somebody would have typed it."""
+    return " ".join(FILLERS.sub("", text.replace("<unk>", " ")).split())
+
+
+def _bones(word: str) -> str:
+    """The consonants, as they sound: sakura, secura, sarkora, sakhara and secure are the same."""
+    word = re.sub(r"ck|q|kh|c(?![eiyh])", "k", word.lower())
+    word = re.sub(r"(?<=[aeiou])[rl](?=k)", "", word)  # Saa-ku-ra: a long a is often written ar or al
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[^a-z]|[aeiouwy]", "", word))
+
+
+def _is_name(word: str, name: str, greeted: bool) -> bool:
+    if word == name:
+        return True
+    if _bones(word) != _bones(name) or word[:1] != name[:1] or "cc" in word or "ck" in word or word[-1] not in "aeiou" + name[-1]:  # soccer, sucker, Sarkar
+        return False
+    alike = SequenceMatcher(None, word, name).ratio()
+    return alike >= 0.5 if greeted else alike >= 0.6 and word[-1:] == name[-1:]
+
+
+def called(text: str, name: str = "sakura") -> str | None:
+    """What was asked after "Sakura" or "Hey Sakura": nothing when she was only called, None when she was not."""
+    parts = tidy(text).split()
+    plain = [words(each) for each in parts]
+    greeted = len(plain) > 1 and plain[0] in GREETINGS
+    at = 1 if greeted else 0
+    for width in (1, 2):  # "Sau Cora" is her too
+        if len(plain) < at + width or not _is_name("".join(plain[at : at + width]), name, greeted) or width == 2 and len(plain[at]) > 4:
+            continue
+        rest = " ".join(parts[at + width :]).lstrip(",.!?- ")
+        return rest[:1].upper() + rest[1:]
+    if len(plain) > 1 and plain[-1] == name and parts[-2].endswith(","):  # "What is due today, Sakura?"
+        return " ".join(parts[:-1]).rstrip(",")
+    return None
+
+
+def answer_of(text: str) -> bool | None:
+    """Yes, no, or neither. Only a plain yes is a yes."""
+    said = words(text)
+    if NO.fullmatch(said):
+        return False
+    return True if YES.fullmatch(said) else None
+
+
+# ---------------------------------------------------------------------------
+# what is said aloud
+
+
+def _moment(match: re.Match[str]) -> str:
+    try:
+        when = datetime.fromisoformat(match.group().replace("Z", "+00:00"))
+    except ValueError:
+        return match.group()
+    if len(match.group()) == 10:
+        return f"{when:%A} {when.day} {when:%B}"
+    when = when.astimezone() if when.tzinfo else when
+    return f"{when:%A} {when.day} {when:%B} at {when:%H:%M}"
+
+
+def _shorter(text: str) -> str:
+    """Without what only the eye wants: brackets, folders, decimals of large numbers."""
+    text = re.sub(r" ?\([^()]*\)", "", text)
+    text = re.sub(r"(?<![\w/])(?:~|\.{1,2})?/(?:[^\s/,;:]+/)+([^\s/,;:]+)", r"\1", text)
+    text = re.sub(r"\b(\d{2,})\.(\d+)(?= ?(?:[KMGT]i?B|%|°|percent))", lambda each: str(round(float(each[0]))), text)
+    return text
+
+
+def spoken(text: str, *, whole: bool = False) -> str:
+    """A text for the screen, as somebody would read it out. `whole` leaves nothing out: for what a yes is about."""
+    text = re.sub(r"```.*?```", " There is code on the screen. ", clean(text), flags=re.S)
+    text = re.sub(r"!?\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"(?: ?\[\d+\])+", "", text)
+    if not whole:
+        text = _shorter(text)
+    text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
+    text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?\b", _moment, text)
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or re.fullmatch(r"[-=*_|:\s]+", line) or line.startswith("provenance:"):
+            continue
+        line = re.sub(r"^(?:[-*•]|#+|>)\s+", "", line)
+        line = " ".join(re.sub(r"[*_`|#]+", " ", line).split())
+        if line:
+            lines.append(line if line[-1] in ".!?:;,।" else line + ".")
+    text = " ".join(lines)
+    text = re.sub(r"\bRs\.? ?([\d,.]*\d)", r"\1 rupees", text)
+    text = re.sub(r"(\d) ?°C\b", r"\1 degrees", text)
+    text = re.sub(r"(\d) ?%", r"\1 percent", text)
+    text = re.sub(r"(\d) ?([KMGT])i?B\b", lambda each: f"{each[1]} {({'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
+    return " ".join(re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF←→]", " ", text).split())
+
+
+def pieces(text: str) -> list[str]:
+    """Sentences. The first is short where it can be, so that the voice starts soon."""
+    out = [each.strip() for each in re.split(r"(?<=[.!?;।])\s+(?=\S)", text) if each.strip()]
+    joined: list[str] = []
+    for each in out:
+        if joined and len(joined[-1]) < 12 and len(joined) > 1:
+            joined[-1] += " " + each
+        else:
+            joined.append(each)
+    if joined and len(joined[0]) > 90 and ", " in joined[0][20:]:
+        cut = joined[0].index(", ", 20) + 1
+        joined[:1] = [joined[0][:cut], joined[0][cut:].strip()]
+    return joined
+
+
+def portion(parts: list[str], most: int = MOST_WORDS) -> tuple[list[str], list[str]]:
+    """What is said now, and what is kept for "go on"."""
+    count = 0
+    for number, each in enumerate(parts):
+        count += len(each.split())
+        if number and count > most and count - len(each.split()) >= most // 3:  # not only an opening line
+            return parts[:number], parts[number:]
+    return parts, []
+
+
+def approval_words(payload: dict[str, Any]) -> str:
+    """Everything that a yes would be for. Every value that the preview does not name is read out too."""
+    preview = payload.get("preview") or {}
+
+    def one(effect: str, args: dict[str, Any]) -> str:
+        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if value not in (None, "", [], {}, False) and str(value).lower() not in effect.lower()]
+        return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
+
+    if steps := preview.get("steps"):
+        return spoken(". ".join(f"{number}: {one(str(step.get('effect') or ''), {})}. {step.get('step')}" for number, step in enumerate(steps, start=1)), whole=True)
+    return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}), whole=True)
+
+
+# ---------------------------------------------------------------------------
+# the conversation
+
+
+def locked(run: Callable[..., Any] = subprocess.run) -> bool:
+    """Whether the screen is locked. Then anybody may be in front of the computer, and nobody is answered."""
+    try:
+        done = run(["busctl", "--user", "call", "org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "GetActive"], capture_output=True, text=True, timeout=3, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.stdout.strip() == "b true"
+
+
+class Talk:
+    """One conversation. `ears` hears and speaks, `tell` shows (who, text), `decide` asks on the screen."""
+
+    def __init__(
+        self,
+        app: Any,
+        ears: Any,
+        *,
+        aloud: bool,
+        tell: Callable[[str, str], None],
+        decide: Callable[[dict[str, Any]], bool | str | None],
+        name: str = "",
+        session: Any = None,
+        clock: Callable[[], float] = time.monotonic,
+        is_locked: Callable[[], bool] = lambda: False,
+        patience: float = 4.0,
+    ):
+        self.app, self.ears, self.aloud, self.tell, self.decide, self.name = app, ears, aloud, tell, decide, name.lower()
+        self.clock, self.is_locked, self.patience = clock, is_locked, patience
+        self.session = session or HotkeySession(app, on_text=lambda chunk: self._shown.append(chunk), approval_callback=self.approve, ask_user=None)
+        self._shown: list[str] = []
+        self._last: list[str] = []
+        self._rest: list[str] = []
+        self._token: CancelToken | None = None
+        self._next: str | None = None  # asked while Sakura was still speaking
+        ears.on_event = self._meanwhile
+
+    # while Sakura thinks or speaks
+
+    def _meanwhile(self, event: dict[str, Any]) -> bool:
+        """Runs beside the conversation. True when the event has been dealt with."""
+        if event["event"] != "heard" or (self._token is None and not self.ears.own_voice(event)):
+            return False
+        text, saying = words(event["text"]), words(self.ears.saying)
+        asked = called(event["text"], self.name or "sakura")
+        plain = words(asked) if asked is not None else text
+        if STOP.fullmatch(plain) and (asked is not None or plain not in saying):
+            self._stop()
+        elif asked == "" and (self.name or "sakura") not in saying or asked and words(asked) not in saying:  # called by name, mostly with something new
+            self._next = asked
+            self._stop()
+        return True  # anything else is Sakura's own voice, or talk in the room
+
+    def _stop(self) -> None:
+        if self._token is not None:
+            self._token.cancel()
+        self.ears.hush()
+
+    # speaking
+
+    def say(self, text: str, most: int = MOST_WORDS) -> bool:
+        now, self._rest = portion(pieces(spoken(text)), most)
+        if self._rest:
+            now = [*now, "The rest is on the screen. Say go on, and I read it."]
+        self._last = now
+        return self.ears.say(now) if self.aloud else True
+
+    def _one_moment(self, token: CancelToken) -> None:
+        """Silence would sound like nobody heard."""
+        if self.aloud and self._token is token and not self.ears.saying:
+            self.ears.say(["One moment."], wait=False)
+
+    # approvals
+
+    def approve(self, payload: dict[str, Any]) -> bool | str | None:
+        """By voice when it can be undone, on the screen when it cannot."""
+        about = approval_words(payload)
+        approval_id = payload.get("approval_id")
+        by_voice = self.aloud and approval_id and undoable(self.app, approval_id) and len(about.split()) <= MOST_TO_APPROVE
+        self.tell("asks", approval_text(payload))
+        if not by_voice:
+            if self.aloud:
+                self.ears.say(["This one needs you at the screen."])
+            return self.decide(payload)
+        for attempt in range(2):
+            question = f"{about.rstrip('.')}. Shall I?" if attempt == 0 else "Yes, or no?"
+            token, self._token = self._token, None  # now a "no" is an answer and not a stop
+            try:
+                if not self.ears.say(pieces(question)):
+                    return False
+                heard = self.hear(ANSWER_WITHIN)
+            finally:
+                self._token = token
+            if heard is None:
+                break
+            asked = called(heard, self.name or "sakura")
+            said = answer_of(heard if not asked else asked)
+            self.tell("you", heard)
+            if said is not None:
+                return said
+        return False
+
+    # hearing
+
+    def hear(self, timeout: float) -> str | None:
+        """The next thing somebody says to the end, or None when it stays quiet."""
+        until, parts = self.clock() + timeout, []
+        while True:
+            left = until - self.clock()
+            event = self.ears.next(max(0.0, left)) if left > 0 else None
+            if event is None:
+                return " ".join(parts) or None
+            if event["event"] == "gone":
+                raise EOFError(event.get("about") or "the program for speech stopped")
+            if event["event"] == "speech":
+                until = max(until, self.clock() + 35)  # somebody speaks: let them finish
+            elif event["event"] == "heard":
+                text = tidy(event["text"])
+                until = self.clock() + timeout if not text and not parts else self.clock()
+                if text:
+                    parts.append(text)
+                    if HANGS.search(words(text)) and len(parts) < 4:  # "Remind me to …" and a breath
+                        parts[-1] = text.rstrip(".,?!… ")
+                        until = self.clock() + 2.5
+
+    # one request
+
+    def answer(self, text: str) -> str:
+        """Do one thing that was said. What Sakura answered."""
+        plain = words(text)
+        if AGAIN.fullmatch(plain) and self._last:
+            if self.aloud:
+                self.ears.say(self._last)
+            return " ".join(self._last)
+        if MORE.fullmatch(plain) and self._rest:
+            now, self._rest = portion(self._rest)
+            self._last = now
+            if self.aloud:
+                self.ears.say(now)
+            return " ".join(now)
+        self.tell("you", text)
+        self._shown, self._token = [], CancelToken()
+        patience = threading.Timer(self.patience, self._one_moment, args=(self._token,))
+        patience.daemon = True
+        patience.start()
+        try:
+            result = self.session.ask(text, cancel_token=self._token)
+        finally:
+            self._token = None
+            patience.cancel()
+        said = "".join(self._shown).strip() or result.answer or result.error or ""
+        if result.status == "cancelled":
+            said = "Stopped."
+        self.tell("sakura", said)
+        if self._next is None and result.status != "cancelled":
+            if result.status == "succeeded":
+                self.say(result.answer or said)
+            elif len(said.split()) <= MOST_WHEN_IT_FAILS:
+                self.say(said)
+            else:
+                self.say("That did not work. The reason is on the screen.")
+        return said
+
+    def answer_all(self, text: str) -> None:
+        while text and not BYE.fullmatch(words(text)):
+            self._next = None
+            self.answer(text)
+            if self._next is None:
+                return
+            text = self._next or self._go_ahead()
+
+    def _go_ahead(self) -> str:
+        """Called without a question: now it comes."""
+        self.tell("sakura", "Yes?")
+        if self.aloud:
+            self.ears.say(["Yes?"])
+        else:
+            self.ears.ring()
+        heard = self.hear(8.0) or ""
+        text = called(heard, self.name or "sakura")
+        text = heard if text is None else text
+        return "" if STOP.fullmatch(words(text)) else text
+
+    def converse(self, *, once: bool = False, patience: float = 120.0) -> None:
+        """Everything that is said is for Sakura, until a goodbye or a long silence."""
+        while (heard := self.hear(patience)) is not None:
+            text = called(heard, self.name or "sakura")
+            text = heard if text is None else text
+            if not text:
+                self.answer_all(self._go_ahead())
+                continue
+            if BYE.fullmatch(words(text)):
+                self.tell("sakura", "Bye.")
+                if self.aloud:
+                    self.ears.say(["Bye."])
+                return
+            if not STOP.fullmatch(words(text)):
+                self.answer_all(text)
+            if once:
+                return
+
+    def wait_to_be_called(self) -> None:
+        """Hands free. Only what follows the name is for Sakura; the rest is dropped here and shown or kept nowhere."""
+        while True:
+            heard = self.hear(3600)
+            text = called(heard, self.name or "sakura") if heard else None
+            if text is None or self.is_locked():
+                continue
+            text = text or self._go_ahead()
+            if not STOP.fullmatch(words(text)):
+                self.answer_all(text)

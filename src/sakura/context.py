@@ -156,6 +156,7 @@ def system_prompt(
     style: str = "concise",
     active_projects: tuple[str, ...] | list[str] = (),
     persona: dict[str, Any] | None = None,
+    aloud: bool = False,
 ) -> str:
     """The rules plus facts that stay the same for the whole session.
 
@@ -179,6 +180,11 @@ def system_prompt(
         "detailed": "clear, with brief reasons or steps",
     }.get(style, "clear and direct")
     lines.append(f"- Style: {style_rule}. Language: {language_rule}.")
+    if aloud:
+        lines.append(
+            "- The user is speaking, and your answer is read out loud. Say it in one to three short sentences, without lists, tables, "
+            "markdown or addresses. What the user said was written down by a recogniser: if a name or a number looks misheard, ask."
+        )
     if persona and locality == "local":
         name = str(persona.get("name") or "").strip()
         description = str(persona.get("description") or "").strip()

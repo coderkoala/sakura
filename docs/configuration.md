@@ -77,6 +77,16 @@ half-understood file would be worse. Files that other users can write to are ref
 | `[browser] channel` | `"chromium"` | or `chrome`, for an installed Google Chrome |
 | `[screen] mode` | `"off"` | `ask`: every picture needs its own yes |
 
+### Talking
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `[voice] reply` | `"off"` | `on` reads answers out |
+| `[voice] reminders` | `"off"` | `on` reads reminders out |
+| `[voice] voice` | `"bella"` | `nicole`, `sarah`, `sky`, `emma` or `isabella` |
+| `[voice] speed` | `"normal"` | `slow` or `fast` |
+| `[voice] name` | `"sakura"` | one word: what you [call it](guide/talking.md#hands-free) |
+
 ### The rest
 
 | Key | Default | Meaning |

@@ -19,6 +19,7 @@ EVERY_DAY = (
     ("contacts", "people, and what you know about them"),
     ("history search", "find it again: notes, mail, events, records, documents"),
     ("machine", "is this computer all right"),
+    ("talk", "say it instead of typing it; `sakura listen on` for \"Hey Sakura\""),
     ("undo", "take back the last change"),
 )
 
@@ -29,7 +30,7 @@ GROUPS = {
     "Records and money": "records log take renewals spending month money dearer receipt invoices year taxdates trip nudges sheet forms claim lakh nepal",
     "People and mail": "contacts birthdays mail drafts waiting commitments after",
     "Files": "file shelve media faces retire send undo",
-    "This computer": "machine status up backups sites phone tray clip say hotkey screen",
+    "This computer": "machine status up backups sites phone tray clip talk listen say hotkey screen",
     "Things that happen by themselves": "rules trial routines jobs tasks local watchers remote deploys",
     "Web and other programs": "web feeds watch browser mcp",
     "Code": "code repos ci prs advisories seen try incident",

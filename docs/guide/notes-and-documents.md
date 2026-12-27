@@ -107,7 +107,8 @@ Saving visits that one address, without cookies. The text is kept on this comput
 
 ## Voice
 
-Sakura does not listen. You give it a text, an audio file, or an explicit order to record.
+Memos are for what was said and should be kept. You give Sakura a text, an audio file, or an explicit order to record. To speak with Sakura instead of typing, see
+[Talking](talking.md).
 
 ```bash
 sakura voice add "I'll send the report by Friday." --source voice

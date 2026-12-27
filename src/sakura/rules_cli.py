@@ -1,14 +1,19 @@
 """`sakura rules` and `sakura remind`."""
 
+import contextlib
 import sys
+import threading
 from datetime import datetime
 from typing import Any
 
 from .app import SakuraApp
+from .capabilities import off_limits
 from .cli_common import _add_json, _emit_json
 from .desk import ask_reminder, finish
+from .ears import read_out
 from .feeds import _get
 from .jobs import JobError, parse_duration_seconds
+from .privacy import redact_secrets
 from .rules import TEMPLATE, check
 from .selfhealth import timer_is_off
 
@@ -90,6 +95,12 @@ def _which_reminder(app: SakuraApp, said: str) -> dict[str, Any]:
     raise JobError(f"no reminder is set that fits {said!r}. All of them: sakura remind")
 
 
+def _aloud(config: Any, message: str) -> None:
+    """The reminder as speech, beside its pop-up. What is private is not said to the room."""
+    with contextlib.suppress(Exception):  # the pop-up is there in any case
+        read_out(config, "Something private is due. It is on the screen." if off_limits(message) or redact_secrets(message)[1] else f"Reminder: {message}")
+
+
 def _cmd_remind(app: SakuraApp, args: Any) -> int:
     try:
         if args.drop:
@@ -98,6 +109,9 @@ def _cmd_remind(app: SakuraApp, args: Any) -> int:
             print(f"Cancelled: {job['payload']['message']}, {_at(job)}.")
             return 0
         if args.ask:
+            job = app.jobs.get(args.ask)
+            if app.config.voice_reminders == "on" and job["kind"] == "reminder":
+                threading.Thread(target=_aloud, args=(app.config, str(job["payload"]["message"])), daemon=True).start()
             ask_reminder(app, args.ask)
             return 0
         if args.done:

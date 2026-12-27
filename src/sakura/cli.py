@@ -46,6 +46,7 @@ from .devices_cli import add_parser as add_devices_parser
 from .forge_cli import add_parser as add_forge_parser
 from .filing_cli import add_parser as add_filing_parser
 from .desk_cli import add_parser as add_desk_parser
+from .talk_cli import add_parser as add_talk_parser
 from .rules_cli import add_parser as add_rules_parser
 from .journeys_cli import add_parser as add_journeys_parser
 from .feeds_cli import add_parser as add_feeds_parser
@@ -216,6 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_journeys_parser(sub)
     add_rules_parser(sub)
     add_desk_parser(sub)
+    add_talk_parser(sub)
     add_filing_parser(sub)
     add_forge_parser(sub)
     add_devices_parser(sub)

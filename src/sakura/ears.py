@@ -1,0 +1,311 @@
+"""Hearing and speaking, on this computer only.
+
+The microphone is open only while `sakura talk`, `sakura talk --once` or `sakura listen` runs. Sound is never written to a disk and never leaves
+the computer: it goes through a pipe into a program without a network (`voice_worker.py`, in a sandbox), and text comes back.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import queue
+import re
+import shutil
+import struct
+import subprocess
+import threading
+from contextlib import suppress
+from pathlib import Path
+from typing import Any, Callable
+
+from .nepali import data_dir, is_nepali
+
+NEEDED = ("silero_vad.onnx", "ears/encoder.int8.onnx", "ears/decoder.int8.onnx", "ears/joiner.int8.onnx", "ears/tokens.txt", "voice-en/model.onnx", "voice-en/voices.bin", "env/bin/python")
+SPEED = {"slow": 0.85, "normal": 1.0, "fast": 1.25}
+INSTALL = "bash scripts/install-voice.sh in Sakura's folder"
+RATE = 16_000
+SAID_AS = {"sakura": "Sahkuhra"}  # Saa-ku-ra. As it is written, the English voices say "sack-you-ra"
+CHUNK = 3200  # a tenth of a second
+
+
+class EarsError(ValueError):
+    """Something that the owner can put right."""
+
+
+def home() -> Path:
+    return data_dir() / "voice"
+
+
+def missing() -> str:
+    """What is missing for talking, in words, or nothing."""
+    if not all((home() / name).exists() for name in NEEDED):
+        return f"the program for speech is not installed. Once, 900 MB: {INSTALL}"
+    if not shutil.which("bwrap"):
+        return "bubblewrap is missing: sudo apt install bubblewrap"
+    if not listener():
+        return "no program for the microphone: install pipewire-bin, pulseaudio-utils or alsa-utils"
+    return ""
+
+
+def can_speak() -> bool:
+    return all((home() / name).exists() for name in NEEDED if not name.startswith(("ears", "silero"))) and shutil.which("bwrap") is not None and player(RATE) is not None
+
+
+def read_out(config: Any, text: str) -> None:
+    """Say one text and end: with Sakura's own voice when it is installed, else with the one of the desktop."""
+    from .nepali import speak
+    from .talk import pieces, spoken
+
+    if not can_speak():
+        speak(text)
+        return
+    with Ears(microphone=False, voice=config.voice_voice, speed=config.voice_speed) as ears:
+        ears.say(pieces(spoken(text)))
+
+
+def chime(rate: int = 24_000) -> bytes:
+    """Two short soft tones: Sakura listens."""
+    out = bytearray()
+    for tone in (660.0, 880.0):
+        for at in range(rate // 11):
+            loud = math.sin(math.pi * at / (rate // 11)) * 0.18
+            out += struct.pack("<h", int(32767 * loud * math.sin(2 * math.pi * tone * at / rate)))
+    return bytes(out)
+
+
+def listener() -> list[str] | None:
+    """The program that gives the microphone's sound as it comes."""
+    for name, rest in (
+        ("pw-record", ["--raw", "--rate", str(RATE), "--channels", "1", "--format", "s16", "--latency", "50ms", "-"]),
+        ("parecord", ["--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=50"]),
+        ("arecord", ["-q", "-t", "raw", "-f", "S16_LE", "-r", str(RATE), "-c", "1"]),
+    ):
+        if found := shutil.which(name):
+            return [found, *rest]
+    return None
+
+
+def player(rate: int) -> list[str] | None:
+    for name, rest in (
+        ("pw-play", ["--raw", "--rate", str(rate), "--channels", "1", "--format", "s16", "--media-role", "Communication", "-"]),
+        ("paplay", ["--raw", f"--rate={rate}", "--channels=1", "--format=s16le"]),
+        ("aplay", ["-q", "-t", "raw", "-f", "S16_LE", "-r", str(rate), "-c", "1"]),
+    ):
+        if found := shutil.which(name):
+            return [found, *rest]
+    return None
+
+
+def worker_argv(only_speak: bool = False) -> list[str]:
+    env, script = home() / "env", Path(__file__).with_name("voice_worker.py")
+    python = (env / "bin/python").resolve()
+    argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr"]
+    for name in ("/lib", "/lib64", "/bin"):
+        argv += ["--symlink", os.readlink(name), name] if Path(name).is_symlink() else ["--ro-bind-try", name, name]
+    if not python.is_relative_to("/usr"):
+        argv += ["--ro-bind", str(python.parent.parent), str(python.parent.parent)]
+    for path in (home(), script):
+        argv += ["--ro-bind", str(path), str(path)]
+    threads = str(max(2, min(6, (os.cpu_count() or 4) // 2)))
+    return [*argv, "--setenv", "LC_ALL", "C.UTF-8", str(env / "bin/python"), "-I", str(script), str(home()), threads, "speak" if only_speak else "both"]
+
+
+def for_the_voice(text: str) -> str:
+    """With names spelled the way they have to sound."""
+    return re.sub(r"\b(" + "|".join(SAID_AS) + r")\b", lambda each: SAID_AS[each[0].lower()], text, flags=re.I)
+
+
+class Ears:
+    """The program for speech, the microphone and the loudspeaker. What is heard comes from `next`."""
+
+    def __init__(self, *, argv: list[str] | None = None, microphone: bool = True, voice: str = "bella", speed: str = "normal", sound: Callable[[int], list[str] | None] = player):
+        if argv is None and (problem := missing()):
+            raise EarsError(problem)
+        self.voice, self.speed, self._sound = voice, SPEED[speed], sound
+        self.events: queue.Queue[dict[str, Any]] = queue.Queue()
+        self.on_event: Callable[[dict[str, Any]], bool] | None = None  # sees an event first, also while Sakura thinks or speaks; true keeps it
+        self.sent = 0.0  # seconds of sound given to the program: its clock
+        self.spoke_until = -1.0  # on that clock, when Sakura last stopped speaking
+        self.saying = ""
+        self._number, self._done = 0, threading.Event()
+        self._player: subprocess.Popen[bytes] | None = None
+        self._lock, self._writing = threading.Lock(), threading.Lock()
+        self._mic: subprocess.Popen[bytes] | None = None
+        self._sounds: queue.Queue[Any] = queue.Queue()
+        self._closed = False
+        self._worker = subprocess.Popen(argv or worker_argv(only_speak=not microphone), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self._ready = threading.Event()
+        threading.Thread(target=self._read, daemon=True).start()
+        if not self._ready.wait(60) or self._worker.poll() is not None:
+            self.close()
+            raise EarsError(f"the program for speech did not start. To repair it: {INSTALL}")
+        if microphone:
+            self.open_microphone()
+
+    def __enter__(self) -> Ears:
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.close()
+
+    # the program
+
+    def _send(self, kind: bytes, body: bytes) -> None:
+        with self._writing, suppress(BrokenPipeError, ValueError, OSError):
+            assert self._worker.stdin
+            self._worker.stdin.write(kind + struct.pack("<I", len(body)) + body)
+            self._worker.stdin.flush()
+
+    def order(self, **what: Any) -> None:
+        self._send(b"J", json.dumps(what).encode())
+
+    def _read(self) -> None:
+        source = self._worker.stdout
+        assert source
+        with suppress(OSError, ValueError):
+            while len(head := source.read(5)) == 5:
+                body = source.read(struct.unpack("<I", head[1:])[0])
+                if head[:1] == b"S":
+                    number, rate = struct.unpack("<II", body[:8])
+                    self._play(number, rate, body[8:])
+                    continue
+                event = json.loads(body)
+                if event["event"] == "ready":
+                    self._ready.set()
+                elif event["event"] == "said":
+                    if event["number"] == self._number:
+                        self._done.set()
+                elif self.on_event is None or not self.on_event(event):
+                    self.events.put(event)
+        self._ready.set()
+        self._done.set()
+        self.events.put({"event": "gone"})
+
+    # hearing
+
+    def open_microphone(self) -> None:
+        argv = listener()
+        if argv is None:
+            raise EarsError("no program for the microphone: install pipewire-bin, pulseaudio-utils or alsa-utils")
+        self._mic = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        threading.Thread(target=self._listen, args=(self._mic,), daemon=True).start()
+
+    def _listen(self, mic: subprocess.Popen[bytes]) -> None:
+        assert mic.stdout
+        with suppress(OSError, ValueError):
+            while sound := mic.stdout.read(CHUNK):
+                self.feed(sound)
+        if not self._closed:
+            self.events.put({"event": "gone", "about": "the microphone went away"})
+
+    def feed(self, sound: bytes) -> None:
+        self.sent += len(sound) / 2 / RATE
+        self._send(b"A", sound)
+
+    def next(self, timeout: float | None = None) -> dict[str, Any] | None:
+        """The next thing that happened, or None after `timeout` seconds."""
+        try:
+            return self.events.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def own_voice(self, event: dict[str, Any]) -> bool:
+        """Whether this began while Sakura was speaking: then it may be Sakura."""
+        return bool(self.saying) or event.get("began", 0.0) < self.spoke_until + 0.3
+
+    # speaking
+
+    def _play(self, number: int, rate: int, sound: bytes) -> None:
+        with self._lock:
+            if number != self._number or self._closed:
+                return
+            if self._player is None:
+                argv = self._sound(rate)
+                if argv is None:
+                    return
+                self._player = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            playing = self._player
+            # A pipe holds little. A thread keeps the reader free, so that "stop" is heard while a long answer plays.
+            self._sounds.put((playing, sound))
+
+    def _feed_player(self, sounds: queue.Queue[Any]) -> None:
+        playing = None
+        while (item := sounds.get()) is not None:
+            playing, sound = item
+            with suppress(OSError, ValueError):
+                playing.stdin.write(sound)
+                playing.stdin.flush()
+        if playing is not None:  # the end of the sound: the player ends when it has played the rest
+            with suppress(OSError, ValueError):
+                playing.stdin.close()
+
+    def say(self, pieces: list[str], *, wait: bool = True) -> bool:
+        """Say it, sentence by sentence. False when it was cut short."""
+        pieces = [each for each in pieces if each.strip()]
+        if not pieces or self._worker.poll() is not None:
+            return bool(not pieces)
+        self.hush()
+        with self._lock:
+            self._number += 1
+            number = self._number
+            self.saying = " ".join(pieces)
+            sounds = self._sounds = queue.Queue()
+        self._done.clear()
+        feeding = threading.Thread(target=self._feed_player, args=(sounds,), daemon=True)
+        feeding.start()
+        language = "ne" if is_nepali(self.saying) and (home() / "voice-ne").is_dir() else "en"
+        self.order(do="say", number=number, pieces=[for_the_voice(each) for each in pieces] if language == "en" else pieces, language=language, voice=self.voice, speed=self.speed)
+        if not wait:
+            threading.Thread(target=self._finish, args=(number, feeding, sounds), daemon=True).start()
+            return True
+        return self._finish(number, feeding, sounds)
+
+    def _finish(self, number: int, feeding: threading.Thread, sounds: queue.Queue[Any]) -> bool:
+        self._done.wait(300)
+        sounds.put(None)
+        feeding.join(300)
+        with self._lock:
+            playing = self._player if number == self._number else None
+        if playing is not None:
+            with suppress(subprocess.TimeoutExpired):
+                playing.wait(300)
+        with self._lock:
+            whole = number == self._number
+            if whole:
+                self._player, self.saying, self.spoke_until = None, "", self.sent
+        return whole
+
+    def ring(self) -> None:
+        """A sound that says: go ahead."""
+        if argv := self._sound(24_000):
+            with suppress(OSError, subprocess.TimeoutExpired):
+                subprocess.run(argv, input=chime(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False)
+        self.spoke_until = self.sent
+
+    def hush(self) -> None:
+        """Stop speaking, now."""
+        with self._lock:
+            if not self.saying:
+                return
+            self._number += 1
+            playing, self._player, self.saying, self.spoke_until = self._player, None, "", self.sent
+        self.order(do="hush")
+        if playing is not None:
+            playing.kill()
+            playing.wait()
+        self._done.set()
+
+    def close(self) -> None:
+        self._closed = True
+        self.hush()
+        for process in (self._mic, self._worker):
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+        with self._writing, suppress(OSError, ValueError):
+            self._worker.stdin.close()  # type: ignore[union-attr]

@@ -3,7 +3,8 @@
 from datetime import datetime
 from typing import Any
 
-from .desk import glance, launcher
+from .desk import glance, launcher, switch
+from .ears import missing
 from .focus import State, be_quiet
 
 COLOURS = {"fine": "#e88fb0", "quiet": "#8a8a8a", "needs": "#e5a50a"}
@@ -57,6 +58,11 @@ def run(app: Any) -> int:
         be_quiet(app.db, minutes) if minutes else State(app.db).set("quiet", None)
         show()
 
+    def listen(on: bool) -> None:
+        if problem := switch(app, "listen", on):
+            icon.showMessage("Sakura", problem[:200])
+        show()
+
     def show() -> None:
         try:
             now = glance(app)
@@ -71,6 +77,9 @@ def run(app: Any) -> int:
         menu.addSeparator()
         add("Note something…", capture)
         add("Ask Sakura…", lambda: QProcess.startDetached(launcher()[0], [*launcher()[1:], "hotkey"]))
+        if not missing():
+            add("Talk to Sakura…", lambda: QProcess.startDetached(launcher()[0], [*launcher()[1:], "talk", "--once"]))
+            add("Stop listening for my name" if now["listens"] else f"Listen for “Hey {app.config.voice_name.capitalize()}”", lambda: listen(not now["listens"]))
         if now["quiet_until"]:
             add(f"Quiet until {datetime.fromisoformat(now['quiet_until']).astimezone():%H:%M}. End it", lambda: quiet(None))
         else:

@@ -38,6 +38,10 @@ WEB_MODES = ("off", "ask", "on")
 BROWSER_MODES = ("off", "ask")
 BROWSER_CHANNELS = ("chromium", "chrome")
 SCREEN_MODES = ("off", "ask")
+VOICE_CHOICES = {  # Sakura is a woman: only female voices (the owner, 27 December 2026)
+    "reply": ("off", "on"), "reminders": ("off", "on"), "speed": ("slow", "normal", "fast"),
+    "voice": ("bella", "nicole", "sarah", "sky", "emma", "isabella"),
+}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Verified package metadata for the default Qwen4 catalog entries (from the neutral
@@ -203,6 +207,8 @@ def _default_dict() -> dict[str, Any]:
         "browser": {"mode": "off", "channel": "chromium"},
         # Reading the screen with OCR (sakura screen): "off" or "ask" (exact approval every capture; no image is kept).
         "screen": {"mode": "off"},
+        # Talking (sakura talk, sakura listen): whether answers and reminders are read out, with which voice, and what she is called.
+        "voice": {"reply": "off", "reminders": "off", "voice": "bella", "speed": "normal", "name": "sakura"},
         "session": {
             "allow_capabilities": [],
             "max_model_calls_per_ask": 0,
@@ -313,6 +319,11 @@ class Config:
     browser_mode: str = "off"
     browser_channel: str = "chromium"
     screen_mode: str = "off"
+    voice_reply: str = "off"
+    voice_reminders: str = "off"
+    voice_voice: str = "bella"
+    voice_speed: str = "normal"
+    voice_name: str = "sakura"
     session_defaults: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, compare=False, hash=False)
 
@@ -409,6 +420,7 @@ class Config:
             "web": {"mode": self.web_mode, "search_url": self.web_search_url},
             "browser": {"mode": self.browser_mode, "channel": self.browser_channel},
             "screen": {"mode": self.screen_mode},
+            "voice": {name: getattr(self, f"voice_{name}") for name in ("reply", "reminders", "voice", "speed", "name")},
             "session": dict(self.session_defaults),
         }
 
@@ -720,6 +732,12 @@ def config_from_dict(data: dict[str, Any]) -> Config:
     screen_mode = merged["screen"].get("mode")
     if screen_mode not in SCREEN_MODES:
         raise ConfigError(f"screen.mode must be one of: {', '.join(SCREEN_MODES)}")
+    talking = merged["voice"]
+    for name, choices in VOICE_CHOICES.items():
+        if talking.get(name) not in choices:
+            raise ConfigError(f"voice.{name} must be one of: {', '.join(choices)}")
+    if not isinstance(talking.get("name"), str) or not re.fullmatch(r"[a-z]{4,20}", talking["name"].lower()):
+        raise ConfigError("voice.name must be one word of 4 to 20 letters")
     allow_caps_raw = session_raw.get("allow_capabilities", [])
     if not isinstance(allow_caps_raw, list) or not all(
         isinstance(item, str) and item.strip() for item in allow_caps_raw
@@ -778,6 +796,7 @@ def config_from_dict(data: dict[str, Any]) -> Config:
         browser_mode=browser_mode,
         browser_channel=browser_channel,
         screen_mode=screen_mode,
+        **{f"voice_{name}": str(talking[name]).lower() for name in ("reply", "reminders", "voice", "speed", "name")},
         session_defaults=session_defaults,
         raw=merged,
     )

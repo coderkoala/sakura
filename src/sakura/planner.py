@@ -381,7 +381,7 @@ class Planner:
         return persona.as_prompt() if persona is not None else None
 
     def _system_prompt(
-        self, resolved: Any, rules: str, notes: list[str], *, persona: str | None = None
+        self, resolved: Any, rules: str, notes: list[str], *, persona: str | None = None, aloud: bool = False
     ) -> str:
         locality, knows_until = resolved.provider_config.locality, resolved.entry.knows_until
         return system_prompt(
@@ -389,7 +389,7 @@ class Planner:
             cwd=os.getcwd(), notes=notes, knows_until=month_name(knows_until) if knows_until else "",
             language=self.config.assistant_language, style=self.config.assistant_style,
             active_projects=self.config.assistant_active_projects,
-            persona=self._persona_prompt(persona) if locality == "local" else None,
+            persona=self._persona_prompt(persona) if locality == "local" else None, aloud=aloud,
         )
 
     def _lookups(self, messages: list[dict[str, Any]], text: str, notes: list[str], saved: bool) -> Lookups | None:
@@ -568,6 +568,7 @@ class Planner:
         after: tuple[Paused, ExecutionResult] | None = None,
         piped: Piped | None = None,
         persona: str | None = None,
+        aloud: bool = False,
         ask_user: Callable[[dict[str, Any]], Any] | None = None,
     ) -> PlanResult:
         """Answer one request. A `conversation_id` that already has messages is continued.
@@ -577,6 +578,7 @@ class Planner:
         `after` is for `carry_on`. `piped` is text that the user handed over with the request. It is not saved.
         Nothing is written to the conversation store unless `save=True`; `conversation_store` can supply an
         in-memory transcript (the gateway's live session) instead of the saved database store.
+        `aloud`: the answer is read out, so it has to be short and plain.
         """
         started = time.monotonic()
         timing: dict[str, Any] = {"streamed": False, "ttft_ms": None}
@@ -597,6 +599,7 @@ class Planner:
             after=after,
             piped=piped,
             persona=persona,
+            aloud=aloud,
             ask_user=ask_user,
         )
         result.elapsed_ms = int((time.monotonic() - started) * 1000)
@@ -631,6 +634,7 @@ class Planner:
         after: tuple[Paused, ExecutionResult] | None,
         piped: Piped | None,
         persona: str | None = None,
+        aloud: bool = False,
         ask_user: Callable[[dict[str, Any]], Any] | None = None,
     ) -> PlanResult:
         role = role or self.config.default_role
@@ -861,7 +865,7 @@ class Planner:
                 user_text += f"\n\n{local_block}"
             if shell_note:
                 user_text += f"\n\n{shell_note}"
-            system_text = self._system_prompt(resolved, rules, notes, persona=persona)
+            system_text = self._system_prompt(resolved, rules, notes, persona=persona, aloud=aloud)
             if offer:
                 # A shelf offer is optional help; conversation history is not. On a continued conversation do not
                 # let the offer squeeze history out of a small context. A first request keeps it as before.
@@ -1284,6 +1288,7 @@ class Planner:
                                 "conversation_store": store,
                                 "extended_context": extended_context,
                                 "persona": persona,
+                                "aloud": aloud,
                                 "ask_user": ask_user,
                             },
                             lookups,

@@ -198,7 +198,8 @@ def launcher() -> list[str]:
     return [str(own)] if own.exists() else [sys.executable, "-m", "sakura"]
 
 
-SERVICES = {"clip": ("Sakura looks at what is copied", ["wl-paste", "--type", "text", "--watch", *launcher(), "clip", "seen"]), "tray": ("Sakura in the tray", [*launcher(), "tray", "run"])}
+SERVICES = {"clip": ("Sakura looks at what is copied", ["wl-paste", "--type", "text", "--watch", *launcher(), "clip", "seen"]), "tray": ("Sakura in the tray", [*launcher(), "tray", "run"]),
+            "listen": ("Sakura listens for her name", [*launcher(), "listen", "run"])}
 
 
 def unit(name: str) -> str:
@@ -209,7 +210,7 @@ def unit(name: str) -> str:
 
 
 def switch(app: Any, name: str, on: bool, run: Callable[..., Any] = subprocess.run) -> str | None:
-    """Switch the watcher or the tray on or off. What went wrong, or None."""
+    """Switch the watcher, the tray or listening on or off. What went wrong, or None."""
     path = Path(app.paths.systemd_user_dir) / f"sakura-{name}.service"
 
     def ask(*argv: str) -> str | None:
@@ -246,7 +247,10 @@ def glance(app: Any, now: datetime | None = None) -> dict[str, Any]:
     waiting = [each for each in app.approvals.list() if each["status"] == "pending" and datetime.fromisoformat(each["expires_at"]) > now]
     if waiting:
         needs.append(f"{len(waiting)} {'thing waits' if len(waiting) == 1 else 'things wait'} for your approval")
+    listens = (Path(app.paths.systemd_user_dir) / "sakura-listen.service").exists()
+    if listens:
+        lines.append(f"The microphone is on, for “Hey {app.config.voice_name.capitalize()}”")
     seen = app.jobs.worker_last_seen()
     if seen and now - datetime.fromisoformat(seen) > timedelta(minutes=5):
         needs.append("reminders are not being sent: sakura self-health")
-    return {"state": "needs" if needs else "quiet" if until else "fine", "needs": needs, "lines": lines or ["Nothing is coming up"], "quiet_until": until.isoformat() if until else None}
+    return {"state": "needs" if needs else "quiet" if until else "fine", "needs": needs, "lines": lines or ["Nothing is coming up"], "quiet_until": until.isoformat() if until else None, "listens": listens}

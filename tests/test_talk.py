@@ -1,0 +1,415 @@
+"""Talking: what counts as being called, what is read out, how a yes is taken, and the pipe to the program for speech."""
+
+from __future__ import annotations
+
+import io
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from collections import deque
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from support import make_app
+
+from sakura import desk, ears, rules_cli, talk, talk_cli
+from sakura.cli import build_parser
+from sakura.config import ConfigError, config_from_dict
+from sakura.context import system_prompt
+from sakura.planner import PlanResult
+
+
+class CalledTests(unittest.TestCase):
+    def test_her_name_as_the_recogniser_writes_it(self):
+        for text, asked in (
+            ("Hey Sakura, what is due this week?", "What is due this week?"), ("Okay, Secura. Turn the volume down.", "Turn the volume down."),
+            ("Hei Sekira what is due?", "What is due?"), ("Sakura, stop.", "Stop."), ("Hey Sakura.", ""), ("Secura", ""), ("Hey, secure.", ""), ("Hey Sarkora, what is due?", "What is due?"), ("Sakhara", ""), ("Salkora.", ""), ("Sau Cora, stop", "Stop"),
+            ("Um, hey Sakura, um, how late is it?", "How late is it?"), ("What is due today, Sakura?", "What is due today"), ("Sakura<unk>45 plus 3", "45 plus 3"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(talk.called(text), asked)
+
+    def test_talk_in_the_room_is_not_for_her(self):
+        for text in ("", "Hey Sarah, could you pass me the sugar?", "The cherry trees, called sakura, bloom in spring.", "Soccer is on.", "Hey, soccer!", "Sarkar is late with the budget.", "Hey Sarkar, come here.", "So cure it.", "Sack her.", "Secure the door.",
+                     "Security update", "I told Sakura", "He said the security update is ready.", "Hey, second time today", "Sugar?"):
+            with self.subTest(text):
+                self.assertIsNone(talk.called(text))
+
+    def test_another_name(self):
+        self.assertEqual(talk.called("Hey Jarvis, lights", "jarvis"), "Lights")
+        self.assertIsNone(talk.called("Hey Sakura, lights", "jarvis"))
+
+    def test_only_a_plain_yes_is_a_yes(self):
+        for said in ("Yes.", "Yes, please.", "Okay, do it.", "Go ahead!", "yeah sure"):
+            self.assertIs(talk.answer_of(said), True, said)
+        for said in ("No.", "No, stop.", "Don't.", "Wait, what?", "Cancel that", "No yes", "Stop"):
+            self.assertIs(talk.answer_of(said), False, said)
+        for said in ("", "Yes but at ten", "Yesterday", "New shop.", "What?", "Okay so I told him", "Sure it is"):
+            self.assertIsNone(talk.answer_of(said), said)
+
+
+class SpokenTests(unittest.TestCase):
+    def test_what_only_the_eye_wants_is_left_out(self):
+        for text, said in (
+            ("**Bills**\n- Internet, Rs 1,500\n- Water\n", "Bills. Internet, 1,500 rupees. Water."), ("Rain [1][2] at 21°C, 40%", "Rain at 21 degrees, 40 percent."),
+            ("See [the page](https://a.example/x?y=1)", "See the page."), ("https://www.ekantipur.com/news/1 has it", "ekantipur.com has it."),
+            ("Due 2026-12-30", "Due Wednesday 30 December."), ("At 2026-12-30T19:05:00", "At Wednesday 30 December at 19:05."),
+            ("Done\nprovenance: deterministic capability (x.y)", "Done."), ("451.6 GiB free (47% used)", "452 gigabytes free."), ("In /home/me/papers/tax.pdf", "In tax.pdf."),
+            ("```\nrm x\n```", "There is code on the screen."), ("| a | b |\n|---|---|\n| 1 | 2 |", "a b. 1 2."), ("नमस्ते।", "नमस्ते।"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(talk.spoken(text), said)
+
+    def test_sentences_and_a_portion(self):
+        parts = talk.pieces("One. Two is here. " + "Three goes on and on. " * 20)
+        self.assertEqual(parts[:2], ["One.", "Two is here."])
+        now, rest = talk.portion(parts)
+        self.assertLessEqual(len(" ".join(now).split()), talk.MOST_WORDS)
+        self.assertEqual(now + rest, parts)
+        long = "word " * 60 + "end."
+        self.assertEqual(talk.portion(["Short opening.", long]), (["Short opening.", long], []))
+
+    def test_a_yes_hears_every_value(self):
+        said = talk.approval_words({"preview": {"effect": "Move report.pdf"}, "args": {"source": "report.pdf", "target": "/home/me/old (2024)/report.pdf", "force": False}})
+        self.assertEqual(said, "Move report.pdf. target: /home/me/old (2024)/report.pdf.")
+        said = talk.approval_words({"preview": {"effect": "run 2 steps", "steps": [{"effect": "add milk", "step": "todo.add milk"}, {"effect": "add rice", "step": "todo.add rice"}]}})
+        self.assertIn("1: add milk. todo.add milk. 2: add rice. todo.add rice", said)
+
+    def test_the_model_knows_that_it_is_read_out(self):
+        self.assertIn("read out loud", system_prompt("x", model="m", locality="local", cwd="/", aloud=True))
+        self.assertNotIn("read out loud", system_prompt("x", model="m", locality="local", cwd="/"))
+
+
+class Mouth:
+    """Ears that hear what a test says. A text is one utterance, None is silence."""
+
+    def __init__(self, *said):
+        self.said, self.spoken, self.saying, self.on_event, self.rung = deque(said), [], "", None, 0
+        self.during = {}
+
+    def next(self, timeout=None):
+        if not self.said:
+            raise EOFError
+        text = self.said.popleft()
+        return None if text is None else {"event": "heard", "text": text, "began": 9.0}
+
+    def say(self, pieces, *, wait=True):
+        self.spoken.append(" ".join(pieces))
+        self.saying = " ".join(pieces)
+        whole = True
+        for start, heard in self.during.items():
+            if self.saying.startswith(start):
+                self.on_event({"event": "heard", "text": heard, "began": 0.0})
+                whole = bool(self.saying)
+        self.saying = ""
+        return whole
+
+    def own_voice(self, event):
+        return bool(self.saying)
+
+    def hush(self):
+        self.saying = ""
+
+    def ring(self):
+        self.rung += 1
+
+
+class Session:
+    def __init__(self):
+        self.asked, self.aloud = [], True
+
+    def ask(self, text, *, cancel_token=None):
+        self.asked.append(text)
+        return PlanResult("succeeded", answer=f"Answer to {text}")
+
+
+class TalkCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.app = make_app(self.tmp)
+        self.addCleanup(self.app.close)
+        self.shown, self.on_screen = [], []
+
+    def talk(self, *said, session=None, aloud=True, **more):
+        self.mouth = Mouth(*said)
+        return talk.Talk(self.app, self.mouth, aloud=aloud, tell=lambda who, text: self.shown.append((who, text)), decide=lambda payload: self.on_screen.append(payload["capability_id"]) or False,
+                         session=session, **more)
+
+
+class ConversationTests(TalkCase):
+    def test_hands_free_drops_what_is_not_for_her(self):
+        session = Session()
+        with self.assertRaises(EOFError):
+            self.talk("Did you hear that?", None, "Hey Sakura, one.", "Nice.", "Hey Sakura.", "Two.", "Three.", "Sakura, stop.", session=session).wait_to_be_called()
+        self.assertEqual(session.asked, ["One.", "Two."])
+        self.assertNotIn("Did you hear that?", str(self.shown))
+        self.assertEqual(self.mouth.spoken, ["Answer to One.", "Yes?", "Answer to Two."])
+
+    def test_a_locked_screen_gets_no_answer(self):
+        session = Session()
+        with self.assertRaises(EOFError):
+            self.talk("Hey Sakura, one.", session=session, is_locked=lambda: True).wait_to_be_called()
+        self.assertEqual((session.asked, self.shown, self.mouth.spoken), ([], [], []))
+
+    def test_a_conversation_needs_no_name_and_ends_with_goodbye(self):
+        session = Session()
+        self.talk("One.", "Sakura, two.", "Goodbye.", "Three.", session=session).converse()
+        self.assertEqual(session.asked, ["One.", "Two."])
+        self.assertEqual(self.mouth.spoken[-1], "Bye.")
+        self.talk("One.", "Two.", session=session).converse(once=True)
+        self.assertEqual(session.asked, ["One.", "Two.", "One."])
+        self.talk(None, session=session).converse()  # a long silence ends it too
+
+    def test_a_breath_in_the_middle(self):
+        session = Session()
+        self.talk("Remind me to…", "call mum.", session=session).converse(once=True)
+        self.assertEqual(session.asked, ["Remind me to call mum."])
+
+    def test_she_can_be_interrupted(self):
+        for heard, asked in (("Stop.", ["One."]), ("Sakura, two.", ["One.", "Two."]), ("Answer to one", ["One."]), ("So I told her", ["One."])):
+            with self.subTest(heard):
+                session = Session()
+                talking = self.talk("One.", session=session)
+                self.mouth.during = {"Answer to One": heard}
+                talking.converse(once=True)
+                self.assertEqual(session.asked, asked)
+
+    def test_again_and_go_on(self):
+        session = Session()
+        session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="This is a sentence of seven words. " * 20)
+        talking = self.talk("One.", "Say that again.", "Go on.", "Goodbye.", session=session)
+        talking.converse()
+        first, again, more, _bye = self.mouth.spoken
+        self.assertTrue(first.endswith("Say go on, and I read it."))
+        self.assertEqual(first, again)
+        self.assertTrue(more.startswith("This is a sentence"))
+
+    def test_a_long_error_is_for_the_screen(self):
+        session = Session()
+        session.ask = lambda text, cancel_token=None: PlanResult("failed", error="broken " * 40)
+        self.talk("One.", session=session).converse(once=True)
+        self.assertEqual(self.mouth.spoken, ["That did not work. The reason is on the screen."])
+
+    def test_without_a_voice_nothing_is_said(self):
+        self.talk("One.", "Goodbye.", session=Session(), aloud=False).converse()
+        self.assertEqual(self.mouth.spoken, [])
+        self.assertIn(("sakura", "Answer to One."), self.shown)
+
+    def test_one_moment(self):
+        session, said = Session(), threading.Event()
+        talking = self.talk("One.", session=session, patience=0.01)
+        real = self.mouth.say
+        self.mouth.say = lambda pieces, wait=True: (real(pieces), said.set())[0]
+        session.ask = lambda text, cancel_token=None: said.wait(5) and PlanResult("succeeded", answer="Here.")
+        talking.converse(once=True)
+        self.assertEqual(self.mouth.spoken, ["One moment.", "Here."])
+
+
+class ApprovalTests(TalkCase):
+    """With the real policy, approvals and executor. Only the model is left out: its request is put in directly."""
+
+    def request(self, capability_id, args):
+        return self.app.executor.execute(capability_id, args, actor="model", source="model")
+
+    def decide(self, capability_id, args, *said, **more):
+        waiting = self.request(capability_id, args)
+        self.assertEqual(waiting.status, "approval_required", waiting.error)
+        talking = self.talk(*said, **more)
+        payload = talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))
+        return talking.approve(payload)
+
+    def test_a_reminder_takes_a_spoken_yes(self):
+        args = {"message": "call the dentist", "when": "+2h"}
+        self.assertIs(self.decide("reminder.set", args, "Yes, please."), True)
+        self.assertIn("call the dentist", self.mouth.spoken[0].lower())
+        self.assertTrue(self.mouth.spoken[0].endswith("Shall I?"))
+        self.assertIs(self.decide("reminder.set", args, "No."), False)
+        self.assertIs(self.decide("reminder.set", args, "The weather is nice.", "Yes."), True)
+        self.assertIs(self.decide("reminder.set", args, "The weather is nice.", "Yes but at ten."), False)
+        self.assertIs(self.decide("reminder.set", args, None), False)
+        self.assertEqual(self.on_screen, [])
+
+    def test_a_yes_over_her_own_question_does_not_count(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        talking = self.talk(None)
+        self.mouth.during = {"remind": "Yes.", "Remind": "Yes."}
+        self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+
+    def test_what_cannot_be_undone_is_decided_on_the_screen(self):
+        self.assertFalse(self.decide("shell.run", {"command": "echo hello"}, "Yes.", "Yes."))
+        self.assertEqual(self.on_screen, ["shell.run"])
+        self.assertEqual(len(self.mouth.said), 2)  # she did not even listen for it
+
+    def test_too_long_to_hear_is_decided_on_the_screen(self):
+        self.assertFalse(self.decide("reminder.set", {"message": "word " * 70, "when": "+2h"}, "Yes."))
+        self.assertEqual(self.on_screen, ["reminder.set"])
+
+    def test_without_a_voice_everything_is_decided_on_the_screen(self):
+        self.assertFalse(self.decide("reminder.set", {"message": "tea", "when": "+2h"}, "Yes.", aloud=False))
+        self.assertEqual(self.on_screen, ["reminder.set"])
+
+
+# Speaks the protocol of voice_worker.py: sound that begins with "!" is an utterance, and a piece of text comes back as its own bytes.
+FAKE = r"""
+import json, struct, sys
+def send(kind, body): sys.stdout.buffer.write(kind + struct.pack("<I", len(body)) + body); sys.stdout.buffer.flush()
+def tell(**facts): send(b"J", json.dumps(facts).encode())
+tell(event="ready")
+while len(head := sys.stdin.buffer.read(5)) == 5:
+    body = sys.stdin.buffer.read(struct.unpack("<I", head[1:])[0])
+    if head[:1] == b"A":
+        if body[:1] == b"!": tell(event="heard", text=body[1:].decode().strip(), began=1.0, ended=2.0)
+        continue
+    order = json.loads(body)
+    if order["do"] == "say":
+        for piece in order["pieces"]: send(b"S", struct.pack("<II", order["number"], 24000) + piece.encode())
+        tell(event="said", number=order["number"])
+"""
+
+
+class EarsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def open(self, player="import sys; open(sys.argv[1], 'ab').write(sys.stdin.buffer.read())"):
+        made = ears.Ears(argv=[sys.executable, "-c", FAKE], microphone=False, sound=lambda rate: [sys.executable, "-c", player, str(self.tmp / "played")])
+        self.addCleanup(made.close)
+        return made
+
+    def test_sound_goes_in_and_text_comes_out(self):
+        with self.open() as made:
+            made.feed(b"\0" * 3200)
+            made.feed(b"!what is due")
+            self.assertEqual(made.next(10)["text"], "what is due")
+            self.assertIsNone(made.next(0))
+            self.assertAlmostEqual(made.sent, 0.1, places=2)
+
+    def test_speech_is_played_to_the_end(self):
+        made = self.open()
+        self.assertTrue(made.say(["One.", "Two."]))
+        self.assertTrue(made.say(["Three."]))
+        self.assertEqual((self.tmp / "played").read_bytes(), b"One.Two.Three.")
+        self.assertEqual(made.saying, "")
+
+    def test_her_name_is_saa_ku_ra(self):
+        self.assertEqual(ears.for_the_voice("I am Sakura. SAKURA's notes, sakuras"), "I am Sahkuhra. Sahkuhra's notes, sakuras")
+        made = self.open()
+        made.say(["Sakura."])
+        self.assertEqual((self.tmp / "played").read_bytes(), b"Sahkuhra.")
+
+    def test_it_stops_at_once(self):
+        made = self.open("import sys, time; sys.stdin.buffer.read(); time.sleep(60)")
+        threading.Timer(0.5, made.hush).start()
+        started = time.monotonic()
+        self.assertFalse(made.say(["One."]))
+        self.assertLess(time.monotonic() - started, 10)
+
+    def test_what_is_heard_while_she_speaks_is_told_apart(self):
+        made = self.open()
+        made.sent = made.spoke_until = 5.0
+        self.assertTrue(made.own_voice({"began": 5.1}))
+        self.assertFalse(made.own_voice({"began": 5.6}))
+
+    def test_a_program_that_ends_is_noticed(self):
+        with self.assertRaises(ears.EarsError):
+            ears.Ears(argv=["true"], microphone=False)
+        made = self.open()
+        made._worker.terminate()
+        self.assertEqual(made.next(10)["event"], "gone")
+
+    def test_the_program_has_no_network_and_sees_only_its_own_folder(self):
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(self.tmp)}):
+            argv = ears.worker_argv()
+        self.assertIn("--unshare-all", argv)
+        self.assertIn("--clearenv", argv)
+        self.assertNotIn("--bind", argv)
+        self.assertNotIn(str(Path.home()), [argv[at + 1] for at, each in enumerate(argv) if each == "--ro-bind"])
+
+    def test_nothing_is_installed(self):
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(self.tmp)}):
+            self.assertIn("scripts/install-voice.sh", ears.missing())
+            with self.assertRaises(ears.EarsError):
+                ears.Ears()
+            with mock.patch("sakura.nepali.speak") as speak:  # the voice of the desktop takes over
+                ears.read_out(SimpleNamespace(voice_voice="bella", voice_speed="normal"), "hello")
+            speak.assert_called_once_with("hello")
+
+    def test_the_chime_is_short_and_soft(self):
+        sound = memoryview(ears.chime()).cast("h")
+        self.assertLess(len(sound) / 24_000, 0.3)
+        self.assertLess(max(sound), 7000)
+
+
+class CommandTests(TalkCase):
+    def run_command(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        args = build_parser().parse_args(list(argv))
+        with redirect_stdout(out), redirect_stderr(err), mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(self.tmp / "nothing")}):
+            return args.func(self.app, args), out.getvalue(), err.getvalue()
+
+    def test_status_and_settings(self):
+        code, out, _ = self.run_command("listen")
+        self.assertEqual(code, 0)
+        self.assertIn("The microphone is off", out)
+        self.assertIn("scripts/install-voice.sh", out)
+        code, out, _ = self.run_command("listen", "set", "reply", "on")
+        self.assertEqual((code, out.strip(), self.app.config.voice_reply), (0, "reply is now on.", "on"))
+        code, _, err = self.run_command("listen", "set", "voice", "darth")
+        self.assertEqual(code, 2)
+        self.assertIn("voice.voice must be one of", err)
+        self.assertEqual(self.run_command("listen", "set")[0], 0)
+        self.assertEqual(self.run_command("listen", "on", "voice")[0], 2)
+
+    def test_without_the_program_it_says_what_to_do(self):
+        for argv in (("talk", "--once"), ("listen", "on"), ("listen", "run")):
+            with self.subTest(argv), mock.patch.object(talk_cli, "_pop_up"), mock.patch.object(talk_cli, "switch") as switch:
+                code, _, err = self.run_command(*argv)
+                self.assertEqual(code, 1)
+                self.assertIn("scripts/install-voice.sh", err)
+                switch.assert_not_called()
+
+    def test_settings_are_checked(self):
+        for wrong in ({"reply": "maybe"}, {"name": "x"}, {"name": "two words"}, {"speed": "2"}, {"nmae": "sakura"}):
+            with self.subTest(wrong), self.assertRaises(ConfigError):
+                config_from_dict({"voice": wrong})
+
+    def test_the_service_and_the_icon(self):
+        self.assertIn("listen run", desk.unit("listen"))
+        self.assertFalse(desk.glance(self.app)["listens"])
+        folder = Path(self.app.paths.systemd_user_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "sakura-listen.service").write_text("")
+        now = desk.glance(self.app)
+        self.assertTrue(now["listens"])
+        self.assertIn("The microphone is on", " ".join(now["lines"]))
+
+    def test_one_conversation_at_a_time(self):
+        with mock.patch.object(talk_cli, "home", return_value=self.tmp):
+            self.assertFalse(talk_cli.Turn.taken())
+            turn = talk_cli.Turn()
+            self.assertTrue(turn.take())
+            self.addCleanup(turn.file.close)
+            self.assertTrue(talk_cli.Turn.taken())
+
+    def test_a_private_reminder_is_not_said_to_the_room(self):
+        for message, said in (("tea", "Reminder: tea"), ("password: hunter2secret", "Something private is due. It is on the screen.")):
+            with mock.patch.object(rules_cli, "read_out") as read_out:
+                rules_cli._aloud(self.app.config, message)
+            self.assertEqual(read_out.call_args.args[1], said)
+
+    def test_a_locked_screen(self):
+        for out, want in (("b true\n", True), ("b false\n", False), ("", False)):
+            self.assertIs(talk.locked(lambda *a, out=out, **k: SimpleNamespace(stdout=out)), want)
+
+
+if __name__ == "__main__":
+    unittest.main()

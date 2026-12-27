@@ -72,6 +72,7 @@ Reminders need the timer that wakes Sakura once a minute. It is
 | You want to | Look at |
 | --- | --- |
 | ask questions, pipe in a log, have a conversation | [Asking](docs/guide/asking.md) |
+| talk instead of typing, and hear the answer | [Talking](docs/guide/talking.md) |
 | plan a day: tasks, calendar, reminders, focus, briefs | [Your day](docs/guide/your-day.md) |
 | keep bills, habits, medicine, warranties, budgets, invoices | [Records and money](docs/guide/records-and-money.md) |
 | remember people, sort mail, write drafts, follow up | [People and mail](docs/guide/people-and-mail.md) |

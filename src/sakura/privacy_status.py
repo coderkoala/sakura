@@ -120,6 +120,7 @@ def collect_privacy_status(app: Any) -> dict[str, Any]:
             "web_mode": app.config.web_mode,
             "browser_mode": app.config.browser_mode,
             "screen_mode": app.config.screen_mode,
+            "microphone": "on, for her name" if (Path(app.paths.systemd_user_dir) / "sakura-listen.service").exists() else "off",
             "providers": providers,
             "local_provider_ids": [item["id"] for item in providers if item["local"]],
             "cloud_provider_ids": [item["id"] for item in providers if not item["local"]],
@@ -181,7 +182,7 @@ def privacy_lines(output: dict[str, Any]) -> list[str]:
     cloud = egress.get("cloud_provider_ids") or []
     lines.append(
         f"Egress: web={egress.get('web_mode')} browser={egress.get('browser_mode')} "
-        f"screen={egress.get('screen_mode')}; providers local="
+        f"screen={egress.get('screen_mode')}; microphone={egress.get('microphone')}; providers local="
         f"{len(egress.get('local_provider_ids') or [])} cloud={len(cloud)}"
         + (f" ({', '.join(cloud)})" if cloud else "")
         + f"; model-local-only capabilities {egress.get('model_local_only_capabilities', 0)}/{total_caps}"

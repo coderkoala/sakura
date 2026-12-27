@@ -165,7 +165,7 @@ def speak(text: str, run: Any = run_process) -> str:
     if not shutil.which("spd-say"):
         raise ValueError("this needs speech-dispatcher: sudo apt install speech-dispatcher espeak-ng")
     language = "ne" if is_nepali(text) else "en"
-    done = run(["spd-say", "--wait", "-l", language, "--", " ".join(text.split())[:3000]], timeout_s=600.0, env=dict(os.environ))
+    done = run(["spd-say", "--wait", "-t", "female1", "-l", language, "--", " ".join(text.split())[:3000]], timeout_s=600.0, env=dict(os.environ))
     if done.returncode != 0:
         raise ValueError((done.stderr or done.error or "nothing was said").strip()[:200])
     return language

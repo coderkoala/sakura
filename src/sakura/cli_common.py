@@ -118,6 +118,8 @@ SUBCOMMANDS = [
     "phone",
     "board",
     "say",
+    "talk",
+    "listen",
     "advisories",
     "rounds",
     "ahead",

@@ -82,6 +82,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`lasttime`](#sakura-lasttime) | how you did something the last time: sakura lasttime deploy the website |
 | [`ledger`](#sakura-ledger) | read-only action ledger from local audit, approvals, undo and jobs records |
 | [`links`](#sakura-links) | people, projects and places, and what names them |
+| [`listen`](#sakura-listen) | hands free: Sakura answers when you say "Hey Sakura". on, off, and set for the voice |
 | [`local`](#sakura-local) | commands on this computer declared in local.toml |
 | [`log`](#sakura-log) | log that something was done, paid, taken or measured: sakura log internet, sakura log weight 71.2 |
 | [`logs`](#sakura-logs) | how long technical logs are kept; for good unless you say otherwise |
@@ -137,6 +138,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`spending`](#sakura-spending) | read-only spending summary from local captured expenses, grouped by currency |
 | [`status`](#sakura-status) | local system status (read-only) |
 | [`take`](#sakura-take) | entries of a weight, a run or a habit from a CSV file; shows first, --yes keeps them |
+| [`talk`](#sakura-talk) | talk with Sakura: she listens until you say goodbye; --once for one question, as for a shortcut |
 | [`tasks`](#sakura-tasks) | durable multi-step typed capability tasks |
 | [`taxdates`](#sakura-taxdates) | the next usual tax dates of Nepal |
 | [`template`](#sakura-template) | start a checklist from a ready one: trip, packing, trek, visa, paperwork, tax, moving, release, event, client, sitter |
@@ -1615,6 +1617,16 @@ Read-only action ledger from local audit, approvals, undo and jobs records.
 
 People, projects and places, and what names them.
 
+## `sakura listen`
+
+Hands free: Sakura answers when you say "Hey Sakura". on, off, and set for the voice.
+
+| Argument | Meaning |
+| --- | --- |
+| `[status\|on\|off\|set\|run]` | run is for its service |
+| `[reply\|reminders\|speed\|voice\|name]` | for set: what to change |
+| `[VALUE]` | for set: the new value, as in: sakura listen set reply on |
+
 ## `sakura local`
 
 Commands on this computer declared in local.toml.
@@ -2973,6 +2985,16 @@ Entries of a weight, a run or a habit from a CSV file; shows first, --yes keeps 
 | `--value VALUE` | the column with the value |
 | `--note NOTE` | the column with the note |
 | `--yes` |  |
+
+## `sakura talk`
+
+Talk with Sakura: she listens until you say goodbye; --once for one question, as for a shortcut.
+
+| Argument | Meaning |
+| --- | --- |
+| `--once` | one question and its answer |
+| `--aloud` | answer with a voice this time |
+| `--silent` | answer in writing this time |
 
 ## `sakura tasks`
 

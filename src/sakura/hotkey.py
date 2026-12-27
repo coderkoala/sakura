@@ -164,8 +164,10 @@ class HotkeySession:
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
         approval_callback: Callable[[dict[str, Any]], bool | str | None] | None = None,
         ask_user: Callable[[dict[str, Any]], Any] | None = None,
+        aloud: bool = False,
     ):
         self.app = app
+        self.aloud = aloud  # the answer is read out
         self.on_text = on_text or (lambda chunk: None)
         self.on_event = on_event
         self.approval_callback = approval_callback or (lambda payload: False)
@@ -227,6 +229,7 @@ class HotkeySession:
             on_event=self.on_event,
             cancel_token=token,
             ask_user=self.ask_user,
+            **({"aloud": True} if self.aloud else {}),
         )
         while result.status == "approval_required":
             approval = result.approval or {}

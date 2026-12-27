@@ -15,6 +15,7 @@ New here? Read [Getting started](getting-started.md), then [Asking](guide/asking
 
 | | |
 | --- | --- |
+| [Talking](guide/talking.md) | speaking to Sakura, "Hey Sakura", its voice, what a spoken yes can do |
 | [Your day](guide/your-day.md) | tasks, calendar, reminders, focus, briefs, goals, wellbeing |
 | [Records and money](guide/records-and-money.md) | bills, habits, medicine, warranties, renewals, budgets, invoices, trips |
 | [People and mail](guide/people-and-mail.md) | contacts, mail, drafts, waiting for answers, promises, meetings |

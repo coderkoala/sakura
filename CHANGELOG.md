@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Talk with Sakura](docs/guide/talking.md): `sakura talk` for a conversation, `sakura listen on` for "Hey Sakura", with answers and reminders read out if you like.
+  Speech is recognised and made on this computer, in a program without a network. Needs `scripts/install-voice.sh` once.
+- A spoken yes approves only what can be undone, after Sakura read out every value. Everything else is decided on the screen.
 - Fixed: `sakura goals` and `sakura audit` alone no longer crash. A command alone shows its list, and an empty list says how to begin.
 - `sakura --help` fits on one screen; `sakura --help --all` lists every command by subject.
 - A mistyped command or contact name gets "Did you mean".
