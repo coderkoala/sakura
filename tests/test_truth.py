@@ -30,6 +30,12 @@ class TruthTests(unittest.TestCase):
         for request, answer in (("What did I ask you?", "You asked for a reminder. It's set for nine."), ("Tell me a joke", "Two men walk into a bar."), ("Translate good morning", "Subha prabhat."), ("Add milk", "Which list do you mean?")):
             self.assertEqual(self.note(request, answer), "", request)
 
+    def test_a_question_that_only_wants_to_know(self):
+        steps = [{"capability_id": "calendar.list", "status": "wrong_day"}]
+        self.assertEqual(self.note("What do I have on Saturday?", "On Saturday you have lunch with Mira.", steps), "")
+        self.assertEqual(self.note("Put lunch on Saturday", "On Saturday you have lunch with Mira.", steps), truth.NOTHING)
+        self.assertEqual(self.note("Do I have lunch on Saturday?", "Lunch is moved to Saturday.", steps), truth.NOTHING)
+
     def test_a_nepali_question(self):
         self.assertEqual(self.note("भोलि के छ?", "The haircut was moved to Friday. It is on the calendar."), "")
         self.assertEqual(self.note("भोलि औषधि खान सम्झाऊ", "I've set the reminder."), truth.NOTHING)

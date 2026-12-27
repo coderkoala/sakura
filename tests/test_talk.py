@@ -56,6 +56,13 @@ class CalledTests(unittest.TestCase):
         for said in ("", "Yes but at ten", "Yesterday", "New shop.", "What?", "Okay so I told him", "Sure it is"):
             self.assertIsNone(talk.answer_of(said), said)
 
+    def test_how_it_should_be_instead(self):
+        for said in ("No, at ten.", "Yes, but on Friday.", "No, I said fifteen.", "Actually, make it eleven", "On Thursday.", "Wait, not tomorrow, on Friday", "Sorry, 400", "No, with Asha"):
+            self.assertTrue(talk.amends(said), said)
+            self.assertIsNot(talk.answer_of(said), True, said)
+        for said in ("No.", "No, thanks.", "Yes, please.", "Don't.", "Wait, what?", "No, stop.", "Cancel that", "What?", "Yes, do it", "He went to the shop", ""):
+            self.assertFalse(talk.amends(said), said)
+
 
 class SpokenTests(unittest.TestCase):
     def test_what_only_the_eye_wants_is_left_out(self):
@@ -246,6 +253,14 @@ class ConversationTests(TalkCase):
                     talking._waking.join(5)
         self.assertEqual(loaded, [1])
 
+    def test_a_no_after_something_done_at_once_takes_it_back(self):
+        session = Session()
+        talking = self.talk("Remind me to send the invoice tomorrow at noon.", "No.", "No.", "Goodbye.", session=session)
+        talking.converse()
+        self.assertTrue(self.mouth.spoken[1].startswith("Undone"), self.mouth.spoken)
+        self.assertEqual(self.app.jobs.list("scheduled"), [])
+        self.assertEqual(session.asked, ["No."])  # the second one is about nothing that was just done
+
     def test_again_and_go_on(self):
         session = Session()
         session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="This is a sentence of seven words. " * 20)
@@ -430,7 +445,7 @@ class ApprovalTests(TalkCase):
     def decide(self, capability_id, args, *said, **more):
         waiting = self.request(capability_id, args)
         self.assertEqual(waiting.status, "approval_required", waiting.error)
-        talking = self.talk(*said, **more)
+        talking = self.talking = self.talk(*said, **more)
         payload = talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))
         return talking.approve(payload)
 
@@ -450,6 +465,12 @@ class ApprovalTests(TalkCase):
         self.assertIs(self.decide("reminder.set", args, "The weather is nice.", "Yes but at ten."), False)
         self.assertIs(self.decide("reminder.set", args, None), False)
         self.assertEqual(self.on_screen, [])
+
+    def test_a_correction_declines_and_is_asked_next(self):
+        self.assertIs(self.decide("reminder.set", {"message": "tea", "when": "+2h"}, "No, at ten."), False)
+        self.assertEqual(self.talking._next, "No, at ten.")
+        self.assertIs(self.decide("reminder.set", {"message": "tea", "when": "+2h"}, "What?", "Yes."), True)
+        self.assertEqual(self.mouth.spoken[0], self.mouth.spoken[1])  # the whole question again
 
     def test_a_yes_over_her_own_question_does_not_count(self):
         waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})

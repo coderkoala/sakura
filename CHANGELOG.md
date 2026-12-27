@@ -20,6 +20,7 @@
 - Fixed: a reminder that was moved to a time without a day ("make it nine") went to today. It stays on its own day now.
 - New: cancel every reminder about something at once ("stop reminding me to run"), at most five, each named in the question.
 - By voice, a language model that is not running is started and waited for, and the question is answered without asking again. One that is asleep is woken while you speak. When there is none, Sakura says so and what still works.
+- By voice, say how it should be instead when Sakura asks for a yes: "no, at ten", "yes, but on Saturday". It is a no, and she asks again with the change. "What?" repeats the question. A plain "no" right after a reminder, an expense or a list entry takes it back.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

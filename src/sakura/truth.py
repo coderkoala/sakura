@@ -38,4 +38,5 @@ def correction(app: Any, since: int, request: str, answer: str, steps: list[dict
     refused = any(status in NOT_RUN and _changes(app, name) for name, status in rows) or any(step.get("status") in ("not_repeated", "wrong_day") for step in steps)
     if not CLAIM.search(answer) and answer.rstrip().endswith("?") and all(name != "plan.run" for name, _status in rows):
         return ""  # "which of the two do you mean?" claims nothing
-    return NOTHING if refused or (CLAIM.search(answer) and not ASKS.match(request.strip()) and not ASKS_NEPALI.search(request)) else ""
+    asking, claims = bool(ASKS.match(request.strip()) or ASKS_NEPALI.search(request)), bool(CLAIM.search(answer))
+    return NOTHING if (claims and (refused or not asking)) or (refused and not asking) else ""

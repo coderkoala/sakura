@@ -44,6 +44,8 @@ NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5
 LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
+WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
+DONE_AT_ONCE = {"reminder.set", "money.spent", "todo.board_add"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 ABILITIES = (
@@ -135,6 +137,20 @@ def _told(moment: str) -> str:
     at = datetime.fromisoformat(moment).astimezone()
     days = (at.date() - datetime.now().astimezone().date()).days
     return f"{'today' if days == 0 else 'tomorrow' if days == 1 else f'on {at:%A %-d %B}'} at {at:%-I:%M %p}".replace(":00 ", " ")
+
+
+# "No, at ten" and "yes, but on Friday": not this, but something else. It is a no, and the rest is a request of its own, with a question of its own.
+_LEADS = re.compile(r"^(?:(?:no|nope|nah|yes|yeah|okay|ok|sure|wait|sorry|actually|but|and|oh|well|please|hold on|i said|i meant|rather) )+")
+AMENDS = re.compile(
+    r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
+WHAT = re.compile(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| it)?|once more|again|what was that|what did you say|come again)(?: please)?")
+
+
+def amends(text: str) -> bool:
+    """Whether somebody who was asked for a yes said how it should be instead."""
+    said = words(text)
+    return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
 def answer_of(text: str) -> bool | None:
@@ -429,8 +445,9 @@ class Talk:
             if self.aloud:
                 self.ears.say(["This one needs you at the screen."])
             return self.decide(payload)
+        again = False
         for attempt in range(2):
-            question = f"{about.rstrip('.')}. Shall I?" if attempt == 0 else "Yes, or no?"
+            question = f"{about.rstrip('.')}. Shall I?" if attempt == 0 or again else "Yes, or no?"
             token, self._token = self._token, None  # now a "no" is an answer and not a stop
             try:
                 if not self.ears.say(pieces(question)):
@@ -443,8 +460,12 @@ class Talk:
             asked = called(heard, self.name or "sakura")
             said = answer_of(heard if not asked else asked)
             self.tell("you", heard)
+            if amends(asked or heard):
+                self._next = tidy(asked or heard)
+                return False
             if said is not None:
                 return said
+            again = bool(WHAT.fullmatch(words(asked or heard)))
         return False
 
     # hearing
@@ -521,8 +542,8 @@ class Talk:
 
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
-        self._did = []
-        if (done := self._undo_that(text)) is not None:
+        before, self._did = self._did, []
+        if (done := self._undo_that(text, before)) is not None:
             return self._remembered(text, done)
         self._steps = 1
         if (done := self._plainly(text)) is not None:
@@ -600,9 +621,9 @@ class Talk:
         left = f"{round(seconds / 60)} minutes" if seconds >= 90 else "about a minute" if seconds >= 45 else "less than a minute"
         return f"{left[:1].upper()}{left[1:]} left on the timer{' that ends first' if rows[1:] else ''}."
 
-    def _undo_that(self, text: str) -> str | None:
+    def _undo_that(self, text: str, before: list[str]) -> str | None:
         """ "Undo that", right after a small change. Anything older, or with files that move, is asked for on the screen."""
-        if not UNDO.fullmatch(words(text)):
+        if not UNDO.fullmatch(words(text)) and not (WRONG.fullmatch(words(text)) and before and set(before) <= DONE_AT_ONCE):
             return None
         store, back = self.app.undo, []
         if store.newest_without():

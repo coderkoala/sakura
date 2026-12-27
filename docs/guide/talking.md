@@ -112,7 +112,8 @@ What you say goes the same way as what you type: the same checks, approvals and 
 
 - **A change on this computer that can be undone** can be approved by voice. Sakura reads out exactly what it will do, with every value, and asks "Shall I?". The ID of an event or reminder that it names is only on the screen.
   The same holds for several such changes at once, when each of
-  them can be undone. Only a plain "yes", "go ahead" or the like counts. "Yes, but at ten" does not.
+  them can be undone. Only a plain "yes", "go ahead" or the like counts. "Yes, but at ten" does not: Sakura changes that
+  and asks again. "What?" repeats the question.
 - **Everything else is decided on the screen:** what cannot be undone, commands, mail, other computers, and anything too long to read out. A video or a guest can say
   yes too. Without a voice (`reply` off), every approval is on the screen.
 
