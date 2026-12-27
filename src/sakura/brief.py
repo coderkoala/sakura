@@ -755,7 +755,6 @@ def brief_capabilities() -> list[Capability]:
                 ("morning brief", {}),
                 ("show my daily brief", {}),
                 ("what should I do today", {}),
-                ("what is on today", {}),
                 ("brief me", {}),
                 ("start my day", {}),
                 ("what is on my plate today", {}),

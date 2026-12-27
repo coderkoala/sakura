@@ -6,10 +6,12 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from .calendar import CalendarError, _blocks, _read_block, _unfold, rule_dates
+from .contacts import city_today
 from .db import local_day
 from .focus import State, look_ahead, open_tasks
 from .history import _shown, _sorted, _words, everything
 from .history import search as search_all
+from .jobs import next_time
 from .nepal import today_events
 from .records import RecordError
 
@@ -65,6 +67,7 @@ def ahead(ctx: Any, first: date, days: int) -> list[dict[str, Any]]:
     from .dues import deadlines  # it compares words with this module
 
     due = [each for each in deadlines(ctx, first, days) if each["sure"] and each["kind"] != "event"]
+    waiting = _reminders(ctx, zone, first, days)
     for number in range(days):
         day = first + timedelta(days=number)
         begin = datetime(day.year, day.month, day.day, tzinfo=zone)
@@ -74,18 +77,41 @@ def ahead(ctx: Any, first: date, days: int) -> list[dict[str, Any]]:
             start, stop = (datetime.fromisoformat(each[name]).astimezone(zone) for name in ("start", "end"))
             if start < end and stop > begin:
                 here.append((f"{start:%H:%M} " if start >= begin and stop - start < timedelta(hours=23) else "") + each["summary"])
-        out.append({"day": day.isoformat(), "events": here, "due": [each["text"] for each in due if each["day"] == day.isoformat()],
+        out.append({"day": day.isoformat(), "events": here, "reminders": waiting.get(day, []), "late": [each["text"] for each in due if each["late"]] if day == city_today() else [], "due": [each["text"] for each in due if each["day"] == day.isoformat()],
                     "holidays": [each.name for each in today_events(day)], "tight": notes[day.isoformat()]})
     return out
 
 
+def _reminders(ctx: Any, zone: Any, first: date, days: int) -> dict[date, list[str]]:
+    """The reminders of each day, also those that repeat. One that comes many times a day is named once, with its first time."""
+    jobs, out, last = getattr(ctx.app, "jobs", None), {}, first + timedelta(days=days)
+    for job in jobs.list("scheduled", limit=500) if jobs else []:
+        if job["kind"] != "reminder":
+            continue
+        due, seen = datetime.fromisoformat(job["due_at"]), None
+        for _ in range(3000):
+            day = due.astimezone(zone).date()
+            if day >= last:
+                break
+            if day >= first and day != seen:
+                out.setdefault(day, []).append(f"{due.astimezone(zone):%H:%M} {job['payload']['message']}")
+                seen = day
+            if not job["interval_seconds"]:
+                break
+            due = next_time(due, job["interval_seconds"], job["payload"])
+    return {day: sorted(each) for day, each in out.items()}
+
+
 def ahead_lines(days: list[dict[str, Any]]) -> list[str]:
     lines = []
+    often = Counter(what for each in days for what in each.get("reminders", ()))
+    daily = [what for what, times in often.items() if times > 2 and times >= len(days) - 1]  # said once, and not for each day
     for each in days:
         head = f"{date.fromisoformat(each['day']):%A %-d %B}" + (f" ({', '.join(each['holidays'])})" if each["holidays"] else "")
-        rest = [*(f"  {what}" for what in each["events"]), *([f"  due: {', '.join(each['due'])}"] if each["due"] else []), *(f"  careful: {what}" for what in each["tight"])]
+        timed = sorted([*each["events"], *(f"{what[:5]} reminder: {what[6:]}" for what in each.get("reminders", ()) if what not in daily)], key=lambda what: what[:5] if re.match(r"\d\d:\d\d ", what) else "")
+        rest = [*(f"  {what}" for what in timed), *([f"  late: {', '.join(each['late'])}"] if each.get("late") else []), *([f"  due: {', '.join(each['due'])}"] if each["due"] else []), *(f"  careful: {what}" for what in each["tight"])]
         lines += [head + (":" if rest else ": free"), *rest]
-    return lines
+    return lines + ([f"Every day: {', '.join(daily)}"] if daily else [])
 
 
 # ---------------------------------------------------------------------------

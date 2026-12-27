@@ -36,7 +36,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `brief.ahead` | The coming days one by one: appointments, bills and tasks that are due, holidays, days that are too full. The place to look for anything coming up. | `days` | read | no |
+| `brief.ahead` | The coming days one by one: appointments, reminders, bills and tasks that are due, holidays, days that are too full. The place to look for anything coming up. | `days`, `from_day` | read | no |
 | `brief.daily` | Build a deterministic daily brief from local calendar, reminders, commitments, goals, waiting replies, renewals, mail, captures, watchers, wellbeing and pending approvals. | `on`, `days` | read | no |
 | `brief.dash` | One small screen: the rest of today, tasks, what is due, approvals. |  | read | no |
 | `brief.deadlines` | Every deadline in one dated list: records, promises, goals, renewals, answers, and days read in mail, notes and documents. | `days` | read | no |

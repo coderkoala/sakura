@@ -1,0 +1,155 @@
+"""Questions of every day in the words people use: "what do I have tomorrow", "what's Asha's number", "am I free on Friday".
+
+Each pattern has to fit the whole sentence. instant.py lends words from one example to another, which is too loose for
+sentences that are made of "have", "do" and "I". Whatever does not fit goes on to instant.py, and then to the model.
+"""
+
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+from difflib import SequenceMatcher
+from typing import Any, Callable
+
+DAYS = r"today|tonight|this (?:morning|afternoon|evening)|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:on |at )?(?:the|this) weekend|(?:for |in )?(?:this|next|the) week"
+PLANS = re.compile(
+    rf"what (?:do i have|have i got|do i have got)(?: (?:to do|planned|on|going on|coming up))? (?:for |on )?(?P<a>{DAYS})"
+    rf"|what (?:do i need|do i have|have i got) to do (?P<b>{DAYS})"
+    rf"|what is (?:on|happening|planned|going on|up|there|there to do)(?: for)? (?P<c>{DAYS})"
+    rf"|what are my (?:plans|appointments|events|meetings)(?: for| on)? (?P<d>{DAYS})"
+    rf"|do i have (?:anything|something|any (?:plans|appointments|events|meetings))(?: (?:to do|on|planned|going on))?(?: for)? (?P<e>{DAYS})"
+    rf"|(?:am i|will i be) (?:free|busy) (?P<f>{DAYS})"
+    rf"|(?:what does|how does) (?P<g>{DAYS})(?: look)?(?: like)?"
+    rf"|what is my (?:day|schedule|agenda|plan)(?: (?:like|looking like))?(?: for)?(?: (?P<h>{DAYS}))?"
+    r"|(?:what|how) does my day look(?: like)?(?: today)?"
+)
+BIRTHDAY = re.compile(r"when is (?P<who>.+?)(?:'s|s') birthday|when does (?P<who2>.+?) have (?:a |his |her |their )?birthday")
+NUMBER = re.compile(r"what is (?P<who>.+?)(?:'s|s'|s)? (?:(?:phone|mobile|cell|telephone) )?number|(?:do you have|give me|tell me) (?P<who2>.+?)(?:'s|s') (?:(?:phone|mobile|cell|telephone) )?number")
+BILLS = re.compile(r"(?:what|which) bills (?:are due|do i have(?: to pay)?|do i need to pay|are (?:coming(?: up)?|open))|do i have (?:any )?bills(?: to pay)?")
+DUE = re.compile(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| payment)? due|when do i (?:have|need) to pay (?:the |my |our )?(?P<what2>[\w' -]{2,40}?)(?: bill)?")
+REMINDERS = re.compile(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
+LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?")
+BUY = re.compile(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
+NEXT = re.compile(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
+RAIN = re.compile(r"(?:will it|is it going to|does it look like) rain(?: here)?(?: today| tonight| this (?:morning|afternoon|evening|week)| later)?|do i need (?:an umbrella|a raincoat|a jacket)(?: today| tomorrow)?")
+SINCE = re.compile(r"how (?:many days|long)(?: is it)?(?: left)? (?:until|till|to|before) (?P<day>christmas(?: day)?|(?:the )?new year(?:'s day)?)")
+
+
+@dataclass
+class Everyday:
+    capability: str
+    args: dict[str, Any]
+    say: Callable[[dict[str, Any]], str | None] | None = None  # else what the capability says itself
+
+
+def _days(named: str, today: date) -> tuple[date, int]:
+    """The first day that is meant, and how many."""
+    if named.startswith(("today", "tonight")) or re.fullmatch(r"this (?:morning|afternoon|evening)", named):
+        return today, 1
+    if named.startswith("tomorrow"):
+        return today + timedelta(days=1), 1
+    if named.endswith("next week"):
+        return today + timedelta(days=7 - today.weekday()), 7
+    if named.endswith("weekend"):
+        return (today, 1) if today.weekday() == 6 else (today + timedelta(days=5 - today.weekday()), 2)
+    if named.endswith("week"):
+        return today, 7
+    from .records import parse_day
+
+    return parse_day(re.sub(r"^(?:on|this|next) ", "", named), today), 1
+
+
+def _one_day(today: date) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        from .threads import ahead_lines
+
+        [each] = output["items"]
+        day = date.fromisoformat(each["day"])
+        if any(each[name] for name in ("events", "reminders", "due", "late", "tight")):
+            return "\n".join(ahead_lines([each]))
+        near = {0: "today, ", 1: "tomorrow, "}.get((day - today).days, "")
+        return f"Nothing is planned for {near}{day:%A %-d %B}." + (f" It is {' and '.join(each['holidays'])}." if each["holidays"] else "")
+
+    return say
+
+
+def _of_a_person(what: str) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        found = output.get("contact")
+        if not found or output.get("ambiguous"):
+            return None  # "the king's birthday" is not about a contact
+        if what == "number":
+            return f"{found['name']}: {', '.join(found['phones'])}" if found["phones"] else f"No phone number is kept for {found['name']}."
+        if not found["birthday"]:
+            return f"No birthday is kept for {found['name']}."
+        month, day = (int(each) for each in found["birthday"].split("-")[-2:])
+        return f"{found['name']}: {date(2024, month, day):%-d %B}"
+
+    return say
+
+
+def _due(output: dict[str, Any]) -> str | None:
+    item = output.get("item") or {}
+    if not item.get("next_due"):
+        return None
+    left = int(item["days_left"])
+    away = {0: "today", 1: "tomorrow", -1: "yesterday"}.get(left) or (f"in {left} days" if left > 0 else f"{-left} days late")
+    return f"{item['title']}: {date.fromisoformat(item['next_due']):%A %-d %B}, {away}"
+
+
+def closest(heard: str, names: list[str]) -> str | None:
+    """Whose name was meant, when it was not heard well: "a share" is Asha. None when two are about as close."""
+    def plain(name: str) -> str:
+        return re.sub(r"[^\w]+", "", name.casefold())
+
+    scores = sorted(((max(SequenceMatcher(None, plain(heard), plain(part)).ratio() for part in {name, name.split()[0]}), name) for name in names if name.strip()), reverse=True)
+    if not scores or scores[0][0] < 0.75 or len(scores) > 1 and scores[1][0] > scores[0][0] - 0.1:
+        return None
+    return scores[0][1]
+
+
+def _who(match: re.Match[str]) -> str:
+    return (match["who"] or match["who2"]).strip()
+
+
+def _person(who: str) -> bool:
+    return len(who.split()) <= 4 and not re.match(r"(?:the|my|your|his|her|their|our|this|that|it|today|tomorrow|what|who)\b", who)
+
+
+def meant(text: str, today: date) -> Everyday | None:
+    from .instant import CONTRACTIONS
+
+    plain = " ".join(re.sub(r"[^\w' -]+", " ", text.lower().replace("’", "'")).split())
+    plain = " ".join(CONTRACTIONS.get(each, each) for each in plain.split())
+    plain = re.sub(r"^(?:please|and|so|okay|ok|well|(?:can|could) you (?:please )?(?:tell me )?) |(?: please| again| then)$", "", plain)
+    if match := PLANS.fullmatch(plain):
+        first, days = _days(next((each for each in match.groups() if each), "today"), today)
+        args = {"days": days, **({"from_day": first.isoformat()} if first != today else {})}
+        return Everyday("brief.ahead", args, _one_day(today) if days == 1 else None)
+    if (match := NUMBER.fullmatch(plain)) and _person(_who(match)):
+        return Everyday("contacts.card", {"name": _who(match)}, _of_a_person("number"))
+    if (match := BIRTHDAY.fullmatch(plain)) and _person(_who(match)):
+        return Everyday("contacts.card", {"name": _who(match)}, _of_a_person("birthday"))
+    if BILLS.fullmatch(plain):
+        return Everyday("records.due", {"days": 30}, lambda output: None if not isinstance(output.get("items"), list) else _bills(output))
+    if match := DUE.fullmatch(plain):
+        return Everyday("records.last", {"what": match["what"] or match["what2"]}, _due)
+    if REMINDERS.fullmatch(plain):
+        return Everyday("reminder.list", {})
+    if BUY.fullmatch(plain):
+        return Everyday("todo.board", {"name": "shopping"})
+    if match := LIST.fullmatch(plain):
+        return Everyday("todo.board", {"name": match["name"]})
+    if NEXT.fullmatch(plain):
+        return Everyday("calendar.next", {})
+    if RAIN.fullmatch(plain):
+        return Everyday("nepal.weather", {})
+    if match := SINCE.fullmatch(plain):
+        month, day = (12, 25) if match["day"].startswith("christmas") else (1, 1)
+        when = date(today.year, month, day)
+        return Everyday("numbers.days", {"end": (when if when >= today else when.replace(year=today.year + 1)).isoformat()})
+    return None
+
+
+def _bills(output: dict[str, Any]) -> str:
+    rows = [said for each in output["items"] if each.get("kind") == "bill" and (said := _due({"item": each}))]
+    return "\n".join(rows) or "No bill is due in the next 30 days."

@@ -23,7 +23,7 @@ from .capabilities import CapabilityError
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
-from .instant import find_match
+from .instant import answer_now, find_match
 from .phonebox import board_of
 from .plans import PLAN_ID
 from .proc import CancelToken
@@ -59,6 +59,9 @@ WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?
 DONE_AT_ONCE = {"reminder.set", "money.spent", "todo.board_add"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
+THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
+WHO = re.compile(r"who are you|what are you|what is your name|what's your name|are you there|how are you(?: doing)?(?: today)?")
+MORNING = re.compile(r"good morning")
 ABILITIES = (
     "I keep your calendar, reminders, alarms, lists, expenses, contacts and notes, and undo what went wrong. "
     "I open programs, switch windows, set volume, music, Wi-Fi and do not disturb, and find, unpack and tidy files. "
@@ -724,6 +727,12 @@ class Talk:
             return self._time_left()
         if ABOUT.fullmatch(words(text)):
             return ABILITIES
+        if THANKS.fullmatch(words(text)):
+            return "You're welcome."
+        if WHO.fullmatch(words(text)):
+            return "I am here, and all is well. What can I do?" if "how" in words(text) or "there" in words(text) else "I am Sakura, your assistant on this computer. Ask what I can do, if you like."
+        if MORNING.fullmatch(words(text)) and (day := answer_now(self.app, "what do I have today")):
+            return f"Good morning. {day.answer}"
         if letters := said.spelling(text):
             return letters
         if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):

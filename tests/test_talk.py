@@ -506,6 +506,14 @@ class AtOnceTests(TalkCase):
             self.talk("Wake me up at six.", "What is due this week?", "Goodbye.", session=session).converse()
         self.assertEqual((switch.call_count, session.asked), (0, ["What is due this week?"]))
 
+    def test_small_talk_needs_no_model(self):
+        session = Session()
+        self.talk("Thank you.", "Who are you?", "Good morning.", "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, [])
+        self.assertEqual(self.mouth.spoken[0], "You're welcome.")
+        self.assertIn("Sakura", self.mouth.spoken[1])
+        self.assertTrue(self.mouth.spoken[2].startswith("Good morning."))
+
     def test_half_an_hour_is_understood_at_once(self):
         with mock.patch("sakura.talk.Talk._now", return_value="Done.") as now:
             self.talk("Turn on do not disturb for half an hour.").converse(once=True)
