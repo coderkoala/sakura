@@ -8,6 +8,7 @@
 - New: undo also takes back reminders, expenses, contacts, notes, records and lists. Before, it knew only files and the calendar, and "undo that" offered an older change.
 - New: reminders that come every hour, day or week: "Remind me every morning at eight to take my medicine".
 - New: correct an expense (`money.correct`, "sorry, that was four hundred") or take it out (`money.forget`).
+- Fixed: several things in one request failed when a value had a space in it, such as "Lunch with Sita". Two expenses in one sentence were noted as one.
 - Fixed: a program for speech that ended while it started was sometimes taken as ready.
 - New: read what you copied, after a yes each time, and copy a text (`screen.copied`, `screen.copy`).
 - New: reminders for every weekday, Monday to Friday. Dates in another year are said with the year. One of several events with the same title can be named by its day or time.

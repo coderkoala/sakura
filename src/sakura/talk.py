@@ -484,6 +484,14 @@ class Talk:
             return done
         if (args := said.expense(text)) and has("money.spent"):
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
+        if (several := said.expenses(text)) and has("money.spent"):
+            for index, each in enumerate(several):
+                if (answer := self._now("money.spent", each, "")) != "":
+                    self._steps = max(1, index)
+                    return answer if index == 0 else f"Only the first {index} of {len(several)} expenses are noted. {answer or 'The next one needs a yes on the screen.'}"
+            self._steps = len(several)
+            noted = [f"{each['amount']} rupees for {each['what']}" for each in several]
+            return f"Noted: {' and '.join(noted)}."
         if (found := said.for_a_list(text)) and has("todo.board_add") and (found[0].lower() == "shopping" or board_of(self.app, found[0])):
             name, things = found
             name = name[:1].upper() + name[1:]

@@ -282,6 +282,13 @@ class AtOnceTests(TalkCase):
         self.assertEqual(self.app.jobs.list("scheduled"), [])
         self.assertFalse(board_of(self.app, "Shopping"))
 
+    def test_two_expenses_in_one_sentence_and_back(self):
+        kept = lambda: self.app.db.conn.execute("SELECT count(*) FROM expenses").fetchone()[0]
+        self.talk("I paid 1200 for electricity and 800 for internet.", session=(session := Session())).converse(once=True)
+        self.assertEqual((self.mouth.spoken[-1], kept(), session.asked), ("Noted: 1200 rupees for electricity and 800 rupees for internet.", 2, []))
+        self.talk("I paid 90 for a bus and 60 for tea.", "Undo that.", "Goodbye.", session=session).converse()
+        self.assertEqual((kept(), session.asked), (2, []))
+
     def test_another_year_is_said(self):
         year = datetime.now().year
         self.assertIn(f"March {year + 2}", talk.spoken(f"It expires {year + 2}-03-01."))

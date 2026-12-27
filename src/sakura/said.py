@@ -133,8 +133,19 @@ def expense(text: str) -> dict[str, Any] | None:
     said = re.sub(r"(?: today)?[.!]*$", "", text.strip(), flags=re.I).replace("’", "'")
     if MORE_TO_DO.search(said.partition(" ")[2]) or not (match := SPENT.fullmatch(said)) or OTHER_DAY.search(match["what"]):
         return None
+    for more in re.split(r"\band\b|,", match["what"])[1:]:  # "and 800 for internet" is an expense of its own
+        if (another := re.match(r" *(?:another )?(?:rs\.?|npr)? ?(.+?)(?: rupees)? (?:for|on)\b", more, re.I)) and number(another[1]):
+            return None
     amount = number(re.sub(r"^(?:rs\.?|npr) ?", "", match["n"], flags=re.I))
     return {"amount": str(amount), "what": match["what"].strip()} if amount else None
+
+
+def expenses(text: str) -> list[dict[str, Any]]:
+    """Two or more in one sentence, each with its own amount: "I paid 1200 for electricity and 800 for internet". Empty when any part is not plain."""
+    said = re.sub(r"(?: today)?[.!]*$", "", text.strip(), flags=re.I)
+    parts = re.split(r"(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:rs\.?|npr)?\s*\d[\d,.]*(?:\s+rupees)?\s+(?:for|on)\s)", said, flags=re.I)
+    found = [expense(each if index == 0 else f"I spent {each}") for index, each in enumerate(parts)]
+    return [each for each in found if each] if len(found) > 1 and all(found) else []
 
 
 def for_a_list(text: str) -> tuple[str, list[str]] | None:

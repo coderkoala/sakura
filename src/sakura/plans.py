@@ -46,10 +46,17 @@ def _typed(spec: ArgSpec, name: str, text: str) -> Any:
     return text
 
 
+def _split(text: str) -> list[str]:
+    try:
+        return shlex.split(text)
+    except ValueError:  # an apostrophe, as in message=Don't forget
+        return shlex.split(re.sub(r"(?<=\w)'(?=\w)", r"\'", text))
+
+
 def parse_step(text: str, registry: CapabilityRegistry) -> tuple[Capability, dict[str, Any]]:
     """`git.status path=~/work` as a capability and its checked arguments."""
     try:
-        words = shlex.split(text)
+        words = _split(text)
     except ValueError as exc:
         raise ArgValidationError(f"step {text!r}: {exc}") from exc
     if not words:
@@ -60,8 +67,15 @@ def parse_step(text: str, registry: CapabilityRegistry) -> tuple[Capability, dic
             raise ArgValidationError("a plan may not contain a plan")
         if capability.alone:
             raise ArgValidationError(f"{capability.id} is not for plans. Call it by itself, one step at a time")
+        given: list[str] = []
+        for word in words[1:]:  # a model writes message=Go shopping, without quotes. What the yes is about is shown with them
+            name = given[-1].partition("=")[0] if given else ""
+            if "=" not in word and name in capability.args and capability.args[name].type in ("str", "text"):
+                given[-1] += f" {word}"
+            else:
+                given.append(word)
         args: dict[str, Any] = {}
-        for word in words[1:]:
+        for word in given:
             name, equals, value = word.partition("=")
             if not equals or name not in capability.args:
                 known = ", ".join(capability.args) or "none"
@@ -103,7 +117,10 @@ def plan_capability(registry: CapabilityRegistry, tasks: TaskManager) -> Capabil
     def normalize(args: dict[str, Any]) -> dict[str, Any]:
         if not args["steps"]:
             raise ArgValidationError("a plan needs at least one step")
-        return {"steps": [format_step(*parse_step(text, registry)) for text in args["steps"]]}
+        try:
+            return {"steps": [format_step(*parse_step(text, registry)) for text in args["steps"]]}
+        except ArgValidationError as exc:
+            raise ArgValidationError(f"{exc}. No step of this plan ran") from exc
 
     def preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         shown = [

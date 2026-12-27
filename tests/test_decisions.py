@@ -13,6 +13,7 @@ from support import make_app, make_config
 from test_offline_ux import unreachable_config
 
 from sakura import fleet, planner, shell_context
+from sakura.capabilities import ArgValidationError
 from sakura.cli import build_parser
 from sakura.egress import FakeModel
 from sakura.instant import tokens_of
@@ -283,6 +284,19 @@ class ShellRunTests(unittest.TestCase):
         with self.assertRaises(JobError) as job_error:
             self.app.jobs.submit_capability("shell.run", {"command": "true"})
         self.assertIn("while you look on", str(job_error.exception))
+
+
+class PlanWordsTests(unittest.TestCase):
+    def test_a_step_as_a_model_writes_it(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.closing(make_app(Path(folder).resolve())) as app:
+            read = lambda text: parse_step(text, app.registry)[1]
+            self.assertEqual(read("reminder.set message=Don't forget the shopping when=tomorrow 18:00"), {**read("reminder.set message=x when=y"), "message": "Don't forget the shopping", "when": "tomorrow 18:00"})
+            self.assertEqual(read("reminder.set 'message=Go shopping' 'when=in 5 minutes'")["when"], "in 5 minutes")
+            for text in ("reminder.set go shopping", "reminder.set message=a sound=loud when=b"):
+                with self.assertRaises(ArgValidationError):
+                    read(text)
+            result = app.executor.execute("plan.run", {"steps": ["todo.board_add name=Shopping what=tea", "reminder.set nonsense"]}, actor="model", source="model")
+            self.assertIn("No step of this plan ran", result.error)
 
 
 if __name__ == "__main__":

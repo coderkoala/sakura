@@ -42,6 +42,15 @@ class ReadingTests(unittest.TestCase):
         for text in ("I spent 20 dollars on a book.", "I spent 300 rupees on tea yesterday.", "I spent two hours on this.", "I spent 300 on tea and I paid 50 for the bus."):
             self.assertIsNone(said.expense(text), text)
 
+    def test_several_expenses_are_never_one(self):
+        text = "Note that I paid 1200 for electricity and 800 for internet."
+        self.assertIsNone(said.expense(text))
+        self.assertEqual(said.expenses(text), [{"amount": "1200", "what": "electricity"}, {"amount": "800", "what": "internet"}])
+        self.assertIsNone(said.expense("I spent four hundred on tea and two hundred on bread."))
+        for text in ("I spent 500 on bread and butter.", "I paid 300 for lunch yesterday and 20 for tea."):
+            self.assertEqual(said.expenses(text), [], text)
+        self.assertEqual(said.expense("I spent 500 on bread and butter."), {"amount": "500", "what": "bread and butter"})
+
     def test_lists(self):
         self.assertEqual(said.for_a_list("Add milk, eggs, and some bread to my shopping list."), ("shopping", ["milk", "eggs", "bread"]))
         self.assertIsNone(said.for_a_list("Add milk to my shopping list and remind me at 5 pm."))

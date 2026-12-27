@@ -37,6 +37,7 @@ USE_TOOL = {
     },
 }
 ADD_IS = "calendar.add_event"
+REMIND = "reminder.set"
 PUT_ON_A_DAY = re.compile(r"\b(?:put|schedule|book|add|plan|arrange|set up|i have|i've got|there is|there's)\b.*\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)? ?[ap]m)\b", re.I)
 # What people say next is often about what was just done: "make it four".
 FOLLOWS = {ADD_IS: ("calendar.move", "calendar.cancel"), "calendar.move": ("calendar.cancel",), "reminder.set": ("reminder.move", "reminder.cancel"), "money.spent": ("money.correct",),
@@ -191,6 +192,8 @@ class Shelf:
             first = earlier
         else:
             first = []
+        if REMIND in self.capabilities and allows(REMIND) and re.search(r"\bremind me\b", text, re.I):  # one part of a longer request, too
+            first = [REMIND, *(each for each in first if each != ADD_IS)]
         fitting = [capability.id for capability in self.find(text, allows)[: max(2, OFFERED - len(earlier))]]
         lines, listed = [], []
         room = OFFER_TOKENS - estimate_tokens("\n".join([OFFER_TITLE, *self._others(text, (), allows)]))
