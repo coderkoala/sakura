@@ -43,6 +43,12 @@ class ReadingTests(unittest.TestCase):
         for text in ("I spent 20 dollars on a book.", "I spent 300 rupees on tea yesterday.", "I spent two hours on this.", "I spent 300 on tea and I paid 50 for the bus."):
             self.assertIsNone(said.expense(text), text)
 
+    def test_spelling(self):
+        for text in ("How do you spell necessary?", "spell necessary", "How is necessary spelled?", "Can you spell the word necessary please"):
+            self.assertEqual(said.spelling(text), "Necessary: N, E, C, E, S, S, A, R, Y.", text)
+        for text in ("How is Asha?", "How do you spell that word in the mail?", "Spell 42", "How is work"):
+            self.assertEqual(said.spelling(text), "", text)
+
     def test_dollars_in_words(self):
         for text in ("What's two hundred dollars in rupees?", "what is $200 in rupees", "How much is 200 dollars?", "how much are 200 US dollars in Nepali rupees"):
             self.assertEqual(said.foreign_money(text), "how much is 200 USD in NPR", text)

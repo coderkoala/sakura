@@ -183,7 +183,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
             if re.match(r"\S+\.\w{1,5}:\d+: ", line):  # a line of a file, for the eye
                 continue
             line = re.sub(r"^note \d+: ", "", line)
-        line = " ".join(re.sub(r"[*_`|#]+", " ", line).split())
+        line = " ".join(re.sub(r"[*_`|#\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+", " ", line).split())
         if line:
             lines.append(line if line[-1] in ".!?:;,।" else line + ".")
     text = " ".join(lines)
@@ -260,18 +260,25 @@ def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, An
         return False, []
 
 
+# The effect of these is worked out from the thing itself and names its title, day and time. An ID on top says nothing to a listener; the screen shows it.
+SAYS_WHICH = {"calendar.move", "calendar.cancel", "reminder.move", "reminder.cancel"}
+_ID = r"(?:job )?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
+MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing shows it: Dentist, Monday 11:00 [ID]
+
+
 def approval_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
-    """Everything that a yes would be for. Every value that the preview does not name is read out too."""
+    """Everything that a yes would be for. Every value that the preview does not name is read out too, except the ID of something it does name."""
     preview = payload.get("preview") or {}
 
-    def one(effect: str, args: dict[str, Any]) -> str:
-        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if value not in (None, "", [], {}, False) and str(value).lower() not in effect.lower()]
+    def one(effect: str, args: dict[str, Any], tool: str) -> str:
+        which = tool in SAYS_WHICH and bool(effect)
+        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if value not in (None, "", [], {}, False) and str(value).lower() not in effect.lower() and not (which and name == "what" and MACHINE_ID.fullmatch(str(value)))]
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
 
     if steps := preview.get("steps"):
         known = values if values and len(values) == len(steps) else [{"step": step.get("step")} for step in steps]
-        return spoken(". ".join(f"{number}: {one(str(step.get('effect') or ''), args)}" for number, (step, args) in enumerate(zip(steps, known), start=1)), whole=True)
-    return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}), whole=True)
+        return spoken(". ".join(f"{number}: {one(str(step.get('effect') or ''), args, str(step.get('step') or '').partition(' ')[0])}" for number, (step, args) in enumerate(zip(steps, known), start=1)), whole=True)
+    return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}, str(payload.get("capability_id"))), whole=True)
 
 
 # ---------------------------------------------------------------------------
@@ -503,6 +510,8 @@ class Talk:
             return self._time_left()
         if ABOUT.fullmatch(words(text)):
             return ABILITIES
+        if letters := said.spelling(text):
+            return letters
         if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
             now = datetime.now(timezone.utc)
             done = self._now("reminder.set", args, "")

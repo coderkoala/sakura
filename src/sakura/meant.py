@@ -32,6 +32,8 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\b(?:open|show(?: me)?)\b.*\b(?:folder|file|picture|photo|document|pdf|film|video|downloads)\b", ("files.open",)),
     (r"\b(?:shut ?down|turn off|power off|switch off|restart|reboot)\b.*\b(?:computer|machine|laptop|pc)\b", ("power.off",)),
     (r"\b(?:do not disturb|don't disturb|pop-?ups?|notifications?|focus session|leave me alone|quiet for)\b", ("focus.quiet",)),
+    (r"^(?:please )?copy (?:that|it|this|the)\b|\b(?:to|on|in) (?:my |the )?clipboard\b", ("screen.copy",)),
+    (r"\b(?:find|where|show)\b.*\b(?:photos?|pictures?|screenshots?|downloaded|download)\b", ("files.recent",)),
     (r"\bi copied\b|\bclipboard\b", ("screen.copied",)),
 ))
 RULES = tuple((re.compile(pattern, re.I), tools) for pattern, tools in TABLE)

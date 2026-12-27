@@ -161,6 +161,17 @@ def expense(text: str) -> dict[str, Any] | None:
     return {"amount": str(amount), "what": match["what"].strip()} if amount else None
 
 
+SPELL = re.compile(r"(?:please |can you |could you )*(?:how (?:do|would) (?:you|i) spell|how is|spell)(?: out)?(?: the word)? (?P<word>[^\W\d_]{2,30})(?P<end> spelled| spelt)?(?: please)?", re.I)
+
+
+def spelling(text: str) -> str:
+    """A model sees pieces of words and not their letters, and gets this wrong."""
+    match = SPELL.fullmatch(text.strip().rstrip("?.!"))
+    if not match or not match["word"].isascii() or text.lower().lstrip().startswith("how is") != bool(match["end"]):
+        return ""
+    return f"{match['word'].capitalize()}: {', '.join(match['word'].upper())}."
+
+
 FOREIGN = {"dollar": "USD", "us dollar": "USD", "euro": "EUR", "pound": "GBP", "indian rupee": "INR", "$": "USD", "€": "EUR", "£": "GBP"}
 ABROAD = re.compile(r"(?:what(?:'s| is| are)|how much (?:is|are)|convert) (?:(?P<sign>[$€£]) ?)?(?P<n>[\w,. ]+?)(?: (?P<name>us dollar|dollar|euro|pound|indian rupee)s?)?(?: (?:in|to|into) (?:nepali |nepalese )?(?:rupees|npr|nrs))?", re.I)
 

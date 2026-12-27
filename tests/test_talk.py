@@ -84,6 +84,17 @@ class SpokenTests(unittest.TestCase):
         said = talk.approval_words({"preview": {"effect": "run 2 steps", "steps": [{"effect": "add milk", "step": "todo.add milk"}, {"effect": "add rice", "step": "todo.add rice"}]}})
         self.assertIn("1: add milk. step: todo.add milk. 2: add rice. step: todo.add rice", said)
 
+    def test_an_id_is_not_read_out_where_the_effect_names_the_thing(self):
+        effect = "take 'Haircut' on Thursday 31 December, 11:00 to 12:00 out of the calendar"
+        for value in ("85c31c6fa2d2", "85c31c6fa2d2@sakura.local", "85c31c6fa2d2@sakura.local#20261231T051500Z"):
+            self.assertEqual(talk.approval_words({"capability_id": "calendar.cancel", "preview": {"effect": effect}, "args": {"what": value, "all": True}}), f"{effect}. all: True.")
+            self.assertIn("85c31c6fa2d2", talk.approval_words({"capability_id": "drafts.delete", "preview": {"effect": "delete a draft"}, "args": {"what": value}}))
+        steps = [{"effect": effect, "step": "calendar.cancel what=x"}, {"effect": "note it", "step": "memory.save content=x"}]
+        said = talk.approval_words({"capability_id": "plan.run", "preview": {"steps": steps}}, [{"what": "Haircut, Thursday 31 December, 11:00 [85c31c6fa2d2@sakura.local]"}, {"content": "85c31c6fa2d2"}])
+        self.assertEqual(said, f"1: {effect}. 2: note it. content: 85c31c6fa2d2.")
+        self.assertEqual(talk.spoken("A cake in sight. \U0001F382\u2764\uFE0F"), "A cake in sight.")
+        self.assertIn("what: dentist", talk.approval_words({"capability_id": "calendar.cancel", "preview": {"effect": effect}, "args": {"what": "dentist"}}))
+
     def test_the_model_knows_that_it_is_read_out(self):
         self.assertIn("read out loud", system_prompt("x", model="m", locality="local", cwd="/", aloud=True))
         self.assertNotIn("read out loud", system_prompt("x", model="m", locality="local", cwd="/"))
