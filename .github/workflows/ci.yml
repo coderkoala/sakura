@@ -31,7 +31,7 @@ jobs:
         run: python3 -m compileall -q src tests scripts
       - name: Tests, safety evals (a skipped check fails) and shell lint
         env:
-          JOBS: 4
+          JOBS: 2  # some tests measure their own computing time, and four at once on this small machine slow each other down
         run: bash scripts/check.sh
       - name: Offline CLI smoke tests (no model required)
         env:
