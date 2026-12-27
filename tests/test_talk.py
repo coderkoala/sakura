@@ -492,6 +492,20 @@ class AtOnceTests(TalkCase):
             self.talk("Turn it off.", "Five more minutes.").wait_to_be_called()
         self.assertEqual((self.mouth.spoken, self.shown[-1:] and self.shown[-1][1] == "Five more minutes."), ([], False), "without an alarm it is talk in the room")
 
+    def test_she_says_so_when_nothing_would_wake_her(self):
+        off = mock.patch.object(talk, "timer_is_off", return_value="the timer is off")
+        for answer, switched, problem, last in (("Yes, please.", 1, None, "It is on. Your reminders and alarms will come."), ("Yes.", 1, "no systemd", "That did not work: no systemd"),
+                                                ("No.", 0, None, "Then it will not come. To switch it on later, type: sakura jobs on."), (None, 0, None, "Then it will not come. To switch it on later, type: sakura jobs on.")):
+            with self.subTest(answer), off, mock.patch.object(talk, "switch_timer_on", return_value=problem) as switch:
+                self.talk("Wake me up at six.", answer, "Set a timer for ten minutes.", "Goodbye.").converse()
+                self.assertIn("Shall I switch that on?", self.mouth.spoken[1])
+                self.assertEqual((switch.call_count, self.mouth.spoken[2]), (switched, last))
+                self.assertEqual(self.mouth.spoken[3:], ["A timer for 10 minutes, from now.", "Bye."], "asked once")
+        session = Session()
+        with off, mock.patch.object(talk, "switch_timer_on") as switch:
+            self.talk("Wake me up at six.", "What is due this week?", "Goodbye.", session=session).converse()
+        self.assertEqual((switch.call_count, session.asked), (0, ["What is due this week?"]))
+
     def test_half_an_hour_is_understood_at_once(self):
         with mock.patch("sakura.talk.Talk._now", return_value="Done.") as now:
             self.talk("Turn on do not disturb for half an hour.").converse(once=True)

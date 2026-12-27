@@ -73,7 +73,7 @@ def _timer_check(app: Any, runner: Callable[[list[str]], Any] | None) -> dict[st
             "status": "red",
             "active": False,
             "enabled": False,
-            "detail": f"jobs timer not installed (missing {', '.join(missing)}); run: sakura jobs systemd install && systemctl --user daemon-reload && systemctl --user enable --now {TIMER_UNIT}",
+            "detail": f"jobs timer not installed (missing {', '.join(missing)}); run: sakura jobs on",
         }
     runner = runner or _systemctl_show
     argv = [
@@ -113,7 +113,7 @@ def _timer_check(app: Any, runner: Callable[[list[str]], Any] | None) -> dict[st
         detail = (
             f"{TIMER_UNIT} is not ready: LoadState={load_state or '?'} "
             f"ActiveState={values.get('ActiveState', '?')} SubState={sub_state or '?'} "
-            f"UnitFileState={values.get('UnitFileState', '?')}; run: systemctl --user enable --now {TIMER_UNIT}"
+            f"UnitFileState={values.get('UnitFileState', '?')}; run: sakura jobs on"
         )
     return {
         **base,
@@ -163,8 +163,20 @@ def timer_is_off(app: Any, runner: Callable[[list[str]], Any] | None = None) -> 
     timer = _timer_check(app, runner)
     if timer["active"]:
         return None
-    first = "" if timer["installed"] else "sakura jobs systemd install && systemctl --user daemon-reload && "
-    return f"the timer that looks once a minute is off. To switch it on: {first}systemctl --user enable --now {TIMER_UNIT}"
+    return "the timer that looks once a minute is off. To switch it on: sakura jobs on"
+
+
+def switch_timer_on(app: Any, run: Callable[..., Any] = subprocess.run) -> str | None:
+    """What makes reminders come: a timer of the owner's own systemd. What went wrong, or None."""
+    try:
+        app.jobs.install_systemd()
+        for argv in (["daemon-reload"], ["enable", "--now", TIMER_UNIT]):
+            done = run(["systemctl", "--user", *argv], capture_output=True, text=True, timeout=20, check=False)
+            if done.returncode:
+                return done.stderr.strip()[:300] or f"systemctl --user {' '.join(argv)} failed"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return str(exc)[:300]
+    return None
 
 
 def _role_check(app: Any, role: str, statuses: dict[str, Any], error: str = "") -> dict[str, Any]:

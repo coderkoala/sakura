@@ -15,7 +15,7 @@ from unittest import mock
 
 from sakura import cli, front, render, selfhealth
 from sakura.upkeep import dash, dash_lines
-from support import make_app
+from support import make_app, never_woken
 
 
 def commands() -> dict[str, argparse.ArgumentParser]:
@@ -140,10 +140,24 @@ class ReminderTests(FrontCase):
         self.assertIn("Cancelled: call dad", self.run_it("remind", "--drop", code_of_dad)[1])
 
     def test_it_warns_when_nothing_would_bring_it(self):
-        self.assertIn("sakura jobs systemd install", self.run_it("remind", "x", "in", "20m")[2])
+        self.assertIn("sakura jobs on", self.run_it("remind", "x", "in", "20m")[2])
+
+    def test_it_is_switched_on_in_one_step(self):
+        app, asked = make_app(self.home / "app"), []
+        self.addCleanup(app.close)
+
+        def run(argv, **_more):
+            asked.append(argv[2:])
+            return SimpleNamespace(returncode=int("enable" in argv and broken), stderr="no bus", stdout="")
+
+        for broken, said in ((False, None), (True, "no bus")):
+            self.assertEqual(selfhealth.switch_timer_on(app, run), said)
+        self.assertEqual(asked[:2], [["daemon-reload"], ["enable", "--now", "sakura-jobs.timer"]])
+        self.assertTrue((Path(app.paths.systemd_user_dir) / "sakura-jobs.timer").is_file())
+        self.assertTrue(Path(app.paths.systemd_user_dir).is_relative_to(self.home), "never the owner's own")
 
     def test_no_warning_when_the_timer_or_a_worker_runs(self):
-        app = make_app(self.home / "app")
+        app = never_woken(make_app(self.home / "app"))
         self.addCleanup(app.close)
         on = {"active": True, "installed": True}
         with mock.patch.object(selfhealth, "_timer_check", return_value=on):

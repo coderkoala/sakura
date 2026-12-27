@@ -60,4 +60,4 @@ esac
 printf 'Add this line to your Bash config (for example ~/.bashrc or a sourced file):\n'
 printf '  source %s/sakura.bash\n' "$CONFIG_DIR"
 printf 'Optional model servers: configure config.toml via "sakura config init" (defaults use local loopback llama.cpp/OpenAI-compatible endpoints).\n'
-printf 'Persistent jobs timer (optional): "sakura jobs systemd install" then follow printed systemctl --user commands.\n'
+printf 'So that reminders and alarms come by themselves: sakura jobs on\nTo talk with Sakura instead of typing (900 MB to download): bash scripts/install-voice.sh\n'

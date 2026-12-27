@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from support import make_app, make_config
+from support import make_app, make_config, never_woken
 
 from sakura.instant import answer_now
 from sakura.selfhealth import collect_pa_health, health_lines
@@ -106,7 +106,7 @@ class SelfHealthCase(unittest.TestCase):
 class SelfHealthCollectTests(SelfHealthCase):
     def test_green_with_timer_worker_and_model_servers_then_red_states(self):
         server = self.start_server()
-        app = self.open_app(server.base_url)
+        app = never_woken(self.open_app(server.base_url))
         self.install_units(app)
         runner = systemd_show()
         now = datetime.now(timezone.utc) + timedelta(seconds=2)

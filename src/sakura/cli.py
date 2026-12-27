@@ -128,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  sakura preview media.convert --args '{\"input\":\"a.mp3\",\"format\":\"opus\"}'\n"
             "  sakura memory add --scope user \"prefers tea\"\n"
             "  sakura jobs submit --reminder \"stretch\" --at '+10m'\n"
-            "  sakura jobs systemd install --dry-run\n"
+            "  sakura jobs on                           let reminders and alarms come by themselves\n"
             "  sakura shell init bash\n"
             "  sakura diagnostics [--out FILE]         redacted local support bundle\n"
         ),
@@ -517,6 +517,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--poll", type=float, default=1.0)
     sp.add_argument("--max-jobs", type=int)
     _add_json(sp)
+    jobs_sub.add_parser("on", help="let reminders, alarms and jobs come by themselves: a timer that looks once a minute")
     sp = jobs_sub.add_parser("systemd")
     systemd_sub = sp.add_subparsers(dest="systemd_command", required=True)
     r = systemd_sub.add_parser("render")

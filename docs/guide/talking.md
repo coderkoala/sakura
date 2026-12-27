@@ -20,6 +20,9 @@ sakura talk --once                        # one question and its answer
 sakura talk --aloud                       # with a voice this time; --silent for writing only
 ```
 
+Alarms and reminders need `sakura jobs on` once; she offers it when it is missing. A television may talk in the room: she follows the voice that is near, and a voice
+that is much quieter than yours counts for nothing in a conversation.
+
 Speak when you hear the two soft tones. Sakura lowers its voice while you talk over it. You may take a breath in the middle of a sentence.
 
 | Say | What happens |
@@ -49,12 +52,12 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 - "Turn on do not disturb for 45 minutes", "Turn off do not disturb"
 - "How much time is left on the timer?", "What can you do?"
 - "Open Firefox", "Switch to the Firefox window", "Minimize this window" (windows need KDE Plasma)
-- "Set a timer for ten minutes". It rings like a reminder, up to a minute late
+- "Set a timer for ten minutes". It rings like a reminder, to the second
 
 This holds only for these plain words. "Pause the music at ten" goes to the model, which asks you before it does anything.
 
 - "Remind me in twenty minutes to take the rice off the stove", "Remind me to call Ram tomorrow at 5 pm", "Remind me every morning at eight to take my medicine"
-- "Wake me up at six", "Set an alarm for 7 pm", "Stop the alarm"
+- "Wake me up at six", "Set an alarm for 7 pm". While it rings: "Stop", "Turn it off", "Five more minutes" or "Snooze", without her name and on a locked screen too
 - "I spent four hundred and fifty rupees on lunch"
 - "Add milk, eggs and bread to my shopping list"
 - "Undo that", within ten minutes, for a reminder, expense, contact, note, list or event

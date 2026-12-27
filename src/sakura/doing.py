@@ -103,7 +103,16 @@ def _remind(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old = _like_it(ctx, args)
     job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args), interval_seconds=EVERY.get(args.get("every", "")), nag_seconds=AGAIN if args.get("alarm") else None, alarm=bool(args.get("alarm")), workdays=args.get("every") == "weekday", month_day=_day_of(_due(args)) if args.get("every") in MONTHS else None, months=MONTHS.get(args.get("every", ""), 1))
     also = {"also_set": [f"{each['message']}, {_local(each['at'])}, {each['id']}" for each in old[:3]], "note": "If the new one replaces an earlier one, cancel that one now with reminder.cancel and its number."} if old else {}
+    if why := _asleep(ctx):
+        also["it_will_not_come_yet"] = f"{why}. Tell the owner"
     return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"], **({"every": args["every"]} if args.get("every") else {}), **also}
+
+
+def _asleep(ctx: CapabilityContext) -> str | None:
+    """Why no reminder would come, or None."""
+    from .selfhealth import timer_is_off
+
+    return timer_is_off(ctx.app) if ctx.app is not None else None
 
 
 def _reminded(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -616,7 +625,7 @@ def doing_capabilities() -> list[Capability]:
               "every": ArgSpec("str", "only when it comes again and again: every morning is day, Monday to Friday is weekday, the first of every month is month with its next date as when", choices=tuple(EVERY)),
               "alarm": ArgSpec("bool", "it rings until it is stopped: for \"wake me up\" and \"set an alarm\"")},
              _remind_effect, _remind, _reminded,
-             lambda ctx, args, output: f"{'The alarm rings' if args.get('alarm') else 'I will remind you'} {_often(args)}on {_local(output['at'])}: {output['message']}{'. Leave the computer on and awake' if args.get('alarm') else ''}", "sakura jobs cancel ID", ("remind me", "reminder", "alarm", "wake me", "सम्झाऊ", "सम्झाउनु", "samjhau")),
+             lambda ctx, args, output: f"{'The alarm rings' if args.get('alarm') else 'I will remind you'} {_often(args)}on {_local(output['at'])}: {output['message']}{'. Leave the computer on and awake' if args.get('alarm') else ''}{'. But it cannot come yet: ' + output['it_will_not_come_yet'].removesuffix('. Tell the owner') if output.get('it_will_not_come_yet') else ''}", "sakura jobs cancel ID", ("remind me", "reminder", "alarm", "wake me", "सम्झाऊ", "सम्झाउनु", "samjhau")),
         make("reminder.move", "Move a reminder that is set to another time.",
              {"only": ArgSpec("str", "of one that repeats only the time on this day, and the others stay: tomorrow, friday, a date, or next for the coming one", max_length=30),
               "what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "9am for the same day, or tomorrow 9am, +20m, 2026-12-31 18:00", required=True, max_length=40)},

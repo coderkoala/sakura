@@ -54,7 +54,7 @@ in the [guides](README.md).
 
 ```bash
 systemctl --user status sakura-jobs.timer
-systemctl --user enable --now sakura-jobs.timer
+sakura jobs on
 sakura jobs worker --once         # do now what is due
 sakura jobs notifications         # what was shown or held back
 ```

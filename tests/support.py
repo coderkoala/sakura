@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sakura.app import SakuraApp
 from sakura.config import Config, config_from_dict, default_config
-from sakura.jobs import JobManager
+from sakura.jobs import WORKER_HEARTBEAT_KEY, JobManager
 from sakura.runtime import RuntimePaths
 
 RING_HERE = JobManager._ring_here  # the real one, for the test that gives it something harmless to start
@@ -54,7 +54,16 @@ def make_config(server_url: str, *, model: str = "model-a", provider_id: str = "
 
 
 def make_app(tmp: Path, *, config: Config | None = None) -> SakuraApp:
-    return SakuraApp.create(paths=make_paths(tmp), config=config or default_config())
+    app = SakuraApp.create(paths=make_paths(tmp), config=config or default_config())
+    app.jobs._record_worker_heartbeat()  # a computer where reminders come; without this Sakura offers to switch that on
+    return app
+
+
+def never_woken(app: SakuraApp) -> SakuraApp:
+    """A computer where nothing looks for reminders yet."""
+    app.db.conn.execute("DELETE FROM session_state WHERE key = ?", (WORKER_HEARTBEAT_KEY,))
+    app.db.conn.commit()
+    return app
 
 
 def write_executable(path: Path, content: str) -> Path:

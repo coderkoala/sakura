@@ -12,6 +12,7 @@ from .jobs import JobApprovalRequired, JobError, parse_duration_seconds
 from .render import (
     provenance_documents,
 )
+from .selfhealth import switch_timer_on
 from .session import SessionError
 from .tasks import TaskError
 from .render import print_proof  # noqa: I001
@@ -668,6 +669,12 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
                 _emit_json({"processed": processed})
             else:
                 print(f"Processed {processed} job(s).")
+            return 0
+        if sub == "on":
+            if why := switch_timer_on(app):
+                print(f"error: the timer could not be switched on: {why}", file=sys.stderr)
+                return 1
+            print("Reminders, alarms and jobs come by themselves now. To try it: sakura remind \"it works\" in 1m")
             return 0
         if sub == "systemd":
             action = args.systemd_command

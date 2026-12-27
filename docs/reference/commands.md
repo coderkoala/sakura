@@ -1478,6 +1478,10 @@ Persistent local jobs and reminders.
 | `--poll POLL` |  |
 | `--max-jobs MAX_JOBS` |  |
 
+### `sakura jobs on`
+
+Let reminders, alarms and jobs come by themselves: a timer that looks once a minute.
+
 ### `sakura jobs systemd`
 
 #### `sakura jobs systemd render`

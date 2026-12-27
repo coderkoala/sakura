@@ -62,10 +62,7 @@ Reminders, rules and scheduled jobs need something that wakes Sakura. That is a 
 once a minute:
 
 ```bash
-sakura jobs systemd install --dry-run
-sakura jobs systemd install
-systemctl --user daemon-reload
-systemctl --user enable --now sakura-jobs.timer
+sakura jobs on
 ```
 
 Try it, then check that everything is alive:
@@ -76,6 +73,19 @@ sakura self-health
 ```
 
 `self-health` is red while something is missing, also when that is only a model that you do not want. Read which line it is.
+
+`sakura jobs systemd install --dry-run` shows the two files that this writes.
+
+## Talk with it
+
+This is optional: 900 MB to download once, and then everything stays on this computer.
+
+```bash
+bash scripts/install-voice.sh      # in Sakura's folder; needs curl, uv and bubblewrap
+sakura talk --aloud                # say "what time is it", and "goodbye" to end
+```
+
+More in [Talking](guide/talking.md): hands-free with "Hey Sakura", alarms, and what works at once.
 
 ## Tell it a little about you
 

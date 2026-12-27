@@ -14,7 +14,8 @@ from=https://github.com/k2-fsa/sherpa-onnx/releases/download
 fetch() { # address, target, sha256
   if [ -f "$2" ] && echo "$3  $2" | sha256sum --check --status; then return 0; fi
   echo "Downloading ${1##*/}"
-  curl --fail --silent --show-error --location --proto '=https' --retry 5 --retry-delay 2 --continue-at - --output "$2.part" "$1" || true
+  [ -t 2 ] && seen=--progress-bar || seen=--silent
+  curl --fail "$seen" --show-error --location --proto '=https' --retry 5 --retry-delay 2 --continue-at - --output "$2.part" "$1" || true
   echo "$3  $2.part" | sha256sum --check --status || { rm -f "$2.part"; echo "error: $1 is not the file that was expected, or it did not come whole. Run this again" >&2; exit 1; }
   mv "$2.part" "$2"
 }

@@ -27,6 +27,7 @@ from .instant import find_match
 from .phonebox import board_of
 from .plans import PLAN_ID
 from .proc import CancelToken
+from .selfhealth import switch_timer_on, timer_is_off
 from .system import local_timezone_name
 from .terminal import clean
 
@@ -419,6 +420,7 @@ class Talk:
         self._did: list[str] = []
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
+        self._offered = False  # to switch on what makes reminders come
         self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
         ears.on_event = self._meanwhile
 
@@ -598,6 +600,37 @@ class Talk:
 
     def answer(self, text: str) -> str:
         """Do one thing that was said. What Sakura answered."""
+        before = self._newest_reminder()
+        said = self._answer(text)
+        if not self._offered and self._next is None and self._newest_reminder() > before and (why := timer_is_off(self.app)):
+            self._offer_to_wake(why)
+        return said
+
+    def _newest_reminder(self) -> int:
+        return self.app.db.conn.execute("SELECT coalesce(max(rowid), 0) FROM jobs WHERE kind = 'reminder'").fetchone()[0]
+
+    def _offer_to_wake(self, why: str) -> None:
+        """A promise that cannot be kept yet. It is said, and put right after a yes."""
+        self._offered = True
+        question = "But nothing wakes me when it is time, so it would not come yet. Shall I switch that on?"
+        self.tell("sakura", f"{question} ({why})")
+        if self.aloud:
+            self.ears.say(pieces(question))
+        heard = self.hear(ANSWER_WITHIN)
+        if heard:
+            self.tell("you", heard)
+        if heard and answer_of(called(heard, self.name or "sakura") or heard):
+            problem = switch_timer_on(self.app)
+            done = f"That did not work: {problem}" if problem else "It is on. Your reminders and alarms will come."
+        else:
+            done = "Then it will not come. To switch it on later, type: sakura jobs on."
+            if heard and answer_of(heard) is None and len(heard.split()) > 2:
+                self._next = tidy(heard)
+        self.tell("sakura", done)
+        if self.aloud:
+            self.ears.say([done if len(done.split()) < 30 else "That did not work. The reason is on the screen."])
+
+    def _answer(self, text: str) -> str:
         plain = words(text)
         if AGAIN.fullmatch(plain) and self._last:
             if self.aloud:

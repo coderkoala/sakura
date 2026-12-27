@@ -64,8 +64,14 @@ sakura docs add ~/notes                         # let it search a folder
 sakura machine                                  # is this computer all right
 ```
 
-Reminders need the timer that wakes Sakura once a minute. It is
-[one command to install and one to switch on](docs/getting-started.md#switch-on-reminders).
+Reminders and alarms need something that wakes Sakura when it is time. Switch it on once: `sakura jobs on`.
+
+To talk instead of typing, with everything staying on this computer:
+
+```bash
+bash scripts/install-voice.sh                   # once, 900 MB
+sakura talk --aloud                             # "wake me at seven", "what is due this week", "goodbye"
+```
 
 ## What it can do
 
