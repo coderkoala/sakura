@@ -11,6 +11,7 @@ NOT_RUN = {"invalid_arguments", "denied", "approval_required", "not_found", "blo
 _DONE = r"(?:added|set|booked|saved|noted|logged|scheduled|cancell?ed|deleted|removed|moved|sent|written|drafted|created|updated|changed|turned|switched|paid|ticked|recorded|copied|renamed|started|stopped|put|gone)"
 CLAIM = re.compile(rf"\bI(?:'ve| have)?(?: just| now| also)* {_DONE}\b|(?:^|[.!?]\s+)(?:All )?(?:done|{_DONE})\b|\b(?:is|are|'s|'re)(?: now| all)* (?:{_DONE}|(?:on|off|in) (?:your|the) [\w ]{{0,20}}(?:list|calendar|outbox))\b", re.I)
 ASKS = re.compile(r"(?:hey |so |and |ok(?:ay)? )*(?:what|when|who|whose|where|which|why|how|did|do|does|is|are|was|were|have|has|had|am|tell me|show|read|list)\b", re.I)
+ASKS_NEPALI = re.compile(r"(?:^|\s)(?:के|कति|कहिले|कहाँ|को|कुन|किन|कसरी)(?=\s|[?।]|$)")
 SAID_SO = re.compile(r"\bnothing (?:was|has|is|got|ran|changed|went)\b|\bno changes?\b", re.I)
 
 
@@ -37,4 +38,4 @@ def correction(app: Any, since: int, request: str, answer: str, steps: list[dict
     refused = any(status in NOT_RUN and _changes(app, name) for name, status in rows) or any(step.get("status") in ("not_repeated", "wrong_day") for step in steps)
     if not CLAIM.search(answer) and answer.rstrip().endswith("?") and all(name != "plan.run" for name, _status in rows):
         return ""  # "which of the two do you mean?" claims nothing
-    return NOTHING if refused or (CLAIM.search(answer) and not ASKS.match(request.strip())) else ""
+    return NOTHING if refused or (CLAIM.search(answer) and not ASKS.match(request.strip()) and not ASKS_NEPALI.search(request)) else ""

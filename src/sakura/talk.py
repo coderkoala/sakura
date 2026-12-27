@@ -262,7 +262,7 @@ def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, An
 
 # The effect of these is worked out from the thing itself and names its title, day and time. An ID on top says nothing to a listener; the screen shows it.
 SAYS_WHICH = {"calendar.move", "calendar.cancel", "reminder.move", "reminder.cancel"}
-_ID = r"(?:job )?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
+_ID = r"(?:job[_ ])?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
 MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing shows it: Dentist, Monday 11:00 [ID]
 
 

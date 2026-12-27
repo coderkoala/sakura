@@ -26,7 +26,7 @@ from .devices import DeviceError
 from .drafts import DraftError, normalize_draft_entry
 from .goals import GoalError
 from .instant_caps import SKIP_DIRS
-from .jobs import JobError, is_weekend, next_month, parse_when
+from .jobs import JobError, is_weekend, next_month, next_time, parse_when
 from .memory import MemoryError as NoteError
 from .alarm import AGAIN
 from .opening import _start
@@ -129,12 +129,80 @@ def _which(ctx: CapabilityContext, what: str) -> dict[str, Any]:
     return fitting[0]
 
 
+def _again_at(ctx: CapabilityContext, job: dict[str, Any], due: str, *, repeats: bool = True, skip: list[str] | None = None) -> dict[str, Any]:
+    """The same reminder, first at another time. Its day of the month stays, unless it was moved to another one."""
+    payload = job["payload"]
+    day = (payload["month_day"] if due in (job["due_at"], _after(job)) else _day_of(due)) if repeats and payload.get("month_day") else None
+    return _jobs(ctx).submit_reminder(payload["message"], due_at=due, interval_seconds=job["interval_seconds"] if repeats else None, nag_seconds=payload.get("nag"), phone=bool(payload.get("phone")), alarm=bool(payload.get("alarm")),
+                                      workdays=repeats and bool(payload.get("workdays")), month_day=day, months=payload.get("months", 1) if repeats else 1, skip=(skip if skip is not None else payload.get("skip")) if repeats else None)
+
+
+def _after(job: dict[str, Any]) -> str:
+    """When one that repeats comes after its coming time."""
+    return next_time(datetime.fromisoformat(job["due_at"]), job["interval_seconds"], job["payload"]).isoformat(timespec="seconds")
+
+
+def _one_time(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any]) -> str:
+    """The one time of a repeating reminder that is meant, or empty when all of it is."""
+    if not args.get("only") or not old.get("every"):
+        return ""
+    if args["only"].strip().casefold() in ("next", "the next", "next one", "the next one"):
+        return old["at"]
+    day, job, due = parse_day(args["only"], city_today()), _jobs(ctx).get(old["id"]), datetime.fromisoformat(old["at"])
+    for _ in range(500):
+        if (here := due.astimezone().date()) >= day:
+            break
+        due = next_time(due, job["interval_seconds"], job["payload"])
+    if here != day:
+        raise JobError(f"{old['message']!r} does not come on {day:%A %-d %B}. It comes next on {_local(old['at'])}")
+    return due.isoformat(timespec="seconds")
+
+
+def _without(ctx: CapabilityContext, job: dict[str, Any], moment: str) -> dict[str, Any]:
+    """The same reminder without that one time."""
+    if moment == job["due_at"]:
+        return _again_at(ctx, job, _after(job))
+    return _again_at(ctx, job, job["due_at"], skip=[*job["payload"].get("skip", ()), moment])
+
+
+def _which_time(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any]) -> str:
+    """For the question before it: whether one time is meant or every one."""
+    if not old.get("every"):
+        return f"of {_local(old['at'])}"
+    one = _one_time(ctx, args, old)
+    return f"of {_local(one)}, only this one time," if one else f"with all its times, every {old['every']}, next {_local(old['at'])}"
+
+
+BARE_TIME = re.compile(r"\s*(?:at )?\d{1,2}(?:[:.]\d\d)? ?(?:[ap]\.?m\.?)?\s*", re.I)
+
+
+def _moved_to(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any]) -> str:
+    """A time alone keeps the day: "Thursday's at nine" is on Thursday, also when nine today is still to come."""
+    if not BARE_TIME.fullmatch(args["when"]):
+        return _due({"when": args["when"]})
+    clock = datetime.fromisoformat(parse_when(args["when"])).astimezone()
+    here = datetime.fromisoformat(_one_time(ctx, args, old) or old["at"]).astimezone()
+    due = here.replace(tzinfo=None, hour=clock.hour, minute=clock.minute, second=0).astimezone().astimezone(timezone.utc)
+    if due <= datetime.now(timezone.utc):
+        raise JobError(f"{_local(due.isoformat())} is over already")
+    return due.isoformat(timespec="seconds")
+
+
 def _put(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    old, due = _which(ctx, args["what"]), _due({"when": args["when"]})
-    job = _jobs(ctx).get(old["id"])
-    made = _jobs(ctx).submit_reminder(old["message"], due_at=due, interval_seconds=job["interval_seconds"], nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")), alarm=bool(job["payload"].get("alarm")), workdays=bool(job["payload"].get("workdays")), month_day=_day_of(due) if job["payload"].get("month_day") else None, months=job["payload"].get("months", 1))
+    old = _which(ctx, args["what"])
+    due = _moved_to(ctx, args, old)
+    job, once = _jobs(ctx).get(old["id"]), _one_time(ctx, args, old)
+    clock = datetime.fromisoformat(due).astimezone()
+    skip = [datetime.fromisoformat(each).astimezone().replace(hour=clock.hour, minute=clock.minute).astimezone(timezone.utc).isoformat(timespec="seconds") for each in job["payload"].get("skip", ())]  # the same days at the new time
+    made = _again_at(ctx, job, due, repeats=not once, skip=skip)
+    rest = {"every": old["every"], "then": _without(ctx, job, once)["due_at"]} if once else {"every": old["every"]} if old.get("every") else {}
     _jobs(ctx).cancel(old["id"])
-    return {"id": made["id"], "old": old["id"], "message": old["message"], "at": made["due_at"]}
+    return {"id": made["id"], "old": old["id"], "message": old["message"], "at": made["due_at"], **rest}
+
+
+def _put_said(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    then = f" After that it goes on every {output['every']}, from {_local(output['then'])}." if output.get("then") else ""
+    return f"I will remind you {'every ' + output['every'] + ', next ' if output.get('every') and not then else ''}on {_local(output['at'])}: {output['message']}{'.' if then else ''}{then}"
 
 
 def _was_put(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -144,12 +212,18 @@ def _was_put(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any
 
 def _drop(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old = _which(ctx, args["what"])
+    if not (one := _one_time(ctx, args, old)):
+        _jobs(ctx).cancel(old["id"])
+        same = [f"{each['message']}, {'every ' + each['every'] + ', next ' if each.get('every') else ''}{_local(each['at'])}, {each['id']}" for each in _coming(ctx) if each["message"].casefold() == old["message"].casefold()]
+        return {**old, **({"still_set": same[:3]} if same else {})}
+    job = _jobs(ctx).get(old["id"])
+    made = _without(ctx, job, one)
     _jobs(ctx).cancel(old["id"])
-    return old
+    return {**old, "skipped": one, "next": made["due_at"], "next_id": made["id"]}
 
 
 def _dropped(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
-    good = _jobs(ctx).get(output["id"])["state"] == "cancelled"
+    good = _jobs(ctx).get(output["id"])["state"] == "cancelled" and ("next" not in output or any(each["id"] == output["next_id"] and each["at"] == output["next"] for each in _coming(ctx)))
     return VerificationResult(good, "it will not come" if good else "it is still set")
 
 
@@ -505,13 +579,15 @@ def doing_capabilities() -> list[Capability]:
              _remind_effect, _remind, _reminded,
              lambda ctx, args, output: f"{'The alarm rings' if args.get('alarm') else 'I will remind you'} {_often(args)}on {_local(output['at'])}: {output['message']}{'. Leave the computer on and awake' if args.get('alarm') else ''}", "sakura jobs cancel ID", ("remind me", "reminder", "alarm", "wake me", "सम्झाऊ", "सम्झाउनु", "samjhau")),
         make("reminder.move", "Move a reminder that is set to another time.",
-             {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},
-             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"move the reminder {old['message']!r} from {_local(old['at'])} to {_local(_due(args))}"})(_which(ctx, args["what"])),
-             _put, _was_put, lambda ctx, args, output: f"I will remind you on {_local(output['at'])}: {output['message']}", "move it back the same way", ("move the reminder", "remind me later", "change the reminder", "make it", "instead")),
-        make("reminder.cancel", "Cancel a reminder that is set, so that it does not come.",
-             {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300)},
-             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"cancel the reminder {old['message']!r} of {_local(old['at'])}"})(_which(ctx, args["what"])),
-             _drop, _dropped, lambda ctx, args, output: f"Cancelled: {output['message']}", "set it again", ("cancel the reminder", "delete the reminder", "don't remind me", "drop", "stop reminding")),
+             {"only": ArgSpec("str", "of one that repeats only the time on this day, and the others stay: tomorrow, friday, a date, or next for the coming one", max_length=30),
+              "what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "9am for the same day, or tomorrow 9am, +20m, 2026-12-31 18:00", required=True, max_length=40)},
+             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"move the reminder {old['message']!r} {_which_time(ctx, args, old)} to {_local(_moved_to(ctx, args, old))}"})(_which(ctx, args["what"])),
+             _put, _was_put, _put_said, "move it back the same way", ("move the reminder", "remind me later", "change the reminder", "make it", "instead")),
+        make("reminder.cancel", "Cancel a reminder that is set, or skip one time of it.",
+             {"only": ArgSpec("str", "of one that repeats only the time on this day, and the others stay: tomorrow, friday, a date, or next for the coming one", max_length=30),
+              "what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300)},
+             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"cancel the reminder {old['message']!r} {_which_time(ctx, args, old)}".rstrip(",")})(_which(ctx, args["what"])),
+             _drop, _dropped, lambda ctx, args, output: f"Skipped once, on {_local(output['skipped'])}: {output['message']}. It comes next on {_local(output['next'])}" if output.get("next") else f"Cancelled: {output['message']}{', every ' + output['every'] if output.get('every') else ''}{'. Another one is still set: ' + '; '.join(each.rpartition(', ')[0] for each in output['still_set']) if output.get('still_set') else ''}", "set it again", ("skip", "cancel the reminder", "delete the reminder", "don't remind me", "drop", "stop reminding")),
         make("money.spent", "Write down money that was spent: \"I spent 350 rupees on a taxi\". To correct one that is noted, money.correct.",
              {"amount": ArgSpec("str", "the number", required=True, max_length=30), "what": ArgSpec("str", "on what", required=True, max_length=200),
               "currency": ArgSpec("str", "three letters, else NPR", pattern=r"[A-Za-z]{3}"), "day": ArgSpec("str", "when it was not today", max_length=30)},

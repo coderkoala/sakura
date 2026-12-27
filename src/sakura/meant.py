@@ -13,6 +13,7 @@ MOVES = r"\b(?:move|push|postpone|reschedule|shift|delay|put off|bring forward|c
 
 TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for pattern, tools in (
     (r"\bremind(?:er)? (?:me|us)\b|\bset (?:a|an|the|my) (?:timer|alarm|reminder)\b|\bwake me\b|\bdon'?t let me forget\b|सम्झाऊ|सम्झाउ", ("reminder.set",)),
+    (r"\bskip\b", ("reminder.cancel", "calendar.cancel")),
     (r"\b(?:cancel|delete|remove|forget|drop|clear|stop)\b.*\b(?:reminders?|alarms?|timers?)\b", ("reminder.cancel", "reminder.list")),
     (MOVES + r".*\b(?:reminders?|alarms?|timers?)\b", ("reminder.move",)),
     (r"\b(?:cancel|delete|remove|drop|clear|call off)\b.*\b(?:" + DAY + r"|appointment|meeting|event|call|everything|calendar)\b", ("calendar.cancel", "calendar.list")),

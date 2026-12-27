@@ -183,7 +183,7 @@ def system_prompt(
     if aloud:
         lines.append(
             "- The user is speaking, and your answer is read out loud. Say it in one to three short sentences, without lists, tables, "
-            "markdown or addresses. What the user said was written down by a recogniser: if a name or a number looks misheard, ask."
+            "markdown or addresses. What the user said was written down by a recogniser: if a name or a number looks misheard, ask. Give times of day in digits, such as 14:30."
         )
     if persona and locality == "local":
         name = str(persona.get("name") or "").strip()

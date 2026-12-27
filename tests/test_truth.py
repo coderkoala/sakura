@@ -30,6 +30,10 @@ class TruthTests(unittest.TestCase):
         for request, answer in (("What did I ask you?", "You asked for a reminder. It's set for nine."), ("Tell me a joke", "Two men walk into a bar."), ("Translate good morning", "Subha prabhat."), ("Add milk", "Which list do you mean?")):
             self.assertEqual(self.note(request, answer), "", request)
 
+    def test_a_nepali_question(self):
+        self.assertEqual(self.note("भोलि के छ?", "The haircut was moved to Friday. It is on the calendar."), "")
+        self.assertEqual(self.note("भोलि औषधि खान सम्झाऊ", "I've set the reminder."), truth.NOTHING)
+
     def test_what_was_done_stays_as_it_is(self):
         self.assertTrue(self.app.executor.execute("money.spent", {"amount": "90", "what": "a bus"}, actor="user", source="deterministic").ok)
         self.app.executor.execute("plan.run", {"steps": ["reminder.set nonsense"]}, actor="model", source="model")

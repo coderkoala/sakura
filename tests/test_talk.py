@@ -392,6 +392,12 @@ class ApprovalTests(TalkCase):
         payload = talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))
         return talking.approve(payload)
 
+    def test_the_id_of_a_real_reminder_is_not_read_out(self):
+        job = self.app.jobs.submit_reminder("call the bank", due_at="2030-01-03T04:15:00+00:00")
+        self.assertIs(self.decide("reminder.cancel", {"what": job["id"]}, "Yes."), True)
+        self.assertIn("call the bank", self.mouth.spoken[0])
+        self.assertNotIn(job["id"].rpartition("_")[2], self.mouth.spoken[0])
+
     def test_a_reminder_takes_a_spoken_yes(self):
         args = {"message": "call the dentist", "when": "+2h"}
         self.assertIs(self.decide("reminder.set", args, "Yes, please."), True)

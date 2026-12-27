@@ -14,7 +14,7 @@ from sakura import doing
 from sakura.contacts import city_today
 from sakura.context import local_times
 from sakura.dues import last_time
-from sakura.jobs import JobError, next_month, parse_when
+from sakura.jobs import JobError, next_month, next_time, parse_when
 from sakura.knowledge import gather, is_example
 from sakura.phonebox import board, open_folder
 from sakura.records import parse_day
@@ -93,6 +93,75 @@ class DoingTests(unittest.TestCase):
         for name, args in (("reminder.set", {"message": "x", "when": "tomorrow 9am"}), ("money.spent", {"amount": "5", "what": "tea"}), ("todo.board_add", {"what": "milk", "name": "Shopping"}), ("records.close", {"what": "Films"})):
             self.assertEqual(self.ask(name, **args).status, "approval_required", name)
         self.assertEqual((self.app.jobs.list("scheduled"), self.app.captures.expenses(), len(self.app.records.list("subscription")), list((self.tmp / "Phone" / "Lists").iterdir())), ([], [], 1, []))
+
+    def coming(self):
+        return [each for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]
+
+    def test_one_time_of_a_reminder_that_repeats(self):
+        self.do("reminder.set", message="stretch", when="tomorrow 9am", every="weekday")
+        first = self.coming()[0]
+        skipped = self.do("reminder.cancel", what="stretch", only="next")
+        [left] = self.coming()
+        self.assertEqual(self.ask("reminder.cancel", what="stretch", only="saturday").status, "denied")  # it does not come then
+        due, old = (datetime.fromisoformat(each["due_at"]).astimezone() for each in (left, first))
+        self.assertGreater(due, old)
+        self.assertLess(due.weekday(), 5)
+        self.assertEqual((due.hour, left["payload"].get("workdays"), left["interval_seconds"], skipped["next"]), (9, True, 86400, left["due_at"]))
+        later = old + timedelta(days=8)
+        moved = self.do("reminder.move", what="stretch", when=f"{later:%Y-%m-%d} 11:00", only="next")
+        once, series = sorted(self.coming(), key=lambda each: each["interval_seconds"] or 0)
+        self.assertEqual((once["interval_seconds"], once["due_at"], series["due_at"], series["payload"].get("workdays")), (None, moved["at"], moved["then"], True))
+        self.assertEqual(self.ask("reminder.cancel", what="stretch").status, "denied")  # two fit now
+
+    def test_a_later_time_is_left_out_on_its_day(self):
+        self.do("reminder.set", message="run", when="tomorrow 7am", every="day")
+        first = datetime.fromisoformat(self.coming()[0]["due_at"])
+        skipped = self.do("reminder.cancel", what="run", only=f"{(first + timedelta(days=2)).astimezone():%Y-%m-%d}")
+        self.assertEqual((skipped["skipped"], skipped["next"]), ((first + timedelta(days=2)).isoformat(timespec="seconds"), first.isoformat(timespec="seconds")))
+        [left] = self.coming()
+        times, due = [], first
+        for _ in range(3):
+            due = next_time(due, left["interval_seconds"], left["payload"])
+            times.append((due - first).days)
+        self.assertEqual(times, [1, 3, 4])
+        self.do("reminder.move", what="run", when="tomorrow 7:30")  # all of it, and the day that is left out stays out
+        [left] = self.coming()
+        first += timedelta(minutes=30)
+        self.assertEqual([left["due_at"], left["payload"]["skip"]], [each.isoformat(timespec="seconds") for each in (first,)] + [[(first + timedelta(days=2)).isoformat(timespec="seconds")]])
+        self.do("reminder.move", what="run", when=f"{(first + timedelta(days=1)).astimezone():%Y-%m-%d} 08:00", only=f"{(first + timedelta(days=1)).astimezone():%Y-%m-%d}")
+        series = next(each for each in self.coming() if each["interval_seconds"])
+        self.assertEqual((next_time(first, series["interval_seconds"], series["payload"]) - first).days, 3)
+        once = next(each for each in self.coming() if not each["interval_seconds"])
+        self.assertEqual(len(self.do("reminder.cancel", what=once["id"])["still_set"]), 1)
+
+    def test_a_time_alone_keeps_the_day(self):
+        day = datetime.now().astimezone() + timedelta(days=5)
+        self.do("reminder.set", message="call the bank", when=f"{day:%Y-%m-%d} 10:00")
+        for when, clock in (("9am", (9, 0)), ("at 23:59", (23, 59)), ("2 pm", (14, 0))):
+            moved = datetime.fromisoformat(self.do("reminder.move", what="bank", when=when)["at"]).astimezone()
+            self.assertEqual((moved.date(), (moved.hour, moved.minute)), (day.date(), clock), when)
+        self.do("reminder.cancel", what="bank")
+        self.do("reminder.set", message="run", when=f"{day:%Y-%m-%d} 07:00", every="day")
+        moved = self.do("reminder.move", what="run", when="8am", only=f"{day + timedelta(days=1):%Y-%m-%d}")
+        self.assertEqual((datetime.fromisoformat(moved["at"]).astimezone().date(), datetime.fromisoformat(moved["then"]).astimezone().date()), ((day + timedelta(days=1)).date(), day.date()))
+
+    def test_the_day_of_the_month_stays_after_one_is_skipped(self):
+        first = datetime.now().astimezone().replace(year=datetime.now().year + 1, month=1, day=31, hour=9, minute=0, second=0, microsecond=0)
+        self.do("reminder.set", message="pay the rent", when=f"{first:%Y-%m-%d %H:%M}", every="month")
+        self.do("reminder.cancel", what="rent", only="next")
+        [left] = self.coming()
+        self.assertEqual((left["payload"]["month_day"], datetime.fromisoformat(left["due_at"]).astimezone().month), (31, 2))
+
+    def test_the_question_says_whether_all_times_are_meant(self):
+        self.do("reminder.set", message="stretch", when="tomorrow 9am", every="day")
+        effects = [(asked.preview or {})["effect"] for asked in (self.ask("reminder.cancel", what="stretch"), self.ask("reminder.cancel", what="stretch", only="next"))]
+        self.assertIn("with all its times, every day", effects[0])
+        self.assertIn("only this one time", effects[1])
+        self.do("reminder.cancel", what="stretch")
+        self.assertEqual(self.coming(), [])
+        self.do("reminder.set", message="call Hari", when="tomorrow 9am")
+        self.do("reminder.cancel", what="Hari", only="next")  # it comes once anyway
+        self.assertEqual(self.coming(), [])
 
     def test_the_grocery_list_is_the_shopping_list(self):
         open_folder(self.app.db, str(self.tmp / "Phone"))

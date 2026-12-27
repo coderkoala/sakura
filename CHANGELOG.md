@@ -16,6 +16,8 @@
 - Fixed: temperatures of the processor and of disks were never read on Linux, and so never warned about. "How warm is my processor?" now has an answer.
 - An event can be named with its day ("the lunch with Sita on Friday"), "the grocery list" is the shopping list, and a short list is read out in one go.
 - Spelling a word is done letter by letter by Sakura and not by the model. "Copy that" copies the last answer. A question for a yes no longer reads out the ID of an event or a reminder that it names.
+- New: skip or move one time of a reminder that repeats ("skip tomorrow's stretch"). The question for a yes says whether one time or every time is meant.
+- Fixed: a reminder that was moved to a time without a day ("make it nine") went to today. It stays on its own day now.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.
