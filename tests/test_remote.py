@@ -451,7 +451,14 @@ class PlanTests(RemoteTestCase):
     def test_stopping_a_plan_takes_the_rest_back(self):
         app = self.app('[hosts.staging.commands.wait]\nrun = ["sleep", "9"]\ncheck = ["true"]\n')
         token = CancelToken()
-        threading.Timer(0.4, token.cancel).start()
+
+        def cancel_once_it_runs():  # a fixed time would be too early on a slow computer
+            until = time.monotonic() + 8
+            while "sleep" not in str(self.ssh_calls()) and time.monotonic() < until:
+                time.sleep(0.05)
+            token.cancel()
+
+        threading.Thread(target=cancel_once_it_runs, daemon=True).start()
         result = self.plan(app, ["remote.staging.wait", f"{DEPLOY} ref=abc1234"], ctx=app.executor.context(token))
         self.assertEqual(result.status, "cancelled")
         self.assertEqual([step["status"] for step in result.output["steps"]], ["cancelled", "not run"])
