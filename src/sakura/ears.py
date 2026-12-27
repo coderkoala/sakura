@@ -147,8 +147,31 @@ def worker_argv(only_speak: bool = False) -> list[str]:
     return [*argv, "--setenv", "LC_ALL", "C.UTF-8", str(env / "bin/python"), "-I", str(script), str(home()), threads, "speak" if only_speak else "both"]
 
 
+CLOCK = re.compile(r"(?<![\d:.,-])([01]\d|2[0-3]):([0-5]\d)(?![\d:]|[.,]\d| ?[ap]\.?m\b)", re.I)
+# Digits that somebody writes down: with a plus, with the code of a town, or nine and more in a row. An amount has commas or a unit.
+PHONE = re.compile(r"(?<![\w.,/:+-])(?:\+\d[\d -]{6,18}\d|0\d{1,3}[- ]\d{5,8}|\d{3}[- ]\d{6,8}|\d{9,15})(?![\w/:-]|[.,]\d| (?:rupees|percent|dollars|euros|bytes|\w+bytes)\b)")
+
+
+def _clock(match: re.Match[str]) -> str:
+    """The voice reads 08:00 as "eight hundred"."""
+    hour, minute = int(match[1]), match[2]
+    return f"{hour % 12 or 12}{'' if minute == '00' else ':' + minute} {'AM' if hour < 12 else 'PM'}"
+
+
+def _digits(match: re.Match[str]) -> str:
+    """One digit after the other, with short rests: "9 8 0, 0 0 0, 0 0 0 1"."""
+    groups = []
+    for part in re.findall(r"\d+", match[0]):
+        while len(part) > 4:
+            groups.append(part[:3])
+            part = part[3:]
+        groups.append(part)
+    return ("plus " if match[0].startswith("+") else "") + ", ".join(" ".join(each) for each in groups)
+
+
 def for_the_voice(text: str) -> str:
-    """With names spelled the way they have to sound."""
+    """With names spelled the way they have to sound, the time of day as people say it, and telephone numbers digit by digit."""
+    text = PHONE.sub(_digits, CLOCK.sub(_clock, text))
     return re.sub(r"\b(" + "|".join(SAID_AS) + r")\b", lambda each: SAID_AS[each[0].lower()], text, flags=re.I)
 
 

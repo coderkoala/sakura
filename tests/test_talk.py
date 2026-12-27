@@ -708,6 +708,15 @@ class EarsTests(unittest.TestCase):
         self.assertEqual((self.tmp / "played").read_bytes(), b"One.Two.Three.")
         self.assertEqual(made.saying, "")
 
+    def test_times_and_telephone_numbers_for_the_ear(self):
+        for text, said in (("08:00 reminder", "8 AM reminder"), ("from 10:00 to 11:30.", "from 10 AM to 11:30 AM."), ("at 00:15, 12:00 and 17:45", "at 12:15 AM, 12 PM and 5:45 PM"), ("05:06:07", "05:06:07"), ("at 08:00 am", "at 08:00 am"),
+                           ("+9779800000001.", "plus 9 7 7, 9 8 0, 0 0 0, 0 0 0 1."), ("Asha: 01-4412345", "Asha: 0 1, 4 4 1, 2 3 4 5"), ("9800000001 or 980-0000001", "9 8 0, 0 0 0, 0 0 0 1 or 9 8 0, 0 0 0, 0 0 0 1"),
+                           ("125000000 rupees", "125000000 rupees"), ("1,250,000", "1,250,000"), ("2027-01-01", "2027-01-01"), ("192.168.1.101", "192.168.1.101"), ("in 2026", "in 2026"), ("3.141592653589", "3.141592653589")):
+            with self.subTest(text):
+                self.assertEqual(ears.for_the_voice(text), said)
+        self.assertEqual(talk.spoken("#1 Internet (bill): 1,500; due in 3 days"), "Internet: 1,500; due in 3 days.")
+        self.assertEqual(talk.spoken("3 reports; due on Friday"), "3 reports; due on Friday.")
+
     def test_her_name_is_saa_ku_ra(self):
         self.assertEqual(ears.for_the_voice("I am Sakura. SAKURA's notes, sakuras"), "I am Sahkuhra. Sahkuhra's notes, sakuras")
         made = self.open()

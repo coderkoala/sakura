@@ -36,6 +36,7 @@
 - New: `sakura jobs on` switches on what makes reminders and alarms come, in one step. When it is missing, Sakura says so whenever a reminder is set, and by voice she offers to switch it on. Before, she promised an alarm that would never ring.
 - New: questions of every day are answered without a model, also by voice: "What do I have tomorrow?", "Am I free on Friday?", "What's Asha's number?", "When is the internet bill due?", "What do I need to buy?".
 - Fixed: "What is coming up?" left out reminders, and what is late. Both are there now.
+- Fixed: read aloud, a telephone number came as "nine billion ..." and 08:00 as "eight hundred". Numbers come digit by digit now, and times as "8 AM".
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

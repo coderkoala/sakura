@@ -229,7 +229,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
         if not whole:
             if re.match(r"\S+\.\w{1,5}:\d+: ", line):  # a line of a file, for the eye
                 continue
-            line = re.sub(r"^note \d+: ", "", line)
+            line = re.sub(r"^(?:note \d+: |#\d+ (?=\S+.*; (?:due|was due)\b))", "", line)
         line = " ".join(re.sub(r"[*_`|#\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+", " ", line).split())
         if line:
             lines.append(line if line[-1] in ".!?:;,।" else line + ".")

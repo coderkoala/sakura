@@ -78,7 +78,7 @@ def _of_a_person(what: str) -> Callable[[dict[str, Any]], str | None]:
         if not found or output.get("ambiguous"):
             return None  # "the king's birthday" is not about a contact
         if what == "number":
-            return f"{found['name']}: {', '.join(found['phones'])}" if found["phones"] else f"No phone number is kept for {found['name']}."
+            return f"{found['name']}: {' or '.join(found['phones'])}" if found["phones"] else f"No phone number is kept for {found['name']}."
         if not found["birthday"]:
             return f"No birthday is kept for {found['name']}."
         month, day = (int(each) for each in found["birthday"].split("-")[-2:])
