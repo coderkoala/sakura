@@ -113,6 +113,11 @@ def feed_for(question: str) -> str | None:
     return None if away and found in ("weather", "air") else found
 
 
+def weather_elsewhere(question: str) -> bool:
+    """The weather of a place that no feed has: `nepal.abroad` asks the owner first."""
+    return feed_for(question) is None and bool(re.search(_ASKS["weather"], question, re.I))
+
+
 def is_on(db: Any, name: str) -> bool:
     return name in _get(db, ON, [])
 

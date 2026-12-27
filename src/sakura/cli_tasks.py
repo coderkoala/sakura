@@ -504,6 +504,16 @@ def _from_outside(app: SakuraApp) -> None:
             print(f"no look at {what}: {type(exc).__name__}", file=sys.stderr)
 
 
+def _old_logs(app: SakuraApp) -> None:
+    """Technical logs, when the owner set a time for them. A fault here must not make the worker fail."""
+    from .keeping import when_due
+
+    try:
+        when_due(app)
+    except Exception as exc:
+        print(f"no look at old logs: {type(exc).__name__}", file=sys.stderr)
+
+
 def _pages_when_due(app: SakuraApp) -> None:
     """The pages that the owner has watched. A fault here must not make the worker fail."""
     from .onpages import look_when_due
@@ -652,6 +662,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
             _pages_when_due(app)
             _forwarded(app)
             _from_outside(app)
+            _old_logs(app)
             if args.json:
                 _emit_json({"processed": processed})
             else:

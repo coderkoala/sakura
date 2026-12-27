@@ -30,3 +30,7 @@ text is fenced as untrusted. Deleting the record deletes the text. The texts are
 
 The feed `towns` gives the weather of 22 towns for seven days (`nepal.towns`), off until it is switched on. Every request asks for all of them, so it does not say where the owner is going. After 80 mm of rain
 in three days it warns that hill roads may be blocked; that is a rule of thumb and no road report. Places outside Nepal are not covered: their address would tell the destination.
+
+## Weather abroad (27 December 2026)
+
+`nepal.abroad` (`abroad.py`) sends the name of a city to open-meteo.com, which says where the owner may be going. So it needs an approval for that exact city, every time, and keeps nothing. A town of Nepal is refused there: `nepal.towns` tells nobody which one.

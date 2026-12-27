@@ -1657,6 +1657,10 @@ each one is asked. Details: [SPEC-outside.md](rebuild/SPEC-outside.md).
 sakura slot 45 tax form --by friday      # free times before then; `--take 1` puts one into the calendar
 sakura journal --draft                   # a page from what the day left behind; `--draft --yes` writes it down
 sakura birthdays                         # `--letter Asha` puts a draft into the outbox
+bash scripts/install-faces.sh            # once, 270 MB: find people in photos, on this computer only
+sakura faces look                        # then: sakura faces groups, sakura faces name NAME PHOTO, "show me photos with NAME"
+sakura faces forget --all                # delete everything about faces
+sakura logs keep 90                      # delete technical logs after 90 days; off keeps them for good
 sakura shelve                            # finished downloads into Pictures by month, Videos and Music; asks first, ?undo
 sakura machine clear pip                 # or uv, pnpm, trash ...; asks first. What there is: sakura machine clean
 sakura feeds on towns                    # then: how is the weather in Pokhara

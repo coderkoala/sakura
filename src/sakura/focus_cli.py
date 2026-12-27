@@ -6,7 +6,7 @@ from typing import Any
 
 from .app import SakuraApp
 from .calendar import CalendarError
-from .cli_common import _add_json, _emit_json
+from .cli_common import _add_json, _emit_json, _interactive_approver
 from .contacts import city_today
 from .focus import FocusError, State, be_quiet, held_since, parse_minutes, quiet_until, span, start_timer, stop_timer
 from .records import RecordError, line, parse_day
@@ -64,13 +64,15 @@ def add_parser(sub: Any) -> None:
 
 def _run(app: SakuraApp, args: Any, name: str, given: dict[str, Any]) -> int:
     capability = app.registry.get(name)
-    result = app.executor.execute(name, {key: value for key, value in given.items() if value is not None}, actor="user", source="cli")
+    result = app.executor.execute(name, {key: value for key, value in given.items() if value is not None}, actor="user", source="cli",
+                                  interactive_approver=_interactive_approver(getattr(args, "json", False)))
     if getattr(args, "json", False):
         _emit_json(result.to_dict())
     elif result.status == "succeeded":
-        print("\n".join(capability.answer_fn(app.executor.context(), result.args, result.output)))
+        said = capability.answer_fn(app.executor.context(), result.args, result.output)
+        print(said if isinstance(said, str) else "\n".join(said))
     else:
-        print(f"error: {result.error or result.status}", file=sys.stderr)
+        print(f"error: {result.error or result.status}" + (". Type this command at a terminal to be asked" if result.status == "approval_required" else ""), file=sys.stderr)
     return 0 if result.status == "succeeded" else 1
 
 

@@ -125,7 +125,7 @@ def _preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     for _, target in moves:
         by[str(target.parent.relative_to(Path.home()))] += 1
     where = ", ".join(f"{count} to {name}" for name, count in list(by.items())[:6]) + (f" and {len(by) - 6} more folders" if len(by) > 6 else "")
-    return {"mutates": True, "effect": f"move {len(moves)} finished files from {args['source']}: {where}", "moves": [f"{old.name} -> {new.relative_to(Path.home())}" for old, new in moves[:40]],
+    return {"mutates": True, "effect": f"move {len(moves)} finished file{'s' if len(moves) > 1 else ''} from {args['source']}: {where}", "moves": [f"{old.name} -> {new.relative_to(Path.home())}" for old, new in moves[:40]],
             **({"and more": len(moves) - 40} if len(moves) > 40 else {})}
 
 
@@ -160,5 +160,5 @@ def shelving_capabilities() -> list[Capability]:
         args={"source": ArgSpec("str", "from which folder", default="Downloads", choices=FROM)}, risk=frozenset({"modify"}), always_approval=True, permission="move files between the owner's own media folders",
         idempotency="what was moved is not found again", rollback="?undo moves every file back", preview_fn=_preview, binding_fn=_binding, run_fn=_run, verify_fn=_verify, timeout_s=300.0, on_shelf=True,
         phrases=("sort my photos by month", "put my downloads away", "move films to videos", "library", "shelve photos"),
-        answer_fn=lambda ctx, args, output: f"{output['count']} files are in their libraries." + (f" {output['stayed_in_the_folder']} other things stayed in {args['source']}." if output["stayed_in_the_folder"] else ""),
+        answer_fn=lambda ctx, args, output: f"{output['count']} {'file is in its library' if output['count'] == 1 else 'files are in their libraries'}." + (f" {output['stayed_in_the_folder']} other things stayed in {args['source']}." if output["stayed_in_the_folder"] else ""),
     )]

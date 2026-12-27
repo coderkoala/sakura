@@ -208,21 +208,31 @@ def _parse_kv_args(args_json: str | None, arg_list: list[str] | None) -> dict[st
     return args
 
 
+def _request_text(payload: dict[str, Any]) -> list[str]:
+    """What is asked for, in plain lines: the effect first, then every value that the approval is bound to."""
+    preview = dict(payload.get("preview") or {})
+    effect = clean(str(preview.pop("effect", ""))).replace("\n", " ")
+    lines = [f"Approval required: {payload['capability_id']}", *([f"  {effect[:1].upper()}{effect[1:]}", ""] if effect else [])]
+    facts = [("arguments", payload["args"]), *((key, value) for key, value in preview.items() if key not in ("capability", "confirm", "idempotency", "mutates", "permission", "risk")),
+             ("reasons", "; ".join(payload.get("reasons") or [])), ("digest", payload["args_digest"])]
+    for key, value in facts:
+        if value in (None, "", [], {}):
+            continue
+        name = f"  {'undo' if key == 'rollback' else key.replace('_', ' ')}:"
+        if isinstance(value, list):
+            lines += [name, *(f"    {clean(each if isinstance(each, str) else json.dumps(each, ensure_ascii=False, sort_keys=True))}" for each in value)]
+        else:
+            lines.append(f"{name} {clean(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True))}")
+    return lines
+
+
 def _interactive_approver(json_output: bool):
     if json_output or not sys.stdin.isatty():
         return None
 
     def approve(payload: dict[str, Any]) -> bool | str:
-        print("Approval required for exact arguments:")
-        print(f"  capability: {payload['capability_id']}")
-        print(f"  digest:     {payload['args_digest']}")
-        print(f"  args:       {json.dumps(payload['args'], ensure_ascii=False, sort_keys=True)}")
-        if payload.get("preview"):
-            print(
-                f"  preview:    {json.dumps(payload['preview'], ensure_ascii=False, sort_keys=True)}"
-            )
-        for reason in payload.get("reasons", []):
-            print(f"  reason:     {reason}")
+        for line in _request_text(payload):
+            print(line)
         wanted = (payload.get("preview") or {}).get("confirm")
         question = f"This changes production. To approve, type {wanted}: " if wanted else "Approve these exact arguments? [y/N] "
         try:

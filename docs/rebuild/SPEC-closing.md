@@ -18,3 +18,7 @@ Requirement `R70`. Code: `src/sakura/closing.py`, `rules.py`, `journeys_cli.py`,
   outside the list is touched, and links are left alone. A yes holds for the trash as it was shown. Only the trash of this home is emptied, not that of other disks: `gio trash --empty` would do so
   whatever `HOME` says, so it is not used. What needs `sudo` stays a command for the owner.
 - `history.review` counts the photos in `~/Pictures` by the date of the file, without screenshots. None is opened.
+
+## Old technical logs (27 December 2026)
+
+Off until `sakura logs keep DAYS` (7 to 3650); `off` ends it. Then the jobs worker deletes once a day what is older from `model_calls`, `notifications` and the output of jobs that ended (`keeping.py`). The words of reminders stay. Notes, records, conversations, approvals and the audit log are never touched.

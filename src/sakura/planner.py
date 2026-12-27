@@ -38,7 +38,7 @@ from .conversations import ConversationStore
 from .db import Database, utc_now
 from . import knowledge
 from .executor import ExecutionResult, Executor
-from .feeds import FEEDS, feed_for, is_on
+from .feeds import FEEDS, feed_for, is_on, weather_elsewhere
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
 from .models import ModelRegistry, ModelResolutionError
@@ -679,7 +679,7 @@ class Planner:
                 if on_text is not None:
                     on_text(answer)
                 return PlanResult("succeeded", answer=answer, role=role, web_handoff=search_words(text))
-        if piped is None and not feed and (self.web is None or not self.web.enabled) and may_be_outdated(text):
+        if piped is None and not feed and (self.web is None or not self.web.enabled) and may_be_outdated(text) and not weather_elsewhere(text):
             query = search_words(text)
             answer = (
                 f"Search words: {query}\n"
@@ -893,6 +893,7 @@ class Planner:
         if on_text is not None:
             on_text = _TextParts(on_text)
         steps: list[dict[str, Any]] = []
+        approved = [{"capability_id": after[1].capability_id, "status": after[1].status}] if after else []  # what the user just let run is no memory
 
         def used_tools() -> dict[str, list[str]]:
             """Saved with the answer, so that these tools are listed again when the conversation goes on."""
@@ -1134,7 +1135,7 @@ class Planner:
                 elif piped:
                     unchecked = ""
                 else:
-                    unchecked = self._unchecked(text, answer, steps, resolved.entry, lookups)
+                    unchecked = self._unchecked(text, answer, steps + approved, resolved.entry, lookups)
                 changed = "" if after or did_change() or not CLAIMS.search(answer) else "Sakura changed nothing for this answer."
                 unchecked = " ".join(part for part in (changed, unchecked, calc_note) if part)
                 only = min(lookups.came_from) if lookups is not None and len(lookups.came_from) == 1 else ""

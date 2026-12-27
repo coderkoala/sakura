@@ -1226,6 +1226,10 @@ class DataManager:
             ):
                 self.db.secure_vacuum()
             forget(self)
+            if scope == "all":
+                from .faces import forget as forget_faces
+
+                forget_faces(self.paths.db_path.with_name("faces.db"), None)
             result["applied"] = True
         return result
 

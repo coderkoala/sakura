@@ -360,7 +360,8 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
 - Memory is explicit only; conversations/jobs/audit are separate tables. No shell history
   or arbitrary file ingestion. Sensitive memories are hidden/redacted and excluded from
   model search/default exports unless explicitly revealed/included; expiry/retention is
-  opt-in and only explicit prune/delete physically removes data.
+  opt-in and only explicit prune/delete physically removes data. One exception, on the owner's word (27 December 2026): after
+  `sakura logs keep DAYS` the jobs worker prunes the technical logs named in `keeping.py`, and nothing else.
 - Sakura-owned dirs/files are owner-only (`0700`/`0600`), exports/backups are atomic and
   verify schema/checksum/modes; deletes/prunes use `secure_delete` + `VACUUM`.
 - Document indexing is explicit-grant/opt-in snapshot only: skip symlinks, hidden/VCS/
