@@ -446,6 +446,37 @@ class AtOnceTests(TalkCase):
         self.assertEqual((heard[0], heard[2], session.asked), ("No timer is running.", "10 minutes left on the timer.", []))
         self.assertIn("calendar", heard[3])
 
+    def test_a_ringing_alarm_hears_what_people_say_when_they_wake_up(self):
+        def rings():
+            for each in self.app.jobs.list("scheduled"):
+                self.app.jobs.cancel(each["id"])
+            alarm._mark(self.app.db.conn, self.app.jobs.submit_reminder("Wake up", alarm=True)["id"])
+
+        for said_, minutes in (("Turn it off.", 0), ("Stop.", 0), ("Okay, turn that off.", 0), ("Shut up!", 0), ("Sakura, stop.", 0), ("I'm awake.", 0),
+                               ("Five more minutes.", 5), ("Snooze.", 10), ("Snooze for fifteen minutes.", 15), ("Give me 20 minutes, please.", 20), ("Later.", 10)):
+            with self.subTest(said_):
+                rings()
+                with self.assertRaises(EOFError):  # nobody called her, and the screen is locked
+                    self.talk(said_, is_locked=lambda: True).wait_to_be_called()
+                self.assertEqual(alarm.ringing(self.app.db), "")
+                self.assertEqual(self.mouth.spoken, [f"All right. It rings again in {minutes} minutes." if minutes else "It is off."])
+                due = [datetime.fromisoformat(each["due_at"]) for each in self.app.jobs.list("scheduled") if each["payload"].get("alarm") and datetime.fromisoformat(each["due_at"]) > datetime.now().astimezone()]
+                self.assertEqual([round((each - datetime.now().astimezone()).total_seconds() / 60) for each in due], [minutes] if minutes else [])
+        rings()
+        session = Session()
+        with self.assertRaises(EOFError):
+            self.talk("What a morning.", "Forty thousand minutes.", session=session).wait_to_be_called()
+        self.assertNotEqual((alarm.ringing(self.app.db), session.asked), ("", []))
+        alarm._mark(self.app.db.conn, "")
+        with self.assertRaises(EOFError):
+            self.talk("Turn it off.", "Five more minutes.").wait_to_be_called()
+        self.assertEqual((self.mouth.spoken, self.shown[-1:] and self.shown[-1][1] == "Five more minutes."), ([], False), "without an alarm it is talk in the room")
+
+    def test_half_an_hour_is_understood_at_once(self):
+        with mock.patch("sakura.talk.Talk._now", return_value="Done.") as now:
+            self.talk("Turn on do not disturb for half an hour.").converse(once=True)
+        now.assert_called_once_with("focus.quiet", {"minutes": 30}, "Done.")
+
     def test_an_alarm_is_set_and_stopped_by_voice(self):
         self.talk("Wake me up at six.", "Stop the alarm.", "Goodbye.", session=(session := Session())).converse()
         self.assertRegex(self.mouth.spoken[0], r"The alarm rings (today|tomorrow) at 6 AM\. Leave the computer on")

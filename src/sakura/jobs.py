@@ -13,10 +13,12 @@ import os
 import re
 import shutil
 import signal
+import subprocess
 import sys
 import time
 import uuid
 from calendar import monthrange
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -701,6 +703,8 @@ class JobManager:
             self._record_worker_heartbeat()
             processed = len(self.run_pending(max_jobs=max_jobs))
             self._look_at_rules()
+            if os.environ.get("SAKURA_SYSTEMD_RUN") == "1":
+                processed += self._to_the_second()
             self._record_worker_heartbeat()
             return processed
         looked = 0.0
@@ -715,6 +719,24 @@ class JobManager:
                     time.sleep(max(0.05, poll_interval))
         except KeyboardInterrupt:
             return 0
+
+    def _to_the_second(self, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep) -> int:
+        """The timer of systemd comes once a minute. A reminder that is due within this minute is waited for, so that five minutes are not six."""
+        end, did = clock() // 60 * 60 + 57, 0  # and the next minute finds the worker gone
+        while (now := clock()) < end:
+            row = self.db.conn.execute(
+                "SELECT due_at FROM jobs WHERE kind = 'reminder' AND state = 'scheduled' AND due_at <= ? ORDER BY due_at LIMIT 1",
+                (datetime.fromtimestamp(end, timezone.utc).isoformat(timespec="seconds"),),
+            ).fetchone()
+            if row is None:
+                break
+            if (left := datetime.fromisoformat(row["due_at"]).timestamp() - now) > 0:
+                sleep(min(left, 1.0))  # in short steps: it may be cancelled meanwhile
+                continue
+            if not (ran := len(self.run_pending())):
+                break
+            did += ran
+        return did
 
     def _look_at_rules(self) -> None:
         """After the jobs: whatever goes wrong with a rule, reminders have been given."""
@@ -938,9 +960,11 @@ class JobManager:
             return False
         self.db.conn.commit()
         env = dict(os.environ)
+        if through and buttons and job_id and self._ask_apart(job_id, env, rings=True):
+            return True  # an alarm rings, also where nothing can be shown
         if not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
             return True
-        if buttons and job_id and self._ask_apart(job_id, env):
+        if buttons and not through and job_id and self._ask_apart(job_id, env):
             return True
         binary = shutil.which("notify-send", path=env.get("PATH"))
         if not binary:
@@ -951,17 +975,34 @@ class JobManager:
             pass
         return True
 
-    def _ask_apart(self, job_id: str, env: dict[str, str]) -> bool:
+    def _ask_apart(self, job_id: str, env: dict[str, str], rings: bool = False) -> bool:
         """A pop-up with buttons waits for an answer, and what the worker started ends with the worker. So it gets a unit of its own."""
         runner = shutil.which("systemd-run", path=env.get("PATH"))
-        if env.get("SAKURA_SYSTEMD_RUN") != "1" or not runner or self.repo_root is None:
+        if self.repo_root is None:
             return False
+        ask = [str(self.repo_root / "bin" / "sakura"), "remind", "--ask", job_id]
+        if env.get("SAKURA_SYSTEMD_RUN") != "1" or not runner:
+            return rings and self._ring_here(ask, env)
         kept = [f"--setenv={name}={env[name]}" for name in ("SAKURA_HOME", "SAKURA_DB", "SAKURA_CONFIG") if env.get(name)]
-        argv = [runner, "--user", "--collect", "--quiet", "--property=RuntimeMaxSec=12h", *kept, str(self.repo_root / "bin" / "sakura"), "remind", "--ask", job_id]
+        argv = [runner, "--user", "--collect", "--quiet", "--property=RuntimeMaxSec=12h", *kept, *ask]
         try:
-            return run_process(argv, timeout_s=5.0, env=env).returncode == 0
+            if run_process(argv, timeout_s=5.0, env=env).returncode == 0:
+                return True
         except Exception:
+            pass
+        return rings and self._ring_here(ask, env)
+
+    @staticmethod
+    def _ring_here(ask: list[str], env: dict[str, str]) -> bool:
+        """An alarm without a unit of its own. Under systemd it would end with the worker, so there the worker waits for it."""
+        try:
+            bell = subprocess.Popen(ask, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
             return False
+        if env.get("SAKURA_SYSTEMD_RUN") == "1":
+            with suppress(subprocess.TimeoutExpired):
+                bell.wait(330)
+        return True
 
     def _finish_job(
         self,

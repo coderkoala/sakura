@@ -5,7 +5,11 @@ from pathlib import Path
 
 from sakura.app import SakuraApp
 from sakura.config import Config, config_from_dict, default_config
+from sakura.jobs import JobManager
 from sakura.runtime import RuntimePaths
+
+RING_HERE = JobManager._ring_here  # the real one, for the test that gives it something harmless to start
+JobManager._ring_here = staticmethod(lambda ask, env: False)  # no test rings the owner's loudspeaker
 
 
 def make_paths(tmp: Path) -> RuntimePaths:

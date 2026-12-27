@@ -45,6 +45,11 @@ AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "sc
 OPEN = re.compile(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20,
            "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
+# While an alarm rings. Somebody who has just woken up does not say "stop the alarm", and calls nobody by name.
+ALARM_OFF = re.compile(r"(?:ok(?:ay)? |please |alright |all right )?(?:(?:turn|switch|shut) (?:it|that|this|that thing)(?: alarm)? off|(?:turn|switch|shut) off(?: it| that)?|stop ringing|make it stop|off)(?: now)?(?: please)?")
+ALARM_LATER = re.compile(r"(?:ok(?:ay)? |please )?(?:snooze(?: it| that)?(?: for)?(?: (?P<a>\w+)(?: more)? minutes?)?|(?:just |give me |only )?(?P<b>\w+)(?: more)? minutes?(?: more| longer)?|(?:again |wake me(?: up)?(?: again)? |ring(?: again)? )in (?P<c>\w+) minutes?|(?:let me sleep|not yet|later)(?: please)?)(?: please)?")
+SNOOZED = 10  # minutes, like the first button of the pop-up
+LONG = {"half an hour": "30 minutes", "an hour and a half": "90 minutes", "one and a half hours": "90 minutes", "two hours": "120 minutes", "an hour": "60 minutes", "one hour": "60 minutes"}
 LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
@@ -221,6 +226,8 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"(?:,? and|;) \?undo (?:takes|puts|brings|restores|trashes)[^.]*(?=\.)| with \?undo\b", "", text)
     text = re.sub(r" ?\?undo (?:takes|puts|brings|restores)[^.]*\.", "", text)  # it is said: undo that
     text = re.sub(r"%(?=\w)", "% ", text)
+    if not whole:
+        text = re.sub(r" ?\bTo begin one: sakura [^.\n]*\.?", " Name something to put on it, and I begin one.", text)
     text = re.sub(r"To switch it on: sakura feeds on (\w+)\.?", r"To switch it on, say: turn on the \1 feed.", text)
     text = re.sub(r"\bNPR:? ?([\d,]*\d)(?:\.00\b)?", r"\1 rupees", text)
     text = re.sub(r"([\d,]*\d)(?:\.00\b)? NPR\b", r"\1 rupees", text)
@@ -635,7 +642,8 @@ class Talk:
             simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
             if (opened := self._open(text)) is not None:
                 return opened
-            match = find_match(re.sub(r"^please | please$|[.!]+$", "", tidy(text).lower().rstrip(".!")), simple, require_ready=False)
+            plain = re.sub(r"^please | please$|[.!]+$", "", tidy(text).lower().rstrip(".!"))
+            match = find_match(plain, simple, require_ready=False) or find_match(re.sub(rf"(?<=for )(?:{'|'.join(LONG)})$", lambda each: LONG[each[0]], plain), simple, require_ready=False)
             if match is None:
                 return None
             wanted, args, done = match.capability.id, match.args, "Done."
@@ -698,6 +706,26 @@ class Talk:
         seconds = max(0, (datetime.fromisoformat(rows[0][0]) - datetime.now(timezone.utc)).total_seconds())
         left = f"{round(seconds / 60)} minutes" if seconds >= 90 else "about a minute" if seconds >= 45 else "less than a minute"
         return f"{left[:1].upper()}{left[1:]} left on the timer{' that ends first' if rows[1:] else ''}."
+
+    def _for_the_alarm(self, text: str) -> bool:
+        """Whether an alarm rings and this was about it. It works without her name and on a locked screen: it only ends a sound."""
+        plain = words(text)
+        later = ALARM_LATER.fullmatch(plain)
+        if not (later or STOP.fullmatch(plain) or ALARM_OFF.fullmatch(plain) or alarm.STOP.fullmatch(plain)):
+            return False
+        said, minutes = next(filter(None, later.groups()), "") if later else "", SNOOZED
+        if said:
+            minutes = int(said) if said.isdecimal() else NUMBERS.get(said, 0)
+            if not 1 <= minutes <= 120:
+                return False
+        if not (alarm.snooze(self.app, minutes) if later else alarm.stop(self.app)):
+            return False
+        answer = f"All right. It rings again in {minutes} minute{'' if minutes == 1 else 's'}." if later else "It is off."
+        self.tell("you", text)
+        self.tell("sakura", answer)
+        if self.aloud:
+            self.ears.say([answer])
+        return True
 
     def _undo_that(self, text: str, before: list[str]) -> str | None:
         """ "Undo that", right after a small change. Anything older, or with files that move, is asked for on the screen."""
@@ -765,6 +793,10 @@ class Talk:
             if not text:
                 self.answer_all(self._go_ahead())
                 continue
+            if self._for_the_alarm(text):
+                if once:
+                    return
+                continue
             if BYE.fullmatch(words(text)):
                 self.tell("sakura", "Bye.")
                 if self.aloud:
@@ -780,6 +812,8 @@ class Talk:
         while True:
             heard = self.hear(3600)
             text = called(heard, self.name or "sakura") if heard else None
+            if heard and self._for_the_alarm(text or heard):
+                continue
             if text is None or self.is_locked():
                 continue
             text = text or self._go_ahead()

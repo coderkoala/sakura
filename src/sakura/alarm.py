@@ -109,6 +109,17 @@ def stop(app: Any) -> bool:
     return True
 
 
+def snooze(app: Any, minutes: int) -> bool:
+    """The sound ends, and comes again after so many minutes."""
+    from .desk import snooze as put_off
+
+    if not (job_id := ringing(app.db)):
+        return False
+    _mark(app.db.conn, "")
+    put_off(app, job_id, f"+{minutes}m")
+    return True
+
+
 class Bell:
     """Rings beside the pop-up, until the pop-up is answered or `stop` is said somewhere else."""
 
@@ -132,6 +143,10 @@ class Bell:
         _mark(self.app.db.conn, self.job_id)
         self.thread.start()
         return self
+
+    def wait(self) -> None:
+        """Until it is stopped by voice or by `sakura`, or has rung for long enough."""
+        self.thread.join(LONGEST + 15)
 
     def __exit__(self, *_: Any) -> None:
         self.over.set()

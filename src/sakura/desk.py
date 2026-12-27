@@ -25,6 +25,7 @@ from .privacy import redact_secrets
 
 SNOOZE = {"10m": ("In 10 minutes", "+10m"), "1h": ("In an hour", "+1h"), "tomorrow": ("Tomorrow", "+24h")}
 SECRET_TYPE = "x-kde-passwordManagerHint"
+UNSEEN = "unseen"  # instead of a button: the desktop could not show it
 MOST = 500  # a longer text is something to read, not a number or an address
 
 Offer = tuple[str, str, list[str]]  # what it is, the button, the command of Sakura
@@ -41,7 +42,7 @@ class PopUp:
 
 
 def show(pop_up: PopUp, longest_s: float = 12 * 3600) -> str:
-    """The name of the button that was pressed, or nothing.
+    """The name of the button that was pressed, nothing when it was closed, or `UNSEEN`.
 
     It speaks to the desktop itself. `notify-send` leaves the buttons out where AppArmor keeps it from asking whether there can be any, as on
     Ubuntu; and Plasma takes a pop-up away as soon as whoever sent it is gone, so one connection sends and then listens.
@@ -50,7 +51,7 @@ def show(pop_up: PopUp, longest_s: float = 12 * 3600) -> str:
         from gi.repository import Gio, GLib
     except ImportError:  # the system's python3-gi; without it there are no buttons
         subprocess.run(["notify-send", "--app-name=Sakura", "--", pop_up.title, html.escape(pop_up.body, quote=False)], timeout=5, check=False)
-        return ""
+        return UNSEEN
     name, path = "org.freedesktop.Notifications", "/org/freedesktop/Notifications"
     loop, early, state = GLib.MainLoop(), [], {"id": None, "pressed": ""}
 
@@ -81,7 +82,7 @@ def show(pop_up: PopUp, longest_s: float = 12 * 3600) -> str:
         finally:
             bus.signal_unsubscribe(ear)
     except GLib.Error:
-        return ""
+        return UNSEEN
     return str(state["pressed"])
 
 
@@ -92,8 +93,10 @@ def ask_reminder(app: Any, job_id: str, ask: Callable[[PopUp], str] = show, bell
         raise JobError(f"{job_id} is not a reminder")
     message = str(job["payload"]["message"])
     alarm = bool(job["payload"].get("alarm"))
-    with bell(app, job_id) if alarm else nullcontext():
+    with bell(app, job_id) if alarm else nullcontext() as rings:
         pressed = ask(PopUp("Alarm" if alarm else "Reminder", redact_secrets(message)[0][:500], (("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items())), urgent=alarm))
+        if rings is not None and pressed == UNSEEN:
+            rings.wait()  # nobody saw it, so nobody turned it off
     note_answer(app.db, message, "done" if pressed == "done" else "later" if pressed in SNOOZE else "closed")
     if pressed == "done":
         finish(app, job_id)

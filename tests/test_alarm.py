@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -11,7 +12,7 @@ from unittest import mock
 from sakura import alarm, desk, said
 from sakura.hotkey import HotkeySession
 from sakura.planner import PlanResult
-from support import make_app
+from support import RING_HERE, make_app, write_executable
 
 
 class AlarmTests(unittest.TestCase):
@@ -47,6 +48,58 @@ class AlarmTests(unittest.TestCase):
                 self.assertEqual((len(waiting), all(each["payload"]["alarm"] for each in waiting)), (left, True))
                 for each in waiting:
                     self.app.jobs.cancel(each["id"])
+
+    def test_it_goes_on_when_the_pop_up_cannot_be_shown(self):
+        job, rounds = self.fire(), []
+
+        def work(go_on):
+            while go_on() and len(rounds) < 20:
+                rounds.append(1)
+                time.sleep(0.01)
+
+        desk.ask_reminder(self.app, job, ask=lambda pop_up: desk.UNSEEN, bell=lambda app, job_id: alarm.Bell(app, job_id, work))
+        self.assertEqual(len(rounds), 20, "nobody turned it off")
+
+    def test_it_rings_without_a_unit_and_without_a_screen(self):
+        fake, empty = self.tmp / "bin", {"PATH": str(self.tmp / "bin"), "DISPLAY": "", "WAYLAND_DISPLAY": ""}
+        fake.mkdir()
+        for unit, code in (("", 0), ("1", 1)):  # not started by systemd, and by systemd that fails
+            with self.subTest(unit):
+                write_executable(fake / "systemd-run", f"#!/bin/sh\nexit {code}\n")
+                with mock.patch.dict("os.environ", {**empty, "SAKURA_SYSTEMD_RUN": unit}), mock.patch.object(self.app.jobs, "_ring_here") as here:
+                    job = self.app.jobs.submit_reminder("Wake up", alarm=True)
+                    self.app.jobs.submit_reminder("tea")
+                    self.app.jobs.worker(once=True)
+                self.assertEqual([call.args[0][1:] for call in here.call_args_list], [["remind", "--ask", job["id"]]])
+        started = write_executable(self.tmp / "started", f"#!/bin/sh\nsleep 0.2\necho $1 > {self.tmp}/said\n")
+        self.assertTrue(RING_HERE([str(started), "rang"], {"PATH": "/usr/bin:/bin", "SAKURA_SYSTEMD_RUN": "1"}))
+        self.assertEqual((self.tmp / "said").read_text(), "rang\n", "under systemd the worker waits for it")
+        self.assertFalse(RING_HERE([str(self.tmp / "nothing")], {}))
+
+    def test_a_timer_ends_to_the_second(self):
+        """Every worker of the minute waits for what is due in it, and no longer."""
+        now = [time.time() // 60 * 60 + 60]
+        ran = []
+
+        def sleep(seconds):
+            self.assertLessEqual(seconds, 1)
+            now[0] += seconds
+
+        def due(seconds):
+            return self.app.jobs.submit_reminder("tea", due_at=datetime.fromtimestamp(now[0] + seconds, timezone.utc).isoformat())["id"]
+
+        def run_pending(max_jobs=None):
+            ran.append(round(now[0] % 60))
+            self.app.jobs.cancel(ids.pop(0))
+            return [1]
+
+        self.assertEqual(self.app.jobs._to_the_second(lambda: now[0], sleep), 0)
+        ids = [due(16), due(40)]
+        later = due(75)
+        with mock.patch.object(self.app.jobs, "run_pending", run_pending):
+            self.assertEqual(self.app.jobs._to_the_second(lambda: now[0], sleep), 2)
+        self.assertEqual((ran, round(now[0] % 60)), ([16, 40], 40))
+        self.assertEqual([each["id"] for each in self.app.jobs.list("scheduled")], [later])
 
     def test_stop_said_elsewhere_ends_the_sound(self):
         job, rounds = self.fire(), []
