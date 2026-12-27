@@ -1,6 +1,7 @@
 """Reasoning display modes, effort override, ?reasoning and the Ctrl+O panel."""
 
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -152,9 +153,8 @@ class AskViewTests(unittest.TestCase):
         full.on_event("thinking", {"text": " then done."})
         full.on_text("The answer.\n")
         text = full_out.getvalue()
-        self.assertIn("thinking\n", text)
-        self.assertIn("Let me check \ufffd[2J carefully.", text)
-        self.assertIn("Second line", text)
+        self.assertIn("┊ Let me check \ufffd[2J carefully.", text)
+        self.assertIn("\n┊ Second line then done.\n\nThe answer.", text)
         self.assertIn("The answer.", text)
         self.assertNotIn("\x1b[2J", text)
 
@@ -172,6 +172,19 @@ class AskViewTests(unittest.TestCase):
         summary.on_event("thinking", {"text": "One summarizing sentence."})
         self.assertIn("One summarizing sentence.", summary.status._thoughts)
         self.assertNotIn("One summarizing sentence.", summary_out.getvalue())
+
+
+    def test_a_thought_looks_unlike_the_answer(self):
+        out = StringIO()
+        view = AskView(out, Theme(True), 30, reasoning_mode="full")
+        for chunk in ("The owner wants the pri", "ce of gold in Kathmandu today."):
+            view.on_event("thinking", {"text": chunk})
+        view.on_text("Gold costs more.\n")
+        view.markdown.close()
+        raw = out.getvalue()
+        self.assertIn("\x1b[2;3m┊ The\x1b[0m", raw)
+        plain = re.sub(r"\x1b\[[0-9;]*[mK]", "", raw).split("\n")
+        self.assertEqual(plain[:4], ["┊ The owner wants the price of", "┊ gold in Kathmandu today.", "", "Gold costs more."])
 
 
 class ControlOPtyTests(unittest.TestCase):
@@ -210,7 +223,7 @@ class ControlOPtyTests(unittest.TestCase):
         shown = terminal.say("think aloud")
         self.assertIn("Secret reasoning 1.", shown)
         self.assertIn("answer 1", shown)
-        self.assertIn("thinking", shown)
+        self.assertIn("┊ Secret", shown)
 
         terminal.send("\x0f")
         time.sleep(0.25)

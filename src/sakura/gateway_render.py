@@ -69,7 +69,8 @@ def ask_on_screen(
     view.finish(result)
     if here and result.status == "approval_required" and result.paused and one_yes(app, result.paused.approval_id):
         decide = "This is the exact request:"
-    for line in explain(result, theme, app.registry, decide):
+    said = explain(result, theme, app.registry, decide)
+    for line in ["", *said] if said and view._gap else said:
         print(line)
     return result
 

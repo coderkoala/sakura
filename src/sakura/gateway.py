@@ -67,6 +67,7 @@ from .terminal import (
     call_text,
     clean,
     describe_output,
+    describe_pages,
     describe_status,
     echo,
     is_screen,
@@ -124,6 +125,7 @@ COMMANDS: dict[str, tuple[str, ...]] = {
 }
 ALIASES = {"caps": "capabilities", "convs": "conversations", "policy": "permissions"}
 REMOTE_LINES = 20  # of a remote command's output on the screen
+GIST = 10  # lines of a result that the model is about to read itself
 CAPABILITY_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+")
 HELP = """Ask in your own words. Sakura picks a tool, and asks before changing anything.
 
@@ -463,6 +465,10 @@ class Gateway(GatewayCommands):
         size = max((len(name) for name, _ in texts), default=0) + 2
         lines = []
         for name, value in texts:
+            room = self.renderer.width - 4 - len(indent)
+            if " " not in value and room - size < len(value) <= room - 2:  # a digest or an address stays in one piece
+                lines += [f"{indent}{name}:", f"{indent}  {value}"]
+                continue
             lines += textwrap.wrap(
                 f"{indent}{name + ':':<{size}}{value}",
                 width=self.renderer.width - 4,
@@ -635,7 +641,8 @@ class Gateway(GatewayCommands):
                 self.write,
             )
 
-    def _result_lines(self, result: ExecutionResult) -> list[str]:
+    def _result_lines(self, result: ExecutionResult, read_on: bool = False) -> list[str]:
+        """`read_on`: the model reads the result next and answers, so the screen needs only the gist of it."""
         theme, good = self.theme, result.status == "succeeded"
         message = (result.verification or {}).get("message") or ""
         if result.capability_id == PLAN_ID and result.output:  # its steps are on the screen already
@@ -652,6 +659,8 @@ class Gateway(GatewayCommands):
             output = for_the_user(result)
             if "load_average" in output:
                 lines += describe_status(output, theme)
+            elif result.capability_id == "web.search" and output.get("pages"):
+                lines += describe_pages(output["pages"], theme, self.renderer.width, words=not read_on)
             elif result.capability_id.startswith("remote."):
                 # The name says where it ran, and the line above how it ended.
                 said = {key: output.get(key) or "" for key in ("output", "errors")}
@@ -660,12 +669,15 @@ class Gateway(GatewayCommands):
                     {key: last_lines(text, REMOTE_LINES, more) for key, text in said.items() if text not in note}, theme
                 )
             else:
-                lines += describe_output(output, theme, result.args)
+                told = describe_output(output, theme, result.args)
+                if read_on and good and len(told) > GIST + 1:
+                    told = [*told[:GIST], theme("dim", f"  … {len(told) - GIST} more lines, which the model reads")]
+                lines += told
         return lines
 
-    def _print_execution(self, result: ExecutionResult) -> None:
+    def _print_execution(self, result: ExecutionResult, read_on: bool = False) -> None:
         if self.screen and result.status not in ("preview", "approval_required"):
-            self._show(self._result_lines(result))
+            self._show(self._result_lines(result, read_on))
             return
         if self.screen and result.status == "preview":
             policy = result.policy or {}
@@ -899,7 +911,7 @@ class Gateway(GatewayCommands):
                 record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
             )
             result = self._execute(capability_id, args, ask=False, approval_id=record["id"], lookups=paused.lookups if paused else None)
-            self._print_execution(result)
+            self._print_execution(result, read_on=paused is not None)
         if paused and result.status in ("succeeded", "failed", "verification_failed"):
             self._run_planner(partial(self.app.planner.carry_on, paused, result))
 

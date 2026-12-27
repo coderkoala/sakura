@@ -2,7 +2,7 @@
 
 Two user-facing knobs:
 - display: `off`, `summary` (the default: one live sentence next to the spinner) or `full`
-  (streams the model's reasoning text dimmed above the answer; reasoning is never saved in
+  (streams the model's reasoning text above the answer, muted, slanted and behind a bar; reasoning is never saved in
   conversations);
 - effort: `default` (the provider's `extra_body`, e.g. llama.cpp `reasoning_effort = "low"`),
   or an explicit request override: `none`, `minimal`, `low`, `medium`, `high`.

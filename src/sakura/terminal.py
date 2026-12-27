@@ -30,8 +30,11 @@ STYLES = {
     "dim": "2",
     "good": "32",
     "heading": "1;95",
+    "slant": "3",
     "warn": "33",
 }
+THOUGHT_BAR = "┊ "
+PROSE = 200  # a longer cell of a table is text to read, not a path to copy
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 CONTROL_O_MARKER = "__SAKURA_CTRL_O__"
 # Control characters, direction overrides and halves of surrogate pairs. Tab and newline are kept.
@@ -128,7 +131,10 @@ def is_screen(stream: Any = None, env: Any = None) -> bool:
 # ---------------------------------------------------------------------------
 # markdown
 
-_MARK = re.compile(r"`+|\*\*|\*\Z")
+_MARK = re.compile(r"`+|\*")
+# One star on each side of a few words. `*.py`, `src/*`, `2 * 3` and `*args` are none.
+_SLANTED = re.compile(r"\*(?=\w)(?P<words>[^*`]{1,80})(?<=[^\s*])\*(?![\w*])")
+_MAY_SLANT = re.compile(r"\*(?:\w[^*`]{0,79}\*?)?")
 _SPAN = re.compile(
     r"(`++)(?P<code>.+?)(?<!`)\1(?!`)"
     r"|\*\*(?=[^\s*])(?P<bold>(?:`[^`]*`|[^`])+?)(?<=[^\s*])\*\*(?!\*)"
@@ -146,10 +152,10 @@ _DIVIDER = re.compile(r":?-+:?")
 Run = tuple[str, str]  # text, style
 
 
-def scan(text: str, style: str, final: bool) -> tuple[list[Run], str]:
+def scan(text: str, style: str, final: bool, before: str = "") -> tuple[list[Run], str]:
     """Split text into styled runs. Anything that may still become a span is returned as the rest.
 
-    A marker that turns out not to open anything is shown as written, so `src/**/*.py` survives.
+    A marker that turns out not to open anything is shown as written, so `src/**/*.py` survives. `before` is what stands right before the text.
     """
     runs: list[Run] = []
     while text:
@@ -159,7 +165,19 @@ def scan(text: str, style: str, final: bool) -> tuple[list[Run], str]:
             return runs, ""
         if mark.start():
             runs.append((text[: mark.start()], style))
-            text = text[mark.start():]
+            before, text = text[mark.start() - 1], text[mark.start():]
+        if text[0] == "*" and text[1:2] != "*":
+            may = not before or before.isspace() or before in "([\"'“‘—–"
+            slanted = _SLANTED.match(text) if may else None
+            if slanted and (final or slanted.end() < len(text)):
+                runs.append((slanted["words"], f"{style} slant".strip()))
+                before, text = "*", text[slanted.end():]
+                continue
+            if not final and (text == "*" or may and _MAY_SLANT.fullmatch(text)):
+                return runs, text
+            runs.append(("*", style))
+            before, text = "*", text[1:]
+            continue
         span = _SPAN.match(text)
         if span and (final or span.end() < len(text)):
             if span["code"] is not None:
@@ -169,13 +187,13 @@ def scan(text: str, style: str, final: bool) -> tuple[list[Run], str]:
                 runs.append((code, f"{style} code".strip()))
             else:
                 runs += scan(span["bold"], f"{style} bold".strip(), True)[0]
-            text = text[span.end():]
+            before, text = "*", text[span.end():]
             continue
         if not final and not _NOT_BOLD.match(text):
             return runs, text
         marker = _MARKER.match(text)
         runs.append((marker.group(), style))
-        text = text[marker.end():]
+        before, text = "*", text[marker.end():]
     return runs, ""
 
 
@@ -296,15 +314,18 @@ class Markdown:
             self._inline(char)
 
     def _end_line(self) -> None:
-        self._emit(scan(self._pending, self._style, True)[0])
+        self._emit(scan(self._pending, self._style, True, self._before())[0])
         self._end_word()
         self._out.append("\n")
         self._open = False
 
     # ---- words -----------------------------------------------------------
 
+    def _before(self) -> str:
+        return self._word[-1][0][-1] if self._word else ""
+
     def _inline(self, char: str) -> None:
-        runs, self._pending = scan(self._pending + char, self._style, False)
+        runs, self._pending = scan(self._pending + char, self._style, False, self._before())
         self._emit(runs)
 
     def _emit(self, runs: Iterable[Run]) -> None:
@@ -422,6 +443,27 @@ def _value(key: str, value: Any) -> str:
 LABELS = {"branch_header": "branch", "restart_returncode": "exit code", "returncode": "exit code"}
 
 
+def _cell(name: str, value: Any) -> str:
+    """One line for a table. A path stays whole; text of several lines, or a very long one, is cut."""
+    text = "" if value is None else _value(name, value)
+    return clip(text, 60) if "\n" in text or len(text) > PROSE else text
+
+
+def describe_pages(pages: list[dict[str, Any]], theme: Theme, width: int, words: bool = True) -> list[str]:
+    """What a search found: title and address of each page, and one line of its text when nobody else is going to read it."""
+    lines, size = [], max((len(str(page.get("n", ""))) for page in pages), default=0) + 2
+    for page in pages:
+        number, note = f"[{page.get('n', '')}]".rjust(size), "  ".join(filter(None, [clean(page.get("updated") or ""), "not opened" if page.get("preview") else ""]))
+        room = max(20, width - size - 4 - (len(note) + 2 if note else 0))
+        pad = " " * (size + 3)
+        lines.append(f"  {theme('dim', number)} {clip(clean(page.get('title') or page.get('url') or ''), room)}" + (f"  {theme('dim', note)}" if note else ""))
+        lines.append(pad + theme("dim", clean(page.get("url") or "")))
+        said = str(page.get("text") or page.get("preview") or "")
+        if words and said.strip():
+            lines.append(pad + clip(clean(said), max(20, width - len(pad))))
+    return lines
+
+
 def describe_output(output: dict[str, Any], theme: Theme, args: dict[str, Any] | None = None) -> list[str]:
     """A capability's output as aligned lines, without what only repeats the request in `args`.
 
@@ -442,8 +484,8 @@ def describe_output(output: dict[str, Any], theme: Theme, args: dict[str, Any] |
         for key, value in output.items()
         if key != "argv" and not repeats(key, value) and not _is_table(value)
     }
-    size = max((len(label(key)) for key in facts), default=0)
     lines = []
+    size = max((len(label(key)) for key in facts), default=0)
     for key, value in facts.items():
         first, *rest = _value(key, value).split("\n")
         lines.append(f"  {theme('dim', label(key).ljust(size))}  {first}")
@@ -452,7 +494,7 @@ def describe_output(output: dict[str, Any], theme: Theme, args: dict[str, Any] |
         if not _is_table(rows):
             continue
         names = [name for name in rows[0] if not (name == "size_mb" and "size_bytes" in rows[0])]
-        texts = [[_value(name, row.get(name)) if row.get(name) is not None else "" for name in names] for row in rows]
+        texts = [[_cell(name, row.get(name)) for name in names] for row in rows]
         widths = [max(len(label(name)), *(text_width(row[i]) for row in texts)) for i, name in enumerate(names)]
         order = sorted(range(len(names)), key=widths.__getitem__)  # the widest last: it may run past the edge
         lines += [""] if lines else []
@@ -616,41 +658,50 @@ class AskView:
         self._gap = False
         self._call = ""
         self._thought_active = False
-        self._thought_line_open = False
+        self._thought_word, self._thought_column = "", 0
 
     def _write(self, text: str) -> None:
         self.stream.write(text)
         self.stream.flush()
 
-    def _start_full_thought(self) -> None:
-        if self._thought_active:
-            return
-        self.status.clear()
-        self._write(self.theme("dim", "thinking\n"))
-        self._thought_active = True
-        self._thought_line_open = False
-
     def _full_thought(self, chunk: str) -> None:
+        """Thinking stands apart from the answer: muted, slanted, behind a bar, and wrapped by whole words."""
         if not chunk:
             return
-        self._start_full_thought()
-        out: list[str] = []
-        for char in clean(chunk):
-            if not self._thought_line_open:
-                out.append("  ")
-                self._thought_line_open = True
-            out.append(char)
-            if char == "\n":
-                self._thought_line_open = False
-        if out:
-            self._write(self.theme("dim", "".join(out)))
+        if not self._thought_active:
+            self.status.clear()
+            if self._gap:
+                self._write("\n")
+                self._gap = False
+            self._thought_active = True
+        for part in re.findall(r"\n|[^\S\n]+|\S+", clean(chunk)):
+            if part.isspace():
+                self._thought_word_done()
+                if part == "\n" and self._thought_column:
+                    self._write("\n")
+                    self._thought_column = 0
+            else:
+                self._thought_word += part
+
+    def _thought_word_done(self) -> None:
+        word, self._thought_word = self._thought_word, ""
+        if not word:
+            return
+        size = text_width(word)
+        if self._thought_column and self._thought_column + 1 + size > self.width:
+            self._write("\n")
+            self._thought_column = 0
+        before = " " if self._thought_column else THOUGHT_BAR
+        self._write(self.theme("dim slant", before + word))
+        self._thought_column += len(before) + size
 
     def _end_full_thought(self) -> None:
         if not self._thought_active:
             return
-        if self._thought_line_open:
+        self._thought_word_done()
+        if self._thought_column:
             self._write("\n")
-        self._thought_line_open = False
+        self._thought_column = 0
         self._thought_active = False
         self._gap = True
 

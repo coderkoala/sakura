@@ -41,6 +41,7 @@ from sakura.terminal import (
     clean,
     clip,
     describe_output,
+    describe_pages,
     describe_status,
     is_screen,
     paint_prompt,
@@ -99,7 +100,7 @@ class MarkdownTests(unittest.TestCase):
 
     def test_what_is_shown(self):
         lines = SGR.sub("", render([SAMPLE], width=200)).split("\n")
-        self.assertEqual(lines[0], "A *plain* heading with code")
+        self.assertEqual(lines[0], "A plain heading with code")
         self.assertEqual(lines[1], "")
         self.assertIn("Some bold words, a glob src/**/*.py, a bare src/**/*.py and 2 * 3 ** 4 in one", lines[2])
         self.assertEqual(lines[3:5], ["", "• first item with a longer text that has to wrap onto a second line somewhere"])
@@ -114,6 +115,9 @@ class MarkdownTests(unittest.TestCase):
     def test_styles_and_plain_output(self):
         self.assertEqual(render(["**a `b` c**"]), "\x1b[1ma \x1b[0m\x1b[1;36mb\x1b[0m\x1b[1m c\x1b[0m\n".replace("a \x1b[0m", "a\x1b[0m ").replace("\x1b[1m c", " \x1b[1mc"))
         self.assertNotIn("\x1b", render([SAMPLE], colour=False))
+        self.assertEqual(render(["from *tulā* (*old* unit)"]), "from \x1b[3mtulā\x1b[0m (\x1b[3mold\x1b[0m unit)\n")
+        for as_written in ("rm *.py and *.js", "a src/*x* b", "2 * 3 * 4", "def f(*args, **kwargs)", "one *open star", "5*3*2"):
+            self.assertEqual(render([as_written]), as_written + "\n")
 
     def test_lines_fit_and_commands_are_not_split(self):
         for width in (24, 40, 60):
@@ -145,6 +149,16 @@ class SafetyTests(unittest.TestCase):
             self.assertNotRegex(text, "[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
             self.assertEqual("".join(ch for ch in text if ch in "abcdefgh")[:1], "a")
         self.assertEqual(clean("tab\tand\nnewline\r\nनेपाली"), "tab\tand\nnewline\nनेपाली")
+
+    def test_text_of_a_page_does_not_break_a_table(self):
+        page = {"n": 11, "title": "Gold price", "url": "https://example.com/gold", "text": "Rs. 2,48,100\nper tola\n" * 40}
+        table = describe_output({"rows": [{"path": "/srv/" + "a" * 190, "text": page["text"]}]}, Theme(False))
+        self.assertEqual(len(table), 2)
+        self.assertIn("a" * 190, table[1])
+        found = describe_pages([page, {"n": 2, "url": "https://example.com/b", "preview": "words"}], Theme(False), 60)
+        self.assertEqual((len(found), found[0], found[1].strip()), (6, "  [11] Gold price", "https://example.com/gold"))
+        self.assertTrue(all(len(line) <= 60 for line in found))
+        self.assertEqual(len(describe_pages([page], Theme(False), 60, words=False)), 2)
 
     def test_results_are_cleaned(self):
         output = {"path": "x\x1b[31m", "results": [{"path": "a\x1b[2J.txt", "size_bytes": 2048}]}

@@ -48,3 +48,10 @@ conversation. This file records them; code and tests that follow them are in the
 | Yes in the terminal | One, on the exact card, for a change that can be undone. Two for what cannot be undone, deletes or leaves the computer. |
 | Speech recognition | English only; Nepali speech is no priority. Nepali text stays. |
 | Phone pairing, a first mailing list to leave | The owner does both later. Finished on Sakura's side; not to be raised again. |
+
+## 27 December 2026, afternoon
+
+- **Faces in photos (9.10): "Build it, local only".** A model is downloaded once. Face data never leaves this computer, is kept so that only the owner can read it, and one command deletes all of it.
+- **Weather abroad (11.5): "Ask each time (Recommended)".** Only after the owner approved that exact city, each time.
+- **Automatic pruning (14.10): "Opt-in schedule".** Off at first. Technical logs older than a time the owner sets; notes, records and the audit log are never touched. This is the exception to "only explicit prune/delete" in `AGENTS.md`.
+- **The terminal:** thinking looks different from the answer (muted, slanted, behind a bar), and what a tool found is a short list and not a dump.
