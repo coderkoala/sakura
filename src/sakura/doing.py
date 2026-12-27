@@ -18,7 +18,7 @@ from .amounts import money
 from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .captures import CaptureError
-from .contacts import ContactError, city_today, normalize_contact_entry
+from .contacts import ContactError, ContactNotFound, city_today, normalize_contact_entry
 from .db import local_day
 from .devices import DeviceError
 from .drafts import DraftError, normalize_draft_entry
@@ -26,7 +26,7 @@ from .goals import GoalError
 from .instant_caps import SKIP_DIRS
 from .jobs import JobError, parse_when
 from .memory import MemoryError as NoteError
-from .phonebox import board
+from .phonebox import _boards, board
 from .records import KINDS, RecordError, clean_fields, line, parse_day
 from .verify import VerificationResult
 
@@ -191,6 +191,30 @@ def _listed(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
     return VerificationResult(good, "it is on the list" if good else "it is not on the list")
 
 
+def _sole_list(ctx: CapabilityContext, name: str) -> str:
+    """The list meant: the one named, or the only one there when none is named."""
+    if name and name.strip():
+        return name
+    here = [each.stem for each in sorted(_boards(SimpleNamespace(db=ctx.records.db)).glob("*.txt")) if not each.is_symlink()]
+    if len(here) == 1:
+        return here[0]
+    raise CapabilityError(f"which list? There is: {', '.join(here)}" if here else "there is no list yet")
+
+
+def _off_list(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    return board(SimpleNamespace(db=ctx.records.db), _sole_list(ctx, args.get("name", "")), done=args["what"])
+
+
+def _off_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    name = _sole_list(ctx, args.get("name", ""))
+    return {"mutates": True, "effect": f"tick {args['what']!r} off {name}"}
+
+
+def _off_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = " ".join(args["what"].split()).lower() in [each.lower() for each in output["done"]]
+    return VerificationResult(good, "it is ticked off" if good else "it is not ticked off")
+
+
 def _list_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     try:
         name = board(SimpleNamespace(db=ctx.records.db), args["name"])["name"]
@@ -238,16 +262,23 @@ def _change_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
 PERSON = {"phone": "phones", "email": "emails", "birthday": "birthday", "org": "org", "role": "role", "notes": "notes", "name": "name"}
 
 
-def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """A new number or address goes first and the old one stays, unless the owner says it is gone."""
+def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """A new number or address goes first and the old one stays, unless the owner says it is gone. An unknown name begins a new contact."""
     if ctx.contacts is None:
         raise CapabilityError("contacts are not available here")
-    card, column, value = ctx.contacts.resolve(args["who"]), PERSON[args["field"]], " ".join(args["value"].split())
+    try:
+        card = ctx.contacts.resolve(args["who"])
+    except ContactNotFound:
+        if args["field"] == "name":
+            raise CapabilityError("there is no such contact to rename") from None
+        card = None
+    column, value = PERSON[args["field"]], " ".join(args["value"].split())
     if column in ("phones", "emails"):
-        value = [value, *(each for each in ([] if args.get("replace") else card[column]) if each != value)]
-    elif column == "notes" and card["notes"] and not args.get("replace"):
+        value = [value, *(each for each in ([] if args.get("replace") or card is None else card[column]) if each != value)]
+    elif column == "notes" and card is not None and card["notes"] and not args.get("replace"):
         value = f"{card['notes']}\n{value}"
-    normalize_contact_entry({**card, column: value})  # a wrong value is refused before anybody is asked
+    base = card or {"name": " ".join(args["who"].split()), "emails": [], "phones": [], "notes": "", "org": "", "role": "", "birthday": None, "aliases": []}
+    normalize_contact_entry({**base, column: value})  # a wrong value is refused before anybody is asked
     return card, {column: value}
 
 
@@ -257,11 +288,17 @@ def _flat(value: Any) -> str:
 
 def _person_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     card, new = _person(ctx, args)
+    who = " ".join(args["who"].split())
+    if card is None:
+        return {"mutates": True, "effect": "; ".join(f"add {who} as a new contact, {key}: {_flat(value)}" for key, value in new.items())}
     return {"mutates": True, "effect": "; ".join(f"{card['name']} (contact #{card['id']}), {key}: {_flat(card[key])} -> {_flat(value)}" for key, value in new.items())}
 
 
 def _person_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     card, new = _person(ctx, args)
+    if card is None:
+        after = ctx.contacts.add(" ".join(args["who"].split()), **new)
+        return {"id": after["id"], "name": after["name"], "new": {key: after[key] for key in new}, "made": True}
     after = ctx.contacts.edit(card["id"], **new)
     return {"id": after["id"], "name": after["name"], "new": {key: after[key] for key in new}}
 
@@ -365,6 +402,10 @@ def doing_capabilities() -> list[Capability]:
         make("todo.board_add", "Put something on a shared list, such as Shopping. For things to buy, not a task.",
              {"what": ArgSpec("str", "what to put there", required=True, max_length=300), "name": ArgSpec("str", "which list, such as Shopping", required=True, max_length=60)},
              _list_effect, _on_list, _listed, lambda ctx, args, output: f"{output['name']}: {', '.join(output['open'])}", "tick it: sakura board NAME --done WHAT", ("shopping list", "on my list", "to buy")),
+        make("todo.board_done", "Tick something off a shared list, such as Shopping, once it is bought or taken care of.",
+             {"what": ArgSpec("str", "the item to tick off", required=True, max_length=300), "name": ArgSpec("str", "which list; the only one if left out", max_length=60)},
+             _off_effect, _off_list, _off_kept, lambda ctx, args, output: f"{output['name']}: ticked off {', '.join(output['done'])}" + (f"; still open {', '.join(output['open'])}" if output["open"] else "; the list is clear"),
+             "add it again: sakura board NAME --add WHAT", ("tick off the list", "cross off the list", "bought the", "got the", "already have the")),
         make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent.",
              {"to": ArgSpec("str", "a contact's name or a mail address", required=True, max_length=300), "subject": ArgSpec("str", "the subject", required=True, max_length=200), "body": ArgSpec("text", "the whole mail", required=True, max_length=20_000)},
              _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0]} waits in the outbox: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")),
@@ -372,11 +413,11 @@ def doing_capabilities() -> list[Capability]:
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200), "due": ArgSpec("str", "the new day: monday, tomorrow, +3d or 2026-12-31", max_length=30),
               "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000)},
              _change_effect, _changed, _change_kept, lambda ctx, args, output: line(output["item"], city_today()), "change it back the same way", ("move", "postpone", "put off", "change", "rename")),
-        make("contacts.edit", "Change a contact: a new phone number, mail address, birthday, job or note. The old number stays behind the new one.",
+        make("contacts.edit", "Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one.",
              {"who": ArgSpec("str", "the person's name", required=True, max_length=200), "field": ArgSpec("str", "what changes", required=True, choices=tuple(PERSON)),
               "value": ArgSpec("str", "the new value; a birthday as MM-DD", required=True, max_length=500), "replace": ArgSpec("bool", "the old number, address or note is wrong and goes")},
-             _person_effect, _person_run, _person_kept, lambda ctx, args, output: f"{output['name']}: " + "; ".join(f"{key} {', '.join(value) if isinstance(value, list) else value}" for key, value in output["new"].items()),
-             "sakura contacts edit ID", ("new number", "new email", "moved to", "changed")),
+             _person_effect, _person_run, _person_kept, lambda ctx, args, output: (f"New contact {output['name']}: " if output.get("made") else f"{output['name']}: ") + "; ".join(f"{key} {', '.join(value) if isinstance(value, list) else value}" for key, value in output["new"].items()),
+             "sakura contacts delete ID", ("new number", "new email", "moved to", "changed", "number is", "add a contact")),
         make("records.close", "End a record without its being done: a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200)}, _end_effect, _end, _ended, _end_said, "sakura records reopen ID", ("cancel", "unsubscribe", "close", "no longer")),
     ]

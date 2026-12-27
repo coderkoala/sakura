@@ -50,8 +50,16 @@ def open_folder(db: Any, raw: str | None) -> Path | None:
         raise DeviceError("name a folder of its own inside your home folder, such as ~/Phone")
     if place.exists() and (not place.is_dir() or any(each.is_file() for each in place.iterdir())):
         raise DeviceError(f"{place} has files already. Name an empty folder, so that nothing old is taken for something new")
-    (place / BOARDS).mkdir(parents=True, exist_ok=True)
+    boards = place / BOARDS
+    boards.mkdir(parents=True, exist_ok=True)
     (place / TAKEN).mkdir(exist_ok=True)
+    # Lists made before a phone was paired move into the phone folder, so they keep showing and start to sync.
+    local = _local_boards(db)
+    if local.is_dir() and local.resolve() != boards.resolve():
+        for each in sorted(local.glob("*.txt")):
+            target = boards / each.name
+            if not each.is_symlink() and not target.exists():
+                shutil.move(str(each), str(target))
     _set(db, KEY, {"path": str(place)})
     return place
 
@@ -196,11 +204,15 @@ def tell_next(app: Any) -> str:
 ROW = re.compile(r"\s*(?:[-*] )?(?:\[([ xX✓])\] ?)?(.*\S)\s*")
 
 
+def _local_boards(db: Any) -> Path:
+    """Where lists live before a phone folder is named: beside Sakura's own database, on this computer only."""
+    return Path(db.path).parent / BOARDS
+
+
 def _boards(app: Any) -> Path:
+    """The phone's folder when one is named, else a local folder, so a shopping list works before any phone is paired."""
     place = folder(app.db)
-    if place is None:
-        raise DeviceError("first name the folder for the phone: sakura phone inbox ~/Phone")
-    return place / BOARDS
+    return (place / BOARDS) if place is not None else _local_boards(app.db)
 
 
 def board_of(app: Any, name: str) -> Path | None:

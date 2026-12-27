@@ -58,6 +58,37 @@ class DoingTests(unittest.TestCase):
             done = self.app.executor.execute("reminder.set", args, actor="model", source="model", approval_id=asked.approval_id)
             self.assertEqual(len(done.output.get("also_set", [])), known, message)
 
+    def test_contacts_edit_begins_a_contact_when_the_name_is_new(self):
+        out = self.do("contacts.edit", who="Asha", field="phone", value="9841000000")
+        self.assertTrue(out["made"])
+        self.assertEqual((out["name"], out["new"]["phones"]), ("Asha", ["9841000000"]))
+        card = self.app.contacts.resolve("Asha")
+        self.assertEqual(card["phones"], ["9841000000"])
+        # A second detail now edits the same contact, not a new one.
+        self.do("contacts.edit", who="Asha", field="email", value="asha@example.org")
+        self.assertEqual(len(self.app.contacts.list()), 1)
+        self.assertEqual(self.app.contacts.resolve("Asha")["emails"], ["asha@example.org"])
+        renamed = self.ask("contacts.edit", who="Nobody", field="name", value="Someone")
+        self.assertNotEqual(renamed.status, "approval_required")
+        self.assertIn("no such contact", renamed.error or "")
+
+    def test_a_shopping_list_works_before_any_phone_folder(self):
+        from sakura.phonebox import _local_boards, board, folder
+        self.assertIsNone(folder(self.app.db))
+        self.do("todo.board_add", what="milk", name="Shopping")
+        self.do("todo.board_add", what="eggs", name="Shopping")
+        self.assertEqual(self.ask("todo.board", name="shopping").output["open"], ["milk", "eggs"])
+        self.assertTrue((_local_boards(self.app.db) / "Shopping.txt").is_file())
+        # When a phone folder is named later, the list moves there and keeps showing.
+        open_folder(self.app.db, str(self.tmp / "Phone"))
+        self.assertEqual(board(self.app, "Shopping")["open"], ["milk", "eggs"])
+        self.assertTrue((self.tmp / "Phone" / "Lists" / "Shopping.txt").is_file())
+        self.assertFalse((_local_boards(self.app.db) / "Shopping.txt").exists())
+        # Ticking off works too, and the list name may be left out when there is only one.
+        self.do("todo.board_done", what="milk")
+        again = board(self.app, "Shopping")
+        self.assertEqual((again["open"], again["done"]), (["eggs"], ["milk"]))
+
     def test_each_does_what_was_shown(self):
         self.do("reminder.set", message="call mum", when="tomorrow 7pm")
         self.assertEqual([(each["kind"], each["payload"]["message"]) for each in self.app.jobs.list("scheduled")], [("reminder", "call mum")])
