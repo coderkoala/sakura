@@ -7,6 +7,7 @@ on the screen, because a loudspeaker, a guest or a video can say yes too. What i
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import threading
@@ -19,6 +20,7 @@ from typing import Any, Callable
 from . import alarm, said, truth
 from .capabilities import CapabilityError
 from .gateway_render import can_go_back, undoable
+from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
 from .instant import find_match
 from .phonebox import board_of
@@ -194,8 +196,8 @@ def spoken(text: str, *, whole: bool = False) -> str:
     """A text for the screen, as somebody would read it out. `whole` leaves nothing out: for what a yes is about."""
     text = re.sub(r"```.*?```", " There is code on the screen. ", clean(text), flags=re.S)
     text = re.sub(r"!?\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"(?: ?\[ *\d+\])+", "", text)
     if not whole:
+        text = re.sub(r"(?: ?\[ *\d+\])+", "", text)
         text = _shorter(text)
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
     text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?\b", _moment, text)
@@ -293,16 +295,28 @@ _ID = r"(?:job[_ ])?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
 MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing shows it: Dentist, Monday 11:00 [ID]
 
 
+def _spread(args: dict[str, Any]) -> dict[str, Any]:
+    """The fields of a record come as JSON. Read out are their names and values, and not the brackets."""
+    try:
+        fields = json.loads(args["fields"]) if isinstance(args.get("fields"), str) else None
+    except ValueError:
+        return {}
+    return {"fields": None, **{str(name): value if isinstance(value, list) and value else str(value) if value not in (None, "", [], {}) else "empty" for name, value in fields.items()}} if isinstance(fields, dict) and not set(fields) & set(args) else {}
+
+
 def approval_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
     """Everything that a yes would be for. Every value that the preview does not name is read out too, except the ID of something it does name."""
     preview = payload.get("preview") or {}
 
     def one(effect: str, args: dict[str, Any], tool: str) -> str:
         which = tool in SAYS_WHICH and bool(effect)
+        args = {**args, **_spread(args)}
+        args = {name: ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value for name, value in args.items()}
         more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if value not in (None, "", [], {}, False) and str(value).lower() not in effect.lower() and not (which and name == "what" and MACHINE_ID.fullmatch(str(value)))]
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
 
-    if steps := preview.get("steps"):
+    steps = preview.get("steps")
+    if steps and all(isinstance(each, dict) for each in steps):  # a plan; the steps of a project are only words
         known = values if values and len(values) == len(steps) else [{"step": step.get("step")} for step in steps]
         return spoken(". ".join(f"{number}: {one(str(step.get('effect') or ''), args, str(step.get('step') or '').partition(' ')[0])}" for number, (step, args) in enumerate(zip(steps, known), start=1)), whole=True)
     return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}, str(payload.get("capability_id"))), whole=True)
@@ -535,6 +549,12 @@ class Talk:
         patience.start()
         try:
             result = self._ask(text, self._token)
+        except (EOFError, EarsError):
+            raise  # nobody can be heard any more
+        except Exception as exc:  # a fault in one answer must not end the conversation
+            self.tell("sakura", f"Something went wrong in Sakura itself: {type(exc).__name__}: {exc}")
+            self.say("Something went wrong inside me, and I stopped there. The reason is on the screen. You can go on.")
+            return "Something went wrong."
         finally:
             self._token = None
             patience.cancel()

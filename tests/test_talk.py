@@ -25,6 +25,8 @@ from sakura.cli import build_parser
 from sakura.phonebox import board_of
 from sakura.config import ConfigError, config_from_dict
 from sakura.context import system_prompt
+from sakura.gateway import Gateway
+from sakura.hotkey import approval_text
 from sakura.planner import PlanResult
 
 
@@ -105,6 +107,17 @@ class SpokenTests(unittest.TestCase):
         self.assertEqual(said, f"1: {effect}. 2: note it. content: 85c31c6fa2d2.")
         self.assertEqual(talk.spoken("A cake in sight. \U0001F382\u2764\uFE0F"), "A cake in sight.")
         self.assertIn("what: dentist", talk.approval_words({"capability_id": "calendar.cancel", "preview": {"effect": effect}, "args": {"what": "dentist"}}))
+
+    def test_steps_that_are_only_words(self):
+        said = talk.approval_words({"capability_id": "records.add", "preview": {"effect": "add a project Packing", "steps": ["socks", "charger"]}, "args": {"title": "Packing", "steps": ["socks", "charger"]}})
+        self.assertIn("add a project Packing", said)
+        self.assertIn("socks", said)
+
+    def test_the_fields_of_a_record_are_read_as_words(self):
+        said = talk.approval_words({"capability_id": "records.add", "preview": {"effect": "add a gift to your local records"}, "args": {"kind": "gift", "title": "Scarf", "fields": '{"person": "Asha", "tags": ["red", "wool"], "wrapped": false, "price": ""}'}})
+        self.assertEqual(said, "add a gift to your local records. title: Scarf. person: Asha. tags: red, wool. wrapped: False. price: empty.")
+        for odd in ("[1]", "not json", '{"title": "another"}'):  # nothing is left out, whatever it is
+            self.assertIn(odd.strip("[]{}")[:6].strip('"'), talk.approval_words({"capability_id": "records.add", "preview": {"effect": "add it"}, "args": {"title": "Scarf", "fields": odd}}))
 
     def test_the_model_knows_that_it_is_read_out(self):
         self.assertIn("read out loud", system_prompt("x", model="m", locality="local", cwd="/", aloud=True))
@@ -260,6 +273,14 @@ class ConversationTests(TalkCase):
         self.assertTrue(self.mouth.spoken[1].startswith("Undone"), self.mouth.spoken)
         self.assertEqual(self.app.jobs.list("scheduled"), [])
         self.assertEqual(session.asked, ["No."])  # the second one is about nothing that was just done
+
+    def test_a_fault_in_one_answer_does_not_end_the_conversation(self):
+        session = Session()
+        real = session.ask
+        session.ask = lambda text, cancel_token=None: {}["gone"] if text == "One." else real(text)
+        self.talk("One.", "Two.", "Goodbye.", session=session).converse()
+        self.assertEqual((self.mouth.spoken[0][:33], self.mouth.spoken[1]), ("Something went wrong inside me, a", "Answer to Two."))
+        self.assertIn("KeyError", str(self.shown))
 
     def test_again_and_go_on(self):
         session = Session()
@@ -509,6 +530,16 @@ class ApprovalTests(TalkCase):
         with mock.patch.object(talk, "can_go_back", side_effect=[True, False]):
             self.assertFalse(self.decide("plan.run", {"steps": [milk, rice]}, "Yes."))
         self.assertEqual(self.on_screen, ["plan.run"])
+
+    def test_a_packing_list_can_be_approved(self):
+        args = {"kind": "packing", "title": "Trip", "fields": '{"steps": ["socks", "charger"]}'}
+        self.assertIs(self.decide("records.add", args, "Yes."), True)
+        self.assertIn("socks, charger", self.mouth.spoken[0])
+        waiting = self.request("records.add", args)
+        record = self.app.approvals.get(waiting.approval_id)
+        payload = self.talking.session.approval_payload(record)
+        for card in (approval_text(payload), "\n".join(Gateway(self.app, input_fn=lambda _: "", output_fn=lambda *_: None)._card(payload))):
+            self.assertIn("socks", card)
 
     def test_too_long_to_hear_is_decided_on_the_screen(self):
         self.assertFalse(self.decide("reminder.set", {"message": "word " * 70, "when": "+2h"}, "Yes."))

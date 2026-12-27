@@ -152,6 +152,17 @@ class DoingTests(unittest.TestCase):
         self.assertEqual(self.ask("reminder.cancel", what="stretch", all=True).status, "denied")
         self.assertEqual(self.ask("reminder.cancel", what="all my reminders", all=True).status, "denied")
 
+    def test_two_of_the_same_name_are_told_apart_by_their_day(self):
+        first, second = (datetime.now().astimezone() + timedelta(days=days) for days in (3, 4))
+        for day in (first, second):
+            self.do("reminder.set", message="Haircut in an hour", when=f"{day:%Y-%m-%d} 10:00")
+        self.assertEqual(self.ask("reminder.cancel", what="haircut").status, "denied")
+        moved = self.do("reminder.move", what=f"{second:%A}'s haircut", when="11am")
+        self.assertEqual(datetime.fromisoformat(moved["at"]).astimezone().date(), second.date())
+        self.do("reminder.cancel", what=f"haircut on {first:%A} at 10:00")
+        self.assertEqual([each["due_at"] for each in self.coming()], [moved["at"]])
+        self.assertEqual(self.ask("reminder.cancel", what="haircut yesterday").status, "denied")
+
     def test_a_time_alone_keeps_the_day(self):
         day = datetime.now().astimezone() + timedelta(days=5)
         self.do("reminder.set", message="call the bank", when=f"{day:%Y-%m-%d} 10:00")

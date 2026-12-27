@@ -119,11 +119,15 @@ def _coming(ctx: CapabilityContext) -> list[dict[str, Any]]:
 
 def _fitting(ctx: CapabilityContext, what: str) -> list[dict[str, Any]]:
     rows, words = _coming(ctx), _telling_words(what)
-    return [each for each in rows if each["id"] == what.strip()] or [each for each in rows if words and words <= set(re.findall(r"[^\W_]+", each["message"].casefold()))]
+    def named(more: Callable[[dict[str, Any]], str]) -> list[dict[str, Any]]:
+        return [each for each in rows if words and words <= set(re.findall(r"[^\W_]+", f"{each['message']} {more(each)}".casefold()))]
+
+    near = {city_today(): "today", city_today() + timedelta(days=1): "tomorrow"}
+    return [each for each in rows if each["id"] == what.strip()] or named(lambda each: "") or named(lambda each: f"{near.get(datetime.fromisoformat(each['at']).astimezone().date(), '')} {_local(each['at'])}")
 
 
 def _telling_words(what: str) -> set[str]:
-    return set(re.findall(r"[^\W_]+", what.casefold())) - {"the", "a", "my", "to", "reminder", "reminders", "remind", "me", "about", "one", "all"}
+    return set(re.findall(r"[^\W_]+", what.casefold())) - {"the", "a", "my", "to", "reminder", "reminders", "remind", "me", "about", "one", "all", "on", "at", "from", "for", "of", "this", "s"}
 
 
 def _which(ctx: CapabilityContext, what: str) -> dict[str, Any]:

@@ -125,6 +125,17 @@ class RecordsCase(unittest.TestCase):
         self.assertEqual(edited["fields"]["amount"], 6000)
         self.assertEqual([r["title"] for r in self.store.list("budget")], ["Food"])
 
+    def test_a_step_is_ticked_by_its_words(self):
+        self.add("packing", "Trip", fields={"steps": "warm socks; phone charger; charger for the camera"})
+        effect = self.app.registry.get("records.log").preview({"what": "Trip", "value": "socks"}, self.app.executor.context())["effect"]
+        self.assertIn("tick 'warm socks', step 1, off", effect)
+        self.app.records.log("Trip", value="socks")
+        self.app.records.log("Trip", note="the phone charger is packed")
+        self.assertEqual([each["value"] for each in self.app.records.log_of(self.app.records.find("Trip")["id"])], [2, 1])
+        for unclear in ("charger", "shoes", "", "0", "4"):
+            with self.assertRaisesRegex(RecordError, "3 charger for the camera"):
+                self.app.records.log("Trip", value=unclear)
+
     def test_money_lists_and_stays(self):
         self.add("owed", "Lunch", fields={"who": "Asha", "direction": "me", "amount": 900})
         self.assertEqual(self.log("lunch", 400)["open_amount"], 500)

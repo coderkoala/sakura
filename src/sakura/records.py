@@ -232,6 +232,21 @@ def _text(value: Any, name: str, most: int, *, required: bool = False, one_line:
     return text
 
 
+def step_of(item: dict[str, Any], said: str) -> int:
+    """Which step of a checklist or a packing list is meant: by its number or by its words."""
+    steps, plain = item["fields"]["steps"], str(said or "").strip()
+    if re.fullmatch(r"\d+(?:\.0)?", plain) and 1 <= int(float(plain)) <= len(steps):
+        return int(float(plain))
+    def words(text: str) -> set[str]:
+        return set(re.findall(r"[^\W_]+", text.casefold())) - {"the", "a", "my", "is", "are", "done", "packed", "ticked", "off", "and"}
+    want = words(plain)
+    exact = [number for number, step in enumerate(steps, 1) if words(step) == want]
+    fits = exact or [number for number, step in enumerate(steps, 1) if want and (want <= words(step) or (words(step) and words(step) <= want))]
+    if len(fits) != 1:
+        raise RecordError(f"say which step, one at a time: {'; '.join(f'{number} {step}' for number, step in enumerate(steps, 1))}"[:400])
+    return fits[0]
+
+
 def _number(value: Any, name: str) -> float | int:
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise RecordError(f"{name} has to be a number")
@@ -569,7 +584,10 @@ class RecordStore:
         item = self.find(str(what), day)
         if item["closed_at"]:
             raise RecordError(f"#{item['id']} is closed. To open it again: sakura records reopen {item['id']}")
-        kind, number = KINDS[item["kind"]], None if value in (None, "") else _number(value, "the number")
+        kind = KINDS[item["kind"]]
+        if kind.id in ("checklist", "packing"):
+            value = step_of(item, value if value not in (None, "") else note)
+        number = None if value in (None, "") else _number(value, "the number")
         date_of = parse_day(on, day) if on else day
         if date_of > day:
             raise RecordError("an entry says what happened, so its date cannot be in the future")
@@ -577,8 +595,6 @@ class RecordStore:
             raise RecordError(f"a {kind.id} needs a number: sakura log {item['title']!r} NUMBER")
         if kind.id == "symptom" and not 1 <= (number or 0) <= 10:
             raise RecordError("severity goes from 1 to 10")
-        if kind.id in ("checklist", "packing") and (number is None or number != int(number) or not 1 <= number <= len(item["fields"]["steps"])):
-            raise RecordError(f"say which step, from 1 to {len(item['fields']['steps'])}")
         note = _text(note, "note", MAX_TEXT)
         self.db.conn.execute("INSERT INTO record_log(record_id, on_date, value, note, counted, created_at) VALUES(?,?,?,?,1,?)",
                              (item["id"], date_of.isoformat(), number, note, utc_now()))
@@ -791,7 +807,9 @@ def _add_values(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Kind, dic
 
 def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     kind, fields = _guard(lambda: _add_values(ctx, args))
-    return {"mutates": True, "effect": f"add a {kind.id} to your local records", "title": args["title"], **fields,
+    # "steps" of a preview are the steps of a plan, and the cards read them as that.
+    own = {("what is on it" if name == "steps" else name): value for name, value in fields.items()}
+    return {"mutates": True, "effect": f"add a {kind.id} to your local records", "title": args["title"], **own,
             "due": args.get("due") or "", "every": args.get("every") or kind.every}
 
 
@@ -806,6 +824,9 @@ def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
         _guard(lambda: _number(args["value"], "the number") if args.get("value") else None)
         return {"mutates": True, "effect": f"begin the {new.id} {args['what']} and log its first entry", "on": args.get("on") or "today", "number": args.get("value") or "", "note": args.get("note") or ""}
     item = _guard(lambda: _store(ctx).find(args["what"]))
+    if item["kind"] in ("checklist", "packing"):
+        number = _guard(lambda: step_of(item, args.get("value") or args.get("note") or ""))
+        return {"mutates": True, "effect": f"tick {item['fields']['steps'][number - 1]!r}, step {number}, off #{item['id']} {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
     return {"mutates": True, "effect": f"log that #{item['id']} {item['title']} was {KINDS[item['kind']].done}", "on": args.get("on") or "today",
             "number": args.get("value") or "", "note": args.get("note") or ""}
 
@@ -889,7 +910,7 @@ def record_capabilities() -> list[Capability]:
             preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
-            args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it", max_length=30),
+            args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list", max_length=80),
                   "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT),
                   "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain", choices=("measure", "symptom", "habit", "routine", "benchmark"))},
             phrases=("i went", "i did", "i took", "today i", "paid", "finished", "gave me back", "went running", "habit"),
