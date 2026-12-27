@@ -1657,6 +1657,7 @@ each one is asked. Details: [SPEC-outside.md](rebuild/SPEC-outside.md).
 sakura slot 45 tax form --by friday      # free times before then; `--take 1` puts one into the calendar
 sakura journal --draft                   # a page from what the day left behind; `--draft --yes` writes it down
 sakura birthdays                         # `--letter Asha` puts a draft into the outbox
+sakura shelve                            # finished downloads into Pictures by month, Videos and Music; asks first, ?undo
 sakura machine clear pip                 # or uv, pnpm, trash ...; asks first. What there is: sakura machine clean
 sakura feeds on towns                    # then: how is the weather in Pokhara
 sakura repos tag minor --yes --push      # version, commit, tag, and both to the server

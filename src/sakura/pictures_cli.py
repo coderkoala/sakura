@@ -13,6 +13,8 @@ from .filing import FilingError
 from .checkups import _human_bytes
 from .pictures import media, receipt, scan
 from .records import RecordError
+from .shelving import FROM
+from .focus_cli import _run
 
 
 def add_parser(sub: Any) -> None:
@@ -32,6 +34,10 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("folder", nargs="?", default="~/Pictures")
     _add_json(sp)
     sp.set_defaults(func=_cmd_media)
+    sp = sub.add_parser("shelve", help="finished downloads into Pictures by month, Videos and Music, after you said yes; ?undo takes it back")
+    sp.add_argument("source", nargs="?", default="Downloads", choices=FROM)
+    _add_json(sp)
+    sp.set_defaults(func=lambda app, args: _run(app, args, "media.shelve", {"source": args.source}))
 
 
 def _cmd_scan(app: SakuraApp, args: Any) -> int:
