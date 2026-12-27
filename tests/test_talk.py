@@ -66,6 +66,14 @@ class CalledTests(unittest.TestCase):
             self.assertFalse(talk.amends(said), said)
 
 
+class OverATelevisionTests(unittest.TestCase):
+    def test_called_in_the_middle(self):
+        self.assertEqual(talk.called("It was really something. Hey Sakura, what is due today?"), "What is due today?")
+        self.assertEqual(talk.called("The secure. Okay Sekura turn it down"), "Turn it down")
+        for other in ("I met Sakura yesterday, she is fine.", "He said hey Sarah, could you pass me the sugar?", "Hey, second time today that the security printer is broken.", "The Sakura trees are nice.", "We planted a Sakura in the garden."):
+            self.assertIsNone(talk.called(other), other)
+
+
 class SpokenTests(unittest.TestCase):
     def test_what_only_the_eye_wants_is_left_out(self):
         for text, said in (
@@ -168,7 +176,8 @@ class Mouth:
         if not self.said:
             raise EOFError
         text = self.said.popleft()
-        return None if text is None else {"event": "heard", "text": text, "began": 9.0}
+        text, level = text if isinstance(text, tuple) else (text, None)
+        return None if text is None else {"event": "heard", "text": text, "began": 9.0, **({"level": level} if level is not None else {})}
 
     def say(self, pieces, *, wait=True):
         self.spoken.append(" ".join(pieces))
@@ -238,6 +247,17 @@ class ConversationTests(TalkCase):
         self.talk("One.", "Two.", session=session).converse(once=True)
         self.assertEqual(session.asked, ["One.", "Two.", "One."])
         self.talk(None, session=session).converse()  # a long silence ends it too
+
+    def test_a_television_is_not_part_of_the_conversation(self):
+        session = Session()
+        self.talk(("One.", -30.0), ("Buy now, two for one!", -52.0), ("Two.", -36.0), ("Sakura, three.", -55.0), ("Four.", -58.0), "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, ["One.", "Two.", "Three.", "Four."])  # called from the other end of the room, she listens there
+        with self.assertRaises(EOFError):  # hands free: anybody may call, and the answer has to come from the same voice
+            talking = self.talk(("Did you see that?", -20.0), ("Hey Sakura, one.", -33.0), ("Yes.", -50.0), session=Session())
+            talking.wait_to_be_called()
+        self.assertEqual(talking._near, -33.0)
+        self.mouth.said.extend([("Yes.", -50.0), None])
+        self.assertIsNone(talking.hear(0.2))
 
     def test_a_breath_in_the_middle(self):
         session = Session()

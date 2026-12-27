@@ -32,6 +32,7 @@
 - A ringing alarm ends with "stop" or "turn it off", and "five more minutes" or "snooze" puts it off, without her name and on a locked screen.
 - Fixed: a timer or a reminder "in five minutes" could come up to a minute late. It comes to the second.
 - Fixed: a new request that came while Sakura waited for a spoken yes was lost. She leaves the first thing undone and does what was asked.
+- Sakura understands you while a television or a radio talks: the voice that is near is told from the quieter one by its loudness. In a conversation, a voice that is much quieter than yours is no request and no yes.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

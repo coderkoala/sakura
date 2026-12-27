@@ -49,6 +49,7 @@ NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5
 ALARM_OFF = re.compile(r"(?:ok(?:ay)? |please |alright |all right )?(?:(?:turn|switch|shut) (?:it|that|this|that thing)(?: alarm)? off|(?:turn|switch|shut) off(?: it| that)?|stop ringing|make it stop|off)(?: now)?(?: please)?")
 ALARM_LATER = re.compile(r"(?:ok(?:ay)? |please )?(?:snooze(?: it| that)?(?: for)?(?: (?P<a>\w+)(?: more)? minutes?)?|(?:just |give me |only )?(?P<b>\w+)(?: more)? minutes?(?: more| longer)?|(?:again |wake me(?: up)?(?: again)? |ring(?: again)? )in (?P<c>\w+) minutes?|(?:let me sleep|not yet|later)(?: please)?)(?: please)?")
 SNOOZED = 10  # minutes, like the first button of the pop-up
+FAR = 14.0  # decibels: about five times as far away
 LONG = {"half an hour": "30 minutes", "an hour and a half": "90 minutes", "one and a half hours": "90 minutes", "two hours": "120 minutes", "an hour": "60 minutes", "one hour": "60 minutes"}
 LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
@@ -115,6 +116,10 @@ def called(text: str, name: str = "sakura") -> str | None:
             continue
         rest = " ".join(parts[at + width :]).lstrip(",.!?- ")
         return rest[:1].upper() + rest[1:]
+    for at in range(len(plain) - 1, 1, -1):  # over a television: "It was really something. Hey Sakura, what is due today?"
+        if plain[at - 1] in ("hey", "hei", "hi", "hello", "ok", "okay") and _is_name(plain[at], name, False):
+            rest = " ".join(parts[at + 1 :]).lstrip(",.!?- ")
+            return rest[:1].upper() + rest[1:]
     if len(plain) > 1 and plain[-1] == name and parts[-2].endswith(","):  # "What is due today, Sakura?"
         return " ".join(parts[:-1]).rstrip(",")
     return None
@@ -414,6 +419,7 @@ class Talk:
         self._did: list[str] = []
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
+        self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
         ears.on_event = self._meanwhile
 
     # while Sakura thinks or speaks
@@ -424,6 +430,8 @@ class Talk:
             self._wake()
         if event["event"] != "heard" or (self._token is None and not self.ears.own_voice(event)):
             return False
+        if self._far(event):
+            return True
         text, saying = words(event["text"]), words(self.ears.saying)
         asked = called(event["text"], self.name or "sakura")
         plain = words(asked) if asked is not None else text
@@ -436,6 +444,11 @@ class Talk:
             self._next = tidy(event["text"])  # in a conversation nobody has to be called to be interrupted
             self._stop()
         return True  # anything else is Sakura's own voice, or talk in the room
+
+    def _far(self, event: dict[str, Any]) -> bool:
+        """Whether this is a television, or somebody at the other end of the room: much quieter than who speaks with her. Her name counts from anywhere."""
+        level = event.get("level")
+        return self._near is not None and level is not None and level < self._near - FAR and called(event["text"], self.name or "sakura") is None
 
     def _stop(self) -> None:
         if self._token is not None:
@@ -554,9 +567,10 @@ class Talk:
 
     # hearing
 
-    def hear(self, timeout: float) -> str | None:
-        """The next thing somebody says to the end, or None when it stays quiet."""
+    def hear(self, timeout: float, anybody: bool = False) -> str | None:
+        """The next thing somebody says to the end, or None when it stays quiet. `anybody`: also from far away, for who waits to be called."""
         until, parts = self.clock() + timeout, []
+        latest = until  # a television alone does not keep her waiting
         while True:
             left = until - self.clock()
             event = self.ears.next(max(0.0, left)) if left > 0 else None
@@ -566,8 +580,13 @@ class Talk:
                 raise EOFError(event.get("about") or "the program for speech stopped")
             if event["event"] == "speech":
                 until = max(until, self.clock() + 35)  # somebody speaks: let them finish
+            elif event["event"] == "heard" and not anybody and self._far(event):
+                until = max(latest, self.clock() + 0.3) if not parts else self.clock()  # who spoke over it comes right after
             elif event["event"] == "heard":
                 text = tidy(event["text"])
+                if text and event.get("level") is not None and (not anybody or called(event["text"], self.name or "sakura") is not None):
+                    named = called(event["text"], self.name or "sakura") is not None
+                    self._near = event["level"] if named or self._near is None else max(self._near, event["level"])
                 until = self.clock() + timeout if not text and not parts else self.clock()
                 if text:
                     parts.append(text)
@@ -817,7 +836,7 @@ class Talk:
     def wait_to_be_called(self) -> None:
         """Hands free. Only what follows the name is for Sakura; the rest is dropped here and shown or kept nowhere."""
         while True:
-            heard = self.hear(3600)
+            heard = self.hear(3600, anybody=True)
             text = called(heard, self.name or "sakura") if heard else None
             if heard and self._for_the_alarm(text or heard):
                 continue
