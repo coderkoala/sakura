@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0-rc.1 (unreleased)
+## 2.0.0-rc.1 (27 December 2026)
 
 A new program with the same name. The Rust engine that came from Open Interpreter was removed, and Sakura was written again in Python
 and shell, using only the standard library.
