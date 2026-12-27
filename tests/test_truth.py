@@ -45,6 +45,10 @@ class TruthTests(unittest.TestCase):
         self.app.executor.execute("time.now", {}, actor="model", source="model")
         self.assertEqual(self.note("Set an alarm", "I've set the alarm."), truth.NOTHING)
 
+    def test_nothing_was_changed_and_it_is_gone_are_not_both_said(self):
+        self.assertEqual(truth.without_claims("The reminder's gone. The calendar still has two entries on Thursday. Is the other one cancelled too?"), "The calendar still has two entries on Thursday. Is the other one cancelled too?")
+        self.assertEqual(truth.without_claims("I've set the alarm."), "")
+
 
 if __name__ == "__main__":
     unittest.main()

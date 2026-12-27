@@ -11,6 +11,7 @@ from .amounts import lines as amount_lines
 from .amounts import plain, ways
 from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .checkups import processor_temperature
 from .closing import birthday_lines, birthdays, deploy_lines, deploys, month_lines, month_review, slots
 from .contacts import city_today
 from .devices import DeviceError, backup_lines, backups
@@ -51,10 +52,11 @@ def _tax_lines(output: dict[str, Any]) -> list[str]:
 
 def _heat_lines(output: dict[str, Any]) -> list[str]:
     days = list(output["days"].items())
+    now = [f"The processor is at {output['processor_now']:g} °C now."] if output.get("processor_now") is not None else []
     if not days:
-        return ["There are no readings yet. The jobs worker takes one every six hours."]
+        return now or ["There are no readings yet. The jobs worker takes one every six hours."]
     lines = [f"Hottest in the last {len(days)} days: {max(value for _, value in days):g} C. Last, on {_day(days[-1][0])}: {days[-1][1]:g} C."]
-    return lines + ([f"This week is {abs(output['change']):g} degrees {'warmer' if output['change'] > 0 else 'cooler'} than the last."] if output["change"] else [])
+    return now + lines + ([f"This week is {abs(output['change']):g} degrees {'warmer' if output['change'] > 0 else 'cooler'} than the last."] if output["change"] else [])
 
 
 def _page_lines(output: dict[str, Any]) -> list[str]:
@@ -113,8 +115,8 @@ def ask_capabilities() -> list[Capability]:
              (("what is coming up", {}), ("what is coming up this week", {}), ("what does my week look like", {}), ("how does my week look", {}), ("show me the week ahead", {}), ("what does next week look like", {"days": 14}), ("what are the next 3 days like", {"days": 3})), ("week ahead", "coming days", "next days", "next few days", "days ahead", "worry about"), days),
         make("system.backups", "How old each named backup is, and when one was last read back.", lambda ctx, given, now: {"items": [{key: each[key] for key in ("title", "path", "there", "days", "old", "proven")} for each in backups(ctx, now)]},
              lambda output: backup_lines(output["items"]), (("are my backups ok", {}), ("how old are my backups", {}), ("is my backup recent", {})), ("backups",)),
-        make("system.heat", "How warm this computer got day by day.", lambda ctx, given, now: heat(ctx.records.db, now), _heat_lines,
-             (("how warm did this computer get", {}), ("how hot did this computer get this week", {}), ("does this computer run hotter than before", {})), ("overheating",)),
+        make("system.heat", "How warm the processor is now, and how warm this computer got day by day.", lambda ctx, given, now: {**heat(ctx.records.db, now), "processor_now": processor_temperature()}, _heat_lines,
+             (("how warm is my processor", {}), ("how hot is the processor now", {}), ("what is the processor temperature", {}), ("how warm did this computer get", {}), ("how hot did this computer get this week", {}), ("does this computer run hotter than before", {})), ("overheating", "cpu temperature")),
         make("nepal.tax", "The next usual dates for VAT, TDS, tax instalments and the income tax return in Nepal.", lambda ctx, given, now: {"items": _taxes(city_today())}, _tax_lines,
              (("when is my next tax date", {}), ("when is vat due", {}), ("when is tds due", {}), ("when do I have to pay tax", {}), ("when is the income tax return due", {})), ("tax dates", "vat", "tds")),
         make("goals.evidence", "What was done lately for each goal, from finished tasks and time worked.", goals, _goal_lines,

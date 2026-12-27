@@ -1,0 +1,55 @@
+"""Which tools a sentence is probably about, where none of its words is in their names: "What do I have tomorrow?" does not say calendar.
+
+This only puts tools on the short list that the model sees with a request, first the surest. The model decides, and policy asks, as always.
+A tool that is missing there costs a second look, which is a second or more of silence for somebody who speaks.
+"""
+
+import re
+
+DAY = r"(?:today|tonight|tomorrow|(?:this|next) (?:week|month|morning|afternoon|evening|weekend)|(?:the |my )?(?:weekend|week|morning|afternoon|evening)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)? ?[ap]m|(?:on|by) the \w+)"
+ASKS = r"^(?:so |and |ok(?:ay)? |hey )*(?:what|when|how|who|which|where|do|does|did|am|is|are|have|has|was|can|could|show|tell|read|summari[sz]e)\b"
+MAKES = r"\b(?:put|schedule|book|arrange|plan|set up|fit in|block|reserve|i have|i've got|i am meeting|i'm meeting|i'm seeing|there is|there's|add)\b"
+MOVES = r"\b(?:move|push|postpone|reschedule|shift|delay|put off|bring forward|change|make)\b"
+
+TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for pattern, tools in (
+    (r"\bremind(?:er)? (?:me|us)\b|\bset (?:a|an|the|my) (?:timer|alarm|reminder)\b|\bwake me\b|\bdon'?t let me forget\b|सम्झाऊ|सम्झाउ", ("reminder.set",)),
+    (r"\b(?:cancel|delete|remove|forget|drop|clear|stop)\b.*\b(?:reminders?|alarms?|timers?)\b", ("reminder.cancel", "reminder.list")),
+    (MOVES + r".*\b(?:reminders?|alarms?|timers?)\b", ("reminder.move",)),
+    (r"\b(?:cancel|delete|remove|drop|clear|call off)\b.*\b(?:" + DAY + r"|appointment|meeting|event|call|everything|calendar)\b", ("calendar.cancel", "calendar.list")),
+    (MOVES + r".*\b(?:" + DAY + r"|hour|minutes|earlier|later|noon)\b", ("calendar.move",)),
+    (ASKS + r"(?!.*\b(?:weather|rain|cold|hot|spen[dt]|due|news|remind)\b).*\b(?:i|my|we|our|me|there|busy|free|planned|look)\b.*\b" + DAY + r"\b|" + ASKS + r".*\b(?:does|is) " + DAY + r" look\b|\b(?:my|the) (?:calendar|schedule|agenda|day|week)\b"
+     r"|(?:आज|भोलि|पर्सि|यो हप्ता).*(?:के|कति)", ("calendar.list",)),
+    (r"\b(?:e-?mail|mail)\b(?!.*\b(?:address|unread|inbox)\b)(?=.*\b(?:that|about|to|him|her|them|know|saying|and)\b)|\b(?:write|draft|reply|answer) (?:to |a |an |him|her|them|back)|मेल", ("drafts.write",)),
+    (r"\b(?:number|phone|e-?mail|address|birthday)\b.*\bis\b|\bhas a new\b|\bsave\b.*\b(?:number|e-?mail|address)\b", ("contacts.edit",)),
+    (r"\b(?:'s|s'|his|her|their)\b.*\b(?:number|phone|e-?mail|address|birthday)\b|\bhow (?:can|do) i reach\b|\bwho is\b", ("contacts.card",)),
+    (r"^(?:.*\b(?:note|log) (?:that )?)?i(?:'ve| have)?(?: just)? (?:spent|paid|bought)\b.*\d|खर्च ग", ("money.spent",)),
+    (r"\b(?:what|how much|where|which|did|compare)\b.*\b(?:spen[dt]|spending|expenses|money|cost me)\b", ("spending.summary",)),
+    (r"\bbudget of\b|\b(?:add|make|create|new)\b.*\b(?:task|to-?do|bill|habit)\b|\bi (?:need|have) to\b.*\b(?:by|before|until)\b", ("records.add",)),
+    (r"\b(?:mark|tick|log)\b.*\b(?:done|finished|paid|complete)|\b(?:log|note) that i\b(?!.*\b(?:spent|paid|bought)\b)|^i(?:'ve| have)?(?: just)? (?:finished|took|taken|did|done|completed|watered|cleaned)\b", ("records.log",)),
+    (r"\b(?:focus on|most important|priorit|first thing to do|start with)", ("brief.daily",)),
+    (r"\b(?:shopping|to buy|grocer|we're out of|we are out of|run out of)", ("todo.board_add", "todo.board")),
+    (r"\b(?:what does|what is in|what's in|summari[sz]e|read(?: me)?|sum up)\b.*\b(?:file|document|pdf|contract|letter|invoice|paper|report)\b", ("files.read",)),
+    (r"\b(?:open|show(?: me)?)\b.*\b(?:folder|file|picture|photo|document|pdf|film|video|downloads)\b", ("files.open",)),
+    (r"\b(?:shut ?down|turn off|power off|switch off|restart|reboot)\b.*\b(?:computer|machine|laptop|pc)\b", ("power.off",)),
+    (r"\b(?:do not disturb|don't disturb|pop-?ups?|notifications?|focus session|leave me alone|quiet for)\b", ("focus.quiet",)),
+    (r"\bi copied\b|\bclipboard\b", ("screen.copied",)),
+))
+RULES = tuple((re.compile(pattern, re.I), tools) for pattern, tools in TABLE)
+ADDS = re.compile(MAKES + r".*\b" + DAY + r"\b", re.I)
+QUESTION = re.compile(ASKS, re.I)
+NOT_AN_EVENT = re.compile(r"^(?:please )?(?:remind me|set (?:a|an|the|my) (?:timer|alarm|reminder)|wake me|add .* list\b|add a (?:task|to-?do)\b)", re.I)
+MOST = 4
+
+
+def meant(text: str) -> list[str]:
+    """At most `MOST` tools. A request with "and" in it is read part by part, since each may need another one."""
+    plain = " ".join(text.replace("’", "'").split())
+    parts = [part for part in re.split(r"\s*[;.!?]\s+|,? and (?:then |also )?|,? then ", plain) if part.strip()]
+    found: list[str] = []
+    for part in [plain, *(parts if len(parts) > 1 else [])]:
+        if ADDS.search(part) and not QUESTION.match(part) and not NOT_AN_EVENT.search(part):
+            found.append("calendar.add_event")
+        for pattern, tools in RULES:
+            if pattern.search(part):
+                found += tools
+    return list(dict.fromkeys(found))[:MOST]

@@ -203,12 +203,21 @@ class ConversationTests(TalkCase):
         self.assertEqual(first, again)
         self.assertTrue(more.startswith("This is a sentence"))
 
+    def test_short_things_are_read_in_a_row(self):
+        self.assertEqual(talk.in_a_row("Shopping:\n- bread\n- salt\n- rice flour\nThat is all"), "Shopping: bread, salt and rice flour.\nThat is all")
+        for text in ("- one\n- two", "- a longer line of a list\n- another line of a list\n- a third line of it", "- 9:30, call\n- 10:30, lunch\n- 11:30, gym", "No list."):
+            self.assertEqual(talk.in_a_row(text), text)
+        session = Session()
+        session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="Shopping:\n" + "\n".join(f"- {each}" for each in "bread salt tea soap rice eggs".split()))
+        self.talk("One.", "Goodbye.", session=session).converse()
+        self.assertEqual(self.mouth.spoken[0], "Shopping: bread, salt, tea, soap, rice and eggs.")
+
     def test_a_listing_is_begun_and_not_recited(self):
         session = Session()
-        session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="\n".join(f"- item {number}" for number in range(1, 9)))
+        session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="\n".join(f"- item {number} of the things to do" for number in range(1, 9)))
         self.talk("One.", "Go on.", "Goodbye.", session=session).converse()
-        self.assertEqual(self.mouth.spoken[0], "item 1. item 2. item 3. The rest is on the screen. Say go on, and I read it.")
-        self.assertTrue(self.mouth.spoken[1].startswith("item 4."))
+        self.assertEqual(self.mouth.spoken[0], "item 1 of the things to do. item 2 of the things to do. item 3 of the things to do. The rest is on the screen. Say go on, and I read it.")
+        self.assertTrue(self.mouth.spoken[1].startswith("item 4 of"))
 
     def test_a_long_error_is_for_the_screen(self):
         session = Session()

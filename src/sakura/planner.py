@@ -49,7 +49,7 @@ from .providers import ChatRequest, ContextOverflow, ProviderError
 from .service import ModelServiceError
 from .said import wrong_day
 from .session import SessionError, SessionLimitError
-from .shelf import FIND_ID, USE_NAME, USE_TOOL, Shelf
+from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context
 from .suggestions import examples_for
 from .system import local_timezone_name
@@ -318,6 +318,10 @@ class Planner:
         except Exception:
             pass
 
+    def _roomy(self) -> bool:
+        """The same for the warm-up and for every request, or the model server would read the start anew."""
+        return self.config.role_context_length(self.config.default_role) >= ROOMY
+
     def _tools(self, session_runtime: Any, locality: str) -> tuple[list[dict[str, Any]], str]:
         """The tools this session may use, and the rules that go with them."""
         tools, left_out = [], False
@@ -336,7 +340,7 @@ class Planner:
         rules = (PLAN_RULE if PLAN_TOOL in names else "") + (APPOINTMENT_RULE if {APPT_TOOL, REMIND_TOOL} <= names else "") + (REMOTE_LEFT_OUT if left_out else "") + (BROWSER_RULE if BROWSER_TOOL in names else "")
         if locality != "local":
             return tools, rules
-        shelf_rule = self.shelf.rule(self._allows(session_runtime))
+        shelf_rule = self.shelf.rule(self._allows(session_runtime), self._roomy())
         if shelf_rule:
             tools.append(USE_TOOL)
         return tools, (SEARCH_RULE if SEARCH_TOOL in names else NO_SEARCH_RULE) + rules + shelf_rule
@@ -841,7 +845,7 @@ class Planner:
                 messages = store.get_messages(conversation_id)
                 turns = earlier_turns(messages, self._approval_outcome)
                 used = [name for row in messages for name in (row.get("metadata") or {}).get("tools", ())]
-            offer = self.shelf.offer(text, used, self._allows(session_runtime)) if local else ""
+            offer = self.shelf.offer(text, used, self._allows(session_runtime), self._roomy()) if local else ""
             notes = self._notes(resolved.provider_config.locality, session_runtime)
             if local and piped is None:
                 local_sources = knowledge.gather(

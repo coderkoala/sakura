@@ -14,7 +14,7 @@ from .goals import HORIZONS
 from .records import parse_day
 from .verify import VerificationResult
 
-_NOISE = {"next", "upcoming", "the", "a", "an", "my", "with", "event", "appointment", "meeting", "note", "about", "that", "is", "to"}
+_NOISE = {"next", "upcoming", "the", "a", "an", "my", "with", "event", "appointment", "meeting", "note", "about", "that", "is", "to", "on", "at", "from", "this", "of"}
 
 
 def _words(text: str) -> set[str]:
@@ -60,13 +60,19 @@ def _said(event: dict[str, Any]) -> str:
     return f"{start:%A %-d %B}{'' if start.year == city_today().year else f' {start.year}'}, {start:%H:%M} to {end:%H:%M}"
 
 
+def _near(event: dict[str, Any]) -> str:
+    """`tomorrow, `: people name a day this way, too. Nothing for a day further off."""
+    name = _day_name(datetime.fromisoformat(event["start"]).date(), city_today())
+    return f"{name}, " if name in ("today", "tomorrow") else ""
+
+
 def _event(ctx: CapabilityContext, what: str) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     coming = [_shown(each) for each in _calendar(ctx).list_events(from_date=city_today().isoformat()) if datetime.fromisoformat(each["end"]) > now]
-    named = [each for each in coming if _words(what) and _words(what) <= set(re.findall(r"[^\W_]+", f"{each['title']} {_said(each)}".casefold()))]
+    named = [each for each in coming if _words(what) and _words(what) <= set(re.findall(r"[^\W_]+", f"{each['title']} {_near(each)} {_said(each)}".casefold()))]
     if named and "#" in named[0]["uid"] and len({each["uid"].partition("#")[0] for each in named}) == 1:
         return named[0]  # the next time of one that repeats
-    return next((each for each in coming if each["uid"] == what), None) or _one(coming, what, lambda each: f"{each['title']}, {_said(each)} [{each['uid']}]", "coming events")
+    return next((each for each in coming if each["uid"] == what), None) or _one(coming, what, lambda each: f"{each['title']}, {_near(each)}{_said(each)} [{each['uid']}]", "coming events")
 
 
 def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], datetime, datetime]:

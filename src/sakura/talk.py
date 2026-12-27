@@ -54,6 +54,7 @@ JUST_NOW = timedelta(minutes=10)
 MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
 MOST_TO_APPROVE = 60
 MOST_LINES = 3
+MOST_IN_A_ROW = 15  # short things of a list, such as what to buy
 MOST_WHEN_IT_FAILS = 25
 
 
@@ -198,6 +199,25 @@ def spoken(text: str, *, whole: bool = False) -> str:
     return " ".join(re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF←→]", " ", text).split())
 
 
+def in_a_row(text: str) -> str:
+    """A list of short things on lines of their own, the way somebody reads out what to buy: "bread, salt and tea"."""
+    out: list[str] = []
+    run: list[str] = []
+    for line in [*text.splitlines(), ""]:
+        item = re.fullmatch(r"\s*[-*•] ([^\n:;,]{1,30})", line)
+        if item and len(item[1].split()) <= 3:
+            run.append(item[1].strip().rstrip("."))
+            continue
+        if 3 <= len(run) <= MOST_IN_A_ROW:
+            row = f"{', '.join(run[:-1])} and {run[-1]}."
+            out = [*out[:-1], f"{out[-1]} {row}"] if out and out[-1].rstrip().endswith(":") else [*out, row]
+        else:
+            out += [f"- {each}" for each in run]
+        run = []
+        out.append(line)
+    return "\n".join(out[:-1])
+
+
 def pieces(text: str) -> list[str]:
     """Sentences. The first is short where it can be, so that the voice starts soon."""
     out = [each.strip() for each in re.split(r"(?<=[.!?;।])\s+(?=\S)", text) if each.strip()]
@@ -324,6 +344,7 @@ class Talk:
     # speaking
 
     def say(self, text: str, most: int = MOST_WORDS) -> bool:
+        text = in_a_row(text)
         lines = [each for each in text.splitlines() if spoken(each)]
         if len(lines) > MOST_LINES + 1:  # a listing: its beginning, and the rest for "go on"
             deep, count = [len(each) - len(each.lstrip()) for each in lines], MOST_LINES
@@ -430,11 +451,13 @@ class Talk:
         if result.status == "cancelled":
             said = "Stopped."
         note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" else ""
-        said = f"{note} {said}".strip()
+        aloud = result.answer or said
+        if note:
+            said, aloud = (f"{note} {truth.without_claims(each)}".strip() for each in (said, aloud))
         self.tell("sakura", said)
         if self._next is None and result.status != "cancelled":
             if result.status == "succeeded":
-                self.say(f"{note} {result.answer}".strip() if result.answer else said)
+                self.say(aloud)
             elif len(said.split()) <= MOST_WHEN_IT_FAILS:
                 self.say(said)
             else:

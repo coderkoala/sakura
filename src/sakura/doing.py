@@ -30,7 +30,7 @@ from .jobs import JobError, is_weekend, next_month, parse_when
 from .memory import MemoryError as NoteError
 from .alarm import AGAIN
 from .opening import _start
-from .phonebox import _boards, board, board_of
+from .phonebox import _boards, board, list_meant
 from .records import KINDS, RecordError, clean_fields, line, parse_day
 from .verify import VerificationResult
 
@@ -252,7 +252,7 @@ def _forgotten(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, A
 
 def _with_undo(ctx: CapabilityContext, name: str, effect: str, **change: Any) -> dict[str, Any]:
     here = SimpleNamespace(db=ctx.records.db)
-    path = board_of(here, name)
+    path = list_meant(here, name)
     before = path.read_text(encoding="utf-8") if path else None
     output = board(here, name, **change)
     return {**output, "_undo": [{"kind": "file_restore", "path": output["file"], "content": before}], "_undo_summary": effect}

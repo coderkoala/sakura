@@ -77,11 +77,7 @@ def _read_temperature(path: Path) -> float | None:
         value = float(raw)
     except ValueError:
         return None
-    if not -100.0 <= value <= 1000.0:
-        return None
-    # Linux thermal/hwmon sensors normally report millidegrees Celsius.
-    if abs(value) > 250:
-        value /= 1000.0
+    value /= 1000.0  # both kinds of sensors give thousandths of a degree
     if not -50.0 <= value <= 200.0:
         return None
     return round(value, 1)
@@ -119,6 +115,16 @@ def _thermal_readings() -> list[dict[str, Any]]:
             label = _read_text(label_path) or name
             readings.append({"source": "hwmon", "label": label, "temperature_c": value})
     return readings
+
+
+PROCESSOR = ("k10temp", "coretemp", "zenpower", "cpu_thermal", "x86_pkg_temp")
+
+
+def processor_temperature(root: Path = Path("/sys/class")) -> float | None:
+    """The warmest sensor of the processor now, or None where it has none that Linux knows."""
+    found = [_read_temperature(item) for chip in root.glob("hwmon/hwmon*") if _read_text(chip / "name") in PROCESSOR for item in chip.glob("temp*_input")]
+    found += [_read_temperature(zone / "temp") for zone in root.glob("thermal/thermal_zone*") if _read_text(zone / "type") in PROCESSOR]
+    return max((each for each in found if each is not None), default=None)
 
 
 def _temperature_readings(gpus: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:

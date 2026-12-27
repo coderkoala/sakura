@@ -110,6 +110,14 @@ class AmendTests(unittest.TestCase):
         self.assertEqual(datetime.fromisoformat(moved["start"]).date(), other)
         self.assertEqual(self.do("calendar.move", what=moved["uid"], time="12:00")["event"]["uid"], moved["uid"])
 
+    def test_an_event_by_its_day(self):
+        self.app.calendar.add_event("Lunch with Sita", f"{self.day + timedelta(days=1)}T07:15:00", f"{self.day + timedelta(days=1)}T08:15:00")
+        day = self.day + timedelta(days=1)
+        self.do("calendar.cancel", what=f"Lunch with Sita on {day:%A}")
+        self.app.calendar.add_event("Walk", f"{city_today() + timedelta(days=1)}T07:15:00", f"{city_today() + timedelta(days=1)}T08:15:00")
+        self.do("calendar.cancel", what="the walk tomorrow")
+        self.assertNotIn(self.ask("calendar.cancel", what="team call tomorrow at nine").status, ("approval_required", "succeeded"))
+
     def test_the_card_shows_local_time(self):
         args = {"summary": "Lunch", "start": f"{self.day}T13:00:00", "end": f"{self.day}T14:00:00", "timezone": "Asia/Kathmandu"}
         preview = self.ask("calendar.add_event", **args).preview

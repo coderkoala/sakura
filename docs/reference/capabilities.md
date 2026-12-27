@@ -458,7 +458,7 @@ An argument with `*` is needed.
 | `system.backups` | How old each named backup is, and when one was last read back. |  | read | no |
 | `system.board` | What is wrong with this computer, what changed since yesterday, and when a disk is full. |  | read | no |
 | `system.checkup` | Check this computer's disk, memory, temperature, failed services and recent log errors; verdict first. |  | read | no |
-| `system.heat` | How warm this computer got day by day. |  | read | no |
+| `system.heat` | How warm the processor is now, and how warm this computer got day by day. |  | read | no |
 | `system.keys` | Age and end of the SSH and GPG keys here, never their content. |  | read | no |
 | `system.status` | Collect this computer's status: CPU, memory, disk and optional GPU facts. | `include_gpu` | read | no |
 | `system.support` | Until when this Ubuntu gets updates. |  | read | no |

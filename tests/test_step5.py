@@ -118,6 +118,20 @@ fi
         }
 
 
+class SensorTests(unittest.TestCase):
+    def test_sensors_give_thousandths_of_a_degree(self):
+        with tempfile.TemporaryDirectory() as folder:
+            chip = Path(folder) / "hwmon" / "hwmon3"
+            chip.mkdir(parents=True)
+            (chip / "name").write_text("k10temp\n")
+            for number, raw in (("1", "42750\n"), ("2", "61000\n"), ("3", "900000\n"), ("4", "nothing\n")):
+                (chip / f"temp{number}_input").write_text(raw)
+            self.assertEqual([checkups._read_temperature(chip / f"temp{number}_input") for number in "1234"], [42.8, 61.0, None, None])
+            self.assertEqual(checkups.processor_temperature(Path(folder)), 61.0)
+            (chip / "name").write_text("nvme\n")
+            self.assertIsNone(checkups.processor_temperature(Path(folder)))
+
+
 class CheckupTests(Step5Case):
     def answer(self, text):
         return answer_now(self.app, text)

@@ -8,10 +8,15 @@ from typing import Any
 
 NOTHING = "Nothing was changed just now."
 NOT_RUN = {"invalid_arguments", "denied", "approval_required", "not_found", "blocked"}
-_DONE = r"(?:added|set|booked|saved|noted|logged|scheduled|cancell?ed|deleted|removed|moved|sent|written|drafted|created|updated|changed|turned|switched|paid|ticked|recorded|copied|renamed|started|stopped|put)"
+_DONE = r"(?:added|set|booked|saved|noted|logged|scheduled|cancell?ed|deleted|removed|moved|sent|written|drafted|created|updated|changed|turned|switched|paid|ticked|recorded|copied|renamed|started|stopped|put|gone)"
 CLAIM = re.compile(rf"\bI(?:'ve| have)?(?: just| now| also)* {_DONE}\b|(?:^|[.!?]\s+)(?:All )?(?:done|{_DONE})\b|\b(?:is|are|'s|'re)(?: now| all)* (?:{_DONE}|(?:on|off|in) (?:your|the) [\w ]{{0,20}}(?:list|calendar|outbox))\b", re.I)
 ASKS = re.compile(r"(?:hey |so |and |ok(?:ay)? )*(?:what|when|who|whose|where|which|why|how|did|do|does|is|are|was|were|have|has|had|am|tell me|show|read|list)\b", re.I)
 SAID_SO = re.compile(r"\bnothing (?:was|has|is|got|ran|changed|went)\b|\bno changes?\b", re.I)
+
+
+def without_claims(answer: str) -> str:
+    """What is left of an answer after `NOTHING`: "Nothing was changed. The reminder's gone." would say both."""
+    return " ".join(each for each in re.split(r"(?<=[.!?])\s+", answer) if not CLAIM.search(each) or each.rstrip().endswith("?"))
 
 
 def newest(app: Any) -> int:

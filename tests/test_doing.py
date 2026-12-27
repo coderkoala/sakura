@@ -94,6 +94,15 @@ class DoingTests(unittest.TestCase):
             self.assertEqual(self.ask(name, **args).status, "approval_required", name)
         self.assertEqual((self.app.jobs.list("scheduled"), self.app.captures.expenses(), len(self.app.records.list("subscription")), list((self.tmp / "Phone" / "Lists").iterdir())), ([], [], 1, []))
 
+    def test_the_grocery_list_is_the_shopping_list(self):
+        open_folder(self.app.db, str(self.tmp / "Phone"))
+        self.do("todo.board_add", what="milk", name="Shopping")
+        self.assertEqual(self.do("todo.board_add", what="eggs", name="grocery")["name"], "Shopping")
+        self.assertEqual(self.ask("todo.board", name="the grocery list").output["open"], ["milk", "eggs"])
+        self.assertEqual(self.ask("todo.board", name="films").status, "failed")
+        self.do("todo.board_add", what="flour", name="Groceries")  # still the same one
+        self.assertEqual([each.name for each in (self.tmp / "Phone" / "Lists").iterdir()], ["Shopping.txt"])
+
     def test_a_reminder_of_the_same_day_about_the_same_is_named(self):
         self.do("reminder.set", message="Haircut on Friday", when="tomorrow 10am")
         self.do("reminder.set", message="Water the plants", when="tomorrow 10am")

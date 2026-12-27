@@ -10,6 +10,7 @@ import re
 from collections import Counter
 from typing import Any, Callable, Iterable
 
+from .meant import meant
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .context import estimate_tokens
 from .nepali_words import days, in_english, split
@@ -37,13 +38,16 @@ USE_TOOL = {
     },
 }
 ADD_IS = "calendar.add_event"
-REMIND = "reminder.set"
-PUT_ON_A_DAY = re.compile(r"\b(?:put|schedule|book|add|plan|arrange|set up|i have|i've got|there is|there's)\b.*\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)? ?[ap]m)\b", re.I)
 # What people say next is often about what was just done: "make it four".
 FOLLOWS = {ADD_IS: ("calendar.move", "calendar.cancel"), "calendar.move": ("calendar.cancel",), "reminder.set": ("reminder.move", "reminder.cancel"), "money.spent": ("money.correct",),
            "drafts.write": ("drafts.open", "drafts.delete"), "drafts.queue": ("drafts.open", "drafts.delete"), "files.search": ("files.read",), "lookup.find": ("files.read",), "nepal.weather": ("nepal.feed",), "nepal.news": ("nepal.feed",), "nepal.world_news": ("nepal.feed",), "nepal.air": ("nepal.feed",), "nepal.towns": ("nepal.feed",), "money.rates": ("nepal.feed",),
            "todo.board_add": ("todo.board",), "todo.board": ("todo.board_add",)}
 SHORT = 6  # words
+# In the fixed part of the prompt, which the model server reads once and keeps: there they cost nothing with each request, and nobody has to guess which one is meant.
+EVERYDAY = ("calendar.list", ADD_IS, "calendar.move", "calendar.cancel", "reminder.set", "reminder.list", "reminder.move", "reminder.cancel", "todo.board_add", "todo.board", "todo.board_done", "records.add", "records.log",
+            "money.spent", "spending.summary", "contacts.card", "contacts.edit", "drafts.write", "files.read", "files.open", "brief.daily", "focus.quiet", "screen.copied", "power.off")
+FEWER = 2  # further tools listed when one of every day fits already
+ROOMY = 16_000  # tokens of context from which there is room for them
 OFFERED = 6  # tools listed below a message, at most
 FOUND = 8  # tools that `tools.find` shows
 MORE_NAMES = 14  # of one subject, by name only
@@ -127,7 +131,10 @@ class Shelf:
         servers = sorted({subject(name) for name in self.capabilities if name.startswith("mcp.") and allows(name)})
         return "; ".join(f"mcp.{name}" + (f" ({self.about[name]})" if self.about.get(name) else "") for name in servers)
 
-    def rule(self, allows: Callable[[str], bool]) -> str:
+    def everyday(self, allows: Callable[[str], bool]) -> list[str]:
+        return [name for name in EVERYDAY if name in self.capabilities and allows(name)]
+
+    def rule(self, allows: Callable[[str], bool], roomy: bool = False) -> str:
         """What the fixed prompt says about the shelf: the subjects, not the tools."""
         if not self.subjects(allows):
             return ""
@@ -135,7 +142,9 @@ class Shelf:
         own = ", ".join(self.subjects(lambda name: allows(name) and not name.startswith("mcp.")))
         there = f"Places of the user that only their own tools reach: {servers}. " if servers else ""
         look = f" If none of those fits, look with cap_tools__find before you say that you cannot {'find or do it' if servers else 'do something'}." if allows(FIND_ID) else ""
-        return (
+        listed = "\n".join(line(self.capabilities[name], brief=True) for name in self.everyday(allows)) if roomy else ""
+        always = f"Always there, with {USE_NAME}, without looking for them first:\n{listed}\n" if listed else ""
+        return always + (
             f"There are more tools{f', about: {own}' if own else ''}. {there}Sakura lists the ones that may fit below a message, and you run "
             f"them with {USE_NAME}. Use one only when the user wants this computer looked at or changed{', or the answer may be in such a place' if servers else ''}.{look}\n"
         )
@@ -182,25 +191,26 @@ class Shelf:
         """The subjects that a text names, such as `files` in "it is in my files", or by a word of what the user says a server is for."""
         return list(dict.fromkeys(name for word in words(text) for name in self._subjects.get(word, ())))
 
-    def offer(self, text: str, used: Iterable[str] = (), allows: Callable[[str], bool] = lambda capability_id: True) -> str:
-        """What to add below the user's message: the tools that may fit, and those used earlier in the conversation."""
+    def offer(self, text: str, used: Iterable[str] = (), allows: Callable[[str], bool] = lambda capability_id: True, roomy: bool = False) -> str:
+        """What to add below the user's message: the tools that may fit, and those used earlier in the conversation. `roomy`: those of every day are known already."""
+        known = set(self.everyday(allows)) if roomy else set()
         last = [name for name in dict.fromkeys(reversed(list(used))) if name in self.capabilities][:2]
         earlier = [name for each in last for name in (each, *FOLLOWS.get(each, ())) if name in self.capabilities and allows(name)][:4]
-        if ADD_IS in self.capabilities and allows(ADD_IS) and PUT_ON_A_DAY.search(text):  # "dinner with Ramesh on Friday" has no word of the calendar in it
-            first = [ADD_IS]
-        elif len(text.split()) <= SHORT:  # "and lentils too" is about what was just done
+        first = [name for name in meant(text) if name in self.capabilities and allows(name)]
+        if not first and len(text.split()) <= SHORT:  # "and lentils too" is about what was just done
             first = earlier
-        else:
-            first = []
-        if REMIND in self.capabilities and allows(REMIND) and re.search(r"\bremind me\b", text, re.I):  # one part of a longer request, too
-            first = [REMIND, *(each for each in first if each != ADD_IS)]
         fitting = [capability.id for capability in self.find(text, allows)[: max(2, OFFERED - len(earlier))]]
         lines, listed = [], []
         room = OFFER_TOKENS - estimate_tokens("\n".join([OFFER_TITLE, *self._others(text, (), allows)]))
-        for name in dict.fromkeys([*first, *fitting, *earlier]):
+        if likely := [name for name in dict.fromkeys([*first, *fitting, *earlier]) if name in known]:
+            lines.append(f"- Of those that are always there: {', '.join(likely)}")
+            listed += likely
+        others = [name for name in dict.fromkeys([*first, *fitting, *earlier]) if name not in known]
+        room = min(room, OFFER_TOKENS // 3) if likely else room
+        for name in others[:FEWER] if likely else others:
             text_line = line(self.capabilities[name], brief=True)
             room -= estimate_tokens(text_line) + 1
-            if room < 0:
+            if room < 0 and name not in first[:2]:  # both halves of "book a call and remind me" have to be there
                 break
             lines.append(text_line)
             listed.append(name)

@@ -12,6 +12,9 @@
 - Fixed: a program for speech that ended while it started was sometimes taken as ready.
 - New: read what you copied, after a yes each time, and copy a text (`screen.copied`, `screen.copy`).
 - New: ask what a document says, or for a summary: text, PDF, Word and EPUB (`files.read`).
+- Quicker answers: the tools of every day are in the fixed part of the prompt when the model has 16,000 tokens of context or more, so that no second round is needed to look for them.
+- Fixed: temperatures of the processor and of disks were never read on Linux, and so never warned about. "How warm is my processor?" now has an answer.
+- An event can be named with its day ("the lunch with Sita on Friday"), "the grocery list" is the shopping list, and a short list is read out in one go.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

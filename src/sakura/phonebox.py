@@ -221,6 +221,18 @@ def board_of(app: Any, name: str) -> Path | None:
     return next((each for each in sorted(_boards(app).glob("*.txt")) if not each.is_symlink() and each.stem.lower() in (plain, name.lower())), None)
 
 
+GROCERIES = {"shopping", "grocery", "groceries", "shopping list", "grocery list"}
+
+
+def list_meant(app: Any, name: str) -> Path | None:
+    """What somebody who speaks calls a list: "the grocery list" is Shopping when there is no other for groceries. Files from a phone are matched by `board_of` alone."""
+    if found := board_of(app, name):
+        return found
+    plain = re.sub(r"^(?:the|my) ", "", " ".join(name.lower().split()))
+    names = [plain.removesuffix(" list"), *(sorted(GROCERIES) if plain in GROCERIES else [])]
+    return next((found for each in names if (found := board_of(app, each))), None)
+
+
 def rows_of(text: str) -> list[tuple[bool, str]]:
     out: dict[str, tuple[bool, str]] = {}
     for line in text.splitlines()[:2000]:
@@ -252,7 +264,7 @@ def merged(path: Path, text: str) -> str:
 def board(app: Any, name: str, *, add: list[str] | None = None, done: str | None = None, clear: bool = False) -> dict[str, Any]:
     if not re.fullmatch(r"[^\W_][\w &'-]{0,60}", name):
         raise DeviceError("a list has a plain name, such as Shopping")
-    path = board_of(app, name)
+    path = list_meant(app, name)
     if path is None:
         if not add:
             known = [each.stem for each in sorted(_boards(app).glob("*.txt"))]
