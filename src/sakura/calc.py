@@ -248,12 +248,25 @@ def _tokens(text: str) -> list[str]:
     return NUMBER.findall(text)
 
 
+def _rounded(token: str) -> set[str]:
+    """A number as it reads once float noise is cleared: rounded to a few decimal places and to the nearest whole."""
+    try:
+        value = Decimal(token.translate(DIGITS).replace(",", ""))
+    except (InvalidOperation, ValueError):
+        return set()
+    out = set()
+    for places in range(0, 7):
+        out.add(_canon(str(value.quantize(Decimal(1).scaleb(-places)))))
+    return out
+
+
 def uncalculated(question: str, answer: str, calculations: list[dict[str, Any]]) -> list[str]:
     """The numbers in an answer that are neither in the question nor in a calculation that was made."""
     known = {_canon(token) for token in _tokens(question)}
     for calculation in calculations:
-        known.update(_canon(token) for token in _tokens(str(calculation.get("code", ""))))
-        known.update(_canon(token) for token in _tokens(str(calculation.get("result", ""))))
+        for token in (*_tokens(str(calculation.get("code", ""))), *_tokens(str(calculation.get("result", "")))):
+            known.add(_canon(token))
+            known.update(_rounded(token))  # 3400*1.15 is 3910.0000000000005 in float; "3,910" is still that result
     today = date.today()
     known.update({str(today.year), str(today.month), str(today.day)})
     found: list[str] = []

@@ -316,6 +316,9 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(uncalculated("17.5% of 23480", "`404` is code", [{"code": "23480 * 0.175", "result": "4109.0"}]), [])
         self.assertEqual(doubts("make it 4", "Moved to 16:00-17:00, a reminder at 15:30 and 11 pm", [{"code": "1", "result": "1"}]), "")
         self.assertEqual(doubts("17.5% of 23480", "4109 and 404", [{"code": "23480 * 0.175", "result": "4109.0"}]).split(".")[0], "Not calculated: 404")
+        # Float noise in a result must not make the clean figure look uncalculated (3400*1.15 == 3910.0000000000005).
+        self.assertEqual(uncalculated("3400 plus 15%", "3,910", [{"code": "3400*1.15", "result": "3910.0000000000005"}]), [])
+        self.assertEqual(uncalculated("add 15%", "it is 3,910.00", [{"code": "3400*1.15", "result": "3910.0000000000005"}]), [])
 
     def test_a_calculation_does_not_count_as_looking_something_up(self):
         with FakeModel([
