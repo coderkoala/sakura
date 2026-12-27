@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import struct
 import sys
 import tempfile
 import threading
@@ -90,7 +91,7 @@ class Mouth:
 
     def __init__(self, *said):
         self.said, self.spoken, self.saying, self.on_event, self.rung = deque(said), [], "", None, 0
-        self.during = {}
+        self.during, self.hears_only_others = {}, False
 
     def next(self, timeout=None):
         if not self.said:
@@ -180,6 +181,14 @@ class ConversationTests(TalkCase):
                 self.mouth.during = {"Answer to One": heard}
                 talking.converse(once=True)
                 self.assertEqual(session.asked, asked)
+
+    def test_in_a_conversation_her_name_is_not_needed_to_interrupt(self):
+        for only_others, asked in ((True, ["One.", "No, I meant Friday."]), (False, ["One."])):
+            session = Session()
+            talking = self.talk("One.", session=session)
+            self.mouth.hears_only_others, self.mouth.during = only_others, {"Answer to One": "No, I meant Friday."}
+            talking.converse(once=True)
+            self.assertEqual(session.asked, asked)
 
     def test_again_and_go_on(self):
         session = Session()
@@ -341,6 +350,36 @@ class EarsTests(unittest.TestCase):
         made = self.open()
         made.say(["Sakura."])
         self.assertEqual((self.tmp / "played").read_bytes(), b"Sahkuhra.")
+
+    def test_she_speaks_lower_while_somebody_talks_over_her(self):
+        loud = struct.pack("<h", 10_000) * 24_000
+        made = ears.Ears(argv=[sys.executable, "-c", FAKE], microphone=False, sound=lambda rate: [sys.executable, "-c", "import sys; open(sys.argv[1], 'wb').write(sys.stdin.buffer.read())", str(self.tmp / "played")])
+        self.addCleanup(made.close)
+        sounds = ears.queue.Queue()
+        player = ears.subprocess.Popen(made._sound(24_000), stdin=ears.subprocess.PIPE)
+        made.loud = ears.LOW
+        sounds.put((player, loud))
+        sounds.put(None)
+        made._feed_player(sounds)
+        player.wait(10)
+        self.assertEqual(set(struct.unpack("<24000h", (self.tmp / "played").read_bytes())), {2000})
+
+    def test_echo_cancelling_is_opened_and_closed(self):
+        said = []
+
+        def pactl(*argv):
+            said.append(argv)
+            return {"load-module": "77\n", "list": f"7\tmodule-echo-cancel\tsource_name={ears.ECHO[0]} sink_name={ears.ECHO[1]}\n"}.get(argv[0], "")
+
+        with mock.patch.object(ears, "_pactl", pactl), mock.patch.object(ears.shutil, "which", return_value="/usr/bin/x"):
+            self.assertEqual(ears.open_echo(), "77")
+            self.assertEqual(said[1], ("unload-module", "7"))  # what a killed one left behind
+            made = self.open()
+            made._echo = "77"
+            made.close()
+        self.assertEqual(said[-1], ("unload-module", "77"))
+        with mock.patch.object(ears, "_pactl", return_value=""):
+            self.assertEqual(ears.open_echo(), "")
 
     def test_it_stops_at_once(self):
         made = self.open("import sys, time; sys.stdin.buffer.read(); time.sleep(60)")

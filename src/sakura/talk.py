@@ -238,6 +238,7 @@ class Talk:
         self._last: list[str] = []
         self._rest: list[str] = []
         self._token: CancelToken | None = None
+        self._all_mine = False  # in a conversation everything that is said is for Sakura
         self._next: str | None = None  # asked while Sakura was still speaking
         ears.on_event = self._meanwhile
 
@@ -254,6 +255,9 @@ class Talk:
             self._stop()
         elif asked == "" and (self.name or "sakura") not in saying or asked and words(asked) not in saying:  # called by name, mostly with something new
             self._next = asked
+            self._stop()
+        elif self._all_mine and asked is None and self.ears.hears_only_others and self._token is None and len(set(text.split()) - set(saying.split())) >= 2:
+            self._next = tidy(event["text"])  # in a conversation nobody has to be called to be interrupted
             self._stop()
         return True  # anything else is Sakura's own voice, or talk in the room
 
@@ -411,6 +415,7 @@ class Talk:
 
     def converse(self, *, once: bool = False, patience: float = 120.0) -> None:
         """Everything that is said is for Sakura, until a goodbye or a long silence."""
+        self._all_mine = True
         while (heard := self.hear(patience)) is not None:
             text = called(heard, self.name or "sakura")
             text = heard if text is None else text

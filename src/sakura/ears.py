@@ -6,6 +6,7 @@ the computer: it goes through a pipe into a program without a network (`voice_wo
 
 from __future__ import annotations
 
+import fcntl
 import json
 import math
 import os
@@ -15,6 +16,8 @@ import shutil
 import struct
 import subprocess
 import threading
+import time
+from array import array
 from contextlib import suppress
 from pathlib import Path
 from typing import Any, Callable
@@ -27,6 +30,8 @@ INSTALL = "bash scripts/install-voice.sh in Sakura's folder"
 RATE = 16_000
 SAID_AS = {"sakura": "Sahkuhra"}  # Saa-ku-ra. As it is written, the English voices say "sack-you-ra"
 CHUNK = 3200  # a tenth of a second
+PIECE = 2400  # a twentieth of a second of her voice
+LOW = 0.2
 
 
 class EarsError(ValueError):
@@ -45,6 +50,37 @@ def missing() -> str:
         return "bubblewrap is missing: sudo apt install bubblewrap"
     if not listener():
         return "no program for the microphone: install pipewire-bin, pulseaudio-utils or alsa-utils"
+    return ""
+
+
+ECHO = ("sakura_ears", "sakura_mouth")  # the microphone without what the loudspeaker plays, and the way to the loudspeaker that it needs for that
+
+
+def _pactl(*argv: str) -> str:
+    try:
+        done = subprocess.run(["pactl", *argv], capture_output=True, text=True, timeout=5, check=False, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return done.stdout if done.returncode == 0 else ""
+
+
+def open_echo(*more: str) -> str:
+    """Take Sakura's own voice out of the microphone. The number of the sound server's module, or nothing when it has none.
+
+    It is there only while Sakura listens, and nothing else uses it: the defaults of the desktop stay as they are."""
+    if not (shutil.which("pactl") and shutil.which("pw-record") and shutil.which("pw-play")):
+        return ""
+    for row in _pactl("list", "short", "modules").splitlines():  # left behind by one that was killed
+        if f"source_name={ECHO[0]}" in row:
+            _pactl("unload-module", row.split()[0])
+    number = _pactl("load-module", "module-echo-cancel", "aec_method=webrtc", f"source_name={ECHO[0]}", f"sink_name={ECHO[1]}", "rate=48000", "channels=1", *more).strip()
+    if not number.isdigit():
+        return ""
+    for _ in range(20):
+        if ECHO[0] in _pactl("list", "short", "sources") and ECHO[1] in _pactl("list", "short", "sinks"):
+            return number
+        time.sleep(0.05)
+    _pactl("unload-module", number)
     return ""
 
 
@@ -119,7 +155,7 @@ def for_the_voice(text: str) -> str:
 class Ears:
     """The program for speech, the microphone and the loudspeaker. What is heard comes from `next`."""
 
-    def __init__(self, *, argv: list[str] | None = None, microphone: bool = True, voice: str = "bella", speed: str = "normal", sound: Callable[[int], list[str] | None] = player):
+    def __init__(self, *, argv: list[str] | None = None, microphone: bool = True, voice: str = "bella", speed: str = "normal", sound: Callable[[int], list[str] | None] = player, echo: Callable[[], str] = open_echo):
         if argv is None and (problem := missing()):
             raise EarsError(problem)
         self.voice, self.speed, self._sound = voice, SPEED[speed], sound
@@ -134,6 +170,8 @@ class Ears:
         self._mic: subprocess.Popen[bytes] | None = None
         self._sounds: queue.Queue[Any] = queue.Queue()
         self._closed = False
+        self._echo, self._open_echo = "", echo
+        self.loud = 1.0  # lower while somebody speaks over her
         self._worker = subprocess.Popen(argv or worker_argv(only_speak=not microphone), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self._ready = threading.Event()
         threading.Thread(target=self._read, daemon=True).start()
@@ -173,10 +211,16 @@ class Ears:
                 event = json.loads(body)
                 if event["event"] == "ready":
                     self._ready.set()
-                elif event["event"] == "said":
+                    continue
+                if event["event"] == "said":
                     if event["number"] == self._number:
                         self._done.set()
-                elif self.on_event is None or not self.on_event(event):
+                    continue
+                if event["event"] == "speech" and self._echo and self.saying:
+                    self.loud = LOW
+                elif event["event"] == "heard":
+                    self.loud = 1.0
+                if self.on_event is None or not self.on_event(event):
                     self.events.put(event)
         self._ready.set()
         self._done.set()
@@ -188,6 +232,9 @@ class Ears:
         argv = listener()
         if argv is None:
             raise EarsError("no program for the microphone: install pipewire-bin, pulseaudio-utils or alsa-utils")
+        self._echo = self._open_echo()
+        if self._echo:
+            argv = [argv[0], "--target", ECHO[0], *argv[1:]]
         self._mic = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         threading.Thread(target=self._listen, args=(self._mic,), daemon=True).start()
 
@@ -214,6 +261,10 @@ class Ears:
         """Whether this began while Sakura was speaking: then it may be Sakura."""
         return bool(self.saying) or event.get("began", 0.0) < self.spoke_until + 0.3
 
+    @property
+    def hears_only_others(self) -> bool:
+        return bool(self._echo)
+
     # speaking
 
     def _play(self, number: int, rate: int, sound: bytes) -> None:
@@ -224,7 +275,11 @@ class Ears:
                 argv = self._sound(rate)
                 if argv is None:
                     return
+                if self._echo:
+                    argv = [argv[0], "--target", ECHO[1], *argv[1:]]
                 self._player = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                with suppress(OSError, AttributeError):  # so that a lower voice is heard soon
+                    fcntl.fcntl(self._player.stdin, fcntl.F_SETPIPE_SZ, 4096)
             playing = self._player
             # A pipe holds little. A thread keeps the reader free, so that "stop" is heard while a long answer plays.
             self._sounds.put((playing, sound))
@@ -234,8 +289,12 @@ class Ears:
         while (item := sounds.get()) is not None:
             playing, sound = item
             with suppress(OSError, ValueError):
-                playing.stdin.write(sound)
-                playing.stdin.flush()
+                for at in range(0, len(sound), PIECE):
+                    part, loud = sound[at : at + PIECE], self.loud
+                    if loud != 1.0:
+                        part = array("h", [int(each * loud) for each in array("h", part)]).tobytes()
+                    playing.stdin.write(part)
+                    playing.stdin.flush()
         if playing is not None:  # the end of the sound: the player ends when it has played the rest
             with suppress(OSError, ValueError):
                 playing.stdin.close()
@@ -250,6 +309,7 @@ class Ears:
             self._number += 1
             number = self._number
             self.saying = " ".join(pieces)
+            self.loud = 1.0
             sounds = self._sounds = queue.Queue()
         self._done.clear()
         feeding = threading.Thread(target=self._feed_player, args=(sounds,), daemon=True)
@@ -307,5 +367,8 @@ class Ears:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+        if self._echo:
+            _pactl("unload-module", self._echo)
+            self._echo = ""
         with self._writing, suppress(OSError, ValueError):
             self._worker.stdin.close()  # type: ignore[union-attr]
