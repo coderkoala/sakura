@@ -82,7 +82,8 @@ Long answers are cut after a few sentences, and tables, links and folders are le
 What you say goes the same way as what you type: the same checks, approvals and log.
 
 - **A change on this computer that can be undone** can be approved by voice. Sakura reads out exactly what it will do, with every value, and asks "Shall I?".
-  Only a plain "yes", "go ahead" or the like counts. "Yes, but at ten" does not.
+  The same holds for several such changes at once, when each of
+  them can be undone. Only a plain "yes", "go ahead" or the like counts. "Yes, but at ten" does not.
 - **Everything else is decided on the screen:** what cannot be undone, commands, mail, other computers, and anything too long to read out. A video or a guest can say
   yes too. Without a voice (`reply` off), every approval is on the screen.
 

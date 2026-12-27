@@ -62,7 +62,7 @@ class SpokenTests(unittest.TestCase):
             ("See [the page](https://a.example/x?y=1)", "See the page."), ("https://www.ekantipur.com/news/1 has it", "ekantipur.com has it."),
             ("Due 2026-12-30", "Due Wednesday 30 December."), ("At 2026-12-30T19:05:00", "At Wednesday 30 December at 19:05."),
             ("Done\nprovenance: deterministic capability (x.y)", "Done."), ("451.6 GiB free (47% used)", "452 gigabytes free."), ("In /home/me/papers/tax.pdf", "In tax.pdf."),
-            ("```\nrm x\n```", "There is code on the screen."), ("| a | b |\n|---|---|\n| 1 | 2 |", "a b. 1 2."), ("नमस्ते।", "नमस्ते।"),
+            ("```\nrm x\n```", "There is code on the screen."), ("| a | b |\n|---|---|\n| 1 | 2 |", "a b. 1 2."), ("नमस्ते।", "नमस्ते।"), ("note 1: The passport is in the drawer\nnotes.txt:9: the passport", "The passport is in the drawer."), ("NPR 450.00 lunch [ 1]", "450 rupees lunch."),
         ):
             with self.subTest(text):
                 self.assertEqual(talk.spoken(text), said)
@@ -80,7 +80,7 @@ class SpokenTests(unittest.TestCase):
         said = talk.approval_words({"preview": {"effect": "Move report.pdf"}, "args": {"source": "report.pdf", "target": "/home/me/old (2024)/report.pdf", "force": False}})
         self.assertEqual(said, "Move report.pdf. target: /home/me/old (2024)/report.pdf.")
         said = talk.approval_words({"preview": {"effect": "run 2 steps", "steps": [{"effect": "add milk", "step": "todo.add milk"}, {"effect": "add rice", "step": "todo.add rice"}]}})
-        self.assertIn("1: add milk. todo.add milk. 2: add rice. todo.add rice", said)
+        self.assertIn("1: add milk. step: todo.add milk. 2: add rice. step: todo.add rice", said)
 
     def test_the_model_knows_that_it_is_read_out(self):
         self.assertIn("read out loud", system_prompt("x", model="m", locality="local", cwd="/", aloud=True))
@@ -201,6 +201,13 @@ class ConversationTests(TalkCase):
         self.assertEqual(first, again)
         self.assertTrue(more.startswith("This is a sentence"))
 
+    def test_a_listing_is_begun_and_not_recited(self):
+        session = Session()
+        session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="\n".join(f"- item {number}" for number in range(1, 9)))
+        self.talk("One.", "Go on.", "Goodbye.", session=session).converse()
+        self.assertEqual(self.mouth.spoken[0], "item 1. item 2. item 3. The rest is on the screen. Say go on, and I read it.")
+        self.assertTrue(self.mouth.spoken[1].startswith("item 4."))
+
     def test_a_long_error_is_for_the_screen(self):
         session = Session()
         session.ask = lambda text, cancel_token=None: PlanResult("failed", error="broken " * 40)
@@ -306,6 +313,16 @@ class ApprovalTests(TalkCase):
         self.assertFalse(self.decide("shell.run", {"command": "echo hello"}, "Yes.", "Yes."))
         self.assertEqual(self.on_screen, ["shell.run"])
         self.assertEqual(len(self.mouth.said), 2)  # she did not even listen for it
+
+    def test_a_plan_takes_a_yes_when_every_step_can_be_undone(self):
+        milk, rice = ("todo.board_add name=Shopping what=" + each for each in ("milk", "rice"))
+        self.assertIs(self.decide("plan.run", {"steps": [milk, rice]}, "Yes."), True)
+        self.assertIn("1: put milk on Shopping", self.mouth.spoken[0])
+        self.assertIn("2: put rice on Shopping", self.mouth.spoken[0])
+        self.assertNotIn("todo.board", self.mouth.spoken[0])
+        with mock.patch.object(talk, "can_go_back", side_effect=[True, False]):
+            self.assertFalse(self.decide("plan.run", {"steps": [milk, rice]}, "Yes."))
+        self.assertEqual(self.on_screen, ["plan.run"])
 
     def test_too_long_to_hear_is_decided_on_the_screen(self):
         self.assertFalse(self.decide("reminder.set", {"message": "word " * 70, "when": "+2h"}, "Yes."))

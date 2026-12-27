@@ -16,9 +16,10 @@ from difflib import SequenceMatcher
 from typing import Any, Callable
 
 from .capabilities import CapabilityError
-from .gateway_render import undoable
+from .gateway_render import can_go_back, undoable
 from .hotkey import HotkeySession, approval_text
 from .instant import find_match
+from .plans import PLAN_ID
 from .proc import CancelToken
 from .terminal import clean
 
@@ -41,6 +42,7 @@ LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
 MOST_TO_APPROVE = 60
+MOST_LINES = 3
 MOST_WHEN_IT_FAILS = 25
 
 
@@ -143,7 +145,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     """A text for the screen, as somebody would read it out. `whole` leaves nothing out: for what a yes is about."""
     text = re.sub(r"```.*?```", " There is code on the screen. ", clean(text), flags=re.S)
     text = re.sub(r"!?\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"(?: ?\[\d+\])+", "", text)
+    text = re.sub(r"(?: ?\[ *\d+\])+", "", text)
     if not whole:
         text = _shorter(text)
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
@@ -154,11 +156,16 @@ def spoken(text: str, *, whole: bool = False) -> str:
         if not line or re.fullmatch(r"[-=*_|:\s]+", line) or line.startswith("provenance:"):
             continue
         line = re.sub(r"^(?:[-*•]|#+|>)\s+", "", line)
+        if not whole:
+            if re.match(r"\S+\.\w{1,5}:\d+: ", line):  # a line of a file, for the eye
+                continue
+            line = re.sub(r"^note \d+: ", "", line)
         line = " ".join(re.sub(r"[*_`|#]+", " ", line).split())
         if line:
             lines.append(line if line[-1] in ".!?:;,।" else line + ".")
     text = " ".join(lines)
     text = re.sub(r"\bRs\.? ?([\d,.]*\d)", r"\1 rupees", text)
+    text = re.sub(r"\bNPR:? ?([\d,]*\d)(?:\.00\b)?", r"\1 rupees", text)
     text = re.sub(r"(\d) ?°C\b", r"\1 degrees", text)
     text = re.sub(r"(\d) ?%", r"\1 percent", text)
     text = re.sub(r"(\d) ?([KMGT])i?B\b", lambda each: f"{each[1]} {({'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
@@ -190,7 +197,24 @@ def portion(parts: list[str], most: int = MOST_WORDS) -> tuple[list[str], list[s
     return parts, []
 
 
-def approval_words(payload: dict[str, Any]) -> str:
+def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, Any]]]:
+    """Whether a spoken yes is enough: it can be undone, or it is a plan and each of its steps can. With the values of the steps."""
+    approval_id = payload.get("approval_id")
+    if not approval_id:
+        return False, []
+    if payload.get("capability_id") != PLAN_ID:
+        return undoable(app, approval_id), []
+    if (payload.get("preview") or {}).get("confirm"):
+        return False, []
+    ctx = app.executor.context()
+    try:
+        steps = app.registry.get(PLAN_ID).steps(payload["args"], ctx)
+        return bool(steps) and all(step.risk == {"read"} or can_go_back(step, args, ctx) for step, args in steps), [args for _step, args in steps]
+    except (KeyError, ValueError, CapabilityError):
+        return False, []
+
+
+def approval_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
     """Everything that a yes would be for. Every value that the preview does not name is read out too."""
     preview = payload.get("preview") or {}
 
@@ -199,7 +223,8 @@ def approval_words(payload: dict[str, Any]) -> str:
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
 
     if steps := preview.get("steps"):
-        return spoken(". ".join(f"{number}: {one(str(step.get('effect') or ''), {})}. {step.get('step')}" for number, step in enumerate(steps, start=1)), whole=True)
+        known = values if values and len(values) == len(steps) else [{"step": step.get("step")} for step in steps]
+        return spoken(". ".join(f"{number}: {one(str(step.get('effect') or ''), args)}" for number, (step, args) in enumerate(zip(steps, known), start=1)), whole=True)
     return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}), whole=True)
 
 
@@ -271,7 +296,12 @@ class Talk:
     # speaking
 
     def say(self, text: str, most: int = MOST_WORDS) -> bool:
-        now, self._rest = portion(pieces(spoken(text)), most)
+        lines = [each for each in text.splitlines() if spoken(each)]
+        if len(lines) > MOST_LINES + 1:  # a listing: its beginning, and the rest for "go on"
+            now, self._rest = portion(pieces(spoken("\n".join(lines[:MOST_LINES]))), most)
+            self._rest += pieces(spoken("\n".join(lines[MOST_LINES:])))
+        else:
+            now, self._rest = portion(pieces(spoken(text)), most)
         if self._rest:
             now = [*now, "The rest is on the screen. Say go on, and I read it."]
         self._last = now
@@ -286,11 +316,11 @@ class Talk:
 
     def approve(self, payload: dict[str, Any]) -> bool | str | None:
         """By voice when it can be undone, on the screen when it cannot."""
-        about = approval_words(payload)
-        approval_id = payload.get("approval_id")
-        by_voice = self.aloud and approval_id and undoable(self.app, approval_id) and len(about.split()) <= MOST_TO_APPROVE
+        enough, values = by_voice(self.app, payload)
+        about = approval_words(payload, values)
+        enough = self.aloud and enough and len(about.split()) <= MOST_TO_APPROVE
         self.tell("asks", approval_text(payload))
-        if not by_voice:
+        if not enough:
             if self.aloud:
                 self.ears.say(["This one needs you at the screen."])
             return self.decide(payload)

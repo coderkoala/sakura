@@ -53,13 +53,17 @@ def undoable(app: SakuraApp, approval_id: str) -> bool:
     try:
         record = app.approvals.get(approval_id)
         capability = app.registry.get(record["capability_id"])
-        risk = capability.dynamic_risk(record["args"], app.executor.context())
+        return can_go_back(capability, record["args"], app.executor.context()) and not (record.get("preview") or {}).get("confirm")
     except (ApprovalError, KeyError, ValueError, CapabilityError):
         return False
+
+
+def can_go_back(capability: Any, args: dict[str, Any], ctx: Any) -> bool:
+    risk = capability.dynamic_risk(args, ctx)
     if capability.alone or capability.id.split(".")[0] in ELSEWHERE:
         return False
-    can_go_back = bool(capability.rollback) and not re.match(r"(?i)none\b", capability.rollback) and "no automatic rollback" not in capability.rollback
-    return risk <= {"read", "modify"} and can_go_back and not (record.get("preview") or {}).get("confirm")
+    declared = bool(capability.rollback) and not re.match(r"(?i)none\b", capability.rollback) and "no automatic rollback" not in capability.rollback
+    return risk <= {"read", "modify"} and declared
 
 
 def ask_on_screen(
