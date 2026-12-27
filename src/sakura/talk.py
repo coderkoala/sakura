@@ -144,6 +144,8 @@ _LEADS = re.compile(r"^(?:(?:no|nope|nah|yes|yeah|okay|ok|sure|wait|sorry|actual
 AMENDS = re.compile(
     r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
+# A no with something after it that was not understood, such as "no, it can" for "no, at ten". "No, thanks" is only a no.
+NOT_THIS = re.compile(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
 WHAT = re.compile(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| it)?|once more|again|what was that|what did you say|come again)(?: please)?")
 
 
@@ -463,10 +465,25 @@ class Talk:
             if amends(asked or heard):
                 self._next = tidy(asked or heard)
                 return False
+            if NOT_THIS.fullmatch(words(asked or heard)):
+                self._instead()
+                return False
             if said is not None:
                 return said
             again = bool(WHAT.fullmatch(words(asked or heard)))
         return False
+
+    def _instead(self) -> None:
+        """Somebody said no and more than that. What they say now is the next request."""
+        token, self._token = self._token, None
+        try:
+            if self.ears.say(["All right, not that. How should it be?"]) and (heard := self.hear(ANSWER_WITHIN)):
+                asked = called(heard, self.name or "sakura")
+                text = tidy(asked or heard)
+                if not NO.fullmatch(words(text)) or amends(text):
+                    self._next = text
+        finally:
+            self._token = token
 
     # hearing
 
@@ -532,6 +549,8 @@ class Talk:
         if self._next is None and result.status != "cancelled":
             if result.status == "succeeded":
                 self.say(aloud)
+            elif result.status == "denied" and result.error == "approval declined by user":
+                self.say("Okay, I won't do that.")
             elif result.status in WITHOUT_A_MODEL:
                 self.say(WITHOUT_A_MODEL[result.status])
             elif len(said.split()) <= MOST_WHEN_IT_FAILS:

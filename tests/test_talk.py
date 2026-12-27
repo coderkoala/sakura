@@ -472,6 +472,23 @@ class ApprovalTests(TalkCase):
         self.assertIs(self.decide("reminder.set", {"message": "tea", "when": "+2h"}, "What?", "Yes."), True)
         self.assertEqual(self.mouth.spoken[0], self.mouth.spoken[1])  # the whole question again
 
+    def test_a_no_with_something_unclear_is_asked_about(self):
+        wanted = "reminder.set", {"message": "tea", "when": "+2h"}
+        self.assertIs(self.decide(*wanted, "No, it can.", "At ten."), False)
+        self.assertEqual((self.mouth.spoken[1], self.talking._next), ("All right, not that. How should it be?", "At ten."))
+        for then in ("No.", "Never mind.", None):
+            self.assertIs(self.decide(*wanted, "That's wrong.", then), False)
+            self.assertEqual(self.mouth.spoken[1], "All right, not that. How should it be?")
+            self.assertIsNone(self.talking._next)
+        for plain in ("No.", "No, thanks.", "No, stop.", "Don't.", "No, leave it."):
+            self.assertIs(self.decide(*wanted, plain), False)
+            self.assertEqual(len(self.mouth.spoken), 1, plain)
+
+    def test_what_was_misheard_is_never_a_yes(self):
+        """What the recogniser made of short answers in six voices, with noise and echo."""
+        for heard in ("Note.", "Jez.", "No, it can.", "No, I said fifty leav.", "six", "No, at half past sixth.", "Yes, it", ""):
+            self.assertIsNot(talk.answer_of(heard), True, heard)
+
     def test_a_yes_over_her_own_question_does_not_count(self):
         waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
         talking = self.talk(None)
