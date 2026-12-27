@@ -212,6 +212,42 @@ class ConversationTests(TalkCase):
         self.assertEqual(self.mouth.spoken, ["One moment.", "Here."])
 
 
+class AtOnceTests(TalkCase):
+    def test_timers(self):
+        for said, minutes in (("Set a timer for ten minutes.", 10), ("Start a timer for 25 minutes", 25), ("Timer for an hour.", 60), ("Set a 5 minute timer, please", 5), ("Set a timer for half an hour", 30),
+                              ("Set a timer.", None), ("Set a timer for zero minutes", None), ("Set a timer for a few minutes", None), ("What is a timer for?", None)):
+            with self.subTest(said):
+                self.assertEqual(talk.timer(said), minutes)
+        session = Session()
+        self.talk("Set a timer for ten minutes.", session=session).converse(once=True)
+        self.assertEqual(session.asked, [])
+        self.assertEqual([each["payload"]["message"] for each in self.app.jobs.list("scheduled")], ["The timer for 10 minutes is over"])
+        self.assertEqual(self.mouth.spoken, ["A timer for 10 minutes, from now."])
+
+    def test_keys_that_can_be_said(self):
+        for said, wanted in (("Pause the music.", ("player.control", {"action": "pause"})), ("Next song, please.", ("player.control", {"action": "next"})), ("Turn the volume down to 30%.", ("sound.set_volume", {"percent": 30})),
+                             ("Set the volume to forty-five per cent, please.", ("sound.set_volume", {"percent": 45})), ("Volume 40", ("sound.set_volume", {"percent": 40})),
+                             ("Brightness to seventy percent.", ("screen.set_brightness", {"percent": 70})), ("Turn it up.", ("sound.step", {"direction": "up"})), ("Mute the sound.", ("sound.mute", {"muted": True})), ("Lock the screen!", ("screen.lock", {}))):
+            with self.subTest(said), mock.patch.object(self.app.executor, "execute", return_value=SimpleNamespace(status="succeeded", ok=True, error=None)) as execute:
+                session = Session()
+                self.talk(said, session=session).converse(once=True)
+                self.assertEqual((execute.call_args.args[:2], session.asked), (wanted, []))
+                self.assertEqual(self.mouth.spoken, ["Done."])
+
+    def test_anything_more_is_for_the_model(self):
+        for said in ("Pause the music at ten.", "Lock the screen and delete my notes.", "Do not pause the music.", "Why is the screen locked?", "Set the volume to 300%.", "The sound is terrible.", "Run the shell command.", "Turn the volume down when I am in a call."):
+            with self.subTest(said), mock.patch.object(self.app.executor, "execute") as execute:
+                session = Session()
+                self.talk(said, session=session).converse(once=True)
+                self.assertEqual(session.asked, [said])
+                execute.assert_not_called()
+
+    def test_they_are_harmless(self):
+        for each in talk.AT_ONCE:
+            capability = self.app.registry.get(each)
+            self.assertEqual((capability.risk, capability.always_approval), (frozenset({"modify"}), False), each)
+
+
 class ApprovalTests(TalkCase):
     """With the real policy, approvals and executor. Only the model is left out: its request is put in directly."""
 

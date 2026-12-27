@@ -60,3 +60,20 @@ class ScreenBrightnessTests(LibraryCase):
             self.fails("screen.brightness"),
             "qdbus6 is not installed. To add it: sudo apt install qdbus-qt6",
         )
+
+
+class LockTests(LibraryCase):
+    def setUp(self):
+        super().setUp()
+        self.computer["locked"] = False
+        self.programs["busctl"] = self.busctl
+
+    def busctl(self, *said):
+        if said[-1] == "GetActive":
+            return f"b {'true' if self.computer['locked'] else 'false'}\n"
+        self.computer["locked"] = True
+        return ""
+
+    def test_it_locks(self):
+        self.assertIn("Programs go on running", self.preview("screen.lock"))
+        self.assertEqual(self.changes("screen.lock"), {"locked": True})

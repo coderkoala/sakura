@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 from .gateway_render import undoable
 from .hotkey import HotkeySession, approval_text
+from .instant import find_match
 from .proc import CancelToken
 from .terminal import clean
 
@@ -30,6 +31,12 @@ MORE = re.compile(r"(?:please )?(?:go on|carry on|read on|continue|the rest|read
 HANGS = re.compile(r"\b(?:to|the|a|an|and|or|my|of|because)$")
 FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
+# Said in just these words, these run at once, like a key on the keyboard: each is harmless, seen or heard right away, and taken back by saying the opposite.
+AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.lock")
+NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20,
+           "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
+LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
+TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
 MOST_TO_APPROVE = 60
 MOST_WHEN_IT_FAILS = 25
@@ -75,6 +82,28 @@ def called(text: str, name: str = "sakura") -> str | None:
     if len(plain) > 1 and plain[-1] == name and parts[-2].endswith(","):  # "What is due today, Sakura?"
         return " ".join(parts[:-1]).rstrip(",")
     return None
+
+
+def level(text: str) -> tuple[str, dict[str, Any]] | None:
+    """The new volume or brightness of "turn the volume down to thirty percent"."""
+    match = LEVEL.fullmatch(words(text))
+    if match is None:
+        return None
+    percent = int(match["n"]) if match["n"].isdigit() else NUMBERS.get(match["n"])
+    if not isinstance(percent, int) or not 0 <= percent <= 100:
+        return None
+    return ("screen.set_brightness" if match["what"] in ("brightness", "screen") else "sound.set_volume"), {"percent": percent}
+
+
+def timer(text: str) -> int | None:
+    """The minutes of "set a timer for ten minutes"."""
+    match = TIMER.fullmatch(words(text))
+    if match is None:
+        return None
+    said, unit = match["n"] or match["n2"], match["u"] or match["u2"]
+    number = float(said) if re.fullmatch(r"\d{1,3}", said) else NUMBERS.get(said)
+    minutes = int(number * (60 if unit == "hour" else 1)) if number else 0
+    return minutes if 1 <= minutes <= 24 * 60 else None
 
 
 def answer_of(text: str) -> bool | None:
@@ -316,6 +345,10 @@ class Talk:
                 self.ears.say(now)
             return " ".join(now)
         self.tell("you", text)
+        if (done := self._at_once(text)) is not None:
+            self.tell("sakura", done)
+            self.say(done)
+            return done
         self._shown, self._token = [], CancelToken()
         patience = threading.Timer(self.patience, self._one_moment, args=(self._token,))
         patience.daemon = True
@@ -337,6 +370,24 @@ class Talk:
             else:
                 self.say("That did not work. The reason is on the screen.")
         return said
+
+    def _at_once(self, text: str) -> str | None:
+        """Do what needs no thinking and no yes. None when this is something else."""
+        if (minutes := timer(text)) is not None:
+            named = f"{minutes} minute{'s' if minutes > 1 else ''}"
+            wanted, args, done = "reminder.set", {"message": f"The timer for {named} is over", "when": f"+{minutes}m"}, f"A timer for {named}, from now."
+        elif set_to := level(text):
+            (wanted, args), done = set_to, "Done."
+        else:
+            simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
+            match = find_match(re.sub(r"^please | please$|[.!]+$", "", tidy(text).lower().rstrip(".!")), simple, require_ready=False)
+            if match is None:
+                return None
+            wanted, args, done = match.capability.id, match.args, "Done."
+        result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
+        if result.status == "approval_required":  # a rule of the owner's asks here too
+            return None
+        return done if result.ok else result.error or "That did not work."
 
     def answer_all(self, text: str) -> None:
         while text and not BYE.fullmatch(words(text)):

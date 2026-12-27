@@ -34,3 +34,10 @@ class SoundTests(LibraryCase):
     def test_without_the_program_it_says_what_to_install(self):
         del self.programs["wpctl"]
         self.assertEqual(self.fails("sound.volume"), "wpctl is not installed. To add it: sudo apt install wireplumber")
+
+    def test_a_little_louder_and_quieter(self):
+        self.assertEqual(self.preview("sound.step", direction="up"), "set the volume to 50%. It is at 40%")
+        self.changes("sound.step", direction="up")
+        self.assertEqual(self.changes("sound.step", direction="down"), {"was": 50, "percent": 40, "muted": False})
+        self.computer["volume"] = 0.95
+        self.assertEqual(self.changes("sound.step", direction="up")["percent"], 100)

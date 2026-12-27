@@ -65,6 +65,8 @@ def _(ctx, output):
         ("volume 75%", {"percent": 75}),
         ("turn the sound down to 10 percent", {"percent": 10}),
         ("play at full volume", {"percent": 100}),
+        ("turn the volume down to 20%", {"percent": 20}),
+        ("turn the volume up to 60 percent", {"percent": 60}),
     ],
     args={"percent": kit.number("0 is silent, 100 is full", 0, 100)},
     risk="modify",
@@ -108,3 +110,39 @@ def _(ctx, muted):
 @mute.check
 def _(ctx, output, muted):
     return now(ctx)["muted"] == muted, f"the sound is at {in_words(now(ctx))}"
+
+
+STEP = 10
+
+
+@kit.capability(
+    "sound.step",
+    "Turn the sound a little louder or quieter",
+    says=[
+        ("turn it up", {"direction": "up"}), ("louder", {"direction": "up"}), ("turn the volume up", {"direction": "up"}), ("make it louder", {"direction": "up"}),
+        ("turn it down", {"direction": "down"}), ("quieter", {"direction": "down"}), ("turn the volume down", {"direction": "down"}), ("make it quieter", {"direction": "down"}),
+    ],
+    args={"direction": kit.choice("which way", "up", "down")},
+    risk="modify",
+    undo="Run it again with the other direction",
+    needs=NEEDS,
+)
+def step(ctx, direction):
+    was = now(ctx)["percent"]
+    kit.run(ctx, "wpctl", "set-volume", SPEAKERS, f"{aim(was, direction)}%")
+    return {"was": was, **now(ctx)}
+
+
+def aim(was: int, direction: str) -> int:
+    return max(0, min(100, was + (STEP if direction == "up" else -STEP)))
+
+
+@step.preview
+def _(ctx, direction):
+    was = now(ctx)["percent"]
+    return f"set the volume to {aim(was, direction)}%. It is at {in_words(now(ctx))}"
+
+
+@step.check
+def _(ctx, output, direction):
+    return now(ctx)["percent"] == aim(output["was"], direction), f"the sound is at {in_words(now(ctx))}"

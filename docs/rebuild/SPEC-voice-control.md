@@ -51,4 +51,5 @@ chosen by its pitch (222 Hz; the first candidate, chitwan, has 144 Hz). `ears.fo
 2. Sound is never written to a disk. What is said without the name is shown and kept nowhere.
 3. A spoken yes counts only when `undoable()` holds, every value was read out, and it began after Sakura had finished speaking. Two tries, then it is a no.
 4. No answers while the screen is locked, as far as the desktop says so (`org.freedesktop.ScreenSaver`).
-5. While Sakura speaks there is no echo cancellation. What is heard then only counts as "stop" or a call by name, and only when Sakura is not saying those words itself.
+5. What is in `talk.AT_ONCE`, and a timer, runs as the owner's own order when the whole sentence matches. Only harmless changes that are seen at once belong there.
+6. While Sakura speaks there is no echo cancellation. What is heard then only counts as "stop" or a call by name, and only when Sakura is not saying those words itself.

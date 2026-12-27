@@ -131,3 +131,34 @@ def _(ctx, output, percent):
     if percents and not any(abs(screen["percent"] - seen) <= 3 for seen in percents):
         return False, f"the kernel backlight reports {', '.join(f'{seen}%' for seen in percents)}"
     return True, f"the screen brightness is {screen['percent']}%"
+
+
+SAVER = ("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver")
+
+
+def is_locked(ctx) -> bool:
+    return kit.run(ctx, "busctl", "--user", "call", *SAVER, "GetActive").strip() == "b true"
+
+
+@kit.capability(
+    "screen.lock",
+    "Lock the screen",
+    says=["lock the screen", "lock the computer", "lock my computer", "lock this computer", "lock it"],
+    risk="modify",
+    undo="Unlock it with your password",
+    needs={"busctl": "systemd"},
+)
+def lock(ctx):
+    kit.run(ctx, "busctl", "--user", "call", *SAVER, "Lock")
+    return {"locked": kit.wait(ctx, lambda: is_locked(ctx))}
+
+
+@lock.preview
+def _(ctx):
+    return "lock the screen. Programs go on running"
+
+
+@lock.check
+def _(ctx, output):
+    locked = is_locked(ctx)
+    return locked, "the screen is locked" if locked else "the screen is not locked"

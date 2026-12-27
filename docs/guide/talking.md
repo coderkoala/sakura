@@ -33,6 +33,17 @@ Speak when you hear the two soft tones. You may take a breath in the middle of a
 For a key that starts it, add a shortcut with the command `sakura talk --once` in the shortcut settings of your desktop. What was heard and answered
 then appears as pop-ups.
 
+## At once, without a question
+
+A few things run as soon as you say them, like a key on the keyboard. Each is harmless and taken back by saying the opposite:
+
+- "Pause the music", "Next song", "Resume the music": whatever plays in a browser or a player
+- "Turn it up", "Turn the volume down to 30 percent", "Mute the sound"
+- "Lock the screen"
+- "Set a timer for ten minutes". It rings like a reminder, up to a minute late
+
+This holds only for these plain words. "Pause the music at ten" goes to the model, which asks you before it does anything.
+
 ## Hands free
 
 Off until you switch it on:
