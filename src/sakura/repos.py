@@ -323,7 +323,7 @@ def _tidy_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any
     root, branches = _chosen(ctx, args)
     if not branches:
         raise CapabilityError(f"{root.name} has no finished branches")
-    return {"mutates": True, "effect": f"delete {len(branches)} local branches of {root} whose commits are all in the main branch",
+    return {"mutates": True, "effect": f"delete {len(branches)} local {'branch' if len(branches) == 1 else 'branches'} of {root}, already in the main branch: {', '.join(branches)}",
             "branches": [f"{name} ({commit[:9]})" for name, commit in branches.items()]}
 
 

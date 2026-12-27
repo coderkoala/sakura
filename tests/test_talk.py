@@ -126,6 +126,15 @@ class SpokenTests(unittest.TestCase):
         self.assertEqual(said(f"add 'Lunch': {day} at 13:00 to {day} at 14:00 (Asia/Kathmandu)"), f"add 'Lunch': {day} at 13:00 to 14:00.")
         self.assertEqual(said(f"add 'Trip': {day} at 13:00 to {other} at 14:00 (Europe/Berlin)"), f"add 'Trip': {day} at 13:00 to {other} at 14:00 (Europe/Berlin).")
 
+    def test_the_command_to_go_back_is_not_read_out(self):
+        for effect, said in (("move 2 files; they stay in the trash and ?undo restores them", "move 2 files; they stay in the trash. days: 30."), ("sort 6 files; every move can be undone with ?undo", "sort 6 files; every move can be undone. days: 30.")):
+            self.assertEqual(talk.approval_words({"capability_id": "some.tool", "preview": {"effect": effect}, "args": {"days": 30}}), said)
+
+    def test_a_number_inside_another_one_is_not_left_out(self):
+        for effect, said in (("remind you at 10:00", False), ("note it for 2010", False), ("pay 10.50 rupees", False), ("pay 1,10 rupees", False), ("pay 10 rupees", True), ("pay 10", True), ("pay 10.", True)):
+            words = talk.approval_words({"capability_id": "some.tool", "preview": {"effect": effect}, "args": {"amount": "10"}})
+            self.assertEqual("amount: 10" not in words, said, words)
+
     def test_a_file_is_named_in_words(self):
         path = f"{Path.home()}/Documents/old/health insurance 2026.pdf"
         self.assertEqual(talk.approval_words({"capability_id": "files.open", "preview": {"effect": f"open {path} in its program"}, "args": {"path": path}}), "open health insurance 2026.pdf in Documents, old in its program.")

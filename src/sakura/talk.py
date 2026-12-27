@@ -218,6 +218,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
             lines.append(line if line[-1] in ".!?:;,।" else line + ".")
     text = " ".join(lines)
     text = re.sub(r"\bRs\.? ?([\d,.]*\d)", r"\1 rupees", text)
+    text = re.sub(r"(?:,? and|;) \?undo (?:takes|puts|brings|restores|trashes)[^.]*(?=\.)| with \?undo\b", "", text)
     text = re.sub(r" ?\?undo (?:takes|puts|brings|restores)[^.]*\.", "", text)  # it is said: undo that
     text = re.sub(r"%(?=\w)", "% ", text)
     text = re.sub(r"To switch it on: sakura feeds on (\w+)\.?", r"To switch it on, say: turn on the \1 feed.", text)
@@ -301,8 +302,9 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm"}, "reminder.move": {"when", "only"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"},
+    "reminder.set": {"when", "alarm"}, "reminder.move": {"when", "only"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how"},
+    "radio.device": {"connect"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
 }
 
 
@@ -313,6 +315,11 @@ def _placed(path: str) -> str:
         return path
     *folders, name = inside.split("/")
     return f"{name} in {', '.join(folders) if folders else 'your home folder'}"
+
+
+def _names(effect: str, value: str) -> bool:
+    """Whether the sentence says this value, by itself: a 10 is not said by "10:00", nor by 2010."""
+    return re.search(rf"(?<!\w)(?<!\d[.,:]){re.escape(value)}(?!\w)(?![.,:]\d)", effect, re.I) is not None
 
 
 def _spread(args: dict[str, Any]) -> dict[str, Any]:
@@ -331,11 +338,11 @@ def _all_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = No
     def one(effect: str, args: dict[str, Any], tool: str) -> str:
         which, known = tool in SAYS_WHICH and bool(effect), WORKED_OUT.get(tool, set()) if effect else set()
         args = {**args, **_spread(args)}
-        args = {name: ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else value for name, value in args.items()}
+        args = {name: ", then ".join(_placed(str(each)) for each in value) if tool == "pdf.merge" and isinstance(value, (list, tuple)) else ", ".join(_placed(str(each)) for each in value) if isinstance(value, (list, tuple)) else value for name, value in args.items()}
         for path in sorted((each for each in args.values() if isinstance(each, str) and _placed(each) != each), key=len, reverse=True):
             effect = effect.replace(path, _placed(path))
-        args = {name: _placed(value) if isinstance(value, str) else value for name, value in args.items()}
-        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and value not in (None, "", [], {}, False) and str(value).lower() not in effect.lower() and not (which and name == "what" and MACHINE_ID.fullmatch(str(value)))]
+        args = {name: _placed(value) if isinstance(value, str) else "yes" if value is True else value for name, value in args.items()}
+        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and value not in (None, "", [], {}, False) and not _names(effect, str(value)) and not (which and name == "what" and MACHINE_ID.fullmatch(str(value)))]
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
 
     steps = preview.get("steps")

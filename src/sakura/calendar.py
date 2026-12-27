@@ -1083,7 +1083,7 @@ def _edit_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any
         raise CapabilityError(str(exc)) from exc
     return {
         "mutates": True,
-        "effect": f"edit calendar event {before['uid']}: {before['summary']!r}",
+        "effect": f"change calendar event {before['summary']!r} of {before['start']}",
         "before": before,
         "changes": {key: value for key, value in changes.items() if key != "timezone_name"},
         "timezone": args.get("timezone") or before.get("timezone"),
@@ -1131,7 +1131,7 @@ def _delete_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, A
         raise CapabilityError(str(exc)) from exc
     return {
         "mutates": True,
-        "effect": f"delete calendar event {event['uid']}: {event['summary']!r}",
+        "effect": f"delete calendar event {event['summary']!r} of {event['start']}",
         "event": event,
         "invitations": "none (no ATTENDEE/ORGANIZER, no network)",
     }
