@@ -6,6 +6,8 @@ window with the previous equal-length window. Everything is local; no model, net
 medical advice is involved.
 """
 
+from __future__ import annotations
+
 import math
 import re
 from datetime import date, datetime, timedelta, timezone

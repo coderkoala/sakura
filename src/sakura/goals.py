@@ -6,6 +6,8 @@ is a read-only aggregation over goals, commitments, waiting replies, renewals, c
 inbox, watched-folder events and the local calendar — no model and no network.
 """
 
+from __future__ import annotations
+
 import json
 import re
 from datetime import date, datetime, timedelta, timezone

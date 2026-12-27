@@ -6,6 +6,8 @@ never file contents, skip hidden entries, symlinks and sensitive paths, and repo
 changed or missing files as local events in an inbox until acknowledged or dismissed.
 """
 
+from __future__ import annotations
+
 import fnmatch
 import json
 import os

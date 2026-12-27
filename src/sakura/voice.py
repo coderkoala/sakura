@@ -6,6 +6,8 @@ Action suggestions are pure deterministic rules over the transcript; nothing is 
 in commitments, captures, jobs, memory or the calendar until `voice accept`.
 """
 
+from __future__ import annotations
+
 import html
 import re
 from datetime import date, datetime, timedelta, timezone

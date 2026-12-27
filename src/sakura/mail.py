@@ -6,6 +6,8 @@ bodies and envelope/header metadata are indexed. Triage classifies unread messag
 into needs-you / waiting / fyi / junk with a one-line reason.
 """
 
+from __future__ import annotations
+
 import email
 import hashlib
 import html

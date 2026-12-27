@@ -6,6 +6,8 @@ the quote by Friday?". The owner accepts a suggestion explicitly with `commitmen
 (or adds one with `commitments add`), and only then is it stored in SQLite.
 """
 
+from __future__ import annotations
+
 import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any

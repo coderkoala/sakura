@@ -12,6 +12,8 @@ Nothing is stored that can be worked out, so taking an entry back takes back wha
 no model, nothing collected by itself.
 """
 
+from __future__ import annotations
+
 import calendar
 import json
 import math

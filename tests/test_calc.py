@@ -179,7 +179,7 @@ class WallTests(unittest.TestCase):
         self.assertEqual(calculate(code), "(-1, 1)")
 
     def test_threads_cannot_start(self):
-        error = self.refused("import threading\nprint('RAN')\nthreading.Thread(target=lambda: print('THREAD')).start()")
+        error = self.refused("import _thread\nprint('RAN')\n_thread.start_new_thread(lambda: print('THREAD'), ())")
         self.assertIn("can't start new thread", error)
         self.assertNotIn("THREAD", error)
 
@@ -226,7 +226,7 @@ class LimitTests(unittest.TestCase):
     def test_a_wait_without_processor_time_is_stopped_by_the_parents_clock(self):
         started = time.monotonic()
         with self.assertRaises(CalcError) as caught:
-            calculate("import threading\nthreading.Event().wait()", timeout_s=0.4)
+            calculate("import _thread\nlock = _thread.allocate_lock()\nlock.acquire()\nlock.acquire()", timeout_s=0.4)
         self.assertLess(time.monotonic() - started, 2.0)
         self.assertIn("0.4 seconds", str(caught.exception))
 

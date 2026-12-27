@@ -5,6 +5,8 @@ was asked, what was asked, when it was sent, optional expected reply date, chann
 notes. The nudge helper builds a draft for the existing draft outbox; it never sends.
 """
 
+from __future__ import annotations
+
 from datetime import date, datetime, timedelta
 from typing import Any
 

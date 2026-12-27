@@ -251,7 +251,8 @@ def claim(app: Any, what: str, root: Path, today: date, *, extra: list[str] | No
     missing += [name for name, key in (("the serial number", "serial"), ("the shop", "shop")) if item["kind"] == "warranty" and not fields.get(key)]
     if not reason:
         missing.append("what happened, and when")
-    place = root / "Claims" / f"{today.isoformat()} {re.sub(r'[/\x00-\x1f]+', ' ', item['title'])[:80]}"
+    title = re.sub(r"[/\x00-\x1f]+", " ", item["title"])[:80]
+    place = root / "Claims" / f"{today.isoformat()} {title}"
     if place.exists():
         raise FilingError(f"{place} is already there")
     place.mkdir(parents=True, mode=0o700)

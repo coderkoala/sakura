@@ -9,6 +9,8 @@ an optional expiry. Expired memories are excluded from normal reads immediately 
 physically removed only by explicit prune/delete commands.
 """
 
+from __future__ import annotations
+
 import json
 import re
 from datetime import datetime, timedelta, timezone

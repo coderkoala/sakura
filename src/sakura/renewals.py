@@ -6,6 +6,8 @@ or prints the pointed-to document contents; only the metadata is stored. Nothing
 scanned from files or calendars automatically.
 """
 
+from __future__ import annotations
+
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path

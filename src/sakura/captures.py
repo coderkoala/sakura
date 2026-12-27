@@ -6,6 +6,8 @@ explicitly creates one destination item: todo (commitments), reminder (jobs/remi
 note (explicit memory), event (local ICS calendar) or expense (local expense record).
 """
 
+from __future__ import annotations
+
 import json
 import re
 from datetime import date, datetime, timedelta, timezone

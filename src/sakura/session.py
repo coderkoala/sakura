@@ -7,6 +7,8 @@ tasks store a policy snapshot at creation so their ceiling and task budget canno
 bypassed later.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

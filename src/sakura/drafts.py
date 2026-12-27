@@ -5,6 +5,8 @@ owner approves its exact body SHA-256; any edit resets that approval. Nothing he
 to a mail server: `mark-sent` records the local hand-off after approval.
 """
 
+from __future__ import annotations
+
 import difflib
 import hashlib
 import json

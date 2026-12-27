@@ -1,5 +1,7 @@
 """People the owner knows: a local contact store, cards and reach-out cadence."""
 
+from __future__ import annotations
+
 import json
 import re
 from datetime import date, datetime, timedelta

@@ -5,6 +5,8 @@ planning. It declares typed arguments, risk flags, preview/dry-run behavior, tim
 structured execution, independent verification and idempotency/rollback metadata.
 """
 
+from __future__ import annotations
+
 import difflib
 import os
 import re
@@ -64,8 +66,11 @@ OWNER_WORDS: tuple[str, ...] = ()
 
 def off_limits(text: str) -> str | None:
     """The first of the owner's words that a text holds."""
-    said = f" {' '.join(re.findall(r'[^\W_]+', text.casefold()))} " if OWNER_WORDS else ""
-    return next((each for each in OWNER_WORDS if f" {' '.join(re.findall(r'[^\W_]+', each))} " in said), None)
+    def spaced(words: str) -> str:
+        return " " + " ".join(re.findall(r"[^\W_]+", words)) + " "
+
+    said = spaced(text.casefold()) if OWNER_WORDS else ""
+    return next((each for each in OWNER_WORDS if spaced(each) in said), None)
 
 
 def is_sensitive_path(path: Path | str) -> bool:

@@ -5,6 +5,8 @@ independent verification; command jobs require a separate verify argv and are ne
 considered successful from exit code zero alone.
 """
 
+from __future__ import annotations
+
 import html
 import json
 import os
