@@ -1,0 +1,50 @@
+"""What was done is taken from the log, not from what a model says."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from sakura import truth
+from support import make_app
+
+
+class TruthTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.app = make_app(Path(tmp.name).resolve())
+        self.addCleanup(self.app.close)
+        self.since = truth.newest(self.app)
+
+    def note(self, request, answer, steps=()):
+        return truth.correction(self.app, self.since, request, answer, list(steps))
+
+    def test_a_refused_plan_is_not_done(self):
+        self.app.executor.execute("plan.run", {"steps": ["reminder.set nonsense"]}, actor="model", source="model")
+        self.assertEqual(self.note("Add milk and remind me.", "Milk went onto the Shopping list."), truth.NOTHING)
+        self.assertEqual(self.note("Add milk and remind me.", "That failed. Nothing was added."), "")
+
+    def test_said_without_doing(self):
+        for answer in ("I've added milk to your list.", "Done. Milk is on your shopping list.", "Booked for Friday.", "It's set for nine."):
+            self.assertEqual(self.note("Add milk to my list", answer), truth.NOTHING, answer)
+        for request, answer in (("What did I ask you?", "You asked for a reminder. It's set for nine."), ("Tell me a joke", "Two men walk into a bar."), ("Translate good morning", "Subha prabhat."), ("Add milk", "Which list do you mean?")):
+            self.assertEqual(self.note(request, answer), "", request)
+
+    def test_what_was_done_stays_as_it_is(self):
+        self.assertTrue(self.app.executor.execute("money.spent", {"amount": "90", "what": "a bus"}, actor="user", source="deterministic").ok)
+        self.app.executor.execute("plan.run", {"steps": ["reminder.set nonsense"]}, actor="model", source="model")
+        self.assertEqual(self.note("Note 90 for a bus", "I've noted it."), "")
+
+    def test_a_question_back_claims_nothing(self):
+        self.app.executor.execute("calendar.move", {"what": "dentist", "time": "11:00"}, actor="model", source="model")
+        self.assertEqual(self.note("Move the dentist to eleven", "There are two. Which one do you mean?"), "")
+        self.assertEqual(self.note("Move the dentist to eleven", "The dentist is moved to eleven."), truth.NOTHING)
+        self.assertEqual(self.note("Move the dentist to eleven", "I've moved the dentist to eleven."), truth.NOTHING)
+
+    def test_looking_is_not_doing(self):
+        self.app.executor.execute("time.now", {}, actor="model", source="model")
+        self.assertEqual(self.note("Set an alarm", "I've set the alarm."), truth.NOTHING)
+
+
+if __name__ == "__main__":
+    unittest.main()

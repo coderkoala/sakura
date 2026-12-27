@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from typing import Any, Callable
 
-from . import alarm, said
+from . import alarm, said, truth
 from .capabilities import CapabilityError
 from .gateway_render import can_go_back, undoable
 from .hotkey import HotkeySession, approval_text
@@ -411,6 +411,7 @@ class Talk:
             self.tell("sakura", done)
             self.say(done)
             return done
+        since = truth.newest(self.app)
         self._shown, self._token = [], CancelToken()
         patience = threading.Timer(self.patience, self._one_moment, args=(self._token,))
         patience.daemon = True
@@ -423,10 +424,12 @@ class Talk:
         said = "".join(self._shown).strip() or result.answer or result.error or ""
         if result.status == "cancelled":
             said = "Stopped."
+        note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" else ""
+        said = f"{note} {said}".strip()
         self.tell("sakura", said)
         if self._next is None and result.status != "cancelled":
             if result.status == "succeeded":
-                self.say(result.answer or said)
+                self.say(f"{note} {result.answer}".strip() if result.answer else said)
             elif len(said.split()) <= MOST_WHEN_IT_FAILS:
                 self.say(said)
             else:

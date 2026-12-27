@@ -14,7 +14,7 @@ from sakura import doing
 from sakura.contacts import city_today
 from sakura.context import local_times
 from sakura.dues import last_time
-from sakura.jobs import JobError, parse_when
+from sakura.jobs import JobError, next_month, parse_when
 from sakura.knowledge import gather, is_example
 from sakura.phonebox import board, open_folder
 from sakura.records import parse_day
@@ -42,6 +42,25 @@ class WeekdayTests(unittest.TestCase):
             app.jobs._finish_job(job, "succeeded", 0, {}, None, None)
             after = datetime.fromisoformat(app.jobs.get(job)["due_at"]).astimezone()
             self.assertTrue(after > now and after.weekday() < 5, after)
+
+
+class MonthlyTests(unittest.TestCase):
+    def test_the_same_day_of_each_month(self):
+        at = lambda *when: datetime(*when).astimezone()
+        self.assertEqual(next_month(at(2027, 1, 31, 9), 31), at(2027, 2, 28, 9))
+        self.assertEqual(next_month(at(2027, 2, 28, 9), 31), at(2027, 3, 31, 9))
+        self.assertEqual(next_month(at(2027, 12, 1, 9), 1), at(2028, 1, 1, 9))
+
+    def test_a_monthly_reminder(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.closing(make_app(Path(folder).resolve())) as app:
+            context, now = app.executor.context(), datetime.now().astimezone()
+            first = next_month(now.replace(day=1, hour=9, minute=0, second=0, microsecond=0), 1).astimezone()
+            done = app.executor.execute("reminder.set", {"message": "Pay rent", "when": first.isoformat(), "every": "month"}, actor="user", source="cli", ctx=context)
+            self.assertEqual((done.status, [each["every"] for each in doing._coming(context)]), ("succeeded", ["month"]), done.error)
+            past = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            app.db.conn.execute("UPDATE jobs SET due_at = ? WHERE id = ?", (past.astimezone(timezone.utc).isoformat(timespec="seconds"), done.output["id"]))
+            app.jobs._finish_job(done.output["id"], "succeeded", 0, {}, None, None)
+            self.assertEqual(datetime.fromisoformat(app.jobs.get(done.output["id"])["due_at"]), next_month(past, 1))
 
 
 class DoingTests(unittest.TestCase):

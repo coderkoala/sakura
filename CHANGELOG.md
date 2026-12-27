@@ -11,7 +11,8 @@
 - Fixed: several things in one request failed when a value had a space in it, such as "Lunch with Sita". Two expenses in one sentence were noted as one.
 - Fixed: a program for speech that ended while it started was sometimes taken as ready.
 - New: read what you copied, after a yes each time, and copy a text (`screen.copied`, `screen.copy`).
-- New: reminders for every weekday, Monday to Friday. Dates in another year are said with the year. One of several events with the same title can be named by its day or time.
+- New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.
+- New: reminders for every month, and for every weekday, Monday to Friday. Dates in another year are said with the year. One of several events with the same title can be named by its day or time.
 - New: headlines from Nepal and the world as feeds (`nepal.news`, `nepal.world_news`), off until you switch them on; feeds can be switched by voice (`nepal.feed`).
 - New: open a draft in your mail program, where you press Send (`drafts.open`).
 - New: unpack and make archives (`files.unpack`, `files.pack`), and find or clear files that are there twice (`files.duplicates`, `tidy.duplicates`).

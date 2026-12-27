@@ -1,0 +1,35 @@
+"""Whether anything was done, from the log and not from the model.
+
+A model sometimes says that a thing is done when its call was refused, or when it called nothing. Who only listens cannot see that.
+"""
+
+import re
+from typing import Any
+
+NOTHING = "Nothing was changed just now."
+NOT_RUN = {"invalid_arguments", "denied", "approval_required", "not_found", "blocked"}
+_DONE = r"(?:added|set|booked|saved|noted|logged|scheduled|cancell?ed|deleted|removed|moved|sent|written|drafted|created|updated|changed|turned|switched|paid|ticked|recorded|copied|renamed|started|stopped|put)"
+CLAIM = re.compile(rf"\bI(?:'ve| have)?(?: just| now| also)* {_DONE}\b|(?:^|[.!?]\s+)(?:All )?(?:done|{_DONE})\b|\b(?:is|are|'s|'re)(?: now| all)* (?:{_DONE}|(?:on|off|in) (?:your|the) [\w ]{{0,20}}(?:list|calendar|outbox))\b", re.I)
+ASKS = re.compile(r"(?:hey |so |and |ok(?:ay)? )*(?:what|when|who|whose|where|which|why|how|did|do|does|is|are|was|were|have|has|had|am|tell me|show|read|list)\b", re.I)
+SAID_SO = re.compile(r"\bnothing (?:was|has|is|got|ran|changed|went)\b|\bno changes?\b", re.I)
+
+
+def newest(app: Any) -> int:
+    return app.db.conn.execute("SELECT coalesce(max(id), 0) FROM execution_records").fetchone()[0]
+
+
+def _changes(app: Any, name: str) -> bool:
+    """Whether this tool could change something. One that is not known any more could."""
+    return name == "plan.run" or not app.registry.has(name) or bool(set(app.registry.get(name).risk) - {"read"})
+
+
+def correction(app: Any, since: int, request: str, answer: str, steps: list[dict[str, Any]]) -> str:
+    """`NOTHING` when the answer may be taken for "it is done" and nothing since that place in the log could have done it, else empty."""
+    rows = [(row["capability_id"], row["status"]) for row in app.db.conn.execute("SELECT capability_id, status FROM execution_records WHERE id > ?", (since,))]
+    # A call that ran and failed may have done a part of it: then this knows no better than the model.
+    if SAID_SO.search(answer) or any(status not in NOT_RUN and name != "plan.run" and _changes(app, name) for name, status in rows):
+        return ""
+    refused = any(status in NOT_RUN and _changes(app, name) for name, status in rows) or any(step.get("status") in ("not_repeated", "wrong_day") for step in steps)
+    if not CLAIM.search(answer) and answer.rstrip().endswith("?") and all(name != "plan.run" for name, _status in rows):
+        return ""  # "which of the two do you mean?" claims nothing
+    return NOTHING if refused or (CLAIM.search(answer) and not ASKS.match(request.strip())) else ""

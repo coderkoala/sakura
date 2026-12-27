@@ -42,6 +42,16 @@ class ReadingTests(unittest.TestCase):
         for text in ("I spent 20 dollars on a book.", "I spent 300 rupees on tea yesterday.", "I spent two hours on this.", "I spent 300 on tea and I paid 50 for the bus."):
             self.assertIsNone(said.expense(text), text)
 
+    def test_the_first_of_every_month(self):
+        for text in ("Remind me to pay rent on the first of every month at nine in the morning.", "Remind me on the 1st of every month at 9 am to pay rent."):
+            got = said.reminder(text)
+            self.assertEqual((got["message"], got["every"]), ("Pay rent", "month"), text)
+            when = datetime.fromisoformat(got["when"])
+            self.assertEqual((when.day, when.hour), (1, 9))
+            self.assertGreater(when, datetime.now().astimezone())
+        for text in ("Remind me to pay rent on the first of every month tomorrow at 9 am.", "Remind me to water the plants every other week tomorrow at 9 am.", "Remind me to file the monthly report on the last of every month at 9 am."):
+            self.assertIsNone(said.reminder(text), text)
+
     def test_several_expenses_are_never_one(self):
         text = "Note that I paid 1200 for electricity and 800 for internet."
         self.assertIsNone(said.expense(text))

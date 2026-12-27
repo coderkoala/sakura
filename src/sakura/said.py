@@ -4,10 +4,10 @@ Everything here gives None when it is not sure. The model takes it from there.
 """
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
-from .jobs import JobError, parse_when
+from .jobs import JobError, next_month, parse_when
 
 ONES = {word: number for number, word in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
@@ -74,11 +74,30 @@ def _when(text: str) -> str | None:
     return said
 
 
+ORDINALS = {word: at for at, word in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth".split(), start=1)}
+OFTEN = re.compile(r"\b(?:every|each|daily|weekly|monthly|yearly|weekdays|weekends?|(?:on|by|until|till|from|after|before) the (?:\d+(?:st|nd|rd|th)|" + "|".join(ORDINALS) + r"|last))\b", re.I)
+
+
+def _monthly(text: str) -> tuple[str, str] | None:
+    """"on the first of every month at 9 am"."""
+    match = re.fullmatch(r"(?:on )?the (\d+(?=st|nd|rd|th)|[a-z]+)(?:(?<=\d)(?:st|nd|rd|th))?(?: day)? of (?:every|each) month at (.+)", text.lower().strip())
+    if match is None:
+        return None
+    day = int(match[1]) if match[1].isdigit() else ORDINALS.get(match[1], 0)
+    clock = _when(f"at {match[2]}")
+    if not clock or not 1 <= day <= 31:
+        return None
+    now, at = datetime.now().astimezone(), datetime.fromisoformat(parse_when(clock)).astimezone()
+    before = (now.replace(day=1) - timedelta(days=1)).replace(hour=at.hour, minute=at.minute, second=0, microsecond=0)
+    first = next_month(before, day)
+    return (first if first > now else next_month(first, day)).astimezone().isoformat(timespec="minutes"), "month"
+
+
 def _again(text: str) -> tuple[str, str] | None:
     """The first time and how often, from "every morning at eight" and "every Friday at 5 pm"."""
     match = re.fullmatch(r"every (?:single )?(day|weekday|workday|morning|evening|night|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at (.+))?", " ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).split()))
     if match is None:
-        return None
+        return _monthly(text)
     part, clock = match[1], match[2] or ""
     if part in ("morning", "evening", "night"):
         clock = clock or {"morning": "8", "evening": "6", "night": "8"}[part]
@@ -100,6 +119,8 @@ def reminder(text: str) -> dict[str, Any] | None:
     tries = [(rest[3:each.start()], rest[each.start():].strip()) for each in re.finditer(r"\s", rest)] if rest.lower().startswith("to ") else \
         [(rest[each.end():], rest[:each.start()]) for each in re.finditer(r",? to ", rest)]
     for what, when in tries:
+        if OFTEN.search(what):  # "pay rent on the first of every month" is not a title
+            continue
         if what.strip() and (again := _again(when)):
             what = what.strip(" ,.")
             return {"message": what[:1].upper() + what[1:], "when": again[0], "every": again[1]}
