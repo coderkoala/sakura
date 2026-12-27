@@ -6,9 +6,11 @@ shell history or arbitrary files.
 """
 
 import os
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from .privacy import create_private_folders, tighten_database_files, tighten_private_file
 
@@ -647,6 +649,18 @@ MIGRATIONS = [
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def local_day(value: Any) -> str | None:
+    """The owner's date of a date or a stored time. Times are stored in UTC: cut off after ten characters, they give the day before until 05:45 in Nepal."""
+    text = str(value or "").replace("Z", "+00:00")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return text
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).astimezone().date().isoformat()
 
 
 class DatabaseUnavailable(RuntimeError):

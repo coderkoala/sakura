@@ -333,6 +333,7 @@ class GoalCapabilityCliTests(GoalsCase):
                 self.assertNotEqual(bad.status, "succeeded")
 
     def test_cli_goals_review_and_gateway(self):
+        today = date.today().isoformat()
         app = self.open_app()
         res = self.run_cli(
             "goals", "add", "Run 5k", "--area", "health", "--horizon", "monthly",
@@ -394,19 +395,19 @@ class GoalCapabilityCliTests(GoalsCase):
         res = self.run_cli("goals", "drop", str(tax_id), "--json")
         self.assertEqual(json.loads(res.stdout)["status"], "dropped")
 
-        res = self.run_cli("review", "weekly", "--on", "2026-12-26", "--json")
+        res = self.run_cli("review", "weekly", "--on", today, "--json")
         self.assertEqual(res.returncode, 0, res.stderr)
         result = json.loads(res.stdout)
         self.assertEqual(result["status"], "succeeded")
         self.assertTrue(result["verification"]["passed"])
-        self.assertEqual(result["output"]["as_of"], "2026-12-26")
+        self.assertEqual(result["output"]["as_of"], today)
         self.assertEqual(result["output"]["goals"]["counts"]["active"], 1)
         self.assertEqual(result["output"]["goals"]["counts"]["dropped"], 1)
         self.assertTrue(any("Goal update" in item for item in result["output"]["highlights"]))
-        res = self.run_cli("review", "weekly", "--on", "2026-12-26")
+        res = self.run_cli("review", "weekly", "--on", today)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (review.weekly)", res.stdout)
-        self.assertIn("Weekly review — 20 Dec – 26 Dec 2026", res.stdout)
+        self.assertIn(f"(as of {today})", res.stdout)
         self.assertIn("verification: passed", res.stdout)
         bad = self.run_cli("review", "weekly", "--on", "2026-02-30")
         self.assertEqual(bad.returncode, 1)

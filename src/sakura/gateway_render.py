@@ -1,12 +1,15 @@
 """Gateway rendering helpers: terminal ask view, explanations, and result formatting."""
 
+import re
 import shutil
 import sys
 from typing import Any, Callable
 
 from . import reasoning
 from .app import SakuraApp
+from .approvals import ApprovalError
 from .browser import BROWSER_IDS
+from .capabilities import CapabilityError
 from .executor import ExecutionResult
 from .planner import PlanResult
 from .proc import CancelToken, sigint_cancel
@@ -30,8 +33,24 @@ def for_the_user(result: ExecutionResult) -> Any:
     return {} if result.capability_id in BROWSER_IDS else {name: value for name, value in result.output.items() if not name.startswith("_")}
 
 
+def one_yes(app: SakuraApp, approval_id: str) -> bool:
+    """Whether the exact card is shown at once, so that one yes is enough: a change on this computer that can be taken back.
+
+    The owner chose this on 27 December 2026. What cannot be undone, deletes, needs more rights or leaves the computer is first
+    asked in plain words, and then with the card. The card itself is the same and is never left out.
+    """
+    try:
+        record = app.approvals.get(approval_id)
+        capability = app.registry.get(record["capability_id"])
+        risk = capability.dynamic_risk(record["args"], app.executor.context())
+    except (ApprovalError, KeyError, ValueError, CapabilityError):
+        return False
+    can_go_back = bool(capability.rollback) and not re.match(r"(?i)none\b", capability.rollback) and "no automatic rollback" not in capability.rollback
+    return risk <= {"read", "modify"} and can_go_back and not (record.get("preview") or {}).get("confirm")
+
+
 def ask_on_screen(
-    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "y shows it in full and asks, n drops it"
+    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "y shows it in full and asks, n drops it", here: bool = True
 ) -> PlanResult:
     """Show a whole exchange with the model at a terminal. `ask` is `Planner.ask` or `carry_on` with its request."""
     token = CancelToken()
@@ -48,6 +67,8 @@ def ask_on_screen(
     finally:
         view.status.clear()
     view.finish(result)
+    if here and result.status == "approval_required" and result.paused and one_yes(app, result.paused.approval_id):
+        decide = "This is the exact request:"
     for line in explain(result, theme, app.registry, decide):
         print(line)
     return result

@@ -127,23 +127,23 @@ def ocr_options() -> list[str]:
     return ["--tessdata-dir", str(folder), "-l", "eng+nep"] if ready else []
 
 
-GENERAL, FOR_NEPALI = "ggml-large-v3-q5_0.bin", "nepali-asr-v3-q4_k.bin"
+SPEECH = "ggml-large-v3-q5_0.bin"
 
 
 def hearing() -> tuple[Path, Path] | None:
-    """The program and the model for all languages, when they are installed."""
+    """The program and its model, when they are installed."""
     folder = data_dir() / "whisper"
-    program, model = folder / "whisper-cli", folder / GENERAL
+    program, model = folder / "whisper-cli", folder / SPEECH
     return (program, model) if model.is_file() and os.access(program, os.X_OK) and shutil.which("ffmpeg") else None
 
 
 def hear(path: Path, language: str = "") -> str:
-    """What is said in a sound file. The copy that the program needs is deleted afterwards."""
+    """What is said in a sound file, in English: the owner wants no other language here. The copy that the program needs is deleted afterwards."""
     found = hearing()
     if found is None:
         raise ValueError("speech recognition is not installed: scripts/install-nepali.sh")
-    if language and not re.fullmatch(r"[a-z]{2,3}", language):
-        raise ValueError("the language is given as two letters: ne, en")
+    if language not in ("", "en"):
+        raise ValueError("speech is recognised in English only")
     program, model = found
     with tempfile.TemporaryDirectory(prefix="sakura-hear-") as folder:
         wave = Path(folder) / "sound.wav"
@@ -151,15 +151,7 @@ def hear(path: Path, language: str = "") -> str:
         if made.returncode != 0 or not wave.is_file():
             raise ValueError("that file has no sound that I can read")
         threads = str(max(1, (os.cpu_count() or 2) // 2))
-        # The general model gets most Nepali words wrong. It is good enough to tell which language it hears.
-        own = model.with_name(FOR_NEPALI)
-        if not language and own.is_file():
-            guess = run_process([str(program), "-m", str(model), "-f", str(wave), "-l", "auto", "-dl", "-t", threads], timeout_s=300.0)
-            found_language = re.search(r"auto-detected language: ([a-z]{2,3})", guess.stdout + guess.stderr)
-            language = found_language[1] if found_language else ""
-        if language == "ne" and own.is_file():
-            model = own
-        done = run_process([str(program), "-m", str(model), "-f", str(wave), "-l", language or "auto", "-nt", "-np", "-t", threads], timeout_s=3600.0, max_output_chars=400_000)
+        done = run_process([str(program), "-m", str(model), "-f", str(wave), "-l", "en", "-nt", "-np", "-t", threads], timeout_s=3600.0, max_output_chars=400_000)
     if done.returncode != 0:
         raise ValueError(f"speech recognition stopped: {(done.stderr or done.error or '').strip()[-200:]}")
     text = " ".join(re.sub(r"\[[A-Z_ ]+\]", " ", done.stdout).split())

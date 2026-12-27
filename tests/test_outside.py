@@ -73,25 +73,20 @@ class NepaliTests(unittest.TestCase):
             self.assertEqual(nepali.ocr_options()[-1], "eng+nep")
 
 
-    def test_nepali_is_heard_by_the_model_for_nepali(self):
+    def test_speech_is_english(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict("os.environ", {"XDG_DATA_HOME": folder}), mock.patch("sakura.nepali.shutil.which", return_value="/usr/bin/ffmpeg"):
             place = Path(folder) / "sakura" / "whisper"
             place.mkdir(parents=True)
             (place / "whisper-cli").touch(mode=0o755)
-            (place / nepali.GENERAL).touch()
-            for spoken, language, own, wanted in (("ne", "", True, [nepali.GENERAL, nepali.FOR_NEPALI]), ("en", "", True, [nepali.GENERAL] * 2), ("ne", "", False, [nepali.GENERAL]),
-                                                  ("ne", "ne", True, [nepali.FOR_NEPALI]), ("ne", "en", True, [nepali.GENERAL])):
-                (place / nepali.FOR_NEPALI).touch() if own else (place / nepali.FOR_NEPALI).unlink(missing_ok=True)
-                used = []
+            (place / nepali.SPEECH).touch()
+            used = []
 
-                def run(argv, **more):
-                    if argv[0] == "ffmpeg":
-                        Path(argv[-1]).touch()
-                    else:
-                        used.append(Path(argv[2]).name)
-                    return SimpleNamespace(returncode=0, stdout="[BLANK_AUDIO] a word\n", stderr=f"auto-detected language: {spoken} (p = 0.9)" if "-dl" in argv else "", error=None)
-                with mock.patch.object(nepali, "run_process", run):
-                    self.assertEqual((nepali.hear(Path("/x.wav"), language), used), ("a word", wanted))
+            def run(argv, **more):
+                Path(argv[-1]).touch() if argv[0] == "ffmpeg" else used.append(argv[argv.index("-l") + 1])
+                return SimpleNamespace(returncode=0, stdout="[BLANK_AUDIO] a word\n", stderr="", error=None)
+            with mock.patch.object(nepali, "run_process", run):
+                self.assertEqual((nepali.hear(Path("/x.wav")), nepali.hear(Path("/x.wav"), "en"), used), ("a word", "a word", ["en", "en"]))
+                self.assertRaisesRegex(ValueError, "English only", nepali.hear, Path("/x.wav"), "ne")
 
 
 class AdviceTests(Base):

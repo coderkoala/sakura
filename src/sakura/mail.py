@@ -293,7 +293,7 @@ def classify_message(message: dict[str, Any], *, me: set[str] | None = None) -> 
 def mail_summary(message: dict[str, Any], today: date, *, me: set[str] | None = None) -> dict[str, Any]:
     category, reason = classify_message(message, me=me)
     received = datetime.fromisoformat(message["received_at"])
-    age_days = (today - received.date()).days
+    age_days = (today - received.astimezone().date()).days
     excerpt = " ".join((message.get("body") or "").split())[:160]
     sender = message.get("from_name") or message.get("from_email") or "(unknown sender)"
     return {

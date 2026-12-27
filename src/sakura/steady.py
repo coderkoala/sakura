@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .capabilities import is_sensitive_path
+from .db import local_day
 from .documents import _is_secret_like
 from .feeds import _get, _set
 from .history import _shown, _sorted, everything
@@ -119,7 +120,7 @@ def evidence(ctx: Any, goal: dict[str, Any], today: date, days: int = 7) -> dict
     for item in ctx.records.list("time", closed=True, today=today):
         if _telling(f"{item['title']} {item['fields'].get('project', '')}") & title:
             minutes += sum(each["value"] or 0 for each in ctx.records.log_of(item["id"]) if each["on_date"] >= first)
-    notes = [each for each in goal["updates"] if str(each["created_at"])[:10] >= first]
+    notes = [each for each in goal["updates"] if (local_day(each["created_at"]) or "") >= first]
     return {"goal": goal["title"], "id": goal["id"], "progress": goal["progress"], "from": first, "items": found[:15], "minutes": round(minutes), "updates": len(notes)}
 
 

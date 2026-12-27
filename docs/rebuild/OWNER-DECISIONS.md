@@ -45,3 +45,6 @@ conversation. This file records them; code and tests that follow them are in the
 | Unsubscribing from mailing lists | Allowed; Sakura asks before each one, because it confirms the address to the sender. |
 | Nepali speech and text recognition | May be downloaded once; it runs locally afterwards. |
 | Home Assistant (9.8), load-shedding times (15.6) | Declined. |
+| Yes in the terminal | One, on the exact card, for a change that can be undone. Two for what cannot be undone, deletes or leaves the computer. |
+| Speech recognition | English only; Nepali speech is no priority. Nepali text stays. |
+| Phone pairing, a first mailing list to leave | The owner does both later. Finished on Sakura's side; not to be raised again. |

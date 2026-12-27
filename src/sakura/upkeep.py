@@ -18,6 +18,7 @@ from .audit import AuditLog
 from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import ContactError, city_today
+from .db import local_day
 from .focus import State, gaps, open_tasks
 from .records import RecordError, when
 from .verify import VerificationResult
@@ -109,12 +110,12 @@ def stale(ctx: Any, today: date) -> list[dict[str, Any]]:
         if most is None or (each["next_due"] or "") > today.isoformat() and each["kind"] != "habit":
             continue
         log = ctx.records.log_of(each["id"])
-        last = max([datetime.fromisoformat(each["updated_at"]).date(), *(date.fromisoformat(entry["on_date"]) for entry in log)])
+        last = max([date.fromisoformat(local_day(each["updated_at"])), *(date.fromisoformat(entry["on_date"]) for entry in log)])
         if (today - last).days >= most:
             out.append({"id": each["id"], "kind": each["kind"], "title": each["title"], "days": (today - last).days})
     if ctx.goals is not None:
         for goal in ctx.goals.export_data():
-            days = (today - datetime.fromisoformat(goal["updated_at"]).date()).days
+            days = (today - date.fromisoformat(local_day(goal["updated_at"]))).days
             if goal["status"] == "active" and days >= 60:
                 out.append({"id": goal["id"], "kind": "goal", "title": goal["title"], "days": days})
     return sorted(out, key=lambda each: -each["days"])
@@ -130,7 +131,7 @@ def note_care(ctx: Any, now: datetime) -> dict[str, Any]:
             both, either = words[one["id"]] & words[other["id"]], words[one["id"]] | words[other["id"]]
             if len(both) >= 3 and len(both) / len(either) >= 0.8 and one.get("project_path") == other.get("project_path"):
                 twins.append(sorted((one["id"], other["id"])))
-    ends = [{"id": each["id"], "ends": each["expires_at"][:10]} for each in notes if each.get("expires_at") and now < datetime.fromisoformat(each["expires_at"]) <= now + timedelta(days=14)]
+    ends = [{"id": each["id"], "ends": local_day(each["expires_at"])} for each in notes if each.get("expires_at") and now < datetime.fromisoformat(each["expires_at"]) <= now + timedelta(days=14)]
     gone = [each["id"] for each in notes if each.get("project_path") and not Path(each["project_path"]).is_dir()]
     return {"twins": twins[:30], "ends": ends, "gone": gone, "count": len(notes)}
 

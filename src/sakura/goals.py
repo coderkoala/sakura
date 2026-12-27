@@ -14,7 +14,7 @@ from typing import Any
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .commitments import commitment_summary
 from .contacts import city_today
-from .db import utc_now
+from .db import local_day, utc_now
 from .renewals import renewal_summary
 from .waiting import waiting_summary
 from .verify import VerificationResult
@@ -235,12 +235,8 @@ def _row_goal(row: Any) -> dict[str, Any]:
 
 
 def _ts_date(value: str | None) -> date | None:
-    if not value:
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
-    except (ValueError, TypeError):
-        return None
+    day = local_day(value)
+    return date.fromisoformat(day) if day else None
 
 
 def decorate_goal(goal: dict[str, Any], today: date) -> dict[str, Any]:

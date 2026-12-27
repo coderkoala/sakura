@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nepali text recognition (tesseract) and speech recognition (whisper.cpp), once per computer, for this user only.
+# Nepali text recognition (tesseract) and English speech recognition (whisper.cpp), once per computer, for this user only.
 # Allowed by the owner on 27 December 2026. After this nothing leaves the computer. Run it again to repair.
 set -euo pipefail
 
@@ -10,10 +10,6 @@ tag=v1.9.6
 commit=96ec4d9823e9d0211944172da35f9f29134af990
 model=ggml-large-v3-q5_0.bin
 model_sum=d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1
-# nepalgetonline/ngo-nepali-asr-v3, Apache-2.0: the general model gets most Nepali words wrong.
-own=nepali-asr-v3-q4_k.bin
-own_sum=c22e30e295d66c8270978a1eb20a9e5938845eae32bc8cdbb8b670130e314895
-own_from=https://huggingface.co/nepalgetonline/ngo-nepali-asr-v3/resolve/d3cf2a1409b50e349a4f9e408fc5d768da2993c2/ggml/ngo-nepali-asr-v3-q4_k.bin
 nep_sum=280ba9450b4f21afbf5985e0de87857b75a972577c50ef0603c141ddde4f1cb8
 
 fetch() { # address, target, sha256
@@ -37,9 +33,8 @@ system=$(tesseract --list-langs 2>/dev/null | sed -n '1s/.*"\(.*\)".*/\1/p')
 ln -sfn "$system/eng.traineddata" "$tess/eng.traineddata"
 
 if [ "${1:-}" != "--text-only" ]; then
-  echo "Speech recognition: two models, 2 GB ..."
+  echo "Speech recognition: one model, 1 GB ..."
   fetch "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$model" "$whisper/$model" "$model_sum"
-  fetch "$own_from" "$whisper/$own" "$own_sum"
   if [ ! -x "$whisper/whisper-cli" ]; then
     echo "Speech recognition: program ..."
     build=$(mktemp -d)
@@ -52,4 +47,4 @@ if [ "${1:-}" != "--text-only" ]; then
     install -m 0755 "$build/out/bin/whisper-cli" "$whisper/whisper-cli"
   fi
 fi
-echo "Done. $([ "${1:-}" = "--text-only" ] && echo "Text is" || echo "Text and speech are") recognised in Nepali on this computer now."
+echo "Done. Nepali text$([ "${1:-}" = "--text-only" ] || echo " and English speech") can be recognised on this computer now."

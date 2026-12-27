@@ -4,6 +4,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .db import local_day
 from .feeds import _get, _set
 from .history import _one, everything
 from .privacy import redact_secrets
@@ -75,18 +76,18 @@ def deadlines(ctx: Any, today: date, days: int = 30) -> list[dict[str, Any]]:
             add(date_here(ctx, item["start"]), item["summary"], "event", f"event {item['uid'][:8]}")
     # What is only written somewhere: a mail, a note, a page of a document.
     for item in ctx.mail.export_data() if ctx.mail else []:
-        written = date.fromisoformat(item["received_at"][:10])
+        written = date.fromisoformat(local_day(item["received_at"]))
         if item["mailbox"] not in ("spam", "sent") and (today - written).days <= MAIL_DAYS:
             for when, said in dates_in(f"{item['subject']}\n{item['body']}", written):
                 add(when.isoformat(), said, "mail", f"mail #{item['id']}, {item['from_name'] or item['from_email']}", sure=False)
     for item in ctx.memory.list(include_sensitive=False) if ctx.memory else []:
-        for when, said in dates_in(item["content"], date.fromisoformat(item["created_at"][:10])):
+        for when, said in dates_in(item["content"], date.fromisoformat(local_day(item["created_at"]))):
             add(when.isoformat(), said, "note", f"note #{item['id']}", sure=False)
     pages = ctx.records.db.conn.execute(
         "SELECT c.content, c.start_line, d.path, d.indexed_at, d.mtime_ns FROM doc_chunks c JOIN doc_documents d ON d.id = c.document_id "
         "WHERE c.content LIKE '%deadline%' OR c.content LIKE '%due%' OR c.content LIKE '%no later than%' OR c.content LIKE '%expires%' ORDER BY d.id, c.chunk_index LIMIT 2000").fetchall()
     for row in pages:
-        for when, said in dates_in(row["content"], date.fromtimestamp(row["mtime_ns"] / 1e9) if row["mtime_ns"] else date.fromisoformat(row["indexed_at"][:10])):
+        for when, said in dates_in(row["content"], date.fromtimestamp(row["mtime_ns"] / 1e9) if row["mtime_ns"] else date.fromisoformat(local_day(row["indexed_at"]))):
             add(when.isoformat(), said, "document", f"{row['path']}:{row['start_line']}", sure=False)
     best: dict[tuple[str, str], dict[str, Any]] = {}
     for each in out:
@@ -134,7 +135,7 @@ def last_time(ctx: Any, about: str, today: date) -> dict[str, Any]:
     for row in ctx.records.db.conn.execute("SELECT id, kind, payload_json, finished_at, state FROM jobs WHERE kind != 'reminder' AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 500"):
         said = redact_secrets(row["payload_json"])[0]
         if fits(re.sub(r"[^\w\s-]", " ", said)) >= least:
-            ran.append({"job": row["id"], "day": row["finished_at"][:10], "state": row["state"], "what": _one(said, 200)})
+            ran.append({"job": row["id"], "day": local_day(row["finished_at"]), "state": row["state"], "what": _one(said, 200)})
     documents = []
     if ctx.documents:
         found = ctx.documents.search(about, limit=5, use_embeddings=False)

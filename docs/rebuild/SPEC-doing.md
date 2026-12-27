@@ -51,7 +51,9 @@ Code: `src/sakura/nepali_words.py`, `shelf.py`, `context.py`. Tests: `tests/test
 
 Asked in a real terminal and not only looked at as a preview: a `y` after "Sakura wants to run ..." went to the model as a new question, and nothing ran. Only `approve` worked.
 
-- Right after Sakura has asked, `y`, `yes`, `ok`, `हो` and the like open the card with the exact request. **The card still asks, and only that yes approves.** `n`, `no`, `cancel`, `होइन` decline without the model.
+- **One yes for what can be undone** (the owner, 27 December 2026). A change on this computer that can be taken back shows the exact card at once, and one `y` approves it. What cannot be undone, deletes for good,
+  needs more rights or leaves the computer keeps two: the question in words, then the card. The card is never left out. Another sentence typed below it declines the request and is answered as the next question.
+- For those with two: right after Sakura has asked, `y`, `yes`, `ok`, `हो` and the like open the card with the exact request. **The card still asks, and only that yes approves.** `n`, `no`, `cancel`, `होइन` decline without the model.
   Later, or when nothing was asked, these words go to the model as before. `approve` stays.
 - The question says in plain words what would happen, from the preview.
 - `sakura ask` at a terminal offers the same card, so that nobody has to open `?sakura` to say yes.

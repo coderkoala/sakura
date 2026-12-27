@@ -11,23 +11,12 @@ from typing import Any
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
+from .db import local_day
 from .records import KINDS, RecordError, line, parse_day, when
 from .verify import VerificationResult
 
 MOST = 20  # items in one answer
 OPEN_FIRST = {"commitment", "waiting", "owed"}
-
-
-def local_day(value: Any) -> str | None:
-    """The local date of a date or a time."""
-    text = str(value or "").replace("Z", "+00:00")
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
-        return text
-    try:
-        moment = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).astimezone().date().isoformat()
 
 
 def _one(value: Any, most: int = 200) -> str:

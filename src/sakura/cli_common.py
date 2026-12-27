@@ -388,7 +388,13 @@ def _at_a_terminal(piped: Piped | None) -> bool:
 def _decide_now(app: SakuraApp, result: PlanResult) -> int:
     """At a terminal nobody should have to open the gateway to say yes. The card with the exact request, and its own question, is the gateway's."""
     from .gateway import Gateway, _reply
+    from .gateway_render import one_yes
 
+    if one_yes(app, result.paused.approval_id):
+        gateway = Gateway(app)
+        gateway._paused, gateway._waiting = result.paused, result.paused.approval_id
+        gateway.handle_approve([], at_once=True)
+        return 0
     try:
         said = _reply(input("See it in full and decide? [y/n] "))
     except (EOFError, KeyboardInterrupt):
@@ -440,7 +446,7 @@ def _run_planner_command(
         )
         with styled_output():
             here = _at_a_terminal(piped)
-            result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="You decide below." if here else "To decide: open ?sakura and type approve")
+            result = ask_on_screen(app, ask, theme, app.config.gateway_width, decide="You decide below." if here else "To decide: open ?sakura and type approve", here=here)
             _print_trouble(result, piped)
             if here and result.status == "approval_required" and result.paused:
                 return _decide_now(app, result)

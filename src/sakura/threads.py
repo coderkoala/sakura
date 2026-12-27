@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from .calendar import CalendarError, _blocks, _read_block, _unfold, rule_dates
+from .db import local_day
 from .focus import State, look_ahead, open_tasks
 from .history import _shown, _sorted, _words, everything
 from .history import search as search_all
@@ -171,7 +172,7 @@ def everywhere(ctx: Any, conversations: Any, text: str) -> dict[str, Any]:
             body = " ".join(str(message["content"]).split())
             if message["role"] in ("user", "assistant") and all(word in body.lower() for word in words):
                 at = max(0, min(body.lower().find(word) for word in words) - 60)
-                talks.append({"id": each["conversation_id"], "day": str(message["created_at"])[:10], "who": "you" if message["role"] == "user" else "Sakura", "text": body[at: at + 200]})
+                talks.append({"id": each["conversation_id"], "day": local_day(message["created_at"]), "who": "you" if message["role"] == "user" else "Sakura", "text": body[at: at + 200]})
     return {**found, "pages": find(ctx.records, text), "conversations": sorted(talks, key=lambda each: each["day"], reverse=True)[:10]}
 
 

@@ -7,7 +7,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
-from .db import utc_now
+from .db import local_day, utc_now
 from .verify import VerificationResult
 from .words import nearest
 
@@ -230,7 +230,7 @@ def _decorate(contact: dict[str, Any], today: date) -> dict[str, Any]:
     out["last_spoke_days_ago"] = (today - date.fromisoformat(last)).days if last else None
     due = None
     if contact.get("cadence_weeks", 0) > 0:
-        base = date.fromisoformat(last) if last else date.fromisoformat(contact["created_at"][:10])
+        base = date.fromisoformat(last) if last else date.fromisoformat(local_day(contact["created_at"]))
         due = base + timedelta(weeks=int(contact["cadence_weeks"]))
     out["reach_out_due"] = due.isoformat() if due else None
     out["reach_out_overdue_days"] = (today - due).days if due and due <= today else None

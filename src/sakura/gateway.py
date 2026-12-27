@@ -32,7 +32,7 @@ from .config import WEB_MODES, ConfigError
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
 from .gateway_commands import GatewayCommands
-from .gateway_render import ask_on_screen, for_the_user, reads_like_a_question
+from .gateway_render import ask_on_screen, for_the_user, one_yes, reads_like_a_question
 from .instant import InstantAnswer, answer_now
 from .manifest_bridge import (
     bridge_provenance,
@@ -222,6 +222,7 @@ class Gateway(GatewayCommands):
         self.conversation_id: str | None = None
         self.history = MemoryConversationStore()  # this gateway's live turns; never written to disk
         self._waiting: str | None = None  # the approval the model asked for last
+        self._typed = ""  # the last answer below a card
         self._paused: Paused | None = None  # and the question that led to it, until another one is asked
 
     def write(self, text: str = "") -> None:
@@ -560,6 +561,7 @@ class Gateway(GatewayCommands):
             if answer != wanted:
                 self.write(f"That is not {wanted}.")
             return answer if answer == wanted else False
+        self._typed = answer
         return answer.lower() in ("y", "yes")
 
     def _execute(self, capability_id: str, args: dict[str, Any], *, dry_run: bool = False, ask: bool = True,
@@ -806,6 +808,8 @@ class Gateway(GatewayCommands):
         self._paused = result.paused
         if result.paused:
             self._waiting = result.paused.approval_id
+            if self.interactive and self.screen and result.status == "approval_required" and one_yes(self.app, self._waiting):
+                self.handle_approve([], at_once=True)
 
     def _ask_plainly(self, ask: Callable[..., PlanResult]) -> PlanResult:
         token = CancelToken()
@@ -851,7 +855,7 @@ class Gateway(GatewayCommands):
         self.app.approvals.deny(record["id"], record["args_digest"])
         self.write("Declined. Nothing was run.")
 
-    def handle_approve(self, tokens: list[str]) -> None:
+    def handle_approve(self, tokens: list[str], at_once: bool = False) -> None:
         """Show one waiting request in full and let the user decide. Only typing this gets here.
 
         If the model asked for it just now, it then goes on with the rest of what the user wanted. Otherwise it learns
@@ -885,6 +889,11 @@ class Gateway(GatewayCommands):
             if not decision:
                 self.app.approvals.deny(record["id"], record["args_digest"])
                 self.write("Declined. Nothing was run.")
+                # With the card shown at once, what is typed below it may be the next question.
+                said, self._typed = self._typed, ""
+                if at_once and said and not _reply(said):
+                    self._paused = None
+                    self.handle_line(said)
                 return
             self.app.approvals.approve(
                 record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
