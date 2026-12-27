@@ -102,6 +102,31 @@ class ReleaseTests(Base):
         with self.assertRaisesRegex(RecordError, "nothing was committed"):
             comeback.release(self.ctx, str(self.repo), "patch", yes=True)
 
+    def test_a_release_is_pushed_only_when_asked(self):
+        with self.assertRaisesRegex(RecordError, "no branch on a server"):
+            comeback.release(self.ctx, str(self.repo), "minor", yes=True, push=True)
+        server = self.tmp / "server.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(server)], check=True)
+        self.git("remote", "add", "origin", str(server))
+        self.git("push", "-qu", "origin", "main")
+        shown = comeback.release(self.ctx, str(self.repo), "minor", push=True)
+        self.assertEqual((shown["to"], shown["pushed"], shown["made"]), (f"{server} main", False, False))
+        self.assertFalse(comeback.release(self.ctx, str(self.repo), "minor", yes=True)["pushed"])
+        self.assertEqual(self.git("ls-remote", "--tags", "origin"), "")
+        self.commit("b.txt", "b", "feat: second")
+        self.assertTrue(comeback.release(self.ctx, str(self.repo), "minor", yes=True, push=True)["pushed"])
+        self.assertIn("refs/tags/v1.4.0^{}", self.git("ls-remote", "--tags", "origin"))
+        # Somebody else pushed meanwhile: neither the branch nor the tag goes there.
+        other = self.tmp / "other"
+        subprocess.run(["git", "clone", "-q", str(server), str(other)], check=True)
+        for argv in (["config", "user.name", "O"], ["config", "user.email", "o@example.org"], ["commit", "-q", "--allow-empty", "-m", "theirs"], ["push", "-q"]):
+            subprocess.run(["git", "-C", str(other), *argv], check=True, capture_output=True)
+        self.commit("c.txt", "c", "feat: third")
+        with self.assertRaisesRegex(RecordError, "made here, but it was not pushed"):
+            comeback.release(self.ctx, str(self.repo), "minor", yes=True, push=True)
+        self.assertNotIn("v1.5.0", self.git("ls-remote", "--tags", "origin"))
+        self.assertEqual(comeback._without_password("https://me:key@git.example/x.git"), "https://git.example/x.git")
+
     def test_what_is_in_the_way(self):
         (self.repo / "pyproject.toml").write_text("changed")
         with self.assertRaisesRegex(RecordError, "not committed"):

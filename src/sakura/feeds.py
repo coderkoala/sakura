@@ -1,4 +1,4 @@
-"""Feeds: weather and air in Kathmandu, exchange rates, and how long this Ubuntu is supported.
+"""Feeds: weather and air in Kathmandu, weather in the towns of Nepal, exchange rates, and how long this Ubuntu is supported.
 
 Each is off until the owner switches it on. A feed has one address, written here. What was asked never changes the address, so nothing
 about the owner can go out with it. What came is kept, and a newer copy is fetched only when the kept one is too old.
@@ -32,6 +32,17 @@ def _weather(data: Any) -> dict[str, Any]:
                      for when, low, high, rain, code in rows]}
 
 
+
+# All of them are asked for each time, so that the request does not say where the owner is going.
+TOWNS = {"Kathmandu": (27.70, 85.32), "Pokhara": (28.21, 83.99), "Chitwan": (27.68, 84.43), "Lumbini": (27.48, 83.28), "Butwal": (27.70, 83.45), "Nepalgunj": (28.05, 81.62), "Dhangadhi": (28.69, 80.59),
+         "Biratnagar": (26.45, 87.27), "Dharan": (26.81, 87.28), "Janakpur": (26.73, 85.92), "Ilam": (26.91, 87.93), "Birgunj": (27.01, 84.88), "Gorkha": (28.00, 84.63), "Bandipur": (27.94, 84.41),
+         "Nagarkot": (27.72, 85.52), "Dhulikhel": (27.62, 85.55), "Lukla": (27.69, 86.73), "Namche": (27.80, 86.71), "Jomsom": (28.78, 83.72), "Manang": (28.67, 84.02), "Jumla": (29.27, 82.18), "Syabrubesi": (28.16, 85.34)}
+
+
+def _towns(data: Any) -> dict[str, Any]:
+    return {"towns": {name: _weather(each)["days"] for name, each in zip(TOWNS, data, strict=True)}}
+
+
 def _air(data: Any) -> dict[str, Any]:
     now = data["current"]
     return {"pm2_5": float(now["pm2_5"]), "index": int(now["us_aqi"]), "measured": datetime.fromisoformat(now["time"]).isoformat(timespec="minutes")}
@@ -60,12 +71,14 @@ class Feed:
 _PLACE = "latitude=27.70&longitude=85.32&timezone=Asia%2FKathmandu"
 FEEDS = {
     "weather": Feed("weather in Kathmandu for five days", lambda day: f"https://api.open-meteo.com/v1/forecast?{_PLACE}&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,weather_code&forecast_days=5", _weather, 3),
+    "towns": Feed("weather in 22 towns of Nepal for seven days", lambda day: "https://api.open-meteo.com/v1/forecast?latitude=" + ",".join(f"{north}" for north, _ in TOWNS.values()) + "&longitude=" + ",".join(f"{east}" for _, east in TOWNS.values())
+                  + "&timezone=Asia%2FKathmandu&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,weather_code&forecast_days=7", _towns, 3),
     "air": Feed("air in Kathmandu, fine dust", lambda day: f"https://air-quality-api.open-meteo.com/v1/air-quality?{_PLACE}&current=pm2_5,us_aqi", _air, 1),
     # The bank wants the days it should look at. Some days have no rates.
     "rates": Feed("exchange rates of Nepal Rastra Bank", lambda day: f"https://www.nrb.org.np/api/forex/v1/rates?page=1&per_page=10&from={day - timedelta(days=7)}&to={day}", _rates, 12),
     "support": Feed("until when each Ubuntu gets updates", lambda day: "https://endoflife.date/api/ubuntu.json", _support, 24 * 14),
 }
-FEED_OF = {"nepal.weather": "weather", "nepal.air": "air", "money.rates": "rates", "system.support": "support"}
+FEED_OF = {"nepal.weather": "weather", "nepal.towns": "towns", "nepal.air": "air", "money.rates": "rates", "system.support": "support"}
 
 
 class FeedError(ValueError):
@@ -91,9 +104,11 @@ _ASKS = {
 
 
 def feed_for(question: str) -> str | None:
-    """The feed that answers it. Weather and air are those of Kathmandu, so a question about another place is not for them."""
+    """The feed that answers it. A place that no feed knows gets none."""
     found = next((name for name, words in _ASKS.items() if re.search(words, question, re.I)), None)
-    place = re.search(r"\b(?:in|at|for) ([A-Z]\w+)", question)
+    if found == "weather" and any(re.search(rf"\b{town}\b", question, re.I) for town in TOWNS if town != "Kathmandu"):
+        return "towns"
+    place = re.search(r"\b(?:in|at|for|to) ([A-Z]\w+)", question)
     away = place and place[1].lower() not in ("kathmandu", "ktm", "nepal", "lalitpur", "patan", "bhaktapur", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     return None if away and found in ("weather", "air") else found
 
@@ -175,14 +190,23 @@ def _tail(output: dict[str, Any]) -> str:
     return f"From {output['from']}, {got:%-d %B %H:%M}." + (f" This may be old: {output['problem']}." if output["problem"] else "")
 
 
-def weather_lines(output: dict[str, Any]) -> list[str]:
-    today, lines = city_today(), []
-    for each in output["data"]["days"]:
+def _days(rows: list[dict[str, Any]], today: date) -> list[str]:
+    lines = []
+    for each in rows:
         day = date.fromisoformat(each["date"])
         if day >= today:
             name = {0: "Today", 1: "Tomorrow"}.get((day - today).days, f"{day:%A}")
             lines.append(f"{name}: {each['low']:.0f} to {each['high']:.0f}°C, {each['sky']}" + (f", {each['rain_mm']:g} mm of rain" if each["rain_mm"] >= 0.5 else ""))
-    return [*(lines or ["The kept forecast has ended."]), f"Kathmandu. {_tail(output)}"]
+    return lines or ["The kept forecast has ended."]
+
+
+def town_lines(output: dict[str, Any]) -> list[str]:
+    wet = sum(each["rain_mm"] for each in output["days"][:3])
+    return [*_days(output["days"], city_today()), *([f"{wet:g} mm of rain in three days: hill roads may be blocked. Ask before you go."] if wet >= 80 else []), f"{output['town']}. {_tail(output)}"]
+
+
+def weather_lines(output: dict[str, Any]) -> list[str]:
+    return [*_days(output["data"]["days"], city_today()), f"Kathmandu. {_tail(output)}"]
 
 
 def air_lines(output: dict[str, Any]) -> list[str]:
@@ -252,6 +276,9 @@ def feed_capabilities() -> list[Capability]:
     return [
         make("nepal.weather", "The weather in Kathmandu for the coming days.", weather_lines, {},
              (("how is the weather", {}), ("what is the weather", {}), ("will it rain tomorrow", {}), ("do I need an umbrella", {})), ("weather", "forecast", "rain", "go outside"), lambda data, given: {}),
+        make("nepal.towns", "The weather in a town of Nepal other than Kathmandu, for seven days, such as before a trip.", town_lines,
+             {"town": ArgSpec("str", "which town", required=True, choices=tuple(TOWNS))}, (("how is the weather in Pokhara", {"town": "Pokhara"}), ("will it rain in Chitwan", {"town": "Chitwan"})),
+             ("weather", "forecast", "trip", "travel"), lambda data, given: {"town": given["town"], "days": data["towns"][given["town"]]}),
         make("nepal.air", "The air outside in Kathmandu: fine dust, whether a mask helps, and whether sports outside are fine.", air_lines, {},
              (("how is the air", {}), ("do I need a mask today", {}), ("what is the air quality", {})), ("air quality", "pollution", "smog", "jogging", "running", "cycling", "go outside"), lambda data, given: {}),
         make("money.rates", "Exchange rates of Nepal Rastra Bank, and amounts in another currency.", rate_lines, money,

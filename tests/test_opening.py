@@ -88,7 +88,7 @@ class OpeningTests(unittest.TestCase):
         self.assertEqual((done.status, done.output["count"], done.output["not_counted_yet_in_capture_inbox"]), ("succeeded", 0, 1))
 
     def test_which_feed(self):
-        for text, feed in (("what's the weather tomorrow?", "weather"), ("weather in Pokhara", None), ("weather on Friday in Kathmandu", "weather"), ("is the air quality ok", "air"), ("dollar rate today", "rates"), ("whether I should go", None)):
+        for text, feed in (("what's the weather tomorrow?", "weather"), ("weather in Paris", None), ("weather on Friday in Kathmandu", "weather"), ("is the air quality ok", "air"), ("dollar rate today", "rates"), ("whether I should go", None)):
             self.assertEqual(feed_for(text), feed, text)
         said = self.app.planner.ask("what's the weather tomorrow?").answer
         self.assertIn("sakura feeds on weather", said)

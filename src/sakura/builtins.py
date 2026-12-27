@@ -38,6 +38,7 @@ from .contacts import contact_capabilities
 from .documents import citation_text
 from .drafts import draft_capabilities
 from .instant_caps import instant_capabilities
+from .clearing import clearing_capabilities
 from .machine import machine_capabilities
 from .mail import mail_capabilities
 from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
@@ -1202,7 +1203,7 @@ def default_registry() -> CapabilityRegistry:
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
         *watcher_capabilities(), *goal_capabilities(), *ledger_capabilities(),
-        *wellbeing_capabilities(), *record_capabilities(), *focus_capabilities(), *history_capabilities(), *money_capabilities(), *repo_capabilities(), *post_capabilities(), *machine_capabilities(), *upkeep_capabilities(), *feed_capabilities(), *page_capabilities(), *journey_capabilities(), *ask_capabilities(), *privacy_capabilities(), *voice_capabilities(),
+        *wellbeing_capabilities(), *record_capabilities(), *focus_capabilities(), *history_capabilities(), *money_capabilities(), *repo_capabilities(), *post_capabilities(), *machine_capabilities(), *clearing_capabilities(), *upkeep_capabilities(), *feed_capabilities(), *page_capabilities(), *journey_capabilities(), *ask_capabilities(), *privacy_capabilities(), *voice_capabilities(),
         *doing_capabilities(),
         *opening_capabilities(),
         *brief_capabilities(), *spending_capabilities(), *health_capabilities(),

@@ -25,3 +25,8 @@ There are no alerts yet: they need the worker that sends reminders.
 `sakura pages save ADDRESS` is a command of the owner; the model has no tool for it. The text goes to `pages/NUMBER.txt` beside the database,
 readable only by the owner, and the page into the reading queue. The model can search kept pages (`history.pages`); like every result, their
 text is fenced as untrusted. Deleting the record deletes the text. The texts are not part of `sakura data export`.
+
+## Towns of Nepal (27 December 2026)
+
+The feed `towns` gives the weather of 22 towns for seven days (`nepal.towns`), off until it is switched on. Every request asks for all of them, so it does not say where the owner is going. After 80 mm of rain
+in three days it warns that hill roads may be blocked; that is a rule of thumb and no road report. Places outside Nepal are not covered: their address would tell the destination.

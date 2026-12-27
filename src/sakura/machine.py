@@ -172,14 +172,16 @@ def _size(ctx: Any, *paths: Path) -> dict[str, int]:
 
 def leftovers(ctx: Any, home: Path) -> list[dict[str, Any]]:
     """What takes room and can be fetched or built again, with the command that clears it. Nothing is cleared here."""
+    from .clearing import CACHES
+
     found = []
     cache = home / ".cache"
     sizes = _size(ctx, *(path for path in cache.iterdir())) if cache.is_dir() else {}
     for path, size in sorted(sizes.items(), key=lambda each: -each[1])[:5]:
-        found.append({"what": f"cache {Path(path).name}", "bytes": size, "how": f"look first: du -h -d1 {path}"})
+        found.append({"what": f"cache {Path(path).name}", "bytes": size, "how": next((f"sakura machine clear {name}" for name, (folder, _) in CACHES.items() if folder == Path(path).name), f"look first: du -h -d1 {path}")})
     for path, size in _size(ctx, home / ".local/share/Trash", Path("/var/cache/apt/archives")).items():
         trash = path.endswith("Trash")
-        found.append({"what": "the trash" if trash else "downloaded packages", "bytes": size, "how": "gio trash --empty" if trash else "sudo apt clean"})
+        found.append({"what": "the trash" if trash else "downloaded packages", "bytes": size, "how": "sakura machine clear trash" if trash else "sudo apt clean"})
     if match := re.search(r"take up ([\d.]+)([BKMGT])", _ask(ctx, "journalctl", "--disk-usage") or ""):
         found.append({"what": "system logs", "bytes": int(float(match[1]) * 1024 ** "BKMGT".index(match[2])), "how": "sudo journalctl --vacuum-size=500M"})
     return sorted((each for each in found if each["bytes"] >= 100 << 20), key=lambda each: -each["bytes"])

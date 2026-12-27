@@ -11,3 +11,10 @@ Requirement `R70`. Code: `src/sakura/closing.py`, `rules.py`, `journeys_cli.py`,
 - A rule on a folder says where a new file seems to belong. It moves nothing.
 - **Not built, because a rule forbids it:** old logs and briefs are not pruned by themselves (`AGENTS.md`: only an explicit prune or delete removes data). `machine clean` names the command
   that clears something and leaves running it to the owner, because emptying the trash or a cache cannot be undone.
+
+## Clearing, and photos in a review (27 December 2026)
+
+- `sakura machine clear WHAT` and the tool `tidy.clear` (`clearing.py`) empty the trash or one cache from a fixed list, always after an exact approval. A folder in `~/.cache` may hold somebody's work, so nothing
+  outside the list is touched, and links are left alone. A yes holds for the trash as it was shown. Only the trash of this home is emptied, not that of other disks: `gio trash --empty` would do so
+  whatever `HOME` says, so it is not used. What needs `sudo` stays a command for the owner.
+- `history.review` counts the photos in `~/Pictures` by the date of the file, without screenshots. None is opened.

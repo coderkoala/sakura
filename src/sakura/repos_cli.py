@@ -29,10 +29,11 @@ def add_parser(sub: Any) -> None:
         sp = commands.add_parser(name, help=about)
         sp.add_argument("repo", nargs="?", help="name or folder, else the one you are in")
         _add_json(sp)
-    sp = commands.add_parser("tag", help="make a release here: version, commit and tag; pushes nothing. sakura repos tag minor")
+    sp = commands.add_parser("tag", help="make a release here: version, commit and tag; pushed only with --push. sakura repos tag minor")
     sp.add_argument("version", help="1.2.0, or major, minor, patch")
     sp.add_argument("repo", nargs="?")
     sp.add_argument("--yes", action="store_true")
+    sp.add_argument("--push", action="store_true", help="also push the branch and the tag to their server")
     _add_json(sp)
     repos.set_defaults(func=_cmd_repos)
 
@@ -75,7 +76,7 @@ def _cmd_repos(app: SakuraApp, args: Any) -> int:
         from .comeback import release
         from .repos import notes_lines
         try:
-            made = release(app.executor.context(), args.repo, args.version, yes=args.yes)
+            made = release(app.executor.context(), args.repo, args.version, yes=args.yes, push=args.push)
         except (RecordError, UnicodeDecodeError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -84,7 +85,9 @@ def _cmd_repos(app: SakuraApp, args: Any) -> int:
             return 0
         print("\n".join(notes_lines(made["notes"])))
         print(f"{made['old'] or 'no version'} -> {made['new']}, tag {made['tag']}" + (f", in {', '.join(made['files'])}" if made["files"] else ""))
-        print("Done here. Nothing was pushed; that is yours to do." if made["made"] else f"Not yet: {'; '.join(made['problems'])}" if made["problems"] else "To make it: --yes")
+        if made["to"]:
+            print(f"{'Pushed' if made['pushed'] else 'Would push'} to {made['to']}")
+        print("Done, and the server has it." if made["pushed"] else "Done here. Nothing was pushed: --push does it next time." if made["made"] else f"Not yet: {'; '.join(made['problems'])}" if made["problems"] else "To make it: --yes")
         return 0
     if command == "add":
         from .repos import find_repo, main_branch

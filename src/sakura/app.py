@@ -27,6 +27,7 @@ from .library import Library
 from .library import load as load_library
 from .limits import apply as apply_limits
 from .local_commands import LocalConfig, load_local, local_capabilities
+from .clearing import clearing_capabilities
 from .machine import machine_capabilities
 from .mail import MailStore, mail_capabilities
 from .manifest import ManifestLoad, load_manifest
@@ -264,6 +265,7 @@ class SakuraApp:
             *repo_capabilities(),
             *post_capabilities(),
             *machine_capabilities(),
+            *clearing_capabilities(),
             *upkeep_capabilities(),
             *feed_capabilities(),
             *page_capabilities(),

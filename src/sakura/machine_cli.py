@@ -24,6 +24,10 @@ def add_parser(sub: Any) -> None:
     sp = commands.add_parser("cert", help="when the certificate of a site ends; connects to that site")
     sp.add_argument("host")
     _add_json(sp)
+    from .clearing import CACHES, TRASH
+    sp = commands.add_parser("clear", help="empty the trash or one cache, after you said yes")
+    sp.add_argument("what", choices=(TRASH, *CACHES))
+    _add_json(sp)
     _add_json(machine)
     machine.set_defaults(func=_cmd_machine)
 
@@ -52,6 +56,8 @@ def _cmd_machine(app: SakuraApp, args: Any) -> int:
         found = network(app.executor.context(), look=True)
         _emit_json(found) if args.json else print("\n".join(network_lines(found)))
         return 0
+    if args.machine_command == "clear":
+        return _run(app, args, "tidy.clear", {"what": args.what})
     if args.machine_command:
         return _run(app, args, NAMES[args.machine_command], {})
     code = _run(app, args, "system.board", {})

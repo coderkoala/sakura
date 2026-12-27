@@ -150,6 +150,17 @@ def twins(files: list[tuple[Path, os.stat_result]]) -> list[list[str]]:
     return sorted(out)
 
 
+def photos_between(first: date, last: date) -> int | None:
+    """How many photos of the pictures folder are from these days, by the date of the file. None is opened."""
+    folder = Path.home() / "Pictures"
+    if not folder.is_dir():
+        return None
+    try:
+        return sum(first <= datetime.fromtimestamp(info.st_mtime).date() <= last for path, info in _walk(folder) if path.suffix.lower() in PHOTOS and "Screenshots" not in path.parts)
+    except FilingError:
+        return None
+
+
 def media(folder: Path, now: datetime) -> dict[str, Any]:
     """Photos by month, copies, videos without subtitles, downloads that never ended, and what is big and old. Changes nothing."""
     if not folder.is_dir():

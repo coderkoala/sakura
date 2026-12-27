@@ -211,6 +211,8 @@ def _sums(ctx: Any, first: str, last: str) -> dict[str, Any]:
 
 def period(ctx: Any, first: date, last: date) -> dict[str, Any]:
     """What was finished, decided and learned, with the numbers of the period before next to its own."""
+    from .pictures import photos_between
+
     length = (last - first).days + 1
     now, before = _sums(ctx, first.isoformat(), last.isoformat()), _sums(ctx, (first - timedelta(days=length)).isoformat(), (first - timedelta(days=1)).isoformat())
 
@@ -224,7 +226,7 @@ def period(ctx: Any, first: date, last: date) -> dict[str, Any]:
 
     return {"from": first.isoformat(), "to": last.isoformat(), "days": length, "numbers": now["numbers"], "before": before["numbers"],
             "worked_on": now["worked_on"], "habits": now["habits"], "finished": of(done=True), "decisions": of("decision"), "lessons": of("lesson"),
-            "reading": of("reading"), "places": of("stay"), "events": sum(item["kind"] == "event" for item in now["items"])}
+            "reading": of("reading"), "photos": photos_between(first, last), "places": of("stay"), "events": sum(item["kind"] == "event" for item in now["items"])}
 
 
 def bounds(which: str, today: date) -> tuple[date, date]:
@@ -307,6 +309,8 @@ def period_lines(output: dict[str, Any]) -> list[str]:
     lines += [f"Sleep: {against('sleep_hours', ' h')}"] if now["sleep_hours"] is not None else []
     if output["habits"]:
         lines.append("Habits: " + ", ".join(f"{name} on {days} of {output['days']} days" for name, days in output["habits"].items()))
+    if output.get("photos"):
+        lines.append(f"Photos: {output['photos']}")
     for name, title in (("decisions", "Decided"), ("lessons", "Learned"), ("reading", "Read"), ("places", "Been")):
         if output[name]:
             lines += [f"{title}:", *(f"- {item['text']}  [{item['ref']}]" for item in output[name])]

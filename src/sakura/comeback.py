@@ -83,8 +83,19 @@ def next_version(old: str, asked: str) -> str:
     return asked.removeprefix("v")
 
 
-def release(ctx: Any, repo: str | None, asked: str, *, yes: bool = False) -> dict[str, Any]:
-    """The version in the project's files, one commit and a tag with the notes. Nothing is pushed: that stays the owner's step."""
+def _without_password(address: str) -> str:
+    return re.sub(r"(://)[^/@]+@", r"\1", address)
+
+
+def _upstream(ctx: Any, root: Any, branch: str) -> tuple[str, str]:
+    """The server and the branch there that this branch belongs to, or nothing."""
+    remote = (git(ctx, root, "config", f"branch.{branch}.remote") or "").strip() if branch else ""
+    target = (git(ctx, root, "config", f"branch.{branch}.merge") or "").strip().removeprefix("refs/heads/") if branch else ""
+    return (remote, target) if remote and target and remote != "." else ("", "")
+
+
+def release(ctx: Any, repo: str | None, asked: str, *, yes: bool = False, push: bool = False) -> dict[str, Any]:
+    """The version in the project's files, one commit and a tag with the notes. It is only pushed when the owner says so in the command."""
     root, known = find_repo(ctx, repo)
     notes = release_notes(ctx, root)
     branch = (git(ctx, root, "branch", "--show-current") or "").strip()
@@ -101,7 +112,9 @@ def release(ctx: Any, repo: str | None, asked: str, *, yes: bool = False) -> dic
     problems += ["there are changes that are not committed"] if not notes["clean"] else []
     problems += [f"nothing was committed since {notes['since']}"] if notes["since"] and not notes["count"] else []
     problems += [f"the tag {tag} is there already"] if git(ctx, root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}") else []
-    out = {"repo": str(root), "old": old, "new": new, "tag": tag, "files": [path.name for path, _, _ in found], "problems": problems, "notes": notes, "made": False}
+    remote, target = _upstream(ctx, root, branch) if push else ("", "")
+    problems += [f"{branch or 'this'} has no branch on a server to push to: git push -u origin {branch or 'BRANCH'}"] if push and not target else []
+    out = {"repo": str(root), "to": f"{_without_password((git(ctx, root, 'remote', 'get-url', '--push', remote) or '').strip())} {target}" if target else None, "pushed": False, "old": old, "new": new, "tag": tag, "files": [path.name for path, _, _ in found], "problems": problems, "notes": notes, "made": False}
     if not yes:
         return out
     if problems:
@@ -132,4 +145,14 @@ def release(ctx: Any, repo: str | None, asked: str, *, yes: bool = False) -> dic
         raise RecordError(f"the commit is there, the tag is not: {exc}") from exc
     if (git(ctx, root, "rev-parse", f"{tag}^{{commit}}") or "x").strip() != (git(ctx, root, "rev-parse", "HEAD") or "").strip():
         raise RecordError(f"the tag {tag} is not where it should be")
-    return {**out, "made": True}
+    if push:
+        try:
+            # Both or none, and never with force: when somebody else pushed meanwhile, the server refuses.
+            do("push", "--atomic", remote, f"HEAD:refs/heads/{target}", f"refs/tags/{tag}")
+        except RecordError as exc:
+            raise RecordError(f"the release is made here, but it was not pushed: {exc}\nTo try again: git -C {root} push --atomic {remote} HEAD:{target} {tag}") from exc
+        there = dict(reversed(row.split("\t")) for row in (git(ctx, root, "ls-remote", remote, f"refs/heads/{target}", f"refs/tags/{tag}^{{}}") or "").splitlines())
+        here = (git(ctx, root, "rev-parse", "HEAD") or "").strip()
+        if there != {f"refs/heads/{target}": here, f"refs/tags/{tag}^{{}}": here}:
+            raise RecordError("it was pushed, but the server does not show this commit and this tag")
+    return {**out, "made": True, "pushed": push}

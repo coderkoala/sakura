@@ -16,6 +16,7 @@ from sakura.webpage import Arrived, Document, WebError
 NOW = datetime(2026, 12, 26, 8, 0, tzinfo=timezone.utc)
 SENT = {
     "weather": {"daily": {"time": ["2026-12-26", "2026-12-27"], "temperature_2m_min": [2, 3], "temperature_2m_max": [20, 21], "precipitation_sum": [0, 4.2], "weather_code": [0, 63]}},
+    "towns": [{"daily": {"time": ["2026-12-26", "2026-12-27"], "temperature_2m_min": [number, 3], "temperature_2m_max": [20, 21], "precipitation_sum": [60, 40], "weather_code": [0, 63]}} for number in range(len(feeds.TOWNS))],
     "air": {"current": {"time": "2026-12-26T13:45", "pm2_5": 129.5, "us_aqi": 170}},
     "rates": {"data": {"payload": [{"date": "2026-12-25", "rates": []}, {"date": "2026-12-26", "rates": [
         {"currency": {"iso3": "INR", "unit": 100}, "buy": "160.00", "sell": "160.20"}, {"currency": {"iso3": "USD", "unit": 1}, "buy": "148.00", "sell": "150.00"}]}]}},
@@ -48,6 +49,18 @@ class FeedCase(unittest.TestCase):
 
 
 class FeedTests(FeedCase):
+    def test_the_request_does_not_say_which_town(self):
+        ask = lambda town: self.app.executor.execute("nepal.towns", {"town": town}, actor="user", source="cli")
+        self.assertIn("is off", ask("Pokhara").error)
+        feeds.switch(self.app.db, "towns", True)
+        with mock.patch("sakura.feeds.fetch", self.send("towns")), mock.patch("sakura.feeds.is_fresh", return_value=False):
+            pokhara, lukla = ask("Pokhara"), ask("Lukla")
+        self.assertEqual((pokhara.status, len(self.asked), len(set(self.asked))), ("succeeded", 2, 1), pokhara.error)
+        self.assertEqual((pokhara.output["days"][0]["low"], lukla.output["days"][0]["low"]), (1.0, float(list(feeds.TOWNS).index("Lukla"))))
+        self.assertIn("hill roads", " ".join(feeds.town_lines(pokhara.output)))
+        self.assertEqual((feeds.feed_for("weather in Pokhara"), feeds.feed_for("weather in Paris"), feeds.feed_for("weather in Kathmandu")), ("towns", None, "weather"))
+        self.assertEqual(feeds.feed_for("I'm driving to Pokhara tomorrow, how will the weather be?"), "towns")
+
     def test_off_means_that_nothing_is_asked(self):
         with mock.patch("sakura.feeds.fetch", side_effect=self.send("air")):
             for actor, source in (("user", "cli"), ("model", "model")):

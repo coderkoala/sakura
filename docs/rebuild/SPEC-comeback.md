@@ -7,4 +7,5 @@ Requirement `R64`. Code: `src/sakura/comeback.py`, `focus.py`, `focus_cli.py`, `
 - **Answer:** a task with `waiting` comes back when a mail arrived, after the task was last changed, from an address of that contact, or from the address itself. The
   name has to be the whole name or alias; a first name alone counts only as an alias.
 - **Release:** version in `pyproject.toml`, `package.json`, `Cargo.toml` or `VERSION`, one commit of those files, one annotated tag with the notes. It is refused off the main
-  branch, with uncommitted changes, without new commits or when the tag exists. When it fails, the files are put back. It never pushes. The model has no tool for it.
+  branch, with uncommitted changes, without new commits or when the tag exists. When it fails, the files are put back. It pushes only with `--push` in the command: branch and tag together or neither,
+  never with force, to the branch's own server, and then asks the server whether both are there. The model has no tool for it.
