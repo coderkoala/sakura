@@ -134,6 +134,24 @@ class DoingTests(unittest.TestCase):
         once = next(each for each in self.coming() if not each["interval_seconds"])
         self.assertEqual(len(self.do("reminder.cancel", what=once["id"])["still_set"]), 1)
 
+    def test_every_reminder_that_fits_is_cancelled_at_once(self):
+        self.do("reminder.set", message="run", when="tomorrow 7am", every="day")
+        self.do("reminder.set", message="run in the park", when="tomorrow 8pm")
+        self.do("reminder.set", message="call Hari", when="tomorrow 9am")
+        self.assertEqual(self.ask("reminder.cancel", what="run").status, "denied")
+        self.assertEqual(self.ask("reminder.cancel", what="run", all=True, only="tomorrow").status, "denied")
+        effect = self.ask("reminder.cancel", what="run", all=True).preview["effect"]
+        for part in ("2 reminders", "'run' with all its times, every day", "'run in the park' of"):
+            self.assertIn(part, effect)
+        self.assertEqual(len(self.do("reminder.cancel", what="run", all=True)["cancelled"]), 2)
+        self.assertEqual([each["payload"]["message"] for each in self.coming()], ["call Hari"])
+        self.do("undo.last")
+        self.assertEqual(len(self.coming()), 3)
+        for number in range(6):
+            self.do("reminder.set", message=f"stretch part {number}", when="tomorrow 9am")
+        self.assertEqual(self.ask("reminder.cancel", what="stretch", all=True).status, "denied")
+        self.assertEqual(self.ask("reminder.cancel", what="all my reminders", all=True).status, "denied")
+
     def test_a_time_alone_keeps_the_day(self):
         day = datetime.now().astimezone() + timedelta(days=5)
         self.do("reminder.set", message="call the bank", when=f"{day:%Y-%m-%d} 10:00")

@@ -370,7 +370,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `reminder.cancel` | Cancel a reminder that is set, or skip one time of it. | `only`, `what`\* | modify | model |
+| `reminder.cancel` | Cancel a reminder that is set, or skip one time of it. | `all`, `only`, `what`\* | modify | model |
 | `reminder.list` | Which reminders are set, and when each comes. |  | read | no |
 | `reminder.move` | Move a reminder that is set to another time. | `only`, `what`\*, `when`\* | modify | model |
 | `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every`, `alarm` | modify | model |

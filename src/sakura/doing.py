@@ -117,10 +117,19 @@ def _coming(ctx: CapabilityContext) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda each: each["at"])
 
 
+def _fitting(ctx: CapabilityContext, what: str) -> list[dict[str, Any]]:
+    rows, words = _coming(ctx), _telling_words(what)
+    return [each for each in rows if each["id"] == what.strip()] or [each for each in rows if words and words <= set(re.findall(r"[^\W_]+", each["message"].casefold()))]
+
+
+def _telling_words(what: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", what.casefold())) - {"the", "a", "my", "to", "reminder", "reminders", "remind", "me", "about", "one", "all"}
+
+
 def _which(ctx: CapabilityContext, what: str) -> dict[str, Any]:
     """The one reminder that is meant: by its number or by words that it holds."""
-    rows, words = _coming(ctx), set(re.findall(r"[^\W_]+", what.casefold())) - {"the", "a", "my", "to", "reminder", "remind", "me", "about", "one"}
-    fitting = [each for each in rows if each["id"] == what.strip()] or [each for each in rows if words and words <= set(re.findall(r"[^\W_]+", each["message"].casefold()))]
+    rows, words = _coming(ctx), _telling_words(what)
+    fitting = _fitting(ctx, what)
     if len(fitting) != 1:
         said = "; ".join(f"{each['message']} ({_local(each['at'])}, {each['id']})" for each in (fitting or rows)[:8])
         if not fitting and ctx.records is not None and (known := [each for each in ctx.records.list() if words and words <= set(re.findall(r"[^\W_]+", each["title"].casefold()))]):
@@ -210,7 +219,33 @@ def _was_put(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any
     return VerificationResult(good, "it comes once, at the new time" if good else "the reminders are not as they were asked for")
 
 
+MOST_AT_ONCE = 5  # so that a question for a yes can name every one of them
+
+
+def _all_of_them(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any]]:
+    """With `all`: every reminder that the words fit, when there are several."""
+    if not args.get("all"):
+        return []
+    if args.get("only"):
+        raise JobError("either every one that fits, or only one day of one of them")
+    found = _fitting(ctx, args["what"])
+    if len(found) > MOST_AT_ONCE:
+        raise JobError(f"{len(found)} reminders fit {args['what']!r}, and at most {MOST_AT_ONCE} are cancelled at once")
+    return found if len(found) > 1 else []
+
+
+def _drop_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    if several := _all_of_them(ctx, args):
+        return {"mutates": True, "effect": f"cancel {len(several)} reminders: " + "; ".join(f"{each['message']!r} {_which_time(ctx, {}, each)}" for each in several)}
+    old = _which(ctx, args["what"])
+    return {"mutates": True, "effect": f"cancel the reminder {old['message']!r} {_which_time(ctx, args, old)}".rstrip(",")}
+
+
 def _drop(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if several := _all_of_them(ctx, args):
+        for each in several:
+            _jobs(ctx).cancel(each["id"])
+        return {"id": several[0]["id"], "message": several[0]["message"], "cancelled": several}
     old = _which(ctx, args["what"])
     if not (one := _one_time(ctx, args, old)):
         _jobs(ctx).cancel(old["id"])
@@ -223,7 +258,7 @@ def _drop(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _dropped(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
-    good = _jobs(ctx).get(output["id"])["state"] == "cancelled" and ("next" not in output or any(each["id"] == output["next_id"] and each["at"] == output["next"] for each in _coming(ctx)))
+    good = all(_jobs(ctx).get(each["id"])["state"] == "cancelled" for each in output.get("cancelled", [output])) and ("next" not in output or any(each["id"] == output["next_id"] and each["at"] == output["next"] for each in _coming(ctx)))
     return VerificationResult(good, "it will not come" if good else "it is still set")
 
 
@@ -584,10 +619,10 @@ def doing_capabilities() -> list[Capability]:
              lambda args, ctx: (lambda old: {"mutates": True, "effect": f"move the reminder {old['message']!r} {_which_time(ctx, args, old)} to {_local(_moved_to(ctx, args, old))}"})(_which(ctx, args["what"])),
              _put, _was_put, _put_said, "move it back the same way", ("move the reminder", "remind me later", "change the reminder", "make it", "instead")),
         make("reminder.cancel", "Cancel a reminder that is set, or skip one time of it.",
-             {"only": ArgSpec("str", "of one that repeats only the time on this day, and the others stay: tomorrow, friday, a date, or next for the coming one", max_length=30),
+             {"all": ArgSpec("bool", "every reminder that the words fit, when several do"), "only": ArgSpec("str", "of one that repeats only the time on this day, and the others stay: tomorrow, friday, a date, or next for the coming one", max_length=30),
               "what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300)},
-             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"cancel the reminder {old['message']!r} {_which_time(ctx, args, old)}".rstrip(",")})(_which(ctx, args["what"])),
-             _drop, _dropped, lambda ctx, args, output: f"Skipped once, on {_local(output['skipped'])}: {output['message']}. It comes next on {_local(output['next'])}" if output.get("next") else f"Cancelled: {output['message']}{', every ' + output['every'] if output.get('every') else ''}{'. Another one is still set: ' + '; '.join(each.rpartition(', ')[0] for each in output['still_set']) if output.get('still_set') else ''}", "set it again", ("skip", "cancel the reminder", "delete the reminder", "don't remind me", "drop", "stop reminding")),
+             _drop_effect,
+             _drop, _dropped, lambda ctx, args, output: f"Cancelled {len(output['cancelled'])} reminders: " + "; ".join(dict.fromkeys(each["message"] for each in output["cancelled"])) if output.get("cancelled") else f"Skipped once, on {_local(output['skipped'])}: {output['message']}. It comes next on {_local(output['next'])}" if output.get("next") else f"Cancelled: {output['message']}{', every ' + output['every'] if output.get('every') else ''}{'. Another one is still set: ' + '; '.join(each.rpartition(', ')[0] for each in output['still_set']) if output.get('still_set') else ''}", "set it again", ("skip", "cancel the reminder", "delete the reminder", "don't remind me", "drop", "stop reminding")),
         make("money.spent", "Write down money that was spent: \"I spent 350 rupees on a taxi\". To correct one that is noted, money.correct.",
              {"amount": ArgSpec("str", "the number", required=True, max_length=30), "what": ArgSpec("str", "on what", required=True, max_length=200),
               "currency": ArgSpec("str", "three letters, else NPR", pattern=r"[A-Za-z]{3}"), "day": ArgSpec("str", "when it was not today", max_length=30)},

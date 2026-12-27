@@ -66,6 +66,7 @@ def words(text: str) -> str:
 def tidy(text: str) -> str:
     """What the recogniser wrote, as somebody would have typed it."""
     text = re.sub(r"\b(\d{1,2}(?::\d\d)?) um\b", r"\1 am", text)  # "seven am", heard as "7 um"
+    text = re.sub(r"(?<=[^\W\d_])(?=[$€£]\d)", " ", text)  # "What's$200"
     return " ".join(FILLERS.sub("", text.replace("<unk>", " ")).split())
 
 
@@ -196,6 +197,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"(\d) ?°C\b", r"\1 degrees", text)
     text = re.sub(r"(\d) ?%", r"\1 percent", text)
     text = re.sub(r"(\d) ?([KMGT])i?B\b", lambda each: f"{each[1]} {({'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
+    text = re.sub(r"([!?])\.(?=\s|$)", r"\1", text)
     return " ".join(re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF←→]", " ", text).split())
 
 

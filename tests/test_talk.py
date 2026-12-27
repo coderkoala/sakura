@@ -84,6 +84,10 @@ class SpokenTests(unittest.TestCase):
         said = talk.approval_words({"preview": {"effect": "run 2 steps", "steps": [{"effect": "add milk", "step": "todo.add milk"}, {"effect": "add rice", "step": "todo.add rice"}]}})
         self.assertIn("1: add milk. step: todo.add milk. 2: add rice. step: todo.add rice", said)
 
+    def test_what_the_recogniser_runs_together(self):
+        self.assertEqual(talk.tidy("What's$200 in rupees?"), "What's $200 in rupees?")
+        self.assertEqual(talk.spoken("Cancelled: Run!. It is over?."), "Cancelled: Run! It is over?")
+
     def test_an_id_is_not_read_out_where_the_effect_names_the_thing(self):
         effect = "take 'Haircut' on Thursday 31 December, 11:00 to 12:00 out of the calendar"
         for value in ("85c31c6fa2d2", "85c31c6fa2d2@sakura.local", "85c31c6fa2d2@sakura.local#20261231T051500Z"):
