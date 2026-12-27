@@ -144,7 +144,8 @@ def _run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         for old, new in reversed(done):
             _move_path(new, old)
         raise CapabilityError(f"nothing was moved: {exc}") from exc
-    return {"count": len(done), "moved": [{"from": str(old), "to": str(new)} for old, new in done],
+    stayed = sum(not each.name.startswith(".") for each in (Path.home() / args["source"]).iterdir())
+    return {"count": len(done), "stayed_in_the_folder": stayed, "moved": [{"from": str(old), "to": str(new)} for old, new in done],
             "_undo": [{"kind": "move", "from": str(new), "to": str(old)} for old, new in done], "_undo_summary": f"move {len(done)} files from {args['source']} into the libraries"}
 
 
@@ -158,5 +159,6 @@ def shelving_capabilities() -> list[Capability]:
         id="media.shelve", description="Move finished downloads into the owner's libraries: photos into Pictures by month, films and series with subtitles into Videos, songs into Music.",
         args={"source": ArgSpec("str", "from which folder", default="Downloads", choices=FROM)}, risk=frozenset({"modify"}), always_approval=True, permission="move files between the owner's own media folders",
         idempotency="what was moved is not found again", rollback="?undo moves every file back", preview_fn=_preview, binding_fn=_binding, run_fn=_run, verify_fn=_verify, timeout_s=300.0, on_shelf=True,
-        phrases=("sort my photos by month", "put my downloads away", "move films to videos", "library", "shelve photos"), answer_fn=lambda ctx, args, output: f"{output['count']} files are in their libraries.",
+        phrases=("sort my photos by month", "put my downloads away", "move films to videos", "library", "shelve photos"),
+        answer_fn=lambda ctx, args, output: f"{output['count']} files are in their libraries." + (f" {output['stayed_in_the_folder']} other things stayed in {args['source']}." if output["stayed_in_the_folder"] else ""),
     )]

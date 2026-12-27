@@ -82,9 +82,11 @@ class ShelvingTests(unittest.TestCase):
 
     def test_moved_and_back(self):
         self.put("IMG_20251103.jpg", b"new")
+        self.put("invoice.pdf")
         self.put("IMG_20251103.jpg", b"old", folder=self.home / "Pictures" / "2025-11")
         done = self.do("media.shelve")
         self.assertEqual(done.status, "succeeded", done.error)
+        self.assertEqual(done.output["stayed_in_the_folder"], 1)
         shelf = self.home / "Pictures" / "2025-11"
         self.assertEqual(((shelf / "IMG_20251103.jpg").read_bytes(), (shelf / "IMG_20251103 (2).jpg").read_bytes()), (b"old", b"new"))
         self.assertEqual(self.do("undo.last").status, "succeeded")
