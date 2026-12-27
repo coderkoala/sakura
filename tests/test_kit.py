@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from sakura import kit
 from sakura.capabilities import CapabilityContext
@@ -330,7 +331,12 @@ class ModelTests(Folder):
         self.assertNotIn("cap_sound__set_volume", names)
 
     def test_a_call_is_judged_as_the_real_capability(self):
-        app, result, _requests = self.ask("volume 40", self.call("sound.set_volume", percent=40))
+        with tempfile.TemporaryDirectory() as folder:  # the preview asks wpctl how loud it is now
+            wpctl = Path(folder) / "wpctl"
+            wpctl.write_text("#!/bin/sh\necho 'Volume: 0.55'\n")
+            wpctl.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{folder}:{os.environ['PATH']}"}):
+                app, result, _requests = self.ask("volume 40", self.call("sound.set_volume", percent=40))
         self.assertEqual(result.status, "approval_required")
         self.assertEqual(result.approval["capability_id"], "sound.set_volume")
         record = app.audit.list(limit=1)[0]

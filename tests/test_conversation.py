@@ -206,7 +206,9 @@ class SessionPrivacyTests(ConversationTestCase):
         app.conversations.append(cid, "assistant", "the old answer")
         gateway = Gateway(app, input_fn=lambda prompt: "", output_fn=lambda text: None, interactive=False)
         gateway.resume(cid)
-        gateway.handle_line("a new follow-up")
+        # The prompt names the folder and the computer, and long names leave no room for old turns in this small context.
+        with mock.patch("os.getcwd", return_value="/tmp"), mock.patch.object(context.socket, "gethostname", return_value="pc"):
+            gateway.handle_line("a new follow-up")
         self.assertIn("the old question", json.dumps(model.requests[0]["messages"]))
         self.assertEqual(len(app.conversations.get_messages(cid)), 2)
 
@@ -553,7 +555,9 @@ class ClockTests(unittest.TestCase):
                 result = run(zone)
                 self.assertEqual(result.status, "succeeded", result.error)
                 self.assertEqual((result.output["timezone"], result.output["utc_offset"]), (name, offset))
-            self.assertIn("did you mean", run("louisville").error)
+            twice = ["America/Louisville", "America/Kentucky/Louisville"]  # not every system still has the old name
+            with mock.patch("sakura.builtins.timezone_names", return_value=twice):
+                self.assertIn("did you mean", run("louisville").error)
             self.assertEqual(run("Atlantis").status, "failed")
             self.assertEqual(run("../../etc/passwd").status, "invalid_arguments")
             with mock.patch("sakura.builtins.utc_offset", return_value="+00:00"), mock.patch(

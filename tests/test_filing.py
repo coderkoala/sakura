@@ -1,7 +1,7 @@
 import os
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
 from email.message import EmailMessage
 from pathlib import Path
 from unittest import mock
@@ -28,7 +28,8 @@ class FilingTests(unittest.TestCase):
     def put(self, name, text="x", place=None):
         path = (place or self.down) / name
         path.write_text(text)
-        os.utime(path, (1_780_000_000, 1_780_000_000))
+        when = datetime(2026, 5, 29, 12).timestamp()  # noon on this computer's own clock
+        os.utime(path, (when, when))
         return path
 
     def test_where_a_paper_belongs(self):

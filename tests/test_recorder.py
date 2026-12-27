@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -212,7 +213,8 @@ class RecorderHelperTests(RecorderCase):
                     with self.assertRaises(RecorderError):
                         record_audio(self.tmp / "empty.wav", 1, recorder="pw-record")
         with mock.patch.dict(os.environ, {"PATH": env_path}):
-            self.assertTrue(available_recorders())
+            installed = [name for name in ("pw-record", "parecord", "arecord") if shutil.which(name)]
+            self.assertEqual(available_recorders(), installed)
 
 
 class VoiceRecordCliTests(RecorderCase):

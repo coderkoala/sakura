@@ -2,6 +2,7 @@
 
 import ast
 import os
+import sys
 import tempfile
 import time
 import unittest
@@ -138,7 +139,8 @@ class WallTests(unittest.TestCase):
 
     def test_sockets_cannot_be_made(self):
         error = self.refused("import _socket\n_socket.socket()")
-        self.assertIn("PermissionError", error)
+        # Where Python has it in a file of its own, the wall already refuses to open that file.
+        self.assertIn("PermissionError" if "_socket" in sys.builtin_module_names else "ModuleNotFoundError", error)
         self.assertIn("ModuleNotFoundError", self.refused("import socket"))
 
     def test_signals_cannot_be_sent(self):

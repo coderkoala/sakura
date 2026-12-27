@@ -243,7 +243,7 @@ class PrivacyStatusTests(PrivacyBoundariesCase):
             self.assertEqual(output["data"]["sensitive_memories"], 1)
             self.assertEqual((output["data"]["conversations"], output["data"]["conversation_messages"]), (1, 1))
             self.assertEqual((output["data"]["memory_default_ttl_days"], output["data"]["conversation_retention_days"]), (0, 0))
-            self.assertTrue(output["secrets"]["age_available"])
+            self.assertEqual(output["secrets"]["age_available"], bool(shutil.which("age")))
             self.assertTrue(output["secrets"]["store_present"])
             self.assertEqual(output["secrets"]["encrypted_items"], 1)
             egress = output["egress"]
@@ -262,7 +262,7 @@ class PrivacyStatusTests(PrivacyBoundariesCase):
             self.assertTrue(guard["audit_chain_ok"])
             self.assertTrue(guard["shell_run_always_approval"])
             self.assertIn(".ssh", guard["sensitive_path_parts"])
-            self.assertTrue(guard["encrypted_export"]["available"])
+            self.assertEqual(guard["encrypted_export"]["available"], bool(shutil.which("age")))
             self.assertEqual(guard["encrypted_export"]["format"], "age")
             self.assertTrue(guard["encrypted_export"]["requires_recipient"])
             self.assertTrue(guard["encrypted_export"]["requires_identity"])
