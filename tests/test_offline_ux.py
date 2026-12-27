@@ -163,7 +163,7 @@ class GatewayTests(unittest.TestCase):
             ]
         )
         for expected in [
-            "Sakura 0.1.0",
+            "Sakura 2.0.0-rc.1",
             "Active role/model: primary",
             "Capabilities:",
             "files.search",
@@ -397,7 +397,7 @@ speech = "local-embed"
             input_text="help\ncapabilities\nquit\n",
         )
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("Sakura 0.1.0", res.stdout)
+        self.assertIn("Sakura 2.0.0-rc.1", res.stdout)
         self.assertIn("Commands:", res.stdout)
 
     def test_cli_shell_init_and_complete(self):
