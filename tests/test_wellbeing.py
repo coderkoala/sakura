@@ -322,7 +322,7 @@ class WellbeingCapabilityCliTests(WellbeingCase):
         self.assertEqual(result["status"], "succeeded")
         self.assertTrue(result["verification"]["passed"])
         self.assertEqual((result["output"]["count"], result["output"]["current_streak"]), (2, 1))
-        res = self.run_cli("wellbeing", "trend", "--on", "2026-12-26", "--days", "7")
+        res = self.run_cli("wellbeing", "trend", "--on", "2026-12-26", "--days", "7", "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (wellbeing.trends)", res.stdout)
         self.assertIn("Wellbeing — last 7 day(s) ending 2026-12-26", res.stdout)

@@ -296,8 +296,8 @@ class ShellTests(unittest.TestCase):
             env={"PATH": os.environ["PATH"], "HOME": str(self.tmp), "SAKURA_HOME": str(self.tmp / "sakura-home"), "SAKURA_BIN": str(REPO / "bin/sakura"), "LANG": "C.UTF-8"})
 
     def test_ask_about_what_a_command_says(self):
-        done = self.shell("ls /not-there 2>&1 | ? why did this fail")
-        self.assertEqual((done.returncode, done.stdout), (0, "It is the moth.\n"), done.stderr)
+        done = self.shell("export SAKURA_DETAILS=1; ls /not-there 2>&1 | ? why did this fail")
+        self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, "It is the moth."), done.stderr)
         self.assertIn("+ stdin: 1 line piped in", done.stderr)
         content = self.model.requests[0]["messages"][-1]["content"]
         self.assertIn("why did this fail", content)

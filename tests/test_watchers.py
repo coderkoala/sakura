@@ -374,7 +374,7 @@ class WatcherCapabilityCliTests(WatchersCase):
         self.assertTrue(result["verification"]["passed"])
         self.assertEqual(result["output"]["count"], 1)
         event_id = result["output"]["events"][0]["id"]
-        res = self.run_cli("watchers", "inbox")
+        res = self.run_cli("watchers", "inbox", "--details")
         self.assertIn("NEW new.pdf", res.stdout)
         self.assertIn("verification: passed", res.stdout)
         self.assertNotIn("SECRET-CLI-CONTENT-5555", res.stdout)

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: `sakura goals` and `sakura audit` alone no longer crash. A command alone shows its list, and an empty list says how to begin.
+- `sakura --help` fits on one screen; `sakura --help --all` lists every command by subject.
+- A mistyped command or contact name gets "Did you mean".
+- `sakura remind "..."` asks for the time when you leave it out, and says so when the timer is off. `--drop` takes the words of a reminder or a short code.
+- `sakura dash` shows today's reminders, and `sakura brief` leaves out what is empty.
+- Where an answer came from and that its check passed is shown with `--details`. A failed check and a cloud model are always named.
+
 ## 2.0.0-rc.1 (27 December 2026)
 
 A new program with the same name. The Rust engine that came from Open Interpreter was removed, and Sakura was written again in Python

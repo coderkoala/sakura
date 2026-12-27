@@ -404,7 +404,7 @@ class GoalCapabilityCliTests(GoalsCase):
         self.assertEqual(result["output"]["goals"]["counts"]["active"], 1)
         self.assertEqual(result["output"]["goals"]["counts"]["dropped"], 1)
         self.assertTrue(any("Goal update" in item for item in result["output"]["highlights"]))
-        res = self.run_cli("review", "weekly", "--on", today)
+        res = self.run_cli("review", "weekly", "--on", today, "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (review.weekly)", res.stdout)
         self.assertIn(f"(as of {today})", res.stdout)

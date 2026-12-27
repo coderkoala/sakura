@@ -4,6 +4,7 @@ import sys
 from typing import Any
 
 from .app import SakuraApp
+from .render import print_proof  # noqa: I001
 from .cli_common import _add_json, _emit_json, provenance_execution
 from .watchers import (
     WatcherError,
@@ -180,13 +181,13 @@ def _cmd_watchers(app: SakuraApp, args: Any) -> int:
             if args.json:
                 _emit_json(result.to_dict())
             else:
-                print(provenance_execution(result))
+                print_proof(provenance_execution(result))
                 if result.status == "succeeded" and result.output:
                     for line in inbox_lines(result.output):
                         print(line)
                     if result.verification:
                         state = "passed" if result.verification.get("passed") else "failed"
-                        print(f"verification: {state} — {result.verification.get('message')}")
+                        print_proof(f"verification: {state} — {result.verification.get('message')}", always=state == "failed")
                 elif result.error:
                     print(f"error: {result.error}")
             return 0 if result.status in ("succeeded", "preview") else 1

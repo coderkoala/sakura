@@ -56,6 +56,10 @@ def dash(ctx: Any, now: datetime) -> dict[str, Any]:
                     key=lambda each: each["start"])
     timer = State(ctx.records.db).get("timer")
     due = [each for each in ctx.records.list(today=today) if each["next_due"] and each["next_due"] <= today.isoformat() and each["kind"] != "task"]
+    reminders = []
+    for row in ctx.records.db.conn.execute("SELECT due_at, payload_json FROM jobs WHERE kind = 'reminder' AND state IN ('scheduled', 'queued') ORDER BY due_at"):
+        if row["due_at"] and (at := datetime.fromisoformat(row["due_at"]).astimezone(zone)).date() <= today:
+            reminders.append({"at": at.strftime("%H:%M"), "what": json.loads(row["payload_json"])["message"], "late": at < now})
     waiting = ctx.records.db.conn.execute("SELECT COUNT(*) FROM approvals WHERE status = 'pending' AND expires_at > ?", (now.isoformat(),)).fetchone()[0]
     from .feeds import is_fresh, kept
     from .threads import top
@@ -64,6 +68,7 @@ def dash(ctx: Any, now: datetime) -> dict[str, Any]:
     sky = next((each for each in kept(ctx.records.db, "weather")["data"]["days"] if each["date"] == today.isoformat()), None) if is_fresh(ctx.records.db, "weather", now) else None
     return {"date": today.isoformat(), "weather": f"{sky['sky']}, {sky['low']:.0f} to {sky['high']:.0f} C" if sky else None, "top": [each["title"] for each in top(ctx.records.db, ctx.records, today) if each["day"] == today.isoformat()], "timer": timer["title"] if timer else None,
             "events": [{"at": datetime.fromisoformat(each["start"]).astimezone(zone).strftime("%H:%M"), "what": each.get("summary", "")} for each in events[:6]],
+            "reminders": reminders[:6],
             "tasks": [{"id": each["id"], "title": each["title"], "late": bool(each["next_due"] and each["next_due"] < today.isoformat())} for each in open_tasks(ctx, today)[:3]],
             "due": [{"id": each["id"], "title": each["title"], "kind": each["kind"]} for each in due[:6]], "due_all": len(due), "approvals": waiting, "others": _others(ctx.records.db, today)}
 
@@ -289,6 +294,7 @@ def take_bookmarks(ctx: Any, found: list[dict[str, str]], folder: str) -> dict[s
 def dash_lines(output: dict[str, Any]) -> list[str]:
     lines = [f"{date.fromisoformat(output['date']):%A %-d %B}" + (f", {output['weather']}" if output.get("weather") else "") + (f". Running: {output['timer']}" if output["timer"] else "")]
     lines += [f"{each['at']}  {each['what']}" for each in output["events"]] or ["Nothing more in the calendar today."]
+    lines += [f"{each['at']}  Reminder: {each['what']}" + (" (not shown yet)" if each["late"] else "") for each in output.get("reminders") or []]
     lines += [f"What matters today: {', '.join(output['top'])}"] if output.get("top") else []
     lines += ["Next:", *(f"- #{each['id']} {each['title']}" + (" (late)" if each["late"] else "") for each in output["tasks"])] if output["tasks"] else []
     if output["due"]:

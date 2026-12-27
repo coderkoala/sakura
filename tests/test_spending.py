@@ -238,7 +238,7 @@ class SpendingSummaryTests(SpendingCase):
         self.assertEqual(result["output"]["currencies"][0]["total"], "750.00")
         self.assertEqual(result["output"]["currencies"][0]["previous"]["total"], "800.00")
         self.assertEqual(result["output"]["currencies"][0]["direction"], "down")
-        res = self.run_cli("spending", "--on", "2026-12-26", "--days", "7", "--currency", "npr")
+        res = self.run_cli("spending", "--on", "2026-12-26", "--days", "7", "--currency", "npr", "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (spending.summary)", res.stdout)
         self.assertIn("Spending — last 7 day(s) ending 2026-12-26 (NPR)", res.stdout)

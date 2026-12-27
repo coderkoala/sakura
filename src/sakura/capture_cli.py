@@ -148,7 +148,7 @@ def _cmd_capture(app: SakuraApp, args) -> int:
                 for item in items:
                     print(capture_summary(item))
                 if not items:
-                    print("Your capture inbox is empty.")
+                    print("Your capture inbox is empty. To begin: sakura capture \"todo: call Priya by Friday\"")
             return 0
         if sub == "list":
             items = app.captures.list(state=args.state, limit=args.limit)

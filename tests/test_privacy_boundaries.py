@@ -318,7 +318,7 @@ class PrivacyStatusTests(PrivacyBoundariesCase):
             self.assertTrue(payload["verification"]["passed"])
             self.assertEqual(payload["output"]["secrets"]["encrypted_items"], 1)
             self.assertEqual(payload["output"]["egress"]["cloud_provider_ids"], [])
-            res = self.run_cli("privacy", env=env)
+            res = self.run_cli("privacy", "--details", env=env)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("Privacy and encryption boundaries (read-only)", res.stdout)
             self.assertIn("verification: passed", res.stdout)

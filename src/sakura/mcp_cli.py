@@ -152,4 +152,5 @@ def add_parser(sub: Any) -> None:
     parser.add_argument("action", nargs="?", choices=ACTIONS, default="list", help="list what is declared, check that it answers, trust or forget one, or print an example of mcp.toml")
     parser.add_argument("names", nargs="*", metavar="NAME", help="a server from mcp.toml")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--details", action="store_true", default=argparse.SUPPRESS)
     parser.set_defaults(func=_mcp)

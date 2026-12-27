@@ -139,7 +139,7 @@ def _cmd_drafts(app: SakuraApp, args) -> int:
                 for draft in drafts:
                     print(summary_line(draft))
                 if not drafts:
-                    print("No drafts in the outbox.")
+                    print("No drafts in the outbox. To begin: sakura drafts add --to priya@example.com --subject \"Hello\" --body \"...\"")
             return 0
         if sub == "show":
             draft = app.drafts.get(args.id)

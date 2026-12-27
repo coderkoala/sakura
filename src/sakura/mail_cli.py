@@ -6,6 +6,7 @@ from typing import Any
 
 from .post_cli import add_mail_commands
 from .app import SakuraApp
+from .render import print_proof  # noqa: I001
 from .cli_common import _add_json, _emit_json, provenance_execution
 from .contacts import city_today
 from .mail import (
@@ -199,7 +200,7 @@ def _cmd_mail(app: SakuraApp, args) -> int:
                 for item in messages:
                     _print_summary(mail_summary(item, today))
                 if not messages:
-                    print("No messages.")
+                    print("No messages. To begin: sakura mail import FOLDER_WITH_EML_FILES")
             return 0
         if sub == "triage":
             result = app.executor.execute(
@@ -208,13 +209,13 @@ def _cmd_mail(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json(result.to_dict())
             else:
-                print(provenance_execution(result))
+                print_proof(provenance_execution(result))
                 if result.status == "succeeded" and result.output:
                     for line in triage_lines(result.output):
                         print(line)
                     if result.verification:
                         state = "passed" if result.verification.get("passed") else "failed"
-                        print(f"verification: {state} — {result.verification.get('message')}")
+                        print_proof(f"verification: {state} — {result.verification.get('message')}", always=state == "failed")
                 elif result.error:
                     print(f"error: {result.error}")
             return 0 if result.status in ("succeeded", "preview") else 1

@@ -73,4 +73,5 @@ def add_parser(sub: Any) -> None:
     parser = sub.add_parser("screen", help="reading the screen with OCR: switch and status")
     parser.add_argument("action", nargs="?", choices=COMMANDS, default="status")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--details", action="store_true", default=argparse.SUPPRESS)
     parser.set_defaults(func=_screen)

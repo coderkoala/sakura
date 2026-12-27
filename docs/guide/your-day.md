@@ -68,6 +68,7 @@ sakura remind "water the plants" at 8:00 --every 1d
 sakura remind "pay rent" at 9:00 --nag 30m    # asks again, up to five times, until Done
 sakura remind "call home" in 20m --phone      # on the phone too
 sakura remind                                 # what is coming
+sakura remind --drop "plants"                 # cancel one, by its words or the code in the list
 sakura tuning                                 # which reminders you act on, and which to drop or move
 ```
 

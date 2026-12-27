@@ -156,6 +156,17 @@ def _worker_check(app: Any, now: datetime, max_age_seconds: int) -> dict[str, An
     }
 
 
+def timer_is_off(app: Any, runner: Callable[[list[str]], Any] | None = None) -> str | None:
+    """Why nothing would come at its time, and what to type. None when the timer is on, or something else runs the worker."""
+    if _worker_check(app, _utc(), WORKER_MAX_AGE_SECONDS)["status"] == "green":
+        return None
+    timer = _timer_check(app, runner)
+    if timer["active"]:
+        return None
+    first = "" if timer["installed"] else "sakura jobs systemd install && systemctl --user daemon-reload && "
+    return f"the timer that looks once a minute is off. To switch it on: {first}systemctl --user enable --now {TIMER_UNIT}"
+
+
 def _role_check(app: Any, role: str, statuses: dict[str, Any], error: str = "") -> dict[str, Any]:
     configured = bool(app.config.roles.get(role))
     if not configured:

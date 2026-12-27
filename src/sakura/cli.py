@@ -1,6 +1,7 @@
 """Canonical `sakura` CLI: shell-first, deterministic offline behavior, optional models."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -12,7 +13,9 @@ from .coding_cli import add_parser as add_code_parser
 from .hotkey_cli import add_parser as add_hotkey_parser
 from .config import ConfigError, ROLE_NAMES
 from .db import DatabaseUnavailable
+from .front import Parser, asks_for_help, complete, print_help
 from .piped import left_unread
+from .render import show_details
 from .terminal import safe_output
 from .evals import CATEGORIES
 from .web_cli import add_parser as add_web_parser
@@ -108,7 +111,7 @@ from .cli_tasks import (
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = Parser(
         prog="sakura",
         description="Sakura: local-first personal assistant with typed capabilities, policy, memory, jobs and shell UX.",
         epilog=(
@@ -133,6 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", help="path to Sakura config.toml")
     parser.add_argument("--session", help="persistent named session to attach")
     parser.add_argument("--json", action="store_true", default=False, help="JSON output")
+    parser.add_argument("--details", action="store_true", default=False, help="also say how the answer came about and was checked")
     parser.add_argument("--version", action="version", version=f"{PRODUCT_NAME} {__version__}")
     sub = parser.add_subparsers(dest="command")
 
@@ -705,7 +709,10 @@ def _open_app(config_path: str | None, session_name: str | None = None) -> Sakur
 
 
 def main(argv: list[str] | None = None) -> int:
-    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    raw_argv = complete(list(sys.argv[1:] if argv is None else argv))
+    if which := asks_for_help(raw_argv):
+        print_help(build_parser(), which)
+        return 0
     # Convenience: `sakura capture "call Priya tomorrow"` is `sakura capture add ...`.
     capture_subs = {"add", "inbox", "list", "show", "accept", "route", "drop", "delete", "expenses", "hotkey"}
     if (
@@ -747,9 +754,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.json or not (sys.stdin.isatty() and sys.stdout.isatty()):
             if left_unread():
                 print("What is piped in was not read. To ask about it: ... | sakura ask --piped your question", file=sys.stderr)
-            parser.print_help()
+            print_help(parser)
             return 0
         args = parser.parse_args([*raw_argv, "gateway"])
+    show_details(args.details or os.environ.get("SAKURA_DETAILS") == "1")
     if args.command == "eval":
         return _cmd_eval(args)  # never opens the user's config or database
     try:

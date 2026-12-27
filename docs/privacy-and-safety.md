@@ -35,6 +35,8 @@ sakura approvals approve ID --digest DIGEST
 sakura approvals deny ID --digest DIGEST
 ```
 
+When a check fails, Sakura always says so. That a check passed, and where an answer came from, it says with `--details`.
+
 `sakura trust` lists what runs without asking and what does not.
 
 ### Free shell commands

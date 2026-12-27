@@ -512,66 +512,63 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
         f"Daily brief — {today.strftime('%a %d %b %Y')} "
         f"(window {output['as_of']}..{end_text}, {days} day(s))"
     ]
+    head = len(lines)
     focus = output.get("focus") or []
-    lines.append("Focus:")
     if focus:
+        lines.append("Focus:")
         for item in focus:
             lines.append(f"- {item}")
         total = int(output.get("focus_total", len(focus)))
         if total > len(focus):
             lines.append(f"... and {total - len(focus)} more.")
-    else:
-        lines.append("- nothing urgent found")
 
     calendar = output.get("calendar") or {}
-    lines.append(
-        f"Calendar: {calendar.get('count', 0)} event(s) in window "
-        f"({calendar.get('today_count', 0)} today)"
-    )
+    if calendar.get("error") or calendar.get("events"):
+        lines.append(
+            f"Calendar: {calendar.get('count', 0)} event(s) in window "
+            f"({calendar.get('today_count', 0)} today)"
+        )
     if calendar.get("error"):
         lines.append(f"- calendar error: {calendar['error']}")
     elif calendar.get("events"):
         for event in calendar["events"]:
             lines.append(_event_line(event))
-    else:
-        lines.append("- no events in window")
 
     reminders = output.get("reminders") or {}
-    lines.append(
-        f"Reminders: {reminders.get('active', 0)} active; "
-        f"{reminders.get('overdue_total', 0)} overdue, "
-        f"{reminders.get('today_total', 0)} today, "
-        f"{reminders.get('upcoming_total', 0)} upcoming"
-    )
+    if reminders.get("active"):
+        lines.append(
+            f"Reminders: {reminders.get('active', 0)} active; "
+            f"{reminders.get('overdue_total', 0)} overdue, "
+            f"{reminders.get('today_total', 0)} today, "
+            f"{reminders.get('upcoming_total', 0)} upcoming"
+        )
     if reminders.get("overdue_total") or reminders.get("today_total") or reminders.get("upcoming_total"):
         for label, key in (("overdue", "overdue"), ("today", "today"), ("upcoming", "upcoming")):
             for item in reminders.get(key) or []:
                 lines.append(f"- [{label}] {item['message']} (due {item['due_date']})")
-    elif not reminders.get("active"):
-        lines.append("- no active reminders")
 
     commitments = output.get("commitments") or {}
-    lines.append(
-        f"Commitments: {commitments.get('open', 0)} open; "
-        f"{commitments.get('overdue_total', 0)} overdue, "
-        f"{commitments.get('due_today_total', 0)} due today, "
-        f"{commitments.get('upcoming_total', 0)} upcoming"
-    )
+    if commitments.get("open"):
+        lines.append(
+            f"Commitments: {commitments.get('open', 0)} open; "
+            f"{commitments.get('overdue_total', 0)} overdue, "
+            f"{commitments.get('due_today_total', 0)} due today, "
+            f"{commitments.get('upcoming_total', 0)} upcoming"
+        )
     if commitments.get("open"):
         for label, key in (("overdue", "overdue"), ("today", "due_today"), ("upcoming", "upcoming")):
             for item in commitments.get(key) or []:
                 due = f" — due {item['due_date']}" if item.get("due_date") else ""
                 lines.append(f"- [{label}] #{item['id']} {item['task']}{due}")
-    else:
-        lines.append("- none open")
 
     goals = output.get("goals") or {}
-    lines.append(
-        f"Goals: {goals.get('active', 0)} active; "
-        f"{goals.get('overdue_total', 0)} overdue, "
-        f"{goals.get('due_today_total', 0)} due today, "
-        f"{goals.get('due_next_total', 0)} due in window"
-    )
+    if goals.get("active"):
+        lines.append(
+            f"Goals: {goals.get('active', 0)} active; "
+            f"{goals.get('overdue_total', 0)} overdue, "
+            f"{goals.get('due_today_total', 0)} due today, "
+            f"{goals.get('due_next_total', 0)} due in window"
+        )
     if goals.get("active"):
         for label, key in (("overdue", "overdue"), ("today", "due_today"), ("upcoming", "due_next")):
             for item in goals.get(key) or []:
@@ -579,40 +576,37 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
                 lines.append(
                     f"- [{label}] #{item['id']} {item['title']} ({item['progress']}%){target}"
                 )
-    else:
-        lines.append("- no active goals")
 
     waiting = output.get("waiting") or {}
-    lines.append(
-        f"Waiting: {waiting.get('open', 0)} open; {waiting.get('overdue_total', 0)} overdue"
-    )
+    if waiting.get("open"):
+        lines.append(
+            f"Waiting: {waiting.get('open', 0)} open; {waiting.get('overdue_total', 0)} overdue"
+        )
     if waiting.get("open"):
         for item in waiting.get("items") or []:
             expected = f"expected {item['expected_by']}" if item.get("expected_by") else "no expected date"
             lines.append(
                 f"- {item['person']} — {item['question']} ({expected}, {item['age_days']} day(s) old)"
             )
-    else:
-        lines.append("- none waiting")
 
     renewals = output.get("renewals") or {}
-    lines.append(f"Renewals: {renewals.get('count', 0)} due/expired")
+    if renewals.get("count"):
+        lines.append(f"Renewals: {renewals.get('count', 0)} due/expired")
     if renewals.get("count"):
         for item in renewals.get("items") or []:
             lines.append(
                 f"- [{item['status']}] {item['item']} ({item['kind']}) — "
                 f"expires {item['expires_on']} ({item['days_until_expiry']} day(s))"
             )
-    else:
-        lines.append("- none due")
 
     mail = output.get("mail") or {}
     counts = mail.get("counts") or {}
-    lines.append(
-        f"Mail: {mail.get('unread_total', 0)} unread ("
-        + ", ".join(f"{name} {counts.get(name, 0)}" for name in MAIL_CATEGORIES)
-        + ")"
-    )
+    if mail.get("unread_total"):
+        lines.append(
+            f"Mail: {mail.get('unread_total', 0)} unread ("
+            + ", ".join(f"{name} {counts.get(name, 0)}" for name in MAIL_CATEGORIES)
+            + ")"
+        )
     if mail.get("unread_total"):
         if mail.get("needs_you"):
             for item in mail["needs_you"]:
@@ -624,34 +618,31 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
                 lines.append(f"... and {mail['needs_you_total'] - len(mail['needs_you'])} more needs-you.")
         else:
             lines.append("- no unread mail needs you")
-    else:
-        lines.append("- no unread mail")
 
     captures = output.get("captures") or {}
-    lines.append(f"Captures: {captures.get('inbox', 0)} in inbox")
+    if captures.get("inbox"):
+        lines.append(f"Captures: {captures.get('inbox', 0)} in inbox")
     if captures.get("inbox"):
         for item in captures.get("items") or []:
             lines.append(f"- #{item['id']} [{item['suggested_destination']}] {item['text']}")
-    else:
-        lines.append("- none")
 
     watchers = output.get("watchers") or {}
-    lines.append(
-        f"Watchers: {watchers.get('pending', 0)} pending across "
-        f"{watchers.get('folders', 0)} folder(s)"
-    )
+    if watchers.get("pending"):
+        lines.append(
+            f"Watchers: {watchers.get('pending', 0)} pending across "
+            f"{watchers.get('folders', 0)} folder(s)"
+        )
     if watchers.get("pending"):
         for item in watchers.get("items") or []:
             lines.append(f"- {item['kind']} {item['rel_path']} ({item['folder']})")
-    else:
-        lines.append("- none")
 
     wellbeing = output.get("wellbeing") or {}
     status = "checked in today" if wellbeing.get("checked_in_today") else "no check-in today"
-    lines.append(
-        f"Wellbeing: {status}; 7-day streak {wellbeing.get('streak', 0)}, "
-        f"{wellbeing.get('week_count', 0)}/7 check-in(s)"
-    )
+    if wellbeing.get("latest") or wellbeing.get("week_count"):
+        lines.append(
+            f"Wellbeing: {status}; 7-day streak {wellbeing.get('streak', 0)}, "
+            f"{wellbeing.get('week_count', 0)}/7 check-in(s)"
+        )
     latest = wellbeing.get("latest")
     if latest:
         lines.append(f"- {_format_wellbeing_latest(latest)}")
@@ -677,12 +668,13 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
             lines.append(f"- {records['health_total']} about health: sakura records due")
 
     approvals = output.get("approvals") or {}
-    lines.append(f"Approvals: {approvals.get('pending', 0)} pending")
+    if approvals.get("pending"):
+        lines.append(f"Approvals: {approvals.get('pending', 0)} pending")
     if approvals.get("pending"):
         for item in approvals.get("items") or []:
             lines.append(f"- {item['id']} {item['capability_id']} (expires {item['expires_at']})")
-    else:
-        lines.append("- none")
+    if len(lines) == head:
+        lines.append("Nothing is planned, due or waiting for you.")
     return lines
 
 

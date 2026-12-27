@@ -98,6 +98,7 @@ half-understood file would be worse. Files that other users can write to are ref
 | `SAKURA_PERSONAS_DIR` | folders with personas, separated by `:` |
 | `SAKURA_SESSION` | the [session](guide/automation.md#sessions-a-smaller-sakura) to use |
 | `SAKURA_SHELL_CONTEXT` | `0` keeps your last command from Sakura |
+| `SAKURA_DETAILS` | `1` always says how an answer came about and was checked, like `--details` |
 | `SAKURA_BIN` | the program that `?` starts |
 | `SAKURA_DOTFILES_SECRETS_DIR` | the folder for [secrets](privacy-and-safety.md#secrets) |
 | `SAKURA_SYSTEMD_DIR` | where units are written |

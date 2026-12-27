@@ -182,7 +182,7 @@ def _cmd_waiting(app: SakuraApp, args) -> int:
                 for item in items:
                     print(_waiting_line(waiting_summary(item, today)))
                 if not items:
-                    print("Nothing is waiting.")
+                    print("Nothing is waiting. To begin: sakura waiting add --person Priya --question \"Did you send the quote?\"")
             return 0
         if sub == "show":
             item = decorate_waiting(app.waiting.get(args.id), city_today())
@@ -352,7 +352,7 @@ def _cmd_commitments(app: SakuraApp, args) -> int:
                 for item in summaries:
                     print(_commitment_line(item))
                 if not summaries:
-                    print("No commitments.")
+                    print("No commitments. To begin: sakura commitments add --task \"Send the quote\" --due 2027-01-08")
             return 0
         if sub == "show":
             item = decorate_commitment(app.commitments.get(args.id), city_today())

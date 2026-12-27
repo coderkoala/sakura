@@ -42,7 +42,7 @@ def shape(action: argparse.Action) -> str:
 def arguments(parser: argparse.ArgumentParser) -> list[argparse.Action]:
     return [
         each for each in parser._actions
-        if not isinstance(each, (argparse._HelpAction, argparse._SubParsersAction)) and each.help != argparse.SUPPRESS and each.dest != "json"
+        if not isinstance(each, (argparse._HelpAction, argparse._SubParsersAction)) and each.help != argparse.SUPPRESS and each.dest not in ("json", "details")
     ]
 
 
@@ -83,7 +83,7 @@ def commands() -> str:
         "The [guides](../README.md#guides) show what to use them for.", "", "## Before the command", "",
         "| Argument | Meaning |", "| --- | --- |",
         *[f"| `{cell(shape(each))}` | {cell(each.help or '')} |" for each in arguments(parser)],
-        "| `--json` | data instead of text; works before or after most commands |", "", "## All commands", "", "| Command | |", "| --- | --- |",
+        "| `--json` | data instead of text; works before or after most commands |", "| `--details` | also how an answer came about and was checked |", "", "## All commands", "", "| Command | |", "| --- | --- |",
         *[f"| [`{name}`](#sakura-{name}) | {cell(text)} |" for name, text in sorted(known.items())], "",
     ]
     for name in sorted(known):

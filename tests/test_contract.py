@@ -203,7 +203,7 @@ class BareCallTests(ContractTests):
         for argv in ((), ("--json",)):
             opened, said = self.opened(argv != (), *argv)
             self.assertFalse(opened)
-            self.assertIn("usage: sakura", said)
+            self.assertIn("sakura todo", said)
 
 
 class ConfigTests(ContractTests):

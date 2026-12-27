@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -485,7 +486,9 @@ class ContactStore:
         if matches:
             listed = ", ".join(f"#{item['id']} {item['name']}" for item in matches[:8])
             raise ContactAmbiguous(f"more than one contact matches {text!r}: {listed}", matches)
-        raise ContactNotFound(f"no contact matches {text!r}")
+        names = {key.casefold(): contact["name"] for contact in self.list(limit=100000) for key in (contact["name"], *contact["name"].split(), *contact["aliases"])}
+        near = list(dict.fromkeys(names[each] for each in difflib.get_close_matches(needle, names, 3, 0.7)))
+        raise ContactNotFound(f"no contact matches {text!r}" + (f". Did you mean {' or '.join(near)}?" if near else ""))
 
     def card(self, ref: str | int, *, today: date | None = None) -> dict[str, Any]:
         today = today or city_today()

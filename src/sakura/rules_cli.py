@@ -10,6 +10,7 @@ from .desk import ask_reminder, finish
 from .feeds import _get
 from .jobs import JobError, parse_duration_seconds
 from .rules import TEMPLATE, check
+from .selfhealth import timer_is_off
 
 
 def add_parser(sub: Any) -> None:
@@ -57,11 +58,44 @@ def _cmd_rules(app: SakuraApp, args: Any) -> int:
     return 0
 
 
+def _at(job: dict[str, Any]) -> str:
+    return f"{datetime.fromisoformat(job['due_at']).astimezone():%a %-d %b %H:%M}"
+
+
+def _reminders(app: SakuraApp) -> list[dict[str, Any]]:
+    return sorted((each for each in app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder"), key=lambda each: each["due_at"])
+
+
+def _code(job: dict[str, Any], among: list[dict[str, Any]]) -> str:
+    """The start of its id, as long as no other has the same. A place in the list would change with every one that goes."""
+    own = job["id"].removeprefix("job_")
+    others = [each["id"].removeprefix("job_") for each in among if each["id"] != job["id"]]
+    return next((own[:length] for length in range(4, len(own)) if not any(each.startswith(own[:length]) for each in others)), own)
+
+
+def _which_reminder(app: SakuraApp, said: str) -> dict[str, Any]:
+    """By its id or the start of it, else by its words. Never a guess between two."""
+    rows, wanted = _reminders(app), said.strip().casefold()
+    if not wanted:
+        raise JobError("say which reminder: its words or its code")
+    by_code = [each for each in rows if each["id"] == wanted or len(wanted) >= 4 and each["id"].removeprefix("job_").startswith(wanted.removeprefix("job_"))]
+    same = [each for each in rows if each["payload"]["message"].casefold() == wanted]
+    found = by_code or same or [each for each in rows if wanted in each["payload"]["message"].casefold()]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise JobError("more than one fits: " + "; ".join(f"{each['payload']['message']}, {_at(each)} [{_code(each, rows)}]" for each in found[:6]))
+    if wanted.startswith("job_"):
+        return app.jobs.get(wanted)  # one that is paused or about to run
+    raise JobError(f"no reminder is set that fits {said!r}. All of them: sakura remind")
+
+
 def _cmd_remind(app: SakuraApp, args: Any) -> int:
     try:
         if args.drop:
-            app.jobs.cancel(args.drop)
-            print(f"Cancelled {args.drop}.")
+            job = _which_reminder(app, args.drop)
+            app.jobs.cancel(job["id"])
+            print(f"Cancelled: {job['payload']['message']}, {_at(job)}.")
             return 0
         if args.ask:
             ask_reminder(app, args.ask)
@@ -70,10 +104,15 @@ def _cmd_remind(app: SakuraApp, args: Any) -> int:
             print("Done. It does not ask again." if finish(app, args.done) else "Done.")
             return 0
         if not args.text:
-            rows = sorted((each for each in app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder"), key=lambda each: each["due_at"])
-            _emit_json(rows) if args.json else print("\n".join(f"- {datetime.fromisoformat(each['due_at']).astimezone():%a %-d %b %H:%M}  {each['payload']['message']}  [{each['id']}]" for each in rows) or "No reminder is set.")
+            rows = _reminders(app)
+            _emit_json(rows) if args.json else print("\n".join([*(f"- {_at(each)}  {each['payload']['message']}  [{_code(each, rows)}]" for each in rows), 'To cancel one: sakura remind --drop "WORDS OR CODE"']) if rows else 'No reminder is set. To set one: sakura remind "call home" at 18:00')
             return 0
         when = " ".join(args.time)
+        if not when and not args.json and sys.stdin.isatty() and sys.stdout.isatty():
+            try:
+                when = input("When? (in 20m, 18:00, tomorrow 9:30) ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
         if not when:
             raise JobError('say when, such as: sakura remind "call home" in 20m')
         if when[0].isdigit() and when[-1] in "smhd" and " " not in when:
@@ -83,5 +122,7 @@ def _cmd_remind(app: SakuraApp, args: Any) -> int:
     except JobError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    _emit_json(job) if args.json else print(f"I'll remind you {datetime.fromisoformat(job['due_at']).astimezone():%A %-d %B at %H:%M}. To cancel: sakura remind --drop {job['id']}")
+    _emit_json(job) if args.json else print(f"I'll remind you {datetime.fromisoformat(job['due_at']).astimezone():%A %-d %B at %H:%M}. To cancel: sakura remind --drop {_code(job, _reminders(app))}", flush=True)
+    if not args.json and (why := timer_is_off(app)):
+        print(f"But it cannot come yet: {why}", file=sys.stderr)
     return 0

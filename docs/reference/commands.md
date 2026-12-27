@@ -15,6 +15,7 @@ The [guides](../README.md#guides) show what to use them for.
 | `--session SESSION` | persistent named session to attach |
 | `--version` | show program's version number and exit |
 | `--json` | data instead of text; works before or after most commands |
+| `--details` | also how an answer came about and was checked |
 
 ## All commands
 

@@ -487,7 +487,7 @@ class NepalCapabilityAndCliTests(NepalCase):
         today_result = json.loads(res.stdout)
         self.assertTrue(today_result["verification"]["passed"])
         self.assertTrue(today_result["output"]["today_only"])
-        res = self.run_cli("nepal", "calendar", "--within-days", "30")
+        res = self.run_cli("nepal", "calendar", "--within-days", "30", "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (nepal.calendar)", res.stdout)
         self.assertIn("verification: passed", res.stdout)

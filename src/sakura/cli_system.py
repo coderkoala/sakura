@@ -23,6 +23,7 @@ from .manifest_bridge import (
     format_bridge_payload,
 )
 from .mcp import mcp_problem
+from .render import print_proof  # noqa: I001
 from .cli_common import _emit_json, _print_execution
 
 
@@ -94,7 +95,7 @@ def _cmd_manifest(app: SakuraApp, args) -> int:
         if args.json:
             _emit_json(resolved)
         else:
-            print(bridge_provenance())
+            print_proof(bridge_provenance())
             for line in format_bridge_payload(resolved):
                 print(line)
         return 0 if resolved.get("ok") else 1

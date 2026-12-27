@@ -230,4 +230,5 @@ def add_parser(sub: Any) -> None:
     parser.add_argument("--only", nargs="+", default=[], metavar="SITE", help="for sync: only these sites")
     parser.add_argument("--except", nargs="+", default=[], metavar="SITE", dest="but_not", help="for sync: all but these sites")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--details", action="store_true", default=argparse.SUPPRESS)
     parser.set_defaults(func=_browser)

@@ -5,6 +5,7 @@ from typing import Any
 
 from .app import SakuraApp
 from .calendar import CalendarError, PERIODS, availability_lines, format_event
+from .render import print_proof  # noqa: I001
 from .cli_common import _add_json, _emit_json, _print_execution, provenance_execution
 
 
@@ -99,7 +100,7 @@ def _cmd_calendar(app: SakuraApp, args) -> int:
                 for event in events:
                     print("\n".join(format_event(event)))
                 if not events:
-                    print("No calendar events.")
+                    print("No calendar events. To begin: sakura calendar add \"Dentist\" --start 2027-01-05T10:00 --end 2027-01-05T11:00")
             return 0
         if sub == "check":
             from .threads import lint, utc_now
@@ -124,13 +125,13 @@ def _cmd_calendar(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json(result.to_dict())
             else:
-                print(provenance_execution(result))
+                print_proof(provenance_execution(result))
                 if result.status == "succeeded" and result.output:
                     for line in availability_lines(result.output):
                         print(line)
                     if result.verification:
                         state = "passed" if result.verification.get("passed") else "failed"
-                        print(f"verification: {state} — {result.verification.get('message')}")
+                        print_proof(f"verification: {state} — {result.verification.get('message')}", always=state == "failed")
                 else:
                     if result.error:
                         print(f"error: {result.error}")

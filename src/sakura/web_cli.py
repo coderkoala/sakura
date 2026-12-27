@@ -74,4 +74,5 @@ def add_parser(sub: Any) -> None:
     parser = sub.add_parser("web", help="whether Sakura may look things up on the web, and what it looked up")
     parser.add_argument("mode", nargs="?", choices=WEB_MODES, help="switch to this")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--details", action="store_true", default=argparse.SUPPRESS)
     parser.set_defaults(func=_web)

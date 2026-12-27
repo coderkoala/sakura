@@ -85,6 +85,20 @@ def json_block(payload: Any, *, sort_keys: bool = True) -> list[str]:
     ).splitlines()
 
 
+_details = False
+
+
+def show_details(on: bool) -> None:
+    global _details
+    _details = on
+
+
+def print_proof(line: str, *, always: bool = False, file: Any = None) -> None:
+    """How an answer came about and that its check passed: only for who wants it (--details). A check that failed is always said."""
+    if always or _details:
+        print(line, file=file)
+
+
 def provenance_execution(result: Any) -> str:
     actor = getattr(result, "actor", "?")
     source = getattr(result, "source", "?")

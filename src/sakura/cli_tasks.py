@@ -14,6 +14,7 @@ from .render import (
 )
 from .session import SessionError
 from .tasks import TaskError
+from .render import print_proof  # noqa: I001
 from .cli_common import _emit_json, _parse_kv_args
 
 
@@ -171,7 +172,7 @@ def _cmd_docs(app: SakuraApp, args) -> int:
                         f"last={root.get('last_indexed_at') or '-'}"
                     )
                 if not roots:
-                    print("No document roots granted.")
+                    print("No document roots granted. To begin: sakura docs add ~/Documents")
             return 0
         if sub == "status":
             status = app.documents.status()
@@ -208,7 +209,7 @@ def _cmd_docs(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json(result)
             else:
-                print(provenance_documents(result))
+                print_proof(provenance_documents(result))
                 embeddings = result.get("embeddings", {})
                 if str(embeddings.get("status", "")).startswith("unavailable:"):
                     print(f"warning: embeddings {embeddings['status']}", file=sys.stderr)

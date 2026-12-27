@@ -144,7 +144,7 @@ def _cmd_contacts(app: SakuraApp, args) -> int:
                 for contact in contacts:
                     print(summary_line(summary_of(contact, today)))
                 if not contacts:
-                    print("No contacts.")
+                    print("No contacts. To begin: sakura contacts add \"Priya Sharma\" --email priya@example.com")
             return 0
         if sub == "search":
             query = " ".join(args.query)

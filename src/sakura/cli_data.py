@@ -14,6 +14,7 @@ from .privacy import write_private_json
 from .render import (
     provenance_memory,
 )
+from .render import print_proof  # noqa: I001
 from .cli_common import _emit_json
 
 
@@ -58,7 +59,7 @@ def _cmd_memory(app: SakuraApp, args) -> int:
                 _emit_json(items)
             else:
                 if items:
-                    print(provenance_memory())
+                    print_proof(provenance_memory())
                 for item in items:
                     location = f" project={item['project_path']}" if item.get("project_path") else ""
                     flags = []
@@ -71,7 +72,7 @@ def _cmd_memory(app: SakuraApp, args) -> int:
                         f"{item['id']:4} [{item['scope']}]{location}{marker}: {item['content']}"
                     )
                 if not items:
-                    print("No memories.")
+                    print("No memories. To begin: sakura memory add --scope user \"The spare key is with Asha\"")
             return 0
         if sub == "search":
             query = " ".join(args.query)
@@ -88,7 +89,7 @@ def _cmd_memory(app: SakuraApp, args) -> int:
                 _emit_json(items)
             else:
                 if items:
-                    print(provenance_memory())
+                    print_proof(provenance_memory())
                 for item in items:
                     snippet = item.get("snippet") or item["content"]
                     print(f"{item['id']:4} [{item['scope']}]: {snippet}")
@@ -102,7 +103,7 @@ def _cmd_memory(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json(item)
             else:
-                print(provenance_memory(item.get("source")))
+                print_proof(provenance_memory(item.get("source")))
                 print(json.dumps(item, indent=2, ensure_ascii=False))
             return 0
         if sub == "edit":

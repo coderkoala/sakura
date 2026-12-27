@@ -34,6 +34,7 @@ from .reasoning import command_lines as reasoning_lines
 from .render import (
     capability_lines,
     capability_route_lines,
+    print_proof,
     provenance_execution,
     provenance_plan,
     sources_and_doubts,
@@ -183,6 +184,7 @@ SUBCOMMANDS = [
 
 def _add_json(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="JSON output")
+    parser.add_argument("--details", action="store_true", default=argparse.SUPPRESS, help="also say how the answer came about and was checked")
 
 
 def _emit_json(payload: Any) -> None:
@@ -282,13 +284,13 @@ def _print_execution(result: ExecutionResult, json_output: bool) -> int:
         arguments = shlex.quote(json.dumps(result.args, ensure_ascii=False, sort_keys=True))
         print(f"then run: sakura do {result.capability_id} --args {arguments} --approval-id {result.approval_id}")
     else:
-        print(provenance_execution(result))
-        print(f"status: {result.status}")
+        print_proof(provenance_execution(result))
+        print_proof(f"status: {result.status}", always=result.status not in ("succeeded", "failed") or result.status == "failed" and not result.error)
         if result.error:
             print(f"error: {result.error}")
         if result.verification:
             state = "passed" if result.verification.get("passed") else "failed"
-            print(f"verification: {state} — {result.verification.get('message')}")
+            print_proof(f"verification: {state} — {result.verification.get('message')}", always=state == "failed")
         if result.output is not None:
             print(json.dumps(result.output, indent=2, ensure_ascii=False, default=str))
     if result.status in ("succeeded", "preview"):
@@ -309,14 +311,14 @@ def _print_plan(
         _emit_json(result.to_dict())
     elif result.status == "succeeded":
         if include_provenance:
-            print(provenance_plan(result))
+            print_proof(provenance_plan(result), always=result.locality not in ("local", None))
         if not suppress_answer:
             print(result.answer or "")
         for line in sources_and_doubts(result):
             print(line)
     elif result.status == "approval_required":
         if include_provenance:
-            print(provenance_plan(result))
+            print_proof(provenance_plan(result), always=result.locality not in ("local", None))
         print(f"Approval required: {result.error}")
         if result.approval:
             print(f"approval id: {result.approval.get('approval_id')}")
@@ -327,7 +329,7 @@ def _print_plan(
             )
     else:
         if include_provenance:
-            print(provenance_plan(result))
+            print_proof(provenance_plan(result), always=result.locality not in ("local", None))
         print(f"status: {result.status}")
         if result.error:
             print(f"error: {result.error}")
@@ -475,7 +477,7 @@ def _run_planner_command(
         sys.stdout.write("\n")
         sys.stdout.flush()
     if not json_output:
-        print(provenance_plan(result), file=sys.stderr)
+        print_proof(provenance_plan(result), always=result.locality not in ("local", None), file=sys.stderr)
     if not json_output and result.status in (
         "succeeded",
         "approval_required",
@@ -666,7 +668,7 @@ def _run_dispatch(app: SakuraApp, tokens: list[str], *, dry_run: bool, approval_
         if json_output:
             _emit_json(route.to_dict())
         else:
-            print(bridge_provenance())
+            print_proof(bridge_provenance())
             for line in format_bridge_payload(payload):
                 print(line)
         return 0 if payload.get("ok") else 1
