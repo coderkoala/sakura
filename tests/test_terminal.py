@@ -482,19 +482,19 @@ class ScreenTests(unittest.TestCase):
         )
         terminal.expect("sakura>")
         self.assertIn("Nothing is waiting for approval", terminal.say("approve"))
-        shown = terminal.say("restart nginx")
-        self.assertIn("? Sakura wants to run service.restart nginx on this computer\n", shown)
-        self.assertIn("Nothing has run", shown)
-        self.assertFalse(terminal.restarts.exists())
-        card = terminal.say("approve", until="Approve these exact arguments? [y/N]")
-        for part in (
-            "runs:      systemctl restart nginx", '{"scope": "system", "service": "nginx"}', "asked by:  the model",
-            "on:        this computer",
-        ):
+        card = terminal.say("restart nginx", until="y yes   n no   d details")
+        self.assertIn("? Restart system service nginx on this computer\n", card)
+        for part in ("service: nginx", "scope:   system", "runs:    systemctl restart nginx", "undo:    none"):
+            self.assertIn(part, card)
+        self.assertNotIn("digest", card)
+        terminal.send("d")
+        card = terminal.expect("y yes   n no   d details")
+        for part in ('{"scope": "system", "service": "nginx"}', "asked by:  the model", "on:        this computer"):
             self.assertIn(part, card)
         self.assertRegex(card, r"digest: +[0-9a-f]{64}")
         self.assertFalse(terminal.restarts.exists())
-        shown = terminal.say("y")
+        terminal.send("y")  # one key, no Enter
+        shown = terminal.expect("sakura>")
         self.assertIn("✓ service.restart nginx\n  service nginx is active", shown)
         self.assertIn("\nAll done.\n", shown)  # the model went on by itself, with the result
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
@@ -502,8 +502,7 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("It ran and succeeded", model.requests[-1]["messages"][2]["content"])
         # The approval is used up: saying approve again must not run it twice.
         self.assertIn("Nothing is waiting", terminal.say("approve"))
-        terminal.say("again")
-        terminal.say("approve", until="Approve these exact arguments? [y/N]")
+        terminal.say("again", until="y yes   n no   d details")
         self.assertIn("Declined. Nothing was run.", terminal.say(""))
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
         self.assertIn("Nothing is waiting", terminal.say("approve"))
@@ -519,12 +518,9 @@ class ScreenTests(unittest.TestCase):
             lambda body, n: tool("cap_plan__run", {"steps": steps}) if n == 1 else answer("abc1234 is live.")
         )
         terminal.expect("sakura>")
-        shown = terminal.say("deploy abc1234 to staging, check it, then restart nginx here")
-        self.assertIn("? Sakura wants to run these steps, in this order:\n  1. remote.staging.deploy ref=abc1234  on deploy@staging", shown)
-        self.assertIn("3. service.restart service=nginx  on this computer\n", shown)
-        card = terminal.say("approve", until="Approve these exact arguments? [y/N]")
-        for part in ("Deploy abc1234 on staging", f"{self.tmp}/host/deploy.sh abc1234", "this computer", "asked by:  the model"):
-            self.assertIn(part, " ".join(card.split()).replace("asked by: ", "asked by:  "))
+        card = terminal.say("deploy abc1234 to staging, check it, then restart nginx here", until="y yes   n no   d details")
+        for part in ("1. Deploy abc1234 on staging remote.staging.deploy ref=abc1234", f"{self.tmp}/host/deploy.sh abc1234", "on: deploy@staging", "3. Restart system service nginx on this computer service.restart service=nginx"):
+            self.assertIn(part, " ".join(card.split()))
         shown = terminal.say("y")
         self.assertRegex(shown, r"(?s)✓ remote\.staging\.deploy abc1234.*✓ remote\.staging\.version.*abc1234 built today.*✓ service\.restart nginx")
         self.assertRegex(shown, r"✓ 3 of 3 steps done and checked\n(.*\n)*abc1234 is live\.\n")
@@ -674,13 +670,38 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(len(model.requests), 1)
         self.assertIn("why does this fail?\nTraceback:\n  ValueError", model.requests[0]["messages"][-1]["content"])
 
-    def test_the_answer_to_a_confirmation_is_visible(self):
+    def test_a_sentence_below_the_card_is_no_key(self):
+        """It begins with a y, but its second letter comes at once. Nothing runs, and the sentence goes on at the prompt."""
+        terminal, model = self.open(lambda body, n: tool("cap_service__restart", {"service": "nginx"}) if n == 1 else answer("Fine."))
+        terminal.expect("sakura>")
+        terminal.say("restart nginx", until="y yes   n no   d details")
+        terminal.send("you kn")
+        terminal.expect("sakura> you kn")
+        self.assertIn("Fine.", terminal.say("ow what, leave it"))
+        self.assertFalse(terminal.restarts.exists())
+        self.assertIn("you know what, leave it", model.requests[-1]["messages"][-1]["content"])
+
+    def test_what_was_typed_before_the_card_is_no_answer(self):
+        def reply(body, n):
+            time.sleep(0.6)
+            return tool("cap_service__restart", {"service": "nginx"})
+
+        terminal, _ = self.open(reply)
+        terminal.expect("sakura>")
+        terminal.send("restart nginx\r")
+        time.sleep(0.3)
+        terminal.send("y")
+        terminal.expect("y yes   n no   d details")
+        time.sleep(0.4)
+        self.assertFalse(terminal.restarts.exists())
+        terminal.send("n")
+        terminal.expect("sakura> y")
+
+    def test_yes_as_a_word_is_a_yes(self):
         terminal, _ = self.open(lambda body, n: answer("ok"))
         terminal.expect("sakura>")
-        terminal.say("?sysadmin restart nginx", until="Approve these exact arguments? [y/N]")
-        terminal.send("ye")
-        terminal.expect("ye")
-        self.assertIn("✓ service.restart nginx", terminal.say("s"))
+        terminal.say("?sysadmin restart nginx", until="y yes   n no   d details")
+        self.assertIn("✓ service.restart nginx", terminal.say("yes"))
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
 
     def test_thinking_is_shown_and_then_gone(self):

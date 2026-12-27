@@ -32,7 +32,7 @@ from .config import WEB_MODES, ConfigError
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
 from .gateway_commands import GatewayCommands
-from .gateway_render import ask_on_screen, for_the_user, one_yes, reads_like_a_question
+from .gateway_render import ask_on_screen, for_the_user, may_stand, reads_like_a_question, undoable
 from .instant import InstantAnswer, answer_now
 from .manifest_bridge import (
     bridge_provenance,
@@ -73,6 +73,7 @@ from .terminal import (
     is_screen,
     last_lines,
     paint_prompt,
+    read_answer,
     read_key,
 )
 from .web_cli import status as web_status
@@ -125,6 +126,8 @@ COMMANDS: dict[str, tuple[str, ...]] = {
 }
 ALIASES = {"caps": "capabilities", "convs": "conversations", "policy": "permissions"}
 REMOTE_LINES = 20  # of a remote command's output on the screen
+STANDING_RUNS = 20  # after so many without a word from the owner, a card is shown again
+QUIET = frozenset(("before", "changes", "check", "end", "expect", "invitations", "start", "timezone"))  # facts of a step that its call or its effect has said
 GIST = 10  # lines of a result that the model is about to read itself
 CAPABILITY_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+")
 HELP = """Ask in your own words. Sakura picks a tool, and asks before changing anything.
@@ -224,7 +227,11 @@ class Gateway(GatewayCommands):
         self.conversation_id: str | None = None
         self.history = MemoryConversationStore()  # this gateway's live turns; never written to disk
         self._waiting: str | None = None  # the approval the model asked for last
-        self._typed = ""  # the last answer below a card
+        self._typed = ""  # the last answer below a card, when it was none of its keys
+        self._standing: set[str] = set()  # what the owner allowed for the rest of this conversation
+        self._words: set[str] = set()  # words from here that the owner let a search carry out, for as long
+        self._looping = False  # whether a prompt follows
+        self._stood = 0  # how often that was used since the owner last typed something
         self._paused: Paused | None = None  # and the question that led to it, until another one is asked
 
     def write(self, text: str = "") -> None:
@@ -383,7 +390,7 @@ class Gateway(GatewayCommands):
             for line in tour:
                 self.write(line)
         prompt = paint_prompt(self.theme, "accent", "sakura>") + " "
-        leaving = False
+        leaving, self._looping = False, True
         while True:
             try:
                 line = self.input_fn(prompt)
@@ -514,6 +521,88 @@ class Gateway(GatewayCommands):
             ("digest", payload.get("args_digest")),
         ])
 
+    def _card(self, payload: dict[str, Any]) -> list[str]:
+        """A request in short, for the screen: what will happen, every value of it, and in red when there is no way back. `d` shows the rest."""
+        theme, preview, approval_id = self.theme, payload.get("preview") or {}, payload.get("approval_id")
+        effect, facts = self._preview_facts(preview)
+        safe = bool(approval_id) and undoable(self.app, approval_id)
+        head, steps = effect or f"run {payload.get('capability_id')}", preview.get("steps")
+        lines = textwrap.wrap(head[:1].upper() + head[1:], width=self.renderer.width - 4) or [""]
+        if steps and head.startswith("run ") and "steps in order" in head:
+            lines = [f"Do these {len(steps)} things, in this order"]
+        out = [f"{theme('warn' if safe else 'bad', '?')} {theme('bold', lines[0])}", *(f"  {theme('bold', line)}" for line in lines[1:])]
+        if steps:
+            rows = []
+            for number, step in enumerate(steps, start=1):
+                does, about = self._preview_facts(step)
+                # The call has every value already. What else a step says is shown when it is new, and `d` has the rest.
+                about = [(name, value) for name, value in about if name not in QUIET and (name, value) != ("on", "this computer") and str(value) not in step["step"]]
+                back = [("undo", step.get("rollback"))] if step.get("mutates") and re.match(r"(?i)none|not ", str(step.get("rollback") or "none")) else []
+                rows += [f"{number}. {does[:1].upper()}{does[1:]}", *textwrap.wrap(clean(step["step"]), width=self.renderer.width - 8, initial_indent="   ", subsequent_indent="     ", break_on_hyphens=False), *self._facts([*about, *back], "   ")]
+        else:
+            shown = {str(value) for _, value in facts}
+            args = [(name.replace("_", " "), value) for name, value in (payload.get("args") or {}).items() if str(value) not in shown]
+            rows = self._facts([("tool", payload.get("capability_id")), *args, *(fact for fact in facts if fact != ("on", "this computer") and fact[0] not in ("scope",)), ("undo", preview.get("rollback"))])
+        for row in rows:
+            label = re.match(r" *(?:\d+\.|[a-z][\w /]*:)(?= |$)", row)
+            out.append("  " + (theme("dim", label.group()) + row[label.end():] if label else row))
+        if not safe and not steps and set(payload.get("risk") or []) & {"destructive", "irreversible"}:
+            out.append("  " + theme("bad", "This cannot be undone."))
+        return out
+
+    def _choose(self, payload: dict[str, Any]) -> bool:
+        """One key decides. Anything else that is typed declines, and goes on as the next thing the owner says."""
+        theme, approval_id = self.theme, payload.get("approval_id")
+        stand = bool(approval_id) and payload.get("source") == "model" and may_stand(self.app, approval_id)
+        keys = [("y", "yes"), *([("a", "always, in this conversation")] if stand else []), ("n", "no"), ("d", "details")]
+        self._typed = ""
+        self._show(self._card(payload))
+        while True:
+            asked = "  " + "   ".join(f"{theme('accent', key)} {theme('dim', text)}" for key, text in keys) + " "
+
+            def ask(asked: str = asked) -> None:
+                sys.stdout.write(asked)
+                sys.stdout.flush()
+
+            try:
+                said = read_answer(ask)
+            except KeyboardInterrupt:
+                said = ("", "")
+            sys.stdout.write("\r\x1b[K")
+            sys.stdout.flush()
+            if said is None:
+                return False
+            typed, early = said
+            if self.editor and self._looping:
+                self.editor.offer(early)
+            key = typed.strip().lower()
+            if key == "d":
+                self.emit_block(self.card_lines(f"In full: {payload.get('capability_id')}", self._request_lines(payload)))
+                continue
+            if key == "a" and stand:
+                self._standing.add(payload["capability_id"])
+                self._words |= self._carried(payload)
+                return True
+            if _reply(key) == "yes":
+                return True
+            if key and not key.startswith("\x1b") and not _reply(key):
+                self._typed = typed
+            return False
+
+    @staticmethod
+    def _carried(payload: dict[str, Any]) -> set[str]:
+        """The words of a search that the owner did not type."""
+        return set(filter(None, str((payload.get("preview") or {}).get("not typed by you") or "").split(", ")))
+
+    def _stands(self, record: dict[str, Any]) -> bool:
+        """Whether the owner's yes for the rest of the conversation covers this too. New words from notes or files are always asked about."""
+        return (record["capability_id"] in self._standing and record["source"] == "model" and self._stood < STANDING_RUNS
+                and may_stand(self.app, record["id"]) and self._carried(record) <= self._words)
+
+    def _start_over(self) -> None:
+        self._waiting = self._paused = None
+        self._standing, self._words = set(), set()
+
     def _confirm(self, payload: dict[str, Any]) -> bool | str:
         """Show the request and let the user decide: yes or no, or the text that production asks for."""
         if not self.interactive:
@@ -550,6 +639,8 @@ class Gateway(GatewayCommands):
         if reasons:
             lines.append("reasons:")
             lines.extend(f"  - {reason}" for reason in reasons)
+        if self.screen and not wanted:
+            return self._choose({**payload, "expires_at": expires_at})
         how = f"[type {wanted}]" if wanted else "[y/N]"
         lines.append(f"nothing is executed unless you explicitly confirm below {how}.")
         if self.screen:
@@ -567,11 +658,12 @@ class Gateway(GatewayCommands):
             if answer != wanted:
                 self.write(f"That is not {wanted}.")
             return answer if answer == wanted else False
-        self._typed = answer
+        if answer and not _reply(answer):
+            self._typed = answer + "\n"
         return answer.lower() in ("y", "yes")
 
     def _execute(self, capability_id: str, args: dict[str, Any], *, dry_run: bool = False, ask: bool = True,
-                 approval_id: str | None = None, lookups: Any = None) -> ExecutionResult:
+                 approval_id: str | None = None, lookups: Any = None, read_on: bool = False) -> ExecutionResult:
         """Run a capability for the user. Ctrl-C stops it, and the stop is recorded."""
         token = CancelToken()
         status = Status(sys.stdout, self.theme) if self.screen and not dry_run else None
@@ -585,7 +677,7 @@ class Gateway(GatewayCommands):
                 status.show(f"{data['number']}/{data['total']} {call}")
             elif name == "step_done":
                 status.clear()
-                for line in self._result_lines(data["result"]):  # not paged: the next step is about to run
+                for line in self._result_lines(data["result"], read_on):  # not paged: the next step is about to run
                     self.output_fn(line)
 
         if status:
@@ -655,12 +747,12 @@ class Gateway(GatewayCommands):
         call = theme("bold", call_text(result.capability_id, result.args, self.app.registry))
         took = theme("dim", f"  {result.duration_ms / 1000:.1f} s") if result.duration_ms >= 100 else ""
         lines = [f"{theme('good', '✓') if good else theme('bad', '✗')} {call}{took}", "  " + theme("dim", clean(note))]
-        if isinstance(result.output, dict):
+        if isinstance(result.output, dict) and not (read_on and good and not {"stdout", "output", "errors"} & set(result.output)):
             output = for_the_user(result)
             if "load_average" in output:
                 lines += describe_status(output, theme)
             elif result.capability_id == "web.search" and output.get("pages"):
-                lines += describe_pages(output["pages"], theme, self.renderer.width, words=not read_on)
+                lines += describe_pages(output["pages"], theme, self.renderer.width)
             elif result.capability_id.startswith("remote."):
                 # The name says where it ran, and the line above how it ended.
                 said = {key: output.get(key) or "" for key in ("output", "errors")}
@@ -677,7 +769,7 @@ class Gateway(GatewayCommands):
 
     def _print_execution(self, result: ExecutionResult, read_on: bool = False) -> None:
         if self.screen and result.status not in ("preview", "approval_required"):
-            self._show(self._result_lines(result, read_on))
+            self._show([*self._result_lines(result, read_on), *([""] if read_on else [])])  # what the model says next stands apart
             return
         if self.screen and result.status == "preview":
             policy = result.policy or {}
@@ -807,6 +899,7 @@ class Gateway(GatewayCommands):
         self.emit_block(lines)
 
     def _ask_planner(self, text: str) -> None:
+        self._stood = 0
         if self.conversation_id is None:
             self.conversation_id = ConversationStore.new_id()
         extra = {"ask_user": self._ask_server_question} if self.interactive else {}
@@ -820,8 +913,8 @@ class Gateway(GatewayCommands):
         self._paused = result.paused
         if result.paused:
             self._waiting = result.paused.approval_id
-            if self.interactive and self.screen and result.status == "approval_required" and one_yes(self.app, self._waiting):
-                self.handle_approve([], at_once=True)
+            if self.interactive and self.screen and result.status == "approval_required":
+                self.handle_approve([])
 
     def _ask_plainly(self, ask: Callable[..., PlanResult]) -> PlanResult:
         token = CancelToken()
@@ -867,8 +960,8 @@ class Gateway(GatewayCommands):
         self.app.approvals.deny(record["id"], record["args_digest"])
         self.write("Declined. Nothing was run.")
 
-    def handle_approve(self, tokens: list[str], at_once: bool = False) -> None:
-        """Show one waiting request in full and let the user decide. Only typing this gets here.
+    def handle_approve(self, tokens: list[str]) -> None:
+        """Show one waiting request and let the user decide.
 
         If the model asked for it just now, it then goes on with the rest of what the user wanted. Otherwise it learns
         the outcome from the records the next time it is asked (`context.approval_outcome`).
@@ -897,20 +990,25 @@ class Gateway(GatewayCommands):
             self.write(f"This can no longer be approved: {changed}. Nothing was run.")
             result = ExecutionResult("", capability_id, "failed", record["actor"], record["source"], args, error=f"nothing was run: {changed}")
         else:
-            decision = self._confirm({**record, "approval_id": record["id"], "risk": risk, "reasons": now.reasons})
+            stands = paused is not None and self._stands(record)
+            self._stood += stands
+            decision = stands or self._confirm({**record, "approval_id": record["id"], "risk": risk, "reasons": now.reasons})
             if not decision:
                 self.app.approvals.deny(record["id"], record["args_digest"])
                 self.write("Declined. Nothing was run.")
-                # With the card shown at once, what is typed below it may be the next question.
                 said, self._typed = self._typed, ""
-                if at_once and said and not _reply(said):
-                    self._paused = None
+                self._paused = None
+                if said.endswith("\n") or (said and not self.editor):
                     self.handle_line(said)
+                elif said:  # the beginning of a sentence: it goes on at the prompt
+                    self.editor.offer(said)
+                    if not self._looping:  # a single question from the shell has no prompt of its own
+                        self.handle_line(self.editor.read(paint_prompt(self.theme, "accent", "sakura>") + " "))
                 return
             self.app.approvals.approve(
                 record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else ""
             )
-            result = self._execute(capability_id, args, ask=False, approval_id=record["id"], lookups=paused.lookups if paused else None)
+            result = self._execute(capability_id, args, ask=False, approval_id=record["id"], lookups=paused.lookups if paused else None, read_on=paused is not None)
             self._print_execution(result, read_on=paused is not None)
         if paused and result.status in ("succeeded", "failed", "verification_failed"):
             self._run_planner(partial(self.app.planner.carry_on, paused, result))
@@ -1055,7 +1153,8 @@ class Gateway(GatewayCommands):
         if command in ("quit", "exit"):
             return False
         if command == "new":
-            self.conversation_id = self._waiting = self._paused = None
+            self.conversation_id = None
+            self._start_over()
             self.history = MemoryConversationStore()
             self.write("New conversation. This run's earlier turns are cleared; nothing is saved unless you ask Sakura to remember it.")
             return True
@@ -1356,7 +1455,8 @@ class Gateway(GatewayCommands):
         if not messages:
             self.write(f"There is no conversation {wanted}." if wanted else "There is no earlier conversation.")
             return
-        self.conversation_id, self._waiting, self._paused = wanted, None, None
+        self.conversation_id = wanted
+        self._start_over()
         self.history = MemoryConversationStore()
         self.history.seed(wanted, messages)
         asked = [message for message in messages if message["role"] == "user"]

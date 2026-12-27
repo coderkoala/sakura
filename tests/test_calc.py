@@ -314,6 +314,7 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(uncalculated("17.5% of 23480", "4109", [{"code": "23480 * 0.175", "result": "4109.0"}]), [])
         self.assertEqual(uncalculated("17.5% of 23480", "3 of 4109", [{"code": "23480 * 0.175", "result": "4109.0"}]), [])
         self.assertEqual(uncalculated("17.5% of 23480", "`404` is code", [{"code": "23480 * 0.175", "result": "4109.0"}]), [])
+        self.assertEqual(doubts("make it 4", "Moved to 16:00-17:00, a reminder at 15:30 and 11 pm", [{"code": "1", "result": "1"}]), "")
         self.assertEqual(doubts("17.5% of 23480", "4109 and 404", [{"code": "23480 * 0.175", "result": "4109.0"}]).split(".")[0], "Not calculated: 404")
 
     def test_a_calculation_does_not_count_as_looking_something_up(self):

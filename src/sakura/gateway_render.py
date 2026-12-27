@@ -13,6 +13,7 @@ from .capabilities import CapabilityError
 from .executor import ExecutionResult
 from .planner import PlanResult
 from .proc import CancelToken, sigint_cancel
+from .web import LOOKUP_IDS
 from .terminal import (
     AskView,
     Theme,
@@ -33,24 +34,36 @@ def for_the_user(result: ExecutionResult) -> Any:
     return {} if result.capability_id in BROWSER_IDS else {name: value for name, value in result.output.items() if not name.startswith("_")}
 
 
-def one_yes(app: SakuraApp, approval_id: str) -> bool:
-    """Whether the exact card is shown at once, so that one yes is enough: a change on this computer that can be taken back.
+ELSEWHERE = ("browser", "local", "mail", "mcp", "plan", "remote", "shell")  # what these do is not known to be undone, whatever they declare
 
-    The owner chose this on 27 December 2026. What cannot be undone, deletes, needs more rights or leaves the computer is first
-    asked in plain words, and then with the card. The card itself is the same and is never left out.
+
+def may_stand(app: SakuraApp, approval_id: str) -> bool:
+    """Whether the owner may say yes for the rest of the conversation: what can be undone, and looking things up on the web.
+
+    The owner chose this on 27 December 2026. Never for deletes, commands, mail, other computers or production.
     """
+    try:
+        return app.approvals.get(approval_id)["capability_id"] in LOOKUP_IDS or undoable(app, approval_id)
+    except ApprovalError:
+        return False
+
+
+def undoable(app: SakuraApp, approval_id: str) -> bool:
+    """A change on this computer that can be taken back. The card of anything else says so in red."""
     try:
         record = app.approvals.get(approval_id)
         capability = app.registry.get(record["capability_id"])
         risk = capability.dynamic_risk(record["args"], app.executor.context())
     except (ApprovalError, KeyError, ValueError, CapabilityError):
         return False
+    if capability.alone or capability.id.split(".")[0] in ELSEWHERE:
+        return False
     can_go_back = bool(capability.rollback) and not re.match(r"(?i)none\b", capability.rollback) and "no automatic rollback" not in capability.rollback
     return risk <= {"read", "modify"} and can_go_back and not (record.get("preview") or {}).get("confirm")
 
 
 def ask_on_screen(
-    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "y shows it in full and asks, n drops it", here: bool = True
+    app: SakuraApp, ask: Callable[..., PlanResult], theme: Theme, width: int, *, decide: str = "To decide, type approve", here: bool = True
 ) -> PlanResult:
     """Show a whole exchange with the model at a terminal. `ask` is `Planner.ask` or `carry_on` with its request."""
     token = CancelToken()
@@ -67,8 +80,10 @@ def ask_on_screen(
     finally:
         view.status.clear()
     view.finish(result)
-    if here and result.status == "approval_required" and result.paused and one_yes(app, result.paused.approval_id):
-        decide = "This is the exact request:"
+    if here and result.status == "approval_required" and result.paused:  # the card comes next and says all of it
+        if view._gap:
+            print()
+        return result
     said = explain(result, theme, app.registry, decide)
     for line in ["", *said] if said and view._gap else said:
         print(line)

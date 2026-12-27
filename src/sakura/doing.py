@@ -19,6 +19,7 @@ from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .captures import CaptureError
 from .contacts import ContactError, city_today, normalize_contact_entry
+from .db import local_day
 from .devices import DeviceError
 from .drafts import DraftError, normalize_draft_entry
 from .goals import GoalError
@@ -62,9 +63,25 @@ def _jobs(ctx: CapabilityContext) -> Any:
     return ctx.app.jobs
 
 
+def _like_it(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any]]:
+    """Reminders of the same day about the same: "make it noon" should leave one of them, not two."""
+    def words(text: str) -> set[str]:
+        return {word for word in re.findall(r"[^\W\d_]{4,}", text.casefold())} - {"remind", "reminder", "about", "hour", "minutes"}
+
+    wanted, day = words(args["message"]), local_day(_due(args))
+    return [each for each in _coming(ctx) if local_day(each["at"]) == day and wanted and 2 * len(wanted & words(each["message"])) >= len(wanted)]
+
+
+def _remind_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    old = _like_it(ctx, args) if ctx.app is not None else []
+    return {"mutates": True, "effect": f"remind you on {_local(_due(args))}: {args['message']}", **({"already set": "; ".join(f"{each['message']}, {_local(each['at'])}" for each in old[:3])} if old else {})}
+
+
 def _remind(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    old = _like_it(ctx, args)
     job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args))
-    return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"]}
+    also = {"also_set": [f"{each['message']}, {_local(each['at'])}, {each['id']}" for each in old[:3]], "note": "If the new one replaces an earlier one, cancel that one now with reminder.cancel and its number."} if old else {}
+    return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"], **also}
 
 
 def _reminded(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -330,7 +347,7 @@ def doing_capabilities() -> list[Capability]:
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
         make("reminder.set", "Remind the owner of something at a time: a message pops up then. For \"remind me to ...\", not the calendar.",
              {"message": ArgSpec("str", "what to be reminded of, in the owner's words", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},
-             lambda args, ctx: {"mutates": True, "effect": f"remind you on {_local(_due(args))}: {args['message']}"}, _remind, _reminded,
+             _remind_effect, _remind, _reminded,
              lambda ctx, args, output: f"I will remind you on {_local(output['at'])}: {output['message']}", "sakura jobs cancel ID", ("remind me", "reminder", "सम्झाऊ", "सम्झाउनु", "samjhau")),
         make("reminder.move", "Move a reminder that is set to another time.",
              {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},

@@ -55,3 +55,5 @@ conversation. This file records them; code and tests that follow them are in the
 - **Weather abroad (11.5): "Ask each time (Recommended)".** Only after the owner approved that exact city, each time.
 - **Automatic pruning (14.10): "Opt-in schedule".** Off at first. Technical logs older than a time the owner sets; notes, records and the audit log are never touched. This is the exception to "only explicit prune/delete" in `AGENTS.md`.
 - **The terminal:** thinking looks different from the answer (muted, slanted, behind a bar), and what a tool found is a short list and not a dump.
+- **Approvals: "One key, always (Recommended)".** Replaces the two yeses of this morning: the short card comes at once and one `y` runs it, also for what cannot be undone, which is marked in red. Production still needs its name typed.
+- **"Undoable and web only (Recommended)":** `a` stops asking for that tool until the conversation ends. Never for deletes, shell commands, mail, other computers or production. A web search that carries new words from notes or files is still asked about.

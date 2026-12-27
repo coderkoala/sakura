@@ -369,8 +369,10 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   watcher or network; optional embeddings and `docs.search` planner exposure are
   local-loopback only (excluded from explicit cloud providers), citations/line ranges
   verified, index excluded from the memory/conversation data bundle.
-- Gateway cards/pager are presentation only: approval cards show exact args/digest/id/
-  preview/next commands, explicit y/yes remains required, pager quit aborts approval, and
+- Gateway cards/pager are presentation only: approval cards show the effect and every exact argument, `d` adds digest/
+  reasons/expiry, an explicit y/yes remains required (one key at a terminal; what was typed before the card is no answer), pager quit
+  aborts approval. `a` (owner, 27 December 2026) makes the gateway approve each later exact request of that tool in this
+  conversation, only where `gateway_render.may_stand` says so; policy, executor and records do not change. And
   noninteractive output is never truncated; provenance labels state source/trust/model
   locality/verification without changing JSON payloads.
 - Session ceilings/budgets/rate limits are opt-in/unlimited by default, enforced externally

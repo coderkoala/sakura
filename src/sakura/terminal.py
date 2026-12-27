@@ -730,7 +730,9 @@ class AskView:
         elif name == "tool":
             self._call = clip(call_text(data["capability_id"], data.get("args"), self.registry), self.width - 12)
             self.status.show(self._call)
-        elif name == "tool_done" and data["status"] != "approval_required":  # `explain` announces those
+        elif name == "tool_done" and (data["capability_id"] == "tools.find" or data["status"] == "invalid_arguments"):
+            pass  # looking through its own tools, or a call that it now puts right: nothing the user can use; the audit log has it
+        elif name == "tool_done" and data["status"] != "approval_required":  # the card announces those
             good = data["status"] == "succeeded"
             mark = self.theme("good", "✓") if good else self.theme("bad", "✗")
             note = _seconds(data["duration_ms"]) if good else data["status"].replace("_", " ")
@@ -854,6 +856,12 @@ class LineEditor:
                 continue
             return line
 
+    def offer(self, text: str) -> None:
+        """Put text on the next input line, as if it had been typed there."""
+        text = " ".join(clean(text).split("\n")).lstrip()
+        if self._readline is not None and text.strip():
+            self._pending = (self._pending or "") + text
+
     def typed(self) -> str:
         """What was on the line when Ctrl-C interrupted it."""
         return self._readline.get_line_buffer() if self._readline else ""
@@ -887,6 +895,41 @@ def read_key(stream: Any = None) -> str:
         return key
     finally:
         termios.tcsetattr(descriptor, termios.TCSANOW, before)
+
+
+def read_answer(ask: Callable[[], None], stream: Any = None, patience: float = 0.25) -> tuple[str, str] | None:
+    """What is typed below a question: one key, or everything when more keys follow at once. None: this is no terminal.
+
+    `ask` shows the question. What was typed before that is no answer to it; it comes back second, for the next prompt.
+    Whoever begins a sentence presses its second key sooner than `patience`, so "actually ..." is not the key `a`.
+    """
+    stream = stream or sys.stdin
+    try:
+        import termios
+
+        descriptor = stream.fileno() if stream.isatty() else None
+    except (AttributeError, ImportError, OSError, ValueError):
+        descriptor = None
+    if descriptor is None:
+        return None
+    before = termios.tcgetattr(descriptor)
+    wanted = [*before]
+    wanted[3] = wanted[3] & ~(termios.ICANON | termios.ECHO)
+    wanted[6] = [*before[6]]
+    wanted[6][termios.VMIN], wanted[6][termios.VTIME] = 1, 0
+    early = typed = b""
+    termios.tcsetattr(descriptor, termios.TCSANOW, wanted)
+    try:
+        while select.select([descriptor], [], [], 0)[0] and (more := os.read(descriptor, 1024)):
+            early += more
+        ask()
+        while more := os.read(descriptor, 1024):
+            typed += more
+            if typed.endswith((b"\n", b"\r")) or not select.select([descriptor], [], [], patience)[0]:
+                break
+    finally:
+        termios.tcsetattr(descriptor, termios.TCSANOW, before)
+    return typed.decode("utf-8", "ignore").replace("\r", "\n"), clean(early.decode("utf-8", "ignore").replace("\r", "\n"))
 
 
 def paint_prompt(theme: Theme, style: str, text: str) -> str:

@@ -740,6 +740,18 @@ computer the digest also covers the declaration and the address `ssh` would conn
 plan every step. On an interactive terminal (`stdin` TTY) Sakura displays the exact preview/digest and prompts
 `Approve these exact arguments? [y/N]`.
 
+In the conversation the request comes as a short card, and one key decides, without Enter:
+
+| Key | What happens |
+| --- | --- |
+| `y` | it runs, exactly as shown |
+| `a` | it runs, and this tool does not ask again in this conversation. Only for what `?undo` or a command can take back, and for looking things up on the web |
+| `n`, Esc, Enter | nothing runs |
+| `d` | everything about the request: arguments as sent, reasons, expiry, digest |
+
+Or type what you want instead: the request is declined and your sentence goes on. What you typed before the card came is never taken as an answer. A red `?` marks what cannot be undone or leaves this computer.
+Production still needs its name typed.
+
 ## Configuration reference
 
 Single authoritative config: `~/.config/sakura/config.toml` (or `--config` /

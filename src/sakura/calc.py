@@ -258,6 +258,7 @@ def uncalculated(question: str, answer: str, calculations: list[dict[str, Any]])
     known.update({str(today.year), str(today.month), str(today.day)})
     found: list[str] = []
     prose = re.sub(r"\b\d{4}-\d\d-\d\d\b", " ", URL.sub(" ", CODE.sub("", answer)))  # the parts of a date are no results
+    prose = re.sub(r"(?i)\b\d{1,2}(?::\d\d){1,2}\b|\b\d{1,2} ?[ap]\.?m\b", " ", prose)  # nor are those of a time
     for token in _tokens(prose):
         if _is_small(token):
             continue

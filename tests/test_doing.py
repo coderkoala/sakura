@@ -47,6 +47,17 @@ class DoingTests(unittest.TestCase):
             self.assertEqual(self.ask(name, **args).status, "approval_required", name)
         self.assertEqual((self.app.jobs.list("scheduled"), self.app.captures.expenses(), len(self.app.records.list("subscription")), list((self.tmp / "Phone" / "Lists").iterdir())), ([], [], 1, []))
 
+    def test_a_reminder_of_the_same_day_about_the_same_is_named(self):
+        self.do("reminder.set", message="Haircut on Friday", when="tomorrow 10am")
+        self.do("reminder.set", message="Water the plants", when="tomorrow 10am")
+        for message, when, known in (("Haircut on Friday at noon", "tomorrow 11am", 1), ("Haircut", "+72h", 0), ("Call mum", "tomorrow 11am", 0)):
+            args = {"message": message, "when": when}
+            asked = self.app.executor.execute("reminder.set", args, actor="model", source="model")
+            self.assertEqual("Haircut on Friday" in asked.preview.get("already set", ""), bool(known), message)
+            self.app.approvals.approve(asked.approval_id, asked.args_digest)
+            done = self.app.executor.execute("reminder.set", args, actor="model", source="model", approval_id=asked.approval_id)
+            self.assertEqual(len(done.output.get("also_set", [])), known, message)
+
     def test_each_does_what_was_shown(self):
         self.do("reminder.set", message="call mum", when="tomorrow 7pm")
         self.assertEqual([(each["kind"], each["payload"]["message"]) for each in self.app.jobs.list("scheduled")], [("reminder", "call mum")])
