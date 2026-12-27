@@ -32,7 +32,13 @@ unpack() { # address, folder, sha256: the folder is there only when everything i
   rm "$home/$2.tar.bz2"
 }
 
-for tool in curl uv bwrap tar bzip2; do command -v "$tool" >/dev/null || { echo "error: $tool is missing" >&2; exit 1; }; done
+missing=()
+for tool in curl uv bwrap tar bzip2; do command -v "$tool" >/dev/null || missing+=("$tool"); done
+if [ ${#missing[@]} -gt 0 ]; then
+  echo "error: missing: ${missing[*]}" >&2
+  echo "curl, tar, bzip2 and bwrap (the package is called bubblewrap) come from your distribution. uv: https://docs.astral.sh/uv/getting-started/installation/" >&2
+  exit 1
+fi
 mkdir -p "$home"
 chmod 700 "$home"
 fetch "$from/asr-models/silero_vad.onnx" "$home/silero_vad.onnx" 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
