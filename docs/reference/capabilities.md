@@ -52,7 +52,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `calendar.add_event` | Add a local ICS calendar event (no invitations, preview and undo). | `summary`\*, `start`\*, `end`\*, `description`, `location`, `timezone` | modify | model |
+| `calendar.add_event` | Add a local ICS calendar event (no invitations, preview and undo). | `summary`\*, `start`\*, `end`, `description`, `location`, `timezone` | modify | model |
 | `calendar.available` | Find free slots in the local calendar inside working hours, respecting events and a buffer. One slot for each free stretch; free_until says how long it goes on. | `duration_minutes`, `period`, `from_date`, `to_date`, `timezone`, `work_start`, `work_end`, `buffer_minutes`, `max_results`, `include_weekends` | read | no |
 | `calendar.cancel` | Take an event out of the calendar. | `what`\* | modify | model |
 | `calendar.check` | What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended. |  | read | no |
@@ -358,7 +358,7 @@ An argument with `*` is needed.
 | `reminder.cancel` | Cancel a reminder that is set, so that it does not come. | `what`\* | modify | model |
 | `reminder.list` | Which reminders are set, and when each comes. |  | read | no |
 | `reminder.move` | Move a reminder that is set to another time. | `what`\*, `when`\* | modify | model |
-| `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day or week, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every` | modify | model |
+| `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day or week, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every`, `alarm` | modify | model |
 
 ## renewals
 

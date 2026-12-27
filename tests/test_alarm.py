@@ -1,0 +1,117 @@
+"""An alarm rings until it is answered. Nothing here reaches a loudspeaker."""
+
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from sakura import alarm, desk, said
+from sakura.hotkey import HotkeySession
+from sakura.planner import PlanResult
+from support import make_app
+
+
+class AlarmTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.app = make_app(self.tmp)
+        self.addCleanup(self.app.close)
+
+    def fire(self, **more):
+        job = self.app.jobs.submit_reminder("Wake up", nag_seconds=600, alarm=True, **more)
+        with mock.patch.object(self.app.jobs, "announce") as announce:
+            self.app.jobs.worker(once=True)
+        self.assertTrue(announce.call_args.kwargs["through"])
+        return job["id"]
+
+    def bell(self, rounds):
+        def work(go_on):
+            while go_on():
+                rounds.append(time.monotonic())
+                time.sleep(0.01)
+        return lambda app, job_id: alarm.Bell(app, job_id, work)
+
+    def test_it_rings_until_the_button_and_comes_again_when_nobody_answers(self):
+        for pressed, left in (("done", 0), ("", 1), ("10m", 1)):
+            with self.subTest(pressed):
+                job, rounds = self.fire(), []
+                desk.ask_reminder(self.app, job, ask=lambda pop_up: time.sleep(0.1) or pressed, bell=self.bell(rounds))
+                self.assertGreater(len(rounds), 1)
+                self.assertEqual(alarm.ringing(self.app.db), "")
+                waiting = self.app.jobs.list("scheduled")
+                self.assertEqual((len(waiting), all(each["payload"]["alarm"] for each in waiting)), (left, True))
+                for each in waiting:
+                    self.app.jobs.cancel(each["id"])
+
+    def test_stop_said_elsewhere_ends_the_sound(self):
+        job, rounds = self.fire(), []
+
+        def ask(pop_up):
+            time.sleep(0.05)
+            self.assertTrue(alarm.stop(self.app))
+            time.sleep(0.1)
+            ended = len(rounds)
+            time.sleep(0.1)
+            self.assertEqual(len(rounds), ended)
+            return ""
+
+        desk.ask_reminder(self.app, job, ask=ask, bell=self.bell(rounds))
+        self.assertEqual(self.app.jobs.list("scheduled"), [])
+        self.assertFalse(alarm.stop(self.app))
+
+    def test_the_sound_gets_louder_and_the_volume_goes_back(self):
+        heard, orders, turns = self.tmp / "heard", [], iter([True, True, False])
+        alarm.ring(lambda: next(turns), sound=lambda rate: [sys.executable, "-c", "import sys; open(sys.argv[1],'ab').write(sys.stdin.buffer.read())", str(heard)], louder=lambda: orders.append("up") or (lambda: orders.append("back")))
+        self.assertEqual(orders, ["up", "back"])
+        self.assertEqual(heard.read_bytes(), alarm.rings(0.25) + alarm.rings(0.4))
+        with mock.patch.object(alarm, "_wpctl", side_effect=lambda *args: orders.append(args) or "Volume: 0.10 [MUTED]"):
+            alarm._louder()()
+        self.assertEqual([each[2] for each in orders if each[0] in ("set-volume", "set-mute")], ["0.6", "0", "0.10", "1"])
+
+    def test_words(self):
+        for text, when in (("Wake me up at six.", "at 6:00 am"), ("Set an alarm for six thirty tomorrow morning.", "tomorrow at 6:30 am"), ("Set an alarm for 7 p.m.", "at 7 pm"), ("Set an alarm for twenty minutes.", "+20m")):
+            self.assertEqual(said.alarm(text)["when"], when, text)
+        self.assertEqual(said.alarm("Wake me up every morning at six.")["every"], "day")
+        for text in ("Set an alarm for seven.", "Wake me up when it is over.", "Wake me up at six and play music."):
+            self.assertIsNone(said.alarm(text), text)
+
+
+class QuickAnswerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.app = make_app(Path(tmp.name).resolve())
+        self.addCleanup(self.app.close)
+
+    def ask(self, text, aloud=True):
+        waiting = self.app.executor.execute("money.spent", {"amount": "20", "what": "tea"}, actor="model", source="model")
+        paused = PlanResult("approval_required", approval={"approval_id": waiting.approval_id})
+        paused.paused = SimpleNamespace(lookups=None)
+        session = HotkeySession(self.app, approval_callback=lambda payload: True, aloud=aloud)
+        with mock.patch.object(self.app.planner, "ask", return_value=paused), mock.patch.object(self.app.planner, "carry_on", return_value=PlanResult("succeeded", answer="from the model")):
+            return session.ask(text), session
+
+    def test_one_thing_is_answered_without_the_model(self):
+        result, session = self.ask("Please note twenty for tea")
+        self.assertEqual(result.answer, "Noted: 20 NPR for tea.")
+        self.assertEqual(session.history.get_messages(session.conversation_id)[-1]["metadata"]["tools"], ["money.spent"])
+
+    def test_more_than_one_thing_goes_on_and_so_does_the_window(self):
+        self.assertEqual(self.ask("Note twenty for tea and remind me of the milk")[0].answer, "from the model")
+        self.assertEqual(self.ask("Please note twenty for tea", aloud=False)[0].answer, "from the model")
+
+    def test_the_calendar_is_offered_for_a_day_and_the_way_to_change_it_afterwards(self):
+        shelf = self.app.planner.shelf
+        self.assertIn("calendar.add_event", shelf.offer("Put dinner with Ramesh on Friday at seven"))
+        self.assertNotIn("calendar.add_event", shelf.offer("What is the capital of France"))
+        self.assertIn("calendar.move", shelf.offer("Make it four", ["calendar.add_event"]))
+        self.assertIn("money.correct", shelf.offer("Sorry, that was four hundred", ["money.spent"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

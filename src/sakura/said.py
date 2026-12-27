@@ -109,6 +109,25 @@ def reminder(text: str) -> dict[str, Any] | None:
     return None
 
 
+WAKE = re.compile(r"(?:please )?(?:wake me(?: up)?|(?:set|make) (?:an|the|my) alarm(?: clock)?) (?P<when>.+?)(?: please)?", re.I)
+
+
+def alarm(text: str) -> dict[str, Any] | None:
+    """"Wake me up at six" and "Set an alarm for six thirty tomorrow morning"."""
+    said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"[.!]*$", "", text.strip()), flags=re.I)
+    if MORE_TO_DO.search(said) or not (match := WAKE.fullmatch(said)):
+        return None
+    when = re.sub(r"^for (?!\w+ (?:minute|hour))", "at ", match["when"].lower())
+    when = re.sub(r"^(?:for|in) (?=.*(?:minute|hour)s?$)", "in ", when)
+    if turned := re.fullmatch(r"at (.+?) (tomorrow|every)(?: (morning|day))?", when):  # "at six thirty tomorrow morning"
+        clock = turned[1] + ("" if re.search(r"[ap]m$", turned[1]) or turned[3] != "morning" else " am")
+        when = f"tomorrow at {clock}" if turned[2] == "tomorrow" else f"every {turned[3] or 'day'} at {clock}"
+    if again := _again(when):
+        return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": again[0], "every": again[1], "alarm": True}
+    first = _when(when) or (_when(f"{when} am") if said.lower().removeprefix("please ").startswith("wake") else None)  # people wake up in the morning
+    return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": first, "alarm": True} if first else None
+
+
 def expense(text: str) -> dict[str, Any] | None:
     """"I spent four hundred and fifty rupees on lunch". Another currency or another day is for the model."""
     said = re.sub(r"(?: today)?[.!]*$", "", text.strip(), flags=re.I).replace("’", "'")

@@ -46,11 +46,18 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 This holds only for these plain words. "Pause the music at ten" goes to the model, which asks you before it does anything.
 
 - "Remind me in twenty minutes to take the rice off the stove", "Remind me to call Ram tomorrow at 5 pm", "Remind me every morning at eight to take my medicine"
+- "Wake me up at six", "Set an alarm for 7 pm", "Stop the alarm"
 - "I spent four hundred and fifty rupees on lunch"
 - "Add milk, eggs and bread to my shopping list"
 - "Undo that", within ten minutes, for a reminder, expense, contact, note, list or event
 
 Sakura says what it understood. If it is not sure, for example about "at seven", the model takes over and asks for a yes.
+
+### The alarm
+
+It rings beside a pop-up until you press a button or say "stop the alarm", for at most five minutes, and again ten minutes later until you press Done. It starts softly and gets louder.
+A volume below 60% is raised while it rings and put back afterwards. The computer has to be on and awake: Sakura cannot wake it from sleep. The sound comes from the current output, so
+unplug headphones. A timer or quiet time does not hold it back.
 
 ## With a yes
 

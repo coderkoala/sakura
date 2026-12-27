@@ -9,11 +9,13 @@ import re
 import shutil
 import subprocess
 import sys
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .alarm import Bell
 from .devices import done_with
 from .feeds import _get, _set
 from .focus import State, quiet_until
@@ -80,13 +82,15 @@ def show(pop_up: PopUp, longest_s: float = 12 * 3600) -> str:
     return str(state["pressed"])
 
 
-def ask_reminder(app: Any, job_id: str, ask: Callable[[PopUp], str] = show) -> str:
+def ask_reminder(app: Any, job_id: str, ask: Callable[[PopUp], str] = show, bell: Callable[[Any, str], Any] = Bell) -> str:
     """Show a reminder that stays until it is answered, and do what the button says."""
     job = app.jobs.get(job_id)
     if job["kind"] != "reminder":
         raise JobError(f"{job_id} is not a reminder")
     message = str(job["payload"]["message"])
-    pressed = ask(PopUp("Reminder", redact_secrets(message)[0][:500], (("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items()))))
+    alarm = bool(job["payload"].get("alarm"))
+    with bell(app, job_id) if alarm else nullcontext():
+        pressed = ask(PopUp("Alarm" if alarm else "Reminder", redact_secrets(message)[0][:500], (("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items()))))
     note_answer(app.db, message, "done" if pressed == "done" else "later" if pressed in SNOOZE else "closed")
     if pressed == "done":
         finish(app, job_id)
@@ -122,7 +126,7 @@ def finish(app: Any, job_id: str) -> int:
 def snooze(app: Any, job_id: str, when: str) -> dict[str, Any]:
     job = app.jobs.get(job_id)
     finish(app, job_id)
-    made = app.jobs.submit_reminder(str(job["payload"]["message"]), due_at=when, nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")))
+    made = app.jobs.submit_reminder(str(job["payload"]["message"]), due_at=when, nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")), alarm=bool(job["payload"].get("alarm")))
     _set(app.db, LATER, dict([*_get(app.db, LATER, {}).items(), (_root(job), made["id"])][-50:]))
     return made
 

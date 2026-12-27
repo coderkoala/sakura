@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -268,10 +269,31 @@ class HotkeySession:
             )
             if result.paused is None:
                 return self._execution_as_result(outcome)
+            if (said := self._said_at_once(text, record, outcome, context)) is not None:
+                self.on_text(said)
+                return PlanResult("succeeded", answer=said, steps=result.steps)
             result = self.app.planner.carry_on(
                 result.paused, outcome, stream=True, on_text=self.on_text, on_event=self.on_event, cancel_token=token
             )
         return result
+
+    def _said_at_once(self, text: str, record: dict[str, Any], outcome: ExecutionResult, context: Any) -> str | None:
+        """How it went, in the tool's own words, when somebody who speaks asked for one thing and said yes to it. The model would need seconds to say the same."""
+        output = outcome.output or {}
+        if not self.aloud or not outcome.ok or "note" in output or "also_set" in output or re.search(r"\b(?:and|then|also|if|both)\b|,|\?", text, re.I):
+            return None
+        capability = self.app.registry.get(record["capability_id"])
+        if not capability.on_shelf or capability.answer_fn is None:
+            return None
+        try:
+            answer = capability.answer_fn(context, outcome.args, output)
+        except Exception:
+            return None
+        said = "\n".join(answer) if isinstance(answer, (list, tuple)) else str(answer or "")
+        if not said.strip():
+            return None
+        self.history.append(self.conversation_id, "assistant", said, {"tools": [record["capability_id"]]})
+        return said
 
     def _run_capability(self, capability_id: str, args: dict[str, Any], lookups: Any, token: CancelToken) -> PlanResult:
         context = self.app.executor.context(token, lookups, ask_user=self.ask_user)

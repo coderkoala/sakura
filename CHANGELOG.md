@@ -8,6 +8,8 @@
 - New: undo also takes back reminders, expenses, contacts, notes, records and lists. Before, it knew only files and the calendar, and "undo that" offered an older change.
 - New: reminders that come every hour, day or week: "Remind me every morning at eight to take my medicine".
 - New: correct an expense (`money.correct`, "sorry, that was four hundred") or take it out (`money.forget`).
+- New: a real alarm that rings until it is answered: "Wake me up at six", "Stop the alarm".
+- Faster: by voice, one thing that was approved is answered at once, and the usual tools no longer have to be looked up first.
 - New: plain requests by voice (a reminder, an expense, a list) are done at once, without the model.
 - Fixed: "on Friday" could be put on another day of the week. Weekdays are now worked out by Sakura, and a date that does not fit the day that was said is sent back to the model.
 - New: see and arrange windows (`windows.list`, `windows.arrange`, `windows.close`), take a screenshot (`screen.shot`), Wi-Fi and Bluetooth (`radio.status`, `radio.switch`, `radio.device`).

@@ -18,7 +18,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import desk, ears, rules_cli, talk, talk_cli
+from sakura import alarm, desk, ears, rules_cli, talk, talk_cli
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.phonebox import board_of
@@ -280,6 +280,16 @@ class AtOnceTests(TalkCase):
         self.assertEqual(self.app.captures.expenses(), [])
         self.assertEqual(self.app.jobs.list("scheduled"), [])
         self.assertFalse(board_of(self.app, "Shopping"))
+
+    def test_an_alarm_is_set_and_stopped_by_voice(self):
+        self.talk("Wake me up at six.", "Stop the alarm.", "Goodbye.", session=(session := Session())).converse()
+        self.assertRegex(self.mouth.spoken[0], r"The alarm rings (today|tomorrow) at 6 AM\. Leave the computer on")
+        self.assertEqual(session.asked, ["Stop the alarm."])  # none rings
+        [job] = self.app.jobs.list("scheduled")
+        self.assertTrue(job["payload"]["alarm"])
+        alarm._mark(self.app.db.conn, job["id"])
+        self.talk("Stop the alarm.", session=session).converse(once=True)
+        self.assertEqual((self.mouth.spoken, alarm.ringing(self.app.db)), (["It is off."], ""))
 
     def test_undo_that_leaves_older_things_to_the_screen(self):
         self.app.executor.execute("money.spent", {"amount": "10", "what": "tea"}, actor="user", source="deterministic")

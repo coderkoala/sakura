@@ -36,6 +36,12 @@ USE_TOOL = {
         },
     },
 }
+ADD_IS = "calendar.add_event"
+PUT_ON_A_DAY = re.compile(r"\b(?:put|schedule|book|add|plan|arrange|set up|i have|i've got|there is|there's)\b.*\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)? ?[ap]m)\b", re.I)
+# What people say next is often about what was just done: "make it four".
+FOLLOWS = {ADD_IS: ("calendar.move", "calendar.cancel"), "calendar.move": ("calendar.cancel",), "reminder.set": ("reminder.move", "reminder.cancel"), "money.spent": ("money.correct",),
+           "todo.board_add": ("todo.board",), "todo.board": ("todo.board_add",)}
+SHORT = 6  # words
 OFFERED = 6  # tools listed below a message, at most
 FOUND = 8  # tools that `tools.find` shows
 MORE_NAMES = 14  # of one subject, by name only
@@ -176,11 +182,18 @@ class Shelf:
 
     def offer(self, text: str, used: Iterable[str] = (), allows: Callable[[str], bool] = lambda capability_id: True) -> str:
         """What to add below the user's message: the tools that may fit, and those used earlier in the conversation."""
-        earlier = [name for name in dict.fromkeys(reversed(list(used))) if name in self.capabilities and allows(name)][:2]
-        fitting = [capability.id for capability in self.find(text, allows)[: OFFERED - len(earlier)]]
+        last = [name for name in dict.fromkeys(reversed(list(used))) if name in self.capabilities][:2]
+        earlier = [name for each in last for name in (each, *FOLLOWS.get(each, ())) if name in self.capabilities and allows(name)][:4]
+        if ADD_IS in self.capabilities and allows(ADD_IS) and PUT_ON_A_DAY.search(text):  # "dinner with Ramesh on Friday" has no word of the calendar in it
+            first = [ADD_IS]
+        elif len(text.split()) <= SHORT:  # "and lentils too" is about what was just done
+            first = earlier
+        else:
+            first = []
+        fitting = [capability.id for capability in self.find(text, allows)[: max(2, OFFERED - len(earlier))]]
         lines, listed = [], []
         room = OFFER_TOKENS - estimate_tokens("\n".join([OFFER_TITLE, *self._others(text, (), allows)]))
-        for name in dict.fromkeys([*fitting, *earlier]):
+        for name in dict.fromkeys([*first, *fitting, *earlier]):
             text_line = line(self.capabilities[name], brief=True)
             room -= estimate_tokens(text_line) + 1
             if room < 0:

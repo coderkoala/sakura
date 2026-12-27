@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from typing import Any, Callable
 
-from . import said
+from . import alarm, said
 from .capabilities import CapabilityError
 from .gateway_render import can_go_back, undoable
 from .hotkey import HotkeySession, approval_text
@@ -277,6 +277,7 @@ class Talk:
         self._rest: list[str] = []
         self._token: CancelToken | None = None
         self._all_mine = False  # in a conversation everything that is said is for Sakura
+        self._did: list[str] = []
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
         ears.on_event = self._meanwhile
@@ -421,6 +422,7 @@ class Talk:
 
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
+        self._did = []
         if (done := self._undo_that(text)) is not None:
             return self._remembered(text, done)
         self._steps = 1
@@ -445,18 +447,22 @@ class Talk:
         """The model hears of it with the next question, so that "make it an hour instead" can be understood."""
         if (history := getattr(self.session, "history", None)) is not None:
             history.append(self.session.conversation_id, "user", text)
-            history.append(self.session.conversation_id, "assistant", done)
+            history.append(self.session.conversation_id, "assistant", done, {"tools": list(dict.fromkeys(self._did))})
         return done
 
     def _plainly(self, text: str) -> str | None:
         """A reminder, an expense or things for a list, said in plain words. It is done, she says what she understood, and "undo that" takes it back."""
         has = self.app.registry.has
-        if (args := said.reminder(text)) and has("reminder.set"):
+        if alarm.STOP.fullmatch(words(text)):
+            return "It is off." if alarm.stop(self.app) else None
+        if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
             now = datetime.now(timezone.utc)
             done = self._now("reminder.set", args, "")
             if done == "":
                 made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
                 every = f"every {args['every']}, first " if args.get("every") else ""
+                if made and args.get("alarm"):
+                    return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
                 done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
             return done
         if (args := said.expense(text)) and has("money.spent"):
@@ -502,6 +508,7 @@ class Talk:
         return self._now("programs.open", args, "It is open.")
 
     def _now(self, wanted: str, args: dict[str, Any], done: str) -> str | None:
+        self._did.append(wanted)
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None

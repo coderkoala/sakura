@@ -482,8 +482,9 @@ class JobManager:
         notify: bool = True,
         nag_seconds: int | None = None,
         phone: bool = False,
+        alarm: bool = False,
     ) -> dict[str, Any]:
-        """`nag_seconds`: ask again after that time, up to five times, until the owner says it is done."""
+        """`nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
         if nag_seconds is not None and nag_seconds < 60:
             raise JobError("ask again after at least a minute")
         if not isinstance(message, str) or not message.strip():
@@ -492,7 +493,7 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {})},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
@@ -890,7 +891,7 @@ class JobManager:
                 self._append_log(job_id, "phone", problem)
                 missed(self.db, made[1], str(payload.get("nag_root") or job_id))
         # A reminder that the owner set is not held by the hours of sleep, only by the switch and a timer.
-        self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep(), buttons=row["kind"] == "reminder")
+        self.announce(*made, job_id=job_id, held=row["kind"] != "reminder" and self.asleep(), buttons=row["kind"] == "reminder", through=bool(payload.get("alarm")))
 
     def announce(self, title: str, body: str, *, job_id: str | None = None, held: bool = False, through: bool = False, buttons: bool = False) -> bool:
         """Keep a notification and show it, unless it is held back. Whether it was shown."""

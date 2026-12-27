@@ -157,6 +157,10 @@ class UndoTests(unittest.TestCase):
     def test_an_event_takes_the_words_of_the_day(self):
         event = self.ok("calendar.add_event", summary="Dinner", start="friday 7pm", end="21:00")["event"]
         start = date.fromisoformat(event["start_local"][:10])
+        self.assertEqual(self.ok("calendar.add_event", summary="Lunch", start="friday 1pm")["event"]["end_local"][11:16], "14:00")
+        there = self.ok("calendar.add_event", summary="Call", start="friday 13:00", end="14:00", timezone="Asia/Tokyo")["event"]
+        self.assertEqual((there["start"][11:16], there["end"][11:16]), ("04:00", "05:00"))
+        self.assertEqual(self.do("calendar.add_event", summary="Call", start="friday 13:00", timezone="Moon/Base").output, None)
         self.assertEqual((start.weekday(), event["start_local"][11:16], event["end_local"][:10]), (4, "19:00", start.isoformat()))
 
 

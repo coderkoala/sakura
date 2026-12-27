@@ -26,6 +26,7 @@ from .goals import GoalError
 from .instant_caps import SKIP_DIRS
 from .jobs import JobError, parse_when
 from .memory import MemoryError as NoteError
+from .alarm import AGAIN
 from .phonebox import _boards, board, board_of
 from .records import KINDS, RecordError, clean_fields, line, parse_day
 from .verify import VerificationResult
@@ -83,12 +84,12 @@ def _often(args: dict[str, Any]) -> str:
 
 def _remind_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     old = _like_it(ctx, args) if ctx.app is not None else []
-    return {"mutates": True, "effect": f"remind you {_often(args)}on {_local(_due(args))}: {args['message']}", **({"already set": "; ".join(f"{each['message']}, {_local(each['at'])}" for each in old[:3])} if old else {})}
+    return {"mutates": True, "effect": f"{'ring' if args.get('alarm') else 'remind you'} {_often(args)}on {_local(_due(args))}: {args['message']}", **({"already set": "; ".join(f"{each['message']}, {_local(each['at'])}" for each in old[:3])} if old else {})}
 
 
 def _remind(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old = _like_it(ctx, args)
-    job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args), interval_seconds=EVERY.get(args.get("every", "")))
+    job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args), interval_seconds=EVERY.get(args.get("every", "")), nag_seconds=AGAIN if args.get("alarm") else None, alarm=bool(args.get("alarm")))
     also = {"also_set": [f"{each['message']}, {_local(each['at'])}, {each['id']}" for each in old[:3]], "note": "If the new one replaces an earlier one, cancel that one now with reminder.cancel and its number."} if old else {}
     return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"], **({"every": args["every"]} if args.get("every") else {}), **also}
 
@@ -119,7 +120,7 @@ def _which(ctx: CapabilityContext, what: str) -> dict[str, Any]:
 def _put(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old, due = _which(ctx, args["what"]), _due({"when": args["when"]})
     job = _jobs(ctx).get(old["id"])
-    made = _jobs(ctx).submit_reminder(old["message"], due_at=due, interval_seconds=job["interval_seconds"], nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")))
+    made = _jobs(ctx).submit_reminder(old["message"], due_at=due, interval_seconds=job["interval_seconds"], nag_seconds=job["payload"].get("nag"), phone=bool(job["payload"].get("phone")), alarm=bool(job["payload"].get("alarm")))
     _jobs(ctx).cancel(old["id"])
     return {"id": made["id"], "old": old["id"], "message": old["message"], "at": made["due_at"]}
 
@@ -448,9 +449,10 @@ def doing_capabilities() -> list[Capability]:
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
         make("reminder.set", "Remind the owner of something at a time: a message pops up then. Also every day or week, such as a medicine at eight. For \"remind me to ...\", not the calendar.",
              {"message": ArgSpec("str", "what to be reminded of, in the owner's words", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),
-              "every": ArgSpec("str", "only when it comes again and again: every morning is day", choices=tuple(EVERY))},
+              "every": ArgSpec("str", "only when it comes again and again: every morning is day", choices=tuple(EVERY)),
+              "alarm": ArgSpec("bool", "it rings until it is stopped: for \"wake me up\" and \"set an alarm\"")},
              _remind_effect, _remind, _reminded,
-             lambda ctx, args, output: f"I will remind you {_often(args)}on {_local(output['at'])}: {output['message']}", "sakura jobs cancel ID", ("remind me", "reminder", "सम्झाऊ", "सम्झाउनु", "samjhau")),
+             lambda ctx, args, output: f"{'The alarm rings' if args.get('alarm') else 'I will remind you'} {_often(args)}on {_local(output['at'])}: {output['message']}{'. Leave the computer on and awake' if args.get('alarm') else ''}", "sakura jobs cancel ID", ("remind me", "reminder", "alarm", "wake me", "सम्झाऊ", "सम्झाउनु", "samjhau")),
         make("reminder.move", "Move a reminder that is set to another time.",
              {"what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40)},
              lambda args, ctx: (lambda old: {"mutates": True, "effect": f"move the reminder {old['message']!r} from {_local(old['at'])} to {_local(_due(args))}"})(_which(ctx, args["what"])),
