@@ -105,6 +105,18 @@ class RecordsCase(unittest.TestCase):
         with self.assertRaises(RecordError):
             self.log("2")
 
+    def test_a_budget_counts_expenses_by_everyday_category(self):
+        from sakura.money import budgets
+        self.add("budget", "Food", fields={"amount": 5000, "currency": "NPR"})
+        for note, amount in (("groceries", 1200), ("momo", 300), ("taxi", 500)):
+            self.app.captures.insert_expense_normalized({"capture_id": None, "amount": amount, "currency": "NPR", "note": note, "spent_on": DAY.isoformat(), "source": "cli", "created_at": f"{DAY}T06:00:00+00:00"})
+        row = budgets(self.app.executor.context(), DAY)["budgets"][0]
+        self.assertEqual((row["spent"], row["count"]), ("1500.00", 2))  # groceries + momo, not the taxi
+        # An explicit words list still wins and can pull in a different category.
+        self.add("budget", "Rides", fields={"amount": 3000, "currency": "NPR", "words": "transport"})
+        rides = [b for b in budgets(self.app.executor.context(), DAY)["budgets"] if b["title"] == "Rides"][0]
+        self.assertEqual(rides["spent"], "500.00")
+
     def test_a_monthly_budget_ignores_a_redundant_recurrence(self):
         # The user says "monthly budget"; the model adds every=1m, which must not be rejected.
         made = self.add("budget", "Food", fields={"amount": 5000, "currency": "NPR", "words": "food, groceries"}, every="1m")

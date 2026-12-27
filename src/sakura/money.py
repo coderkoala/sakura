@@ -27,13 +27,37 @@ def _expenses(ctx: Any) -> list[dict[str, Any]]:
     return [{**each, "amount": _amount(each["amount"])} for each in ctx.captures.export_expenses()]
 
 
+# Everyday categories, so a "food" budget counts a "groceries" or "momo" expense without the owner listing every word.
+# Heuristic and Nepal-aware; a budget's own `words` always take precedence and can add or override.
+CATEGORIES = (
+    frozenset({"food", "groceries", "grocery", "vegetables", "vegetable", "fruit", "meat", "rice", "dairy", "milk", "snacks", "snack", "kirana",
+               "restaurant", "restaurants", "cafe", "coffee", "momo", "lunch", "dinner", "breakfast", "takeout", "khaja", "tiffin", "eatingout"}),
+    frozenset({"transport", "transportation", "travel", "taxi", "bus", "micro", "tempo", "uber", "pathao", "indrive", "fuel", "petrol", "diesel", "fare", "ride"}),
+    frozenset({"rent", "room", "flat", "house", "lodging"}),
+    frozenset({"utilities", "electricity", "bijuli", "water", "internet", "wifi", "data", "recharge", "gas", "cylinder"}),
+    frozenset({"health", "medicine", "medicines", "pharmacy", "doctor", "hospital", "clinic", "dawai"}),
+    frozenset({"entertainment", "movie", "movies", "cinema", "netflix", "subscription", "game", "games", "concert"}),
+    frozenset({"clothes", "clothing", "shoes", "apparel", "kapada"}),
+    frozenset({"education", "school", "college", "tuition", "course", "books", "book", "fees", "fee"}),
+)
+
+
+def _budget_words(given: set[str]) -> set[str]:
+    """A budget's own words, plus the rest of any everyday category they fall into."""
+    out = set(given)
+    for group in CATEGORIES:
+        if given & group:
+            out |= group
+    return out
+
+
 def budgets(ctx: Any, today: date) -> dict[str, Any]:
-    """An expense counts for every budget of its currency that has one of its words."""
+    """An expense counts for every budget of its currency that shares a word with it, categories included."""
     first, last = today.replace(day=1), step(today.replace(day=1), "1m") - timedelta(days=1)
     spent = [each for each in _expenses(ctx) if first.isoformat() <= each["spent_on"] <= today.isoformat()]
     rows = []
     for item in ctx.records.list("budget", today=today):
-        words = set(re.findall(r"\w+", str(item["fields"].get("words") or item["title"]).lower()))
+        words = _budget_words(set(re.findall(r"\w+", str(item["fields"].get("words") or item["title"]).lower())))
         mine = [each for each in spent if each["currency"] == item["fields"]["currency"] and words & set(re.findall(r"\w+", each["note"].lower()))]
         limit, total = _amount(item["fields"]["amount"]), sum((each["amount"] for each in mine), Decimal(0))
         rows.append({"id": item["id"], "title": item["title"], "currency": item["fields"]["currency"], "limit": str(limit), "spent": str(total.quantize(CENT)),
