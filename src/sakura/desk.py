@@ -36,6 +36,7 @@ class PopUp:
     body: str
     buttons: tuple[tuple[str, str], ...] = ()
     stays_ms: int = 0  # 0: until it is answered
+    urgent: bool = False  # comes through do not disturb
     passing: bool = False  # the desktop does not keep it in its list
 
 
@@ -68,6 +69,8 @@ def show(pop_up: PopUp, longest_s: float = 12 * 3600) -> str:
         try:
             actions = [each for pair in pop_up.buttons for each in pair]
             hints = {"transient": GLib.Variant("b", True)} if pop_up.passing else {}
+            if pop_up.urgent:
+                hints["urgency"] = GLib.Variant("y", 2)
             given = GLib.Variant("(susssasa{sv}i)", ("Sakura", 0, "", pop_up.title, html.escape(pop_up.body, quote=False), actions, hints, pop_up.stays_ms))
             state["id"] = bus.call_sync(name, path, name, "Notify", given, None, Gio.DBusCallFlags.NONE, 10_000, None).unpack()[0]
             if any(number == state["id"] for _signal, number, _said in early):
@@ -90,7 +93,7 @@ def ask_reminder(app: Any, job_id: str, ask: Callable[[PopUp], str] = show, bell
     message = str(job["payload"]["message"])
     alarm = bool(job["payload"].get("alarm"))
     with bell(app, job_id) if alarm else nullcontext():
-        pressed = ask(PopUp("Alarm" if alarm else "Reminder", redact_secrets(message)[0][:500], (("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items()))))
+        pressed = ask(PopUp("Alarm" if alarm else "Reminder", redact_secrets(message)[0][:500], (("done", "Done"), *((name, label) for name, (label, _when) in SNOOZE.items())), urgent=alarm))
     note_answer(app.db, message, "done" if pressed == "done" else "later" if pressed in SNOOZE else "closed")
     if pressed == "done":
         finish(app, job_id)

@@ -36,13 +36,20 @@ HANGS = re.compile(r"\b(?:to|the|a|an|and|or|my|of|because)$")
 FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
 # Said in just these words, these run at once, like a key on the keyboard: each is harmless, seen or heard right away, and taken back by saying the opposite.
-AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.lock", "screen.shot", "windows.arrange")
+AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.lock", "screen.shot", "windows.arrange", "focus.quiet", "focus.loud", "power.stay")
 OPEN = re.compile(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20,
            "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
 LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
+LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
+ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
+ABILITIES = (
+    "I keep your calendar, reminders, alarms, lists, expenses, contacts and notes, and undo what went wrong. "
+    "I open programs, switch windows, set volume, music, Wi-Fi and do not disturb, and find, unpack and tidy files. "
+    "Just say it, such as: remind me in ten minutes to call home."
+)
 JUST_NOW = timedelta(minutes=10)
 MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
 MOST_TO_APPROVE = 60
@@ -455,6 +462,10 @@ class Talk:
         has = self.app.registry.has
         if alarm.STOP.fullmatch(words(text)):
             return "It is off." if alarm.stop(self.app) else None
+        if LEFT.fullmatch(words(text)):
+            return self._time_left()
+        if ABOUT.fullmatch(words(text)):
+            return ABILITIES
         if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
             now = datetime.now(timezone.utc)
             done = self._now("reminder.set", args, "")
@@ -479,6 +490,14 @@ class Talk:
             return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
         return None
 
+    def _time_left(self) -> str:
+        rows = sorted((each["due_at"], str(each["payload"]["message"])) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"]["message"]).startswith("The timer for "))
+        if not rows:
+            return "No timer is running."
+        seconds = max(0, (datetime.fromisoformat(rows[0][0]) - datetime.now(timezone.utc)).total_seconds())
+        left = f"{round(seconds / 60)} minutes" if seconds >= 90 else "about a minute" if seconds >= 45 else "less than a minute"
+        return f"{left[:1].upper()}{left[1:]} left on the timer{' that ends first' if rows[1:] else ''}."
+
     def _undo_that(self, text: str) -> str | None:
         """ "Undo that", right after a small change. Anything older, or with files that move, is asked for on the screen."""
         if not UNDO.fullmatch(words(text)):
@@ -486,7 +505,7 @@ class Talk:
         store, back = self.app.undo, []
         for _step in range(self._steps):
             record = store.latest_active()
-            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore"} or \
+            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash"} or \
                     datetime.now(timezone.utc) - datetime.fromisoformat(record["created_at"]) > JUST_NOW:
                 break
             answer = self._now("undo.last", {}, "")

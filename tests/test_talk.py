@@ -281,6 +281,12 @@ class AtOnceTests(TalkCase):
         self.assertEqual(self.app.jobs.list("scheduled"), [])
         self.assertFalse(board_of(self.app, "Shopping"))
 
+    def test_time_left_and_what_she_can_do(self):
+        self.talk("How much time is left on the timer?", "Set a timer for ten minutes.", "How long is left on the timer?", "What can you do?", "Goodbye.", session=(session := Session())).converse()
+        heard = self.mouth.spoken
+        self.assertEqual((heard[0], heard[2], session.asked), ("No timer is running.", "10 minutes left on the timer.", []))
+        self.assertIn("calendar", heard[3])
+
     def test_an_alarm_is_set_and_stopped_by_voice(self):
         self.talk("Wake me up at six.", "Stop the alarm.", "Goodbye.", session=(session := Session())).converse()
         self.assertRegex(self.mouth.spoken[0], r"The alarm rings (today|tomorrow) at 6 AM\. Leave the computer on")
@@ -290,6 +296,17 @@ class AtOnceTests(TalkCase):
         alarm._mark(self.app.db.conn, job["id"])
         self.talk("Stop the alarm.", session=session).converse(once=True)
         self.assertEqual((self.mouth.spoken, alarm.ringing(self.app.db)), (["It is off."], ""))
+
+    def test_undo_that_takes_files_out_of_the_trash(self):
+        folder = self.tmp / "twice"
+        folder.mkdir()
+        for name in ("a.txt", "a (1).txt"):
+            (folder / name).write_text("same")
+        with mock.patch.dict("os.environ", {"HOME": str(self.tmp)}):
+            done = self.app.executor.execute("tidy.duplicates", {"path": str(folder)}, actor="user", source="deterministic")
+            self.assertEqual((done.status, (folder / "a (1).txt").exists()), ("succeeded", False), done.error)
+            self.talk("Undo that.", session=(session := Session())).converse(once=True)
+        self.assertEqual((session.asked, (folder / "a (1).txt").exists()), ([], True))
 
     def test_undo_that_leaves_older_things_to_the_screen(self):
         self.app.executor.execute("money.spent", {"amount": "10", "what": "tea"}, actor="user", source="deterministic")

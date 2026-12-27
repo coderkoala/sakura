@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 205 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 214 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -116,16 +116,21 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `files.checksum` | Show the SHA-256 checksum and size of a file | `path`\* | read | no |
+| `files.duplicates` | Files that are there more than once, by their content, and the room that they take. | `path` | read | no |
 | `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
 | `files.open` | Open a document, picture or film of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it. | `path`\* | modify | model |
+| `files.pack` | Make a zip file from a file or folder. | `path`\* | modify | model |
 | `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
 | `files.rename` | Give a file or folder another name in the same folder. Nothing is overwritten. | `path`\*, `name`\* | modify | model |
 | `files.search` | Search files on this computer by extension, size, name and depth, and folders by name. | `root`, `extensions`, `min_size`, `name_contains`, `max_depth`, `limit` | read | no |
+| `files.unpack` | Unpack a zip or tar file into a new folder beside it. | `path` | modify | model |
 
 ## focus
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `focus.loud` | End do not disturb: messages pop up again. |  | modify | model |
+| `focus.quiet` | Do not disturb: no message pops up for a while. | `minutes` | modify | model |
 | `focus.spent` | How long you worked on what, and whether your estimates hold. | `days` | read | no |
 
 ## git
@@ -304,8 +309,11 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `power.off` | Shut this computer down or restart it, a minute from now. | `how` | modify | model |
 | `power.profile` | Show which power profile this computer is using |  | read | no |
 | `power.set_profile` | Switch this computer between performance, balanced and power-saver | `profile`\* | modify | model |
+| `power.sleep` | Put this computer to sleep. |  | modify | model |
+| `power.stay` | Cancel a shutdown or restart that is planned. |  | modify | model |
 
 ## privacy
 
@@ -459,6 +467,7 @@ An argument with `*` is needed.
 | `tidy.clean` | Clean old or matching files from a folder by moving them to the trash; preview, approval, verification and undo | `path`\*, `older_than_days`, `extensions`, `max_files` | modify | always |
 | `tidy.clear` | Free disk space: empty the trash, or delete one cache that its program builds again. What there is to clear says tidy.leftovers. | `what`\* | destructive, irreversible, modify | always |
 | `tidy.convert` | Convert many media files in one folder to a format with ffmpeg; preview, approval, verification and undo | `root`, `format`\* | modify | always |
+| `tidy.duplicates` | Move the extra copies of files that are there more than once to the trash. One of each stays. | `path` | modify | model |
 | `tidy.leftovers` | What takes room on this computer and can go: caches, trash, logs. |  | read | no |
 | `tidy.old` | Files that nobody changed for years, by folder. Moves nothing. | `folder`, `years` | read | no |
 | `tidy.sort` | Sort files in a folder into subfolders by kind, extension or month; preview, approval, verification and undo | `path`\*, `by` | modify | always |

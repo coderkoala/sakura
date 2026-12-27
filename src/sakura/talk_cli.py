@@ -135,6 +135,7 @@ def _cmd_talk(app: SakuraApp, args: Any) -> int:
 def _make(app: SakuraApp, ears: Any, aloud: bool, terminal: bool, **more: Any) -> Talk:
     talk = Talk(app, ears, aloud=aloud, name=app.config.voice_name, tell=at_terminal if terminal else on_desktop, decide=_decide_at_terminal if terminal else _decide_on_desktop, **more)
     talk.session.aloud = aloud
+    os.chdir(os.path.expanduser("~"))  # somebody who speaks does not mean the folder of a terminal
     if app.config.gateway_preload_model and (preload := app.planner.preload()) is not None:
         threading.Thread(target=preload, daemon=True).start()
     return talk

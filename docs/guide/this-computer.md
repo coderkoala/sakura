@@ -105,6 +105,17 @@ sakura do calendar.import                 # the newest .ics
 You see what will be added first. An expense with the same day and amount, a person with the same name, number or address, and an event that is there already are not added again.
 `sakura undo` takes a whole import back. Excel files have to be saved as CSV first.
 
+### Archives and files that are there twice
+
+```bash
+sakura do files.unpack                    # the newest zip or tar file in Downloads, into a new folder beside it
+sakura do files.pack --args '{"path":"~/Documents/Trip"}'
+sakura do files.duplicates                # in Downloads, or give a path
+sakura do tidy.duplicates                 # the extra ones go to the trash, one of each stays
+```
+
+An archive that wants to write outside its folder, has links or a password in it, or would fill the disk is refused. 7z and rar files are not supported.
+
 ### Undo
 
 `sakura undo` takes back the newest change: a reminder, expense, contact, note, record, list or event goes back to how it was, and files go back to where they were. If it was changed again

@@ -1,0 +1,346 @@
+"""Archives are unpacked and made, and files that are there twice are found.
+
+An archive comes from somebody else. Nothing in it may land outside its own new folder, and one that would fill the disk is refused.
+"""
+
+import hashlib
+import os
+import re
+import shutil
+import stat
+import tarfile
+import time
+import zipfile
+from collections import defaultdict
+from pathlib import Path, PurePosixPath
+from typing import Any, Callable
+
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path
+from .doing import _recent
+from .instant_caps import SKIP_DIRS
+from .undo import UndoError, move_to_trash
+from .verify import VerificationResult
+
+ENDINGS = (".zip", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar")
+MOST_FILES, MOST_BYTES = 50_000, 20 * 1024**3
+COPY = re.compile(r"(?: ?\(\d+\)| ?-? ?copy(?: ?\d+)?|_\d)$", re.I)
+
+
+def size(count: float) -> str:
+    for unit in ("bytes", "kB", "MB", "GB"):
+        if count < 1000 or unit == "GB":
+            return f"{count:.0f} {unit}" if unit == "bytes" or count >= 10 else f"{count:.1f} {unit}"
+        count /= 1000
+    return ""
+
+
+def _path(ctx: CapabilityContext, text: str) -> Path:
+    path = Path(text).expanduser()
+    cwd = Path(ctx.cwd)
+    path = path if path.is_absolute() else cwd / path
+    if not path.exists() and path.is_relative_to(cwd):  # "Downloads/code.zip" said in some other folder
+        path = Path.home() / path.relative_to(cwd)
+    check_sensitive_path(path)
+    return path
+
+
+# unpacking
+
+
+def _archive(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, Path]:
+    if args.get("path"):
+        path = _path(ctx, args["path"])
+    else:
+        found = [Path(each["path"]) for ending in ("zip", "gz", "tgz", "xz", "bz2", "tar") for each in _recent(ctx, {"ending": ending})["items"]]
+        found = sorted((each for each in found if each.name.lower().endswith(ENDINGS)), key=lambda each: -each.stat().st_mtime)
+        if not found:
+            raise CapabilityError("there is no zip or tar file from the last 30 days in Downloads. Say which file it is")
+        path = found[0]
+    if path.is_symlink() or not path.is_file():
+        raise CapabilityError(f"there is no such file: {path}")
+    ending = next((each for each in ENDINGS if path.name.lower().endswith(each)), "")
+    if not ending:
+        raise CapabilityError(f"{path.name} is not a zip or tar file")
+    target = path.with_name(path.name[: -len(ending)] or "unpacked")
+    if target.exists() or target.is_symlink():
+        raise CapabilityError(f"{target} is there already")
+    return path, target
+
+
+def _inside(name: str) -> None:
+    parts = PurePosixPath(name.replace("\\", "/"))
+    if parts.is_absolute() or ".." in parts.parts or re.match(r"[A-Za-z]:", name) or "\0" in name:
+        raise CapabilityError(f"the archive wants to write outside its folder ({name[:80]!r}), so it is not unpacked")
+
+
+def _contents(path: Path) -> list[tuple[str, int]]:
+    """Names and sizes, once nothing speaks against unpacking it."""
+    try:
+        if path.name.lower().endswith(".zip"):
+            with zipfile.ZipFile(path) as archive:
+                rows = []
+                for each in archive.infolist():
+                    if each.flag_bits & 1:
+                        raise CapabilityError(f"{path.name} has a password, so open it yourself")
+                    if stat.S_ISLNK(each.external_attr >> 16):
+                        raise CapabilityError(f"{path.name} has links in it, so it is not unpacked")
+                    if not each.is_dir():
+                        rows.append((each.filename, each.file_size))
+        else:
+            with tarfile.open(path) as archive:
+                rows = []
+                for each in archive:
+                    if len(rows) > MOST_FILES:
+                        break
+                    if not (each.isfile() or each.isdir()):
+                        raise CapabilityError(f"{path.name} has links or devices in it, so it is not unpacked")
+                    if each.isfile():
+                        rows.append((each.name, each.size))
+                    else:
+                        _inside(each.name)
+    except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError, NotImplementedError) as exc:
+        raise CapabilityError(f"{path.name} cannot be read: {exc}") from exc
+    for name, _size in rows:
+        _inside(name)
+    whole = sum(each for _name, each in rows)
+    if not rows:
+        raise CapabilityError(f"{path.name} is empty")
+    if len(rows) > MOST_FILES or whole > MOST_BYTES:
+        raise CapabilityError(f"{path.name} holds more than {MOST_FILES} files or {size(MOST_BYTES)}")
+    if whole > shutil.disk_usage(path.parent).free * 0.9:
+        raise CapabilityError(f"{path.name} needs {size(whole)}, and the disk has not enough room")
+    return rows
+
+
+def _unpack_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    path, target = _archive(ctx, args)
+    rows = _contents(path)
+    return {"mutates": True, "effect": f"unpack {path.name} into the new folder {target.name}: {len(rows)} file{'s' if len(rows) != 1 else ''}, {size(sum(each for _name, each in rows))}", "first": [name[:100] for name, _size in rows[:5]], "folder": str(target)}
+
+
+def _unpack(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    path, target = _archive(ctx, args)
+    rows = _contents(path)
+    part, room = target.with_name(f".{target.name}.part"), sum(each for _name, each in rows)
+    part.mkdir()
+    try:
+        opened: Any = zipfile.ZipFile(path) if path.name.lower().endswith(".zip") else tarfile.open(path)
+        with opened as archive:
+            for name, _size in rows:
+                if ctx.cancel_token.is_cancelled():
+                    raise CapabilityError("stopped, and nothing of it was kept")
+                goal = part.joinpath(*PurePosixPath(name.replace("\\", "/")).parts)
+                goal.parent.mkdir(parents=True, exist_ok=True)
+                source = archive.open(name) if isinstance(archive, zipfile.ZipFile) else archive.extractfile(name)
+                with source, goal.open("xb") as out:  # never over another file of the same archive
+                    while piece := source.read(1 << 20):
+                        room -= len(piece)
+                        if room < 0:
+                            raise CapabilityError(f"{path.name} holds more than it says, so it is not unpacked")
+                        out.write(piece)
+        os.rename(part, target)
+    except (OSError, zipfile.BadZipFile, tarfile.TarError, EOFError, RuntimeError, ValueError) as exc:
+        shutil.rmtree(part, ignore_errors=True)
+        raise exc if isinstance(exc, CapabilityError) else CapabilityError(f"{path.name} could not be unpacked: {exc}") from exc
+    except BaseException:
+        shutil.rmtree(part, ignore_errors=True)
+        raise
+    return {"folder": str(target), "files": len(rows), "bytes": sum(each for _name, each in rows), "_undo": [{"kind": "trash", "path": str(target)}], "_undo_summary": f"unpack {path.name}"}
+
+
+def _unpacked(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    there = [each for each in Path(output["folder"]).rglob("*") if each.is_file()]
+    good = len(there) == output["files"] and sum(each.stat().st_size for each in there) == output["bytes"]
+    return VerificationResult(good, f"{len(there)} files are in the folder" if good else "the folder does not hold what the archive has")
+
+
+# packing
+
+
+def _to_pack(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, Path, list[Path]]:
+    source = _path(ctx, args["path"])
+    if source.is_symlink() or not source.exists():
+        raise CapabilityError(f"there is no such file or folder: {source}")
+    if source.resolve() in (Path.home(), Path("/")):
+        raise CapabilityError("say one folder, not the whole home folder")
+    target = source.with_name((source.name if source.is_dir() else source.stem) + ".zip")
+    if target.exists() or target.is_symlink():
+        raise CapabilityError(f"{target} is there already")
+    files = [source] if source.is_file() else sorted(each for each in source.rglob("*") if each.is_file() and not each.is_symlink() and not is_sensitive_path(each))
+    if not files:
+        raise CapabilityError(f"{source} has no files in it")
+    if len(files) > MOST_FILES or sum(each.stat().st_size for each in files) > MOST_BYTES:
+        raise CapabilityError(f"{source.name} has more than {MOST_FILES} files or {size(MOST_BYTES)}")
+    return source, target, files
+
+
+def _pack_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    source, target, files = _to_pack(ctx, args)
+    return {"mutates": True, "effect": f"make {target.name} from {source.name}: {len(files)} file{'s' if len(files) != 1 else ''}, {size(sum(each.stat().st_size for each in files))}", "file": str(target)}
+
+
+def _pack(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    source, target, files = _to_pack(ctx, args)
+    part = target.with_name(f".{target.name}.part")
+    try:
+        with zipfile.ZipFile(part, "x", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+            for each in files:
+                archive.write(each, each.relative_to(source.parent))
+        os.link(part, target)  # fails when the name was taken meanwhile
+    except OSError as exc:
+        raise CapabilityError(f"{target.name} could not be made: {exc}") from exc
+    finally:
+        part.unlink(missing_ok=True)
+    return {"file": str(target), "files": len(files), "bytes": target.stat().st_size, "_undo": [{"kind": "trash", "path": str(target)}], "_undo_summary": f"make {target.name}"}
+
+
+def _packed(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    try:
+        with zipfile.ZipFile(output["file"]) as archive:
+            good = archive.testzip() is None and len(archive.namelist()) == output["files"]
+    except (OSError, zipfile.BadZipFile):
+        good = False
+    return VerificationResult(good, "the archive is whole" if good else "the archive is not as it should be")
+
+
+# the same file twice
+
+
+def _digest(path: Path) -> str:
+    whole = hashlib.sha256()
+    with path.open("rb") as handle:
+        while piece := handle.read(1 << 20):
+            whole.update(piece)
+    return whole.hexdigest()
+
+
+def _keep_first(path: Path) -> tuple[Any, ...]:
+    """The one that stays: without `(1)` or `copy` in its name, then the oldest."""
+    return bool(COPY.search(path.stem)), path.stat().st_mtime, len(str(path)), str(path)
+
+
+def same_files(root: Path, *, within: float = 90.0) -> tuple[list[list[Path]], bool]:
+    """Groups of files with the same content, the ones that take the most room first, and whether all were looked at."""
+    began, by_size, seen, whole = time.monotonic(), defaultdict(list), 0, True
+    for current, folders, names in os.walk(root, followlinks=False):
+        folders[:] = [each for each in folders if not each.startswith(".") and each not in SKIP_DIRS and not is_sensitive_path(Path(current) / each)]
+        for name in names:
+            path = Path(current) / name
+            if name.startswith(".") or path.is_symlink() or is_sensitive_path(path):
+                continue
+            seen += 1
+            try:
+                facts = path.stat()
+            except OSError:
+                continue
+            if stat.S_ISREG(facts.st_mode) and facts.st_size:
+                by_size[facts.st_size].append((path, (facts.st_dev, facts.st_ino)))
+        if seen > MOST_FILES:
+            whole = False
+            break
+    groups = []
+    for _size, rows in sorted(by_size.items(), reverse=True):
+        rows = list({inode: (path, inode) for path, inode in rows}.values())  # two names of one file take no more room
+        if len(rows) < 2:
+            continue
+        if time.monotonic() - began > within:
+            whole = False
+            break
+        by_content = defaultdict(list)
+        for path, _inode in rows:
+            try:
+                by_content[_digest(path)].append(path)
+            except OSError:
+                continue
+        groups += [sorted(each, key=_keep_first) for each in by_content.values() if len(each) > 1]
+    groups.sort(key=lambda each: -each[0].stat().st_size * (len(each) - 1))
+    return groups, whole
+
+
+def _root(ctx: CapabilityContext, args: dict[str, Any]) -> Path:
+    root = _path(ctx, args.get("path") or str(Path.home() / "Downloads"))
+    if not root.is_dir():
+        raise CapabilityError(f"there is no such folder: {root}")
+    return root
+
+
+def _twice(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    root = _root(ctx, args)
+    groups, whole = same_files(root)
+    return {"folder": str(root), "count": sum(len(each) - 1 for each in groups), "bytes": sum(each[0].stat().st_size * (len(each) - 1) for each in groups), "all": whole,
+            "groups": [{"keep": str(each[0]), "extra": [str(one) for one in each[1:21]], "bytes": each[0].stat().st_size} for each in groups[:50]]}
+
+
+def _twice_checked(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = all(len({_digest(Path(one)) for one in (each["keep"], *each["extra"])}) == 1 for each in output["groups"][:5])
+    return VerificationResult(good, "the largest ones were compared again" if good else "a file changed meanwhile")
+
+
+def _twice_said(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
+    name = Path(output["folder"]).name
+    rest = [] if output["all"] else ["Not everything was looked at: there is too much."]
+    if not output["count"]:
+        return [f"No file is in {name} twice.", *rest]
+    return [f"{output['count']} file{'s are' if output['count'] != 1 else ' is'} in {name} more than once and take{'s' if output['count'] == 1 else ''} {size(output['bytes'])}.",
+            *(f"- {Path(each['keep']).name}, {len(each['extra']) + 1} times" for each in output["groups"][:8]), *rest]
+
+
+def _extras(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, list[list[Path]]]:
+    root = _root(ctx, args)
+    groups, _whole = same_files(root)
+    groups = groups[:200]
+    if not groups:
+        raise CapabilityError(f"no file is in {root} twice")
+    return root, groups
+
+
+def _clear_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    root, groups = _extras(ctx, args)
+    count = sum(len(each) - 1 for each in groups)
+    return {"mutates": True, "effect": f"move {count} file{'s' if count != 1 else ''} that {'are' if count != 1 else 'is'} in {root.name} more than once to the trash, {size(sum(each[0].stat().st_size * (len(each) - 1) for each in groups))}. One of each stays",
+            "first": [f"{', '.join(one.name for one in each[1:4])} (stays: {each[0].name})" for each in groups[:5]]}
+
+
+def _clear(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    root, groups = _extras(ctx, args)
+    moved, undo = [], []
+    for stays, *extra in groups:
+        for path in extra:
+            try:
+                there = move_to_trash(path, ctx.env)
+            except (UndoError, OSError, CapabilityError):
+                continue
+            moved.append({"path": str(path), "stays": str(stays)})
+            undo.append({"kind": "restore_trash", "path": str(path), "trash_file": there["trash_file"], "trash_info": there["trash_info"]})
+    if not moved:
+        raise CapabilityError("none of them could be moved")
+    return {"folder": str(root), "moved": moved, "_undo": undo, "_undo_summary": f"move {len(moved)} extra file{'s' if len(moved) != 1 else ''} in {root.name} to the trash"}
+
+
+def _cleared(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = all(not Path(each["path"]).exists() and Path(each["stays"]).is_file() for each in output["moved"])
+    return VerificationResult(good, "one of each is there, the others are in the trash" if good else "the files are not as they should be")
+
+
+def packing_capabilities() -> list[Capability]:
+    def make(name: str, says: str, args: dict[str, ArgSpec], effect: Callable[..., dict[str, Any]], run: Any, verify: Any, answer: Any, undo: str, phrases: tuple[str, ...], examples: Any = (), looks: bool = False) -> Capability:
+        def binding(given: dict[str, Any], ctx: CapabilityContext) -> str:
+            try:
+                return hashlib.sha256(repr(sorted(effect(given, ctx).items())).encode()).hexdigest()
+            except (CapabilityError, OSError):
+                return "none"
+
+        return Capability(id=name, description=says, args=args, risk=frozenset({"read" if looks else "modify"}), permission="read files" if looks else "write files in one folder", idempotency="read-only; safe to retry" if looks else "look first whether it is still needed",
+                          rollback=undo, preview_fn=effect, run_fn=run, verify_fn=verify, answer_fn=answer, timeout_s=300.0, on_shelf=True, phrases=phrases, examples=examples, **({} if looks else {"binding_fn": binding}))
+
+    return [
+        make("files.unpack", "Unpack a zip or tar file into a new folder beside it.", {"path": ArgSpec("str", "the archive; without it the newest one in Downloads", max_length=4096)}, _unpack_effect, _unpack, _unpacked,
+             lambda ctx, args, output: f"Unpacked: {output['files']} file{'s' if output['files'] != 1 else ''} in the folder {Path(output['folder']).name}.", "sakura undo", ("unzip", "extract", "unpack", "zip file", "archive")),
+        make("files.pack", "Make a zip file from a file or folder.", {"path": ArgSpec("str", "the file or folder", required=True, max_length=4096)}, _pack_effect, _pack, _packed,
+             lambda ctx, args, output: f"{Path(output['file']).name} is there, {size(output['bytes'])}.", "sakura undo", ("zip the folder", "compress", "make a zip", "archive")),
+        make("files.duplicates", "Files that are there more than once, by their content, and the room that they take.", {"path": ArgSpec("str", "the folder, else Downloads", max_length=4096)},
+             lambda args, ctx: {"mutates": False, "effect": "compare the files in a folder"}, _twice, _twice_checked, _twice_said, "none needed (read-only)", ("duplicate files", "duplicates", "the same file twice"),
+             (("do I have duplicate files", {}), ("find duplicate files", {}), ("show duplicate files", {}), ("do I have duplicate files in downloads", {})), looks=True),
+        make("tidy.duplicates", "Move the extra copies of files that are there more than once to the trash. One of each stays.", {"path": ArgSpec("str", "the folder, else Downloads", max_length=4096)}, _clear_effect, _clear, _cleared,
+             lambda ctx, args, output: f"{len(output['moved'])} extra file{'s are' if len(output['moved']) != 1 else ' is'} in the trash. One of each stays.", "sakura undo", ("remove duplicates", "delete duplicate files", "clean up duplicates")),
+    ]

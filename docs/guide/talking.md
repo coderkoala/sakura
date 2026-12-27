@@ -40,6 +40,8 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 - "Pause the music", "Next song", "Resume the music": whatever plays in a browser or a player
 - "Turn it up", "Turn the volume down to 30 percent", "Mute the sound"
 - "Lock the screen", "Take a screenshot"
+- "Turn on do not disturb for 45 minutes", "Turn off do not disturb"
+- "How much time is left on the timer?", "What can you do?"
 - "Open Firefox", "Switch to the Firefox window", "Minimize this window" (windows need KDE Plasma)
 - "Set a timer for ten minutes". It rings like a reminder, up to a minute late
 
@@ -52,6 +54,10 @@ This holds only for these plain words. "Pause the music at ten" goes to the mode
 - "Undo that", within ten minutes, for a reminder, expense, contact, note, list or event
 
 Sakura says what it understood. If it is not sure, for example about "at seven", the model takes over and asks for a yes.
+
+### Shutting down
+
+"Shut down the computer" and "Restart the computer" are confirmed on the screen and happen a minute later. "Cancel the shutdown" stops it at once.
 
 ### The alarm
 
