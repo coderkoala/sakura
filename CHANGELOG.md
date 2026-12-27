@@ -31,6 +31,7 @@
 - Fixed: an alarm stayed silent when `systemd-run` was missing or failed, and when its pop-up could not be shown. It rings now.
 - A ringing alarm ends with "stop" or "turn it off", and "five more minutes" or "snooze" puts it off, without her name and on a locked screen.
 - Fixed: a timer or a reminder "in five minutes" could come up to a minute late. It comes to the second.
+- Fixed: a new request that came while Sakura waited for a spoken yes was lost. She leaves the first thing undone and does what was asked.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

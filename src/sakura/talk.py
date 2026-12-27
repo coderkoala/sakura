@@ -164,6 +164,9 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
+ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
+
+
 def answer_of(text: str) -> bool | None:
     """Yes, no, or neither. Only a plain yes is a yes."""
     said = words(text)
@@ -531,6 +534,10 @@ class Talk:
             if said is not None:
                 return said
             again = bool(WHAT.fullmatch(words(asked or heard)))
+            if asked and not again and len(asked.split()) > 2 and not ANSWERS.match(words(asked)):  # called by name for something else: that is no yes, and it is not lost
+                self.ears.say(["I leave that, then."])
+                self._next = tidy(asked)
+                return False
         return False
 
     def _instead(self) -> None:

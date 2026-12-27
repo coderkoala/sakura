@@ -534,6 +534,14 @@ class ApprovalTests(TalkCase):
         payload = talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))
         return talking.approve(payload)
 
+    def test_a_new_request_instead_of_an_answer_is_not_lost(self):
+        args = {"amount": "350", "what": "taxi"}
+        self.assertIs(self.decide("money.spent", args, "Hey Sakura, remind me every Monday at eight to water the plants.", "Yes."), False)
+        self.assertEqual((self.mouth.spoken[1:], self.talking._next), (["I leave that, then."], "Remind me every Monday at eight to water the plants."))
+        for unclear in ("Sakura, yes please go and do that thing.", "Remind me every Monday to water the plants.", "Hey Sakura."):  # asked once more
+            self.assertIs(self.decide("money.spent", args, unclear, "Yes."), True, unclear)
+            self.assertIsNone(self.talking._next)
+
     def test_the_id_of_a_real_reminder_is_not_read_out(self):
         job = self.app.jobs.submit_reminder("call the bank", due_at="2030-01-03T04:15:00+00:00")
         self.assertIs(self.decide("reminder.cancel", {"what": job["id"]}, "Yes."), True)
