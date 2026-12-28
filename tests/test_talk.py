@@ -1241,8 +1241,21 @@ class ApprovalTests(TalkCase):
         talking = self.talk()
         self.assertEqual(talking._at_once(talk.tidy("I paid$1,200 for electricity.")), "Noted: 1200 rupees for electricity. If you meant dollars, say so.")
         self.assertEqual([(each["amount"], each["currency"]) for each in self.app.captures.expenses()], [("1200", "NPR")])
-        for text in ("I spent $300 on lunch.", "I spent $2,000 on a laptop.", "I paid $1,250 for a phone.", "I paid $1,200 for this and $300 for that"):
+        self.assertEqual(talking._at_once("I spent $25,000 on rent."), "Noted: 25000 rupees for rent. If you meant dollars, say so.")
+        self.assertEqual(talking._at_once("I spent$3.50 on coffee."), "Noted: 350 rupees for coffee. If you meant 3.50 dollars, say so.")
+        for text in ("I spent $300 on lunch.", "I paid $1,250 for a phone.", "I spent $3.99 on an app.", "I paid $1,200 for this and $300 for that"):
             self.assertIsNone(talking._at_once(text), text)
+
+    def test_a_stop_that_is_misheard_still_stops_her(self):
+        for heard in ("Start then.", "Stapen.", "Stopping.", "Start"):
+            talking = self.talk()
+            talking._all_mine, self.mouth.saying, self.mouth.hears_only_others = True, "It rains tomorrow in Kathmandu.", True
+            talking._beside({"event": "heard", "text": heard, "began": 5.0})
+            self.assertEqual((self.mouth.saying, talking._next), ("", None), heard)
+        talking = self.talk()
+        talking._all_mine, talking._asking, self.mouth.saying = True, True, "Start the backup. Shall I?"
+        talking._beside({"event": "heard", "text": "Start it.", "began": 5.0})
+        self.assertEqual(self.mouth.saying, "Start the backup. Shall I?", "a question is open: that may be a yes")
 
     def test_two_things_on_a_list_are_joined_too(self):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")

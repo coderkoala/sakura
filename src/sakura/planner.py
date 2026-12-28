@@ -53,7 +53,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import made_up, mail_names_another_day, not_past, the_day_meant, wrong_day
+from .said import made_up, mail_names_another_day, not_past, the_day_meant, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context
@@ -1275,7 +1275,7 @@ class Planner:
                     tool_error(step, call.id, "not_repeated", f"this very call has already failed: {why_not}. Nothing has changed since, "
                                "so it was not run again. Try another way, or tell the user what is in the way")
                     continue
-                slip = wrong_day(text, args, datetime.now().date()) or mail_names_another_day(args, datetime.now().date()) or not_past(text, args, datetime.now().date())
+                slip = wrong_day(text, args, datetime.now().date()) or mail_names_another_day(args, datetime.now().date()) or year_that_is_over(text, args, datetime.now().date()) or not_past(text, args, datetime.now().date())
                 if not slip and capability_id in ("drafts.write", "drafts.change", "files.write", PLAN_ID):
                     slip = made_up(" ".join([text, *(str(each.get("content") or "") for each in messages if each.get("role") == "user")]), args)
                 if slip and slip not in slips:  # once: perhaps it is meant so

@@ -123,8 +123,28 @@ DOTTED = re.compile(r"(?:(?<=\bat )|(?<=\bfor )|(?<=\bfrom )|(?<=\bto )|(?<=\bun
 AMOUNTS = re.compile(r"[$€£%]|\b(?:percent|per cent|dollars?|euros?|pounds?|rupees|rs|npr|kilos?|kilograms?|kg|kilomet\w+|km|miles?|met(?:er|re)s?|lit(?:er|re)s?|degrees?|million|billion|spent|paid|pay|costs?|price|owes?|lent|divided|times|plus|minus|multipl\w+|convert|version|gigabytes?|average)\b", re.I)
 
 
-# "Twelve hundred" arrives as $1,200, with and without the word dollars. "One thousand two hundred" does not, and neither does $300.
-HUNDREDS = re.compile(r" ?\$ ?([1-9]),?([1-9]00)\b(?![,.]\d)")
+# "Twelve hundred" arrives as $1,200, "twenty five thousand" as $25,000 and "three fifty" as $3.50, with and without the word dollars. $300 is mostly meant so.
+ROUND = re.compile(r" ?\$ ?(?:(?P<much>[1-9]\d{0,2}(?:,\d{3})*,?\d00)|(?P<n>[1-9])\.(?P<m>[1-9][05]))\b(?![,.]\d)")
+# "Stop." alone and short is often misheard. Only while she speaks or thinks, when nothing else can be meant.
+LIKE_STOP = re.compile(r"(?:start|start then|start it|sta?p+(?:e[nd]|ing)?|stopen|stop then|stop him|stopped|top it|stob)")
+
+
+def in_rupees(text: str) -> tuple[str, str]:
+    """The text with its amounts as rupees, and what else could have been said. Both as they were when no amount is in doubt."""
+    said = ""
+
+    def plain(match: re.Match[str]) -> str:
+        nonlocal said
+        if match["much"]:
+            amount = match["much"].replace(",", "")
+            if int(amount) < 1000:
+                return match[0]
+            said = said or "dollars"
+            return f" {amount}"
+        said = f"{match['n']}.{match['m']} dollars"
+        return f" {match['n']}{match['m']}"
+
+    return ROUND.sub(plain, text), said
 
 
 def tidy(text: str) -> str:
@@ -661,7 +681,7 @@ class Talk:
         elif not self._asking and (self.ears.hears_only_others or plain not in saying) and self._keeps_on(plain):
             self._next = "Cancel the shutdown."
             self._stop()
-        elif STOP.fullmatch(plain) and (asked is not None or plain not in saying):
+        elif (STOP.fullmatch(plain) or LIKE_STOP.fullmatch(plain) and (self._token is not None or saying) and not self._asking) and (asked is not None or plain not in saying):
             self._stop()
         elif asked == "" and (self.name or "sakura") not in saying or asked and words(asked) not in saying:  # called by name, mostly with something new
             self._next = asked
@@ -998,10 +1018,11 @@ class Talk:
             self._did, self._turn = before, self._before  # "undo that" still means it
             return self._remembered(text, "It is done already.")
         self._steps = 1
-        if (rupees := HUNDREDS.sub(r" \1\2", text)) != text and "$" not in rupees and (said.expense(rupees) or said.expenses(rupees) or said.lent(rupees)):
+        rupees, instead = in_rupees(text)
+        if instead and "$" not in rupees and (said.expense(rupees) or said.expenses(rupees) or said.lent(rupees)):
             done = self._plainly(rupees)
             if done and done.startswith("Noted"):  # nobody can tell from what was heard, so she says what she took it for
-                return self._remembered(rupees, f"{done} If you meant dollars, say so.")
+                return self._remembered(rupees, f"{done} If you meant {instead}, say so.")
             return None if done is None else self._remembered(rupees, done)
         if (done := self._plainly(text)) is not None:
             return self._remembered(text, done)

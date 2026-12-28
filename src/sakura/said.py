@@ -4,6 +4,7 @@ Everything here gives None when it is not sure. The model takes it from there.
 """
 
 import re
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -212,9 +213,14 @@ def another_time(text: str, args: dict[str, Any]) -> dict[str, Any] | None:
     return {**args, "when": when} if when else None
 
 
+def _in_two_days(text: str) -> str:
+    """"The day after tomorrow" by its name."""
+    return re.sub(r"\b(?:on )?(?:the )?day after tomorrow\b", f"on {WEEK[(datetime.now().weekday() + 2) % 7]}", text, flags=re.I)
+
+
 def reminder(text: str) -> dict[str, Any] | None:
     """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
-    said = re.sub(r"(?: please)?[.!?]*$", "", text.strip(), flags=re.I)
+    said = re.sub(r"(?: please)?[.!?]*$", "", _in_two_days(text).strip(), flags=re.I)
     said = re.sub(r"\b([ap])\.m\b", r"\1m", said, flags=re.I)
     if MORE_TO_DO.search(said) or not (match := REMIND.fullmatch(said)):
         return None
@@ -441,14 +447,52 @@ _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "augu
 _IN_WORDS = re.compile(rf"\b(?:(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m1>{'|'.join(_MONTHS)})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?)\b", re.I)
 
 
+IT_WAS = re.compile(r"\b(?:last|past|ago|yesterday|since|was|were|did|had|spent|paid|bought|met|went|took|got|gave|saw|visited|finished|sent|called|wrote|made|happened|born|birthday|anniversary|happen)\b", re.I)
+
+
+def _dates_named(text: str) -> list[tuple[int, int]]:
+    """Month and day of every "21 January" and "the twenty first of January" that has no year."""
+    spelt = re.sub(r"\b(?:(twenty|thirty)[ -])?(" + "|".join(ORDINALS) + r")(?= (?:of )?(?:" + "|".join(_MONTHS) + r")\b)", lambda each: str(({"twenty": 20, "thirty": 30}.get((each[1] or "").lower(), 0)) + ORDINALS[each[2].lower()]), text, flags=re.I)
+    return [(_MONTHS.index((match["m1"] or match["m2"]).lower()) + 1, int(match["d1"] or match["d2"])) for match in _IN_WORDS.finditer(spelt) if not re.match(r",? ?(?:20\d\d|twenty)\b", spelt[match.end():], re.I)]
+
+
+def _date_ahead(text: str, today: date) -> str:
+    """The hint for a date without a year that is over in this one: in December a model puts "21 January" into the January before."""
+    if IT_WAS.search(text):
+        return ""
+    ahead = []
+    for month, day in dict.fromkeys(_dates_named(text)):
+        with suppress(ValueError):
+            if date(today.year, month, day) < today:
+                ahead.append(date(today.year + 1, month, day))
+    said = " and ".join(f"{each.day} {_MONTHS[each.month - 1].capitalize()} here is {WEEK[each.weekday()]} {each}" for each in ahead)
+    return f"Sakura: {said}, the coming one. Use this date in every step and say it." if said else ""
+
+
+def year_that_is_over(text: str, args: dict[str, Any], today: date) -> str:
+    """The words for the model when it plans "21 January" for the January that is over."""
+    if IT_WAS.search(text) or re.search(r"\b20\d\d\b", text) or not _date_ahead(text, today):
+        return ""
+    named = set(_dates_named(text))
+    for each in _dates_in(args):
+        day = date.fromisoformat(each)
+        if day < today and (day.month, day.day) in named:
+            return f"{each} is over. {_date_ahead(text, today).removeprefix('Sakura: ')} Nothing was done. Call it again with that date."
+    return ""
+
+
 def the_day_meant(text: str, today: date) -> str:
     """The date of a weekday that was said, for the model: it thinks for half a minute about "next Friday", and then not the same in each step. Empty when no day to come is meant."""
     named = {each.capitalize() for each in re.findall(r"\b(" + "|".join(WEEK) + r")\b(?!'s)", text, re.I)}
     if len(named) == 1 and (gone := _day_gone(text, today)):
         return f"Sakura: the {WEEK[gone.weekday()]} the user speaks of is over: it was {gone}, {gone.day} {_MONTHS[gone.month - 1].capitalize()}. Use this date."
+    if not named:
+        return _date_ahead(text, today)
     if len(named) != 1 or re.search(r"\b(?:last|past|before|after|except|until|till|since|every|each|not|from|week|weeks|than|was|were|did|had|ago|yesterday)\b", text, re.I):
         return ""
     [name] = named
+    if _dates_named(text):
+        return _date_ahead(text, today)
     day = today + timedelta(days=(WEEK.index(name) - today.weekday() - 1) % 7 + 1)
     return f"Sakura: {name} here is {day}, {day.day} {_MONTHS[day.month - 1].capitalize()}, the coming one. Use this date in every step and say it."
 
@@ -497,7 +541,7 @@ def _day_gone(text: str, today: date) -> date | None:
 def _dates_in(args: dict[str, Any]) -> list[str]:
     """Every full date in a call, as 2027-01-01."""
     whole = " ".join(str(value) for value in args.values())
-    found = re.findall(r"\b20\d\d-[01]\d-[0-3]\d\b", whole)
+    found = re.findall(r"\b20\d\d-[01]\d-[0-3]\d(?!\d)", whole)  # also with a time behind it
     for match in re.finditer(_IN_WORDS.pattern + r",? (?P<year>20\d\d)\b", whole, re.I):
         found.append(f"{match['year']}-{_MONTHS.index((match['m1'] or match['m2']).lower()) + 1:02d}-{int(match['d1'] or match['d2']):02d}")
     return [each for each in found if _is_day(each)]

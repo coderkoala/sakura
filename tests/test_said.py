@@ -52,6 +52,22 @@ class ReadingTests(unittest.TestCase):
         ):
             self.assertEqual(said.in_figures(text), figures or text)
 
+    def test_the_day_after_tomorrow(self):
+        day = said.WEEK[(datetime.now().weekday() + 2) % 7]
+        self.assertEqual(said.reminder("Remind me the day after tomorrow at 8 am to pay the bill."), {"message": "Pay the bill", "when": f"on {day.lower()} at 8 am"})
+
+    def test_january_said_in_december(self):
+        """The dentist went into the January that was eleven months ago."""
+        today = date(2026, 12, 29)
+        for text, day in (("Dentist on 21 January at 10:30.", "2027-01-21"), ("Dentist on the 21st of January", "2027-01-21"), ("Dentist on the twenty first of January", "2027-01-21"), ("Meet Hari on Wednesday, 3 February", "2027-02-03"), ("Lunch on January 5", "2027-01-05")):
+            self.assertIn(day, said.the_day_meant(text, today), text)
+            self.assertIn(day, said.year_that_is_over(text, {"start": f"2026{day[4:]}T10:30"}, today), text)
+            self.assertEqual(said.year_that_is_over(text, {"start": f"{day}T10:30"}, today), "", text)
+        for text in ("Lunch on 31 December", "Dentist on 21 January 2026", "I paid the rent on 5 January", "What did I spend on 3 March?", "Asha's birthday is on 3 March", "Hello", "What happened on 5 June?"):
+            self.assertEqual(said.the_day_meant(text, today), "", text)
+            self.assertEqual(said.year_that_is_over(text, {"start": "2026-01-21"}, today), "", text)
+        self.assertIn("Friday here is 2027-01-01", said.the_day_meant("Lunch on Friday", today))
+
     def test_a_whole_list(self):
         self.assertEqual(said.off_a_list("Remove the bread."), ("", "bread"))
         self.assertEqual(said.a_new_list("Start a shopping list with milk, bread and eggs."), ("shopping", ["milk", "bread", "eggs"]))
@@ -74,6 +90,7 @@ class ReadingTests(unittest.TestCase):
                            ("I met Asha on Friday. Put lunch with her on Thursday.", {"start": "2026-12-31T12:00"}), ("I bought tickets for a concert.", {"start": "2027-01-01"})):
             with self.subTest(text):
                 self.assertEqual(said.not_past(text, args, monday), "")
+        self.assertIn("2026-12-25", said.not_past("I met Asha on Friday, put it in the calendar.", {"start": "2027-01-01T10:00"}, monday))
         self.assertIn("2026-12-21", said.not_past("I went running last Monday", {"on": "2027-01-04"}, monday))
 
     def test_a_letter_does_not_say_what_nobody_said(self):

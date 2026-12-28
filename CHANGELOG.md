@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: "dentist on 21 January", said in December, was entered in the January that is over. A date without a year is the coming one now, unless it is told as something past.
+- A short "stop" that the recogniser writes as "start then" or "stapen" still stops Sakura while she speaks or thinks.
+- "Twenty five thousand" and "three fifty" are written down as $25,000 and $3.50. They are noted as rupees, with the offer to correct it. "Remind me the day after tomorrow at eight" is set at once.
 - Times as they are spoken: the recogniser writes "six thirty" as 6.30 and "tomorrow" sometimes as to-morrow, and both sent an alarm to the language model. "Half past seven", "quarter to eight" and "in an hour and a half" are understood at once too.
 - "I paid twelve hundred for electricity" is written down by the recogniser as $1,200, just like twelve hundred dollars. Sakura notes rupees, says so, and offers to correct it.
 - "Do I have an alarm set?" names alarms only, and at once.
