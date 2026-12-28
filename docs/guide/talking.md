@@ -41,6 +41,7 @@ then appears as pop-ups.
 
 A few things run as soon as you say them, like a key on the keyboard. Each is harmless and taken back by saying the opposite:
 
+- "Play some music", "Play Yellow by Coldplay", "Play the album Parachutes": songs from your music folder, in your music player
 - "Pause the music", "Next song", "Resume the music": whatever plays in a browser or a player
 - "Turn it up", "Turn the volume down to 30 percent", "Mute the sound"
 - "Lock the screen", "Take a screenshot"

@@ -18,7 +18,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable
 
-from . import alarm, said, truth
+from . import alarm, music, said, truth
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
@@ -109,6 +109,7 @@ SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
 ON_OFF = re.compile(r"(?:turn|switch) (?:it|that)(?: back)? (?P<way>on|off)(?: again| now)?(?: please)?")  # right after do not disturb, or after "mute"
 # When the computer is about to go off, these keep it on. "Be quiet" does not.
 CALL_OFF = re.compile(r"(?:(?:oh|no|wait|please|sorry|actually) )*(?:no|wait|hold on|abort|don'?t|do not|(?:don'?t|do not) (?:do (?:it|that)|restart|shut (?:it )?down|turn (?:it )?off)|stop(?: it| that| now)?|(?:cancel|stop|abort)(?: (?:that|it|the (?:shut ?down|restart|reboot)))?|never ?mind|(?:leave|keep) (?:it|the computer) on|stay on)(?: please| now| again)?")
+PLAY = re.compile(r"(?:(?:and|now|then|and now|and then) )?play (?:me )?(?P<what>(?!(?:it|this|that|them|these|those|one|again)\b|(?:the |a |my )?(?:next|previous|last|video|film|movie|game)\b).+)")
 SOON_OFF = timedelta(minutes=3)
 CUT_NAME = re.compile(r"(?:hey )?\w?(?P<end>[a-z]{3}),\s+(?=\w)", re.I)
 A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
@@ -857,7 +858,7 @@ class Talk:
         else:
             text = A_LITTLE.sub("", text)
             simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
-            if (opened := self._open(text)) is not None:
+            if (opened := self._open(text)) is not None or (opened := self._play(text)) is not None:
                 return opened
             plain = re.sub(r"^please | please$|[.!]+$", "", tidy(text).lower().rstrip(".!"))
             match = find_match(plain, simple, require_ready=False) or find_match(re.sub(rf"(?<=for )(?:{'|'.join(LONG)})$", lambda each: LONG[each[0]], plain), simple, require_ready=False)
@@ -1034,6 +1035,22 @@ class Talk:
             return None
         return self._now("programs.open", args, "I have started it." if match["program"] in name.lower() else f"{name} is starting.")
 
+    def _play(self, text: str) -> str | None:
+        """ "Play Yellow by Coldplay", when such a song is there. "Play the music" goes on with what is paused, if something is."""
+        if not (match := PLAY.fullmatch(words(text))) or not self.app.registry.has("player.play"):
+            return None
+        what, ctx = match["what"], self.app.executor.context()
+        try:
+            if what in ("music", "the music", "the song"):
+                if self.app.registry.get("player.now").run(ctx, {})["players"]:
+                    return None
+                what = "music"
+            args = {"what": what}
+            self.app.registry.get("player.play").preview(args, ctx)
+        except (CapabilityError, ValueError, OSError) as exc:
+            return f"I found no music: {exc}." if music.ANY.fullmatch(what) else None  # a film, a game: the model looks further
+        return self._now("player.play", args, "It plays.")
+
     def _now(self, wanted: str, args: dict[str, Any], done: str) -> str | None:
         self._did.append(wanted)
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
@@ -1041,6 +1058,10 @@ class Talk:
             return None
         if result.ok and wanted == "power.stay":
             return "The computer stays on."
+        if result.ok and wanted == "player.control" and args.get("action") in ("next", "previous") and (title := result.output["now"]["title"]):
+            return f"{title}{' by ' + result.output['now']['by'] if result.output['now']['by'] else ''}."
+        if result.ok and wanted == "player.play":
+            return music.told(result.output)
         if result.ok and wanted == "screen.shot":
             self._made = str((result.output or {}).get("file") or "")
             return "The picture is in Pictures, Screenshots."

@@ -1,16 +1,20 @@
 """Composition root wiring the bounded Sakura subsystems."""
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
+from .abroad import abroad_capabilities
 from .approvals import ApprovalStore
+from .asks import ask_capabilities
 from .audit import AuditLog
+from .brief import brief_capabilities
 from .browser import BrowserAccess, browser_capabilities
 from .builtins import default_registry
 from .calendar import CalendarStore, calendar_capabilities
 from .capabilities import Capability, CapabilityContext, CapabilityRegistry
 from .captures import CaptureStore, capture_capabilities
+from .clearing import clearing_capabilities
 from .commitments import CommitmentStore, commitment_capabilities
 from .config import Config, load_config
 from .contacts import ContactStore, contact_capabilities
@@ -19,18 +23,20 @@ from .data import DataManager
 from .db import Database
 from .documents import DocumentIndex
 from .doing import doing_capabilities
-from .opening import opening_capabilities
 from .drafts import DraftStore, draft_capabilities
 from .executor import Executor
+from .faces import faces_capabilities
+from .feeds import feed_capabilities
+from .focus import focus_capabilities
+from .goals import GoalStore, goal_capabilities
+from .history import history_capabilities
 from .jobs import JobManager
+from .journeys import journey_capabilities
+from .ledger import ledger_capabilities
 from .library import Library
 from .library import load as load_library
 from .limits import apply as apply_limits
 from .local_commands import LocalConfig, load_local, local_capabilities
-from .clearing import clearing_capabilities
-from .shelving import shelving_capabilities
-from .abroad import abroad_capabilities
-from .faces import faces_capabilities
 from .machine import machine_capabilities
 from .mail import MailStore, mail_capabilities
 from .manifest import ManifestLoad, load_manifest
@@ -39,45 +45,40 @@ from .mcp import McpAccess, load_mcp, mcp_capabilities
 from .memory import MemoryStore
 from .model_packages import ModelPackages
 from .models import ModelRegistry
+from .money import money_capabilities
+from .music import music_capabilities
+from .nepal import nepal_capabilities
+from .opening import opening_capabilities
+from .pages import page_capabilities
 from .planner import Planner
 from .plans import plan_capability
 from .policy import Policy
+from .post import post_capabilities
+from .privacy_status import privacy_capabilities
+from .records import RecordStore, record_capabilities
 from .remote import RemoteConfig, load_remote, remote_capabilities
 from .renewals import RenewalStore, renewal_capabilities
+from .repos import repo_capabilities
 from .routines import RoutineConfig, load_routines, routine_capabilities
 from .rules import RuleConfig, load_rules, sleeps_until, tick
+from .runtime import RuntimePaths
 from .screen import ScreenAccess, screen_capabilities
 from .selfhealth import health_capabilities
-from .nepal import nepal_capabilities
-from .runtime import RuntimePaths
 from .service import ModelServiceManager
 from .session import SessionManager
 from .shelf import Shelf, find_capability
+from .shelving import shelving_capabilities
+from .spending import spending_capabilities
 from .tasks import TaskManager
 from .tidy import pdf_capabilities, tidy_capabilities
-from .feeds import feed_capabilities
-from .asks import ask_capabilities
-from .journeys import journey_capabilities
-from .pages import page_capabilities
-from .upkeep import upkeep_capabilities
 from .undo import UndoStore, undo_capabilities
+from .upkeep import upkeep_capabilities
+from .voice import VoiceStore, voice_capabilities
 from .waiting import WaitingStore, waiting_capabilities
 from .watchers import WatcherStore, watcher_capabilities
-from .goals import GoalStore, goal_capabilities
-from .ledger import ledger_capabilities
-from .wellbeing import WellbeingStore, wellbeing_capabilities
-from .focus import focus_capabilities
-from .history import history_capabilities
-from .money import money_capabilities
-from .repos import repo_capabilities
-from .post import post_capabilities
-from .records import RecordStore, record_capabilities
-from .privacy_status import privacy_capabilities
-from .windows import window_capabilities
-from .voice import VoiceStore, voice_capabilities
-from .brief import brief_capabilities
-from .spending import spending_capabilities
 from .web import WebAccess, web_capabilities
+from .wellbeing import WellbeingStore, wellbeing_capabilities
+from .windows import window_capabilities
 
 
 @dataclass
@@ -240,7 +241,7 @@ class SakuraApp:
             registry.register(capability)
         apply_limits(paths.config_dir / "never.txt")
         rules = load_rules(paths.rules_path)
-        jobs.asleep = lambda: sleeps_until(app.rules, datetime.now(timezone.utc)) is not None
+        jobs.asleep = lambda: sleeps_until(app.rules, datetime.now(UTC)) is not None
         routines = load_routines(paths.routines_path)
         routine_caps = routine_capabilities(routines, registry, tasks)
         for capability in routine_caps:
@@ -280,6 +281,7 @@ class SakuraApp:
             *ask_capabilities(),
             *doing_capabilities(),
             *opening_capabilities(),
+            *music_capabilities(),
             *privacy_capabilities(),
             *voice_capabilities(),
             *window_capabilities(),

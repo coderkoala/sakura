@@ -20,7 +20,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import alarm, desk, ears, everyday, rules_cli, said, talk, talk_cli
+from sakura import alarm, desk, ears, everyday, music, rules_cli, said, talk, talk_cli
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.phonebox import board_of
@@ -340,6 +340,27 @@ class ConversationTests(TalkCase):
         self.assertIn("Undone: remind you", self.mouth.spoken[1])
         self.assertEqual((session.asked, self.app.jobs.list("scheduled"), len(self.mouth.spoken)), ([], [], 3))  # the second one has nothing left to cancel
 
+    def test_music_is_played_without_a_question(self):
+        song = music.Song(Path("/m/Yellow.mp3"), "Yellow", "Coldplay")
+
+        def find(ctx, what):
+            if what == "music" or "yellow" in what:
+                return [song]
+            raise CapabilityError(f"no song in Music fits {what!r}")
+
+        for said, players, wanted in (("Play some music.", [], "player.play"), ("Play Yellow by Coldplay.", ["vlc"], "player.play"), ("Now play yellow.", ["vlc"], "player.play"), ("Play the music.", [], "player.play"), ("Play the music.", ["vlc"], "player.control"),
+                                      ("Play the next song.", ["vlc"], "player.control"), ("Play the film about Everest.", [], None), ("Play chess with me.", [], None), ("Play them.", [], None)):
+            answer = SimpleNamespace(status="succeeded", ok=True, error=None, output={"count": 1, "first": song.name, "now": {"title": "Sparks", "by": "Coldplay"}})
+            now = self.app.registry.get("player.now")
+            with self.subTest(said, players=players), mock.patch("sakura.music.find", lambda ctx, what: find(ctx, "music" if what == "some music" else what)), mock.patch.object(type(now), "run", lambda cap, ctx, args: {"players": players}), \
+                    mock.patch.object(type(now), "preview", lambda cap, args, ctx: find(ctx, "music" if args["what"] == "some music" else args["what"])), mock.patch.object(self.app.executor, "execute", return_value=answer) as execute:
+                done = self.talk()._at_once(said)
+                self.assertEqual(execute.call_args.args[0] if execute.called else None, wanted)
+                if wanted == "player.play":
+                    self.assertEqual(done, "Playing Yellow by Coldplay.")
+                if "next" in said:
+                    self.assertEqual(done, "Sparks by Coldplay.")
+
     def test_a_screenshot_can_be_talked_about(self):
         file = "/home/me/Pictures/Screenshots/Sakura 1.png"
         session = Session()
@@ -528,7 +549,7 @@ class AtOnceTests(TalkCase):
                              ("Set the volume to forty-five per cent, please.", ("sound.set_volume", {"percent": 45})), ("Volume 40", ("sound.set_volume", {"percent": 40})),
                              ("Can you turn the volume down a little?", ("sound.step", {"direction": "down"})), ("Make it a bit louder.", ("sound.step", {"direction": "up"})),
                              ("Brightness to seventy percent.", ("screen.set_brightness", {"percent": 70})), ("Turn it up.", ("sound.step", {"direction": "up"})), ("Mute the sound.", ("sound.mute", {"muted": True})), ("Lock the screen!", ("screen.lock", {}))):
-            with self.subTest(said), mock.patch.object(self.app.executor, "execute", return_value=SimpleNamespace(status="succeeded", ok=True, error=None)) as execute:
+            with self.subTest(said), mock.patch.object(self.app.executor, "execute", return_value=SimpleNamespace(status="succeeded", ok=True, error=None, output={"now": {"title": "", "by": ""}})) as execute:
                 session = Session()
                 self.talk(said, session=session).converse(once=True)
                 self.assertEqual((execute.call_args.args[:2], session.asked), (wanted, []))

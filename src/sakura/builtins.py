@@ -10,11 +10,17 @@ import os
 import re
 import secrets
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .abroad import abroad_capabilities
+from .asks import ask_capabilities
+from .away import away_capabilities
+from .brief import brief_capabilities
+from .calc import calc_capability
+from .calendar import calendar_capabilities
 from .capabilities import (
     ArgSpec,
     ArgValidationError,
@@ -28,67 +34,62 @@ from .capabilities import (
     missing,
     resolve_path,
 )
-from .calc import calc_capability
-from .calendar import calendar_capabilities
 from .captures import capture_capabilities
 from .checkups import checkup_capabilities
+from .clearing import clearing_capabilities
+from .clipboard import clipboard_capabilities
 from .commitments import commitment_capabilities
 from .compare import compare_capabilities
 from .contacts import contact_capabilities
+from .document_read import reading_capability
 from .documents import citation_text
+from .doing import doing_capabilities
 from .drafts import draft_capabilities
-from .instant_caps import instant_capabilities
-from .clearing import clearing_capabilities
-from .shelving import shelving_capabilities
-from .abroad import abroad_capabilities
 from .faces import faces_capabilities
+from .feeds import feed_capabilities
+from .focus import focus_capabilities
+from .goals import goal_capabilities
+from .history import history_capabilities
+from .imports import import_capabilities
+from .instant_caps import instant_capabilities
+from .journeys import journey_capabilities
+from .ledger import ledger_capabilities
 from .machine import machine_capabilities
 from .mail import mail_capabilities
-from .memory import MAX_MEMORY_CHARS, MemoryError as NoteError
+from .memory import MAX_MEMORY_CHARS
+from .memory import MemoryError as NoteError
+from .money import money_capabilities
+from .music import music_capabilities
 from .nepal import nepal_capabilities
+from .opening import has_a_tool, opening_capabilities
+from .packing import packing_capabilities
+from .pages import page_capabilities
 from .personas import persona_capabilities
+from .post import post_capabilities
 from .privacy import redact_secrets
+from .privacy_status import privacy_capabilities
 from .proc import run_process
+from .records import record_capabilities
 from .renewals import renewal_capabilities
+from .repos import repo_capabilities
 from .selfhealth import health_capabilities
+from .shelving import shelving_capabilities
+from .spending import spending_capabilities
 from .system import collect_status, local_timezone_name, timezone_names, utc_offset
 from .tidy import pdf_capabilities, tidy_capabilities
-from .feeds import feed_capabilities
-from .asks import ask_capabilities
-from .doing import doing_capabilities
-from .away import away_capabilities
-from .clipboard import clipboard_capabilities
-from .imports import import_capabilities
-from .packing import packing_capabilities
-from .document_read import reading_capability
-from .opening import has_a_tool, opening_capabilities
-from .journeys import journey_capabilities
-from .pages import page_capabilities
-from .upkeep import upkeep_capabilities
 from .undo import undo_capabilities
-from .waiting import waiting_capabilities
-from .watchers import watcher_capabilities
-from .goals import goal_capabilities
-from .ledger import ledger_capabilities
-from .wellbeing import wellbeing_capabilities
-from .focus import focus_capabilities
-from .history import history_capabilities
-from .money import money_capabilities
-from .repos import repo_capabilities
-from .post import post_capabilities
-from .records import record_capabilities
-from .privacy_status import privacy_capabilities
-from .voice import voice_capabilities
-from .windows import window_capabilities
-from .brief import brief_capabilities
-from .spending import spending_capabilities
+from .upkeep import upkeep_capabilities
 from .verify import (
-
     VerificationResult,
     verify_file_exists_nonempty,
     verify_service_active,
     verify_service_status_matches,
 )
+from .voice import voice_capabilities
+from .waiting import waiting_capabilities
+from .watchers import watcher_capabilities
+from .wellbeing import wellbeing_capabilities
+from .windows import window_capabilities
 
 SERVICE_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.@:-]{0,127}"
 SCOPE_CHOICES = ("system", "user")
@@ -908,7 +909,7 @@ def _time_now_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str,
 
 def _time_now_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     zone = _resolve_timezone(args.get("timezone"))
-    now = datetime.now(timezone.utc).replace(microsecond=0)
+    now = datetime.now(UTC).replace(microsecond=0)
     local = now.astimezone(ZoneInfo(zone) if zone else None)
     return {
         "timezone": zone or local_timezone_name(),
@@ -989,7 +990,7 @@ def _time_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
         "to_zone": target_name or local_timezone_name(),
         "source_local": source.isoformat(),
         "converted_local": target.isoformat(),
-        "converted_utc": target.astimezone(timezone.utc).isoformat(),
+        "converted_utc": target.astimezone(UTC).isoformat(),
         "source_utc_offset": utc_offset(source),
         "converted_utc_offset": utc_offset(target),
     }
@@ -1020,7 +1021,7 @@ def _time_convert_verify(ctx: CapabilityContext, args: dict[str, Any], output: d
         target_zone = ZoneInfo(output["to_zone"])
     except (KeyError, ValueError, TypeError):
         return VerificationResult(False, "converted time result invalid")
-    same_instant = source.astimezone(timezone.utc) == target.astimezone(timezone.utc)
+    same_instant = source.astimezone(UTC) == target.astimezone(UTC)
     offsets_ok = (
         source.utcoffset() == source_zone.utcoffset(source.replace(tzinfo=None))
         and target.utcoffset() == target_zone.utcoffset(target.replace(tzinfo=None))
@@ -1028,7 +1029,7 @@ def _time_convert_verify(ctx: CapabilityContext, args: dict[str, Any], output: d
     return VerificationResult(
         same_instant and offsets_ok,
         "the two clocks are the same instant" if same_instant and offsets_ok else "time zones or instant do not match",
-        {"source_utc": source.astimezone(timezone.utc).isoformat(), "target_utc": target.astimezone(timezone.utc).isoformat()},
+        {"source_utc": source.astimezone(UTC).isoformat(), "target_utc": target.astimezone(UTC).isoformat()},
     )
 
 
@@ -1221,7 +1222,7 @@ def default_registry() -> CapabilityRegistry:
         *watcher_capabilities(), *goal_capabilities(), *ledger_capabilities(),
         *wellbeing_capabilities(), *record_capabilities(), *focus_capabilities(), *history_capabilities(), *money_capabilities(), *repo_capabilities(), *post_capabilities(), *machine_capabilities(), *clearing_capabilities(), *shelving_capabilities(), *abroad_capabilities(), *faces_capabilities(), *upkeep_capabilities(), *feed_capabilities(), *page_capabilities(), *journey_capabilities(), *ask_capabilities(), *privacy_capabilities(), *voice_capabilities(), *window_capabilities(),
         *doing_capabilities(), *import_capabilities(), *packing_capabilities(), *away_capabilities(), *clipboard_capabilities(), reading_capability(),
-        *opening_capabilities(),
+        *opening_capabilities(), *music_capabilities(),
         *brief_capabilities(), *spending_capabilities(), *health_capabilities(),
         *nepal_capabilities(), *persona_capabilities(),
         *tidy_capabilities(),

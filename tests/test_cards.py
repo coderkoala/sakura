@@ -8,10 +8,11 @@ import subprocess
 import zipfile
 from dataclasses import replace
 from datetime import date, timedelta
+from pathlib import Path
 from unittest import mock
 
 from library_case import LibraryCase
-from sakura import talk
+from sakura import music, talk
 from sakura.capabilities import CapabilityError
 from sakura.gateway import Gateway
 from sakura.hotkey import HotkeySession, approval_text
@@ -60,6 +61,7 @@ ASKED = {
     "pdf.merge": {"inputs": ["~/Documents/one.pdf", "~/Documents/two.pdf"], "output": "~/Documents/both.pdf"},
     "pdf.split": {"input": "~/Documents/one.pdf"},
     "player.control": {"action": "next"},
+    "player.play": {"what": "Yellow"},
     "power.off": {},
     "power.set_profile": {"profile": "performance"},
     "power.sleep": {},
@@ -187,6 +189,9 @@ class CardTests(LibraryCase):
         printer = mock.patch("sakura.opening._printer", return_value="Home")
         printer.start()
         self.addCleanup(printer.stop)
+        songs = mock.patch("sakura.music.find", return_value=[music.Song(Path("/home/me/Music/Yellow.mp3"), "Yellow", "Coldplay")])
+        songs.start()
+        self.addCleanup(songs.stop)
         jobs = mock.patch("sakura.opening._to_stop", return_value=["Home-7"])
         jobs.start()
         self.addCleanup(jobs.stop)

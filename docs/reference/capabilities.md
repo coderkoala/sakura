@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 232 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 233 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -310,6 +310,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `player.control` | Play, pause or skip the music or video | `action`\* | modify | model |
 | `player.now` | Show what music or video is playing |  | read | no |
+| `player.play` | Play songs from the owner's music folder: a title, a singer, an album, or any. | `what` | modify | model |
 
 ## ports
 
