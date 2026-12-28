@@ -11,6 +11,9 @@ NOT_RUN = {"invalid_arguments", "denied", "approval_required", "not_found", "blo
 _DONE = r"(?:added|set|booked|saved|noted|logged|scheduled|cancell?ed|deleted|removed|moved|sent|written|drafted|created|updated|changed|turned|switched|paid|ticked|recorded|copied|renamed|started|stopped|put|gone)"
 CLAIM = re.compile(rf"\bI(?:'ve| have)?(?: just| now| also)* {_DONE}\b|(?:^|[.!?]\s+)(?:All )?(?:done|{_DONE})\b|\b(?:is|are|'s|'re)(?: now| all)* (?:{_DONE}|(?:on|off|in) (?:your|the) [\w ]{{0,20}}(?:list|calendar|outbox))\b", re.I)
 ASKS = re.compile(r"(?:hey |so |and |ok(?:ay)? )*(?:what|when|who|whose|where|which|why|how|did|do|does|is|are|was|were|have|has|had|am|tell me|show|read|list)\b", re.I)
+# A text that was asked for tells of all sorts of things: "written in clouds" in a poem is no claim. With a word for keeping it somewhere, it may be one.
+TEXT = re.compile(r"(?:hey |so |and |ok(?:ay)? |please |can you |could you )*(?:write|make|give|tell|draft|compose|think of|come up with)(?: me| us)? .*\b(?:poem|story|joke|message|letter|text|speech|song|lyrics|recipe|list|plan|checklist|rhyme|limerick|haiku|toast|names?|ideas?|summary|essay)\b", re.I | re.S)
+KEEPS = re.compile(r"\b(?:sav(?:e|ing)|keep|file|document|note|remind\w*|calendar|mail|e-?mail|send|outbox|draft|task|add|put|my (?:\w+ )?list)\b", re.I)
 ASKS_NEPALI = re.compile(r"(?:^|\s)(?:के|कति|कहिले|कहाँ|को|कुन|किन|कसरी)(?=\s|[?।]|$)")
 SAID_SO = re.compile(r"\bnothing (?:was|has|is|got|ran|changed|went)\b|\bno changes?\b", re.I)
 
@@ -46,5 +49,7 @@ def correction(app: Any, since: int, request: str, answer: str, steps: list[dict
     refused = any(status in NOT_RUN and _changes(app, name) for name, status in rows) or any(step.get("status") in ("not_repeated", "wrong_day") for step in steps)
     if not claims_it(answer) and answer.rstrip().endswith("?") and all(name != "plan.run" for name, _status in rows):
         return ""  # "which of the two do you mean?" claims nothing
+    if not refused and TEXT.match(request.strip()) and not KEEPS.search(request) and not re.search(rf"\bI(?:'ve| have)(?: just| now| also)* {_DONE}\b", answer.replace("’", "'"), re.I):
+        return ""
     asking, claims = bool(ASKS.match(request.strip()) or ASKS_NEPALI.search(request)), claims_it(answer)
     return NOTHING if (claims and (refused or not asking)) or (refused and not asking) else ""

@@ -1322,6 +1322,38 @@ class ApprovalTests(TalkCase):
         for text in ("Take a note that the key is under the mat.", "Show my voice memos.", "Record the song."):
             self.assertIsNone(talk.MEMO.fullmatch(talk.words(text)), text)
 
+    def test_the_answer_that_was_given_is_saved_word_for_word(self):
+        (self.tmp / "Documents").mkdir(parents=True, exist_ok=True)
+        at_home = mock.patch.dict(os.environ, {"HOME": str(self.tmp), "XDG_DATA_HOME": str(self.tmp / "data")})
+        at_home.start()
+        self.addCleanup(at_home.stop)
+        talking = self.talk()
+        history, of = talking.session.history, talking.session.conversation_id
+        answer = "- a warm jacket\n- good shoes\n- a power bank\n- the tickets"
+        history.append(of, "user", "Write me a packing list for three days in Pokhara.")
+        history.append(of, "assistant", answer, {"tools": ["memory.search"]})
+        self.assertEqual(talking._at_once("Save that as a file."), "It is saved as packing list for three days in pokhara in Documents.")
+        file = self.tmp / "Documents/packing list for three days in pokhara.txt"
+        self.assertEqual(file.read_text(), answer + "\n")
+        self.assertIn("Undone", talking._at_once("Undo that."))
+        self.assertFalse(file.exists())
+        self.assertIn("saved as bag", talking._at_once("Save it as a file called bag."), "undoing is not an answer to save")
+        self.assertEqual(talking._at_once("Put that on my shopping list."), "4 things are on your Shopping list now, from a warm jacket to the tickets.")
+        self.assertEqual(talk.board(self.app, "Shopping")["open"], ["a warm jacket", "good shoes", "a power bank", "the tickets"])
+        self.assertRegex(talking._at_once("Undo that."), "Undone, all 4: from put a warm jacket .* to put the tickets")
+        self.assertEqual((board_of(self.app, "Shopping") and talk.board(self.app, "Shopping")["open"]) or [], [])
+        history.append(of, "user", "What do I need for dal bhat?")
+        history.append(of, "assistant", "Here is a list for four people:\n\nDry things:\nRice, 1.5 kg\nRed lentils\n**Spices:**\nSalt\n\nShall I put them on your list?")
+        self.assertIn("3 things are on your Shopping list now, from Rice, 1.5 kg to Salt", talking._at_once("Add them to the shopping list."))
+        talking._at_once("Undo that.")
+        history.append(of, "user", "Give me a list of cities.")
+        history.append(of, "assistant", "Kathmandu, Pokhara, Patan, Bhaktapur, Butwal, Dharan and Birgunj.")
+        self.assertIn("saved as my cities", talking._at_once("Save it as a file called My cities."))
+        self.assertIsNone(talking._at_once("Put those on my shopping list."), "no list")
+        history.append(of, "user", "Turn it down.")
+        history.append(of, "assistant", "The volume is at thirty percent now.", {"tools": ["sound.set_volume"]})
+        self.assertIsNone(talking._at_once("Save that as a file."), "it tells what was done")
+
     def test_dictation_writes_sentence_by_sentence(self):
         (self.app.paths.data_dir / "keys-token").write_text("one")
         with mock.patch.object(talk.keys, "run_process") as child:

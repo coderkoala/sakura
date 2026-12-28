@@ -336,6 +336,10 @@ def answer_of(text: str) -> bool | None:
     return True if YES.fullmatch(said) else None
 
 
+KEEPS = re.compile(r"(?:please )?(?:save|keep|store|put|write) (?:that|it|this|the (?:list|text|recipe|answer|plan|message|letter|poem)) (?:down )?(?:as|in|into|to) (?:a |an? new |the )?(?:text )?(?:file|document)(?: (?:called|named) (?P<name>[\w' -]{1,60}?))?(?: please)?")
+ALL_ON_LIST = re.compile(r"(?:please )?(?:put|add|write) (?:that|them|those|these|it|all(?: of (?:it|that|them|those))?|everything)(?: all)? (?:on|to|onto) (?:my |the )?(?P<name>[\w' -]{2,40}?)(?: list)(?: please)?")
+_ITEM = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)]|\[ \])\s+(?:\[ \]\s+)?(?P<thing>\S.*?)\s*$", re.M)
+_ASKED_FOR = re.compile(r"^(?:please |can you |could you |hey |ok(?:ay)? )*(?:write|make|give|draft|tell|create|show|list|suggest)?(?: me| us)?(?: (?:a|an|the|some))?(?: (?:short|quick|simple|little|nice|good))* ")
 MEMO = re.compile(r"(?:please )?(?:(?:record|take|make|start|leave)(?: down)? (?:a |an |of |of a |another |the )?(?:new )?(?:voice |audio |spoken )?(?:memo|voice note|voice message)|take (?:a |this )?note(?: for me)?|(?:let me|i want to) record (?:something|a memo|a voice memo))(?: please| now)?")
 # The end of a memo or of a dictation: a sentence of its own.
 _THE_END = r"(?:(?:ok(?:ay)?|and)[,.]? )?(?:that's (?:all|it)|that is (?:all|it)|(?:stop|end|finish)(?: the)? (?:recording|dictation|dictating|memo|typing|writing|note)|end of (?:the )?(?:memo|dictation|note)|i'?m (?:done|finished))"
@@ -1088,6 +1092,10 @@ class Talk:
             return None if left == "No timer is running." and "timer" not in words(text) else left
         if STILL.fullmatch(words(text)) and (name := next((each for each in self._timers() if re.search(rf"\b{re.escape(each)}\b", words(text))), "")):
             return self._time_left(name)
+        if (match := KEEPS.fullmatch(words(text))) and has("files.write"):
+            return self._as_file(match["name"] or "")
+        if (match := ALL_ON_LIST.fullmatch(words(text))) and has("todo.board_add") and (done := self._all_on_list(match["name"])) is not None:
+            return done
         if MEMO.fullmatch(words(text)) and has("voice.keep"):
             return self._memo()
         if keys.DICTATES.fullmatch(words(text)) and has(keys.WRITE):
@@ -1297,7 +1305,7 @@ class Talk:
             return "The last change cannot be taken back."  # and an older one is not what "that" means
         for _step in range(self._steps):
             record = store.latest_active()
-            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash"} or \
+            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash", *(["trash"] if before == ["files.write"] else [])} or \
                     datetime.now(timezone.utc) - datetime.fromisoformat(record["created_at"]) > JUST_NOW:
                 break
             if not back and record["id"] <= self._before and not self._means_that(record["summary"]):
@@ -1307,6 +1315,8 @@ class Talk:
                 return answer
             back.append(record["summary"])
         self._steps = 1
+        if len(back) > 3:
+            return f"Undone, all {len(back)}: from {spoken(back[-1], whole=True)} to {spoken(back[0], whole=True)}"
         return f"Undone: {spoken('; '.join(reversed(back)), whole=True)}" if back else None
 
     def _last_change(self) -> int:
@@ -1365,6 +1375,55 @@ class Talk:
         except (CapabilityError, ValueError, OSError) as exc:
             return f"I found no music: {exc}." if music.ANY.fullmatch(what) else None  # a film, a game: the model looks further
         return self._now("player.play", args, "It plays.")
+
+    def _given(self) -> tuple[str, str] | None:
+        """The question and the whole text of the last answer, also when it was saved or put back meanwhile."""
+        if (history := getattr(self.session, "history", None)) is None:
+            return None
+        rows = [each for each in history.get_messages(self.session.conversation_id) if each["role"] in ("user", "assistant")][-8:]
+        while len(rows) > 2 and any(each.fullmatch(words(rows[-2]["content"])) for each in (KEEPS, ALL_ON_LIST, UNDO)):
+            rows = rows[:-2]
+        if [each["role"] for each in rows[-2:]] != ["user", "assistant"] or len(rows[-1]["content"].split()) < 6:
+            return None
+        did = (rows[-1].get("metadata") or {}).get("tools") or []
+        if any(self.app.registry.has(each) and not set(self.app.registry.get(each).risk) <= {"read", "external"} for each in did):
+            return None
+        return rows[-2]["content"], rows[-1]["content"].strip()
+
+    def _all_on_list(self, name: str) -> str | None:
+        """Every line of the list that was just given."""
+        if (given := self._given()) is None:
+            return None
+        things = [each["thing"] for each in _ITEM.finditer(given[1])]
+        if not things:  # spoken answers have no signs before the lines
+            lines = [each.strip() for each in given[1].splitlines() if each.strip() and not re.search(r":[*_]*$", each.strip())]  # "Vegetables:" is no thing
+            things = [each for each in lines if len(each.split()) <= 8 and each[-1] not in ".!?:"]
+            things = things if len(things) >= len(lines) - 2 else []  # with a sentence before and one behind
+        things = [re.sub(r"[*_`]+", "", each)[:200] for each in things]
+        if not 2 <= len(things) <= 40:
+            return None
+        name = name[:1].upper() + name[1:]
+        if name.lower() != "shopping" and not board_of(self.app, name):
+            return None
+        for index, each in enumerate(things):
+            if (answer := self._now("todo.board_add", {"what": each, "name": name}, "")) != "":
+                return answer if index == 0 else f"Only the first {index} went on the list. {answer or 'The next one needs a yes on the screen.'}"
+        self._steps = len(things)
+        return f"{len(things)} things are on your {name} list now, from {things[0]} to {things[-1]}."
+
+    def _as_file(self, name: str) -> str | None:
+        """The answer that was just given, word for word: the model need not write it once more, and what is saved is what was shown."""
+        if (given := self._given()) is None:
+            return None  # nothing to keep, or it told of something that was done
+        question, text = given
+        name = name or " ".join(_ASKED_FOR.sub("", f"{words(question)} ", count=1).split()[:7]) or "note"
+        folder = Path.home() / "Documents"
+        path = next(each for number in range(1, 100) if not (each := folder / f"{name}{f' {number}' if number > 1 else ''}.txt").exists())
+        answer = self._now("files.write", {"path": str(path), "text": text + "\n"}, "")
+        if answer != "":
+            return answer
+        self._made = str(path)
+        return f"It is saved as {path.stem} in Documents."
 
     def _sentences(self) -> Any:
         """What is said from now on, piece by piece, up to "that's all" or a long silence. None at the end: it is to be thrown away."""

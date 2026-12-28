@@ -45,6 +45,14 @@ class TruthTests(unittest.TestCase):
         self.app.executor.execute("plan.run", {"steps": ["reminder.set nonsense"]}, actor="model", source="model")
         self.assertEqual(self.note("Note 90 for a bus", "I've noted it."), "")
 
+    def test_a_text_that_was_asked_for_claims_nothing(self):
+        poem = "Rain on the roof, a letter I never send. It is written in clouds, and the summer is gone."
+        self.assertEqual(self.note("Write me a poem about the monsoon.", poem), "")
+        self.assertEqual(self.note("Give me a checklist for moving house.", "The boxes are moved first. Done."), "")
+        self.assertEqual(self.note("Write me a poem.", "I've saved it as a file."), truth.NOTHING)
+        self.assertEqual(self.note("Write me a poem and save it.", "It is saved."), truth.NOTHING)
+        self.assertEqual(self.note("Put milk on my shopping list.", "Milk is on your shopping list."), truth.NOTHING)
+
     def test_a_question_back_claims_nothing(self):
         self.app.executor.execute("calendar.move", {"what": "dentist", "time": "11:00"}, actor="model", source="model")
         self.assertEqual(self.note("Move the dentist to eleven", "There are two. Which one do you mean?"), "")
