@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .nepali import data_dir, is_nepali
+from .quieter import THINKS, Others
 
 NEEDED = ("silero_vad.onnx", "ears/encoder.int8.onnx", "ears/decoder.int8.onnx", "ears/joiner.int8.onnx", "ears/tokens.txt", "voice-en/model.onnx", "voice-en/voices.bin", "env/bin/python")
 SPEED = {"slow": 0.85, "normal": 1.0, "fast": 1.25}
@@ -64,8 +65,41 @@ def _pactl(*argv: str) -> str:
     return done.stdout if done.returncode == 0 else ""
 
 
-def open_echo(*more: str) -> str:
-    """Take Sakura's own voice out of the microphone. The number of the sound server's module, or nothing when it has none.
+# All that the loudspeaker plays is taken out. The other helpers of this module bend a voice so much that "Hey Sakura" over music was not understood.
+WHOLE = """{ library.name = aec/libspa-aec-webrtc monitor.mode = true audio.rate = 48000 audio.channels = 1 audio.position = [ MONO ]
+aec.args = { webrtc.gain_control = false webrtc.noise_suppression = false webrtc.transient_suppression = false webrtc.voice_detection = false }
+capture.props = { node.name = sakura_microphone } source.props = { node.name = %s } sink.props = { node.name = sakura_reference } }""" % ECHO[0]
+
+
+def _whole_echo() -> subprocess.Popen[bytes] | None:
+    """The microphone without music, films and Sakura. It is there as long as this program runs, and `setpriv` ends it when Sakura is killed: nothing may keep the microphone open."""
+    if not shutil.which("pw-cli") or not shutil.which("setpriv"):
+        return None
+    try:
+        made = subprocess.Popen(["setpriv", "--pdeathsig", "TERM", "pw-cli", "-m", "load-module", "libpipewire-module-echo-cancel", " ".join(WHOLE.split())], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    for _ in range(30):
+        if made.poll() is not None:
+            break
+        if ECHO[0] in _pactl("list", "short", "sources"):
+            return made
+        time.sleep(0.05)
+    close_echo(made)
+    return None
+
+
+def close_echo(echo: str | subprocess.Popen[bytes]) -> None:
+    if isinstance(echo, str):
+        _pactl("unload-module", echo)
+        return
+    echo.terminate()
+    with suppress(subprocess.TimeoutExpired):
+        echo.wait(3)
+
+
+def open_echo(*more: str) -> str | subprocess.Popen[bytes]:
+    """Take what the loudspeaker plays out of the microphone. Where that does not work, Sakura's own voice at least: then it is the number of the sound server's module, or nothing when it has none.
 
     It is there only while Sakura listens, and nothing else uses it: the defaults of the desktop stay as they are."""
     if not (shutil.which("pactl") and shutil.which("pw-record") and shutil.which("pw-play")):
@@ -73,6 +107,8 @@ def open_echo(*more: str) -> str:
     for row in _pactl("list", "short", "modules").splitlines():  # left behind by one that was killed
         if f"source_name={ECHO[0]}" in row:
             _pactl("unload-module", row.split()[0])
+    if not more and (whole := _whole_echo()):
+        return whole
     number = _pactl("load-module", "module-echo-cancel", "aec_method=webrtc", f"source_name={ECHO[0]}", f"sink_name={ECHO[1]}", "rate=48000", "channels=1", *more).strip()
     if not number.isdigit():
         return ""
@@ -179,7 +215,7 @@ def for_the_voice(text: str) -> str:
 class Ears:
     """The program for speech, the microphone and the loudspeaker. What is heard comes from `next`."""
 
-    def __init__(self, *, argv: list[str] | None = None, microphone: bool = True, voice: str = "bella", speed: str = "normal", sound: Callable[[int], list[str] | None] = player, echo: Callable[[], str] = open_echo):
+    def __init__(self, *, argv: list[str] | None = None, microphone: bool = True, voice: str = "bella", speed: str = "normal", sound: Callable[[int], list[str] | None] = player, echo: Callable[[], Any] = open_echo):
         if argv is None and (problem := missing()):
             raise EarsError(problem)
         self.voice, self.speed, self._sound = voice, SPEED[speed], sound
@@ -194,7 +230,10 @@ class Ears:
         self._mic: subprocess.Popen[bytes] | None = None
         self._sounds: queue.Queue[Any] = queue.Queue()
         self._closed = False
-        self._echo, self._open_echo = "", echo
+        self._echo: Any = ""
+        self._open_echo = echo
+        self.others: Others | None = None  # music and films, that get quieter for a while
+        self.attentive = False  # everything that is said is for Sakura, and not only what follows her name
         self.loud = 1.0  # lower while somebody speaks over her
         self._worker = subprocess.Popen(argv or worker_argv(only_speak=not microphone), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self._ready, self._started = threading.Event(), False  # `_ready` also comes when the program ends, and only its own word says that it started
@@ -241,6 +280,8 @@ class Ears:
                     if event["number"] == self._number:
                         self._done.set()
                     continue
+                if self.attentive and event["event"] in ("speech", "heard"):
+                    self.quiet_please()
                 if event["event"] == "speech" and self._echo and self.saying:
                     self.loud = LOW
                 elif event["event"] == "heard":
@@ -260,6 +301,7 @@ class Ears:
         self._echo = self._open_echo()
         if self._echo:
             argv = [argv[0], "--target", ECHO[0], *argv[1:]]
+            self.others = Others(_pactl, home() / "lowered.json")
         self._mic = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         threading.Thread(target=self._listen, args=(self._mic,), daemon=True).start()
 
@@ -270,6 +312,11 @@ class Ears:
                 self.feed(sound)
         if not self._closed:
             self.events.put({"event": "gone", "about": "the microphone went away"})
+
+    def quiet_please(self, seconds: float = THINKS) -> None:
+        """Music and films get quieter for a moment."""
+        if self.others is not None:
+            self.others.lower(seconds)
 
     def feed(self, sound: bytes) -> None:
         self.sent += len(sound) / 2 / RATE
@@ -300,7 +347,7 @@ class Ears:
                 argv = self._sound(rate)
                 if argv is None:
                     return
-                if self._echo:
+                if isinstance(self._echo, str) and self._echo:
                     argv = [argv[0], "--target", ECHO[1], *argv[1:]]
                 self._player = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 with suppress(OSError, AttributeError):  # so that a lower voice is heard soon
@@ -336,6 +383,7 @@ class Ears:
             self.saying = " ".join(pieces)
             self.loud = 1.0
             sounds = self._sounds = queue.Queue()
+        self.quiet_please(300)
         self._done.clear()
         feeding = threading.Thread(target=self._feed_player, args=(sounds,), daemon=True)
         feeding.start()
@@ -359,6 +407,8 @@ class Ears:
             whole = number == self._number
             if whole:
                 self._player, self.saying, self.spoke_until = None, "", self.sent
+        if whole and self.others is not None:
+            self.others.soon()
         return whole
 
     def ring(self) -> None:
@@ -375,6 +425,8 @@ class Ears:
                 return
             self._number += 1
             playing, self._player, self.saying, self.spoke_until = self._player, None, "", self.sent
+        if self.others is not None:
+            self.others.soon()
         self.order(do="hush")
         if playing is not None:
             playing.kill()
@@ -393,7 +445,9 @@ class Ears:
                     process.kill()
                     process.wait()
         if self._echo:
-            _pactl("unload-module", self._echo)
+            close_echo(self._echo)
             self._echo = ""
+        if self.others is not None:
+            self.others.close()
         with self._writing, suppress(OSError, ValueError):
             self._worker.stdin.close()  # type: ignore[union-attr]

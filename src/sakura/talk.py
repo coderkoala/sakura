@@ -16,7 +16,7 @@ from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from . import alarm, music, said, truth
 from .capabilities import CapabilityError
@@ -136,6 +136,18 @@ def _is_name(word: str, name: str, greeted: bool) -> bool:
     return alike >= 0.5 if greeted else alike >= 0.6 and word[-1:] == name[-1:]
 
 
+# "Hey", as it arrives over music. After these the name has to be heard well, and "a sakura" is a tree.
+LIKE_HEY = frozenset("pay hay ay ey eh a k p hang hand ping hel hell".split())
+RUN_TOGETHER = re.compile(r"(?:hey|hei|hay|ae|ai|he|a|ten|in)(?=s)")  # "Aesakura, next song"
+
+
+def _over_music(plain: list[str], name: str) -> int:
+    """How many words are the call, when "Hey Sakura" was not heard well."""
+    if len(plain) > 2 and plain[0] in LIKE_HEY and _is_name(plain[1], name, False) and not (plain[0] == "a" and plain[1] == name):
+        return 2
+    return 1 if len(plain) > 1 and name[0] == "s" and plain[0] != "a" + name and _is_name(RUN_TOGETHER.sub("", plain[0], count=1), name, False) else 0
+
+
 def called(text: str, name: str = "sakura") -> str | None:
     """What was asked after "Sakura" or "Hey Sakura": nothing when she was only called, None when she was not."""
     parts = tidy(text).split()
@@ -146,6 +158,9 @@ def called(text: str, name: str = "sakura") -> str | None:
         if len(plain) < at + width or not _is_name("".join(plain[at : at + width]), name, greeted) or width == 2 and len(plain[at]) > 4:
             continue
         rest = " ".join(parts[at + width :]).lstrip(",.!?- ")
+        return rest[:1].upper() + rest[1:]
+    if at := _over_music(plain, name):
+        rest = " ".join(parts[at:]).lstrip(",.!?- ")
         return rest[:1].upper() + rest[1:]
     for at in range(len(plain) - 1, 1, -1):  # over a television: "It was really something. Hey Sakura, what is due today?"
         if plain[at - 1] in ("hey", "hei", "hi", "hello", "ok", "okay") and _is_name(plain[at], name, False):
@@ -218,7 +233,8 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make an? |move the )")
+REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make an? |move the |stop the )")
+MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
@@ -508,12 +524,20 @@ class Talk:
         self._agreed = ""  # what the last yes was for
         self._made = ""  # a file that was made without the model, for what is said next
         self._after: list[str] = []  # said while Sakura was thinking or asking, about something else: each waits its turn
+        self._music_off = False  # said while a question for a yes was open: it is no answer to that
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
         self._offered = False  # to switch on what makes reminders come
         self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
-        ears.on_event = self._meanwhile
+        self._dealt = -1.0  # when the last speech began that was dealt with beside the conversation
+        ears.on_event = self._beside
 
     # while Sakura thinks or speaks
+
+    def _beside(self, event: dict[str, Any]) -> bool:
+        done = self._meanwhile(event)
+        if done and event["event"] == "heard":
+            self._dealt = max(self._dealt, event.get("began", -1.0))
+        return done
 
     def _meanwhile(self, event: dict[str, Any]) -> bool:
         """Runs beside the conversation. True when the event has been dealt with."""
@@ -537,7 +561,10 @@ class Talk:
                 self._leaving = self._all_mine and BYE.fullmatch(plain) is not None
                 self.withdrawn.set()
             return True
-        if not self._asking and (self.ears.hears_only_others or plain not in saying) and self._keeps_on(plain):
+        if self._asking and MUSIC_OFF.fullmatch(plain) and (asked is not None or self._all_mine):
+            self._music_off = True
+            self.ears.hush()
+        elif not self._asking and (self.ears.hears_only_others or plain not in saying) and self._keeps_on(plain):
             self._next = "Cancel the shutdown."
             self._stop()
         elif STOP.fullmatch(plain) and (asked is not None or plain not in saying):
@@ -652,12 +679,14 @@ class Talk:
             finally:
                 self._at_screen = False
         again = False
-        for attempt in range(2):
+        for attempt in self._tries():
             question = f"{about.rstrip('.')}. Shall I?" if attempt == 0 or again else "Yes, or no?"
             token, self._token = self._token, None  # now a "no" is an answer and not a stop
             try:
                 self._asking, self._early = True, False
                 if not self.ears.say(pieces(question)):
+                    if self._music_off:
+                        continue
                     return False
                 self._asking = False
                 heard = self.hear(SAID_EARLY if self._early else ANSWER_WITHIN)
@@ -671,6 +700,9 @@ class Talk:
             asked = called(heard, self.name or "sakura")
             said = answer_of(heard if not asked else asked)
             self.tell("you", heard)
+            if self._music_off or MUSIC_OFF.fullmatch(words(asked or heard)):
+                self._music_off = True
+                continue
             if amends(asked or heard):
                 self._next, self._changes = tidy(asked or heard), True
                 return False
@@ -690,6 +722,17 @@ class Talk:
                 self._next = tidy(other)
                 return False
         return False
+
+    def _tries(self) -> Iterator[int]:
+        """The question and one more time. Music that is to stop meanwhile stops, and then she asks from the beginning."""
+        self._music_off = False
+        for attempt in range(2):
+            yield attempt
+            while self._music_off:
+                self._music_off, did = False, self._did
+                self._now("player.control", {"action": "pause"}, "")
+                self._did = did
+                yield 0
 
     def _instead(self) -> None:
         """Somebody said no and more than that. What they say now is the next request."""
@@ -716,6 +759,8 @@ class Talk:
                 return " ".join(parts) or None
             if event["event"] == "gone":
                 raise EOFError(event.get("about") or "the program for speech stopped")
+            if event["event"] == "speech" and event.get("began", 0.0) <= self._dealt:
+                continue  # its words were heard while she spoke. Waiting for them was half a minute of silence after an early yes
             if event["event"] == "speech":
                 until = max(until, self.clock() + 35)  # somebody speaks: let them finish
             elif event["event"] == "heard" and not anybody and self._far(event):
@@ -825,6 +870,7 @@ class Talk:
 
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
+        text = re.sub(r"^(stop|pause)p?e?d(?= the (?:music|song|video)[.!]?$)", r"\1", text, flags=re.IGNORECASE)  # over music "stop the" is easily "stopped the"
         if (plain := ASKS_NICELY.sub("", text)) != text:
             text = plain.rstrip(" ?")
         before, self._did = self._did, []
@@ -891,6 +937,8 @@ class Talk:
             return "I am here, and all is well. What can I do?" if "how" in words(text) or "there" in words(text) else "I am Sakura, your assistant on this computer. Ask what I can do, if you like."
         if MORNING.fullmatch(words(text)) and (day := answer_now(self.app, "what do I have today")):
             return f"Good morning. {day.answer}"
+        if words(text) in ("playing", "was playing", "is playing") and (song := answer_now(self.app, "what is playing")):  # the beginning is easily lost over music
+            return song.answer
         if letters := said.spelling(text):
             return letters
         if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
@@ -1091,7 +1139,7 @@ class Talk:
 
     def converse(self, *, once: bool = False, patience: float = 120.0) -> None:
         """Everything that is said is for Sakura, until a goodbye or a long silence."""
-        self._all_mine = True
+        self._all_mine = self.ears.attentive = True
         while (heard := self.hear(patience)) is not None:
             text = called(heard, self.name or "sakura")
             text = heard if text is None else text
@@ -1126,6 +1174,7 @@ class Talk:
                 text = "Cancel the shutdown."
             elif text is None or self.is_locked():
                 continue
+            self.ears.quiet_please()
             text = self._taken_back(text) or self._go_ahead()
             if not STOP.fullmatch(words(text)):
                 self.answer_all(text)

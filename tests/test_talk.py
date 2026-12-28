@@ -174,7 +174,10 @@ class Mouth:
 
     def __init__(self, *said):
         self.said, self.spoken, self.saying, self.on_event, self.rung = deque(said), [], "", None, 0
-        self.during, self.hears_only_others = {}, False
+        self.during, self.hears_only_others, self.attentive, self.quieter = {}, False, False, 0
+
+    def quiet_please(self, seconds=8.0):
+        self.quieter += 1
 
     def next(self, timeout=None):
         if not self.said:
@@ -339,6 +342,17 @@ class ConversationTests(TalkCase):
         self.talk("Remind me in ten minutes to stretch.", "Cancel that.", "Cancel that.", "Goodbye.", session=session).converse()
         self.assertIn("Undone: remind you", self.mouth.spoken[1])
         self.assertEqual((session.asked, self.app.jobs.list("scheduled"), len(self.mouth.spoken)), ([], [], 3))  # the second one has nothing left to cancel
+
+    def test_her_name_over_music(self):
+        for text, asked in (("Aesekura stopped the music.", "Stopped the music."), ("Pay Sakura next song.", "Next song."), ("Hang Sakura, next song.", "Next song."), ("Hesekura, what time is it?", "What time is it?"),
+                            ("Asakura is a town in Japan.", None), ("Pay Sarkar the money today.", None), ("Pay a secure amount.", None), ("He secured the door.", None), ("Insecure people talk.", None), ("The sakura blossoms are nice.", None)):
+            with self.subTest(text):
+                self.assertEqual(talk.called(text), asked)
+        answer = SimpleNamespace(status="succeeded", ok=True, error=None, output={"now": {"title": "", "by": ""}})
+        with mock.patch.object(self.app.executor, "execute", return_value=answer) as execute:
+            for text, action in (("Stopped the music.", "pause"), ("Paused the music.", "pause")):
+                self.talk()._at_once(text)
+                self.assertEqual(execute.call_args.args[:2], ("player.control", {"action": action}))
 
     def test_music_is_played_without_a_question(self):
         song = music.Song(Path("/m/Yellow.mp3"), "Yellow", "Coldplay")
@@ -920,6 +934,39 @@ class ApprovalTests(TalkCase):
         self.mouth.during = {"remind": "Yes.", "Remind": "Yes."}
         self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
 
+    def test_after_an_early_yes_nobody_waits_for_words_that_were_heard(self):
+        talking = self.talk()
+        waited = []
+        talking.clock = lambda: 100.0
+        events = deque([{"event": "speech", "began": 28.8}])
+        self.mouth.next = lambda timeout=None: waited.append(timeout) or (events.popleft() if events else None)
+        talking._asking, self.mouth.saying, self.mouth.hears_only_others = True, "Remind you: tea. Shall I?", True
+        self.assertTrue(talking._beside({"event": "heard", "text": "Yes, please.", "began": 28.8}))
+        self.mouth.saying = ""
+        self.assertIsNone(talking.hear(1.0))
+        self.assertEqual(waited, [1.0, 1.0])
+        events.append({"event": "speech", "began": 31.0})  # somebody really speaks now
+        talking.hear(1.0)
+        self.assertGreater(waited[-1], 30)
+
+    def test_music_can_be_stopped_while_a_question_is_open(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        payload = self.app.approvals.get(waiting.approval_id)
+        for during, after, wanted in (({}, ("Stop the music.", "Yes."), True), ({"remind": "Stop the music."}, ("Yes.",), True), ({}, ("Paused the music.", "No."), False), ({}, ("Stop.",), False)):
+            with self.subTest(after, during=during):
+                talking = self.talk(*after)
+                talking._all_mine, self.mouth.during, paused = True, dict(during), []
+
+                def now(wanted, args, done, mouth=self.mouth, paused=paused):
+                    paused.append(args["action"])
+                    mouth.during = {}
+
+                talking._now = now
+                self.assertIs(talking.approve(talking.session.approval_payload(payload)), wanted)
+                self.assertEqual(paused, ["pause"] if "music" in str((during, after)) else [])
+                if paused:
+                    self.assertEqual(self.mouth.spoken[-1], self.mouth.spoken[0])  # the whole question, once more
+
     def test_after_an_early_yes_she_asks_again_soon(self):
         waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
         payload = self.app.approvals.get(waiting.approval_id)
@@ -1195,7 +1242,7 @@ class EarsTests(unittest.TestCase):
             said.append(argv)
             return {"load-module": "77\n", "list": f"7\tmodule-echo-cancel\tsource_name={ears.ECHO[0]} sink_name={ears.ECHO[1]}\n"}.get(argv[0], "")
 
-        with mock.patch.object(ears, "_pactl", pactl), mock.patch.object(ears.shutil, "which", return_value="/usr/bin/x"):
+        with mock.patch.object(ears, "_pactl", pactl), mock.patch.object(ears.shutil, "which", return_value="/usr/bin/x"), mock.patch.object(ears, "_whole_echo", return_value=None):
             self.assertEqual(ears.open_echo(), "77")
             self.assertEqual(said[1], ("unload-module", "7"))  # what a killed one left behind
             made = self.open()
@@ -1204,6 +1251,35 @@ class EarsTests(unittest.TestCase):
         self.assertEqual(said[-1], ("unload-module", "77"))
         with mock.patch.object(ears, "_pactl", return_value=""):
             self.assertEqual(ears.open_echo(), "")
+
+    def test_the_helper_that_takes_out_music(self):
+        sources = {"list": f"9\t{ears.ECHO[0]}\tPipeWire\n"}
+        sleeper = [sys.executable, "-c", "import time; time.sleep(60)"]
+        real, asked = ears.subprocess.Popen, []
+        with mock.patch.object(ears.shutil, "which", return_value="/usr/bin/x"), mock.patch.object(ears, "_pactl", lambda *argv: sources.get(argv[0], "")), \
+                mock.patch.object(ears.subprocess, "Popen", lambda argv, **more: asked.append(argv) or real(sleeper, **more)):
+            made = ears._whole_echo()
+            self.assertIsNone(made.poll())
+            ears.close_echo(made)
+            self.assertIsNotNone(made.poll())
+            sources.clear()  # no microphone comes of it
+            self.assertIsNone(ears._whole_echo())
+        self.assertEqual(asked[0][:4], ["setpriv", "--pdeathsig", "TERM", "pw-cli"])  # it ends with Sakura
+        self.assertIn("monitor.mode = true", asked[0][-1])
+
+    def test_music_gets_quieter_only_for_what_is_said_to_her(self):
+        made = self.open()
+        made.others = mock.Mock()
+        made.feed(b"!somebody else")
+        self.assertEqual(made.next(10)["event"], "heard")
+        made.others.lower.assert_not_called()
+        made.attentive = True  # a conversation
+        made.feed(b"!next song")
+        self.assertEqual(made.next(10)["event"], "heard")
+        made.others.lower.assert_called_once()
+        made.say(["Yellow."])
+        self.assertEqual(made.others.lower.call_count, 2)  # and while she answers
+        made.others.soon.assert_called()
 
     def test_it_stops_at_once(self):
         made = self.open("import sys, time; sys.stdin.buffer.read(); time.sleep(60)")

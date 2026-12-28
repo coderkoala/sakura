@@ -75,6 +75,8 @@
 - Printing says so when the printer is paused or does not answer; it said "the printer has it". New: stop what is not on paper yet (`files.stop_printing`). Two screenshots in one second are two pictures; the second replaced the first.
 - Fixed: "cancel that", "no, don't" or "stop" after "restart the computer" was only taken for "be quiet", and the restart came. It keeps the computer on now, without her name and on a locked screen too. After a reminder or an expense "cancel that" takes it back.
 - New: "play some music", "play Yellow by Coldplay", "play something by Coldplay" (`player.play`). Songs are found in the music folder by title, singer or album, also when a name was not heard quite right. "Next song" says which one it is.
+- Voice: Sakura understands over music. All that the loudspeaker plays is taken out of the microphone, not only her own voice, and music and films get quieter while you speak with her and while she answers. In a call nothing gets quieter. "Stop the music" while a question is open stops the music and leaves the question open.
+- Fixed: after a "yes" that came before the end of her question, Sakura was silent for up to 35 seconds. She asks again at once now.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.
