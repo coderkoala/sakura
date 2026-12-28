@@ -50,7 +50,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, ProviderError
 from .service import ModelServiceError
-from .said import mail_names_another_day, the_day_meant, wrong_day
+from .said import mail_names_another_day, not_past, the_day_meant, wrong_day
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context
@@ -1243,7 +1243,7 @@ class Planner:
                     tool_error(step, call.id, "not_repeated", f"this very call has already failed: {why_not}. Nothing has changed since, "
                                "so it was not run again. Try another way, or tell the user what is in the way")
                     continue
-                slip = wrong_day(text, args, datetime.now().date()) or mail_names_another_day(args, datetime.now().date())
+                slip = wrong_day(text, args, datetime.now().date()) or mail_names_another_day(args, datetime.now().date()) or not_past(text, args, datetime.now().date())
                 if slip and slip not in slips:  # once: perhaps it is meant so
                     slips.add(slip)
                     tool_error(step, call.id, "wrong_day", slip)

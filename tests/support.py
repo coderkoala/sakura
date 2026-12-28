@@ -1,9 +1,10 @@
 """Shared test helpers. All state lives in temporary directories."""
 
 import os
+import shutil
 from pathlib import Path
 
-from sakura import planner
+from sakura import kit, planner
 from sakura.app import SakuraApp
 from sakura.config import Config, config_from_dict, default_config
 from sakura.jobs import WORKER_HEARTBEAT_KEY, JobManager
@@ -81,3 +82,21 @@ def env_with_fake_bin(fake_bin: Path) -> dict[str, str]:
     env = dict(os.environ)
     env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
     return env
+
+
+# And they must not change the computer of whoever runs them: once a test turned the real volume down. A stand-in earlier on the PATH is let through.
+CHANGES = {
+    "wpctl": lambda args: args[0].startswith("set-"), "powerprofilesctl": lambda args: args[0] == "set", "nmcli": lambda args: args[:2] == ("radio", "wifi") and len(args) > 2, "lp": lambda args: True, "spectacle": lambda args: True,
+    "bluetoothctl": lambda args: args[0] in ("power", "connect", "disconnect"), "busctl": lambda args: "call" in args and args[-1] != "GetActive", "qdbus6": lambda args: len(args) > 3,
+}
+_really = kit.run_process
+
+
+def _not_for_real(argv, **more):
+    path = shutil.which(argv[0], path=(more.get("env") or os.environ).get("PATH")) or ""
+    if path.startswith(("/usr/", "/bin/", "/snap/")) and argv[0] in CHANGES and len(argv) > 1 and CHANGES[argv[0]](tuple(argv[1:])):
+        raise AssertionError(f"a test wants to change this computer: {' '.join(argv)}")
+    return _really(argv, **more)
+
+
+kit.run_process = _not_for_real

@@ -14,6 +14,20 @@ from support import make_app
 
 
 class ReadingTests(unittest.TestCase):
+    def test_yesterday_is_not_to_come(self):
+        today = date(2026, 12, 28)
+        self.assertIn("2026-12-27", said.not_past("I lent Bikash 500 yesterday", {"note": "Lent on Monday 27 December 2027"}, today))
+        self.assertTrue(said.not_past("I ran yesterday", {"on": "2027-12-27"}, today))
+        for text, args in (("I ran yesterday", {"on": "2026-12-27"}), ("I ran", {"on": "2027-12-27"}), ("I lent it yesterday, due 5 January 2027", {"due": "2027-01-05"}), ("I ran yesterday", {"note": "31 February 2027"})):
+            self.assertEqual(said.not_past(text, args, today), "", text)
+
+    def test_lent_and_borrowed(self):
+        for text, wanted in (("I lent Bikash 500 rupees.", ("Bikash", "to me", 500, False)), ("I lent Asha two thousand yesterday", ("Asha", "to me", 2000, True)), ("I've borrowed Rs 1,500 from Ram.", ("Ram", "by me", 1500, False))):
+            got = said.lent(text)
+            self.assertEqual((got["title"], got["fields"]["direction"], got["fields"]["amount"], "note" in got), wanted)
+        for text in ("I lent him 500 rupees", "I lent Bikash my bike", "I lent Bikash 500 dollars", "I borrowed a book from Ram", "I lent Bikash 500 rupees and Asha 200", "I lent Bikash 500 last week"):
+            self.assertIsNone(said.lent(text), text)
+
     def test_numbers(self):
         for text, value in (("450", 450), ("1,200", 1200), ("12,34,567", 1234567), ("four hundred and fifty", 450), ("two thousand three hundred", 2300), ("a hundred", 100), ("twenty-five", 25),
                             ("one lakh twenty thousand", 120000), ("two hundred thousand", 200000), ("fifteen", 15)):

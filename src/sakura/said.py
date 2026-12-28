@@ -202,6 +202,33 @@ def expense(text: str) -> dict[str, Any] | None:
     return {"amount": str(amount), "what": match["what"].strip()} if amount else None
 
 
+LENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:lent (?P<who>[^\W\d_]+) (?P<n>.+?)|borrowed (?P<n2>.+?) from (?P<who2>[^\W\d_]+))(?P<day> today| yesterday)?", re.I)
+
+
+def lent(text: str) -> dict[str, Any] | None:
+    """"I lent Bikash 500 rupees yesterday", "I borrowed 2000 from Asha"."""
+    if not (match := LENT.fullmatch(text.strip().rstrip(".!").replace("’", "'"))):
+        return None
+    who, amount = match["who"] or match["who2"], number(re.sub(r"^(?:rs\.?|npr) ?| (?:nepali )?(?:rupees|rs|npr)$", "", match["n"] or match["n2"], flags=re.I))
+    if not amount or who.lower() in ("him", "her", "them", "you", "it", "a", "an", "the", "my", "our", "someone", "somebody", "out"):
+        return None
+    note = {"note": f"since {(date.today() - timedelta(days=1)).isoformat()}"} if (match["day"] or "").strip().lower() == "yesterday" else {}
+    return {"kind": "owed", "title": who[:1].upper() + who[1:], "fields": {"who": who[:1].upper() + who[1:], "direction": "to me" if match["who"] else "by me", "amount": amount, "currency": "NPR"}, **note}
+
+
+PAID_BACK = re.compile(r"(?:(?P<who>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|given) me back (?P<n>.+)|(?P<who2>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|returned|given) me (?P<n2>.+) back|i(?:'ve| have)? (?:just )?(?:gave|paid|given) (?P<who3>[^\W\d_]+) back (?P<n3>.+))", re.I)
+
+
+def paid_back(text: str) -> tuple[str, str, int] | None:
+    """"He gave me back 200", "I paid Ram back 500 rupees": who (empty for he or she), the direction of the debt, and how much."""
+    if not (match := PAID_BACK.fullmatch(re.sub(r" today$", "", text.strip().rstrip(".!").replace("’", "'"), flags=re.I))):
+        return None
+    who, amount = match["who"] or match["who2"] or match["who3"], number(re.sub(r"^(?:the |rs\.?|npr) ?| (?:nepali )?(?:rupees|rs|npr)$", "", match["n"] or match["n2"] or match["n3"], flags=re.I))
+    if not amount or who.lower() in ("you", "i", "it", "nobody", "who", "somebody", "someone", "and", "they", "bank"):
+        return None
+    return "" if who.lower() in ("he", "she", "him", "her") else who, "by me" if match["who3"] else "to me", amount
+
+
 SPELL = re.compile(r"(?:please |can you |could you )*(?:how (?:do|would) (?:you|i) spell|how is|spell)(?: out)?(?: the word)? (?P<word>[^\W\d_]{2,30})(?P<end> spelled| spelt)?(?: please)?", re.I)
 
 
@@ -295,6 +322,19 @@ def mail_names_another_day(args: dict[str, Any], today: date) -> str:
         return ""
     meant = " and ".join(f"{WEEK[each.weekday()]} {each}" for each in sorted(days))
     return f"The mail names another day than the calendar step, which is on {meant}. Today is {WEEK[today.weekday()]} {today}. Nothing was done. Find out which day is right, use it in every step, and call it again."
+
+
+def not_past(text: str, args: dict[str, Any], today: date) -> str:
+    """The words for the model when somebody said yesterday and the call has a day that is still to come, as from a wrong year."""
+    if not re.search(r"\byesterday\b", text, re.I) or re.search(r"\b(?:tomorrow|next|until|till|by|due|back|" + "|".join(WEEK) + r")\b", text, re.I):
+        return ""
+    whole = " ".join(str(value) for value in args.values())
+    found = re.findall(r"\b20\d\d-[01]\d-[0-3]\d\b", whole)
+    for match in re.finditer(_IN_WORDS.pattern + r",? (?P<year>20\d\d)\b", whole, re.I):
+        found.append(f"{match['year']}-{_MONTHS.index((match['m1'] or match['m2']).lower()) + 1:02d}-{int(match['d1'] or match['d2']):02d}")
+    if not (ahead := [each for each in found if _is_day(each) and date.fromisoformat(each) > today]):
+        return ""
+    return f"{ahead[0]} is still to come, but the user said yesterday, which was {WEEK[(today.weekday() - 1) % 7]} {today - timedelta(days=1)}. Nothing was done. Call it again with that date."
 
 
 def _is_day(text: str) -> bool:

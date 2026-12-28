@@ -438,6 +438,7 @@ class AtOnceTests(TalkCase):
     def test_keys_that_can_be_said(self):
         for said, wanted in (("Pause the music.", ("player.control", {"action": "pause"})), ("Next song, please.", ("player.control", {"action": "next"})), ("Turn the volume down to 30%.", ("sound.set_volume", {"percent": 30})),
                              ("Set the volume to forty-five per cent, please.", ("sound.set_volume", {"percent": 45})), ("Volume 40", ("sound.set_volume", {"percent": 40})),
+                             ("Can you turn the volume down a little?", ("sound.step", {"direction": "down"})), ("Make it a bit louder.", ("sound.step", {"direction": "up"})),
                              ("Brightness to seventy percent.", ("screen.set_brightness", {"percent": 70})), ("Turn it up.", ("sound.step", {"direction": "up"})), ("Mute the sound.", ("sound.mute", {"muted": True})), ("Lock the screen!", ("screen.lock", {}))):
             with self.subTest(said), mock.patch.object(self.app.executor, "execute", return_value=SimpleNamespace(status="succeeded", ok=True, error=None)) as execute:
                 session = Session()
@@ -854,6 +855,45 @@ class ApprovalTests(TalkCase):
             self.assertLess(time.monotonic() - began, 5)
             dialog.write_text("#!/bin/sh\nexit 0\n")
             self.assertIs(talk_cli._decide_on_desktop(payload, threading.Event()), True)
+
+    def test_what_is_left_out_or_added_is_no_yes(self):
+        for text in ("Take the rice off again.", "Leave out the salt.", "Leave the salt out.", "And milk too.", "Yes, and milk.", "Also add milk.", "Remove the rice.", "Yes, but without the rice."):
+            self.assertTrue(talk.amends(text), text)
+        for text in ("Yes.", "And yes.", "And?", "And then she left.", "Leave it.", "Take a picture.", "Yes, and that is fine.", "Yes, please."):
+            self.assertFalse(talk.amends(text), text)
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        talking = self.talk("Take the tea off again.", "Yes.")
+        self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+        self.assertEqual(talking._next, "Take the tea off again.")
+        talking.session = Session()
+        talking._ask(talking._next, CancelToken())  # the model hears what it belongs to, once
+        talking._ask("What time is it?", CancelToken())
+        self.assertIn("Take the tea off again.\n(This changes or adds to what you just asked me about.", talking.session.asked[0])
+        self.assertEqual(talking.session.asked[1:], ["What time is it?"])
+
+    def test_what_was_lent_is_noted_and_taken_back(self):
+        session = Session()
+        self.talk("I lent Bikash 500 rupees yesterday.", "No.", "How much time is left?", "Goodbye.", session=session).converse()
+        self.assertEqual(self.mouth.spoken[0], "Noted: Bikash owes you 500 rupees.")
+        self.assertIn("Undone", self.mouth.spoken[1])
+        self.assertEqual((session.asked, self.app.records.list("owed")), (["How much time is left?"], []))
+
+    def test_what_is_paid_back_goes_to_the_one_debt_that_fits(self):
+        session = Session()
+        self.talk("He gave me back 200.", "I lent Bikash 500 rupees.", "He gave me back 200.", "Undo that.", "Bikash paid me back 200 rupees.", "He gave me back 900.", "I borrowed 100 rupees from Ram.", "I paid Ram back 100.",
+                  "I lent Asha 50 rupees.", "She gave me back 50.", "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, ["He gave me back 200.", "He gave me back 900.", "She gave me back 50."])  # nobody, too much, and one of two
+        heard = " | ".join(self.mouth.spoken)
+        for wanted in ("Noted: 200 rupees back from Bikash. 300 are still open.", "Undone", "Noted: 100 rupees paid back to Ram. All of it is settled."):
+            self.assertIn(wanted, heard)
+        self.assertEqual({each["title"]: each["open_amount"] for each in self.app.records.list("owed")}, {"Bikash": 300, "Ram": 0, "Asha": 50})
+
+    def test_words_between_the_words(self):
+        for text, wanted in (("Um, can you, uh, set a timer for, let's say, ten minutes?", "can you set a timer for ten minutes?"), ("Add eggs, um, milk and bread.", "Add eggs, milk and bread."), ("Let's say ten.", "Let's say ten.")):
+            self.assertEqual(talk.tidy(text), wanted)
+        session = Session()
+        self.talk("Um, can you, uh, set a timer for, let’s say, ten minutes?", "Can you please cancel the timer?", session=session).converse(once=True)
+        self.assertEqual((session.asked, self.mouth.spoken[0]), ([], "A timer for 10 minutes, from now."))
 
     def test_what_is_told_instead_of_an_answer_is_not_lost(self):
         waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})

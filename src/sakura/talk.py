@@ -61,8 +61,8 @@ BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
-DONE_AT_ONCE = {"reminder.set", "time.later", "money.spent", "todo.board_add"}  # without a yes before, so that a "no" after it takes it back
-LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
+DONE_AT_ONCE = {"reminder.set", "time.later", "money.spent", "todo.board_add", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
+LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
 WHO = re.compile(r"who are you|what are you|what is your name|what's your name|are you there|how are you(?: doing)?(?: today)?")
@@ -95,6 +95,8 @@ def words(text: str) -> str:
 # Slips of the recogniser that can only mean one thing. Whatever could mean two is left for the model, which asks.
 SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
     (r"\bto morrow\b", "tomorrow"),
+    (r"(?:, ?|(?<= )|^)(?:let'?s say|let us say|shall we say|you know), ?", " "),  # "for, let's say, ten minutes"; not "let's say ten"
+    (r"^((?:please |so |ok(?:ay)?,? )?(?:can|could|would|will) you)(?:,| (?:um+|uh+)\b,?)+", r"\1"),
     (r"^(?:it|is|it's) spent (?=\d|[a-z]+ (?:hundred|thousand|rupees)\b)", "I spent "),
     (r"\b([1-9])00 and ([1-9]\d?)(?= rupees\b)", lambda each: str(int(each[1]) * 100 + int(each[2]))),  # "400 and 60 rupees", for one sum
     (r"^(?:search|said|sat|sent|such|seth)(?= (?:(?:a|the|that) )?(?:volume to|brightness to|timer for|alarm for)\b)", "Set"),
@@ -103,8 +105,14 @@ SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
 ))
 
 
+A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
+ASKS_NICELY = re.compile(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
+
+
 def tidy(text: str) -> str:
     """What the recogniser wrote, as somebody would have typed it."""
+    text = text.replace("’", "'")
+    text = re.sub(r"^" + FILLERS.pattern, "", text, flags=re.I)
     for slip, right in SLIPS:
         text = slip.sub(right, text)
     text = re.sub(r"\b(\d{1,2}(?::\d\d)?) um\b", r"\1 am", text)  # "seven am", heard as "7 um"
@@ -190,9 +198,10 @@ def _told(moment: str) -> str:
 
 # "No, at ten" and "yes, but on Friday": not this, but something else. It is a no, and the rest is a request of its own, with a question of its own.
 _LEADS = re.compile(r"^(?:(?:no|nope|nah|yes|yeah|okay|ok|sure|wait|sorry|actually|but|and|oh|well|please|hold on|i said|i meant|rather) )+")
+_AND = re.compile(r"(?:oh |yes |yeah |okay |ok )*and (?!(?:yes|yeah|no|so|then|that|this|it|he|she|they|i|we|you|there|what|why|how|who|when|where)\b)\S+(?: \S+){0,3}")  # "and milk too"
 _INSTEAD = re.compile(r"(?:oh |no |sorry |wait )*(?:actually|i mean|i meant|no wait|correction)(?: \S+){3,}")  # "actually her birthday is the sixth"
 AMENDS = re.compile(
-    r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|(?:it|that) (?:was|got|has been|will be)\b(?=.*(?:\d|\bmoved|\bchanged|\binstead|\bcancell?ed|day\b|\btomorrow|\bhundred|\bthousand))|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
+    r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|also|plus|(?:take|leave) (?:out .+|.+ (?:off|out)(?: again)?)$|remove|drop|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|(?:it|that) (?:was|got|has been|will be)\b(?=.*(?:\d|\bmoved|\bchanged|\binstead|\bcancell?ed|day\b|\btomorrow|\bhundred|\bthousand))|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
 # A no with something after it that was not understood, such as "no, it can" for "no, at ten". "No, thanks" is only a no.
 NOT_THIS = re.compile(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
@@ -202,6 +211,8 @@ WHAT = re.compile(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| i
 def amends(text: str) -> bool:
     """Whether somebody who was asked for a yes said how it should be instead."""
     said = words(text)
+    if _AND.fullmatch(said):
+        return True
     if _INSTEAD.fullmatch(said) and not re.search(r"\b(?:yes|yeah|fine|okay|ok|good|right|correct|nothing|never ?mind|forget)\b", said):
         return True
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
@@ -209,7 +220,7 @@ def amends(text: str) -> bool:
 
 REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take a |make an? |move the )")
 # What somebody did, for the records. "I think so" is none of these.
-TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}")
+TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
 ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
 
@@ -493,6 +504,7 @@ class Talk:
         self._timed = False  # the last thing that was said set a timer
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
+        self._changes = False  # whether that is about the question that was open
         self._after: str | None = None  # said while Sakura was thinking or asking, about something else: it waits its turn
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
         self._offered = False  # to switch on what makes reminders come
@@ -585,6 +597,9 @@ class Talk:
 
     def _ask(self, text: str, token: CancelToken) -> Any:
         """Ask, and when the model server had to be started for it, wait and ask again: nobody should have to say it twice."""
+        if self._changes:  # the model only sees that somebody said no, and would forget the rest of it
+            text = f"{text}\n(This changes or adds to what you just asked me about. Nothing of that is done. Ask me again for all of it together, with this change.)"
+        self._changes = False
         result = self.session.ask(text, cancel_token=token)
         if result.status != "model_unavailable" or not (result.model_start or {}).get("ok"):
             return result
@@ -644,7 +659,7 @@ class Talk:
             said = answer_of(heard if not asked else asked)
             self.tell("you", heard)
             if amends(asked or heard):
-                self._next = tidy(asked or heard)
+                self._next, self._changes = tidy(asked or heard), True
                 return False
             if NOT_THIS.fullmatch(words(asked or heard)):
                 self._instead()
@@ -793,6 +808,8 @@ class Talk:
 
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
+        if (plain := ASKS_NICELY.sub("", text)) != text:
+            text = plain.rstrip(" ?")
         before, self._did = self._did, []
         was_timer, self._timed = self._timed, False
         if before and words(text) in ("and do that", "on do that", "un do that"):  # right after something was done
@@ -820,6 +837,7 @@ class Talk:
             wanted, args = set_to
             done = f"{'Volume' if wanted == 'sound.set_volume' else 'Brightness'} {args['percent']} percent."  # thirty is easily heard as twenty
         else:
+            text = A_LITTLE.sub("", text)
             simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
             if (opened := self._open(text)) is not None:
                 return opened
@@ -843,7 +861,8 @@ class Talk:
         if alarm.STOP.fullmatch(words(text)):
             return "It is off." if alarm.stop(self.app) else None
         if LEFT.fullmatch(words(text)):
-            return self._time_left()
+            left = self._time_left()
+            return None if left == "No timer is running." and "timer" not in words(text) else left
         if ABOUT.fullmatch(words(text)):
             return ABILITIES
         if THANKS.fullmatch(words(text)):
@@ -872,6 +891,13 @@ class Talk:
             return done
         if (args := said.expense(text)) and has("money.spent"):
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
+        if (args := said.lent(text)) and has("records.add"):
+            done = f"{args['title']} owes you {args['fields']['amount']}" if args["fields"]["direction"] == "to me" else f"you owe {args['title']} {args['fields']['amount']}"
+            return self._now("records.add", {**args, "fields": json.dumps(args["fields"])}, f"Noted: {done} rupees.")
+        if (back := said.paid_back(text)) and has("records.log") and (item := self._debt(*back)):
+            left = item["open_amount"] - back[2]
+            mine = item["fields"]["direction"] == "to me"
+            return self._now("records.log", {"what": str(item["id"]), "value": str(back[2])}, f"Noted: {back[2]} rupees {'back from' if mine else 'paid back to'} {item['title']}. {f'{left:g} are still open.' if left else 'All of it is settled.'}")
         if (several := said.expenses(text)) and has("money.spent"):
             for index, each in enumerate(several):
                 if (answer := self._now("money.spent", each, "")) != "":
@@ -891,6 +917,12 @@ class Talk:
             both = f"{', '.join(things[:-1]) + ' and ' if things[1:] else ''}{things[-1]}"
             return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
         return None
+
+    def _debt(self, who: str, direction: str, amount: int) -> dict[str, Any] | None:
+        """The one open debt that fits. With none or several the model asks."""
+        rows = [each for each in self.app.records.list("owed") if each["fields"].get("direction") == direction and each["fields"].get("currency", "NPR") == "NPR" and (each.get("open_amount") or 0) > 0]
+        rows = [each for each in rows if not who or who.lower() in (str(each["fields"].get("who", "")).lower(), str(each["title"]).lower())]
+        return rows[0] if len(rows) == 1 and rows[0]["open_amount"] >= amount else None
 
     def _time_left(self) -> str:
         rows = sorted((each["due_at"], str(each["payload"]["message"])) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"]["message"]).startswith("The timer for "))
