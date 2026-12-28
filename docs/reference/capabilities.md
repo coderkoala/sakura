@@ -203,7 +203,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `media.convert` | Convert audio/video/image files locally with ffmpeg and verify the output format. | `input`\*, `format`\*, `output`, `force` | modify | model |
+| `media.convert` | Convert audio, video or image files with ffmpeg. | `input`\*, `format`\*, `output`, `force` | modify | model |
 | `media.person` | The photos in which a person is seen, by a name that the owner gave to a face. It knows faces only, not what else is in a photo. | `person`\* | read | no |
 | `media.shelve` | Move finished downloads into the owner's libraries: photos into Pictures by month, films and series with subtitles into Videos, songs into Music. | `source` | modify | always |
 | `media.suggest` | Name media files here and print a conversion command, running nothing. | `format` | read | no |

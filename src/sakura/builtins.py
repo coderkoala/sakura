@@ -1301,7 +1301,7 @@ def default_registry() -> CapabilityRegistry:
     registry.register(
         Capability(
             id="media.convert",
-            description="Convert audio/video/image files locally with ffmpeg and verify the output format.",
+            description="Convert audio, video or image files with ffmpeg.",
             args={
                 "input": ArgSpec("str", "input media path", required=True),
                 "format": ArgSpec(
@@ -1310,10 +1310,10 @@ def default_registry() -> CapabilityRegistry:
                     required=True,
                     choices=tuple(sorted(MEDIA_FORMATS)),
                 ),
-                "output": ArgSpec("str", "optional output path (default: input stem + target extension)"),
+                "output": ArgSpec("str", "where to, else beside the input"),
                 "force": ArgSpec(
                     "bool",
-                    "overwrite an existing output file (destructive, approval required)",
+                    "overwrite an existing file",
                     default=False,
                 ),
             },
@@ -1334,18 +1334,18 @@ def default_registry() -> CapabilityRegistry:
             id="files.search",
             description="Search files on this computer by extension, size, name and depth, and folders by name.",
             args={
-                "root": ArgSpec("str", "search root directory", default="."),
+                "root": ArgSpec("str", "folder to search", default="."),
                 "extensions": ArgSpec(
                     "list[str]",
-                    "file extensions without dot (e.g. pdf)",
+                    "without dot, such as pdf",
                     default=[],
                     max_items=16,
                     pattern=r"\.?[A-Za-z0-9]{1,12}",
                 ),
                 "min_size": ArgSpec(
-                    "int", "minimum file size in bytes", default=0, min_value=0
+                    "int", "bytes", default=0, min_value=0
                 ),
-                "name_contains": ArgSpec("str", "substring matched case-insensitively in a file's or folder's name"),
+                "name_contains": ArgSpec("str", "a part of the name"),
                 "max_depth": ArgSpec("int", "maximum directory depth", default=4, min_value=1, max_value=20),
                 "limit": ArgSpec("int", "maximum results", default=100, min_value=1, max_value=1000),
             },
