@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 from .abroad import abroad_capabilities
 from .asks import ask_capabilities
 from .away import away_capabilities
+from .keys import keys_capabilities
+from .stopwatch import stopwatch_capabilities
 from .brief import brief_capabilities
 from .calc import calc_capability
 from .calendar import calendar_capabilities
@@ -1230,7 +1232,7 @@ def default_registry() -> CapabilityRegistry:
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
         *watcher_capabilities(), *goal_capabilities(), *ledger_capabilities(),
         *wellbeing_capabilities(), *record_capabilities(), *focus_capabilities(), *history_capabilities(), *money_capabilities(), *repo_capabilities(), *post_capabilities(), *machine_capabilities(), *clearing_capabilities(), *shelving_capabilities(), *abroad_capabilities(), *faces_capabilities(), *upkeep_capabilities(), *feed_capabilities(), *page_capabilities(), *journey_capabilities(), *ask_capabilities(), *privacy_capabilities(), *voice_capabilities(), *window_capabilities(),
-        *doing_capabilities(), *import_capabilities(), *packing_capabilities(), *away_capabilities(), *clipboard_capabilities(), reading_capability(),
+        *doing_capabilities(), *import_capabilities(), *packing_capabilities(), *away_capabilities(), *stopwatch_capabilities(), *keys_capabilities(), *clipboard_capabilities(), reading_capability(),
         *opening_capabilities(), *music_capabilities(),
         *brief_capabilities(), *spending_capabilities(), *health_capabilities(),
         *nepal_capabilities(), *persona_capabilities(),

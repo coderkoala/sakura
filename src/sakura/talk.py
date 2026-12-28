@@ -18,7 +18,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, music, said, truth
+from . import alarm, keys, music, said, stopwatch, truth
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
@@ -501,7 +501,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "calendar.move": {"minutes", "place", "title"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
     "files.pack": {"path", "more"}, "files.write": {"again"},
@@ -1079,6 +1079,12 @@ class Talk:
             return None if left == "No timer is running." and "timer" not in words(text) else left
         if STILL.fullmatch(words(text)) and (name := next((each for each in self._timers() if re.search(rf"\b{re.escape(each)}\b", words(text))), "")):
             return self._time_left(name)
+        if (press := keys.meant(words(text))) and has(keys.PRESS):
+            return self._keys(keys.PRESS, press)
+        if (dictated := keys.dictated(text)) and has(keys.WRITE):
+            return self._keys(keys.WRITE, {"text": dictated})
+        if (do := stopwatch.meant(words(text))) and has(stopwatch.ID):
+            return self._now(stopwatch.ID, {"do": do}, "")
         if ABOUT.fullmatch(words(text)):
             return ABILITIES
         if THANKS.fullmatch(words(text)):
@@ -1347,6 +1353,14 @@ class Talk:
             return f"I found no music: {exc}." if music.ANY.fullmatch(what) else None  # a film, a game: the model looks further
         return self._now("player.play", args, "It plays.")
 
+    def _keys(self, wanted: str, args: dict[str, Any]) -> str | None:
+        if not keys.allowed(self.app):
+            first = "The desktop asks you first whether keys may be pressed. Please approve it at the screen."
+            self.tell("sakura", first)
+            if self.aloud:
+                self.ears.say([first])
+        return self._now(wanted, args, "Done." if wanted == keys.PRESS else "It is written.")
+
     def _now(self, wanted: str, args: dict[str, Any], done: str) -> str | None:
         self._did.append(wanted)
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
@@ -1356,6 +1370,10 @@ class Talk:
             return "The computer stays on."
         if result.ok and wanted == "player.control" and args.get("action") in ("next", "previous") and (title := result.output["now"]["title"]):
             return f"{title}{' by ' + result.output['now']['by'] if result.output['now']['by'] else ''}."
+        if result.ok and wanted in (keys.PRESS, keys.WRITE):
+            return keys.told(result.output, done)
+        if result.ok and wanted == stopwatch.ID:
+            return stopwatch.told(result.output)
         if result.ok and wanted == "player.play":
             return music.told(result.output)
         if result.ok and wanted == "screen.shot":

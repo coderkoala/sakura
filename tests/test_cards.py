@@ -51,6 +51,7 @@ ASKED = {
     "memory.forget": {"what": "key"},
     "memory.save": {"content": "the car is in the yard"},
     "time.not_later": {},
+    "time.stopwatch": {"do": "start"},
     "time.later": {"what": "pause", "when": "in 2 hours"},
     "money.correct": {"what": "tea", "amount": "120"},
     "money.forget": {"what": "tea"},

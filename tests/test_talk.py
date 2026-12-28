@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import contextlib
 import io
 import os
@@ -21,7 +22,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import alarm, desk, ears, everyday, music, rules_cli, said, talk, talk_cli
+from sakura import alarm, desk, ears, everyday, music, rules_cli, said, stopwatch, talk, talk_cli
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.phonebox import board_of
@@ -1273,6 +1274,36 @@ class ApprovalTests(TalkCase):
         for heard, title in (("a share", "Asha"), ("a shah", "Asha"), ("Ashah", "Asha"), ("Hari", "Hari")):
             self.assertIn(f"Dinner with {title} is in", talking._at_once(f"Dinner with {heard} on Friday at eight."))
             talking._at_once("Undo that.")
+
+    def test_a_stopwatch_tells_the_time_it_measured(self):
+        talking = self.talk()
+        with mock.patch("sakura.stopwatch.time.time") as now:
+            now.return_value = 1000.0
+            self.assertIn("no stopwatch", talking._at_once("Stop the stopwatch."))
+            self.assertEqual(talking._at_once("Start a stopwatch."), "The stopwatch is running.")
+            now.return_value = 1075.2
+            self.assertEqual(talking._at_once("How long has the stopwatch been running?"), "1 minute 15 seconds so far.")
+            now.return_value = 4602.0
+            self.assertEqual(self.talk()._at_once("Stop the stop watch."), "1 hour 2 seconds.", "it runs on in another conversation")
+            self.assertIn("no stopwatch", talking._at_once("Stop the stopwatch."))
+        for text in ("Stop.", "Buy a stopwatch.", "Start the stopwatch app on my phone."):
+            self.assertIsNone(stopwatch.meant(talk.words(text)), text)
+
+    def test_all_that_is_worked_out_for_a_moved_event_is_left_out(self):
+        self.assertLessEqual({"day", "time", "all", "minutes", "place", "title"}, talk.WORKED_OUT["calendar.move"])
+
+    def test_keys_are_pressed_after_the_desktop_was_asked(self):
+        talking = self.talk()
+        with mock.patch.object(talk.keys, "run_process") as child:
+            child.return_value.stdout = '{"asked": true, "token": "one"}'
+            self.assertIn("say it once more", talking._at_once("Type Hello Asha."))
+            self.assertIn("approve it at the screen", self.mouth.spoken[-1])
+            said = len(self.mouth.spoken)
+            child.return_value.stdout = '{"done": true, "token": "one"}'
+            self.assertEqual(talking._at_once("Type Hello Asha."), "It is written.")
+            self.assertEqual(json.loads(child.call_args.kwargs["input_text"]), {"token": "one", "text": "Hello Asha"})
+            self.assertEqual(talking._at_once("Scroll down."), "Done.")
+            self.assertEqual(len(self.mouth.spoken), said, "it asks only once")
 
     def test_two_things_on_a_list_are_joined_too(self):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keys by voice, in the window in front: "scroll down", "next tab", "go to the top", "reload the page", and "type ..." writes down what you say. The desktop asks once whether that is allowed. It works only on your own words, never for the language model, and there is no Enter key: sending or running what was written stays with your hand. It needs `python3-gi` and a desktop with the remote control portal, such as KDE Plasma.
+- A stopwatch: "start a stopwatch", "how long has the stopwatch been running", "stop the stopwatch". There was none before, and the language model made up a time.
 - An appointment that is said plainly ("put lunch with Asha in my calendar tomorrow at one", "dentist on 21 January at ten thirty") is entered at once, without the language model and without a question. Sakura says the day and the time and names what is there already, and "undo that" takes it back. Anything less plain is asked about as before.
 - Fixed: "dentist on 21 January", said in December, was entered in the January that is over. A date without a year is the coming one now, unless it is told as something past.
 - A short "stop" that the recogniser writes as "start then" or "stapen" still stops Sakura while she speaks or thinks.

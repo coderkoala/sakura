@@ -4,7 +4,7 @@ import os
 import shutil
 from pathlib import Path
 
-from sakura import kit, planner
+from sakura import keys, kit, planner
 from sakura.app import SakuraApp
 from sakura.config import Config, config_from_dict, default_config
 from sakura.jobs import WORKER_HEARTBEAT_KEY, JobManager
@@ -100,3 +100,10 @@ def _not_for_real(argv, **more):
 
 
 kit.run_process = _not_for_real
+
+
+def _no_keys(*args, **more):
+    raise AssertionError("a test wants to press keys on this computer")
+
+
+keys.run_process = _no_keys
