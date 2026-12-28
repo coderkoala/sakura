@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 239 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 241 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -18,7 +18,7 @@ is `external` can be allowed beforehand in a few cases: see [Privacy and safety]
 
 An argument with `*` is needed.
 
-[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [captures](#captures) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
+[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [camera](#camera) · [captures](#captures) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
 
 ## backup
 
@@ -66,6 +66,12 @@ An argument with `*` is needed.
 | `calendar.next` | The next event, with what is known about the people in it. |  | read | no |
 | `calendar.slot` | The first free times for a task before a day, within working hours. Writes nothing. | `minutes`\*, `by` | read | no |
 | `calendar.together` | Times that suit you and people in other time zones. | `people`\*, `minutes`, `days` | read | no |
+
+## camera
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `camera.photo` | Take one photo with the webcam and keep it on this computer |  | modify | model |
 
 ## captures
 
@@ -550,6 +556,7 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `voice.actions` | Show deterministic action suggestions (tasks with deadlines and explicit capture lines) from recent local voice/phone transcripts. | `days`, `on`, `source`, `limit` | read | no |
+| `voice.keep` | Keep what the owner just dictated as a voice memo: its words, not the sound. | `text`\*, `seconds` | modify | model |
 | `voice.memos` | Show recent explicit local voice/phone memo transcripts and their action suggestion counts. | `days`, `on`, `source`, `limit` | read | no |
 
 ## waiting

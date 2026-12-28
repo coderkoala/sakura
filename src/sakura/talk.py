@@ -47,7 +47,7 @@ FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
 SAID_EARLY = 2.5  # after a yes that came too soon, nobody should sit in silence
 # Said in just these words, these run at once, like a key on the keyboard: each is harmless, seen or heard right away, and taken back by saying the opposite.
-AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.set_theme", "screen.set_size", "screen.lock", "screen.shot", "windows.arrange", "focus.quiet", "focus.loud", "power.stay")
+AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.set_theme", "screen.set_size", "screen.lock", "screen.shot", "camera.photo", "windows.arrange", "focus.quiet", "focus.loud", "power.stay")
 OPEN = re.compile(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20,
            "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
@@ -334,6 +334,15 @@ def answer_of(text: str) -> bool | None:
     if NO.fullmatch(said):
         return False
     return True if YES.fullmatch(said) else None
+
+
+MEMO = re.compile(r"(?:please )?(?:(?:record|take|make|start|leave)(?: down)? (?:a |an |of |of a |another |the )?(?:new )?(?:voice |audio |spoken )?(?:memo|voice note|voice message)|take (?:a |this )?note(?: for me)?|(?:let me|i want to) record (?:something|a memo|a voice memo))(?: please| now)?")
+# The end of a memo or of a dictation: a sentence of its own.
+_THE_END = r"(?:(?:ok(?:ay)?|and)[,.]? )?(?:that's (?:all|it)|that is (?:all|it)|(?:stop|end|finish)(?: the)? (?:recording|dictation|dictating|memo|typing|writing|note)|end of (?:the )?(?:memo|dictation|note)|i'?m (?:done|finished))"
+ENDS = re.compile(rf"(?P<rest>|.*?[.!?,]\s+){_THE_END}(?: now| for now| sakura|, sakura)?[.!]*", re.I | re.S)
+DROPS = re.compile(r"(?:cancel|forget|drop|discard|throw away|never ?mind)(?: (?:it|that|this|the (?:recording|memo|note|dictation)))?")
+NEW_LINE = re.compile(r"(?:new|next) (?:line|paragraph)|(?:press |hit )?enter")
+SILENT = 20.0  # somebody thinks before the next sentence
 
 
 CANCELS = re.compile(r"(?:please )?(?:cancel|delete|stop) (?:the|my|all(?: the| my)?) (?P<what>.+?)(?: please)?")
@@ -1079,6 +1088,10 @@ class Talk:
             return None if left == "No timer is running." and "timer" not in words(text) else left
         if STILL.fullmatch(words(text)) and (name := next((each for each in self._timers() if re.search(rf"\b{re.escape(each)}\b", words(text))), "")):
             return self._time_left(name)
+        if MEMO.fullmatch(words(text)) and has("voice.keep"):
+            return self._memo()
+        if keys.DICTATES.fullmatch(words(text)) and has(keys.WRITE):
+            return self._dictation()
         if (press := keys.meant(words(text))) and has(keys.PRESS):
             return self._keys(keys.PRESS, press)
         if (dictated := keys.dictated(text)) and has(keys.WRITE):
@@ -1353,16 +1366,71 @@ class Talk:
             return f"I found no music: {exc}." if music.ANY.fullmatch(what) else None  # a film, a game: the model looks further
         return self._now("player.play", args, "It plays.")
 
+    def _sentences(self) -> Any:
+        """What is said from now on, piece by piece, up to "that's all" or a long silence. None at the end: it is to be thrown away."""
+        before, self._all_mine = self._all_mine, True
+        try:
+            while (heard := self.hear(SILENT)) is not None:
+                self.tell("you", heard)
+                if DROPS.fullmatch(words(heard)):
+                    yield None
+                    return
+                end = ENDS.fullmatch(heard.strip())
+                if rest := (end["rest"] if end else heard).strip():
+                    yield rest
+                if end:
+                    return
+        finally:
+            self._all_mine = before
+
+    def _tell_first(self, first: str) -> None:
+        self.tell("sakura", first)
+        if self.aloud:
+            self.ears.say([first])
+
+    def _memo(self) -> str | None:
+        self._tell_first("Go ahead. Say that's all when you are done.")
+        began, parts = self.clock(), []
+        for each in self._sentences():
+            if each is None:
+                return "I threw it away."
+            parts.append(each if each[-1] in ".,!?;:" else f"{each}.")
+        if not parts:
+            return "I heard nothing, so no memo was made."
+        text = " ".join(parts)
+        count = len(text.split())
+        done = self._now("voice.keep", {"text": text, "seconds": max(0, round(self.clock() - began))}, "")
+        return done if done != "" else f"The voice memo is kept, {count} word{'s' if count != 1 else ''}."
+
+    def _dictation(self) -> str | None:
+        """Each sentence is written as it is said, into the window that is in front then."""
+        self._tell_first("Click where it should go, and speak. Say that's all when you are done.")
+        written = 0
+        for each in self._sentences():
+            if each is None:
+                return "I stopped. What is written stays."
+            if NEW_LINE.fullmatch(words(each)):
+                self._tell_first("I never press Enter. Please do that yourself, and go on.")
+                continue
+            text = " ".join(each.split())
+            answer = self._keys(keys.WRITE, {"text": f"{' ' if written else ''}{text}"})
+            if answer == keys.ASKED:
+                self._tell_first(answer)
+            elif answer != "It is written.":
+                return answer
+            else:
+                written += len(text.split())
+        return f"{written} word{'s are' if written != 1 else ' is'} written." if written else "I heard nothing, so nothing was written."
+
     def _keys(self, wanted: str, args: dict[str, Any]) -> str | None:
         if not keys.allowed(self.app):
-            first = "The desktop asks you first whether keys may be pressed. Please approve it at the screen."
-            self.tell("sakura", first)
-            if self.aloud:
-                self.ears.say([first])
+            self._tell_first("The desktop asks you first whether keys may be pressed. Please approve it at the screen.")
         return self._now(wanted, args, "Done." if wanted == keys.PRESS else "It is written.")
 
     def _now(self, wanted: str, args: dict[str, Any], done: str) -> str | None:
         self._did.append(wanted)
+        if wanted == "camera.photo" and self.aloud:
+            self.ears.say(["Look here. Three, two, one."])
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None
@@ -1379,6 +1447,9 @@ class Talk:
         if result.ok and wanted == "screen.shot":
             self._made = str((result.output or {}).get("file") or "")
             return "The picture is in Pictures, Screenshots."
+        if result.ok and wanted == "camera.photo":
+            self._made = str((result.output or {}).get("file") or "")
+            return "The photo is in Pictures, Camera."
         return done if result.ok else result.error or "That did not work."
 
     def answer_all(self, text: str) -> None:

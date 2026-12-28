@@ -18,6 +18,7 @@ from .verify import VerificationResult
 CHILD = Path(__file__).with_name("keys_child.py")
 PRESS, WRITE = "keys.press", "keys.write"
 MOST = 1000
+ASKED = "It is allowed now. Click where it should go, and say it once more."
 # The numbers of the keys in the kernel, for their places on the board. Only such as are in the same place on every layout.
 CTRL, ALT, HOME, UP, PAGE_UP, LEFT, RIGHT, END, PAGE_DOWN, ESCAPE, F5 = 29, 56, 102, 103, 104, 105, 106, 107, 109, 1, 63
 KEYS = {
@@ -40,6 +41,9 @@ SAID = tuple((which, re.compile(rf"(?:please )?(?:{each})(?: please)?")) for whi
     ("escape", r"press (?:the )?escape(?: key)?"),
 ))
 _DICTATED = re.compile(r"(?:please )?type(?: (?:this|the following))?(?:[:,]\s*|\s+)(?!of\b|it\b|that\b|this\b|in\b|into\b|the text\b|what\b|out\b|up\b|for me\b|a (?:letter|mail|message|note|text)\b)(?P<text>\S.*)", re.I | re.S)
+
+
+DICTATES = re.compile(r"(?:please )?(?:(?:start|begin) (?:the )?(?:dictation|dictating|typing)|(?:let me|i want to|i'd like to) dictate(?: something)?|(?:write|type) (?:down )?(?:what|everything) i say|take dictation)(?: now)?(?: please)?")
 
 
 def meant(plain: str) -> dict[str, Any] | None:
@@ -96,7 +100,7 @@ def _write(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def told(output: dict[str, Any], done: str) -> str:
-    return done if output["pressed"] else "It is allowed now. Click where it should go, and say it once more."
+    return done if output["pressed"] else ASKED
 
 
 def keys_capabilities() -> list[Capability]:

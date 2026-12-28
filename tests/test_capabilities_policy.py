@@ -140,7 +140,7 @@ class CapabilityRegistryTests(unittest.TestCase):
         for cap in registry.list():
             self.assertEqual(cap.model_tool_name() in names, not cap.on_shelf and not cap.owner_only)
             self.assertEqual(registry.capability_for_tool_name(cap.model_tool_name()), None if cap.owner_only else cap.id)
-        self.assertEqual([cap.id for cap in registry.list() if cap.owner_only], ["keys.press", "keys.write", "programs.site"])
+        self.assertEqual([cap.id for cap in registry.list() if cap.owner_only], ["keys.press", "keys.write", "programs.site", "voice.keep"])
         # Free-form shell exists only as the owner-approved shell.run (exact approval every time).
         shell = registry.get("shell.run")
         self.assertTrue(shell.always_approval and shell.alone and shell.model_local_only)
@@ -156,6 +156,7 @@ class CapabilityRegistryTests(unittest.TestCase):
         return {
             "programs.site": {"site": "YouTube"},
             "keys.press": {"which": "down"},
+            "voice.keep": {"text": "hello"},
             "keys.write": {"text": "hello"},
             "service.restart": {"service": "nginx"},
             "service.status": {"service": "nginx"},

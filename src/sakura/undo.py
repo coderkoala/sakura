@@ -33,7 +33,7 @@ from .verify import VerificationResult
 
 ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore", "row"})
 # Tables with what the owner keeps. Each has a column `id`.
-KEPT = ("jobs", "memories", "contacts", "expenses", "captures", "records", "record_log", "goals", "renewals", "wellbeing_checkins", "commitments", "waiting_items", "drafts")
+KEPT = ("jobs", "memories", "contacts", "expenses", "captures", "records", "record_log", "goals", "renewals", "wellbeing_checkins", "commitments", "waiting_items", "drafts", "voice_memos")
 NO_UNDO = "undo.none"  # in session_state: the newest change that cannot be taken back
 
 

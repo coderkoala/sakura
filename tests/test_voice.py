@@ -410,7 +410,7 @@ class VoiceCapabilityTests(VoiceCase):
             recent = answer_now(app, "what are my voice memos")
             self.assertIsNotNone(recent)
             self.assertEqual(recent.capability_id, "voice.memos")
-            self.assertIn("Voice memos — last 7 day(s) ending 2026-12-26: 2 memo(s)", recent.answer)
+            self.assertIn("2 voice memos:", recent.answer)
             self.assertTrue(recent.result.verification["passed"])
             actions_answer = answer_now(app, "what actions are in my voice memos")
             self.assertIsNotNone(actions_answer)
@@ -464,7 +464,7 @@ class VoiceCapabilityTests(VoiceCase):
         with mock.patch("sakura.voice.city_today", return_value=date(2026, 12, 26)):
             empty_answer = answer_now(empty_app, "what are my voice memos")
             self.assertIsNotNone(empty_answer)
-            self.assertIn("No voice memos", empty_answer.answer)
+            self.assertIn("no voice memo", empty_answer.answer)
             self.assertTrue(empty_answer.result.verification["passed"])
             empty_actions_answer = answer_now(empty_app, "what actions are in my voice memos")
             self.assertIsNotNone(empty_actions_answer)

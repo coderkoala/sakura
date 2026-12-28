@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "Record a voice memo": Sakura writes down what you say until "that's all" and keeps it with your voice memos. "Never mind" throws it away, "undo that" takes it back. Only the words are kept, not the sound.
+- "Start dictation": what you say is written sentence by sentence into the window in front, until "that's all".
+- "Take a photo with the webcam" takes one picture and keeps it in Pictures, Camera. It needs `ffmpeg`.
 - Keys by voice, in the window in front: "scroll down", "next tab", "go to the top", "reload the page", and "type ..." writes down what you say. The desktop asks once whether that is allowed. It works only on your own words, never for the language model, and there is no Enter key: sending or running what was written stays with your hand. It needs `python3-gi` and a desktop with the remote control portal, such as KDE Plasma.
 - A stopwatch: "start a stopwatch", "how long has the stopwatch been running", "stop the stopwatch". There was none before, and the language model made up a time.
 - An appointment that is said plainly ("put lunch with Asha in my calendar tomorrow at one", "dentist on 21 January at ten thirty") is entered at once, without the language model and without a question. Sakura says the day and the time and names what is there already, and "undo that" takes it back. Anything less plain is asked about as before.

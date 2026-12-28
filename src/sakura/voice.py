@@ -972,7 +972,26 @@ def _actions_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[s
 
 
 def _memos_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
-    return voice_memos_lines(output)
+    """For somebody who asks: no counts of characters and no numbers. `sakura voice` has those."""
+    found = output["memos"]
+    if not found:
+        return ["There is no voice memo from the last " + ("day." if output["days"] == 1 else f"{output['days']} days.")]
+    if args.get("limit") == 1:
+        return [f"{_when_said(found[0])}: {ctx.voice.get(found[0]['id'])['transcript']}"]
+    several = f"{output['count']} voice memos" if output["count"] != 1 else "One voice memo"
+    return [f"{several}:", *(f"- {_when_said(each)}: {each['title']}" for each in found)]
+
+
+def _when_said(memo: dict[str, Any]) -> str:
+    said = str(memo["recorded_at"])
+    try:
+        when = datetime.fromisoformat(said)
+    except ValueError:
+        return said
+    when = when.astimezone() if when.tzinfo else when
+    days = (datetime.now().date() - when.date()).days
+    day = {0: "Today", 1: "Yesterday"}.get(days) or (f"{when:%A}" if 0 < days < 7 else f"{when:%-d %B}")
+    return f"{day}, {when:%H:%M}" if len(said) > 10 else day
 
 
 def _actions_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
@@ -1019,6 +1038,10 @@ def voice_capabilities() -> list[Capability]:
                 ("what are my voice notes", {}),
                 ("show my phone notes", {}),
                 ("voice memo summary", {}),
+                ("read my last voice memo", {"limit": 1, "days": 365}),
+                ("read me my last voice memo", {"limit": 1, "days": 365}),
+                ("what was my last voice memo", {"limit": 1, "days": 365}),
+                ("what is in my last voice memo", {"limit": 1, "days": 365}),
             ),
             phrases=("voice memos", "voice memo", "phone memos", "voice transcripts"),
             answer_fn=_memos_answer,
@@ -1046,5 +1069,22 @@ def voice_capabilities() -> list[Capability]:
             ),
             phrases=("voice actions", "voice action items", "actions in voice", "voice todos"),
             answer_fn=_actions_answer,
+        ),
+        Capability(
+            id="voice.keep",
+            description="Keep what the owner just dictated as a voice memo: its words, not the sound.",
+            args={"text": ArgSpec("text", "the words", required=True, max_length=100_000), "seconds": ArgSpec("int", "how long it took to say", min_value=0, max_value=86400, default=0)},
+            risk=frozenset({"modify"}),
+            permission="keep a voice memo in Sakura",
+            idempotency="not safe to repeat: a second memo",
+            rollback="undo.last, or `sakura voice delete`",
+            preview_fn=lambda args, ctx: {"mutates": True, "effect": f"keep a voice memo of {len(args['text'].split())} words"},
+            run_fn=lambda ctx, args: {key: each for key, each in ctx.voice.add(args["text"], duration_s=args["seconds"] or None).items() if key in ("id", "title")},
+            verify_fn=lambda ctx, args, output: VerificationResult(ctx.voice.get(output["id"])["transcript"] == clean_transcript_input(args["text"]), "read it back"),
+            answer_fn=lambda ctx, args, output: f"The voice memo is kept: {output['title']}.",
+            timeout_s=10.0,
+            owner_only=True,
+            log_fn=lambda value: {key: each if key in ("capability", "mutates", "id") else "(not kept)" for key, each in value.items()} if isinstance(value, dict) else value,
+            phrases=("record a voice memo",),
         ),
     ]

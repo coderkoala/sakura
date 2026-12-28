@@ -1305,6 +1305,33 @@ class ApprovalTests(TalkCase):
             self.assertEqual(talking._at_once("Scroll down."), "Done.")
             self.assertEqual(len(self.mouth.spoken), said, "it asks only once")
 
+    def test_a_voice_memo_is_what_was_said_until_the_end(self):
+        talking = self.talk("Idea for the garden.", "Plant two apple trees", "and ask Hari for a spade. That's all.")
+        self.assertEqual(talking._at_once("Record a voice memo."), "The voice memo is kept, 14 words.")
+        [memo] = self.app.voice.list()
+        self.assertEqual(memo["transcript"], "Idea for the garden. Plant two apple trees. and ask Hari for a spade.")
+        self.assertFalse(talking._all_mine)
+        self.assertRegex(answer_now(self.app, "What are my voice memos?").answer, r"^One voice memo:\n- (?:Today|Yesterday), \d\d:\d\d: Idea for the garden\.")
+        self.assertRegex(answer_now(self.app, "Read my last voice memo.").answer, r"\d\d:\d\d: Idea for the garden\. Plant two apple trees\. and ask Hari for a spade\.$")
+        self.assertIn("Undone", talking._at_once("Undo that."))
+        self.assertEqual(self.app.voice.list(), [])
+        self.assertEqual(self.talk("Something.", "Never mind.")._at_once("Take a note."), "I threw it away.")
+        self.assertIn("heard nothing", self.talk(None)._at_once("Record a memo."))
+        self.assertIn("4 words", self.talk("That's all I need.", None)._at_once("Record a memo."), "a sentence that only begins like the end")
+        self.assertTrue(talk.MEMO.fullmatch("record of voice memo"), "how it is often heard")
+        for text in ("Take a note that the key is under the mat.", "Show my voice memos.", "Record the song."):
+            self.assertIsNone(talk.MEMO.fullmatch(talk.words(text)), text)
+
+    def test_dictation_writes_sentence_by_sentence(self):
+        (self.app.paths.data_dir / "keys-token").write_text("one")
+        with mock.patch.object(talk.keys, "run_process") as child:
+            child.return_value.stdout = '{"done": true, "token": "one"}'
+            self.assertEqual(self.talk("Dear Asha,", "New line.", "thank you for the book. That's all.")._at_once("Start dictation."), "7 words are written.")
+            self.assertEqual([json.loads(each.kwargs["input_text"])["text"] for each in child.call_args_list], ["Dear Asha,", " thank you for the book."])
+            self.assertIn("I never press Enter. Please do that yourself, and go on.", self.mouth.spoken)
+            child.return_value.stdout = '{"error": "it was not allowed at the screen", "token": ""}'
+            self.assertIn("not allowed", self.talk("Hello.", "Again.")._at_once("Start dictation."))
+
     def test_two_things_on_a_list_are_joined_too(self):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")
         self.assertEqual(talk.in_a_row("Hello.\n- tea\n- sugar"), "Hello.\n- tea\n- sugar")
