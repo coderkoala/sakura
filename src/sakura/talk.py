@@ -214,7 +214,7 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take a |make an? |move the )")
+REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make an? |move the )")
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
@@ -501,6 +501,7 @@ class Talk:
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
         self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
+        self._made = ""  # a file that was made without the model, for what is said next
         self._after: list[str] = []  # said while Sakura was thinking or asking, about something else: each waits its turn
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
         self._offered = False  # to switch on what makes reminders come
@@ -859,7 +860,8 @@ class Talk:
         """The model hears of it with the next question, so that "make it an hour instead" can be understood."""
         if (history := getattr(self.session, "history", None)) is not None:
             history.append(self.session.conversation_id, "user", text)
-            history.append(self.session.conversation_id, "assistant", done, {"tools": list(dict.fromkeys(self._did))})
+            made, self._made = self._made, ""  # "show it to me" is about this very file
+            history.append(self.session.conversation_id, "assistant", f"{done} (The file: {made})" if made else done, {"tools": list(dict.fromkeys(self._did))})
         return done
 
     def _plainly(self, text: str) -> str | None:
@@ -1013,6 +1015,9 @@ class Talk:
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None
+        if result.ok and wanted == "screen.shot":
+            self._made = str((result.output or {}).get("file") or "")
+            return "The picture is in Pictures, Screenshots."
         return done if result.ok else result.error or "That did not work."
 
     def answer_all(self, text: str) -> None:

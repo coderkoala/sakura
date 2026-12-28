@@ -179,7 +179,8 @@ def _(ctx, output):
 def shot(ctx, what):
     folder = Path.home() / "Pictures" / "Screenshots"
     kit.run(ctx, "mkdir", "-p", folder)
-    file = folder / f"Sakura {datetime.now():%Y-%m-%d %H-%M-%S}.png"
+    name = f"Sakura {datetime.now():%Y-%m-%d %H-%M-%S}"
+    file = next(each for number in range(1, 100) if not (each := folder / f"{name}{f' {number}' if number > 1 else ''}.png").exists())  # two in one second are two pictures
     kit.run(ctx, "spectacle", "--background", "--nonotify", "--activewindow" if what == "window" else "--fullscreen", "--output", file, timeout_s=20)
     kit.wait(ctx, lambda: file.is_file() and file.stat().st_size > 0)
     return {"file": str(file)}

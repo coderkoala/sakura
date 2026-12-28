@@ -2,12 +2,14 @@
 minutes and cannot be undone."""
 
 import configparser
+import getpass
 import json
 import os
 import re
 import shlex
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -344,7 +346,45 @@ def _print_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     match = re.search(r"request id is (\S+)", said)
     if match is None:
         raise CapabilityError("the printer did not take it")
-    return {"path": str(path), "printer": printer, "job": match[1]}
+    waits, until = "", time.monotonic() + 4.0
+    while not waits and time.monotonic() < until and match[1] in _waiting(ctx):  # a printer that is off takes a moment to be missed
+        time.sleep(0.5)
+        waits = _why_it_waits(ctx, printer)
+    return {"path": str(path), "printer": printer, "job": match[1], **({"waits": waits} if waits else {})}
+
+
+def _waiting(ctx: CapabilityContext) -> dict[str, str]:
+    """What is not on paper yet, by its job, with whose it is."""
+    rows = [each.split() for each in kit.run(ctx, "lpstat", "-W", "not-completed", "-o", ok=(0, 1)).splitlines()]
+    return {each[0]: each[1] for each in rows if len(each) > 2}
+
+
+def _why_it_waits(ctx: CapabilityContext, printer: str) -> str:
+    said = kit.run(ctx, "lpstat", "-l", "-p", printer, ok=(0, 1))
+    if re.search(r"^printer \S+ disabled", said, re.M):
+        reason = next((each.strip() for each in said.splitlines()[1:] if each.startswith("\t") and ":" not in each and each.strip() and each.strip().lower() not in ("paused", "reason unknown")), "")
+        return "the printer is paused" + (f": {reason}" if reason else "")
+    if re.search(r"may not exist|unavailable|not responding|unable to (?:connect|locate|find)|not connected|waiting for (?:the )?printer to|offline|no route", said, re.I):
+        return "the printer does not answer. Is it switched on?"
+    return ""
+
+
+def _to_stop(ctx: CapabilityContext) -> list[str]:
+    mine = [job for job, whose in _waiting(ctx).items() if whose in (getpass.getuser(), "unknown")]
+    if not mine:
+        raise CapabilityError("nothing of yours waits for the printer. What it has already taken comes out")
+    return mine
+
+
+def _stop_printing(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    jobs = _to_stop(ctx)
+    kit.run(ctx, "cancel", *jobs)
+    return {"stopped": jobs}
+
+
+def _print_said(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    name = Path(output["path"]).name
+    return f"{name} waits: {output['waits']}{'' if output['waits'].endswith('?') else '.'} It is printed as soon as that is solved." if output.get("waits") else f"The printer {output['printer']} has {name}."
 
 
 def _print_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -389,7 +429,12 @@ def opening_capabilities() -> list[Capability]:
             id="files.print", description="Print a PDF, a text or a picture of the owner on the usual printer.",
             args={"path": ArgSpec("str", "the file", required=True), "copies": ArgSpec("int", "how many", min_value=1, max_value=20)}, permission="print a file", idempotency="prints it once more", rollback="stop it before it is on paper: cancel JOB",
             preview_fn=lambda args, ctx: {"mutates": True, "effect": f"print {_printable(args)} on {_printer(ctx)}, {args.get('copies') or 1} time{'s' if (args.get('copies') or 1) > 1 else ''}"},
-            run_fn=_print_run, verify_fn=_print_kept, answer_fn=lambda ctx, args, output: f"The printer {output['printer']} has {Path(output['path']).name}.", phrases=("print", "print it", "on paper"), **shared),
+            run_fn=_print_run, verify_fn=_print_kept, answer_fn=_print_said, phrases=("print", "print it", "on paper"), **shared),
+        Capability(
+            id="files.stop_printing", description="Take back what waits for the printer and is not on paper yet.", args={}, permission="cancel the owner's own print jobs", idempotency="safe to repeat", rollback="print it again",
+            preview_fn=lambda args, ctx: (lambda jobs: {"mutates": True, "effect": f"stop {len(jobs)} print{'s' if len(jobs) > 1 else ''}: {', '.join(jobs)}"})(_to_stop(ctx)), run_fn=_stop_printing,
+            verify_fn=lambda ctx, args, output: VerificationResult(not set(output["stopped"]) & set(_waiting(ctx)), "looked at the printer's list"),
+            answer_fn=lambda ctx, args, output: f"Stopped. {'It is' if len(output['stopped']) == 1 else 'They are'} not printed any further.", phrases=("stop printing", "cancel the print", "cancel printing", "print job"), **shared),
         Capability(
             id="files.write", description="Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed.",
             args={"path": ArgSpec("str", "the new file, such as ~/Documents/shopping list.txt", required=True), "text": ArgSpec("text", "all that is in it, a list with one thing on each line", required=True, max_length=20_000)},

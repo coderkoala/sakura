@@ -310,6 +310,15 @@ class ConversationTests(TalkCase):
             found = self.app.executor.execute("lookup.find", {"query": "spare key"}, actor="user", source="deterministic", ctx=replace(self.app.executor.context(), cwd=str(home)))
         self.assertEqual([each["text"] for each in found.output["results"]], ["The spare key is with Ram"])
 
+    def test_a_screenshot_can_be_talked_about(self):
+        file = "/home/me/Pictures/Screenshots/Sakura 1.png"
+        session = Session()
+        session.history, session.conversation_id = MemoryConversationStore(), "c"
+        with mock.patch.object(self.app.executor, "execute", return_value=SimpleNamespace(status="succeeded", ok=True, error=None, output={"file": file})):
+            self.talk("Take a screenshot.", session=session).converse(once=True)
+        self.assertEqual(self.mouth.spoken, ["The picture is in Pictures, Screenshots."])
+        self.assertIn(file, str(session.history.recent("c", limit=5) if hasattr(session.history, "recent") else vars(session.history)))
+
     def test_what_begins_over_her_last_word_is_heard_like_anything_else(self):
         talking = self.talk()
         self.mouth.own_voice, self.mouth.hears_only_others = lambda event: True, True  # it began before she ended; she is silent now

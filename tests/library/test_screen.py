@@ -96,3 +96,5 @@ class ShotTests(LibraryCase):
         file = self.changes("screen.shot", what="window")["file"]
         self.assertTrue(file.startswith(str(self.home / "Pictures/Screenshots")))
         self.assertIn("--activewindow", self.computer["said"])
+        self.assertNotEqual(self.changes("screen.shot", what="window")["file"], file)  # in the same second
+        self.assertTrue(Path(file).exists())

@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 231 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 232 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -130,6 +130,7 @@ An argument with `*` is needed.
 | `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
 | `files.rename` | Give a file or folder another name in the same folder. Nothing is overwritten. | `path`\*, `name`\* | modify | model |
 | `files.search` | Search files on this computer by extension, size, name and depth, and folders by name. | `root`, `extensions`, `min_size`, `name_contains`, `max_depth`, `limit` | read | no |
+| `files.stop_printing` | Take back what waits for the printer and is not on paper yet. |  | modify | model |
 | `files.unpack` | Unpack a zip or tar file into a new folder beside it. | `path` | modify | model |
 | `files.write` | Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed. | `path`\*, `text`\* | modify | model |
 

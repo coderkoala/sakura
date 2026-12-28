@@ -35,6 +35,7 @@ ASKED = {
     "files.open": {"path": "~/Documents/a.txt"},
     "files.pack": {"path": "~/Documents"},
     "files.print": {"path": "~/Documents/a.txt"},
+    "files.stop_printing": {},
     "files.move": {"path": "~/Documents/a.txt", "folder": "~/Documents/old"},
     "files.write": {"path": "~/Documents/list.txt", "text": "milk"},
     "files.folder": {"path": "~/Documents/trips"},
@@ -186,6 +187,9 @@ class CardTests(LibraryCase):
         printer = mock.patch("sakura.opening._printer", return_value="Home")
         printer.start()
         self.addCleanup(printer.stop)
+        jobs = mock.patch("sakura.opening._to_stop", return_value=["Home-7"])
+        jobs.start()
+        self.addCleanup(jobs.stop)
         for name, cap in list(self.app.registry._capabilities.items()):
             if not set(cap.risk) <= {"read"}:
                 self.app.registry._capabilities[name] = replace(cap, run_fn=never)

@@ -1,3 +1,4 @@
+import getpass
 import json
 import os
 import re
@@ -145,6 +146,21 @@ class OpeningTests(unittest.TestCase):
         self.assertNotIn(self.ask("files.print", path=str(self.tmp / "a.odt")).status, ("approval_required", "succeeded"))
         done = self.do("files.print", path=str(self.tmp / "bill.pdf"), copies=2)
         self.assertEqual((done.status, done.output["job"], (self.tmp / "args").read_text().strip()), ("succeeded", "Home-7", f"-d Home -n 2 -- {self.tmp}/bill.pdf"), done.error)
+
+    def test_a_printer_that_does_not_print(self):
+        (self.tmp / "bill.pdf").write_text("x")
+        me = getpass.getuser()
+        for state, wanted in (("printer Home disabled since Mon\\n\\tOut of paper", "waits: the printer is paused: Out of paper."), ("printer Home disabled since Mon -\\n\\tPaused", "waits: the printer is paused."),
+                              ("printer Home now printing Home-7.\\n\\tThe printer may not exist or is unavailable at this time.", "Is it switched on?")):
+            with self.subTest(wanted):
+                (self.tmp / "jobs").write_text(f"Home-7 {me} 1024 Mon\nHome-8 somebody 1024 Mon\n")
+                self.tools(lpstat=f"""case "$*" in *-d*) echo "system default destination: Home";; *-p*) printf '{state}\\n';; *) cat {self.tmp}/jobs;; esac""", lp='echo "request id is Home-7 (1 file(s))"',
+                           cancel=f'echo "$@" > {self.tmp}/gone; echo "Home-8 somebody 1024 Mon" > {self.tmp}/jobs')
+                done = self.do("files.print", path=str(self.tmp / "bill.pdf"))
+                self.assertIn(wanted, self.app.registry.get("files.print").answer_fn(None, {}, done.output))
+                self.assertEqual(self.do("files.stop_printing").status, "succeeded")
+                self.assertEqual((self.tmp / "gone").read_text().split(), ["Home-7"], "only the owner's own")
+                self.assertIn("nothing of yours waits", self.ask("files.stop_printing").error)
 
     def test_a_pdf_with_a_warning_is_a_good_one(self):
         from sakura.tidy import _pdf_probe
