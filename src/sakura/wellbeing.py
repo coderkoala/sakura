@@ -425,7 +425,7 @@ def trend_lines(output: dict[str, Any]) -> list[str]:
     if output["count"] == 0:
         return [
             f"No wellbeing check-ins in the {days} day(s) ending {to_date}. "
-            "Add one with: sakura wellbeing add --mood 1-5"
+            "Say how you feel, from 1 to 5, and how long you slept, or: sakura wellbeing add --mood 1-5"
         ]
     lines = [
         f"Wellbeing — last {days} day(s) ending {to_date}: {output['count']} check-in(s), "
@@ -502,8 +502,67 @@ def _trends_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
     return trend_lines(output)
 
 
+def _note_values(args: dict[str, Any], ctx: CapabilityContext) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """What is there for today, and what is new."""
+    try:
+        old = _store(ctx).get_by_date(city_today().isoformat())
+    except WellbeingError:
+        old = None
+    new = {key: float(args[key]) if key == "sleep_hours" else args[key] for key in (*METRICS, "note") if args.get(key) is not None}
+    if new.get("sleep_hours", 0) > 24:
+        raise CapabilityError("a night has no more than 24 hours")
+    if old is None and "mood" not in new:
+        raise CapabilityError("ask first how they feel today, from 1 (bad) to 5 (very good), and note both together")
+    if not new:
+        raise CapabilityError("say what to note")
+    return old, new
+
+
+def _note_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    _old, new = _note_values(args, ctx)
+    told = [f"{METRIC_LABELS[key].lower()} {f'{new[key]:g} hours' if key == 'sleep_hours' else f'{new[key]} of 5'}" for key in METRICS if key in new]
+    return {"mutates": True, "effect": f"note for today: {', '.join([*told, *([new['note']] if new.get('note') else [])])}"}
+
+
+def _note_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    old, new = _note_values(args, ctx)
+    try:
+        return {"checkin": _store(ctx).add(**new) if old is None else _store(ctx).edit(old["id"], **new)}
+    except WellbeingError as exc:
+        raise CapabilityError(str(exc)) from exc
+
+
+def _note_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    kept = _store(ctx).get_by_date(city_today().isoformat())
+    good = all(kept.get(key) == (float(args[key]) if key == "sleep_hours" else args[key]) for key in METRICS if args.get(key) is not None)
+    return VerificationResult(good, "it is noted" if good else "it is not noted as it was said")
+
+
 def wellbeing_capabilities() -> list[Capability]:
     return [
+        Capability(
+            id="wellbeing.add",
+            description="Write down how the owner feels today and how long they slept: \"I slept six hours\", \"I feel tired\". Once a day; more is added to it.",
+            args={
+                "mood": ArgSpec("int", "how they feel, 1 (bad) to 5 (very good), as they said it. Ask, do not guess", min_value=1, max_value=5),
+                "sleep_hours": ArgSpec("str", "hours of sleep last night, such as 6 or 7.5", pattern=r"\d{1,2}(?:\.\d{1,2})?"),
+                "energy": ArgSpec("int", "1 to 5", min_value=1, max_value=5),
+                "stress": ArgSpec("int", "1 to 5", min_value=1, max_value=5),
+                "note": ArgSpec("str", "a few words of theirs", max_length=500),
+            },
+            risk=frozenset({"modify"}),
+            permission="change what you keep in Sakura",
+            idempotency="safe to repeat",
+            rollback="undo that, or sakura wellbeing edit",
+            preview_fn=_note_effect,
+            run_fn=_note_run,
+            verify_fn=_note_kept,
+            answer_fn=lambda ctx, args, output: "Noted for today.",
+            timeout_s=10.0,
+            on_shelf=True,
+            model_local_only=True,
+            phrases=("I slept", "hours of sleep", "I feel", "I'm feeling", "my mood", "slept badly", "slept well"),
+        ),
         Capability(
             id="wellbeing.trends",
             description="Show self-reported wellbeing check-in trends (mood, energy, sleep, stress) from local records.",

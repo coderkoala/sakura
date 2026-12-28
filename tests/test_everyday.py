@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 from test_instant import InstantCase
 
+from sakura.instant import answer_now
 from sakura import threads
 from sakura.contacts import city_today
 from sakura.everyday import closest, meant
@@ -23,7 +24,7 @@ class MeantTests(InstantCase):
 
     def test_other_questions(self):
         for text, wanted, args in (("What's Asha's number?", "contacts.card", {"name": "asha"}), ("When is Asha Rai's birthday?", "contacts.card", {"name": "asha rai"}), ("When is the internet bill due?", "records.last", {"what": "internet"}),
-                                   ("Do I have any reminders?", "reminder.list", {}), ("What do I need to buy?", "todo.board", {"name": "shopping"}), ("Read my packing list, please.", "records.list", {"kind": "packing"}), ("Read the hardware list.", "todo.board", {"name": "hardware"}), ("What's left on my to-do list?", "todo.next", {}),
+                                   ("Do I have any reminders?", "reminder.list", {}), ("What do I need to buy?", "todo.board", {"name": "shopping"}), ("How have I been sleeping lately?", "wellbeing.trends", {}), ("Read my packing list, please.", "records.list", {"kind": "packing"}), ("Read the hardware list.", "todo.board", {"name": "hardware"}), ("What's left on my to-do list?", "todo.next", {}),
                                    ("Will it rain today?", "nepal.weather", {}), ("How many days until Christmas?", "numbers.days", {"end": "2027-12-25"}), ("How many days until new year?", "numbers.days", {"end": "2027-01-01"})):
             with self.subTest(text):
                 found = meant(text, MONDAY)
@@ -97,3 +98,20 @@ class AnswerTests(InstantCase):
         self.assertEqual([each["late"] for each in days], [["Water"], [], [], [], [], [], []])
         lines = threads.ahead_lines(days)
         self.assertEqual((sum("take the pill" in each for each in lines), lines[-1].split(":")[0]), (1, "Every day"))
+
+class SleepTests(InstantCase):
+    def test_a_difference_that_is_not_between_files_goes_to_the_model(self):
+        self.assertIsNone(answer_now(self.app, "What's the difference between a virus and bacteria?"))
+        self.assertIsNotNone(answer_now(self.app, "what is the difference between report.pdf and report-v2.pdf"))
+
+    def test_sleep_is_kept_in_one_place_and_told_in_a_sentence(self):
+        run = lambda name, args: self.app.executor.execute(name, args, actor="user", source="deterministic", ctx=self.app.executor.context())  # noqa: E731
+        ask = lambda: answer_now(self.app, "How have I been sleeping?").answer  # noqa: E731
+        self.assertIn("Nothing is noted about your sleep yet", ask())
+        self.assertIn("wellbeing.add", run("records.log", {"what": "Sleep", "kind": "measure", "value": "5"}).error)
+        self.assertIn("ask first how they feel", run("wellbeing.add", {"sleep_hours": "5"}).error)
+        self.assertTrue(run("wellbeing.add", {"mood": 2, "sleep_hours": "5"}).ok)
+        self.assertEqual(ask(), "One night is noted: 5 hours.")
+        self.assertTrue(run("wellbeing.add", {"sleep_hours": "5.5"}).ok)
+        self.assertEqual(ask(), "One night is noted: 5.5 hours.")
+        self.assertTrue(run("records.log", {"what": "Vitamin D", "kind": "medicine"}).ok)

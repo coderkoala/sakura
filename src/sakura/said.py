@@ -205,9 +205,20 @@ def expense(text: str) -> dict[str, Any] | None:
 LENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:lent (?P<who>[^\W\d_]+) (?P<n>.+?)|borrowed (?P<n2>.+?) from (?P<who2>[^\W\d_]+))(?P<day> today| yesterday)?", re.I)
 
 
+OWED = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?:i (?:still )?owe (?P<who2>[^\W\d_]+) (?P<n2>.+?)|(?P<who>[^\W\d_]+) (?:still )?owes me (?P<n>.+?))(?: (?:for|from) (?P<what>[^\d]+))?", re.I)
+
+
 def lent(text: str) -> dict[str, Any] | None:
     """"I lent Bikash 500 rupees yesterday", "I borrowed 2000 from Asha"."""
-    if not (match := LENT.fullmatch(text.strip().rstrip(".!").replace("’", "'"))):
+    plain = text.strip().rstrip(".!").replace("’", "'")
+    if owed := OWED.fullmatch(plain):
+        who = owed["who"] or owed["who2"]
+        amount = number(re.sub(r"^(?:rs\.?|npr) ?| (?:nepali )?(?:rupees|rs|npr)$", "", owed["n"] or owed["n2"], flags=re.I))
+        if not amount or who.lower() in (*NOBODY, "he", "she", "him", "her", "them", "my", "the"):
+            return None
+        who = who[:1].upper() + who[1:]
+        return {"kind": "owed", "title": who, "fields": {"who": who, "direction": "to me" if owed["who"] else "by me", "amount": amount, "currency": "NPR"}, **({"note": owed["what"].strip()} if owed["what"] else {})}
+    if not (match := LENT.fullmatch(plain)):
         return None
     who, amount = match["who"] or match["who2"], number(re.sub(r"^(?:rs\.?|npr) ?| (?:nepali )?(?:rupees|rs|npr)$", "", match["n"] or match["n2"], flags=re.I))
     if not amount or who.lower() in ("him", "her", "them", "you", "it", "a", "an", "the", "my", "our", "someone", "somebody", "out"):
@@ -219,12 +230,20 @@ def lent(text: str) -> dict[str, Any] | None:
 PAID_BACK = re.compile(r"(?:(?P<who>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|given) me back (?P<n>.+)|(?P<who2>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|returned|given) me (?P<n2>.+) back|i(?:'ve| have)? (?:just )?(?:gave|paid|given) (?P<who3>[^\W\d_]+) back (?P<n3>.+))", re.I)
 
 
+ALL_BACK = re.compile(r"(?P<who>[^\W\d_]+) (?:has |have |just )*(?:paid|gave|given) me back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:paid|gave|given) (?P<who2>[^\W\d_]+) back(?: (?:everything|all of it|the money|in full|it all))?", re.I)
+NOBODY = ("you", "i", "it", "nobody", "who", "somebody", "someone", "and", "they", "bank", "never", "not", "hasn't")
+
+
 def paid_back(text: str) -> tuple[str, str, int] | None:
     """"He gave me back 200", "I paid Ram back 500 rupees": who (empty for he or she), the direction of the debt, and how much."""
-    if not (match := PAID_BACK.fullmatch(re.sub(r" today$", "", text.strip().rstrip(".!").replace("’", "'"), flags=re.I))):
+    plain = re.sub(r" today$", "", text.strip().rstrip(".!").replace("’", "'"), flags=re.I)
+    if match := ALL_BACK.fullmatch(plain):  # nothing for the amount: all that is open
+        who = match["who"] or match["who2"]
+        return None if who.lower() in NOBODY else ("" if who.lower() in ("he", "she", "him", "her") else who, "by me" if match["who2"] else "to me", 0)
+    if not (match := PAID_BACK.fullmatch(plain)):
         return None
     who, amount = match["who"] or match["who2"] or match["who3"], number(re.sub(r"^(?:the |rs\.?|npr) ?| (?:nepali )?(?:rupees|rs|npr)$", "", match["n"] or match["n2"] or match["n3"], flags=re.I))
-    if not amount or who.lower() in ("you", "i", "it", "nobody", "who", "somebody", "someone", "and", "they", "bank"):
+    if not amount or who.lower() in NOBODY:
         return None
     return "" if who.lower() in ("he", "she", "him", "her") else who, "by me" if match["who3"] else "to me", amount
 
@@ -259,6 +278,26 @@ def expenses(text: str) -> list[dict[str, Any]]:
     parts = re.split(r"(?:,\s+(?:and\s+)?|\s+and\s+)(?=(?:rs\.?|npr)?\s*\d[\d,.]*(?:\s+rupees)?\s+(?:for|on)\s)", said, flags=re.I)
     found = [expense(each if index == 0 else f"I spent {each}") for index, each in enumerate(parts)]
     return [each for each in found if each] if len(found) > 1 and all(found) else []
+
+
+OFF = re.compile(r"(?:please )?(?:take|cross|tick|scratch|remove) (?:the |my )?(?P<what>[\w' -]+?)(?: (?:off|from)(?: (?:my |the |our )?(?!the list)(?P<name>[\w' -]+?) list| the list| (?:it|there|that))?(?: again)?)(?: please)?|(?:please )?(?:take|cross|tick) off (?:the |my )?(?P<what2>[\w' -]+?)(?: again)?(?: please)?", re.I)
+
+
+GOT = re.compile(r"(?:i(?:'ve| have)? )?(?:just )?(?:got|bought) (?P<what>.+?)(?: (?:now|already|today))?", re.I)
+
+
+def got(text: str) -> list[str]:
+    """What was bought: "Got the bread", "I bought milk and eggs". Only what stands on a list is ticked off."""
+    match = GOT.fullmatch(re.sub(r"[.!]*$", "", text.strip().replace("’", "'")))
+    return [re.sub(r"^(?:the|some|a|an) ", "", each.strip(), flags=re.I) for each in re.split(r",\s*(?:and )?|\s+and\s+", match["what"]) if each.strip()] if match else []
+
+
+def off_a_list(text: str) -> tuple[str, str] | None:
+    """The list, empty when it was not named, and what comes off it: "Take the onions off again"."""
+    if not (match := OFF.fullmatch(re.sub(r"[.!]*$", "", text.strip()))):
+        return None
+    name = (match["name"] or "").strip()
+    return "" if name.lower() in ("the", "my", "our") else name, (match["what"] or match["what2"]).strip()
 
 
 def for_a_list(text: str) -> tuple[str, list[str]] | None:

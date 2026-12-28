@@ -31,6 +31,7 @@ DUE = re.compile(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| p
 REMINDERS = re.compile(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
 LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?")
 TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)")
+SLEPT = re.compile(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much )?(?:do|did|have) i (?:been )?(?:sleep|sleeping|slept)(?: lately| recently| this week| these days)?)(?: lately| recently| this week| these days)?")
 PACKING = re.compile(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
 BUY = re.compile(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
 NEXT = re.compile(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
@@ -205,6 +206,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("todo.board", {"name": "shopping"})
     if TASKS.fullmatch(plain):
         return Everyday("todo.next", {}, lambda output: None if output["items"] else "No task is open.")
+    if SLEPT.fullmatch(plain):
+        return Everyday("wellbeing.trends", {"days": 7} if "this week" in plain else {}, _slept)
     if PACKING.fullmatch(plain):
         return Everyday("records.list", {"kind": "packing"}, _packing)
     if match := LIST.fullmatch(plain):
@@ -234,6 +237,15 @@ def _packing(output: dict[str, Any]) -> str | None:
     rows = [each for each in output["items"] if not each.get("closed_at")]
     left = [f"{each['title']}: " + (", ".join(step.partition(". ")[2] for step in each["steps_left"]) or "everything is packed") for each in rows]
     return "\n".join(left) or None
+
+
+def _slept(output: dict[str, Any]) -> str:
+    nights = [each["sleep_hours"] for each in output["entries"] if each.get("sleep_hours") is not None]
+    if not nights:
+        return "Nothing is noted about your sleep yet. Tell me how long you slept, and how you feel from one to five."
+    if not nights[1:]:
+        return f"One night is noted: {nights[0]:g} hours."
+    return f"{output['averages']['sleep_hours']:g} hours a night on average, over {len(nights)} nights of the last {output['days']} days. The last one was {nights[-1]:g} hours."
 
 
 def _bills(output: dict[str, Any]) -> str:

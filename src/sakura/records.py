@@ -1010,6 +1010,8 @@ def _begins(ctx: CapabilityContext, args: dict[str, Any]) -> Kind | None:
     if not args.get("kind"):
         return None
     name = args["what"].strip().lower()
+    if re.fullmatch(r"(?:my )?(?:sleep|hours of sleep|sleep hours|hours slept|night'?s sleep)", name) and args["kind"] in ("measure", "habit", "symptom"):
+        raise CapabilityError("sleep is noted with wellbeing.add, where questions about it are answered")
     words = set(re.findall(r"\w+", name))
     # "I took my cetirizine" is about the medicine that is there, also when the model calls it a habit.
     if any(each["title"].lower() == name or (each["kind"] == "medicine" and words and words <= set(re.findall(r"\w+", each["title"].lower()))) for each in _store(ctx).list()):
@@ -1092,7 +1094,7 @@ def record_capabilities() -> list[Capability]:
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
             args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list. For a book the page that is reached, or +20 for twenty pages more", max_length=80),
                   "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT),
-                  "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain, reading for a book", choices=("measure", "symptom", "habit", "routine", "benchmark", "reading"))},
+                  "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain, reading for a book, medicine for a pill or vitamin", choices=("measure", "medicine", "symptom", "habit", "routine", "benchmark", "reading"))},
             phrases=("i went", "i did", "i took", "today i", "paid", "finished", "gave me back", "went running", "habit"),
             preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
     ]

@@ -9,6 +9,7 @@ import re
 import time
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Iterable
 
 from .contacts import city_today
@@ -436,6 +437,8 @@ def answer_now(app: Any, text: str) -> InstantAnswer | None:
         return None
     capability = match.capability
     ctx = app.executor.context()
+    if capability.id == "docs.compare" and not any(re.search(r"[./~]", str(each)) or (Path(ctx.cwd) / str(each)).exists() for each in match.args.values()):
+        return None  # "the difference between a virus and bacteria" is not about two files
     result = app.executor.execute(
         capability.id, match.args, actor="user", source="deterministic", ctx=ctx
     )

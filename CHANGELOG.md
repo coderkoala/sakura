@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Timers have names: "set a timer for ten minutes for the rice", "another one for the eggs", "how long does the rice still need?".
+- Without the language model: "take the onions off again", "got the bread", "Bikash paid me back", "I owe Asha 350 for the cinema".
+- New: note your sleep and mood by voice or in the chat (`wellbeing.add`), and hear about your sleep in one sentence. The first dose of a new medicine is noted in one step.
+- "And remind me an hour before it", said while a question is open, belongs to that question. "Cancel it", right after an appointment was made, is about that appointment.
+- Fixed: a file is found by its name also when the words of the question stand in other files. Converting a time without a second place gave the same time back. "The difference between a virus and bacteria" was taken for two files.
 - Voice: when Sakura is called by name alone, a request that begins over her "Yes?" is not lost, and her "Yes?" is no part of it. Her name is heard in more forms over music, and a song is less often taken for the request.
 - The install instructions leave out the history of the old engine: 3 MB to download instead of 300.
 

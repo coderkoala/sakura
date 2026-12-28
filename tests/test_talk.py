@@ -802,6 +802,56 @@ class AtOnceTests(TalkCase):
         kept = [(each["role"], each["content"]) for each in session.history.get_messages("c")]
         self.assertEqual(kept, [("user", "Set the volume to thirty percent."), ("assistant", "Volume 30 percent.")])
 
+    def test_a_timer_knows_what_it_is_for(self):
+        session = Session()
+        talking = self.talk("Set a timer for twenty five minutes for the dal.", "And another one for ten minutes for the rice.", "How long does the rice still need?", "How much longer for the dal?", "How long do eggs need?", "Goodbye.", session=session)
+        talking.converse()
+        self.assertEqual(sorted(each["payload"]["message"] for each in self.app.jobs.list("scheduled")), ["The timer for the dal is over", "The timer for the rice is over"])
+        self.assertEqual(session.asked, ["How long do eggs need?"])
+        for text, wanted in (("Set a timer for ten minutes", (10, "")), ("Set a rice timer for ten minutes", (10, "rice")), ("a timer for one hour for the cake please", (60, "cake")), ("Set a timer for ten minutes for me", (10, "")),
+                             ("I waited ten minutes for the bus", None), ("remind me in ten minutes for the rice", None), ("another one for ten minutes", None)):
+            with self.subTest(text):
+                self.assertEqual(talk.named_timer(text), wanted)
+
+    def test_off_the_list_and_paid_back_without_the_model(self):
+        session = Session()
+        self.talk("Add lentils and onions to the shopping list.", "Take the onions off again.", "I lent Bikash two thousand rupees.", "Bikash paid me back.", "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, [])
+        self.assertEqual(talk.board(self.app, "Shopping")["open"], ["lentils"])
+        self.assertEqual([each.get("open_amount") for each in self.app.records.list("owed") if (each.get("open_amount") or 0) > 0], [])
+        self.talk("Take your shoes off.", "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, ["Take your shoes off."])
+        for text in ("I never paid Ram back", "The bank paid me back", "Who paid me back"):
+            self.assertIsNone(said.paid_back(text), text)
+
+    def test_what_was_bought_and_what_is_owed_without_the_model(self):
+        session = Session()
+        self.talk("Add milk, eggs and bread to the shopping list.", "Got the bread.", "I bought milk and eggs.", "I owe Asha three hundred and fifty rupees for the cinema.", "I paid Asha back.", "Goodbye.", session=session).converse()
+        self.assertEqual((session.asked, talk.board(self.app, "Shopping")["open"]), ([], []))
+        self.assertEqual([(each["title"], each["open_amount"]) for each in self.app.records.list("owed", closed=True) if each.get("open_amount")], [])
+        self.talk("I got a new job.", "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, ["I got a new job."])
+        for text in ("I owe you one", "I owe him five hundred", "He owes me an apology"):
+            self.assertIsNone(said.lent(text), text)
+
+    def test_cancel_it_right_after_a_yes_is_no_silence(self):
+        talking = self.talk()
+        for agreed, wanted in (("calendar.add_event", "Cancel that event."), ("reminder.move", "Cancel that reminder."), ("files.move", "Cancel it."), ("", "Cancel it.")):
+            with self.subTest(agreed):
+                talking._agreed = agreed
+                self.assertEqual(talking._taken_back("Cancel it."), wanted)
+        talking._agreed = "calendar.add_event"
+        self.assertEqual(talking._taken_back("Stop."), "Stop.")
+
+    def test_a_question_about_oneself_is_not_lost_during_another(self):
+        self.assertTrue(talk.REQUESTS.match("do i owe anyone anything") and not talk.ANSWERS.match("do i owe anyone anything"))
+        self.assertTrue(talk.ANSWERS.match("do it now"))
+
+    def test_an_addition_to_an_open_question_belongs_to_it(self):
+        for text, wanted in (("And remind me an hour before it.", True), ("And tell Asha about it.", True), ("and what time is it", False), ("and set a timer for ten minutes", False)):
+            with self.subTest(text):
+                self.assertIs(talk.amends(text), wanted)
+
     def test_another_time_for_the_timer(self):
         def timers():
             return [each["payload"]["message"] for each in self.app.jobs.list("scheduled")]

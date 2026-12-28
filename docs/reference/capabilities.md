@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 233 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 234 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -558,6 +558,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `wellbeing.add` | Write down how the owner feels today and how long they slept: "I slept six hours", "I feel tired". Once a day; more is added to it. | `mood`, `sleep_hours`, `energy`, `stress`, `note` | modify | model |
 | `wellbeing.trends` | Show self-reported wellbeing check-in trends (mood, energy, sleep, stress) from local records. | `days`, `on` | read | no |
 
 ## windows

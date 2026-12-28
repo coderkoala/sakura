@@ -982,6 +982,8 @@ def _time_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
         source = _time_local_datetime(args["when"], source_name)
     except (CapabilityError, ValueError, KeyError):
         return {"supported": False, "when": args["when"]}
+    if not target_name and source_name == local_timezone_name():
+        raise CapabilityError(f"both are {source_name}, so there is nothing to convert. Say the other place in to_zone")
     target = source.astimezone(ZoneInfo(target_name) if target_name else None)
     return {
         "supported": True,

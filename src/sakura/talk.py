@@ -27,7 +27,7 @@ from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
 from .instant import answer_now, find_match
-from .phonebox import board_of
+from .phonebox import _boards, board, board_of, list_meant
 from .plans import PLAN_ID
 from .proc import CancelToken
 from .selfhealth import switch_timer_on, timer_is_off
@@ -200,6 +200,25 @@ def level(text: str) -> tuple[str, dict[str, Any]] | None:
     return ("screen.set_brightness" if match["what"] in ("brightness", "screen") else "sound.set_volume"), {"percent": percent}
 
 
+FOR_WHAT = re.compile(r"(?P<rest>.*\b(?:minute|hour)s?(?: timer)?) for (?:the |my )?(?P<name>[a-z][\w'-]*(?: [\w'-]+)?)")  # "... for the dal"
+NAMED = re.compile(r"(?P<lead>(?:please )?(?:set|start|make) (?:a |an |the )?)(?P<name>(?!an?\b|the\b|my\b|new\b|another\b|second\b|timer\b|kitchen\b)[a-z][\w'-]*) (?P<rest>timer (?:for|of) .+)")  # "set a rice timer for ten minutes"
+ANOTHER = re.compile(r"^(?:and |also |then )*(?:(?:set|start|make) )?(?:another|a second|one more)(?: (?:one|timer))?(?= for )")
+STILL = re.compile(r"how (?:long|much|many)\b.*\b(?:still|left|more|longer|remaining|need|needs|to go)\b.*")
+
+
+def named_timer(text: str, again: bool = False) -> tuple[int, str] | None:
+    """The minutes and what they are for: "set a timer for ten minutes for the rice". `again`: "another one for ten minutes", right after a timer."""
+    plain, name = re.sub(r" please$| for me(?: please)?$", "", words(text)), ""
+    if again or "timer" in plain:
+        plain = ANOTHER.sub("set a timer", plain)
+    if match := NAMED.fullmatch(plain):
+        plain, name = f"{match['lead']}{match['rest']}", match["name"]
+    elif match := FOR_WHAT.fullmatch(plain):
+        plain, name = match["rest"], match["name"]
+    minutes = timer(plain)
+    return None if minutes is None or name in NUMBERS else (minutes, name)
+
+
 OTHER_TIME = re.compile(r"(?:(?:no|wait|sorry|actually|oh|i meant) )*(?:(?:make|change|set) (?:it|that|the timer)(?: to| for)? )?(?P<n>[\w -]+?)(?: (?P<u>minute|hour)s?)?(?: instead)?(?: please)?")
 
 
@@ -232,6 +251,7 @@ def _told(moment: str) -> str:
 # "No, at ten" and "yes, but on Friday": not this, but something else. It is a no, and the rest is a request of its own, with a question of its own.
 _LEADS = re.compile(r"^(?:(?:no|nope|nah|yes|yeah|okay|ok|sure|wait|sorry|actually|but|and|oh|well|please|hold on|i said|i meant|rather) )+")
 _AND = re.compile(r"(?:oh |yes |yeah |okay |ok )*and (?!(?:yes|yeah|no|so|then|that|this|it|he|she|they|i|we|you|there|what|why|how|who|when|where)\b)\S+(?: \S+){0,3}")  # "and milk too"
+_ALSO = re.compile(r"(?:oh |okay |ok )*and (?:also |then )?(?:remind me|put|add|set|invite|tell|write|send|call) .*\b(?:it|that|him|her|them|before|after|then|there)\b.*")  # "and remind me an hour before it"
 _INSTEAD = re.compile(r"(?:oh |no |sorry |wait )*(?:actually|i mean|i meant|no wait|correction)(?: \S+){3,}")  # "actually her birthday is the sixth"
 AMENDS = re.compile(
     r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|also|plus|(?:take|leave) (?:out .+|.+ (?:off|out)(?: again)?)$|remove|drop|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|(?:it|that) (?:was|got|has been|will be)\b(?=.*(?:\d|\bmoved|\bchanged|\binstead|\bcancell?ed|day\b|\btomorrow|\bhundred|\bthousand))|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
@@ -246,17 +266,19 @@ def amends(text: str) -> bool:
     said = words(text)
     if _AND.fullmatch(said):
         return True
+    if _ALSO.fullmatch(said):
+        return True
     if _INSTEAD.fullmatch(said) and not re.search(r"\b(?:yes|yeah|fine|okay|ok|good|right|correct|nothing|never ?mind|forget)\b", said):
         return True
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make an? |move the |stop the )")
+REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make an? |move the |stop the )")
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
-ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
+ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
 
 
 def answer_of(text: str) -> bool | None:
@@ -916,15 +938,17 @@ class Talk:
             return self._remembered(text, done)
         if was_timer and before == ["reminder.set"] and (minutes := other_timer(text)) is not None and self._undo_that("undo that", before) not in (None, "The last change cannot be taken back."):
             text, self._did = f"set a timer for {minutes} minutes", []
-        self._timed = timer(text) is not None
-        done = self._like_a_key(text)
+        self._timed = named_timer(text, was_timer) is not None
+        done = self._like_a_key(text, was_timer)
         return None if done is None else self._remembered(text, done)
 
-    def _like_a_key(self, text: str) -> str | None:
+    def _like_a_key(self, text: str, was_timer: bool = False) -> str | None:
         """A timer, the sound, a window, a program: small things that run as soon as they are said."""
-        if (minutes := timer(text)) is not None:
+        if (found := named_timer(text, was_timer)) is not None:
+            minutes, name = found
             named = f"{minutes} minute{'s' if minutes > 1 else ''}"
-            wanted, args, done = "reminder.set", {"message": f"The timer for {named} is over", "when": f"+{minutes}m"}, f"A timer for {named}, from now."
+            wanted, args = "reminder.set", {"message": f"The timer for {'the ' + name if name else named} is over", "when": f"+{minutes}m"}
+            done = f"{named[:1].upper()}{named[1:]} for the {name}, from now." if name else f"A timer for {named}, from now."
         elif set_to := level(text) or self._brighter(text):
             wanted, args = set_to
             done = f"{'Volume' if wanted == 'sound.set_volume' else 'Brightness'} {args['percent']} percent."  # thirty is easily heard as twenty
@@ -956,6 +980,8 @@ class Talk:
         if LEFT.fullmatch(words(text)):
             left = self._time_left()
             return None if left == "No timer is running." and "timer" not in words(text) else left
+        if STILL.fullmatch(words(text)) and (name := next((each for each in self._timers() if re.search(rf"\b{re.escape(each)}\b", words(text))), "")):
+            return self._time_left(name)
         if ABOUT.fullmatch(words(text)):
             return ABILITIES
         if THANKS.fullmatch(words(text)):
@@ -992,6 +1018,7 @@ class Talk:
             done = f"{args['title']} owes you {args['fields']['amount']}" if args["fields"]["direction"] == "to me" else f"you owe {args['title']} {args['fields']['amount']}"
             return self._now("records.add", {**args, "fields": json.dumps(args["fields"])}, f"Noted: {done} rupees.")
         if (back := said.paid_back(text)) and has("records.log") and (item := self._debt(*back)):
+            back = (*back[:2], back[2] or item["open_amount"])  # "Bikash paid me back": all of it
             left = item["open_amount"] - back[2]
             mine = item["fields"]["direction"] == "to me"
             return self._now("records.log", {"what": str(item["id"]), "value": str(back[2])}, f"Noted: {back[2]} rupees {'back from' if mine else 'paid back to'} {item['title']}. {f'{left:g} are still open.' if left else 'All of it is settled.'}")
@@ -1003,6 +1030,15 @@ class Talk:
             self._steps = len(several)
             noted = [f"{each['amount']} rupees for {each['what']}" for each in several]
             return f"Noted: {' and '.join(noted)}."
+        if (found := said.off_a_list(text)) and has("todo.board_done") and (where := self._list_with(*found)):
+            name, thing = where
+            return self._now("todo.board_done", {"what": thing, "name": name}, f"{thing[:1].upper()}{thing[1:]}: off your {name} list.")
+        if (things := said.got(text)) and has("todo.board_done") and all(places := [self._list_with("", each) for each in things]):
+            for name, thing in places:
+                if (answer := self._now("todo.board_done", {"what": thing, "name": name}, "")) != "":
+                    return answer
+            self._steps = len(places)
+            return f"Off your {places[0][0]} list: {' and '.join(thing for _name, thing in places)}."
         if (found := said.for_a_list(text)) and has("todo.board_add") and (found[0].lower() == "shopping" or board_of(self.app, found[0])):
             name, things = found
             name = name[:1].upper() + name[1:]
@@ -1014,6 +1050,14 @@ class Talk:
             both = f"{', '.join(things[:-1]) + ' and ' if things[1:] else ''}{things[-1]}"
             return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
         return None
+
+    def _list_with(self, name: str, thing: str) -> tuple[str, str] | None:
+        """The one list on which this is still open, and the thing as it is written there."""
+        found = []
+        for each in filter(None, [list_meant(self.app, name)] if name else sorted(_boards(self.app).glob("*.txt"))):
+            if not each.is_symlink():
+                found += [(each.stem, one) for one in board(self.app, each.stem)["open"] if one.lower() == thing.lower()]
+        return found[0] if len(found) == 1 else None
 
     def _as_known(self, name: str) -> str:
         """The name of somebody she knows, when it was heard a little differently: "Bacash" is Bikash."""
@@ -1027,16 +1071,24 @@ class Talk:
         rows = [each for each in rows if not who or who.lower() in (str(each["fields"].get("who", "")).lower(), str(each["title"]).lower())]
         return rows[0] if len(rows) == 1 and rows[0]["open_amount"] >= amount else None
 
-    def _time_left(self) -> str:
+    def _timers(self) -> list[str]:
+        """What the running timers are for."""
+        told = [str(each["payload"].get("message", "")) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder"]
+        return [match[1] for each in told if (match := re.fullmatch(r"The timer for the (.+) is over", each))]
+
+    def _time_left(self, name: str = "") -> str:
         rows = sorted((each["due_at"], str(each["payload"]["message"])) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"]["message"]).startswith("The timer for "))
+        rows = [each for each in rows if not name or each[1] == f"The timer for the {name} is over"]
         if not rows:
             return "No timer is running."
         seconds = max(0, (datetime.fromisoformat(rows[0][0]) - datetime.now(timezone.utc)).total_seconds())
         left = f"{round(seconds / 60)} minutes" if seconds >= 90 else "about a minute" if seconds >= 45 else "less than a minute"
-        return f"{left[:1].upper()}{left[1:]} left on the timer{' that ends first' if rows[1:] else ''}."
+        return f"{left[:1].upper()}{left[1:]} left {'for the ' + name if name else 'on the timer'}{' that ends first' if rows[1:] else ''}."
 
     def _taken_back(self, text: str) -> str:
         """ "Cancel that", right after something was done without a question, means that and not "be quiet"."""
+        if (kind := {"calendar.add_event": "event", "calendar.move": "event", "calendar.edit_event": "event", "reminder.set": "reminder", "reminder.move": "reminder"}.get(self._agreed)) and re.fullmatch(r"(?:please )?cancel (?:that|it)(?: please)?", words(text)):
+            return f"Cancel that {kind}."  # right after a yes to it. It asks which one and whether, as always
         return "Undo that." if self._did and set(self._did) <= DONE_AT_ONCE and re.fullmatch(r"(?:please )?cancel (?:that|it)(?: please)?", words(text)) else text
 
     def _keeps_on(self, text: str) -> bool:

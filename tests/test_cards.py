@@ -55,6 +55,7 @@ ASKED = {
     "money.correct": {"what": "tea", "amount": "120"},
     "money.forget": {"what": "tea"},
     "money.import": {"path": "~/Downloads/bank.csv", "currency": "NPR"},
+    "wellbeing.add": {"mood": 3, "sleep_hours": "6.5"},
     "money.spent": {"amount": "350", "what": "taxi"},
     "nepal.abroad": {"city": "Lisbon"},
     "nepal.feed": {"name": "weather", "on": True},

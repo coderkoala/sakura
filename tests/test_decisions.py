@@ -12,6 +12,8 @@ from unittest import mock
 from support import make_app, make_config
 from test_offline_ux import unreachable_config
 
+from sakura.system import local_timezone_name
+from sakura.capabilities import CapabilityError
 from sakura import fleet, instant_caps, planner, shell_context
 from sakura.capabilities import ArgValidationError
 from sakura.cli import build_parser
@@ -204,6 +206,8 @@ class AskConversationTests(unittest.TestCase):
             self.assertEqual(summer["converted_utc"], "2026-07-01T13:00:00+00:00")
             self.assertEqual(summer["source_utc_offset"], "+02:00")
             self.assertIn("22:00", cap.answer_fn(ctx, {}, summer))
+            with self.assertRaises(CapabilityError):  # without the other place it is no answer to say the same time again
+                cap.run(ctx, cap.validate({"when": "21:00", "from_zone": local_timezone_name()}))
             here = cap.run(ctx, cap.validate({"when": "15:00", "from_zone": "berlin", "to_zone": "here"}))
             self.assertTrue(here["supported"])
             self.assertEqual(here["source_utc_offset"], "+01:00")

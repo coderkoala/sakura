@@ -500,7 +500,11 @@ def _lookup_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         for item in ctx.records.list(words=" ".join(terms))[:20]:  # what is only called so: "the gate thing" is a task
             if all(each["id"] != item["id"] for each in record_results) and all(term in item["title"].casefold() for term in terms):
                 record_results.append({"kind": "record", "id": item["id"], "text": f"{item['title']} ({item['kind']}" + (f", due {item['next_due']}" if item.get("next_due") else "") + ")"})
-    results = [*record_results[:3], *document_results[:3], *note_results[:3], *file_results[:6]]
+    # A file that is called so: "the invoice from Himal Traders", also when some other file has these words in it.
+    called = [each for each in named([each for each in terms if len(each) >= 4][:4]) if sum(term in Path(each).name.casefold() for term in terms) >= 2]
+    name_results = [{"kind": "file", "path": each, "line": 0, "text": f"called {Path(each).name}: read it with files.read"} for each in called[:2]]
+    file_results = [each for each in file_results if each.get("path") not in called[:2] or each["kind"] != "file"]
+    results = [*record_results[:3], *name_results, *document_results[:3], *note_results[:3], *file_results[:6]]
     return {
         "query": query,
         "results": results,
