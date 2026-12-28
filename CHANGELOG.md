@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reminders and events can come every 2 hours, every other day, every 2 weeks or every 3 months. Before, "every two hours" was offered as every hour. Hourly ones can keep to hours of the day: "every hour between nine and five".
 - When you are speaking, "write me a packing list" is answered right away instead of being written into a file first, which was silent for half a minute and then needed a yes at the screen. "Save that as a file" keeps the answer that was just given, word for word, in Documents; "undo that" takes it away again. "Put that on my shopping list" takes over every line of a list she just gave.
 - A poem or another text that was asked for is no longer introduced with "Nothing was changed just now".
 - "Record a voice memo": Sakura writes down what you say until "that's all" and keeps it with your voice memos. "Never mind" throws it away, "undo that" takes it back. Only the words are kept, not the sound.

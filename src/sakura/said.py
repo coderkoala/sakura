@@ -112,6 +112,12 @@ def _on_days(text: str) -> tuple[str, str] | None:
 
 def _again(text: str) -> tuple[str, str] | None:
     """The first time and how often, from "every morning at eight" and "every Friday at 5 pm"."""
+    if match := re.fullmatch(r"every ([\w-]+) (minute|hour)s?", text.lower().strip()):  # begins that much later: "every two hours"
+        count = int(match[1]) if match[1].isdigit() else 2 if match[1] in ("other", "second") else number(match[1])
+        minutes = (count or 0) * (60 if match[2] == "hour" else 1)
+        return (f"+{minutes}m", f"{count} {match[2]}s") if 5 <= minutes <= 1440 and count and count > 1 else None
+    if text.lower().strip() == "every hour":
+        return "+60m", "hour"
     match = re.fullmatch(r"every (?:single )?(day|weekday|workday|morning|evening|night|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at (.+))?", " ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).split()))
     if match is None:
         return _on_days(text) or _monthly(text)
@@ -218,6 +224,20 @@ def _in_two_days(text: str) -> str:
     return re.sub(r"\b(?:on )?(?:the )?day after tomorrow\b", f"on {WEEK[(datetime.now().weekday() + 2) % 7]}", text, flags=re.I)
 
 
+_HOURS = re.compile(rf",? (?:between|from) (?P<a>{_HOUR})(?: (?P<ha>[ap]m))? (?:and|to|until|till) (?P<b>{_HOUR})(?: (?P<hb>[ap]m))?\b", re.I)
+
+
+def _day_hours(match: re.Match[str]) -> str | None:
+    """"09:00-17:00" for "between nine and five": it begins in the morning unless something else was said."""
+    first, last = clock(match["a"]), clock(match["b"])
+    if not first or not last:
+        return None
+    begin = first[0] % 12 + (12 if (match["ha"] or "").lower() == "pm" or not match["ha"] and first[0] in (12, 1, 2, 3, 4) else 0)
+    end = last[0] % 12 + (12 if (match["hb"] or "").lower() == "pm" or not match["hb"] and last[0] % 12 <= begin else 0)
+    end = end + 12 if not match["hb"] and end < 12 and end <= begin else end
+    return f"{begin:02d}:{first[1]:02d}-{end:02d}:{last[1]:02d}" if (begin, first[1]) < (end, last[1]) and end < 24 else None
+
+
 def reminder(text: str) -> dict[str, Any] | None:
     """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
     said = re.sub(r"(?: please)?[.!?]*$", "", _in_two_days(text).strip(), flags=re.I)
@@ -231,6 +251,16 @@ def reminder(text: str) -> dict[str, Any] | None:
         rest = turned
     tries = [(rest[3:each.start()], rest[each.start():].strip()) for each in re.finditer(r"\s", rest)] if rest.lower().startswith("to ") else \
         [(rest[each.end():], rest[:each.start()]) for each in re.finditer(r",? to ", rest)]
+    hours = None
+    if (window := _HOURS.search(rest)) and (hours := _day_hours(window)) is None:
+        return None
+    if hours:
+        rest = (rest[:window.start()] + rest[window.end():]).strip()
+        again = re.fullmatch(r"(?:to (?P<a>.+?) (?P<b>every .+)|(?P<c>every .+?),? to (?P<d>.+))", rest, re.I)
+        if not again or not (each := _again(again["b"] or again["c"])) or not each[0].startswith("+"):
+            return None
+        what = (again["a"] or again["d"]).strip(" ,.")
+        return {"message": what[:1].upper() + what[1:], "when": each[0], "every": each[1], "between": hours}
     for what, when in tries:
         if OFTEN.search(what):  # "pay rent on the first of every month" is not a title
             continue

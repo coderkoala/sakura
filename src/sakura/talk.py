@@ -514,7 +514,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "reminder.set": {"when", "alarm", "every", "between"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
     "files.pack": {"path", "more"}, "files.write": {"again"},
@@ -1208,7 +1208,8 @@ class Talk:
         if done == "":
             self._reminded = args
             made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
-            every = f"every {often(args['every'])}, first " if args.get("every") else ""
+            hours = f" between {' and '.join(args['between'].split('-'))}" if args.get("between") else ""
+            every = f"every {often(args['every'])}{hours}, first " if args.get("every") else ""
             if made and args.get("alarm"):
                 return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
             done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."

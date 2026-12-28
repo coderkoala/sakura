@@ -95,12 +95,20 @@ def _reminders(ctx: Any, zone: Any, first: date, days: int) -> dict[date, list[s
             if day >= last:
                 break
             if day >= first and day != seen:
-                out.setdefault(day, []).append(f"{due.astimezone(zone):%H:%M} {job['payload']['message']}")
+                out.setdefault(day, []).append(f"{due.astimezone(zone):%H:%M} {job['payload']['message']}{_through_the_day(job)}")
                 seen = day
             if not job["interval_seconds"]:
                 break
             due = next_time(due, job["interval_seconds"], job["payload"])
     return {day: sorted(each) for day, each in out.items()}
+
+
+def _through_the_day(job: dict[str, Any]) -> str:
+    if not job["interval_seconds"] or job["interval_seconds"] >= 86400:
+        return ""
+    from .doing import name_of  # that module uses this one
+
+    return f", every {name_of(job['interval_seconds'], None)}"
 
 
 def ahead_lines(days: list[dict[str, Any]]) -> list[str]:
@@ -117,7 +125,7 @@ def ahead_lines(days: list[dict[str, Any]]) -> list[str]:
             continue
         free = head if not rest and not each["holidays"] else None
         lines += [head + (":" if rest else ": free"), *rest]
-    return lines + ([f"Every day: {', '.join(daily)}"] if daily else [])
+    return lines + ([f"Every day: {'; '.join(what[6:] if ', every ' in what else what for what in daily)}"] if daily else [])
 
 
 # ---------------------------------------------------------------------------

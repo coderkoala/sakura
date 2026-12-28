@@ -32,6 +32,7 @@ from sakura.context import system_prompt
 from sakura.gateway import Gateway
 from sakura.hotkey import approval_text
 from sakura.instant import answer_now
+from sakura.jobs import next_time
 from sakura.planner import PlanResult
 from sakura.proc import CancelToken
 
@@ -1363,6 +1364,49 @@ class ApprovalTests(TalkCase):
             self.assertIn("I never press Enter. Please do that yourself, and go on.", self.mouth.spoken)
             child.return_value.stdout = '{"error": "it was not allowed at the screen", "token": ""}'
             self.assertIn("not allowed", self.talk("Hello.", "Again.")._at_once("Start dictation."))
+
+    def test_every_two_hours_is_not_every_hour(self):
+        talking = self.talk()
+        self.assertRegex(talking._at_once("Remind me to drink water every two hours."), r"^I will remind you every 2 hours, first .*: Drink water\.$")
+        [job] = [each for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]
+        self.assertEqual(job["interval_seconds"], 7200)
+        self.assertIn("every 2 hours", answer_now(self.app, "What reminders do I have?").answer)
+        for every, seconds, months, named in (("other day", 172800, None, "2 days"), ("2 weeks", 1209600, None, "2 weeks"), ("3 months", 90 * 86400, 3, "3 months"), ("90 minutes", 5400, None, "90 minutes"), ("month", 30 * 86400, 1, "month"), ("year", 365 * 86400, 12, "year")):
+            with self.subTest(every):
+                done = self.app.executor.execute("reminder.set", {"message": f"check {named}", "when": "2030-01-31 09:00", "every": every}, actor="user", source="deterministic", ctx=self.app.executor.context())
+                self.assertEqual((done.status, done.output["every"]), ("succeeded", named), done.error)
+                job = self.app.jobs.get(done.output["id"])
+                self.assertEqual((job["interval_seconds"], job["payload"].get("months") if months else None), (seconds, months))
+                self.assertIn(f"every {named}", answer_now(self.app, "What reminders do I have?").answer)
+        for every in ("minute", "2 minutes", "0 days"):
+            self.assertNotEqual(self.app.executor.execute("reminder.set", {"message": "x", "when": "+1h", "every": every}, actor="user", source="deterministic", ctx=self.app.executor.context()).status, "succeeded", every)
+
+    def test_only_in_the_hours_that_were_said(self):
+        talking = self.talk()
+        self.assertRegex(talking._at_once("Remind me to stretch every hour between nine and five."), r"^I will remind you every hour between 09:00 and 17:00, first .*: Stretch\.$")
+        [job] = [each for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]
+        due, hours = datetime.fromisoformat(job["due_at"]), []
+        for _ in range(20):
+            hours.append(due.astimezone().strftime("%H:%M"))
+            due = next_time(due, job["interval_seconds"], job["payload"])
+        self.assertTrue(all("09:00" <= each <= "17:00" for each in hours), hours)
+        self.assertGreaterEqual(hours.count("09:00"), 2, "the next day begins at nine")
+        self.assertIn("every hour between 09:00 and 17:00", answer_now(self.app, "What reminders do I have?").answer)
+        self.assertRegex(answer_now(self.app, "What do I have next week?").answer, r"Every day: Stretch, every hour$")
+        done = self.app.executor.execute("reminder.set", {"message": "x", "when": "+1h", "every": "day", "between": "9:00-17:00"}, actor="user", source="deterministic", ctx=self.app.executor.context())
+        self.assertIn("hours of the day are for", done.error)
+        move = lambda **args: self.app.executor.execute("reminder.move", {"what": "Stretch", **args}, actor="user", source="deterministic", ctx=self.app.executor.context())  # noqa: E731
+        for args, every in (({"between": "9:00-16:00"}, "hour between 09:00 and 16:00"), ({"every": "2 hours"}, "2 hours between 09:00 and 16:00"), ({"every": "day", "when": "10:00"}, "day")):
+            done = move(**args)
+            self.assertEqual((done.status, (done.output or {}).get("every")), ("succeeded", every), done.error)
+        self.assertIn("no hours of the day", move(between="9:00-16:00").error)
+
+    def test_an_event_every_two_weeks(self):
+        first = date.today() + timedelta(days=5)
+        done = self.app.executor.execute("calendar.add_event", {"summary": "Team", "start": f"{first}T10:00", "end": f"{first}T11:00", "repeats": "2 weeks"}, actor="user", source="deterministic", ctx=self.app.executor.context())
+        self.assertEqual(done.status, "succeeded", done.error)
+        days = [date.fromisoformat(each["start"][:10]) for each in self.app.calendar.list_events(from_date=first.isoformat(), to_date=(first + timedelta(days=30)).isoformat())]
+        self.assertEqual(days, [first + timedelta(days=each) for each in (0, 14, 28)])
 
     def test_two_things_on_a_list_are_joined_too(self):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")

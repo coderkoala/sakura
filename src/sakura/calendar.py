@@ -434,9 +434,12 @@ def repeat_rule(said: str) -> tuple[str, set[int]]:
     text = said.strip().lower()
     if text in REPEATS:
         return REPEATS[text], set(range(5)) if text == "weekday" else set()
+    if match := re.fullmatch(r"(?:every )?([1-9]\d?|two|three|four|six|other|second) (day|week|month|year)s?", text):
+        count = {"two": 2, "three": 3, "four": 4, "six": 6, "other": 2, "second": 2}.get(match[1]) or int(match[1])
+        return REPEATS[match[2]] + (f";INTERVAL={count}" if count > 1 else ""), set()
     days = {WEEKDAYS.index(each[:2].upper()) if re.fullmatch(r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?", each) else -1 for each in re.split(r"[,\s]+(?:and\s+)?", text) if each}
     if not days or -1 in days:
-        raise CalendarError(f"it repeats every {', '.join(REPEATS)}, or on weekdays such as monday,thursday")
+        raise CalendarError(f"it repeats every {', '.join(REPEATS)}, every 2 weeks and the like, or on weekdays such as monday,thursday")
     return "FREQ=WEEKLY;BYDAY=" + ",".join(WEEKDAYS[each] for each in sorted(days)), days
 
 
@@ -1268,7 +1271,7 @@ def calendar_capabilities() -> list[Capability]:
                 "description": ArgSpec("text", "optional notes", max_length=MAX_DESCRIPTION),
                 "location": ArgSpec("str", "optional place", max_length=MAX_LOCATION),
                 "timezone": tz_spec,
-                "repeats": ArgSpec("str", "only when it comes again and again: day, weekday, week, month, year, or its weekdays such as monday,thursday", max_length=80),
+                "repeats": ArgSpec("str", "only when it comes again and again: day, weekday, week, 2 weeks, month, year, or its weekdays such as monday,thursday", max_length=80),
             },
             normalize_fn=_add_words,
             answer_fn=lambda ctx, args, output: f"{output['event']['summary']} is in the calendar{' every ' + args['repeats'] + ', first' if args.get('repeats') else ''}: {_day_said(datetime.fromisoformat(output['event']['start_local']))} to {datetime.fromisoformat(output['event']['end_local']):%H:%M}.",
