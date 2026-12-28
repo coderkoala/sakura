@@ -21,6 +21,7 @@ from typing import Any
 RATE = 16_000
 WINDOW = 512  # what the speech detector looks at in one go
 LEAD = 0.35  # seconds from before the first sound, so that the first word is whole
+PATIENCE = 8000  # samples: so long a bad filter is still used, to end a word
 TAIL = 0.3  # seconds that are kept of the quieter speech after a sentence
 LONGEST = 30.0
 KOKORO = {"bella": 1, "nicole": 2, "sarah": 3, "sky": 4, "emma": 7, "isabella": 8}  # the female voices
@@ -342,7 +343,7 @@ def main() -> None:
     def samples(sound: bytes) -> Any:
         return numpy.frombuffer(sound, dtype="<i2").astype(numpy.float32) / 32768
 
-    filtered = False
+    filtered, worse = False, 0
     tell(event="ready")
     source = sys.stdin.buffer
     while True:
@@ -368,7 +369,8 @@ def main() -> None:
             silent, long = struct.unpack("<I", body[:4])[0], (len(body) - 4) // 3
             clean = without.next(samples(body[4 + long : 4 + 2 * long]), samples(body[4 + 2 * long :]))
             better = without.good_enough(silent) and clean is not None
-            if better != filtered and not near.speaking:  # not in the middle of a word: the two ways are not equally late
+            worse = worse + len(clean if clean is not None else without.made) if filtered and not better else 0
+            if better != filtered and (not near.speaking or worse > PATIENCE):  # not in the middle of a word: the two ways are not equally late. But a song that comes through is no word, and does not end
                 filtered = better
             new = without.made.astype(numpy.float32) if filtered else samples(body[4 : 4 + long])
         else:
