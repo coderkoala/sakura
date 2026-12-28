@@ -19,7 +19,7 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\b(?:cancel|delete|remove|forget|drop|clear|stop)\b.*\b(?:reminders?|alarms?|timers?)\b", ("reminder.cancel", "reminder.list")),
     (MOVES + r".*\b(?:reminders?|alarms?|timers?)\b", ("reminder.move",)),
     (r"\b(?:cancel|delete|remove|drop|clear|call off)\b.*\b(?:" + DAY + r"|appointment|meeting|event|call|everything|calendar)\b", ("calendar.cancel", "calendar.list")),
-    (MOVES + r".*\b(?:" + DAY + r"|hour|minutes|earlier|later|noon)\b", ("calendar.move",)),
+    (MOVES + r".*\b(?:" + DAY + r"|hours?|minutes|earlier|later|noon)\b|^(?:and )?(?:add|note) that (?:it'?s|it is|we meet|the meeting is) (?:at|in)\b", ("calendar.move",)),
     (ASKS + r"(?!.*\b(?:weather|rain|cold|hot|spen[dt]|due|news|remind)\b).*\b(?:i|my|we|our|me|there|busy|free|planned|look)\b.*\b" + DAY + r"\b|" + ASKS + r".*\b(?:does|is) " + DAY + r" look\b|\b(?:my|the) (?:calendar|schedule|agenda|day|week)\b"
      r"|(?:आज|भोलि|पर्सि|यो हप्ता).*(?:के|कति)", ("calendar.list",)),
     (r"\b(?:e-?mail|mail)\b(?!.*\b(?:address|unread|inbox)\b)(?=.*\b(?:that|about|to|him|her|them|know|saying|and)\b)|\b(?:write|draft|reply|answer) (?:to |a |an |him|her|them|back)|मेल", ("drafts.write",)),

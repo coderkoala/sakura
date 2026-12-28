@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from sakura import doing, instant, said
+from sakura import doing, instant, said, talk
 from sakura.builtins import default_registry
 from sakura.instant import answer_now, find_match
 from support import make_app
@@ -23,6 +23,24 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual((said.alarm(text) or {}).get("when"), when, text)
         for text in ("Set an alarm for seven", "Set an alarm for two tomorrow", "Set an alarm for twelve tomorrow", "Set an alarm for tomorrow evening at six"):
             self.assertIsNone(said.alarm(text), text)
+
+    def test_the_clock_before_the_day(self):
+        """It was set for nine, and the right time stood in its title."""
+        for text, what, when in (
+            ("Remind me to call the bank at three tomorrow.", "Call the bank", "tomorrow at 3:00 pm"), ("Remind me to call the bank at ten on Friday", "Call the bank", "on friday at 10:00 am"),
+            ("Remind me to call the bank at half past two tomorrow afternoon", "Call the bank", "tomorrow at 2:30 pm"), ("Remind me to pay rent at eight on Monday morning", "Pay rent", "on monday at 8:00 am"),
+            ("Remind me to buy milk at the shop tomorrow", "Buy milk at the shop", "tomorrow"), ("Remind me to be at one with nature tomorrow", "Be at one with nature", "tomorrow"),
+        ):
+            self.assertEqual(said.reminder(text), {"message": what, "when": when}, text)
+        self.assertIsNone(said.reminder("Remind me to call the bank at seven tomorrow"), "in the morning or in the evening?")
+
+    def test_another_time_right_after(self):
+        alarm, call = {"message": "Alarm", "when": "tomorrow at 6:30 am", "alarm": True}, {"message": "Call", "when": "at 11:00 am"}
+        for text, args, when in (("Make it seven.", alarm, "tomorrow at 7:00 am"), ("No, make it half past seven", alarm, "tomorrow at 7:30 am"), ("make it 8 pm", alarm, "tomorrow at 8:00 pm"), ("Make it two", alarm, None),
+                                 ("Make it one", call, "at 1:00 pm"), ("Make it louder", alarm, None), ("Make it an hour later", alarm, None), ("Make it four", {"message": "x", "when": "+20m"}, None)):
+            self.assertEqual((said.another_time(text, args) or {}).get("when"), when, text)
+        for text, minutes in (("Add five minutes.", 5), ("Ten more minutes, please", 10), ("Make it five minutes longer", 5), ("Make it five minutes", None), ("Add milk", None), ("Another two minutes", 2)):
+            self.assertEqual(talk.more_time(text), minutes, text)
 
     def test_a_whole_list(self):
         self.assertEqual(said.off_a_list("Remove the bread."), ("", "bread"))

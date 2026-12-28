@@ -223,6 +223,19 @@ def named_timer(text: str, again: bool = False) -> tuple[int, str] | None:
 OTHER_TIME = re.compile(r"(?:(?:no|wait|sorry|actually|oh|i meant) )*(?:(?:make|change|set) (?:it|that|the timer)(?: to| for)? )?(?P<n>[\w -]+?)(?: (?P<u>minute|hour)s?)?(?: instead)?(?: please)?")
 
 
+MORE_TIME = re.compile(r"(?:please )?(?:add|give (?:it|me)|make it) (?:another )?(?P<n>[\w -]+?) (?:more )?(?P<u>minute|hour)s?(?: (?:more|longer|extra))?(?: (?:to|on|for) (?:the|my) timer)?(?: please)?|(?P<n2>[\w-]+(?: [\w-]+)?) more (?P<u2>minute|hour)s?(?: please)?|another (?P<n3>[\w -]+?) (?P<u3>minute|hour)s?(?: please)?")
+TIMER_OFF = re.compile(r"(?:please )?(?:stop|cancel|end|turn off|switch off|delete) (?:the|my) timer(?: please)?")
+
+
+def more_time(text: str) -> int | None:
+    """The minutes in "add five minutes" and "five more minutes". "Make it five minutes" is another time and none on top."""
+    plain = words(text)
+    match = MORE_TIME.fullmatch(plain)
+    if match is None or plain.removeprefix("please ").startswith("make it") and not re.search(r"\b(?:more|longer|extra)\b", plain):
+        return None
+    return timer(f"timer for {match['n'] or match['n2'] or match['n3']} {match['u'] or match['u2'] or match['u3']}s")
+
+
 def other_timer(text: str) -> int | None:
     """"Actually, make that fifteen", when a timer was set just now."""
     plain = words(text)
@@ -456,7 +469,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "calendar.move": {"minutes", "place", "title"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
     "files.pack": {"path", "more"}, "files.write": {"again"},
@@ -576,6 +589,7 @@ class Talk:
         self._loads: Callable[[], None] | None = None  # what wakes the model. Made in the thread of the conversation: the database can be used in no other
         self._told_to_wait = False
         self._did: list[str] = []
+        self._reminded: dict[str, Any] | None = None  # the reminder or alarm that was set last without the model
         self._timed = False  # the last thing that was said set a timer
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
@@ -975,6 +989,13 @@ class Talk:
             return self._remembered(text, done)
         if was_timer and before == ["reminder.set"] and (minutes := other_timer(text)) is not None and self._undo_that("undo that", before) not in (None, "The last change cannot be taken back."):
             text, self._did = f"set a timer for {minutes} minutes", []
+        if (reminded := self._reminded) and before == ["reminder.set"] and (args := said.another_time(text, reminded)) and self._undo_that("undo that", before) not in (None, "The last change cannot be taken back.", "I left it as it is."):
+            self._did = []
+            return self._remembered(text, self._remind(args) or "That did not work.")
+        self._reminded = None
+        if (changed := self._timer_changed(text)) is not None:
+            self._timed = True
+            return self._remembered(text, changed)
         self._timed = named_timer(text, was_timer) is not None
         done = self._like_a_key(text, was_timer)
         return None if done is None else self._remembered(text, done)
@@ -1032,15 +1053,7 @@ class Talk:
         if letters := said.spelling(text):
             return letters
         if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
-            now = datetime.now(timezone.utc)
-            done = self._now("reminder.set", args, "")
-            if done == "":
-                made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
-                every = f"every {often(args['every'])}, first " if args.get("every") else ""
-                if made and args.get("alarm"):
-                    return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
-                done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
-            return done
+            return self._remind(args)
         if (args := said.later(text)) and args["what"] != "sleep" and has("time.later"):  # sleep stops the alarms too, so it takes a yes
             done = self._now("time.later", args, "")
             if done == "":
@@ -1120,6 +1133,32 @@ class Talk:
         who = self._as_known(who) if who else ""
         rows = [each for each in rows if not who or who.lower() in (str(each["fields"].get("who", "")).lower(), str(each["title"]).lower())]
         return rows[0] if len(rows) == 1 and rows[0]["open_amount"] >= amount else None
+
+    def _remind(self, args: dict[str, Any]) -> str | None:
+        now = datetime.now(timezone.utc)
+        done = self._now("reminder.set", args, "")
+        if done == "":
+            self._reminded = args
+            made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
+            every = f"every {often(args['every'])}, first " if args.get("every") else ""
+            if made and args.get("alarm"):
+                return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
+            done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
+        return done
+
+    def _timer_changed(self, text: str) -> str | None:
+        """"Add five minutes" and "stop the timer", when just one is running."""
+        more, off = more_time(text), TIMER_OFF.fullmatch(words(text)) is not None
+        if more is None and not off:
+            return None
+        rows = [each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"].get("message", "")).startswith("The timer for ")]
+        if len(rows) != 1 or not self.app.registry.has("reminder.move"):
+            return None
+        [row] = rows
+        if off:
+            return self._now("reminder.cancel", {"what": str(row["id"])}, "The timer is off.")
+        later = (datetime.fromisoformat(row["due_at"]) + timedelta(minutes=more or 0)).isoformat()
+        return self._now("reminder.move", {"what": str(row["id"]), "when": later}, "") or self._time_left()
 
     def _timers(self) -> list[str]:
         """What the running timers are for."""

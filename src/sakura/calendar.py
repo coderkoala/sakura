@@ -1049,7 +1049,7 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
         if ctx.actor == "model":  # it takes a stray yes for a second one
             same = [each for each in store.read_events() if each["summary"].casefold() == args["summary"].strip().casefold() and (datetime.fromisoformat(each["start"]), datetime.fromisoformat(each["end"])) == (start, end)]
             if same:
-                raise CalendarError(f"{same[0]['summary']!r} is in the calendar already at just this time. Nothing needs to be added")
+                raise CalendarError(f"{same[0]['summary']!r} is in the calendar already at just this time. Nothing needs to be added. To change its length, place or title: calendar.move")
     except CalendarError as exc:
         raise CapabilityError(str(exc)) from exc
     often = f" every {args['repeats']}, first" if args.get("repeats") else ""

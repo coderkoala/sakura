@@ -1211,6 +1211,19 @@ class ApprovalTests(TalkCase):
             self.assertEqual([hearing._dealt_with({"event": "heard"}) for _ in range(2)], [False, True])
         self.assertIn("ValueError while something was heard: broken", said.getvalue())
 
+    def test_a_running_timer_and_the_last_reminder_are_changed_at_once(self):
+        talking = self.talk()
+        due = lambda: [(each["payload"]["message"], each["due_at"]) for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]  # noqa: E731
+        talking._at_once("Set a timer for twenty minutes.")
+        before = datetime.fromisoformat(due()[0][1])
+        self.assertEqual(talking._at_once("Add five minutes."), "25 minutes left on the timer.")
+        self.assertEqual(datetime.fromisoformat(due()[0][1]) - before, timedelta(minutes=5))
+        self.assertEqual((talking._at_once("Stop the timer."), due()), ("The timer is off.", []))
+        self.assertIsNone(talking._at_once("Add five minutes."), "no timer runs")
+        self.assertIn("6:30 AM", talking._at_once("Set an alarm for six thirty tomorrow."))
+        self.assertIn("7 AM", talking._at_once("Make it seven."))
+        self.assertEqual(len(due()), 1, "the first one is gone")
+
     def test_two_things_on_a_list_are_joined_too(self):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")
         self.assertEqual(talk.in_a_row("Hello.\n- tea\n- sugar"), "Hello.\n- tea\n- sugar")

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: "remind me to call the bank at three tomorrow" was set for nine, with the text "Call the bank at three". Now it is three in the afternoon. "At seven tomorrow" could be either, so the model asks or decides.
+- An event can get another length, place or title: "make it two hours long", "add that it's at the Himalayan Cafe" (`calendar.move`).
+- Without the language model: "make it seven" right after an alarm or a reminder, "add five minutes" and "stop the timer".
 - Fixed: "cancel the alarm", said while Sakura asked whether to move it, was taken for a no to moving it. She said "Okay, I won't do that", and the alarm stayed. Now it is cancelled, after its own question.
 - "I have a headache" can be noted without a number from 1 to 10. "Set an alarm for six thirty tomorrow" is set at once.
 - Lists by voice: "start a shopping list with milk, bread and eggs", "remove the bread" and "clear the list" work at once, without a question for each thing. "Undo that" brings a cleared list back.

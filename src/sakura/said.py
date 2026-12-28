@@ -139,6 +139,51 @@ def note(text: str) -> str | None:
     return what[:1].upper() + what[1:] + "."
 
 
+_HOUR = r"(?:\d{1,2}(?::\d{2})?|(?:half|quarter) past [a-z]+|(?:" + "|".join(sorted((word for word, value in ONES.items() if 1 <= value <= 12), key=len, reverse=True)) + r")(?:[ -](?:oh[ -])?(?:" + "|".join(sorted((*ONES, *TENS), key=len, reverse=True)) + r")(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?)?)"
+AT_ON = re.compile(rf"(?P<what>.+) (?:at|by|around) (?P<clock>{_HOUR})(?: o'?clock)?(?: (?P<half>[ap]m))?,? (?P<day>today|tomorrow|(?:(?:on|this|next) )?{_DAY})(?: (?P<part>morning|afternoon|evening|night))?", re.I)
+MAKE_IT = re.compile(rf"(?:(?:no|wait|sorry|actually|oh) )*(?:make|change|set|move) (?:it|that)(?: to| for| at)? (?P<clock>{_HOUR})(?: o'?clock)?(?: (?P<half>[ap]m))?(?: instead)?(?: please)?", re.I)
+
+
+def clock(text: str) -> tuple[int, int] | None:
+    """Hour and minute from "three", "six thirty", "half past six" and "3:30"."""
+    said = text.lower().replace("-", " ").strip()
+    if match := re.fullmatch(r"(\d{1,2})(?::(\d{2}))?", said):
+        hour, minute = int(match[1]), int(match[2] or 0)
+    elif match := re.fullmatch(r"(half|quarter) past ([a-z]+)", said):
+        hour, minute = ONES.get(match[2], 0), 30 if match[1] == "half" else 15
+    else:
+        first, _, rest = said.partition(" ")
+        hour, minute = ONES.get(first, 0), number(rest.removeprefix("oh ")) if rest else 0
+    return (hour, minute) if minute is not None and 1 <= hour <= 12 and minute < 60 else None
+
+
+def _by_day(text: str) -> str | None:
+    """"to call the bank at three tomorrow" with the day first and the half of the day, "" when nobody can know it, and None when it is said in another way."""
+    if not (match := AT_ON.fullmatch(text)):
+        return None
+    if not (at := clock(match["clock"])):
+        return ""
+    hour, minute = at
+    half = (match["half"] or {"morning": "am", "afternoon": "pm", "evening": "pm", "night": "pm"}.get((match["part"] or "").lower()) or ("pm" if hour in (12, 1, 2, 3, 4, 5) else "am" if hour in (9, 10, 11) else "")).lower()
+    return f"{match['what']} {match['day']} at {hour}:{minute:02d} {half}" if half else ""  # at seven: in the morning or in the evening?
+
+
+def another_time(text: str, args: dict[str, Any]) -> dict[str, Any] | None:
+    """"Make it seven", right after an alarm or a reminder with a clock: the same with that time."""
+    plain = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"[.!]*$", "", text.strip().replace(",", "")), flags=re.I)
+    match, was = MAKE_IT.fullmatch(plain), re.fullmatch(r"(?P<day>.*?\b)?at (?P<hour>\d{1,2})(?::\d{2})? ?(?P<half>[ap]m)", str(args.get("when")), re.I)
+    if not match or not was or not (at := clock(match["clock"])):
+        return None
+    hour, minute = at
+    half = (match["half"] or was["half"]).lower()
+    if not match["half"] and half == "am" and hour in (12, 1, 2, 3, 4, 5):
+        if args.get("alarm"):
+            return None
+        half = "pm"  # from eleven to one is no way into the night
+    when = _when(f"{was['day'] or ''}at {hour}:{minute:02d} {half}")
+    return {**args, "when": when} if when else None
+
+
 def reminder(text: str) -> dict[str, Any] | None:
     """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
     said = re.sub(r"(?: please)?[.!?]*$", "", text.strip(), flags=re.I)
@@ -146,6 +191,10 @@ def reminder(text: str) -> dict[str, Any] | None:
     if MORE_TO_DO.search(said) or not (match := REMIND.fullmatch(said)):
         return None
     rest = match["rest"]
+    if rest.lower().startswith("to ") and (turned := _by_day(rest)) is not None:
+        if not turned:
+            return None  # else it would come at nine, with the right time in its title
+        rest = turned
     tries = [(rest[3:each.start()], rest[each.start():].strip()) for each in re.finditer(r"\s", rest)] if rest.lower().startswith("to ") else \
         [(rest[each.end():], rest[:each.start()]) for each in re.finditer(r",? to ", rest)]
     for what, when in tries:

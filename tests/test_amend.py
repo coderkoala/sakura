@@ -51,6 +51,11 @@ class AmendTests(unittest.TestCase):
         event = self.do("calendar.move", what="the dentist appointment", day=later.isoformat())["event"]
         start, end = (datetime.fromisoformat(event[key]) for key in ("start", "end"))
         self.assertEqual((start.date(), f"{start:%H:%M}", end - start), (later, "10:30", timedelta(minutes=15)))
+        self.assertRegex(self.ask("calendar.move", what="dentist", minutes=60, place="Patan").preview["effect"], r"^change 'Dentist' on .*10:30 to 10:45: it ends at 11:30, its place is Patan\. Nobody")
+        longer = self.do("calendar.move", what="dentist", minutes=60, place="Patan", title="Dentist and lunch")["event"]
+        self.assertEqual((longer["title"], longer["place"], longer["start"], longer["end"][11:16]), ("Dentist and lunch", "Patan", event["start"], "11:30"))
+        self.do("undo.last")
+        self.assertEqual(self.do("calendar.move", what="dentist", minutes=15)["event"]["title"], "Dentist")
         self.do("calendar.cancel", what="team call")
         self.assertEqual(self.titles(), ["Dentist"])
         self.do("undo.last")

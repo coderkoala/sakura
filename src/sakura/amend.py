@@ -101,16 +101,31 @@ def _event(ctx: CapabilityContext, what: str) -> dict[str, Any]:
 def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], datetime, datetime]:
     old = _event(ctx, args["what"])
     start, end = (datetime.fromisoformat(old[key]) for key in ("start", "end"))
-    if not args.get("day") and not args.get("time"):
-        raise CapabilityError("say the new day, the new time, or both")
+    if not any(args.get(each) for each in ("day", "time", "minutes", "place", "title")):
+        raise CapabilityError("say what is new: the day, the time, the length in minutes, the place or the title")
+    if args.get("all") and (args.get("place") or args.get("title")):
+        raise CapabilityError("the place and the title can only be changed for one time of an event that repeats")
     day = parse_day(args["day"], city_today()) if args.get("day") else start.date()
     clock = [int(each) for each in args["time"].split(":")] if args.get("time") else [start.hour, start.minute]
     if clock[0] > 23 or clock[1] > 59:
         raise CapabilityError("the time is given as 14:30")
     new = start.replace(year=day.year, month=day.month, day=day.day, hour=clock[0], minute=clock[1])
-    if new <= datetime.now(timezone.utc):
+    if new != start and new <= datetime.now(timezone.utc):
         raise CapabilityError(f"{new:%A %-d %B, %H:%M} is over already")
-    return old, new, new + (end - start)
+    return old, new, new + (timedelta(minutes=args["minutes"]) if args.get("minutes") else end - start)
+
+
+def _new_place(args: dict[str, Any]) -> dict[str, str]:
+    return {name: args[key].strip() for key, name in (("place", "location"), ("title", "summary")) if args.get(key)}
+
+
+def _move_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    old, start, end = _moved(ctx, args)
+    more = [f"{'its place is' if key == 'place' else 'it is called'} {args[key].strip()}" for key in ("place", "title") if args.get(key)]
+    if start.isoformat() == datetime.fromisoformat(old["start"]).isoformat():
+        length = [f"it ends at {end:%H:%M}"] if args.get("minutes") else []
+        return {"mutates": True, "effect": f"change {old['title']!r} on {_said(old)}: {', '.join([*length, *more]) or 'nothing new'}{_how_many(old, args)}. Nobody else is told"}
+    return {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}{''.join(f', {each}' for each in more)}{_how_many(old, args)}. Nobody else is told"}
 
 
 def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -120,10 +135,10 @@ def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         event = _shown(ctx.calendar.from_now_on(old["uid"], start.isoformat(), end.isoformat()))
     elif "#" in old["uid"]:  # only this time of one that repeats
         whole = ctx.calendar.skip(old["uid"])
-        event = _shown(ctx.calendar.add_event(whole["summary"], start.isoformat(), end.isoformat(), description=whole["description"], location=whole["location"]))
+        event = _shown(ctx.calendar.add_event(**{"summary": whole["summary"], "location": whole["location"], **_new_place(args)}, start=start.isoformat(), end=end.isoformat(), description=whole["description"]))
     else:
-        event = _shown(ctx.calendar.edit_event(old["uid"], start=start.isoformat(), end=end.isoformat()))
-    return {"event": event, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"move {old['title']!r} to {_said(event)}"}
+        event = _shown(ctx.calendar.edit_event(old["uid"], start=start.isoformat(), end=end.isoformat(), **_new_place(args)))
+    return {"event": event, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"move {old['title']!r} to {_said(event)}" if event["start"] != old["start"] else f"change {old['title']!r} on {_said(event)}"}
 
 
 def _was_moved(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -242,11 +257,12 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
              {"from_day": ArgSpec("str", "today, tomorrow, friday or 2026-12-31; else from today", max_length=30), "to_day": ArgSpec("str", "the last day; else that one day, or a week from today", max_length=30)},
              "read the calendar", lambda ctx, args: {"items": _events(ctx, args), **({"trips": trips} if (trips := _trips(ctx, args)) else {})}, lambda ctx, args, output: [f"- {_said(each)}: {each['title']}" for each in output["items"]] + [f"- {each['from']} to {each['until']}: {each['title']}, a trip" for each in output.get("trips", ())] or ["Nothing is in the calendar then."],
              (("what is in my calendar", {}), ("what is in my calendar tomorrow", {"from_day": "tomorrow"}), ("show my events", {}), ("what's on this week", {})), ("calendar", "events", "appointments", "this week", "busy", "free", "हप्ता")),
-        make("calendar.move", "Move an event in the calendar to another day or time. What is not said stays as it is, and so does its length.",
+        make("calendar.move", "Change an event in the calendar: another day, time, length, place or title. What is not said stays as it is.",
              {"what": event, "day": ArgSpec("str", "the new day: wednesday, tomorrow or 2026-12-31", max_length=30), "time": ArgSpec("str", "the new time, 24 hours, as 14:30", pattern=r"\d{1,2}:\d{2}"),
+              "minutes": ArgSpec("int", "how long it is now", min_value=5, max_value=1440), "place": ArgSpec("str", "where it is", max_length=200), "title": ArgSpec("str", "its new name", max_length=200),
               "all": ArgSpec("bool", "of an event that repeats, also every later time: \"from now on\", \"always\"")},
-             lambda args, ctx: (lambda old, start, end: {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}{_how_many(old, args)}. Nobody else is told"})(*_moved(ctx, args)),
-             _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}{', and the same way every time after it' if args.get('all') and '#' in output['event']['uid'] else ''}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
+             _move_effect,
+             _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}{', and the same way every time after it' if args.get('all') and '#' in output['event']['uid'] else ''}{', at ' + output['event']['place'] if args.get('place') else ''}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
         make("calendar.cancel", "Take an event out of the calendar.", {"what": event, "all": ArgSpec("bool", "of an event that repeats, every time of it and not only the next one")},
              lambda args, ctx: (lambda old: {"mutates": True, "effect": f"take {old['title']!r} {_which_times(old, args)} out of the calendar. Nobody else is told"})(_event(ctx, args["what"])),
              _cancel, _was_cancelled, lambda ctx, args, output: f"{output['event']['title']} {_which_times(output['event'], args)} is out of the calendar.", "?undo", ("cancel the meeting", "cancel the appointment", "delete the event")),
