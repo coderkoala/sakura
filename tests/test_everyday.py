@@ -6,7 +6,7 @@ from test_instant import InstantCase
 
 from sakura import threads
 from sakura.contacts import city_today
-from sakura.everyday import meant
+from sakura.everyday import closest, meant
 from sakura.records import line
 
 MONDAY = date(2026, 12, 28)
@@ -37,6 +37,10 @@ class MeantTests(InstantCase):
 
 
 class AnswerTests(InstantCase):
+    def test_a_name_that_was_heard_a_little_differently(self):
+        for heard, names, wanted in (("Bacash", ["Bikash", "Asha"], "Bikash"), ("Romesh", ["Ramesh"], "Ramesh"), ("Sunita", ["Sanat"], None), ("Usha", ["Asha"], None), ("Bacash", ["Bikash", "Bikesh"], None), ("Hari", ["Hira"], None)):
+            self.assertEqual(closest(heard, names, least=0.8), wanted, heard)
+
     def test_what_is_known_is_said(self):
         self.app.contacts.add("Asha Rai", phones=["+9779800000001"], birthday="01-03")
         self.app.contacts.add("Ram Karki")

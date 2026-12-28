@@ -293,7 +293,24 @@ class ConversationTests(TalkCase):
                 talking = self.talk("One.", session=session)
                 with mock.patch.object(talking, "_at_once", return_value=None):
                     talking.converse(once=True)
-                self.assertEqual((session.asked, seen), (asked, [stopped]))
+                self.assertEqual(([each.partition("\n")[0] for each in session.asked], seen), (asked, [stopped]))
+                self.assertEqual("“One.”" in session.asked[-1], stopped)  # a change comes with what it changes
+
+    def test_nothing_that_is_said_while_she_thinks_is_lost(self):
+        session = Session()
+
+        def ask(text, cancel_token=None):
+            session.asked.append(text)
+            if text == "One.":
+                for heard in ("I spent forty rupees on tea.", "What time is it?", "He gave me back two hundred."):
+                    self.mouth.on_event({"event": "heard", "text": heard, "began": 9.0})
+            return PlanResult("succeeded", answer="Two.")
+
+        session.ask = ask
+        talking = self.talk("One.", session=session)
+        with mock.patch.object(talking, "_at_once", return_value=None):
+            talking.converse(once=True)
+        self.assertEqual(session.asked, ["One.", "I spent forty rupees on tea.", "What time is it?", "He gave me back two hundred."])
 
     def test_in_a_conversation_her_name_is_not_needed_to_interrupt(self):
         for only_others, asked in ((True, ["One.", "No, I meant Friday."]), (False, ["One."])):
@@ -856,6 +873,16 @@ class ApprovalTests(TalkCase):
             dialog.write_text("#!/bin/sh\nexit 0\n")
             self.assertIs(talk_cli._decide_on_desktop(payload, threading.Event()), True)
 
+    def test_an_addition_over_her_question_keeps_the_first_part(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        talking = self.talk()
+        payload = talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))
+        talking.session, talking._all_mine, talking._wanted, self.mouth.hears_only_others = Session(), True, "Remind me of tea.", True
+        self.mouth.during = {"remind": "And one to buy stamps.", "Remind": "And one to buy stamps."}
+        self.assertIs(talking.approve(payload), False)
+        talking._ask(talking._next, CancelToken())
+        self.assertIn("And one to buy stamps.\n(This changes or adds to my last request, which is not done: “Remind me of tea.”", talking.session.asked[0])
+
     def test_what_is_left_out_or_added_is_no_yes(self):
         for text in ("Take the rice off again.", "Leave out the salt.", "Leave the salt out.", "And milk too.", "Yes, and milk.", "Also add milk.", "Remove the rice.", "Yes, but without the rice."):
             self.assertTrue(talk.amends(text), text)
@@ -866,9 +893,10 @@ class ApprovalTests(TalkCase):
         self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
         self.assertEqual(talking._next, "Take the tea off again.")
         talking.session = Session()
+        talking._wanted = "Remind me of tea and cake."
         talking._ask(talking._next, CancelToken())  # the model hears what it belongs to, once
         talking._ask("What time is it?", CancelToken())
-        self.assertIn("Take the tea off again.\n(This changes or adds to what you just asked me about.", talking.session.asked[0])
+        self.assertIn("Take the tea off again.\n(This changes or adds to my last request, which is not done: “Remind me of tea and cake.”", talking.session.asked[0])
         self.assertEqual(talking.session.asked[1:], ["What time is it?"])
 
     def test_what_was_lent_is_noted_and_taken_back(self):
@@ -887,6 +915,12 @@ class ApprovalTests(TalkCase):
         for wanted in ("Noted: 200 rupees back from Bikash. 300 are still open.", "Undone", "Noted: 100 rupees paid back to Ram. All of it is settled."):
             self.assertIn(wanted, heard)
         self.assertEqual({each["title"]: each["open_amount"] for each in self.app.records.list("owed")}, {"Bikash": 300, "Ram": 0, "Asha": 50})
+        self.mouth.spoken.clear()
+        self.talk("Bacash gave me back 100.", "Goodbye.", session=session).converse()  # as it was heard once
+        self.assertEqual(self.mouth.spoken[0], "Noted: 100 rupees back from Bikash. 200 are still open.")
+        for asked, wanted in (("How much does Bicash owe me?", "Bikash owes you 200 rupees."), ("How much do I owe Ram?", "Nothing any more. You have paid Ram back."), ("Does Asha owe me anything?", "Asha owes you 50 rupees.")):
+            self.assertEqual(answer_now(self.app, asked).answer, wanted)
+        self.assertIsNone(answer_now(self.app, "How much does he owe me?"))
 
     def test_words_between_the_words(self):
         for text, wanted in (("Um, can you, uh, set a timer for, let's say, ten minutes?", "can you set a timer for ten minutes?"), ("Add eggs, um, milk and bread.", "Add eggs, milk and bread."), ("Let's say ten.", "Let's say ten.")):
@@ -900,7 +934,7 @@ class ApprovalTests(TalkCase):
         talking = self.talk("I read twenty pages of Sapiens today.", "Yes.")
         talking._all_mine = True
         self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), True)
-        self.assertEqual((self.mouth.spoken[-1], talking._after), ("Yes, or no?", "I read twenty pages of Sapiens today."))
+        self.assertEqual((self.mouth.spoken[-1], talking._after), ("Yes, or no?", ["I read twenty pages of Sapiens today."]))
 
     def test_what_cannot_be_undone_is_decided_on_the_screen(self):
         self.assertFalse(self.decide("shell.run", {"command": "echo hello"}, "Yes.", "Yes."))

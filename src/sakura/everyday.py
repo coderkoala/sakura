@@ -103,15 +103,45 @@ def _due(output: dict[str, Any]) -> str | None:
 PAGE = re.compile(r"(?:how far (?:am i|did i get|have i (?:got|gotten|read)) (?:with|in|into)|(?:what|which) page am i on in) (?:the book )?(?P<what>[^?]{1,80}?)|where am i in (?:the book )(?P<what2>[^?]{1,80}?)")
 
 
-def closest(heard: str, names: list[str]) -> str | None:
+def bones(word: str) -> str:
+    """The consonants, as they sound: sakura, secura, sarkora, sakhara and secure are the same."""
+    word = re.sub(r"ck|q|kh|c(?![eiyh])", "k", word.lower())
+    word = re.sub(r"(?<=[aeiou])[rl](?=k)", "", word)  # Saa-ku-ra: a long a is often written ar or al
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[^a-z]|[aeiouwy]", "", word))
+
+
+def closest(heard: str, names: list[str], least: float = 0.75) -> str | None:
     """Whose name was meant, when it was not heard well: "a share" is Asha. None when two are about as close."""
     def plain(name: str) -> str:
         return re.sub(r"[^\w]+", "", name.casefold())
 
-    scores = sorted(((max(SequenceMatcher(None, plain(heard), plain(part)).ratio() for part in {name, name.split()[0]}), name) for name in names if name.strip()), reverse=True)
-    if not scores or scores[0][0] < 0.75 or len(scores) > 1 and scores[1][0] > scores[0][0] - 0.1:
+    def alike(part: str) -> float:
+        letters = SequenceMatcher(None, plain(heard), plain(part)).ratio()
+        one_word = " " not in heard.strip() + part and part[:1].casefold() == heard[:1].casefold()
+        return max(letters, 0.85) if one_word and letters > 0.6 and len(bones(part)) > 2 and bones(part) == bones(heard) else letters  # Bacash and Bikash
+
+    scores = sorted(((max(alike(part) for part in {name, name.split()[0]}), name) for name in names if name.strip()), reverse=True)
+    same = {name for name in names if name.strip() and len(bones(heard)) > 2 and bones(name.split()[0]) == bones(heard)}
+    if len(same) > 1 and scores[0][0] < 1:  # Bikash and Bikesh: a vowel does not decide between two people
+        return None
+    if not scores or scores[0][0] < least or len(scores) > 1 and scores[1][0] > scores[0][0] - 0.1:
         return None
     return scores[0][1]
+
+
+OWES = re.compile(r"(?:how much (?:money )?(?:does|do) (?P<who>[\w'-]+)(?: still)? owe me|how much (?:money )?do i(?: still)? owe (?P<who2>[\w'-]+)|does (?P<who3>[\w'-]+)(?: still)? owe me (?:anything|money|something))")
+
+
+def _owed(who: str, to_me: bool) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        rows = [each for each in output["items"] if (each["fields"]["direction"] == "to me") == to_me]
+        name = closest(who, sorted({str(each["fields"]["who"]) for each in rows}))
+        rows = [each for each in rows if each["fields"]["who"] == name]
+        if not rows or any(each["fields"].get("currency", "NPR") != "NPR" for each in rows):
+            return None  # nobody of that name, or money that does not add up: the model looks
+        left = sum(each["open_amount"] for each in rows)
+        return f"{name} owes you {left:,g} rupees." if to_me and left else f"You owe {name} {left:,g} rupees." if left else f"Nothing any more. {name} has paid it all back." if to_me else f"Nothing any more. You have paid {name} back."
+    return say
 
 
 def _who(match: re.Match[str]) -> str:
@@ -161,6 +191,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("contacts.card", {"name": _who(match)}, _of_a_person("number"))
     if (match := BIRTHDAY.fullmatch(plain)) and _person(_who(match)):
         return Everyday("contacts.card", {"name": _who(match)}, _of_a_person("birthday"))
+    if match := OWES.fullmatch(plain):
+        return Everyday("records.list", {"kind": "owed"}, _owed(match["who"] or match["who2"] or match["who3"], not match["who2"]))
     if BILLS.fullmatch(plain):
         return Everyday("records.due", {"days": 30}, lambda output: None if not isinstance(output.get("items"), list) else _bills(output))
     if match := DUE.fullmatch(plain):

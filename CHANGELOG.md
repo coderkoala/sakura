@@ -70,6 +70,7 @@
 - `files.pack` puts several files or folders into one zip.
 - Voice: "can you, uh, set a timer for, let's say, ten minutes" is a timer at once. "Take the rice off again" or "and milk too", said to a question, changes the request; it was passed over.
 - Voice: "I lent Bikash 500 rupees" and "he gave me back 200" are noted at once, and "undo that" takes them back. "Can you ...?" and "a little" work for the quick requests too.
+- Voice: nothing that is said while she thinks or asks is lost, also not the second and third remark. "And one to buy stamps", said over her question, keeps the first part. "How much does Bikash owe me?" is answered at once, and a name that was heard a little differently is still the same person.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

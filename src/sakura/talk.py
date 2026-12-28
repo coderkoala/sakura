@@ -22,6 +22,7 @@ from . import alarm, said, truth
 from .capabilities import CapabilityError
 from .away import planned_acts
 from .doing import often
+from .everyday import bones, closest
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
@@ -105,6 +106,7 @@ SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
 ))
 
 
+ON_OFF = re.compile(r"(?:turn|switch) (?:it|that)(?: back)? (?P<way>on|off)(?: again| now)?(?: please)?")  # right after do not disturb, or after "mute"
 A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
 ASKS_NICELY = re.compile(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
 
@@ -120,17 +122,10 @@ def tidy(text: str) -> str:
     return " ".join(FILLERS.sub("", text.replace("<unk>", " ")).split())
 
 
-def _bones(word: str) -> str:
-    """The consonants, as they sound: sakura, secura, sarkora, sakhara and secure are the same."""
-    word = re.sub(r"ck|q|kh|c(?![eiyh])", "k", word.lower())
-    word = re.sub(r"(?<=[aeiou])[rl](?=k)", "", word)  # Saa-ku-ra: a long a is often written ar or al
-    return re.sub(r"(.)\1+", r"\1", re.sub(r"[^a-z]|[aeiouwy]", "", word))
-
-
 def _is_name(word: str, name: str, greeted: bool) -> bool:
     if word == name:
         return True
-    if _bones(word) != _bones(name) or word[:1] != name[:1] or "cc" in word or "ck" in word or word[-1] not in "aeiou" + name[-1]:  # soccer, sucker, Sarkar
+    if bones(word) != bones(name) or word[:1] != name[:1] or "cc" in word or "ck" in word or word[-1] not in "aeiou" + name[-1]:  # soccer, sucker, Sarkar
         return False
     alike = SequenceMatcher(None, word, name).ratio()
     return alike >= 0.5 if greeted else alike >= 0.6 and word[-1:] == name[-1:]
@@ -504,8 +499,8 @@ class Talk:
         self._timed = False  # the last thing that was said set a timer
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
-        self._changes = False  # whether that is about the question that was open
-        self._after: str | None = None  # said while Sakura was thinking or asking, about something else: it waits its turn
+        self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
+        self._after: list[str] = []  # said while Sakura was thinking or asking, about something else: each waits its turn
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
         self._offered = False  # to switch on what makes reminders come
         self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
@@ -536,16 +531,16 @@ class Talk:
             self._stop()
         elif self._all_mine and asked is None and self._token is not None and (not saying or self.ears.hears_only_others) and len(set(text.split()) - set(saying.split())) >= 2 and (amends(text) or NEW.match(text)):
             if amends(text):  # "no, it was six thousand", while she still thinks about five
-                self._next = tidy(event["text"])
+                self._next, self._changes = tidy(event["text"]), True
                 self._stop()
             else:
-                self._after = tidy(event["text"])
+                self._after.append(tidy(event["text"]))
         elif self._asking and len(plain.split()) <= 3 and plain not in saying and answer_of(plain) is False and not amends(plain):
             self._stop()  # a no counts at any time
         elif self._asking and answer_of(plain):
             self._early = True  # it does not count: the end was not heard yet. She says it, and asks again
         elif self._all_mine and asked is None and self.ears.hears_only_others and self._token is None and len(set(text.split()) - set(saying.split())) >= 2:
-            self._next = tidy(event["text"])  # in a conversation nobody has to be called to be interrupted
+            self._next, self._changes = tidy(event["text"]), self._asking and amends(text)  # in a conversation nobody has to be called to be interrupted
             self._stop()
         return True  # anything else is Sakura's own voice, or talk in the room
 
@@ -597,9 +592,9 @@ class Talk:
 
     def _ask(self, text: str, token: CancelToken) -> Any:
         """Ask, and when the model server had to be started for it, wait and ask again: nobody should have to say it twice."""
-        if self._changes:  # the model only sees that somebody said no, and would forget the rest of it
-            text = f"{text}\n(This changes or adds to what you just asked me about. Nothing of that is done. Ask me again for all of it together, with this change.)"
-        self._changes = False
+        if self._changes and self._wanted:  # the model only sees that somebody said no or broke off, and would forget the rest of it
+            text = f"{text}\n(This changes or adds to my last request, which is not done: “{self._wanted}”. Do all of it together, with this change.)"
+        self._changes, self._wanted = False, text if len(text) < 1500 else ""
         result = self.session.ask(text, cancel_token=token)
         if result.status != "model_unavailable" or not (result.model_start or {}).get("ok"):
             return result
@@ -635,6 +630,7 @@ class Talk:
             self._at_screen = True
             try:
                 decision = self.decide(payload)
+                self._wanted = "" if decision else self._wanted
                 return False if self.withdrawn.is_set() else decision
             finally:
                 self._at_screen = False
@@ -665,10 +661,11 @@ class Talk:
                 self._instead()
                 return False
             if said is not None:
+                self._wanted = "" if said else self._wanted  # from here on it is being done: a change after that is a request of its own
                 return said
             again = bool(WHAT.fullmatch(words(asked or heard)))
             if not asked and self._all_mine and TELLS.match(words(heard)):
-                self._after = tidy(heard)  # "I read twenty pages today": no answer, and not lost
+                self._after.append(tidy(heard))  # "I read twenty pages today": no answer, and not lost
             other = asked or (heard if self._all_mine and REQUESTS.match(words(heard)) else "")
             if other and not again and len(other.split()) > 2 and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
                 self.ears.say(["I leave that, then."])
@@ -765,6 +762,7 @@ class Talk:
             return " ".join(now)
         self.tell("you", text)
         if (done := self._at_once(text)) is not None:
+            self._changes, self._wanted = False, ""
             self.tell("sakura", done)
             self.say(done)
             return done
@@ -816,6 +814,8 @@ class Talk:
             text = "undo that"
         if (done := self._undo_that(text, before)) is not None:
             return self._remembered(text, done)
+        if before in (["focus.quiet"], ["sound.mute"]) and (match := ON_OFF.fullmatch(words(text))) and (match["way"] == "off") == (before == ["focus.quiet"]):
+            text = "turn off do not disturb" if before == ["focus.quiet"] else "unmute"
         if before and set(before) <= DONE_AT_ONCE and YES.fullmatch(words(text)):  # a model would take it for a yes to doing it once more
             self._did = before
             return self._remembered(text, "It is done already.")
@@ -892,6 +892,8 @@ class Talk:
         if (args := said.expense(text)) and has("money.spent"):
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
         if (args := said.lent(text)) and has("records.add"):
+            name = self._as_known(args["title"])
+            args = {**args, "title": name, "fields": {**args["fields"], "who": name}}
             done = f"{args['title']} owes you {args['fields']['amount']}" if args["fields"]["direction"] == "to me" else f"you owe {args['title']} {args['fields']['amount']}"
             return self._now("records.add", {**args, "fields": json.dumps(args["fields"])}, f"Noted: {done} rupees.")
         if (back := said.paid_back(text)) and has("records.log") and (item := self._debt(*back)):
@@ -918,9 +920,15 @@ class Talk:
             return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
         return None
 
+    def _as_known(self, name: str) -> str:
+        """The name of somebody she knows, when it was heard a little differently: "Bacash" is Bikash."""
+        known = {str(each["fields"].get("who", "")) for each in self.app.records.list("owed")} | {each["name"].split()[0] for each in self.app.contacts.list() if each["name"].strip()}
+        return name if name in known else closest(name, sorted(known), least=0.8) or name
+
     def _debt(self, who: str, direction: str, amount: int) -> dict[str, Any] | None:
         """The one open debt that fits. With none or several the model asks."""
         rows = [each for each in self.app.records.list("owed") if each["fields"].get("direction") == direction and each["fields"].get("currency", "NPR") == "NPR" and (each.get("open_amount") or 0) > 0]
+        who = self._as_known(who) if who else ""
         rows = [each for each in rows if not who or who.lower() in (str(each["fields"].get("who", "")).lower(), str(each["title"]).lower())]
         return rows[0] if len(rows) == 1 and rows[0]["open_amount"] >= amount else None
 
@@ -1005,7 +1013,7 @@ class Talk:
             self._next = None
             self.answer(text)
             if self._next is None and self._after:
-                self._next, self._after = self._after, None
+                self._next = self._after.pop(0)
             if self._next is None:
                 return
             text = self._next or self._go_ahead()
