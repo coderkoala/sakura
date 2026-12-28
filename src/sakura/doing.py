@@ -152,7 +152,7 @@ def _reminded(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, An
 
 
 def _coming(ctx: CapabilityContext) -> list[dict[str, Any]]:
-    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"], **({"every": name} if (name := "weekday" if each["payload"].get("workdays") else named_days(each["payload"]["days"]) if each["payload"].get("days") else next((key for key, seconds in EVERY.items() if seconds == each["interval_seconds"]), "")) else {})} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
+    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"], **({"alarm": True} if each["payload"].get("alarm") else {}), **({"every": name} if (name := "weekday" if each["payload"].get("workdays") else named_days(each["payload"]["days"]) if each["payload"].get("days") else next((key for key, seconds in EVERY.items() if seconds == each["interval_seconds"]), "")) else {})} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
     return sorted(rows, key=lambda each: each["at"])
 
 

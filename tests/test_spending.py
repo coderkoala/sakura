@@ -225,8 +225,7 @@ class SpendingSummaryTests(SpendingCase):
                     self.assertEqual(answer.capability_id, "spending.summary")
                     expected_days = args.get("days", 30)
                     self.assertEqual(answer.args.get("days", 30), expected_days)
-                    self.assertIn("Spending — last ", answer.answer)
-                    self.assertIn("NPR:", answer.answer)
+                    self.assertRegex(answer.answer, r"(?s)Spending — last .*NPR:|rupees (?:today|in the last seven days), ")
                     self.assertTrue(answer.result.verification["passed"])
 
         res = self.run_cli("spending", "--on", "2026-12-26", "--days", "7", "--json")

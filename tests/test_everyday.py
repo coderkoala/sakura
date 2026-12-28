@@ -22,6 +22,59 @@ class MeantTests(InstantCase):
                 self.assertEqual((found.capability, found.args), ("brief.ahead", {"days": days, **({"from_day": first} if first else {})}))
         self.assertEqual(meant("am I free this weekend", date(2027, 1, 3)).args, {"days": 1})
 
+    def test_a_day_by_its_number(self):
+        for text, day in (("What do I have on Wednesday the thirtieth?", "2026-12-30"), ("What do I have on Tuesday the twelfth of January?", "2027-01-12"), ("Am I free on the 5th?", "2027-01-05"),
+                          ("What's on the thirty-first?", "2026-12-31"), ("Do I have anything on January 21st?", "2027-01-21"), ("What are my plans for the twenty first of March?", "2027-03-21"), ("What do I have on 3 May?", "2027-05-03")):
+            with self.subTest(text):
+                found = meant(text, MONDAY)
+                self.assertEqual((found.capability, found.args), ("brief.ahead", {"days": 1, "from_day": day}))
+        for text in ("What do I have on the thirtieth of February?", "Am I free on the 32nd?", "What do I have on the 12th of Poush?"):
+            with self.subTest(text):  # no such day
+                self.assertIsNone(meant(text, MONDAY))
+
+    def test_the_time_elsewhere(self):
+        for text, when, of, to in (("What time is it in London when it's nine in the evening here?", "21:00", "here", "london"), ("When it's 3 pm in New York, what time is it here?", "15:00", "new york", "here"),
+                                   ("What time is it here when it's half past eight in the morning in Tokyo?", "08:30", "tokyo", "here"), ("What time will it be in Berlin if it's 9:30 pm here?", "21:30", "here", "berlin"),
+                                   ("What time is it in London when it's twelve at night here?", "00:00", "here", "london"), ("What time is it in London when it's a quarter to one pm here?", "12:45", "here", "london")):
+            with self.subTest(text):
+                self.assertEqual(meant(text, MONDAY).args, {"when": when, "from_zone": of, "to_zone": to})
+        self.assertRegex(answer_now(self.app, "What time is it in Tokyo when it's nine in London?").answer, r"^1[78]:00 in Tokyo if it is the morning, 0[56]:00 if it is the evening\.$")
+        self.assertIsNone(meant("What time is it in London when it is dark here?", MONDAY))
+        same = self.app.executor.execute("time.convert", {"when": "21:00", "from_zone": "London", "to_zone": "London"}, actor="user", source="deterministic")
+        self.assertIn("nothing to convert", same.error)
+        day = city_today() + timedelta(days=3)
+        wrong = f"{day + timedelta(days=1):%A}"
+        self.assertIn(f"is a {day:%A}, not a {wrong}.", answer_now(self.app, f"What do I have on {wrong} the {day.day}th?").answer)
+        got = answer_now(self.app, "When it's 3 pm in Tokyo, what time is it in London?")
+        self.assertIn(got.answer, ("06:00 in London.", "07:00 in London."))
+
+    def test_who_owes_what(self):
+        self.assertEqual(answer_now(self.app, "Do I owe anyone anything?").answer, "No debt of yours is written down.")
+        for who, direction, amount in (("Asha", "to me", 500), ("Asha", "to me", 250), ("Ramesh", "by me", 1200)):
+            self.app.records.add("owed", f"{who} {amount}", fields={"who": who, "direction": direction, "amount": amount})
+        self.assertEqual(answer_now(self.app, "Who owes me money?").answer, "Asha owes you 750 rupees.")
+        self.assertEqual(answer_now(self.app, "Do I owe anybody money?").answer, "You owe Ramesh 1,200 rupees.")
+
+    def test_money_alarms_and_dates(self):
+        run = lambda name, args: self.app.executor.execute(name, args, actor="user", source="deterministic")  # noqa: E731
+        ask = lambda text: answer_now(self.app, text).answer  # noqa: E731
+        self.assertEqual(ask("How much have I spent today?"), "No spending is written down for today.")
+        run("money.spent", {"amount": "400", "what": "lunch"})
+        self.assertEqual(ask("What did I spend this week?"), "400 rupees in the last seven days, for lunch.")
+        for amount, what in (("50", "tea"), ("1200", "shoes")):
+            run("money.spent", {"amount": amount, "what": what})
+        self.assertEqual(ask("How much did I spend this week?"), "1,650 rupees in the last seven days, in 3 parts. The largest was 1,200 rupees for shoes.")
+        self.assertIn("1,650", ask("How much have I spent this month?"))
+        self.assertEqual(ask("When is my alarm?"), "No alarm is set.")
+        run("reminder.set", {"message": "call Asha", "when": "+20m"})
+        self.assertEqual(ask("When does my alarm go off?"), "No alarm is set. There are reminders, though.")
+        run("reminder.set", {"message": "Alarm", "when": "+90m", "alarm": True})
+        self.assertRegex(ask("How long until my alarm goes off?"), r"^(?:Today|Tomorrow) at \d\d:\d\d, in 1 hour and (?:29|30) minutes\.$")
+        self.assertRegex(ask("When is the next holiday?"), r", (?:in \d+ days|tomorrow), on ")
+        self.assertRegex(ask("What's the date in Nepali?"), r"^\w+, \d+ \w+ 20\d\d \(.+\)\.$")
+        self.assertEqual(meant("How many days until the fifteenth of January?", MONDAY).args, {"end": "2027-01-15"})
+        self.assertIsNone(meant("What did I spend on food this month?", MONDAY))
+
     def test_other_questions(self):
         for text, wanted, args in (("What's Asha's number?", "contacts.card", {"name": "asha"}), ("When is Asha Rai's birthday?", "contacts.card", {"name": "asha rai"}), ("When is the internet bill due?", "records.last", {"what": "internet"}),
                                    ("Do I have any reminders?", "reminder.list", {}), ("What do I need to buy?", "todo.board", {"name": "shopping"}), ("How have I been sleeping lately?", "wellbeing.trends", {}), ("Read my packing list, please.", "records.list", {"kind": "packing"}), ("Read the hardware list.", "todo.board", {"name": "hardware"}), ("What's left on my to-do list?", "todo.next", {}),

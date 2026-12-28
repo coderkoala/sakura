@@ -6,13 +6,21 @@ sentences that are made of "have", "do" and "I". Whatever does not fit goes on t
 
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from typing import Any, Callable
 
 from . import sites
+from .said import WEEK
 
 DAYS = r"today|tonight|this (?:morning|afternoon|evening)|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:on |at )?(?:the|this) weekend|(?:for |in )?(?:this|next|the) week"
+_NAMES = "january february march april may june july august september october november december".split()
+_NTH = {word: at for at, word in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(), 1)}
+_NTH |= {f"twenty {word}": 20 + at for word, at in list(_NTH.items())[:9]} | {"thirtieth": 30, "thirty first": 31}
+_DAY_OF = r"(?:\d{1,2}(?:st|nd|rd|th)|" + "|".join(sorted((each.replace(" ", "[ -]") for each in _NTH), key=len, reverse=True)) + ")"
+_MONTH = "|".join(_NAMES)
+DATED = rf"(?:on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day )?(?:the {_DAY_OF}(?: (?:of )?(?:{_MONTH}))?|(?:\d{{1,2}}|{_DAY_OF}) (?:of )?(?:{_MONTH})|(?:{_MONTH}) (?:the )?(?:\d{{1,2}}|{_DAY_OF}))"
+DAYS = rf"{DATED}|{DAYS}"
 PLANS = re.compile(
     rf"what (?:do i have|have i got|do i have got)(?: (?:to do|planned|on|going on|coming up))? (?:for |on )?(?P<a>{DAYS})"
     rf"|what (?:do i need|do i have|have i got) to do (?P<b>{DAYS})"
@@ -46,6 +54,19 @@ class Everyday:
     say: Callable[[dict[str, Any]], str | None] | None = None  # else what the capability says itself
 
 
+def _dated(named: str, today: date) -> date | None:
+    """ "Tuesday the twelfth of January", "the fifth": the next day of that number, None when there is none. Which weekday was said does not matter here."""
+    words = named.replace("-", " ").removeprefix("on ")
+    month = next((at for at, each in enumerate(_NAMES, 1) if re.search(rf"\b{each}\b", words)), None)
+    digits = re.search(r"\d+", words)
+    number = int(digits[0]) if digits else next((_NTH[each] for each in sorted(_NTH, key=len, reverse=True) if re.search(rf"\b{each}\b", words)), 0)
+    for ahead in range(366 if month else 62):
+        day = today + timedelta(days=ahead)
+        if day.day == number and month in (None, day.month):
+            return day
+    return None
+
+
 def _days(named: str, today: date) -> tuple[date, int]:
     """The first day that is meant, and how many."""
     if named.startswith(("today", "tonight")) or re.fullmatch(r"this (?:morning|afternoon|evening)", named):
@@ -63,16 +84,16 @@ def _days(named: str, today: date) -> tuple[date, int]:
     return parse_day(re.sub(r"^(?:on|this|next) ", "", named), today), 1
 
 
-def _one_day(today: date) -> Callable[[dict[str, Any]], str | None]:
+def _one_day(today: date, first: str = "") -> Callable[[dict[str, Any]], str | None]:
     def say(output: dict[str, Any]) -> str | None:
         from .threads import ahead_lines
 
         [each] = output["items"]
         day = date.fromisoformat(each["day"])
         if any(each[name] for name in ("events", "reminders", "due", "late", "tight")):
-            return "\n".join(ahead_lines([each]))
+            return "\n".join([*([first] if first else []), *ahead_lines([each])])
         near = {0: "today, ", 1: "tomorrow, "}.get((day - today).days, "")
-        return f"Nothing is planned for {near}{day:%A %-d %B}." + (f" It is {' and '.join(each['holidays'])}." if each["holidays"] else "")
+        return (f"{first} " if first else "") + f"Nothing is planned for {near}{day:%A %-d %B}." + (f" It is {' and '.join(each['holidays'])}." if each["holidays"] else "")
 
     return say
 
@@ -145,6 +166,118 @@ def _owed(who: str, to_me: bool) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
+DEBTS = re.compile(r"(?P<mine>do i(?: still)? owe (?:anyone|anybody|someone|somebody)(?: (?:anything|any money|money|something))?|who do i(?: still)? owe(?: (?:money|anything))?(?: to)?|(?:do i have|have i got) (?:any )?debts)"
+                   r"|does (?:anyone|anybody|someone|somebody)(?: still)? owe me(?: (?:anything|any money|money|something))?|who(?: still)? owes me(?: (?:money|anything))?")
+
+
+def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        rows = [each for each in output["items"] if (each["fields"]["direction"] == "to me") != mine and each["open_amount"]]
+        if any(each["fields"].get("currency", "NPR") != "NPR" for each in rows):
+            return None
+        sums: dict[str, float] = {}
+        for each in rows:
+            sums[str(each["fields"]["who"])] = sums.get(str(each["fields"]["who"]), 0) + each["open_amount"]
+        if not sums:
+            return "No debt of yours is written down." if mine else "Nobody owes you anything, as far as it is written down."
+        return "\n".join(f"You owe {name} {left:,g} rupees." if mine else f"{name} owes you {left:,g} rupees." for name, left in sums.items())
+    return say
+
+
+SPENDING = re.compile(r"(?:how much (?:money )?(?:have i spent|did i spend)|what (?:have i spent|did i spend))(?: (?P<when>today|this week|this month))|what (?:is|are) my (?:spending|expenses)(?: for)? (?P<when2>today|this week|this month)")
+ALARM = re.compile(r"(?:when|what time) (?:is|does) (?:my|the)(?: next)? alarm(?: (?:set(?: for)?|go off|ring|on))?|what time is (?:my|the)(?: next)? alarm(?: set)?(?: for| at)?|how long (?:is it )?(?:until|till|before) (?:my|the)(?: next)? alarm(?: (?:goes off|rings))?")
+FESTIVAL = re.compile(r"(?:when|what) is the next (?:public )?(?:holiday|festival)|what (?:holiday|festival) is next")
+BS = re.compile(r"what is (?:the|today's) (?:date (?:today )?in nepali|nepali date(?: today)?|date in (?:bikram sambat|bs))|what (?:nepali )?(?:date|day) is (?:it|today) in (?:nepali|bikram sambat|bs)|what is today in (?:nepali|bikram sambat|bs)")
+UNTIL = re.compile(rf"how (?:many days|long)(?: is it| are there)?(?: left)? (?:until|till|to|before) (?P<day>{DATED})")
+
+
+def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        if output["not_counted_yet_in_capture_inbox"] or any(each["currency"] != "NPR" and each["count"] for each in output["currencies"]):
+            return None  # there is more to say than one sum
+        row = next((each for each in output["currencies"] if each["currency"] == "NPR"), None)
+        if row is None or not row["count"]:
+            return f"No spending is written down {'for ' if when == 'today' else ''}{when}."
+        said = f"{float(row['total']):,g} rupees {when}"
+        named = [each["note"] for each in output["recent"] if each["note"]]
+        return said + (f", for {' and '.join(named)}." if row["count"] == len(named) <= 2 else f", in {row['count']} parts. The largest was {float(row['largest']['amount']):,g} rupees" + (f" for {row['largest']['note']}." if row["largest"]["note"] else "."))
+    return say
+
+
+def _alarm(output: dict[str, Any]) -> str:
+    """The next one, and how long that is."""
+    ringing = [each for each in output["items"] if each.get("alarm")]
+    if not ringing:
+        return "No alarm is set." + (" There are reminders, though." if output["items"] else "")
+    at = datetime.fromisoformat(ringing[0]["at"]).astimezone()
+    minutes = max(1, round((at - datetime.now().astimezone()).total_seconds() / 60))
+    parts = [f"{count} {name}{'' if count == 1 else 's'}" for count, name in ((minutes // 1440, "day"), (minutes % 1440 // 60, "hour"), (minutes % 60, "minute")) if count]
+    return f"{_day_of(at)} at {at:%H:%M}, in {' and '.join(parts[:2])}."
+
+
+def _day_of(at: datetime) -> str:
+    days = (at.date() - datetime.now().astimezone().date()).days
+    return {0: "Today", 1: "Tomorrow"}.get(days, f"{at:%A %-d %B}")
+
+
+def _festival(output: dict[str, Any]) -> str | None:
+    if not output["events"]:
+        return None
+    each = next((each for each in output["events"] if each["days_until"] > 0), None)
+    if each is None:
+        return None
+    now = f"Today is {' and '.join(day['name'] for day in output['today'])}. " if output["today"] else ""
+    left = "tomorrow" if each["days_until"] == 1 else f"in {each['days_until']} days"
+    return f"{now}{each['name']}, {left}, on {date.fromisoformat(each['date']):%A %-d %B}." + (" That date is not final yet." if each["provisional"] else "")
+
+
+_CLOCK = r"(?P<{0}>noon|midnight|[\w: ]+?(?: (?:in the (?:morning|afternoon|evening)|at night)| ?[ap]m)|\d{{1,2}}:\d{{2}}|[\w ]+?)"
+THERE = re.compile(rf"what time (?:is it|will it be|would it be) in (?P<to>[a-z ]+?) (?:when|if) it is {_CLOCK.format('t')} (?:here|in (?P<of>[a-z ]+))"
+                   rf"|(?:when|if) it is {_CLOCK.format('t2')} (?:here|in (?P<of2>[a-z ]+?)) what time (?:is it|will it be|would it be) (?:here|in (?P<to2>[a-z ]+))"
+                   rf"|what time (?:is it|will it be|would it be) here (?:when|if) it is {_CLOCK.format('t3')} in (?P<of3>[a-z ]+)")
+
+
+def _there(match: re.Match[str]) -> Everyday | None:
+    """ "What time is it in London when it is nine in the evening here"."""
+    said = match["t"] or match["t2"] or match["t3"]
+    clock = _clock(said) or _clock(f"{said} am")
+    open_ = _clock(said) is None  # "nine": in the morning or in the evening?
+    if clock is None:
+        return None
+
+    def say(output: dict[str, Any]) -> str | None:
+        if not output.get("supported"):
+            return None
+        before, after = (datetime.fromisoformat(output[name]) for name in ("source_local", "converted_local"))
+        day = {1: " the next day", -1: " the day before"}.get((after.date() - before.date()).days, "")
+        place = match["to"] or match["to2"]
+        where = "in " + place.title() if place else "here"
+        if open_:
+            return f"{after:%H:%M} {where} if it is the morning, {after + timedelta(hours=12):%H:%M} if it is the evening."
+        return f"{after:%H:%M}{day} {where}."
+
+    to, of = match["to"] or match["to2"] or "here", match["of"] or match["of2"] or match["of3"] or "here"
+    return Everyday("time.convert", {"when": clock, "from_zone": of, "to_zone": to}, say)
+
+
+def _clock(text: str) -> str | None:
+    from .said import number
+
+    if text in ("noon", "midnight"):
+        return "12:00" if text == "noon" else "00:00"
+    if re.fullmatch(r"\d{1,2}:\d{2}", text):
+        return text
+    match = re.fullmatch(r"(?:(?P<part>half past|quarter past|quarter to|a quarter past|a quarter to) )?(?P<h>\d{1,2}|[a-z]+)(?:[: ](?P<m>\d{2}|[a-z]+(?: [a-z]+)?))? ?(?P<half>am|pm|in the morning|in the afternoon|in the evening|at night)", text)
+    if match is None:
+        return None
+    hour, minute = (int(each) if each.isdigit() else number(each) for each in (match["h"], match["m"] or "0"))
+    if hour is None or minute is None or not 1 <= hour <= 12 or minute > 59 or match["part"] and minute:
+        return None
+    late = match["half"] in ("pm", "in the afternoon", "in the evening") or match["half"] == "at night" and 6 <= hour < 12
+    at = hour % 12 * 60 + (720 if late else 0) + minute + (0 if not match["part"] else 30 if "half" in match["part"] else 15 if "past" in match["part"] else -15)
+    return f"{at % 1440 // 60:02d}:{at % 60:02d}"
+
+
 def _who(match: re.Match[str]) -> str:
     return (match["who"] or match["who2"]).strip()
 
@@ -185,7 +318,13 @@ def meant(text: str, today: date) -> Everyday | None:
     plain = " ".join(CONTRACTIONS.get(each, each) for each in plain.split())
     plain = re.sub(r"^(?:please|and|so|okay|ok|well|(?:can|could) you (?:please )?(?:tell me )?) |(?: please| again| then)$", "", plain)
     if match := PLANS.fullmatch(plain):
-        first, days = _days(next((each for each in match.groups() if each), "today"), today)
+        named = next((each for each in match.groups() if each), "today")
+        if re.fullmatch(DATED, named):
+            if (day := _dated(named, today)) is None:
+                return None
+            other = next((each for each in WEEK if named.removeprefix("on ").startswith(each.lower()) and each != f"{day:%A}"), "")
+            return Everyday("brief.ahead", {"days": 1, "from_day": day.isoformat()}, _one_day(today, f"{day:%-d %B} is a {day:%A}, not a {other}." if other else ""))
+        first, days = _days(named, today)
         args = {"days": days, **({"from_day": first.isoformat()} if first != today else {})}
         return Everyday("brief.ahead", args, _one_day(today) if days == 1 else None)
     if (match := NUMBER.fullmatch(plain)) and _person(_who(match)):
@@ -194,6 +333,23 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("contacts.card", {"name": _who(match)}, _of_a_person("birthday"))
     if match := OWES.fullmatch(plain):
         return Everyday("records.list", {"kind": "owed"}, _owed(match["who"] or match["who2"] or match["who3"], not match["who2"]))
+    if match := DEBTS.fullmatch(plain):
+        return Everyday("records.list", {"kind": "owed"}, _debts(bool(match["mine"])))
+    if match := THERE.fullmatch(plain):
+        return _there(match)
+    if match := SPENDING.fullmatch(plain):
+        when = match["when"] or match["when2"] or "today"
+        if when == "this month":
+            return Everyday("money.month", {"month": "this"})
+        return Everyday("spending.summary", {"days": 1 if when == "today" else 7}, _spent("today" if when == "today" else "in the last seven days"))
+    if match := ALARM.fullmatch(plain):
+        return Everyday("reminder.list", {}, _alarm)
+    if FESTIVAL.fullmatch(plain):
+        return Everyday("nepal.calendar", {}, _festival)
+    if BS.fullmatch(plain):
+        return Everyday("nepal.date", {}, lambda output: f"{output['weekday']}, {output['bs_formatted']} ({output['bs_nepali']}).")
+    if (match := UNTIL.fullmatch(plain)) and (day := _dated(match["day"], today)):
+        return Everyday("numbers.days", {"end": day.isoformat()}, lambda output: f"{output['days']} day{'' if output['days'] == 1 else 's'}, until {day:%A %-d %B}." if output.get("supported") else None)
     if BILLS.fullmatch(plain):
         return Everyday("records.due", {"days": 30}, lambda output: None if not isinstance(output.get("items"), list) else _bills(output))
     if match := DUE.fullmatch(plain):

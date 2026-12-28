@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Faster: more questions of every day are answered at once, without the language model: "what do I have on Tuesday the twelfth", "do I owe anyone anything", "who owes me money", "what time is it in London when it's nine in the evening here",
+  "how much have I spent this week", "when is my alarm", "when is the next holiday", "what's the date in Nepali" and "how many days until the fifteenth of January".
 - Fixed: "undo that" by voice could take back something from an earlier conversation. When nothing was changed just now, Sakura names the last change and asks first.
 - An event that repeats can be moved from now on: "move yoga to seven from now on". The earlier times stay. The question says whether one time or every later time is meant.
 - Timers have names: "set a timer for ten minutes for the rice", "another one for the eggs", "how long does the rice still need?".

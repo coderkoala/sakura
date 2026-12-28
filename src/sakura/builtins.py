@@ -984,6 +984,8 @@ def _time_convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str,
         return {"supported": False, "when": args["when"]}
     if not target_name and source_name == local_timezone_name():
         raise CapabilityError(f"both are {source_name}, so there is nothing to convert. Say the other place in to_zone")
+    if (target_name or local_timezone_name()) == source_name:
+        raise CapabilityError(f"both are {source_name}, so there is nothing to convert. The owner's own place is `here`, in from_zone or to_zone")
     target = source.astimezone(ZoneInfo(target_name) if target_name else None)
     return {
         "supported": True,
@@ -1666,7 +1668,7 @@ def default_registry() -> CapabilityRegistry:
                 ),
                 "from_zone": ArgSpec(
                     "str",
-                    "time zone such as Europe/Berlin, or a city",
+                    "time zone such as Europe/Berlin, a city, or here",
                     required=True,
                     pattern=r"[A-Za-z][A-Za-z0-9_+/ -]{0,63}",
                 ),
