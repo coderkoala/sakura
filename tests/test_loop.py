@@ -99,8 +99,9 @@ class LoopTests(LoopCase):
 
     def test_when_the_time_is_nearly_over_it_answers(self):
         first, second, *_ = self.folders(3)
-        app = self.start((0.4, first), (0.4, second), answer("Two folders, both empty."))
-        done = self.ask(app, timeout_s=1.5)
+        # The first round leaves time for more, the second does not, also when a busy computer adds most of a second to each.
+        app = self.start((0.6, first), (1.8, second), answer("Two folders, both empty."))
+        done = self.ask(app, timeout_s=4.5)
         self.assertEqual((done.status, done.answer), ("succeeded", "Two folders, both empty."))
         self.assertEqual([request.get("tool_choice") for request in self.model.requests], [None, None, "none"])
 
