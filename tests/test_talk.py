@@ -1257,6 +1257,23 @@ class ApprovalTests(TalkCase):
         talking._beside({"event": "heard", "text": "Start it.", "began": 5.0})
         self.assertEqual(self.mouth.saying, "Start the backup. Shall I?", "a question is open: that may be a yes")
 
+    def test_an_appointment_is_entered_at_once_and_taken_back(self):
+        talking = self.talk()
+        titles = lambda: [each["summary"] for each in self.app.calendar.list_events(from_date=date.today().isoformat())]  # noqa: E731
+        self.assertRegex(talking._at_once("Put lunch with Asha in my calendar tomorrow at one."), r"^Lunch with Asha is in the calendar: tomorrow, .*, 13:00 to 14:00\.$")
+        self.assertIn("already", talking._at_once("Lunch with Asha tomorrow at one."))
+        self.assertRegex(talking._at_once("Call with the bank tomorrow at 1:30 pm."), r"13:30 to 14:30\. At that time there is also Lunch with Asha\.$")
+        self.assertEqual(titles(), ["Lunch with Asha", "Call with the bank"])
+        self.assertIn("Undone", talking._at_once("Undo that."))
+        self.assertEqual(titles(), ["Lunch with Asha"])
+        self.assertIsNone(talking._at_once("Cancel lunch tomorrow at one."))
+        self.assertIsNone(talking._at_once("Dinner with a share on Friday at eight."), "nobody is known who is called so")
+        self.app.contacts.add("Asha Karki")
+        self.app.contacts.add("Harish")
+        for heard, title in (("a share", "Asha"), ("a shah", "Asha"), ("Ashah", "Asha"), ("Hari", "Hari")):
+            self.assertIn(f"Dinner with {title} is in", talking._at_once(f"Dinner with {heard} on Friday at eight."))
+            talking._at_once("Undo that.")
+
     def test_two_things_on_a_list_are_joined_too(self):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")
         self.assertEqual(talk.in_a_row("Hello.\n- tea\n- sugar"), "Hello.\n- tea\n- sugar")

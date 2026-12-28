@@ -266,6 +266,120 @@ def alarm(text: str) -> dict[str, Any] | None:
     return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": first, "alarm": True} if first else None
 
 
+# An appointment, entered at once when its title, day and time are all plain.
+_KINDS = r"meeting|appointment|dentist|doctor|lunch|dinner|breakfast|brunch|coffee|drinks|haircut|interview|flight|party|class|lesson|exam|call(?= with)|movie|concert|wedding|workshop|conference|training|physio\w*|yoga|gym"
+_WHAT = rf"(?:(?:team|staff|family|business|project|doctor(?:'?s)?|dentist(?:'?s)?|school|parents?|birthday|driving|dance|english|job|video|phone) )?(?:{_KINDS})(?: (?:appointment|meeting|class|lesson|call|visit))?"
+_IN_CALENDAR = re.compile(r",? (?:in|into|on|to) (?:my|the|our) calendar\b", re.I)
+_PUTS = re.compile(r"(?:please )?(?:put|add|enter|schedule|plan|note)(?: in)? (?P<rest>.+)", re.I)
+_BARE = re.compile(rf"(?:(?:i have|i've got|there is|there's) )?(?:an? |my )?{_WHAT}\b.*", re.I)
+# Without a verb in front only what is called like an appointment is one, with whom or where to behind it: "lunch was good" and "cancel lunch" are none.
+_TITLE = re.compile(rf"{_WHAT}(?: (?:with|for|about|to|and) \S.*)?", re.I)
+_NO_TITLE = re.compile(r"\b(?:is|was|were|are|will|be|been|has|have|had|no|not|never|cancel\w*|delete\w*|remove\w*|move[ds]?|postpone\w*|reschedule\w*|change\w*|reminder|alarm|timer|note|list|it|that|this|them|done|over|if|when|or)\b|\bto$", re.I)
+_MONTH = "|".join(_MONTHS_SAID := "january february march april may june july august september october november december".split())
+_ORDINAL = r"(?:\d{1,2}(?:st|nd|rd|th)?|(?:(?:twenty|thirty)[ -])?(?:" + "|".join(ORDINALS) + r"|sixteenth|seventeenth|eighteenth|nineteenth)|twentieth|thirtieth)"
+_ENDS = {
+    "date": re.compile(rf",? (?:on )?(?:(?P<w>{_DAY}),? )?(?:the )?(?:(?P<d>{_ORDINAL})(?: of)? (?P<m>{_MONTH})|(?P<m2>{_MONTH}) (?:the )?(?P<d2>{_ORDINAL}))$", re.I),
+    "day": re.compile(rf",? (?:(?P<near>today|tomorrow)|(?:on |this |coming )?(?P<name>{_DAY}))(?: (?P<part>morning|afternoon|evening))?$", re.I),
+    "span": re.compile(rf",? (?:from|between) (?P<a>{_HOUR})(?: (?P<ha>[ap]m))? (?:to|till|until|and) (?P<b>{_HOUR})(?: (?P<hb>[ap]m))?$", re.I),
+    "clock": re.compile(rf",? at (?P<a>(?:1[3-9]|2[0-3]):[0-5]\d|noon|{_HOUR})(?: o'?clock)?(?: (?P<ha>[ap]m)| in the (?P<part>morning|afternoon|evening))?$", re.I),
+    "long": re.compile(r",? for (?P<n>an?|half an|[\w-]+(?: [a-z]+)?) (?P<u>hour|minute)s?$", re.I),
+}
+
+
+def _pm(hour: int, title: str) -> bool | None:
+    """Whether an hour without am or pm is in the second half of the day. None when nobody can know it."""
+    if hour == 12:
+        return True
+    if re.search(r"\b(?:dinner|drinks|party|movie|concert)\b", title, re.I):
+        return True if hour >= 4 else None
+    if re.search(r"\bbreakfast\b", title, re.I):
+        return False if hour >= 5 else None
+    if re.search(r"\b(?:yoga|gym|flight|run|training|class)\b", title, re.I):
+        return None
+    return True if hour <= 5 else False if hour >= 8 else None
+
+
+def event(text: str, now: datetime) -> dict[str, str] | None:
+    """"Put lunch with Asha in my calendar on Friday at one" and "Dentist on 21 January at 10:30"."""
+    said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)
+    said = re.sub(r"(?<=\d)(?=[ap]m\b)", " ", said, flags=re.I)
+    plain = _IN_CALENDAR.sub("", said)
+    puts = _PUTS.fullmatch(plain)
+    if MORE_TO_DO.search(said) or re.search(r"\b(?:every|each|daily|weekly|monthly|yearly|weekdays|weekends?)\b", said, re.I) or text.rstrip().endswith("?"):
+        return None
+    if puts and (plain != said or _BARE.fullmatch(puts["rest"])):
+        rest = puts["rest"]
+    elif not puts and _BARE.fullmatch(plain):
+        rest = re.sub(r"^(?:i have|i've got|there is|there's) ", "", plain, flags=re.I)
+    else:
+        return None
+    found: dict[str, re.Match[str]] = {}
+    while hit := next(((name, match) for name, each in _ENDS.items() if name not in found and (match := each.search(rest))), None):
+        found[hit[0]], rest = hit[1], rest[:hit[1].start()]
+    title = re.sub(r"^(?:an?|the|my|our) ", "", rest.strip(" ,"), flags=re.I)
+    if not title or _NO_TITLE.search(title) or not puts and not _TITLE.fullmatch(title) or len(title.split()) > 8 or ("date" in found) + ("day" in found) != 1 or ("span" in found) + ("clock" in found) != 1 or "span" in found and "long" in found:
+        return None
+    if re.search(rf"\b(?:at|from|today|tomorrow|tonight|next|last|instead|not|{_DAY}|{_MONTH})\b|\d:\d", title, re.I):
+        return None  # a place, another day, or something that was not understood
+    if match := found.get("date"):
+        month = _MONTHS_SAID.index((match["m"] or match["m2"]).lower()) + 1
+        if not (number_ := _ordinal(match["d"] or match["d2"])):
+            return None
+        try:
+            day = date(now.year, month, number_)
+            day = day if day >= now.date() else date(now.year + 1, month, number_)
+        except ValueError:
+            return None
+        if match["w"] and match["w"].capitalize() != WEEK[day.weekday()]:
+            return None  # one of the two is wrong
+    else:
+        match = found["day"]
+        near = (match["near"] or "").lower()
+        day = now.date() + timedelta(days={"today": 0, "tomorrow": 1}[near] if near else ([each.lower() for each in WEEK].index(match["name"].lower()) - now.weekday() - 1) % 7 + 1)
+    part = (found["day"]["part"] if "day" in found else None) or (found["clock"]["part"] if "clock" in found else None)
+    first = found.get("clock") or found["span"]
+    if first["a"].lower() == "noon":
+        begin = (12, 0)
+    elif re.fullmatch(r"(?:1[3-9]|2[0-3]):\d\d", first["a"]):
+        begin = (int(first["a"][:2]), int(first["a"][3:]))
+    else:
+        if not (at := clock(first["a"])):
+            return None
+        half = (first["ha"] or "").lower() or {"morning": "am", "afternoon": "pm", "evening": "pm"}.get((part or "").lower(), "")
+        late = half == "pm" if half else _pm(at[0], title)
+        if late is None:
+            return None
+        begin = (at[0] % 12 + (12 if late else 0), at[1])
+    start = datetime(day.year, day.month, day.day, *begin)
+    end = start + timedelta(hours=1)
+    if "span" in found:
+        if not (at := clock(found["span"]["b"])):
+            return None
+        end = start.replace(hour=at[0] % 12 + (12 if (found["span"]["hb"] or "").lower() == "pm" else 0), minute=at[1])
+        if end <= start and not found["span"]["hb"]:
+            end += timedelta(hours=12)
+        if end <= start or end.date() != start.date():
+            return None
+    elif match := found.get("long"):
+        count = 0.5 if match["n"].lower() == "half an" else 1 if match["n"].lower() in ("a", "an") else int(match["n"]) if match["n"].isdigit() else number(match["n"].lower())
+        if not count or not 5 <= (minutes := int(count * (60 if match["u"].lower() == "hour" else 1))) <= 720:
+            return None
+        end = start + timedelta(minutes=minutes)
+    if start <= now.replace(tzinfo=None):
+        return None
+    return {"summary": title[:1].upper() + title[1:], "start": start.isoformat(timespec="minutes"), "end": end.isoformat(timespec="minutes")}
+
+
+def _ordinal(text: str) -> int:
+    said = text.lower().replace("-", " ")
+    if match := re.match(r"\d+", said):
+        return int(match[0])
+    if said in (more := {"sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19, "twentieth": 20, "thirtieth": 30}):
+        return more[said]
+    ten, _, one = said.rpartition(" ")
+    return {"twenty": 20, "thirty": 30}.get(ten, 0) + ORDINALS.get(one, 0)
+
+
 LATER = re.compile(r"(?:please |can you |could you )?(?:(?P<lock>(?:b?lock|knock) (?:the |my )?(?:screen|computer))|(?P<pause>(?:pause|stop) (?:the |my )?(?:music|video|player|song))|(?P<mute>mute (?:the |my )?(?:sound|computer|volume))|(?P<sleep>put (?:the |my |this )?(?:computer|laptop) to sleep|(?:go to )?sleep)) (?P<when>(?:in|at|tonight|tomorrow)\b.+?)(?: please)?", re.I)
 
 

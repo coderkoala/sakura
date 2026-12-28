@@ -63,7 +63,7 @@ BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
-DONE_AT_ONCE = {"reminder.set", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "calendar.add_event", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -1093,6 +1093,8 @@ class Talk:
             return letters
         if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
             return self._remind(args)
+        if (args := said.event(text, datetime.now())) and has("calendar.add_event") and self.app.calendar is not None:
+            return self._enter(args)
         if (args := said.later(text)) and args["what"] != "sleep" and has("time.later"):  # sleep stops the alarms too, so it takes a yes
             done = self._now("time.later", args, "")
             if done == "":
@@ -1184,6 +1186,24 @@ class Talk:
                 return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
             done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
         return done
+
+    def _enter(self, args: dict[str, str]) -> str | None:
+        """An appointment that was said plainly. What is there at that time already is named."""
+        if who := re.search(r"(?<=\bwith )(a )?([^\W\d_]+)$", args["summary"]):
+            known = closest(who[0], sorted({each["name"].split()[0] for each in self.app.contacts.list() if each["name"].strip()}), least=0.75 if who[1] else 0.85)
+            if known is None and who[1]:
+                return None  # "with a share": a name that was not heard well, or a friend without one
+            args = {**args, "summary": args["summary"][:who.start()] + (known or who[0])}
+        begin, end = (datetime.fromisoformat(args[each]).astimezone() for each in ("start", "end"))
+        there = [each for each in self.app.calendar.list_events(from_date=args["start"][:10], to_date=args["end"][:10]) if datetime.fromisoformat(each["start"]) < end and datetime.fromisoformat(each["end"]) > begin]
+        if any(each["summary"].casefold() == args["summary"].casefold() for each in there):
+            return f"{args['summary']} is in the calendar already at that time."
+        day = {0: "today", 1: "tomorrow"}.get((begin.date() - datetime.now().date()).days, "")
+        done = self._now("calendar.add_event", dict(args), "")
+        if done != "":
+            return done
+        over = f" At that time there is also {' and '.join(each['summary'] for each in there[:2])}." if there else ""
+        return f"{args['summary']} is in the calendar: {day + ', ' if day else ''}{begin:%A %-d %B}{'' if begin.year == datetime.now().year else f' {begin.year}'}, {begin:%-H:%M} to {end:%-H:%M}.{over}"
 
     def _timer_changed(self, text: str) -> str | None:
         """"Add five minutes" and "stop the timer", when just one is running."""

@@ -1,6 +1,7 @@
 """Plain requests that are read without a model, days that do not fit, and undo for what the owner keeps."""
 
 import json
+import re
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -67,6 +68,26 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(said.the_day_meant(text, today), "", text)
             self.assertEqual(said.year_that_is_over(text, {"start": "2026-01-21"}, today), "", text)
         self.assertIn("Friday here is 2027-01-01", said.the_day_meant("Lunch on Friday", today))
+
+    def test_an_appointment_in_plain_words(self):
+        now = datetime(2026, 12, 29, 2, 0)
+        for text, title, start, end in (
+            ("Put lunch with Asha in my calendar tomorrow at one.", "Lunch with Asha", "2026-12-30T13:00", "14:00"), ("Dentist on 21 January at 10:30.", "Dentist", "2027-01-21T10:30", "11:30"),
+            ("Dentist on the twenty first of January at ten thirty", "Dentist", "2027-01-21T10:30", "11:30"), ("Put a meeting with Hari on 3 February from 2 to 3:30.", "Meeting with Hari", "2027-02-03T14:00", "15:30"),
+            ("Add a meeting with Bikash on Thursday at ten to my calendar", "Meeting with Bikash", "2026-12-31T10:00", "11:00"), ("Dinner with Asha and Hari on Friday at eight", "Dinner with Asha and Hari", "2027-01-01T20:00", "21:00"),
+            ("Schedule a call with the bank tomorrow at 3 pm for half an hour", "Call with the bank", "2026-12-30T15:00", "15:30"), ("Put my flight to Delhi on 12 March at 9am in the calendar", "Flight to Delhi", "2027-03-12T09:00", "10:00"),
+            ("I have a dentist appointment on Tuesday the twelfth of January at two", "Dentist appointment", "2027-01-12T14:00", "15:00"), ("Haircut the day after tomorrow at 11", "Haircut", "2026-12-31T11:00", "12:00"),
+            ("Dentist on the 21st of January at 10:30.", "Dentist", "2027-01-21T10:30", "11:30"), ("Call with the bank tomorrow at 1:30 pm.", "Call with the bank", "2026-12-30T13:30", "14:30"),
+            ("Team meeting on Monday from nine to eleven", "Team meeting", "2027-01-04T09:00", "11:00"), ("Put writing in my calendar tomorrow at 14:00 for two hours", "Writing", "2026-12-30T14:00", "16:00"),
+        ):
+            with self.subTest(text), mock.patch("sakura.said._in_two_days", lambda said: re.sub("the day after tomorrow", "on Thursday", said)):
+                self.assertEqual(said.event(text, now), {"summary": title, "start": start, "end": f"{start[:11]}{end}"})
+        for text in (
+            "Cancel lunch tomorrow at one", "No meeting tomorrow at ten", "Lunch was good on Friday at one", "Lunch meeting moved to Friday at ten", "The meeting on Friday at ten is cancelled", "Move the meeting to Friday at ten", "Is the meeting on Friday at ten?",
+            "Meeting with Bikash on Friday at seven", "Yoga on Friday at six", "Lunch with Asha next Friday at one", "Meeting at the office tomorrow at ten", "Yoga every Monday at seven", "Put lunch in my calendar tomorrow", "Put milk on my list", "Meeting on Monday, 21 January at ten",
+            "Put lunch in my calendar tomorrow at one and remind me an hour before", "Meeting with Asha today at one am", "Add a reminder for lunch tomorrow at one", "Lunch tomorrow at one or two", "Put it in my calendar on Friday at ten", "Meeting not on Friday but on Monday at ten",
+        ):
+            self.assertIsNone(said.event(text, now), text)
 
     def test_a_whole_list(self):
         self.assertEqual(said.off_a_list("Remove the bread."), ("", "bread"))

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An appointment that is said plainly ("put lunch with Asha in my calendar tomorrow at one", "dentist on 21 January at ten thirty") is entered at once, without the language model and without a question. Sakura says the day and the time and names what is there already, and "undo that" takes it back. Anything less plain is asked about as before.
 - Fixed: "dentist on 21 January", said in December, was entered in the January that is over. A date without a year is the coming one now, unless it is told as something past.
 - A short "stop" that the recogniser writes as "start then" or "stapen" still stops Sakura while she speaks or thinks.
 - "Twenty five thousand" and "three fifty" are written down as $25,000 and $3.50. They are noted as rupees, with the offer to correct it. "Remind me the day after tomorrow at eight" is set at once.
