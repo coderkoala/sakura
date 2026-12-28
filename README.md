@@ -35,7 +35,7 @@ $ ? ssh to staging, then status, then deploy abc1234
 You need Python 3.11 or newer, with SQLite's FTS5 (most builds have it), and Bash for the `?` shortcut.
 
 ```bash
-git clone --branch v2.0.0-rc.2 https://github.com/coderkoala/sakura.git
+git clone --depth 1 --branch v2.0.0-rc.2 https://github.com/coderkoala/sakura.git
 cd sakura
 ./scripts/install.sh
 ```

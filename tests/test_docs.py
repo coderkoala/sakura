@@ -114,7 +114,7 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(sakura.__version__, version)
         self.assertIn(f"## {version} (", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
         for page in (ROOT / "README.md", ROOT / "docs" / "getting-started.md"):
-            named = re.findall(r"^git (?:clone --branch|checkout) v(\S+)", page.read_text(encoding="utf-8"), re.M)
+            named = re.findall(r"^git (?:clone --depth 1 --branch|checkout) v(\S+)", page.read_text(encoding="utf-8"), re.M)
             self.assertEqual(set(named), {version}, page.name)
 
     def test_what_is_downloaded_is_pinned(self):

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The install instructions leave out the history of the old engine: 3 MB to download instead of 300.
+
 ## 2.0.0-rc.2 (28 December 2026)
 
 - The install instructions name one fixed version. All downloads of the setup scripts and the actions of the CI are pinned to an exact version.
