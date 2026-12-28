@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import os
 import struct
@@ -1200,6 +1201,42 @@ class ApprovalTests(TalkCase):
         session = Session()
         self.talk("Um, can you, uh, set a timer for, let’s say, ten minutes?", "Can you please cancel the timer?", session=session).converse(once=True)
         self.assertEqual((session.asked, self.mouth.spoken[0]), ([], "A timer for 10 minutes, from now."))
+
+    def test_an_error_while_something_is_heard_does_not_end_the_listening(self):
+        from sakura import ears
+
+        hearing, said = ears.Ears.__new__(ears.Ears), io.StringIO()
+        hearing.on_event = mock.Mock(side_effect=[ValueError("broken"), True])
+        with contextlib.redirect_stderr(said):
+            self.assertEqual([hearing._dealt_with({"event": "heard"}) for _ in range(2)], [False, True])
+        self.assertIn("ValueError while something was heard: broken", said.getvalue())
+
+    def test_a_short_request_instead_of_an_answer_is_the_next_one(self):
+        for said in ("Print it.", "Close it.", "Make the text on the screen bigger.", "Translate that."):
+            waiting = self.request("reminder.set", {"message": said, "when": "+2h"})
+            talking = self.talk(said)
+            talking._all_mine = True
+            self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+            self.assertEqual((self.mouth.spoken[-1], talking._next), ("I leave that, then.", said))
+
+    def test_interrupting_works_from_the_thread_that_hears(self):
+        """The database can be used in no other thread than its own, and an error there would end the listening."""
+        failed = []
+        for said in ("Cancel the shutdown.", "Stop.", "Sakura, stop.", "Sakura, what is the time?", "No, make it six.", "Remind me to call Asha.", "Yes.", "No.", "Pause the music."):
+            for asking in (False, True):
+                talking = self.talk()
+                talking._all_mine, talking._asking, talking._token = True, asking, talk.CancelToken()
+
+                def hear(talking=talking, said=said):
+                    try:
+                        talking._beside({"event": "heard", "text": said, "began": 5.0})
+                    except Exception as exc:
+                        failed.append((said, exc))
+
+                thread = threading.Thread(target=hear)
+                thread.start()
+                thread.join(10)
+        self.assertEqual(failed, [])
 
     def test_what_is_told_instead_of_an_answer_is_not_lost(self):
         waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})

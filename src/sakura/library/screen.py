@@ -136,6 +136,49 @@ def _(ctx, output, percent):
     return True, f"the screen brightness is {screen['percent']}%"
 
 
+def _scheme(ctx) -> str:
+    """The colours in use now."""
+    lines = kit.run(ctx, "plasma-apply-colorscheme", "--list-schemes").splitlines()
+    return next((line.partition("(")[0].strip(" *") for line in lines if "(current" in line), "")
+
+
+def _is_dark(scheme: str) -> bool:
+    return "dark" in scheme.lower()
+
+
+@kit.capability(
+    "screen.set_theme",
+    "Switch the desktop to dark or light colours: dark mode, night mode",
+    says=[(text, {"look": look}) for look, other in (("dark", "light"), ("light", "dark"))
+          for text in (f"turn on {look} mode", f"switch to {look} mode", f"{look} mode", f"turn off {other} mode", f"use the {look} theme", f"make the desktop {look}")],
+    args={"look": kit.choice("which colours", "dark", "light")},
+    risk="modify",
+    undo="Run it again with the other look",
+    needs={"plasma-apply-colorscheme": "plasma-workspace"},
+)
+def set_theme(ctx, look):
+    before = _scheme(ctx)
+    if _is_dark(before) != (look == "dark"):
+        kit.run(ctx, "plasma-apply-colorscheme", "BreezeDark" if look == "dark" else "BreezeLight")
+    return {"look": look, "before": before}
+
+
+@set_theme.preview
+def _(ctx, look):
+    return f"switch the desktop to {look} colours. It uses {_scheme(ctx) or 'its own'} now"
+
+
+@set_theme.check
+def _(ctx, output, look):
+    good = kit.wait(ctx, lambda: _is_dark(_scheme(ctx)) == (look == "dark"), seconds=3.0)
+    return good, f"the colours are {_scheme(ctx)}"
+
+
+@set_theme.answer
+def _(ctx, output, look):
+    return [f"The desktop is {look} now. Some programs follow after they are opened again."]
+
+
 SAVER = ("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver")
 
 

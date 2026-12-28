@@ -47,7 +47,7 @@ FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
 SAID_EARLY = 2.5  # after a yes that came too soon, nobody should sit in silence
 # Said in just these words, these run at once, like a key on the keyboard: each is harmless, seen or heard right away, and taken back by saying the opposite.
-AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.lock", "screen.shot", "windows.arrange", "focus.quiet", "focus.loud", "power.stay")
+AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.set_theme", "screen.lock", "screen.shot", "windows.arrange", "focus.quiet", "focus.loud", "power.stay")
 OPEN = re.compile(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20,
            "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
@@ -274,10 +274,11 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make an? |move the |stop the )")
+REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell me|print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |stop the )")
+IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?")  # short, and still a request of its own
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
-TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
+TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
 ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
 
@@ -776,8 +777,8 @@ class Talk:
             again = bool(WHAT.fullmatch(words(asked or heard)))
             if not asked and self._all_mine and TELLS.match(words(heard)):
                 self._after.append(tidy(heard))  # "I read twenty pages today": no answer, and not lost
-            other = asked or (heard if self._all_mine and REQUESTS.match(words(heard)) else "")
-            if other and not again and len(other.split()) > 2 and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
+            other = asked or (heard if self._all_mine and (REQUESTS.match(words(heard)) or IT.fullmatch(words(heard))) else "")
+            if other and not again and (len(other.split()) > 2 or IT.fullmatch(words(other))) and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
                 self.ears.say(["I leave that, then."])
                 self._next = tidy(other)
                 return False

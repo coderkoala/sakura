@@ -64,6 +64,27 @@ class ScreenBrightnessTests(LibraryCase):
         )
 
 
+class ThemeTests(LibraryCase):
+    def setUp(self):
+        super().setUp()
+        self.computer.update(scheme="BreezeLight")
+        self.programs.update({"plasma-apply-colorscheme": self.kde})
+
+    def kde(self, *args):
+        if args == ("--list-schemes",):
+            return "You have the following color schemes on your system:\n" + "".join(f" * {name}{' (current color scheme)' if name == self.computer['scheme'] else ''}\n" for name in ("BreezeDark", "BreezeLight", "MyDark"))
+        self.computer["scheme"] = args[0]
+        return ""
+
+    def test_dark_and_light(self):
+        self.assertIn("BreezeLight now", self.preview("screen.set_theme", look="dark"))
+        self.assertEqual(self.changes("screen.set_theme", look="dark"), {"look": "dark", "before": "BreezeLight"})
+        self.assertEqual(self.computer["scheme"], "BreezeDark")
+        self.computer["scheme"] = "MyDark"  # the owner's own dark colours stay
+        self.assertEqual(self._approved("screen.set_theme", {"look": "dark"}).status, "succeeded")
+        self.assertEqual(self.computer["scheme"], "MyDark")
+
+
 class LockTests(LibraryCase):
     def setUp(self):
         super().setUp()

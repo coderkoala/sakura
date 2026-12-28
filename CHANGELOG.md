@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Turn on dark mode" and "light mode", on KDE (`screen.set_theme`).
+- While a question is open, "print it", "close it", "make the text bigger" and "I went running for thirty minutes" are no longer lost. An error while something is heard can no longer end the listening.
 - The first spoken question after a break comes about ten seconds sooner: the model server keeps the fixed prompt in a file (about 330 MB) instead of reading it anew. To switch it on after an update: `sakura models service install`, then `sakura models service restart`.
 - Fixed: a sleeping model never woke while somebody was still speaking, only with the question itself. An error in that was swallowed.
 - Tasks by voice: "I need to renew my passport by the end of January" is noted at once, and "I've renewed my passport" ticks it off. "I need to call the dentist", without a day, takes one yes. "What do I still have to do?" is answered at once.

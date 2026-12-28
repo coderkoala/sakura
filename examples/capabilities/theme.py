@@ -17,9 +17,9 @@ def in_use(ctx) -> str:
     "theme.set",
     "Switch the desktop to dark or light colours",
     says=[
-        ("switch to dark mode", {"style": "dark"}),
-        ("use the light theme", {"style": "light"}),
-        ("make the desktop dark", {"style": "dark"}),
+        ("change to the dark colours", {"style": "dark"}),
+        ("change to the light colours", {"style": "light"}),
+        ("give the desktop dark colours", {"style": "dark"}),
     ],
     args={"style": kit.choice("which colours", *SCHEMES)},
     risk="modify",  # a model has to ask before it runs this

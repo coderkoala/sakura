@@ -15,6 +15,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import threading
 import time
 from array import array
@@ -265,6 +266,14 @@ class Ears:
     def order(self, **what: Any) -> None:
         self._send(b"J", json.dumps(what).encode())
 
+    def _dealt_with(self, event: dict[str, Any]) -> bool:
+        """An error here must not end the listening: nobody would notice that she hears nothing any more."""
+        try:
+            return self.on_event is not None and bool(self.on_event(event))
+        except Exception as exc:
+            print(f"sakura: {type(exc).__name__} while something was heard: {exc}", file=sys.stderr, flush=True)
+            return False
+
     def _read(self) -> None:
         source = self._worker.stdout
         assert source
@@ -290,7 +299,7 @@ class Ears:
                     self.loud = LOW
                 elif event["event"] == "heard":
                     self.loud = 1.0
-                if self.on_event is None or not self.on_event(event):
+                if not self._dealt_with(event):
                     self.events.put(event)
         self._ready.set()
         self._done.set()

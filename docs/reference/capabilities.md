@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 234 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 235 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -429,6 +429,7 @@ An argument with `*` is needed.
 | `screen.copy` | Copy a text to the clipboard, so that the owner can paste it. | `text`\* | modify | model |
 | `screen.lock` | Lock the screen |  | modify | model |
 | `screen.set_brightness` | Set the built-in screen brightness | `percent`\* | modify | model |
+| `screen.set_theme` | Switch the desktop to dark or light colours: dark mode, night mode | `look`\* | modify | model |
 | `screen.shot` | Take a screenshot and keep it as a picture on this computer | `what` | modify | model |
 
 ## service
