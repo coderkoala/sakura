@@ -215,6 +215,7 @@ def _make(app: SakuraApp, ears: Any, aloud: bool, terminal: bool, **more: Any) -
     talk.session.aloud = aloud
     os.chdir(os.path.expanduser("~"))  # somebody who speaks does not mean the folder of a terminal
     if app.config.gateway_preload_model and (preload := app.planner.preload(aloud)) is not None:
+        talk._loads = preload if aloud else None
         threading.Thread(target=preload, daemon=True).start()
     return talk
 

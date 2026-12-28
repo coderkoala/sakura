@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from support import make_app
+from sakura.talk import Talk
 from test_model_service import service_config, write_executable
 
 
@@ -110,6 +111,28 @@ class KeptPromptTests(unittest.TestCase):
         self.server.slots = 1
         self.folder.rmdir()
         self.assertEqual(self.wake(), ["ask"])
+
+    def test_it_really_wakes_while_somebody_speaks_and_with_the_question(self):
+        """It never did: the error, a database used in another thread, was swallowed, and the test had put something else in its place."""
+        class Mouth:
+            saying, heard = "", ["Why is the sky blue?"]
+            next = lambda self, timeout=None: {"event": "heard", "text": self.heard.pop(0), "began": 1.0}  # noqa: E731
+            say = lambda self, *args, **more: True  # noqa: E731
+            own_voice = over_music = lambda self, *args: False  # noqa: E731
+            hush = quiet_please = lambda self, *args, **more: None  # noqa: E731
+
+        talking = Talk(self.app, Mouth(), aloud=True, tell=lambda who, what: None, decide=lambda payload: False)
+        talking.session.aloud = True
+        self.server.log.clear()
+        talking.converse(once=True)
+        self.assertEqual(self.server.log[:3], ["restore", "ask", "save"])
+        self.server.asleep, talking._all_mine = True, True
+        self.server.log.clear()
+        ears = threading.Thread(target=talking._meanwhile, args=({"event": "speech", "began": 2.0},))
+        ears.start()
+        ears.join(5)
+        talking._waking.join(5)
+        self.assertEqual(self.server.log, ["restore", "ask"])
 
     def test_the_service_makes_the_folder_first(self):
         unit = self.app.model_service.build_spec("primary")["unit"]

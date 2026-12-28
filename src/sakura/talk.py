@@ -556,6 +556,7 @@ class Talk:
         self._token: CancelToken | None = None
         self._all_mine = False  # in a conversation everything that is said is for Sakura
         self._waking: threading.Thread | None = None
+        self._loads: Callable[[], None] | None = None  # what wakes the model. Made in the thread of the conversation: the database can be used in no other
         self._told_to_wait = False
         self._did: list[str] = []
         self._timed = False  # the last thing that was said set a timer
@@ -673,10 +674,12 @@ class Talk:
         if self._waking is not None and self._waking.is_alive() or not self.app.config.gateway_preload_model:
             return
 
+        loads, provider = self._loads, self._provider()
+
         def load() -> None:
             with suppress(Exception):  # the question itself reports what is wrong
-                if self._provider().is_asleep() and (preload := self.app.planner.preload(self.session.aloud)) is not None:
-                    preload()
+                if loads is not None and provider.is_asleep():
+                    loads()
 
         self._waking = threading.Thread(target=load, daemon=True)
         self._waking.start()
@@ -690,6 +693,8 @@ class Talk:
             text = f"{text}\n(This changes or adds to my last request, which is not done: “{self._wanted}”. Do all of it together, with this change.)"
         self._changes, self._wanted = False, text if len(text) < 1500 else ""
         if self.aloud:  # asleep, it gets its fixed prompt back from a file: that is much faster than when the question itself wakes it
+            with suppress(Exception):  # the question itself reports what is wrong
+                self._loads = self.app.planner.preload(True)
             self._wake()
             while self._waking is not None and self._waking.is_alive() and not token.is_cancelled():
                 self._waking.join(0.05)

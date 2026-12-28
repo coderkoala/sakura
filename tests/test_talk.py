@@ -507,7 +507,8 @@ class ConversationTests(TalkCase):
         talking, loaded = self.talk(), []
         for asleep, mine in ((True, False), (False, True), (True, True)):
             talking._all_mine = mine
-            with mock.patch.object(talking, "_provider", return_value=mock.Mock(is_asleep=lambda: asleep)), mock.patch.object(self.app.planner, "preload", return_value=lambda: loaded.append(1)):
+            talking._loads = lambda: loaded.append(1)
+            with mock.patch.object(talking, "_provider", return_value=mock.Mock(is_asleep=lambda: asleep)):
                 self.assertFalse(talking._meanwhile({"event": "speech", "began": 1.0}))
                 if talking._waking:
                     talking._waking.join(5)
