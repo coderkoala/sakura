@@ -1,6 +1,7 @@
 """Turns speech into text and text into speech. Runs in an environment and a sandbox of its own, without a network: see `ears.py`.
 
-Both ways, a message is one letter, four bytes of length, and that many bytes. In: "A" sound (16 kHz, one channel, 16 bit), "J" an order.
+Both ways, a message is one letter, four bytes of length, and that many bytes. In: "A" sound (16 kHz, one channel, 16 bit), "J" an order,
+"T" three sounds of the same length: the microphone as the sound server cleans it, as it is, and what the loudspeaker plays. Before them a number: whether Sakura is silent.
 Out: "J" what happened, "S" sound to play. Nothing is written anywhere: what was heard is gone as soon as it is text.
 """
 
@@ -12,6 +13,7 @@ import sys
 import threading
 from collections import deque
 from pathlib import Path
+from typing import Any
 
 RATE = 16_000
 WINDOW = 512  # what the speech detector looks at in one go
@@ -82,6 +84,129 @@ class Near:
             return ""
         self.speaking = False
         return "ends"
+
+
+class Way:
+    """The way from the loudspeaker to the microphone, as far as it is known: a Kalman filter in blocks and by frequency."""
+
+    KEEP = 0.9995
+
+    def __init__(self, numpy: Any, block: int, parts: int):
+        self.np, self.block = numpy, block
+        self.way = numpy.zeros((parts, block + 1), dtype=complex)
+        self.doubt = numpy.ones((parts, block + 1))
+        self.noise = numpy.full(block + 1, 1e-3)
+        self.left, self.age = 0.0, 0
+
+    def rest(self, mic: Any, far: Any) -> tuple[Any, Any]:
+        """What the microphone heard besides, and what was taken out."""
+        np, size = self.np, self.block
+        echo = np.fft.irfft((self.way * far).sum(0))[size:]
+        rest = mic - echo
+        error = np.fft.rfft(np.concatenate([np.zeros(size), rest]))
+        self.noise = 0.8 * self.noise + 0.2 * np.abs(error) ** 2
+        gain = self.doubt * np.conj(far) / ((self.doubt * np.abs(far) ** 2).sum(0) * 0.5 + self.noise + 1e-9)
+        self.way = self.KEEP * (self.way + gain * error)
+        self.doubt = self.KEEP**2 * (self.doubt - 0.5 * (gain * far).real * self.doubt) + (1 - self.KEEP**2) * (np.abs(self.way) ** 2 + 1e-6)
+        way = np.fft.irfft(self.way, axis=1)
+        way[:, size:] = 0
+        self.way = np.fft.rfft(way, axis=1)
+        self.left = 0.95 * self.left + 0.05 * float(rest @ rest) / size
+        self.age += 1
+        return rest, echo
+
+
+class Without:
+    """Takes what the loudspeaker plays out of the microphone, and leaves a voice as it is.
+
+    The way of the sound server is better while Sakura herself speaks, but cuts into a voice over music so much that hardly a request was understood."""
+
+    BLOCK, PARTS = 256, 32  # half a second of the way through the room
+    LEFT, HOLD = 0.1, 20  # quieter than this share of what was taken out, nobody speaks; blocks that the gate stays open
+    BEFORE, FAR, LOOK = 320, 4800, 24_000  # samples: so much before it is heard, at most, and what is compared for that
+    LASTS = 24_000  # samples after the last sound that others count as playing
+    LITTLE, SOON, LATE = 0.3, 30, 200  # more than this share is left: the way may be another one now. Blocks until a new one is trusted, and until it is given up
+
+    def __init__(self, numpy: Any):
+        self.np = numpy
+        self.far = numpy.zeros((self.PARTS, self.BLOCK + 1), dtype=complex)
+        self.way, self.other = Way(numpy, self.BLOCK, self.PARTS), None
+        self.last = numpy.zeros(2 * self.BLOCK)
+        self.gate, self.open, self.taken, self.kept, self.heard, self.silent = 1.0, 0, 0.0, 0.0, 0.0, self.LASTS
+        self.proven = False  # it has taken out the most of it, since something began to play
+        self.mic = self.played = numpy.zeros(0)
+        self.out = numpy.zeros(self.BLOCK)
+        self.lately = [numpy.zeros(0), numpy.zeros(0)]  # both, as they were used
+
+    def _apart(self) -> int | None:
+        """How many samples later the microphone hears what is played; below zero when that came too late. None when it is not clear."""
+        np, (mic, played), size = self.np, self.lately, 1 << 16
+        both = np.fft.irfft(np.fft.rfft(mic, size) * np.conj(np.fft.rfft(played, size)))
+        at = int(np.abs(both).argmax())
+        if abs(both[at]) < 0.2 * math.sqrt(float(mic @ mic) * float(played @ played)) + 1e-9:
+            return None
+        return at - size if at > size // 2 else at
+
+    def _line_up(self) -> None:
+        """Two recordings never begin at the same moment. What is played has to come a little before it is heard, and not half a second."""
+        apart, (mic, played) = self._apart(), self.lately
+        self.lately = [mic[:0], played[:0]]
+        if apart is None or 0 <= apart <= self.FAR:
+            return
+        np, move = self.np, self.BEFORE - apart
+        if move > 0:  # the microphone waits
+            self.mic = np.concatenate([mic[-move:], self.mic])
+        else:
+            cut = min(len(self.mic), -move)
+            self.mic = self.mic[cut:]
+            self.played = np.concatenate([played[len(played) + move + cut :], self.played])
+        self.way, self.other = Way(np, self.BLOCK, self.PARTS), None
+
+    def _block(self, mic: Any, played: Any) -> Any:
+        np, size = self.np, self.BLOCK
+        self.last = np.concatenate([self.last[size:], played])
+        self.far = np.roll(self.far, 1, 0)
+        self.far[0] = np.fft.rfft(self.last)
+        rest, echo = self.way.rest(mic, self.far)
+        self.heard = 0.95 * self.heard + 0.05 * float(mic @ mic) / size
+        # Sound servers let the two slip when another program starts, and then the old way takes nothing out any more. A new one begins beside it.
+        if self.other is not None:
+            newer = self.other.rest(mic, self.far)
+            if self.other.age > self.SOON and self.other.left < 0.6 * self.way.left:
+                self.way, self.other, (rest, echo) = self.other, None, newer
+            elif self.other.age > self.LATE:
+                self.other = None
+        elif self.silent == 0 and self.way.age > self.SOON and self.way.left > self.LITTLE * self.heard:
+            self.other = Way(np, size, self.PARTS)
+            self.other.left = self.way.left
+        if self.silent == 0 and self.way.age > self.SOON and self.way.left < self.LITTLE * self.heard:
+            self.proven = True
+        self.taken = 0.6 * self.taken + 0.4 * float(echo @ echo) / size
+        self.kept = 0.6 * self.kept + 0.4 * float(rest @ rest) / size
+        self.open = self.HOLD if self.kept > self.LEFT * self.taken else self.open - 1
+        want = 1.0 if self.open > 0 or self.taken < 1e-7 else 0.03
+        before, self.gate = self.gate, want if want > self.gate else max(want, self.gate * 0.7)
+        return rest * np.linspace(before, self.gate, size)
+
+    def next(self, mic: Any, played: Any) -> Any | None:
+        """As much sound without the music, or None when nothing plays or it is not known yet how to take it out."""
+        np = self.np
+        self.mic, self.played = np.concatenate([self.mic, mic]), np.concatenate([self.played, played])
+        sounds = float(np.abs(played).max()) > 1e-3
+        if sounds and self.silent > RATE // 5:  # another song, and maybe another way
+            self.proven = False
+        self.silent = 0 if sounds else min(self.silent + len(played), self.LASTS)
+        blocks = min(len(self.mic), len(self.played)) // self.BLOCK
+        made = [self._block(self.mic[at * self.BLOCK : (at + 1) * self.BLOCK], self.played[at * self.BLOCK : (at + 1) * self.BLOCK]) for at in range(blocks)]
+        used = blocks * self.BLOCK
+        self.lately = [np.concatenate([old, new[:used]])[-self.LOOK :] for old, new in zip(self.lately, (self.mic, self.played), strict=True)]
+        self.mic, self.played = self.mic[used:], self.played[used:]
+        if self.silent == 0 and (not self.proven or self.other is not None) and len(self.lately[0]) == self.LOOK:
+            self._line_up()
+        self.out = np.concatenate([self.out, *made])
+        out, self.out = self.out[: len(mic)], self.out[len(mic) :]
+        out = np.concatenate([np.zeros(len(mic) - len(out)), out])
+        return out if self.proven and self.silent < self.LASTS else None
 
 
 def main() -> None:
@@ -163,6 +288,11 @@ def main() -> None:
         recognizer.decode_stream(stream)
         tell(event="heard", text=stream.result.text.strip(), began=round(began, 2), ended=round(ended, 2), level=round(near.top, 1))
 
+    without = Without(numpy)
+
+    def samples(sound: bytes) -> Any:
+        return numpy.frombuffer(sound, dtype="<i2").astype(numpy.float32) / 32768
+
     tell(event="ready")
     source = sys.stdin.buffer
     while True:
@@ -184,7 +314,13 @@ def main() -> None:
             continue
         if detector is None:
             continue
-        sound = numpy.concatenate([rest, numpy.frombuffer(body, dtype="<i2").astype(numpy.float32) / 32768])
+        if head[:1] == b"T":
+            quiet, long = struct.unpack("<I", body[:4])[0], (len(body) - 4) // 3
+            clean = without.next(samples(body[4 + long : 4 + 2 * long]), samples(body[4 + 2 * long :]))
+            new = clean.astype(numpy.float32) if quiet and clean is not None else samples(body[4 : 4 + long])
+        else:
+            new = samples(body)
+        sound = numpy.concatenate([rest, new])
         for at in range(0, len(sound) - WINDOW + 1, WINDOW):
             window = sound[at : at + WINDOW]
             clock += step

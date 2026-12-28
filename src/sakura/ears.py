@@ -24,6 +24,7 @@ from typing import Any, Callable
 
 from .nepali import data_dir, is_nepali
 from .quieter import THINKS, Others
+from .tracks import Tracks
 
 NEEDED = ("silero_vad.onnx", "ears/encoder.int8.onnx", "ears/decoder.int8.onnx", "ears/joiner.int8.onnx", "ears/tokens.txt", "voice-en/model.onnx", "voice-en/voices.bin", "env/bin/python")
 SPEED = {"slow": 0.85, "normal": 1.0, "fast": 1.25}
@@ -32,6 +33,7 @@ RATE = 16_000
 SAID_AS = {"sakura": "Sahkuhra"}  # Saa-ku-ra. As it is written, the English voices say "sack-you-ra"
 CHUNK = 3200  # a tenth of a second
 PIECE = 2400  # a twentieth of a second of her voice
+FIRST_PAUSE, LONGEST_PAUSE = 60.0, 900.0  # seconds
 LOW = 0.2
 
 
@@ -232,7 +234,9 @@ class Ears:
         self._closed = False
         self._echo: Any = ""
         self._open_echo = echo
+        self._tracks: Tracks | None = None
         self.others: Others | None = None  # music and films, that get quieter for a while
+        self._not_for_her, self._pause = 0.0, FIRST_PAUSE  # until when talk in the room leaves the music alone
         self.attentive = False  # everything that is said is for Sakura, and not only what follows her name
         self.loud = 1.0  # lower while somebody speaks over her
         self._worker = subprocess.Popen(argv or worker_argv(only_speak=not microphone), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -280,7 +284,7 @@ class Ears:
                     if event["number"] == self._number:
                         self._done.set()
                     continue
-                if self.attentive and event["event"] in ("speech", "heard"):
+                if event["event"] in ("speech", "heard") and self.attentive or event["event"] == "speech" and time.monotonic() >= self._not_for_her:
                     self.quiet_please()
                 if event["event"] == "speech" and self._echo and self.saying:
                     self.loud = LOW
@@ -302,6 +306,8 @@ class Ears:
         if self._echo:
             argv = [argv[0], "--target", ECHO[0], *argv[1:]]
             self.others = Others(_pactl, home() / "lowered.json")
+            if not isinstance(self._echo, str):
+                self._tracks = Tracks()
         self._mic = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         threading.Thread(target=self._listen, args=(self._mic,), daemon=True).start()
 
@@ -318,8 +324,28 @@ class Ears:
         if self.others is not None:
             self.others.lower(seconds)
 
+    def over_music(self) -> bool:
+        return self.others is not None and self.others.something_plays()
+
+    def for_her(self, it_was: bool) -> None:
+        """Hands-free: music gets quieter for the first words after a while, so that a request can be understood. People who talk with each other
+        would hear it go up and down all the time, so after words for somebody else it is left alone, each time for longer."""
+        if it_was:
+            self._not_for_her, self._pause = 0.0, FIRST_PAUSE
+            self.quiet_please()
+            return
+        now = time.monotonic()
+        if now >= self._not_for_her:
+            self._not_for_her, self._pause = now + self._pause, min(self._pause * 2, LONGEST_PAUSE)
+        if self.others is not None and not self.saying:
+            self.others.soon()
+
     def feed(self, sound: bytes) -> None:
         self.sent += len(sound) / 2 / RATE
+        if self._tracks is not None and (both := self._tracks.take(len(sound))):
+            others = not self.saying and self.sent > self.spoke_until + 0.5  # for her own voice the sound server's way is better
+            self._send(b"T", struct.pack("<I", others) + sound + both[0] + both[1])
+            return
         self._send(b"A", sound)
 
     def next(self, timeout: float | None = None) -> dict[str, Any] | None:
@@ -444,6 +470,8 @@ class Ears:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+        if self._tracks is not None:
+            self._tracks.close()
         if self._echo:
             close_echo(self._echo)
             self._echo = ""

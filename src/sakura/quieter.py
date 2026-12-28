@@ -26,6 +26,9 @@ class Others:
             self._left = [each for each in read if isinstance(each, dict) and each.keys() >= {"index", "app", "was", "low"}]
         threading.Thread(target=self._watch, daemon=True).start()
 
+    def something_plays(self) -> bool:
+        return any(not each["silent"] for each in self._playing())
+
     def lower(self, seconds: float = THINKS) -> None:
         """From now on, for this long unless it is said again."""
         self._until = max(self._until, time.monotonic() + seconds)

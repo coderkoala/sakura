@@ -77,6 +77,7 @@
 - New: "play some music", "play Yellow by Coldplay", "play something by Coldplay" (`player.play`). Songs are found in the music folder by title, singer or album, also when a name was not heard quite right. "Next song" says which one it is.
 - Voice: Sakura understands over music. All that the loudspeaker plays is taken out of the microphone, not only her own voice, and music and films get quieter while you speak with her and while she answers. In a call nothing gets quieter. "Stop the music" while a question is open stops the music and leaves the question open.
 - Fixed: after a "yes" that came before the end of her question, Sakura was silent for up to 35 seconds. She asks again at once now.
+- Voice: hands-free works over loud music. While something else plays, a filter of Sakura's own takes it out of the microphone and leaves your voice as it is, "Hey Sakura" is understood in more forms, and the first words after a while make the music quieter.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

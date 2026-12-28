@@ -148,6 +148,23 @@ def _over_music(plain: list[str], name: str) -> int:
     return 1 if len(plain) > 1 and name[0] == "s" and plain[0] != "a" + name and _is_name(RUN_TOGETHER.sub("", plain[0], count=1), name, False) else 0
 
 
+NAME_OVER_MUSIC = re.compile(r"(?!insecure)\w{0,4}?s[aeiou]{1,2}[kc]h?[aeiou]{1,2}r[aeiou]{0,2}h?")
+NO_CALL = frozenset("the this that is are was were be been very more most not to so and or of your my his her our their for with it you we they feel keep make less".split())
+
+
+def called_over_music(text: str) -> str | None:
+    """Like `called`, for what is left of "Hey Sakura" while music plays: "Heng Sakura", "Hang secure", "Ninsecura". Only for the name she came with."""
+    parts = tidy(text).split()
+    if len(parts) > 1 and re.fullmatch(r"\w{0,3}s[aeiou]", words(parts[0])) and NAME_OVER_MUSIC.fullmatch(words(parts[0]) + words(parts[1])):
+        parts[:2] = ["".join(parts[:2])]  # "Asa Cura"
+    plain = [words(each) for each in parts]
+    for at in (0, 1):
+        if len(plain) > at and NAME_OVER_MUSIC.fullmatch(plain[at]) and (at == 0 or len(plain[0]) <= 5 and plain[0] not in NO_CALL) and not (at == 0 and plain[0] == "secure" and not parts[0].endswith((",", "."))):
+            rest = " ".join(parts[at + 1 :]).lstrip(",.!?- ")
+            return rest[:1].upper() + rest[1:]
+    return None
+
+
 def called(text: str, name: str = "sakura") -> str | None:
     """What was asked after "Sakura" or "Hey Sakura": nothing when she was only called, None when she was not."""
     parts = tidy(text).split()
@@ -1168,13 +1185,17 @@ class Talk:
         while True:
             heard = self.hear(3600, anybody=True)
             text = called(heard, self.name or "sakura") if heard else None
+            if heard and text is None and (self.name or "sakura") == "sakura" and (maybe := called_over_music(heard)) is not None and self.ears.over_music():
+                text = maybe
             if heard and self._for_the_alarm(text or heard):
                 continue
             if heard and self._keeps_on(text or heard):  # without her name and on a locked screen too: it only keeps the computer on, and there is a minute for it
                 text = "Cancel the shutdown."
             elif text is None or self.is_locked():
+                if heard:
+                    self.ears.for_her(False)
                 continue
-            self.ears.quiet_please()
+            self.ears.for_her(True)
             text = self._taken_back(text) or self._go_ahead()
             if not STOP.fullmatch(words(text)):
                 self.answer_all(text)

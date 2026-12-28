@@ -174,10 +174,16 @@ class Mouth:
 
     def __init__(self, *said):
         self.said, self.spoken, self.saying, self.on_event, self.rung = deque(said), [], "", None, 0
-        self.during, self.hears_only_others, self.attentive, self.quieter = {}, False, False, 0
+        self.during, self.hears_only_others, self.attentive, self.quieter, self.were_for_her, self.music = {}, False, False, 0, [], False
 
     def quiet_please(self, seconds=8.0):
         self.quieter += 1
+
+    def for_her(self, it_was):
+        self.were_for_her.append(it_was)
+
+    def over_music(self):
+        return self.music
 
     def next(self, timeout=None):
         if not self.said:
@@ -353,6 +359,18 @@ class ConversationTests(TalkCase):
             for text, action in (("Stopped the music.", "pause"), ("Paused the music.", "pause")):
                 self.talk()._at_once(text)
                 self.assertEqual(execute.call_args.args[:2], ("player.control", {"action": action}))
+
+    def test_what_is_left_of_her_name_counts_only_while_music_plays(self):
+        for text, asked in (("Pain Sakura next song.", "Next song."), ("Hang secure.", ""), ("Heng Sakura, what is it?", "What is it?"), ("Ninsecura.", ""), ("Asa Cura, stop the music.", "Stop the music."),
+                            ("Some sugar in the tea.", None), ("Insecure people talk.", None), ("The secure one.", None), ("Is secure enough?", None), ("The soccer game is on.", None), ("Secure the door.", None), ("We secured it.", None)):
+            with self.subTest(text):
+                self.assertEqual(talk.called(text) if talk.called(text) is not None else talk.called_over_music(text), asked)
+        for music, asked in ((True, 1), (False, 0)):
+            talking = self.talk("Heng Sakura, how are you?", "Nice day.")
+            self.mouth.music = music
+            with mock.patch.object(talking, "answer_all") as answer_all, self.assertRaises(EOFError):
+                talking.wait_to_be_called()
+            self.assertEqual((answer_all.call_count, self.mouth.were_for_her), (asked, [music, False]))
 
     def test_music_is_played_without_a_question(self):
         song = music.Song(Path("/m/Yellow.mp3"), "Yellow", "Coldplay")
@@ -1280,6 +1298,23 @@ class EarsTests(unittest.TestCase):
         made.say(["Yellow."])
         self.assertEqual(made.others.lower.call_count, 2)  # and while she answers
         made.others.soon.assert_called()
+
+    def test_music_is_left_alone_when_people_talk_with_each_other(self):
+        made = self.open()
+        made.others = mock.Mock()
+        now = [1000.0]
+        with mock.patch.object(ears.time, "monotonic", lambda: now[0]):
+            pauses = []
+            for _ in range(6):
+                made.for_her(False)
+                pauses.append(made._not_for_her - now[0])
+                made.for_her(False)  # more of the same talk does not make it longer
+                self.assertEqual(made._not_for_her - now[0], pauses[-1])
+                now[0] = made._not_for_her
+            self.assertEqual(pauses, [60, 120, 240, 480, 900, 900])
+            made.for_her(True)
+            self.assertLess(made._not_for_her, now[0])
+        made.others.lower.assert_called_once()
 
     def test_it_stops_at_once(self):
         made = self.open("import sys, time; sys.stdin.buffer.read(); time.sleep(60)")
