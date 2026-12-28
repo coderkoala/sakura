@@ -7,7 +7,7 @@ from test_instant import InstantCase
 from sakura.instant import answer_now
 from sakura import threads
 from sakura.contacts import city_today
-from sakura.everyday import closest, meant
+from sakura.everyday import closest, finished, meant, task
 from sakura.records import line
 
 MONDAY = date(2026, 12, 28)
@@ -54,6 +54,28 @@ class MeantTests(InstantCase):
             self.app.records.add("owed", f"{who} {amount}", fields={"who": who, "direction": direction, "amount": amount})
         self.assertEqual(answer_now(self.app, "Who owes me money?").answer, "Asha owes you 750 rupees.")
         self.assertEqual(answer_now(self.app, "Do I owe anybody money?").answer, "You owe Ramesh 1,200 rupees.")
+
+    def test_a_task_with_its_day(self):
+        for text, what, day in (("I need to renew my passport by the end of January.", "Renew my passport", "2027-01-31"), ("I have to call Himal Traders by Friday", "Call Himal Traders", "2027-01-01"),
+                                ("I've got to send the report by tomorrow.", "Send the report", "2026-12-29"), ("I have to file the tax return by the fifteenth of March", "File the tax return", "2027-03-15"),
+                                ("I need to pay the rent by the end of the month", "Pay the rent", "2026-12-31"), ("I need to clean up by the end of the week", "Clean up", "2027-01-03")):
+            with self.subTest(text):
+                self.assertEqual(task(text, MONDAY), (what, date.fromisoformat(day)))
+        for text in ("I need to renew my passport.", "I need to leave by six.", "I need to go by bus.", "Do I need to renew my passport by Friday?", "I need to call Asha by Friday and then remind me to buy milk by Sunday.", "I need to know who built it by the thirtieth of February"):
+            with self.subTest(text):
+                self.assertIsNone(task(text, MONDAY))
+
+        ask = lambda: answer_now(self.app, "What do I still have to do?").answer  # noqa: E731
+        self.assertEqual(ask(), "No task is open.")
+        self.app.records.add("task", "Renew my passport", due="2027-01-31")
+        self.assertIn("Renew my passport", ask())
+
+    def test_which_task_is_finished(self):
+        tasks = ["Renew my passport", "Pay the rent", "Call Asha", "Call Ramesh", "Write the report", "Tidy the desk"]
+        for text, wanted in (("I've renewed my passport.", "Renew my passport"), ("I paid the rent", "Pay the rent"), ("I have already called Asha.", "Call Asha"), ("I've written the report.", "Write the report"), ("I've finished the report", "Write the report"), ("I tidied the desk", "Tidy the desk"),
+                             ("I called.", None), ("I haven't called Asha", None), ("I called Asha and Ramesh", None), ("I lost my passport", None), ("I've almost written the report", None), ("Have I renewed my passport?", None), ("I paid the rent for Asha", None)):
+            with self.subTest(text):
+                self.assertEqual(finished(text, tasks), wanted)
 
     def test_money_alarms_and_dates(self):
         run = lambda name, args: self.app.executor.execute(name, args, actor="user", source="deterministic")  # noqa: E731

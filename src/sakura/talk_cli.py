@@ -214,7 +214,7 @@ def _make(app: SakuraApp, ears: Any, aloud: bool, terminal: bool, **more: Any) -
     talk = Talk(app, ears, withdrawn=withdrawn, aloud=aloud, name=app.config.voice_name, tell=at_terminal if terminal else on_desktop, decide=lambda payload: ask(payload, withdrawn), **more)
     talk.session.aloud = aloud
     os.chdir(os.path.expanduser("~"))  # somebody who speaks does not mean the folder of a terminal
-    if app.config.gateway_preload_model and (preload := app.planner.preload()) is not None:
+    if app.config.gateway_preload_model and (preload := app.planner.preload(aloud)) is not None:
         threading.Thread(target=preload, daemon=True).start()
     return talk
 

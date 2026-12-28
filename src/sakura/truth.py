@@ -15,9 +15,17 @@ ASKS_NEPALI = re.compile(r"(?:^|\s)(?:के|कति|कहिले|कहा
 SAID_SO = re.compile(r"\bnothing (?:was|has|is|got|ran|changed|went)\b|\bno changes?\b", re.I)
 
 
+DENIES = re.compile(r"\bno (?:[\w-]+ ){1,3}(?:is|are|was|were|has|have)\b|\b(?:not|cannot|never|nothing|nobody)\b|n['’]t\b", re.I)
+
+
+def claims_it(answer: str) -> bool:
+    """Whether some part of an answer says that a thing is done. "No printer is set up" says that it is not."""
+    return any(CLAIM.search(part) and not DENIES.search(part) for each in re.split(r"(?<=[.!?])\s+", answer) for part in re.split(r"[,;:—–]\s*|\b(?:but|so|and)\b", each))
+
+
 def without_claims(answer: str) -> str:
     """What is left of an answer after `NOTHING`: "Nothing was changed. The reminder's gone." would say both."""
-    return " ".join(each for each in re.split(r"(?<=[.!?])\s+", answer) if not CLAIM.search(each) or each.rstrip().endswith("?"))
+    return " ".join(each for each in re.split(r"(?<=[.!?])\s+", answer) if not claims_it(each) or each.rstrip().endswith("?"))
 
 
 def newest(app: Any) -> int:
@@ -36,7 +44,7 @@ def correction(app: Any, since: int, request: str, answer: str, steps: list[dict
     if SAID_SO.search(answer) or any(status not in NOT_RUN and name != "plan.run" and _changes(app, name) for name, status in rows):
         return ""
     refused = any(status in NOT_RUN and _changes(app, name) for name, status in rows) or any(step.get("status") in ("not_repeated", "wrong_day") for step in steps)
-    if not CLAIM.search(answer) and answer.rstrip().endswith("?") and all(name != "plan.run" for name, _status in rows):
+    if not claims_it(answer) and answer.rstrip().endswith("?") and all(name != "plan.run" for name, _status in rows):
         return ""  # "which of the two do you mean?" claims nothing
-    asking, claims = bool(ASKS.match(request.strip()) or ASKS_NEPALI.search(request)), bool(CLAIM.search(answer))
+    asking, claims = bool(ASKS.match(request.strip()) or ASKS_NEPALI.search(request)), claims_it(answer)
     return NOTHING if (claims and (refused or not asking)) or (refused and not asking) else ""

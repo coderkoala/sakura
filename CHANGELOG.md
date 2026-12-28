@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tasks by voice: "I need to renew my passport by the end of January" is noted at once, and "I've renewed my passport" ticks it off. "I need to call the dentist", without a day, takes one yes. "What do I still have to do?" is answered at once.
+- Fixed: an answer such as "No printer is set up on this computer" lost that sentence when it was read out, because it looked like a claim that something was done.
+- What the model adds of its own to a note ("Owner's task, noted Monday") is left out. The model is warmed up with the rules for speech, so the first spoken question takes about a second less.
 - Faster: more questions of every day are answered at once, without the language model: "what do I have on Tuesday the twelfth", "do I owe anyone anything", "who owes me money", "what time is it in London when it's nine in the evening here",
   "how much have I spent this week", "when is my alarm", "when is the next holiday", "what's the date in Nepali" and "how many days until the fifteenth of January".
 - Fixed: "undo that" by voice could take back something from an earlier conversation. When nothing was changed just now, Sakura names the last change and asks first.

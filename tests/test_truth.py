@@ -51,6 +51,14 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(self.note("Move the dentist to eleven", "The dentist is moved to eleven."), truth.NOTHING)
         self.assertEqual(self.note("Move the dentist to eleven", "I've moved the dentist to eleven."), truth.NOTHING)
 
+    def test_a_denial_claims_nothing(self):
+        """ "No printer is set up" was taken for "it is set up", and the reason was cut out of the answer."""
+        for answer in ("No printer is set up on this computer. Add one in the settings.", "The meeting isn't moved.", "Your alarm was never set."):
+            self.assertFalse(truth.claims_it(answer), answer)
+            self.assertEqual(truth.without_claims(answer), answer)
+        for answer in ("No problem, I've added milk.", "I've added milk, not bread.", "Done."):
+            self.assertTrue(truth.claims_it(answer), answer)
+
     def test_looking_is_not_doing(self):
         self.app.executor.execute("time.now", {}, actor="model", source="model")
         self.assertEqual(self.note("Set an alarm", "I've set the alarm."), truth.NOTHING)

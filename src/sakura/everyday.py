@@ -38,7 +38,7 @@ BILLS = re.compile(r"(?:what|which) bills (?:are due|do i have(?: to pay)?|do i 
 DUE = re.compile(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| payment)? due|when do i (?:have|need) to pay (?:the |my |our )?(?P<what2>[\w' -]{2,40}?)(?: bill)?")
 REMINDERS = re.compile(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
 LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?")
-TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)")
+TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)|what (?:do i|have i)(?: still)? (?:have |need |got )to do(?: still)?|what do i still need to do")
 SLEPT = re.compile(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much )?(?:do|did|have) i (?:been )?(?:sleep|sleeping|slept)(?: lately| recently| this week| these days)?)(?: lately| recently| this week| these days)?")
 PACKING = re.compile(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
 BUY = re.compile(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
@@ -65,6 +65,56 @@ def _dated(named: str, today: date) -> date | None:
         if day.day == number and month in (None, day.month):
             return day
     return None
+
+
+TASK = re.compile(rf"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<what>.+?) (?:by|until) (?P<day>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the end of (?:the |this )?(?:week|month|year|{_MONTH})|{DATED})", re.I)
+
+
+def task(text: str, today: date) -> tuple[str, date] | None:
+    """ "I need to renew my passport by the end of January": what, and the day. None for anything that is said less plainly."""
+    from .records import parse_day
+    from .said import MORE_TO_DO
+
+    match = TASK.fullmatch(" ".join(text.replace("’", "'").split()).rstrip(".! "))
+    if match is None or MORE_TO_DO.search(text) or len(match["what"].split()) > 12:
+        return None
+    named = match["day"].lower()
+    if end := re.fullmatch(r"the end of (?:the |this )?(\w+)", named):
+        if end[1] == "week":
+            day = today + timedelta(days=6 - today.weekday())
+        elif end[1] == "year":
+            day = today.replace(month=12, day=31)
+        else:
+            month = today.month if end[1] == "month" else _NAMES.index(end[1]) + 1
+            year = today.year + (month < today.month)
+            day = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+    else:
+        found = _dated(named, today) if re.fullmatch(DATED, named) else parse_day(named, today)
+        if found is None:
+            return None
+        day = found
+    return match["what"][:1].upper() + match["what"][1:], day
+
+
+_PAST = {"paid": "pay", "sent": "send", "bought": "buy", "wrote": "write", "written": "write", "made": "make", "did": "do", "done": "do", "got": "get", "read": "read", "took": "take", "taken": "take", "brought": "bring", "found": "find", "sold": "sell", "gave": "give",
+         "met": "meet", "told": "tell", "built": "build", "spoke": "speak", "chose": "choose", "went": "go", "submitted": "submit", "filled": "fill"}
+
+
+def finished(text: str, titles: list[str]) -> str | None:
+    """Which open task "I've renewed my passport" is about. None unless it is exactly one, with the same verb and all its other words."""
+    match = re.fullmatch(r"(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |now |finally )*(?P<verb>[a-z]+) (?P<what>[^?]+)", " ".join(re.sub(r"[,.!]", " ", text.lower().replace("’", "'")).split()))
+    if match is None or re.search(r"\b(?:not|never|half|almost|nearly|started|and|but|if|when)\b", text.lower()):
+        return None
+    small = {"my", "the", "a", "an", "our", "with", "now", "already", "today", "of", "to", "for"}
+    said = set(match["what"].split()) - small
+    fits = []
+    for title in titles:
+        first, *rest = title.lower().split() or [""]
+        verb = _PAST.get(match["verb"], match["verb"])
+        same = match["verb"] in ("finished", "completed", "done") or verb == first or verb.endswith("ed") and len(first) > 2 and verb.startswith(first.rstrip("ey")) and len(verb) - len(first) <= 3
+        if same and rest and set(rest) - small and set(rest) - small == said:
+            fits.append(title)
+    return fits[0] if len(fits) == 1 else None
 
 
 def _days(named: str, today: date) -> tuple[date, int]:

@@ -522,7 +522,7 @@ class Planner:
         approval = self._approval(approval_id)
         return approval_outcome(approval, self.executor.audit.run_for_approval(approval_id)) if approval else None
 
-    def preload(self) -> Callable[[], None] | None:
+    def preload(self, aloud: bool = False) -> Callable[[], None] | None:
         """A call that loads the model and its fixed prompt, to be run while the user is still typing.
 
         None when the model may not be used now: a restricted session, an unverified package or a cloud model.
@@ -543,7 +543,7 @@ class Planner:
         request = ChatRequest(
             model=resolved.entry.model,
             messages=[
-                {"role": "system", "content": self._system_prompt(resolved, rules, self._notes("local", None))},
+                {"role": "system", "content": self._system_prompt(resolved, rules, self._notes("local", None), aloud=aloud)},
                 {"role": "user", "content": "hello"},
             ],
             tools=tools,

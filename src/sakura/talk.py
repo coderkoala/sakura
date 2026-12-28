@@ -22,7 +22,8 @@ from . import alarm, music, said, truth
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
-from .everyday import bones, closest
+from .contacts import city_today
+from .everyday import bones, closest, finished, task
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
@@ -276,7 +277,7 @@ def amends(text: str) -> bool:
 REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make an? |move the |stop the )")
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
-TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
+TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
 ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
 
@@ -674,7 +675,7 @@ class Talk:
 
         def load() -> None:
             with suppress(Exception):  # the question itself reports what is wrong
-                if self._provider().is_asleep() and (preload := self.app.planner.preload()) is not None:
+                if self._provider().is_asleep() and (preload := self.app.planner.preload(self.session.aloud)) is not None:
                     preload()
 
         self._waking = threading.Thread(target=load, daemon=True)
@@ -1041,6 +1042,12 @@ class Talk:
                     return answer
             self._steps = len(places)
             return f"Off your {places[0][0]} list: {' and '.join(thing for _name, thing in places)}."
+        if (found := task(text, city_today())) and has("records.add"):
+            what, day = found
+            return self._now("records.add", {"kind": "task", "title": what, "due": day.isoformat()}, f"Noted as a task: {what[:1].lower()}{what[1:]}, by {day:%A %-d %B}.")
+        if has("records.log") and (open_ := [each for each in self.app.records.list("task") if not each["closed_at"]]) and (title := finished(text, [each["title"] for each in open_])):
+            [item] = [each for each in open_ if each["title"] == title]
+            return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
         if (found := said.for_a_list(text)) and has("todo.board_add") and (found[0].lower() == "shopping" or board_of(self.app, found[0])):
             name, things = found
             name = name[:1].upper() + name[1:]

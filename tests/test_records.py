@@ -38,6 +38,16 @@ class RecordsCase(unittest.TestCase):
     def log(self, what, value=None, on=None, **more):
         return self.store.log(what, value=value, on=on, today=DAY, **more)
 
+    def test_a_model_adds_no_padding_to_a_note(self):
+        from sakura.records import _as_meant, _plain_note
+
+        for note, kept in (("Owner's task, noted Monday 28 December evening.", None), ("Bring the old passport; owner wants it done by January.", "Bring the old passport;"), ("No contact card or birthday date for Asha found locally", None), ("Ask Asha for the colour", "Ask Asha for the colour")):
+            with self.subTest(note):
+                got = json.loads(_as_meant({"kind": "task", "title": "Renew the passport", "note": note}).get("fields", "{}"))
+                self.assertEqual(got.get("note"), kept)
+        self.assertEqual(_plain_note({"what": "Slides", "note": "Owner says the slides are done."}), {"what": "Slides"})
+        self.assertEqual(_plain_note({"what": "Slides", "note": "sent to Asha"}), {"what": "Slides", "note": "sent to Asha"})
+
     def test_dates(self):
         self.assertEqual([parse_every(each) for each in ("3d", "2 weeks", "monthly", "1 year")], ["3d", "2w", "1m", "1y"])
         self.assertEqual(step(date(2026, 1, 31), "1m"), date(2026, 2, 28))

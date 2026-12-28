@@ -769,6 +769,10 @@ class PreloadTests(unittest.TestCase):
             self.assertEqual(model.requests[1]["messages"][0], model.requests[0]["messages"][0])
             self.assertEqual(model.requests[1]["tools"], model.requests[0]["tools"])
             self.assertEqual(app.db.conn.execute("SELECT COUNT(*) FROM model_calls").fetchone()[0], 1)
+            app.planner.preload(aloud=True)()
+            app.planner.ask("hello", aloud=True)
+            self.assertEqual(model.requests[3]["messages"][0], model.requests[2]["messages"][0])
+            self.assertNotEqual(model.requests[3]["messages"][0], model.requests[1]["messages"][0])
             model.close = lambda: None
             app.sessions.create("limited", max_model_calls_per_ask=1)
             self.assertIsNone(app.planner.preload())

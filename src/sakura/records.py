@@ -901,6 +901,14 @@ def _this_time(value: Any, until: str = "") -> Any:
     return value
 
 
+# What a model adds of its own to a note. It is read out each time the record is.
+PADDING = re.compile(r"\b(?:the )?(?:owner|user) (?:wants|says|said|asked|needs|has to|mentioned)\b|\b(?:owner|user)'s (?:task|request|reminder|to-?do|plan|goal|words)\b|\b(?:noted|added|created|logged) (?:on )?(?:today|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\bfound locally\b|\bno (?:contact|calendar) (?:card|entry|event)\b", re.I)
+
+
+def _plain_note(args: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in args.items() if name != "note" or not PADDING.search(str(value))}
+
+
 def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
     """What a model gives for a new record, in the names and places that are right here. The question for a yes shows the result."""
     try:
@@ -928,7 +936,7 @@ def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
     if own is None:
         parts: list[str] = []
         for each in (*re.split(r"(?<=[.;])\s+", note), *more):
-            if each.strip() and _says_more(each, args, {**fields, "said": " ".join(parts)}):
+            if each.strip() and not PADDING.search(each) and _says_more(each, args, {**fields, "said": " ".join(parts)}):
                 parts.append(each.strip())
         note = " ".join(each if each[-1] in ".;" or number == len(parts) else f"{each};" for number, each in enumerate(parts, 1))
     fields.pop("note", None)
@@ -1089,12 +1097,12 @@ def record_capabilities() -> list[Capability]:
                   "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}', max_length=MAX_TEXT, as_json=True),
                   "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
                   "note": ArgSpec("text", "seldom: only what the owner said that no other field holds. Never the request again", max_length=MAX_TEXT)},
-            normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
+            normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **{**write, "answer_fn": lambda ctx, args, output: "Noted: " + _changed_answer(ctx, args, output)}),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
             args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list. For a book the page that is reached, or +20 for twenty pages more", max_length=80),
                   "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT),
                   "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain, reading for a book, medicine for a pill or vitamin", choices=("measure", "medicine", "symptom", "habit", "routine", "benchmark", "reading"))},
             phrases=("i went", "i did", "i took", "today i", "paid", "finished", "gave me back", "went running", "habit"),
-            preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
+            normalize_fn=_plain_note, preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
     ]

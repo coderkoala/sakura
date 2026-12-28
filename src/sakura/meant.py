@@ -27,7 +27,7 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\b(?:'s|s'|his|her|their)\b.*\b(?:number|phone|e-?mail|address|birthday)\b|\bhow (?:can|do) i reach\b|\bwho is\b", ("contacts.card",)),
     (r"^(?:.*\b(?:note|log) (?:that )?)?i(?:'ve| have)?(?: just)? (?:spent|paid|bought)\b.*\d|खर्च ग", ("money.spent",)),
     (r"\b(?:what|how much|where|which|did|compare)\b.*\b(?:spen[dt]|spending|expenses|money|cost me)\b", ("spending.summary",)),
-    (r"\bbudget of\b|\b(?:add|make|create|new)\b.*\b(?:task|to-?do|bill|habit)\b|\bi (?:need|have) to\b.*\b(?:by|before|until)\b", ("records.add",)),
+    (r"\bbudget of\b|\b(?:add|make|create|new)\b.*\b(?:task|to-?do|bill|habit)\b|^(?:(?:so|and|oh|ah),? )?i (?:still |really )?(?:need|have|must)(?: to)?\b(?!.*\?)(?!.*\b(?:know|find|see|understand|convert|look up)\b)", ("records.add",)),
     (r"\b(?:mark|tick|log)\b.*\b(?:done|finished|paid|complete)|\b(?:log|note) that i\b(?!.*\b(?:spent|paid|bought)\b)|^i(?:'ve| have)?(?: just)? (?:finished|took|taken|did|done|completed|watered|cleaned)\b", ("records.log",)),
     (r"\b(?:focus on|most important|priorit|first thing to do|start with)", ("brief.daily",)),
     (r"\b(?:shopping|to buy|grocer|we're out of|we are out of|run out of)", ("todo.board_add", "todo.board")),

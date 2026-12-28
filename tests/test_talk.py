@@ -596,6 +596,17 @@ class ConversationTests(TalkCase):
 
 
 class AtOnceTests(TalkCase):
+    def test_a_task_is_noted_told_and_finished(self):
+        """It took two questions before: whether to note it, and then the exact record."""
+        session = Session()
+        self.talk("I need to renew my passport by the end of January.", "What do I still have to do?", "I've renewed my passport.", "What do I still have to do?", "Undo that.", "Yes.", "Goodbye.", session=session).converse()
+        self.assertEqual(session.asked, ["What do I still have to do?"] * 2)  # the session has the answer to that, see test_everyday
+        self.assertEqual([each["closed_at"] for each in self.app.records.list("task")], [None])
+        said = " ".join(self.mouth.spoken)
+        self.assertIn("Noted as a task: renew my passport, by ", said)
+        self.assertIn("Done: renew my passport.", said)
+        self.assertIn("The last change was", said)  # a question came between: she asks first
+
     def test_timers(self):
         for said, minutes in (("Set a timer for ten minutes.", 10), ("Start a timer for 25 minutes", 25), ("Timer for an hour.", 60), ("Set a 5 minute timer, please", 5), ("Set a timer for half an hour", 30),
                               ("Set a timer.", None), ("Set a timer for zero minutes", None), ("Set a timer for a few minutes", None), ("What is a timer for?", None)):
@@ -1186,6 +1197,12 @@ class ApprovalTests(TalkCase):
         talking._all_mine = True
         self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), True)
         self.assertEqual((self.mouth.spoken[-1], talking._after), ("Yes, or no?", ["I read twenty pages of Sapiens today."]))
+        for more in ("I must not forget the keys.", "I can't make it to yoga next week."):
+            waiting = self.request("reminder.set", {"message": more, "when": "+2h"})
+            talking = self.talk(more, "Yes.")
+            talking._all_mine = True
+            self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), True)
+            self.assertEqual(talking._after, [more])
 
     def test_what_cannot_be_undone_is_decided_on_the_screen(self):
         self.assertFalse(self.decide("shell.run", {"command": "echo hello"}, "Yes.", "Yes."))
