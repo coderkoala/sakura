@@ -193,7 +193,9 @@ def answer_of(text: str) -> bool | None:
 
 
 def _year(when: datetime) -> str:
-    return "" if when.year == datetime.now().year else f" {when.year}"
+    """Left out for this year, but not for last January: said without its year it sounds like the coming one."""
+    now = datetime.now()
+    return "" if when.year == now.year and (now - when.replace(tzinfo=None)).days <= 183 else f" {when.year}"
 
 
 def _moment(match: re.Match[str]) -> str:
@@ -327,7 +329,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm"}, "reminder.move": {"when", "only"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "reminder.set": {"when", "alarm"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
 }

@@ -31,7 +31,7 @@ from .memory import MemoryError as NoteError
 from .alarm import AGAIN
 from .opening import _start
 from .phonebox import _boards, board, list_meant
-from .records import KINDS, RecordError, clean_fields, line, parse_day
+from .records import KINDS, RecordError, _by_name, clean_fields, line, parse_day
 from .verify import VerificationResult
 
 FAULTS = (RecordError, CaptureError, JobError, DeviceError, ContactError, DraftError, CalendarError, GoalError, NoteError, ValueError)
@@ -432,6 +432,7 @@ def _change(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any
         raise RecordError("fields has to be a JSON object") from exc
     if not isinstance(fields, dict):
         raise RecordError("fields has to be a JSON object")
+    fields = _by_name(KINDS[item["kind"]], fields)
     new = {"title": args.get("title"), "due": parse_day(args["due"], city_today()).isoformat() if args.get("due") else None, "fields": clean_fields(KINDS[item["kind"]], {**item["fields"], **fields}, city_today()) if fields else None}
     new = {key: value for key, value in new.items() if value}
     if not new:
@@ -686,7 +687,7 @@ def doing_capabilities() -> list[Capability]:
              lambda ctx, args, output: f"The draft to {', '.join(output['to'])} is deleted.", "none: it is deleted for good", ("delete the draft", "throw away the draft", "discard the mail")), risk=frozenset({"modify", "irreversible"})),
         make("records.edit", "Change a record: move a task or bill to another day, a new title, amount or place.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200), "due": ArgSpec("str", "the new day: monday, tomorrow, +3d or 2026-12-31", max_length=30),
-              "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000)},
+              "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000, as_json=True)},
              _change_effect, _changed, _change_kept, lambda ctx, args, output: line(output["item"], city_today()), "change it back the same way", ("move", "postpone", "put off", "change", "rename")),
         make("contacts.edit", "Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one.",
              {"who": ArgSpec("str", "the person's name", required=True, max_length=200), "field": ArgSpec("str", "what changes", required=True, choices=tuple(PERSON)),

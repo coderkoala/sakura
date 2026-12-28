@@ -8,6 +8,7 @@ structured execution, independent verification and idempotency/rollback metadata
 from __future__ import annotations
 
 import difflib
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -127,6 +128,16 @@ def resolve_path_arguments(args: dict[str, Any], cwd: str, extra_keys: tuple[str
     return normalized
 
 
+def _object(value: Any) -> Any:
+    """What a JSON object holds, given as it is or as text. Nothing given is an empty one."""
+    if not isinstance(value, str):
+        return {} if value is None else value
+    try:
+        return json.loads(value or "{}")
+    except ValueError:
+        return None
+
+
 @dataclass(frozen=True)
 class ArgSpec:
     type: str
@@ -141,6 +152,7 @@ class ArgSpec:
     schema: Any = None  # for "json", an argument of somebody else's tool: what that tool says about it,
     root: Any = None  # and the whole of what it says about its arguments
     max_length: int | None = None  # characters, for "str" and "text"
+    as_json: bool = False  # a "text" that holds a JSON object: the object itself is taken too
 
     def validate(self, name: str, value: Any) -> Any:
         if self.type == "json":  # checked as a whole, by `normalize_fn`
@@ -160,6 +172,8 @@ class ArgSpec:
                 )
             return value
         if self.type == "text":
+            if self.as_json and isinstance(value, dict):
+                value = json.dumps(value, ensure_ascii=False)
             if not isinstance(value, str):
                 raise ArgValidationError(f"argument {name!r} must be text")
             if "\x00" in value or any(ord(char) < 32 and char not in "\n\r\t" for char in value):
@@ -294,6 +308,8 @@ class Capability:
     alone: bool = False
     # Whether arguments called path, root, input and output are files on this computer. For somebody else's tool they may be anything.
     paths: bool = True
+    # The argument with `as_json` that takes names which are no arguments: a model puts the fields of a record next to `fields`.
+    gathers: str = ""
     # The owner declared that it only looks, although it may reach outside this computer (`looks` in mcp.toml).
     only_looks: bool = False
     # Always needs the user's exact-argument approval, whoever asks (used for model note suggestions).
@@ -328,6 +344,9 @@ class Capability:
         if not isinstance(args, dict):
             raise ArgValidationError("capability arguments must be a JSON object")
         unknown = sorted(set(args) - set(self.args))
+        if unknown and self.gathers and isinstance(inside := _object(args.get(self.gathers)), dict) and not set(unknown) & set(inside):
+            args = {**{name: value for name, value in args.items() if name not in unknown}, self.gathers: {**inside, **{name: args[name] for name in unknown}}}
+            unknown = []
         if unknown:
             raise ArgValidationError(f"unknown argument(s) for {self.id}: {', '.join(unknown)}. It has: {', '.join(self.args) or 'none'}")
         normalized: dict[str, Any] = {}

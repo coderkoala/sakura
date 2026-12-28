@@ -15,9 +15,11 @@ no model, nothing collected by itself.
 from __future__ import annotations
 
 import calendar
+import difflib
 import json
 import math
 import re
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable
@@ -117,7 +119,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
          lead_days=30, settles=False, needs_date=True, done="claimed"),
     Kind("vehicle", "things", "service, blue book, insurance or pollution test of a vehicle", (F("vehicle", "which one"), F("km", "reading at the last service", "number")),
          rule="log", every="1y", lead_days=30, unit="km"),
-    Kind("key", "things", "a token, key or password to change now and then. Never the secret itself", (F("project", "where it is used"),),
+    Kind("key", "things", "a digital token, key or password to change now and then, never the secret itself. The key of a door is an item", (F("project", "where it is used"),),
          rule="log", every="6m", lead_days=14, done="changed"),
     # mind
     Kind("decision", "mind", "what you decided and why, to look at again", (F("why", "the reasons", required=True), F("project", "which project")), first_after="90d", done="looked at"),
@@ -477,6 +479,9 @@ def line(item: dict[str, Any], today: date) -> str:
         parts.append((f"{fields['who']} owes you " if fields["direction"] == "to me" else f"you owe {fields['who']} ") + money(item["open_amount"], fields.get("currency", "")) if item["open_amount"] > 0 else "all paid back")
     elif amount:
         parts.append(amount if item["kind"] != "invoice" else f"{fields['client']} has {money(item['open_amount'], fields.get('currency', ''))} of {amount} to pay")
+    if item["kind"] == "trip":
+        first, last = (date.fromisoformat(fields[name]) for name in ("from", "until"))
+        parts.append(f"{first:%A %-d %B}{'' if first.year == last.year else f' {first.year}'} to {last:%A %-d %B %Y}")
     if item["state"] == "closed":
         parts.append("closed")
     elif item["days_left"] is not None:
@@ -804,7 +809,7 @@ def _last_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
         day = date.fromisoformat(item["last"]["on_date"])
         said = f"{item['title']}: last {KINDS[item['kind']].done} on {day:%A, %-d %B %Y}, {when((day - today).days)}"
     if item["days_left"] is not None:
-        said += f". Next {when(item['days_left'])}" if item["days_left"] >= 0 else f". It was due {when(item['days_left'])}"
+        said += f". Next on {date.fromisoformat(item['next_due']):%A %-d %B %Y}, {when(item['days_left'])}" if item["days_left"] >= 0 else f". It was due {when(item['days_left'])}"
     return said + "."
 
 
@@ -820,6 +825,107 @@ def _same(run: Any) -> Any:
 
 def _looks(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     return {"mutates": False, "effect": "read your local records"}
+
+
+# What a model calls a field, and what it is called here. Each refusal is seconds of silence for somebody who speaks.
+OTHER_NAMES = {
+    "who": ("person", "name", "contact", "friend", "lender", "borrower", "debtor", "creditor", "recipient", "whom"), "steps": ("items", "things", "contents", "list", "entries", "todo"),
+    "file": ("receipt", "document", "photo", "certificate", "paper", "invoice"), "bought": ("purchased", "purchase_date", "bought_on", "date_bought", "date"), "shop": ("store", "seller", "vendor", "retailer"),
+    "place": ("location", "where", "room", "clinic", "destination", "city", "holder", "kept_by", "with"), "amount": ("price", "cost", "sum", "total", "value", "balance", "goal"), "price": ("cost", "amount", "value"), "client": ("customer", "who", "company"),
+    "carrier": ("courier", "company"), "number": ("tracking", "tracking_number", "tracking_id"), "from": ("start", "start_date", "arrival", "begin"), "until": ("end", "end_date", "departure", "to"),
+    "value": ("answer", "text", "number", "content"), "answer": ("value", "text", "fact", "content"), "text": ("content", "message", "body"), "why": ("reason", "reasons", "because"),
+    "author": ("by", "writer"), "for": ("reason", "purpose", "condition"), "serial": ("serial_number",), "minutes": ("duration", "time", "length"), "batch": ("batch_number", "lot"),
+}
+_NTH = {word: str(number) for number, word in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(), 1)}
+_ONCE_MORE = re.compile(r"(?:.*_)?(?:years?|months?|weeks?|days?|period|length|duration|nights?|repeats?|frequency|interval|recurr\w+|every|expires|ends?)")  # said by `due` and `every`
+_SMALL = frozenset("travel travelling traveling every year years month months monthly week weeks weekly expected should next last a an and are as at be been before by for from has have he her his i in is it its me my of off on or our she so that the their them then they this to today up was were will with you your owner user "
+                   "note noted record recorded added add new said says entry owes owe owed lent lend loan loaned borrow borrowed money rupees rs npr due until date day list".split())
+
+
+def _by_name(kind: Kind, given: dict[str, Any]) -> dict[str, Any]:
+    """Fields under the names they have here."""
+    known, out = {field.name for field in kind.fields} | {"note"}, dict(given)
+    for name in list(given):
+        if name in known:
+            continue
+        plain = re.sub(r"[^a-z]+", "_", name.lower()).strip("_")
+        fits = [mine for mine in sorted(known) if mine == plain or plain in OTHER_NAMES.get(mine, ())] or difflib.get_close_matches(plain, sorted(known), n=1, cutoff=0.8)
+        if len(fits) == 1 and out.get(fits[0]) in (None, "", []):
+            out[fits[0]] = out.pop(name)
+    return out
+
+
+def _says_more(note: str, args: dict[str, Any], fields: dict[str, Any]) -> bool:
+    """Whether a remark holds a word that the record does not have in some other way."""
+    days = [city_today()]
+    for each in (args.get("due"), *fields.values()):
+        with suppress(RecordError, ValueError, TypeError):
+            if isinstance(each, str) and len(each) <= 30:
+                days.append(parse_day(each, city_today()))
+
+    def heads(text: str) -> set[str]:
+        return {_NTH.get(word, word[:4] if word.isalpha() else re.sub(r"(?<=\d)(?:st|nd|rd|th)$", "", word)) for word in re.findall(r"\w+", text.lower().replace(",", "")) if word not in _SMALL}
+
+    named = [" ".join((name, *OTHER_NAMES.get(name, ()))) for name in fields if name != "note"]
+    there = " ".join([str(args.get("title")), str(args.get("kind")), KINDS[args["kind"]].done if args.get("kind") in KINDS else "", *named, *(str(each) for name, each in fields.items() if name != "note"), *(f"{day:%A} {day.day} {day:%B} {day.year} {day.isoformat()}" for day in days)])
+    more = heads(note) - heads(there)
+    if any(isinstance(each, (int, float)) or str(each).replace(".", "").isdigit() for each in fields.values()):  # the number is there in digits
+        more -= {word[:4] for word in "one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand lakh".split()}
+    return bool(more)
+
+
+def _this_time(value: Any, until: str = "") -> Any:
+    """A model that hears "in January" at the end of December takes the January that is over. More than half a year ago is the coming one."""
+    try:
+        day = date.fromisoformat(str(value))
+        last = date.fromisoformat(until) if until else None
+    except ValueError:
+        return value
+    today = city_today()
+    if last is None and (today - day).days <= 183 or last is not None and (last - day).days < 300:
+        return value
+    for year in ((last.year, last.year - 1) if last else (today.year, today.year + 1)):
+        with suppress(ValueError):  # 29 February
+            if (new := day.replace(year=year)) >= today and (last is None or new <= last):
+                return new.isoformat()
+    return value
+
+
+def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
+    """What a model gives for a new record, in the names and places that are right here. The question for a yes shows the result."""
+    try:
+        kind, fields = get_kind(args["kind"]), json.loads(args.get("fields") or "{}")
+    except (RecordError, ValueError):
+        return args  # refused with the reason where it is looked at
+    if not isinstance(fields, dict):
+        return args
+    if kind.id == "key" and re.search(r"\b(?:spare|house|home|door|car|front|office|bike|room|locker|cabin|flat)\b", str(args["title"]), re.I):
+        kind, args = KINDS["item"], {**args, "kind": "item"}  # one of metal, that is somewhere, and not one to change every six months
+    known = {field.name for field in kind.fields} | {"note"}
+    if kind.id == "medicine":
+        fields = _medicine(fields, known)
+    fields = _by_name(kind, fields)
+    if isinstance(steps := fields.get("steps"), str) and not re.search(r"[\n;]", steps):
+        fields["steps"] = [each for each in re.split(r",\s*(?:and\s+)?|\s+and\s+", steps) if each.strip()]
+    more = [f"{name.replace('_', ' ')}: {value}" for name in list(fields) if name not in known and (value := fields.pop(name)) not in (None, "", []) and not ((args.get("due") or args.get("every")) and _ONCE_MORE.fullmatch(name.lower()))]
+    args = {**args, **({"due": _this_time(args["due"])} if args.get("due") else {})}
+    if kind.id == "trip" and (until := _this_time(fields.get("until"))) != fields.get("until"):
+        fields.update({"until": until, "from": _this_time(fields.get("from"), until)})
+    own = next((field for field in kind.fields if field.name == "note"), None)
+    note = args.get("note") or fields.get("note") or ""
+    if not isinstance(note, str):
+        return args
+    if own is None:
+        parts: list[str] = []
+        for each in (*re.split(r"(?<=[.;])\s+", note), *more):
+            if each.strip() and _says_more(each, args, {**fields, "said": " ".join(parts)}):
+                parts.append(each.strip())
+        note = " ".join(each if each[-1] in ".;" or number == len(parts) else f"{each};" for number, each in enumerate(parts, 1))
+    fields.pop("note", None)
+    if note:
+        fields["note"] = note
+    out = {name: value for name, value in args.items() if name not in ("fields", "note")}
+    return {**out, **({"fields": json.dumps(fields, ensure_ascii=False)} if fields else {})}
 
 
 def _add_values(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Kind, dict[str, Any]]:
@@ -858,6 +964,9 @@ def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"item": _guard(lambda: _store(ctx).add(kind.id, args["title"], fields=fields, due=args.get("due"), every=args.get("every")))}
 
 
+WAS = {"arrived": "has arrived", "read up to": "was read further", "seen again": "came again"}
+
+
 def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     new = _begins(ctx, args)
     if new:
@@ -867,7 +976,7 @@ def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     if item["kind"] in ("checklist", "packing"):
         number = _guard(lambda: step_of(item, args.get("value") or args.get("note") or ""))
         return {"mutates": True, "effect": f"tick {item['fields']['steps'][number - 1]!r}, step {number}, off #{item['id']} {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
-    return {"mutates": True, "effect": f"log that #{item['id']} {item['title']} was {KINDS[item['kind']].done}", "on": args.get("on") or "today",
+    return {"mutates": True, "effect": f"log that #{item['id']} {item['title']} {WAS.get(KINDS[item['kind']].done, 'was ' + KINDS[item['kind']].done)}", "on": args.get("on") or "today",
             "number": args.get("value") or "", "note": args.get("note") or ""}
 
 
@@ -945,10 +1054,10 @@ def record_capabilities() -> list[Capability]:
         Capability(
             id="records.add", description="Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones.",
             args={"kind": ArgSpec("str", "which kind", required=True, choices=tuple(KINDS)), "title": ArgSpec("str", "a short name", required=True, max_length=MAX_TITLE),
-                  "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}', max_length=MAX_TEXT),
+                  "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}', max_length=MAX_TEXT, as_json=True),
                   "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
                   "note": ArgSpec("text", "seldom: only what the owner said that no other field holds. Never the request again", max_length=MAX_TEXT)},
-            preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
+            normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
             args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list", max_length=80),

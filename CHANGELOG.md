@@ -41,6 +41,8 @@
 - By voice: "No wait, it was 3200" and "Actually it got moved to four" instead of a yes are taken as the correction. Another question instead of a yes is answered. "What's on my to do list?" names tasks and what is open on lists.
 - Fixed: a task or any other record takes a note, so "renew my licence before the tenth" is saved. A medicine takes "500 mg, three times a day for a week". A mail to somebody without a known address is drafted, and you fill the address in.
 - By voice: a week is told to its end, and free days in a row are named together.
+- Fixed: said in December, a trip "from the tenth of January" could be kept for last January, and the question left the year out. The coming one is taken, and a day more than half a year away is said with its year.
+- Fewer refusals before a record is saved: other names for its fields are understood, and remarks that only repeat it are left out.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

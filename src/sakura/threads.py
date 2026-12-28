@@ -66,13 +66,14 @@ def ahead(ctx: Any, first: date, days: int) -> list[dict[str, Any]]:
     events, notes = ctx.calendar.read_events(), {each["date"]: each["notes"] for each in look_ahead(ctx, first, days)["days"]}
     from .dues import deadlines  # it compares words with this module
 
-    due = [each for each in deadlines(ctx, first, days) if each["sure"] and each["kind"] != "event"]
+    due = [each for each in deadlines(ctx, first, days) if each["sure"] and each["kind"] not in ("event", "trip")]
+    away = [(each["fields"]["from"], each["fields"]["until"], each["title"]) for each in ctx.records.list("trip") if not each["closed_at"]] if ctx.records else []
     waiting = _reminders(ctx, zone, first, days)
     for number in range(days):
         day = first + timedelta(days=number)
         begin = datetime(day.year, day.month, day.day, tzinfo=zone)
         end = datetime.combine(day + timedelta(days=1), begin.time(), tzinfo=zone)
-        here = []
+        here = [title for start, until, title in away if start <= day.isoformat() <= until]
         for each in events:
             start, stop = (datetime.fromisoformat(each[name]).astimezone(zone) for name in ("start", "end"))
             if start < end and stop > begin:

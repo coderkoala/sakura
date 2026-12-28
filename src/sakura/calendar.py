@@ -1012,9 +1012,10 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     except CalendarError as exc:
         raise CapabilityError(str(exc)) from exc
     often = f" every {args['repeats']}, first" if args.get("repeats") else ""
+    over = ". That day is over already" if not often and end.astimezone(tz).date() < datetime.now(tz).date() else ""
     return {
         "mutates": True,
-        "effect": f"add calendar event {args['summary']!r}{often}: {start.astimezone(tz).isoformat(timespec='minutes')} to {end.astimezone(tz).isoformat(timespec='minutes')} ({tz_name})",
+        "effect": f"add calendar event {args['summary']!r}{often}: {start.astimezone(tz).isoformat(timespec='minutes')} to {end.astimezone(tz).isoformat(timespec='minutes')} ({tz_name}){over}",
         "summary": args["summary"],
         "start": start.astimezone(tz).isoformat(timespec="minutes"),
         "end": end.astimezone(tz).isoformat(timespec="minutes"),

@@ -461,7 +461,7 @@ def _month_to_date(value: Any) -> Any:
 
 def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     entry = normalize_renewal_entry({"item": args["item"], "kind": args.get("kind", "other"), "expires_on": _month_to_date(args["expires_on"]), "lead_days": args.get("lead_days")})
-    return {"mutates": True, "effect": f"track {entry['item']} ({entry['kind']}), expires {entry['expires_on']}, warn {entry['lead_days']} days before", "expires_on": entry["expires_on"], "lead_days": entry["lead_days"]}
+    return {"mutates": True, "effect": f"track {entry['item']} ({entry['kind']}), expires {entry['expires_on']}, warn {entry['lead_days']} days before{'. That day is over already' if entry['expires_on'] < city_today().isoformat() else ''}", "expires_on": entry["expires_on"], "lead_days": entry["lead_days"]}
 
 
 def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:

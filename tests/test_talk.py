@@ -12,7 +12,7 @@ import time
 import unittest
 from collections import deque
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -469,7 +469,7 @@ class AtOnceTests(TalkCase):
     def test_another_year_is_said(self):
         year = datetime.now().year
         self.assertIn(f"March {year + 2}", talk.spoken(f"It expires {year + 2}-03-01."))
-        self.assertNotIn(str(year), talk.spoken(f"It is on {year}-03-01."))
+        self.assertNotIn(str(year), talk.spoken(f"It is on {datetime.now():%Y-%m-%d}."))
         self.assertEqual(said.reminder("Remind me every weekday at 9 am to stretch.")["every"], "weekday")
 
     def test_time_left_and_what_she_can_do(self):
@@ -757,6 +757,12 @@ class EarsTests(unittest.TestCase):
         self.assertTrue(talk.REQUESTS.match("where did i park"))
         for said in ("where", "the weather is nice", "yes please"):
             self.assertFalse(talk.REQUESTS.match(said) and len(said.split()) > 2 and not talk.ANSWERS.match(said), said)
+
+    def test_a_day_long_past_is_said_with_its_year(self):
+        now = datetime.now()
+        for days, named in ((-300, True), (-20, False)):
+            day = now + timedelta(days=days)
+            self.assertEqual(str(day.year) in talk.spoken(f"on {day:%Y-%m-%d}"), named or day.year != now.year, days)
 
     def test_times_and_telephone_numbers_for_the_ear(self):
         for text, said in (("08:00 reminder", "8 AM reminder"), ("from 10:00 to 11:30.", "from 10 AM to 11:30 AM."), ("at 00:15, 12:00 and 17:45", "at 12:15 AM, 12 PM and 5:45 PM"), ("05:06:07", "05:06:07"), ("at 08:00 am", "at 08:00 am"),

@@ -1,12 +1,13 @@
 """Questions of every day, answered without a model."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from test_instant import InstantCase
 
 from sakura import threads
 from sakura.contacts import city_today
 from sakura.everyday import meant
+from sakura.records import line
 
 MONDAY = date(2026, 12, 28)
 
@@ -61,6 +62,15 @@ class AnswerTests(InstantCase):
         self.assertTrue(run("todo.board_add", {"what": "a gift for mum", "name": "Shopping"}, actor="user", source="deterministic").ok)
         self.assertEqual(self.answer("What's on my to do list?").lines, ["#1 Call the bank (task)", "On Shopping: a gift for mum"])
         self.assertEqual(self.answer("What do I still have to pack?").answer, "Pokhara: socks, charger")
+
+    def test_a_trip_is_on_each_of_its_days(self):
+        today = city_today()
+        first, last = today + timedelta(days=1), today + timedelta(days=2)
+        self.app.records.add("trip", "Bangkok", due=first.isoformat(), fields={"from": first.isoformat(), "until": last.isoformat()})
+        days = threads.ahead(self.app.executor.context(), today, 4)
+        self.assertEqual([each["events"] for each in days], [[], ["Bangkok"], ["Bangkok"], []])
+        self.assertEqual([each["due"] for each in days], [[], [], [], []])
+        self.assertIn(f"to {last:%A} {last.day} {last:%B %Y}", line(self.app.records.list("trip")[0], today))
 
     def test_a_day_with_nothing_and_one_with_a_reminder(self):
         self.assertTrue(self.answer("Do I have anything tomorrow?").answer.startswith("Nothing is planned for tomorrow, "))
