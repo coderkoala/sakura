@@ -72,6 +72,13 @@ class AnswerTests(InstantCase):
         self.assertEqual([each["due"] for each in days], [[], [], [], []])
         self.assertIn(f"to {last:%A} {last.day} {last:%B %Y}", line(self.app.records.list("trip")[0], today))
 
+    def test_the_page_of_a_book(self):
+        self.app.records.add("reading", "Sapiens")
+        self.assertIsNone(self.answer("How far am I with Sapiens?"))
+        self.app.records.log("Sapiens", value="35")
+        self.assertEqual(self.answer("How far am I with Sapiens?").answer, "You are on page 35 of Sapiens.")
+        self.assertIsNone(self.answer("How far am I with the tax return?"))
+
     def test_a_day_with_nothing_and_one_with_a_reminder(self):
         self.assertTrue(self.answer("Do I have anything tomorrow?").answer.startswith("Nothing is planned for tomorrow, "))
         self.app.jobs.submit_reminder("call Hari", due_at="tomorrow 9am")

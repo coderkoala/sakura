@@ -31,6 +31,19 @@ class FieldsTests(InstantCase):
         done = self.app.executor.execute("records.add", {"kind": "key", "title": "GitHub token"}, actor="user", source="cli")
         self.assertEqual(done.output["item"]["kind"], "key")
 
+    def test_pages_of_a_book(self):
+        for value, page in (("+20", 20), ("+15", 35), ("60", 60)):
+            done = self.app.executor.execute("records.log", {"what": "Sapiens", "value": value, "kind": "reading"}, actor="user", source="cli")
+            self.assertEqual(done.output["item"]["page"], page, done.error)
+        self.assertIn("page 60", records.line(self.app.records.list("reading")[0], city_today()))
+
+    def test_a_trip_is_named_with_the_calendar(self):
+        day = city_today() + timedelta(days=2)
+        self.app.records.add("trip", "Bangkok", fields={"from": day.isoformat(), "until": (day + timedelta(days=3)).isoformat()})
+        self.assertIn("Bangkok, a trip", self.answer("what is in my calendar").answer)
+        other = self.app.executor.execute("calendar.list", {"from_day": "+20d"}, actor="user", source="cli")
+        self.assertNotIn("trips", other.output)
+
     def test_nothing_is_lost(self):
         self.assertEqual(self.kept(kind="warranty", title="Drill", due="+2y", fields={"colour": "green"}), {"note": "colour: green"})
         self.assertEqual(self.kept(kind="task", title="Renew the licence", note="bring two photos"), {"note": "bring two photos"})

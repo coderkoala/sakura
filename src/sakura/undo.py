@@ -620,7 +620,7 @@ def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
                     return VerificationResult(False, "it is not as it was before")
             elif kind == "move":
                 source, target = Path(result["from"]), Path(result["to"])
-                if source.exists() or not target.is_file() or is_sensitive_path(target):
+                if source.exists() or not target.exists() or is_sensitive_path(target):
                     return VerificationResult(False, f"move was not undone: {source} -> {target}")
             elif kind == "trash":
                 path, stored, note = Path(result["path"]), Path(result["trash_file"]), Path(result["trash_info"])

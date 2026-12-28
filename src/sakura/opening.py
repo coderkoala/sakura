@@ -8,7 +8,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, missing
+from .undo import UndoError, _move_path
 from .verify import VerificationResult
 
 
@@ -124,6 +125,106 @@ def _renamed(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any
     return VerificationResult(good, "it has the new name" if good else "the names are not as they should be")
 
 
+def _movable(path: Path) -> None:
+    """Papers, pictures and folders of the owner. Programs start by themselves from some hidden folders, so none is a source or a target."""
+    check_sensitive_path(path)
+    home = Path.home().resolve()
+    where = path.parent.resolve() / path.name
+    drives = [Path(each) for each in ("/media", "/run/media", "/mnt")]
+    base = next((each for each in (home, *drives) if where.is_relative_to(each) and where != each), None)
+    if base is None:
+        raise CapabilityError(f"{path} is outside your home folder and your drives")
+    if any(part.startswith(".") for part in where.relative_to(base).parts):
+        raise CapabilityError(f"{path} is in a hidden folder, which belongs to a program")
+
+
+def _new_folder(args: dict[str, Any]) -> Path:
+    folder = Path(args["path"])
+    _movable(folder)
+    if folder.exists() or folder.is_symlink():
+        raise CapabilityError(f"{folder.name} is there already")
+    if not folder.parent.is_dir():
+        raise CapabilityError(f"there is no folder {folder.parent}")
+    return folder
+
+
+def _new_folder_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    folder = _new_folder(args)
+    try:
+        folder.mkdir()
+    except OSError as exc:
+        raise CapabilityError(f"it could not be made: {exc.strerror}") from exc
+    return {"path": str(folder), "_undo": [{"kind": "trash", "path": str(folder)}], "_undo_summary": f"make the folder {folder.name}"}
+
+
+WRITES = (".txt", ".md", ".csv")
+
+
+def _new_text(args: dict[str, Any]) -> Path:
+    path = Path(args["path"])
+    _movable(path)
+    if path.suffix.lower() not in WRITES:
+        raise CapabilityError(f"the name has to end in {', '.join(WRITES)}")
+    if path.exists() or path.is_symlink():
+        raise CapabilityError(f"{path.name} is there already, and nothing is overwritten")
+    if not path.parent.is_dir():
+        raise CapabilityError(f"there is no folder {path.parent}")
+    return path
+
+
+def _new_text_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    path = _new_text(args)
+    try:
+        with path.open("x", encoding="utf-8") as file:  # "x" fails when the name was taken meanwhile
+            file.write(args["text"].rstrip("\n") + "\n")
+    except OSError as exc:
+        raise CapabilityError(f"it could not be written: {exc.strerror}") from exc
+    return {"path": str(path), "_undo": [{"kind": "trash", "path": str(path)}], "_undo_summary": f"write {path.name}"}
+
+
+def _written(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = Path(output["path"]).read_text(encoding="utf-8") == args["text"].rstrip("\n") + "\n"
+    return VerificationResult(good, "the file holds this text" if good else "the file holds something else")
+
+
+def _move(args: dict[str, Any]) -> tuple[Path, Path]:
+    source, folder = Path(args["path"]), Path(args["folder"])
+    if source.is_symlink() or not source.exists():
+        raise CapabilityError(missing(source))
+    target = folder / source.name
+    for each in (source, target):
+        _movable(each)
+    if folder.exists() and not folder.is_dir():
+        raise CapabilityError(f"{folder.name} is a file and no folder")
+    if not folder.exists() and not folder.parent.is_dir():
+        raise CapabilityError(f"there is no folder {folder.parent}")
+    if source.resolve() in (Path.home().resolve(), *folder.resolve().parents, folder.resolve()):
+        raise CapabilityError("a folder cannot be moved into itself")
+    if source.parent.resolve() == folder.resolve():
+        raise CapabilityError(f"{source.name} is in {folder.name} already")
+    if target.exists() or target.is_symlink():
+        raise CapabilityError(f"there is a {target.name} in {folder.name} already")
+    return source, target
+
+
+def _move_said(args: dict[str, Any]) -> str:
+    source, target = _move(args)
+    return f"move {source} to {'the' if target.parent.is_dir() else 'the new'} folder {target.parent}"
+
+
+def _move_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    source, target = _move(args)
+    made = not target.parent.is_dir()
+    try:
+        target.parent.mkdir(exist_ok=True)
+        _move_path(source, target)
+    except (OSError, UndoError) as exc:
+        if made and target.parent.is_dir() and not any(target.parent.iterdir()):
+            target.parent.rmdir()
+        raise CapabilityError(f"it could not be moved: {exc}") from exc
+    return {"from": str(source), "to": str(target), "_undo": [{"kind": "move", "from": str(target), "to": str(source)}], "_undo_summary": f"move {source.name} to {target.parent.name}"}
+
+
 def opening_capabilities() -> list[Capability]:
     shared = {"risk": frozenset({"modify"}), "timeout_s": 20.0, "on_shelf": True}
     return [
@@ -132,16 +233,34 @@ def opening_capabilities() -> list[Capability]:
             args={"program": ArgSpec("str", "its name in the menu", required=True, max_length=80)}, permission="start a program from the menu", idempotency="may open a second window", rollback="close its window",
             preview_fn=lambda args, ctx: {"mutates": True, "effect": f"open {_program(ctx, args['program'])[1]}"}, run_fn=_open,
             verify_fn=lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and output["entry"] in programs(ctx.env), "the desktop started it"),
-            answer_fn=lambda ctx, args, output: f"{output['name']} is open.", phrases=("open", "start", "launch", "run the program"), **shared),
+            answer_fn=lambda ctx, args, output: f"{output['name']} is starting.", phrases=("open", "start", "launch", "run the program"), **shared),
         Capability(
             id="files.open", description="Open a document, picture, film or folder of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it.",
             args={"path": ArgSpec("str", "the file or folder", required=True)}, permission="open a file on the screen", idempotency="may open a second window", rollback="close its window",
             preview_fn=lambda args, ctx: {"mutates": True, "effect": f"open {_document(args)} in its program"}, run_fn=_open_file,
             verify_fn=lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and Path(output["path"]).exists(), "the desktop opened it"),
-            answer_fn=lambda ctx, args, output: f"{Path(output['path']).name} is open.", phrases=("open", "open the file", "open the folder", "show me the picture", "play"), **shared),
+            answer_fn=lambda ctx, args, output: f"I have opened {Path(output['path']).name}.", phrases=("open", "open the file", "open the folder", "show me the picture", "play"), **shared),
         Capability(
             id="files.rename", description="Give a file or folder another name in the same folder. Nothing is overwritten.",
             args={"path": ArgSpec("str", "the file", required=True), "name": ArgSpec("str", "the new name, with its ending", required=True, max_length=255)},
             permission="rename a file", idempotency="not safe to repeat", rollback="?undo", preview_fn=lambda args, ctx: (lambda pair: {"mutates": True, "effect": f"rename {pair[0]} to {pair[1].name}"})(_rename(ctx, args)),
             run_fn=_rename_run, verify_fn=_renamed, answer_fn=lambda ctx, args, output: f"{Path(output['from']).name} is now {Path(output['to']).name}. ?undo takes it back.", phrases=("rename", "change the name"), **shared),
+        Capability(
+            id="files.move", description="Move a file or folder of the owner into another folder. The folder is made when it is not there. Nothing is overwritten.",
+            args={"path": ArgSpec("str", "the file or folder", required=True), "folder": ArgSpec("str", "the folder that it goes into, such as ~/Documents/trips", required=True)}, path_args=("path", "folder"),
+            permission="move a file", idempotency="not safe to repeat", rollback="?undo", preview_fn=lambda args, ctx: {"mutates": True, "effect": _move_said(args)},
+            run_fn=_move_run, verify_fn=_renamed, answer_fn=lambda ctx, args, output: f"{Path(output['to']).name} is in {Path(output['to']).parent.name} now. ?undo takes it back.",
+            phrases=("move the file", "move it to", "put it in the folder", "move to my documents"), **shared),
+        Capability(
+            id="files.write", description="Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed.",
+            args={"path": ArgSpec("str", "the new file, such as ~/Documents/shopping list.txt", required=True), "text": ArgSpec("text", "all that is in it, a list with one thing on each line", required=True, max_length=20_000)},
+            permission="write a new file", idempotency="not safe to repeat", rollback="?undo", preview_fn=lambda args, ctx: {"mutates": True, "effect": f"write the new file {_new_text(args)}"},
+            run_fn=_new_text_run, verify_fn=_written, answer_fn=lambda ctx, args, output: f"{Path(output['path']).name} is written. ?undo takes it back.",
+            phrases=("write to a file", "text file", "save as a file", "write a file"), **shared),
+        Capability(
+            id="files.folder", description="Make a new, empty folder. To put a file into a new folder, files.move alone does both.",
+            args={"path": ArgSpec("str", "the new folder, such as ~/Documents/trips", required=True)}, path_args=("path",), permission="make a folder", idempotency="not safe to repeat", rollback="?undo",
+            preview_fn=lambda args, ctx: {"mutates": True, "effect": f"make the folder {_new_folder(args)}"}, run_fn=_new_folder_run,
+            verify_fn=lambda ctx, args, output: VerificationResult(Path(output["path"]).is_dir(), "the folder is there"),
+            answer_fn=lambda ctx, args, output: f"The folder {Path(output['path']).name} is there. ?undo takes it back.", phrases=("make a folder", "create a folder", "new folder"), **shared),
     ]

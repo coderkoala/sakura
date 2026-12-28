@@ -43,6 +43,9 @@
 - By voice: a week is told to its end, and free days in a row are named together.
 - Fixed: said in December, a trip "from the tenth of January" could be kept for last January, and the question left the year out. The coming one is taken, and a day more than half a year away is said with its year.
 - Fewer refusals before a record is saved: other names for its fields are understood, and remarks that only repeat it are left out.
+- New: move a file into another folder, make a folder, and write a new text file (`files.move`, `files.folder`, `files.write`). All three can be asked for and approved by voice, and undone.
+- New: the page you have reached in a book ("I read twenty pages of Sapiens"), and trips are named with the calendar.
+- Fixed: undoing the new name of a folder worked, but was reported as failed. "Where is ..." says the folder aloud, and no longer nothing when the word stands inside a file.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

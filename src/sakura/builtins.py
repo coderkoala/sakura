@@ -1052,7 +1052,8 @@ def _memory_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str
         scope=args.get("scope"),
         limit=args["limit"],
     )
-    return {"query": args["query"], "scope": args.get("scope"), "results": results}
+    out = {"query": args["query"], "scope": args.get("scope"), "results": results}
+    return out if results else {**out, "not_searched": "the owner's files. lookup.find looks for words in their names and in what they hold"}
 
 
 def _memory_search_verify(

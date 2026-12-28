@@ -211,6 +211,8 @@ def _moment(match: re.Match[str]) -> str:
 
 def _shorter(text: str) -> str:
     """Without what only the eye wants: brackets, folders, decimals of large numbers."""
+    text = re.sub(r"(?m)^(?:- )?file: (/.+)$", lambda each: _placed(each[1]), text)  # where it is, is the answer
+    text = re.sub(r" ?\((\d+)\)(?=\.\w{1,5}\b)", r" \1", text)  # holiday (1).jpg is not holiday.jpg
     text = re.sub(r" ?\([^()]*\)", "", text)
     text = re.sub(r"(?<![\w/])(?:~|\.{1,2})?/(?:[^\s/,;:]+/)+([^\s/,;:]+)", r"\1", text)
     text = re.sub(r"\b(\d{2,})\.(\d+)(?= ?(?:[KMGT]i?B|%|°|percent))", lambda each: str(round(float(each[0]))), text)
@@ -226,19 +228,23 @@ def spoken(text: str, *, whole: bool = False) -> str:
         text = _shorter(text)
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
     text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?\b", _moment, text)
-    lines = []
+    lines: list[str] = []
+    unsaid: list[str] = []
     for line in text.splitlines():
         line = line.strip()
         if not line or re.fullmatch(r"[-=*_|:\s]+", line) or line.startswith("provenance:"):
             continue
         line = re.sub(r"^(?:[-*•]|#+|>)\s+", "", line)
         if not whole:
-            if re.match(r"\S+\.\w{1,5}:\d+: ", line):  # a line of a file, for the eye
+            if inside := re.match(r"(.+\.\w{1,5}):\d+: (.+)", line):  # a line of a file, for the eye
+                unsaid.append(f"In {Path(inside[1]).name} it says: {inside[2]}")
                 continue
             line = re.sub(r"^(?:note \d+: |#\d+ )", "", line)
         line = " ".join(re.sub(r"[*_`|#\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+", " ", line).split())
         if line:
             lines.append(line if line[-1] in ".!?:;,।" else line + ".")
+    if not lines and unsaid:  # silence would be no answer
+        lines = [unsaid[0].rstrip(".") + "."]
     text = " ".join(lines)
     text = re.sub(r"\bRs\.? ?([\d,.]*\d)", r"\1 rupees", text)
     text = re.sub(r"(?:,? and|;) \?undo (?:takes|puts|brings|restores|trashes)[^.]*(?=\.)| with \?undo\b", "", text)
@@ -374,7 +380,7 @@ def _all_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = No
         for path in sorted((each for each in args.values() if isinstance(each, str) and _placed(each) != each), key=len, reverse=True):
             effect = effect.replace(path, _placed(path))
         args = {name: _placed(value) if isinstance(value, str) else "yes" if value is True else value for name, value in args.items()}
-        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and value not in (None, "", [], {}, False) and not _names(effect, str(value)) and not (which and name == "what" and (MACHINE_ID.fullmatch(str(value)) or set(words(spoken(str(value), whole=True)).split()) - {"the", "my", "on", "at", "this", "next"} <= set(words(effect.replace("'", " ")).split())))]
+        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and not (tool == "records.log" and effect and name == "value" and str(value).startswith("+")) and value not in (None, "", [], {}, False) and not _names(effect, str(value)) and not (which and name == "what" and (MACHINE_ID.fullmatch(str(value)) or set(words(spoken(str(value), whole=True)).split()) - {"the", "my", "on", "at", "this", "next"} <= set(words(effect.replace("'", " ")).split())))]
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
 
     steps = preview.get("steps")
@@ -842,7 +848,7 @@ class Talk:
             self.app.registry.get("programs.open").preview(args, self.app.executor.context())
         except (CapabilityError, ValueError, OSError):
             return None
-        return self._now("programs.open", args, "It is open.")
+        return self._now("programs.open", args, "I have started it.")
 
     def _now(self, wanted: str, args: dict[str, Any], done: str) -> str | None:
         self._did.append(wanted)

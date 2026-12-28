@@ -72,6 +72,42 @@ class OpeningTests(unittest.TestCase):
         self.assertEqual(self.do("undo.last").status, "succeeded")
         self.assertEqual((old.read_text(), (self.tmp / "cat.jpg").exists()), ("a", False))
 
+    def test_move_into_a_folder_and_back(self):
+        papers, old = self.tmp / "Documents", self.tmp / "ticket.txt"
+        papers.mkdir()
+        old.write_text("a")
+        (papers / "taken.txt").write_text("b")
+        (self.tmp / "taken.txt").write_text("c")
+        (self.tmp / ".config").mkdir()
+        for path, folder in ((old, self.tmp / ".config"), (old, self.tmp / ".config" / "autostart"), (old, "/tmp"), (old, "/etc"), (old, self.tmp), (self.tmp / "taken.txt", papers), (papers, papers / "in"), (self.tmp / "none.txt", papers), (old, papers / "no" / "such"), (self.tmp / ".config", papers)):
+            self.assertNotIn(self.ask("files.move", path=str(path), folder=str(folder)).status, ("approval_required", "succeeded"), (path, folder))
+        done = self.do("files.move", path=str(old), folder=str(papers / "trips"))
+        self.assertEqual((done.status, (papers / "trips" / "ticket.txt").read_text(), old.exists()), ("succeeded", "a", False), done.error)
+        self.assertEqual(self.do("undo.last").status, "succeeded")
+        self.assertEqual(old.read_text(), "a")
+
+    def test_a_new_text_file(self):
+        (self.tmp / "there.txt").write_text("a")
+        for name in ("there.txt", "run.sh", "x.desktop", ".hidden.txt", "no/such.txt"):
+            self.assertNotIn(self.ask("files.write", path=str(self.tmp / name), text="b").status, ("approval_required", "succeeded"), name)
+        done = self.do("files.write", path=str(self.tmp / "list.txt"), text="milk\neggs")
+        self.assertEqual((done.status, (self.tmp / "list.txt").read_text(), (self.tmp / "there.txt").read_text()), ("succeeded", "milk\neggs\n", "a"), done.error)
+
+    def test_what_is_in_a_file_by_its_name(self):
+        (self.tmp / "health insurance.txt").write_text("Policy 4471\nHelpline 01-4412345\n")
+        (self.tmp / "other.txt").write_text("Helpline 9\n")
+        found = self.app.executor.execute("lookup.find", {"query": "helpline of my insurance"}, actor="user", source="cli").output["results"]
+        self.assertEqual([each["text"] for each in found], ["Helpline 01-4412345"])
+
+    def test_a_folder_goes_there_and_back(self):
+        papers = self.tmp / "Documents"
+        papers.mkdir()
+        self.assertEqual(self.do("files.folder", path=str(papers / "trips")).status, "succeeded")
+        self.assertNotIn(self.ask("files.folder", path=str(papers / "trips")).status, ("approval_required", "succeeded"))
+        self.assertEqual(self.do("files.rename", path=str(papers / "trips"), name="journeys").status, "succeeded")
+        back = self.do("undo.last")
+        self.assertEqual((back.status, (papers / "trips").is_dir()), ("succeeded", True), back.error)
+
     def test_documents_only(self):
         for name in ("a.txt", "b.sh", "c.desktop", "d.html", "e"):
             (self.tmp / name).write_text("x")

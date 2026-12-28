@@ -335,7 +335,7 @@ def installed_capability() -> Capability:
 
 
 def _lookup_terms(query: str) -> list[str]:
-    return [word for word in re.findall(r"[^\W_]+", query.casefold()) if word not in {"my", "the", "a", "an", "of", "for", "about"}]
+    return [word for word in re.findall(r"[^\W_]+", query.casefold()) if word not in {"my", "the", "a", "an", "of", "for", "about", "now"}]
 
 
 def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple[list[dict[str, Any]], bool]:
@@ -394,7 +394,8 @@ def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple
                     except OSError:
                         continue
                     for number, line in enumerate(text.splitlines(), 1):
-                        if all(term in line.casefold() for term in terms):
+                        # "the helpline of my insurance": one word is the name of the file, the other is in it
+                        if any(term in (low := line.casefold()) for term in terms) and all(term in low or term in lower for term in terms):
                             line_hits.append({"kind": "line", "path": str(path), "line": number, "text": line.strip()[:200]})
                             if len(line_hits) >= 5:
                                 break

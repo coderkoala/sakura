@@ -47,6 +47,17 @@ def _events(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any]
     return [{"day": _day_name(datetime.fromisoformat(each["start"]).date(), today), **each} for each in rows]
 
 
+def _trips(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any]]:
+    """Trips that touch these days. They are kept with the records, and a calendar without them would call the days free."""
+    if ctx.records is None:
+        return []
+    today = city_today()
+    first = parse_day(args["from_day"], today) if args.get("from_day") else today
+    last = parse_day(args["to_day"], today) if args.get("to_day") else first if args.get("from_day") else today + timedelta(days=7)
+    return [{"title": each["title"], "from": each["fields"]["from"], "until": each["fields"]["until"]} for each in ctx.records.list("trip")
+            if not each["closed_at"] and each["fields"]["from"] <= last.isoformat() and each["fields"]["until"] >= first.isoformat()]
+
+
 def _day_name(day: date, today: date) -> str:
     """So that no model has to work out which day is tomorrow."""
     return {-1: "yesterday", 0: "today", 1: "tomorrow"}.get((day - today).days, f"{day:%A}")
@@ -223,7 +234,7 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
     return [
         look("calendar.list", "The events in the calendar with their titles and times: a day, this week, or between two days.",
              {"from_day": ArgSpec("str", "today, tomorrow, friday or 2026-12-31; else from today", max_length=30), "to_day": ArgSpec("str", "the last day; else that one day, or a week from today", max_length=30)},
-             "read the calendar", lambda ctx, args: {"items": _events(ctx, args)}, lambda ctx, args, output: [f"- {_said(each)}: {each['title']}" for each in output["items"]] or ["Nothing is in the calendar then."],
+             "read the calendar", lambda ctx, args: {"items": _events(ctx, args), **({"trips": trips} if (trips := _trips(ctx, args)) else {})}, lambda ctx, args, output: [f"- {_said(each)}: {each['title']}" for each in output["items"]] + [f"- {each['from']} to {each['until']}: {each['title']}, a trip" for each in output.get("trips", ())] or ["Nothing is in the calendar then."],
              (("what is in my calendar", {}), ("what is in my calendar tomorrow", {"from_day": "tomorrow"}), ("show my events", {}), ("what's on this week", {})), ("calendar", "events", "appointments", "this week", "busy", "free", "हप्ता")),
         make("calendar.move", "Move an event in the calendar to another day or time. What is not said stays as it is, and so does its length.",
              {"what": event, "day": ArgSpec("str", "the new day: wednesday, tomorrow or 2026-12-31", max_length=30), "time": ArgSpec("str", "the new time, 24 hours, as 14:30", pattern=r"\d{1,2}:\d{2}")},

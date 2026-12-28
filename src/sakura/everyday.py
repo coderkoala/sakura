@@ -98,6 +98,9 @@ def _due(output: dict[str, Any]) -> str | None:
     return f"{item['title']}: {date.fromisoformat(item['next_due']):%A %-d %B}, {away}"
 
 
+PAGE = re.compile(r"(?:how far (?:am i|did i get|have i (?:got|gotten|read)) (?:with|in|into)|(?:what|which) page am i on in) (?:the book )?(?P<what>[^?]{1,80}?)|where am i in (?:the book )(?P<what2>[^?]{1,80}?)")
+
+
 def closest(heard: str, names: list[str]) -> str | None:
     """Whose name was meant, when it was not heard well: "a share" is Asha. None when two are about as close."""
     def plain(name: str) -> str:
@@ -135,6 +138,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.due", {"days": 30}, lambda output: None if not isinstance(output.get("items"), list) else _bills(output))
     if match := DUE.fullmatch(plain):
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _due)
+    if match := PAGE.fullmatch(plain):
+        return Everyday("records.last", {"what": match["what"] or match["what2"]}, _page)
     if REMINDERS.fullmatch(plain):
         return Everyday("reminder.list", {})
     if BUY.fullmatch(plain):
@@ -154,6 +159,15 @@ def meant(text: str, today: date) -> Everyday | None:
         when = date(today.year, month, day)
         return Everyday("numbers.days", {"end": (when if when >= today else when.replace(year=today.year + 1)).isoformat()})
     return None
+
+
+def _page(output: dict[str, Any]) -> str | None:
+    """Only what is written down: a model adds the length of the book from memory."""
+    item = output["item"]
+    if item["kind"] != "reading" or "page" not in item:
+        return None
+    length = item["fields"].get("length")
+    return f"You are on page {item['page']:g}" + (f" of {length:g}" if length else "") + f" of {item['title']}."
 
 
 def _packing(output: dict[str, Any]) -> str | None:

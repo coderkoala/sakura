@@ -436,6 +436,8 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         each_day = dose / max(1, (step(today, record["every"]) - today).days) if record["every"] else 0
         out["days_of_stock"] = int(out["left"] / each_day) if each_day else None
         out["refill"] = out["days_of_stock"] is not None and out["days_of_stock"] <= 7
+    if kind.id == "reading" and numbers:
+        out["page"] = max(each["value"] for each in numbers)
     if kind.id in ("owed", "invoice"):
         out["open_amount"] = round(fields["amount"] - sum(each["value"] or 0 for each in numbers), 2)
     if kind.id in ("measure", "account", "symptom", "benchmark") and numbers:
@@ -491,6 +493,8 @@ def line(item: dict[str, Any], today: date) -> str:
         parts.append(f"streak {item['streak']}")
     if "left" in item:
         parts.append(f"{item['left']:g} left" + (f", enough for {item['days_of_stock']} days" if item["days_of_stock"] is not None else ""))
+    if "page" in item:
+        parts.append(f"page {item['page']:g}" + (f" of {fields['length']:g}" if fields.get("length") else ""))
     if "latest" in item:
         change = item["change_30_days"]
         unit = fields.get("unit") or fields.get("currency") or ""
@@ -964,15 +968,30 @@ def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"item": _guard(lambda: _store(ctx).add(kind.id, args["title"], fields=fields, due=args.get("due"), every=args.get("every")))}
 
 
+def _pages(args: dict[str, Any], item: dict[str, Any] | None) -> dict[str, Any]:
+    """"Twenty pages more" as the page that is reached."""
+    value = str(args.get("value") or "").strip()
+    if not re.fullmatch(r"\+\s*\d+", value):
+        return args
+    return {**args, "value": str(int((item or {}).get("page", 0)) + int(value.lstrip("+ ")))}
+
+
 WAS = {"arrived": "has arrived", "read up to": "was read further", "seen again": "came again"}
 
 
 def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     new = _begins(ctx, args)
+    if new and new.id == "reading":
+        args = _pages(args, None)
+        _guard(lambda: _number(args["value"], "the page") if args.get("value") else None)
+        return {"mutates": True, "effect": f"begin the reading of {args['what']}" + (f", now on page {args['value']}" if args.get("value") else ""), "on": args.get("on") or "today", "note": args.get("note") or ""}
     if new:
         _guard(lambda: _number(args["value"], "the number") if args.get("value") else None)
         return {"mutates": True, "effect": f"begin the {new.id} {args['what']} and log its first entry", "on": args.get("on") or "today", "number": args.get("value") or "", "note": args.get("note") or ""}
     item = _guard(lambda: _store(ctx).find(args["what"]))
+    if item["kind"] == "reading" and args.get("value"):
+        args = _pages(args, item)
+        return {"mutates": True, "effect": f"note that you are on page {args['value']} of {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
     if item["kind"] in ("checklist", "packing"):
         number = _guard(lambda: step_of(item, args.get("value") or args.get("note") or ""))
         return {"mutates": True, "effect": f"tick {item['fields']['steps'][number - 1]!r}, step {number}, off #{item['id']} {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
@@ -995,7 +1014,12 @@ def _begins(ctx: CapabilityContext, args: dict[str, Any]) -> Kind | None:
 
 
 def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    if new := _begins(ctx, args):
+    new = _begins(ctx, args)
+    if str(args.get("value") or "").startswith("+"):
+        found = None if new else _guard(lambda: _store(ctx).find(args["what"]))
+        if (new.id if new else found["kind"]) == "reading":
+            args = _pages(args, found)
+    if new:
         made = _guard(lambda: _store(ctx).add(new.id, args["what"]))
         try:
             return {"item": _guard(lambda: _store(ctx).log(made["id"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
@@ -1060,9 +1084,9 @@ def record_capabilities() -> list[Capability]:
             normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
-            args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list", max_length=80),
+            args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list. For a book the page that is reached, or +20 for twenty pages more", max_length=80),
                   "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT),
-                  "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain", choices=("measure", "symptom", "habit", "routine", "benchmark"))},
+                  "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain, reading for a book", choices=("measure", "symptom", "habit", "routine", "benchmark", "reading"))},
             phrases=("i went", "i did", "i took", "today i", "paid", "finished", "gave me back", "went running", "habit"),
             preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
     ]

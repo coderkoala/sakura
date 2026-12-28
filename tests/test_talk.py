@@ -758,6 +758,11 @@ class EarsTests(unittest.TestCase):
         for said in ("where", "the weather is nice", "yes please"):
             self.assertFalse(talk.REQUESTS.match(said) and len(said.split()) > 2 and not talk.ANSWERS.match(said), said)
 
+    def test_where_a_file_is(self):
+        self.assertEqual(talk.spoken(f"file: {Path.home()}/Documents/trips/my ticket (1).txt"), "my ticket 1.txt in Documents, trips.")
+        self.assertIn("seat 14C", talk.spoken("/x/flight ticket.txt:3: seat 14C"), "a line of a file is better than silence")
+        self.assertEqual(talk.spoken("Found.\n/x/a.txt:3: seat 14C"), "Found.")
+
     def test_a_day_long_past_is_said_with_its_year(self):
         now = datetime.now()
         for days, named in ((-300, True), (-20, False)):
