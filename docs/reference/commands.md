@@ -2997,6 +2997,7 @@ Talk with Sakura: she listens until you say goodbye; --once for one question, as
 | Argument | Meaning |
 | --- | --- |
 | `--once` | one question and its answer |
+| `--try` | read six sentences aloud and see what she hears: nothing is carried out or kept |
 | `--aloud` | answer with a voice this time |
 | `--silent` | answer in writing this time |
 

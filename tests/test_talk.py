@@ -562,6 +562,31 @@ class AtOnceTests(TalkCase):
             self.assertIsNone(everyday._sum(text), text)
         self.assertEqual(ears.for_the_voice("It is -5, for 2-3 days."), "It is minus 5, for 2-3 days.")
 
+    def test_trying_the_microphone(self):
+        class Room:
+            def __init__(self, *events):
+                self.events = list(events)
+
+            def next(self, timeout=None):
+                return self.events.pop(0) if self.events else None
+
+        def tried(*events):
+            with redirect_stdout(io.StringIO()) as out:
+                talk_cli._try(Room(*events))
+            return out.getvalue()
+
+        def heard(text, level=-24.0):
+            return {"event": "heard", "text": text, "level": level}
+
+        well = ("Remind me in 20 minutes to call home.", "Set the volume to 30%.", "I spent 450 rupees on lunch.", "What do I have tomorrow?", "Wake me up at seven in the morning.", "Yes, please.")
+        self.assertIn("I understood 35 of 35 words.\nThat is good enough", tried(*map(heard, well)))
+        self.assertIn("very quietly", tried(*(heard(each, -52.0) for each in well)))
+        self.assertIn("Nothing arrived at all", tried())
+        self.assertIn("not enough to rely on", tried(*(heard(each) for each in ("He made me.", "Coal.", "Steam.", "Vudu.", "Work.", "Split."))))
+        self.assertIn("I heard: Remind me in 20 minutes to call home.   ✓", tried(heard("Remind me in"), heard("20 minutes to call home.")))
+        self.assertEqual((self.app.jobs.list("scheduled"), self.app.captures.expenses()), ([], []))
+        self.assertTrue(build_parser().parse_args(["talk", "--try"]).tryout)
+
     def test_slips_with_one_meaning(self):
         for heard, meant in (("What do I have to morrow?", "What do I have tomorrow?"), ("It spent 450 rupees on lunch.", "I spent 450 rupees on lunch."), ("I spent 400 and 60 rupees on lunch.", "I spent 460 rupees on lunch."),
                              ("Search volume to 30%.", "Set volume to 30%."), ("Such a timer for ten minutes.", "Set a timer for ten minutes."), ("Look the screen in five minutes.", "Lock the screen in five minutes."),

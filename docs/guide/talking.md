@@ -15,6 +15,7 @@ Nepali are read by a Nepali voice.
 ## Have a conversation
 
 ```bash
+sakura talk --try                         # read six sentences aloud and see what she hears; nothing is carried out or kept
 sakura talk                               # until you say "goodbye", or two minutes of silence
 sakura talk --once                        # one question and its answer
 sakura talk --aloud                       # with a voice this time; --silent for writing only

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import select
 import shutil
 import subprocess
 import sys
 import threading
+import time
 from contextlib import suppress
+from difflib import SequenceMatcher
 from typing import Any
 
 from .app import SakuraApp
@@ -18,7 +21,7 @@ from .config import VOICE_CHOICES, ConfigError, load_config, write_setting
 from .desk import switch
 from .ears import Ears, EarsError, home, missing
 from .hotkey import ask_kdialog_approval
-from .talk import Talk, locked
+from .talk import Talk, locked, tidy, words
 
 SETTINGS = (*VOICE_CHOICES, "name")
 
@@ -26,6 +29,7 @@ SETTINGS = (*VOICE_CHOICES, "name")
 def add_parser(sub: Any) -> None:
     sp = sub.add_parser("talk", help="talk with Sakura: she listens until you say goodbye; --once for one question, as for a shortcut")
     sp.add_argument("--once", action="store_true", help="one question and its answer")
+    sp.add_argument("--try", dest="tryout", action="store_true", help="read six sentences aloud and see what she hears: nothing is carried out or kept")
     group = sp.add_mutually_exclusive_group()
     group.add_argument("--aloud", action="store_true", help="answer with a voice this time")
     group.add_argument("--silent", action="store_true", help="answer in writing this time")
@@ -132,6 +136,50 @@ def _say_error(exc: Exception, terminal: bool) -> int:
     return 1
 
 
+# Shown, and how it is written down when it was heard well.
+SENTENCES = (("Remind me in twenty minutes to call home.", "remind me in 20 minutes to call home"), ("Set the volume to thirty percent.", "set the volume to 30 percent"), ("I spent four hundred and fifty rupees on lunch.", "i spent 450 rupees on lunch"),
+             ("What do I have tomorrow?", "what do i have tomorrow"), ("Wake me up at seven in the morning.", "wake me up at 7 in the morning"), ("Yes, please.", "yes please"))
+QUIET = -40.0  # decibels below full loudness; speech at a desk is around -25
+
+
+def _missed(heard: str, wanted: str) -> int:
+    """How many words of it did not arrive."""
+    said = heard.lower().replace("%", " percent").replace("7:00", "7").replace("per cent", "percent")
+    said = re.sub(r"\b(?:twenty|thirty|seven|four hundred and fifty)\b", lambda each: {"twenty": "20", "thirty": "30", "seven": "7"}.get(each[0], "450"), said)
+    given = words(tidy(said)).split()
+    return len(wanted.split()) - sum(block.size for block in SequenceMatcher(None, given, wanted.split(), autojunk=False).get_matching_blocks())
+
+
+def _try(ears: Any) -> None:
+    """Read aloud and see what arrives. Nothing goes to the conversation, to a tool or to a file."""
+    print("Read each sentence aloud, as you would say it to somebody. Nothing is carried out and nothing is kept.")
+    missed, levels, silent = 0, [], 0
+    for number, (shown, wanted) in enumerate(SENTENCES, start=1):
+        print(f"\n{number} of {len(SENTENCES)}. Say: {shown}", flush=True)
+        parts, until = [], time.monotonic() + 15.0
+        while (left := until - time.monotonic()) > 0 and (event := ears.next(left)) is not None:
+            if event["event"] == "heard" and event["text"]:
+                parts.append(event["text"])
+                levels += [event["level"]] if event.get("level") is not None else []
+                if not (gone := _missed(" ".join(parts), wanted)):
+                    break
+                until = min(until, time.monotonic() + 3.0)  # a pause within the sentence cuts it in two
+        gone = _missed(" ".join(parts), wanted)
+        silent += not parts
+        missed += gone
+        print(f"   I heard: {' '.join(parts) or 'nothing'}" + ("" if not parts else "   ✓" if not gone else f"   ({gone} of {len(wanted.split())} words are missing or different)"), flush=True)
+    whole = sum(len(wanted.split()) for _shown, wanted in SENTENCES)
+    print(f"\nI understood {whole - missed} of {whole} words.")
+    if silent == len(SENTENCES):
+        print("Nothing arrived at all. Look in the sound settings whether the right microphone is chosen and switched on.")
+    elif levels and sorted(levels)[len(levels) // 2] < QUIET:
+        print("Your voice arrives very quietly. Turn the microphone up in the sound settings, or go nearer.")
+    elif missed * 10 > whole * 2:
+        print("That is not enough to rely on. Try a headset, or a quieter room. What I repeat before a yes shows what I understood.")
+    else:
+        print("That is good enough to talk: sakura talk --aloud")
+
+
 def _cmd_talk(app: SakuraApp, args: Any) -> int:
     terminal = sys.stdin.isatty() and sys.stdout.isatty()
     aloud = args.aloud or (app.config.voice_reply == "on" and not args.silent)
@@ -142,6 +190,9 @@ def _cmd_talk(app: SakuraApp, args: Any) -> int:
         if not turn.take():
             raise EarsError("there is a conversation already")
         with Ears(voice=app.config.voice_voice, speed=app.config.voice_speed) as ears:
+            if args.tryout:
+                _try(ears)
+                return 0
             talk = _make(app, ears, aloud, terminal)
             if terminal:
                 print("Sakura listens. " + ("Ask one thing." if args.once else 'Say "goodbye" or press Ctrl+C to end, "stop" to interrupt.'), flush=True)
