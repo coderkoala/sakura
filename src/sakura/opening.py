@@ -2,15 +2,17 @@
 minutes and cannot be undone."""
 
 import configparser
+import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
 from . import kit
-from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, missing
+from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, missing, resolve_path
 from .undo import UndoError, _move_path
 from .verify import VerificationResult
 
@@ -225,6 +227,49 @@ def _move_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             target.parent.rmdir()
         raise CapabilityError(f"it could not be moved: {exc}") from exc
     return {"from": str(source), "to": str(target), "_undo": [{"kind": "move", "from": str(target), "to": str(source)}], "_undo_summary": f"move {source.name} to {target.parent.name}"}
+
+
+def has_a_tool(command: str, cwd: str) -> str:
+    """The calls that do what a shell command would, when it only makes folders, moves and renames files, or prints. "" for everything else.
+
+    A shell command cannot be undone and needs the screen. Models write one all the same, now and then."""
+    if re.search(r"[$`*?<>|{}\[\]~#\\\n]|(?<!&)&(?!&)", command.replace("~/", "")) or any((each / ".git").exists() for each in (Path(cwd), *Path(cwd).parents)):
+        return ""  # a project is moved about with its own tools
+    made: set[Path] = set()
+    calls: list[str] = []
+    try:
+        for part in re.split(r"&&|;", command):
+            words = shlex.split(part)
+            names = [resolve_path(each, cwd) for each in words[1:] if not each.startswith("-")]
+            flags = {each for each in words[1:] if each.startswith("-")}
+            if not words or words[0] in ("ls", "echo", "cd") and calls:  # to look at the result, which each tool does by itself
+                continue
+            if words[0] == "mkdir" and flags <= {"-p", "-v", "-pv"} and names:
+                made |= {each for each in names if not each.is_dir()}
+            elif words[0] == "mv" and flags <= {"-n", "-v", "-i", "-nv"} and len(names) >= 2:
+                *sources, target = names
+                for source in sources:
+                    if target in made or target.is_dir():
+                        args = {"path": str(source), "folder": str(target)}
+                        if target.parent.is_dir():  # else its parent is made in the same command, too
+                            _move(args)
+                        calls.append(f"files.move {json.dumps(args, ensure_ascii=False)}")
+                    elif len(sources) == 1 and target.parent == source.parent:
+                        calls.append(f"files.rename {json.dumps({'path': str(source), 'name': target.name}, ensure_ascii=False)}")
+                    else:
+                        return ""
+            elif words[0] in ("lp", "lpr") and not flags and len(names) == 1:
+                calls.append(f"files.print {json.dumps({'path': str(_printable({'path': str(names[0])}))}, ensure_ascii=False)}")
+            else:
+                return ""
+    except (ValueError, CapabilityError):
+        return ""
+    used = {Path(json.loads(each.partition(" ")[2]).get("folder", "/")) for each in calls}
+    if any(not each.parent.is_dir() for each in made | used):
+        return ""
+    for each in sorted(made - used):
+        calls.insert(0, f"files.folder {json.dumps({'path': str(each)}, ensure_ascii=False)}")
+    return "; ".join(calls)
 
 
 PRINTS = (".pdf", ".txt", ".md", ".png", ".jpg", ".jpeg")

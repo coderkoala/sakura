@@ -12,7 +12,7 @@ from unittest import mock
 from support import make_app, make_config
 from test_offline_ux import unreachable_config
 
-from sakura import fleet, planner, shell_context
+from sakura import fleet, instant_caps, planner, shell_context
 from sakura.capabilities import ArgValidationError
 from sakura.cli import build_parser
 from sakura.egress import FakeModel
@@ -146,7 +146,23 @@ class AskConversationTests(unittest.TestCase):
                 self.assertEqual(first.answer, "It was 16200.", first.error)
                 app.planner.ask("Which month was the most expensive?", conversation_id="c1", save=True, stream=False)
                 self.assertNotIn("came from these files", str(model.requests[1]["messages"]))
-                self.assertIn(f"came from these files, listed by Sakura and not by the user: {paper}", str(model.requests[2]["messages"][-1]))
+                last = str(model.requests[2]["messages"][-1])
+                self.assertIn("came from these files", last)
+                self.assertIn(str(paper), last)
+            finally:
+                app.close()
+
+    def test_papers_with_a_fitting_name_are_named_with_the_question(self):
+        home = self.tmp / "home"
+        (home / "Documents").mkdir(parents=True)
+        (home / "Documents" / "Rental contract.pdf").write_text("%PDF")
+        (home / "Documents" / "id_rsa rent").write_text("x")
+        with FakeModel([{"content": "a"}, {"content": "b"}, {"content": "c"}]) as model, mock.patch.dict("os.environ", {"HOME": str(home)}), mock.patch.object(planner, "named", instant_caps.named):
+            app = make_app(self.tmp, config=make_config(model.url))
+            try:
+                for text in ("How much is my rent?", "How much is the rent in Paris?", "What is my blood type?"):
+                    app.planner.ask(text, stream=False)
+                self.assertEqual(["Rental contract.pdf" in str(each["messages"]) for each in model.requests], [True, False, False])
             finally:
                 app.close()
 

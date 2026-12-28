@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -143,6 +144,39 @@ class OpeningTests(unittest.TestCase):
             done = self.app.executor.execute(tool, args, actor="model", source="cli")
             self.assertEqual((done.status, done.output.get("files_that_may_say_it")), ("succeeded", [str(self.tmp / "Rental contract.pdf")]), done.error)
         self.assertNotIn("next", self.app.executor.execute("memory.search", {"query": "zebra"}, actor="model", source="cli").output)
+
+    def test_a_plan_says_where_exactly(self):
+        (self.tmp / "Documents").mkdir()
+        (self.tmp / "a.txt").write_text("a")
+        asked = self.ask("plan.run", steps=["files.folder path=~/Documents/trips", "files.move path=~/a.txt folder=~/Documents/trips"])
+        self.assertEqual(asked.status, "approval_required", asked.error)
+        self.assertIn(f"folder {self.tmp}/Documents/trips", self.app.approvals.get(asked.approval_id)["preview"]["steps"][1]["effect"])
+
+    def test_names_are_found_in_a_large_home(self):
+        from sakura.instant_caps import named
+
+        for name in ("Documents/Rental contract.pdf", "code/rental/rent.py", "Documents/.rent.txt", "Documents/rent.jpg", "code/rent.md"):
+            (self.tmp / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.tmp / name).write_text("x")
+        self.assertEqual(named(["rent"], 1), [f"{self.tmp}/Documents/Rental contract.pdf"], "papers come before projects")
+        self.assertEqual(named(["rent"]), [f"{self.tmp}/code/rent.md", f"{self.tmp}/Documents/Rental contract.pdf"])
+        self.assertEqual(named(["zebra"]), [])
+
+    def test_the_shell_is_not_for_moving_papers(self):
+        papers = self.tmp / "Documents"
+        papers.mkdir()
+        (papers / "health insurance.txt").write_text("a")
+        for command, wanted in ((f'mkdir -p {papers}/Trips && mv "{papers}/health insurance.txt" {papers}/Trips/ && ls -l {papers}/Trips', "files.move"), ('mv "Documents/health insurance.txt" .', "files.move"),
+                                ('mv "Documents/health insurance.txt" Documents/insurance.txt', "files.rename"), ("mkdir Documents/taxes", "files.folder")):
+            refused = self.ask("shell.run", command=command, cwd=str(self.tmp))
+            self.assertEqual((refused.status, wanted in (refused.error or "")), ("denied", True), command)
+        self.assertEqual(len(re.findall(r"files\.\w+ ", self.ask("shell.run", command=f'mkdir {papers}/Trips; mv "{papers}/health insurance.txt" {papers}/Trips').error)), 1, "one tool does both")
+        for command in ("rm -r Documents", "mv Documents/*.txt /tmp", "ls Documents", "mv a.txt b.txt && make", "mkdir -p a/b/c", "echo hi > Documents/a.txt", 'mv "Documents/health insurance.txt" /etc/x', "mkdir $HOME/x", "mv 'half", "(mkdir x)", "mkdir x & rm y"):
+            self.assertEqual(self.ask("shell.run", command=command, cwd=str(self.tmp)).status, "approval_required", command)
+        mine = self.app.executor.execute("shell.run", {"command": "mkdir Documents/mine", "cwd": str(self.tmp)}, actor="user", source="cli")
+        self.assertNotEqual(mine.status, "denied", "the owner may use the shell for anything")
+        (self.tmp / ".git").mkdir()
+        self.assertEqual(self.ask("shell.run", command="mkdir Documents/taxes", cwd=str(self.tmp)).status, "approval_required", "in a project")
 
     def test_what_is_in_a_file_by_its_name(self):
         (self.tmp / "health insurance.txt").write_text("Policy 4471\nHelpline 01-4412345\n")

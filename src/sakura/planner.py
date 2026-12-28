@@ -7,6 +7,7 @@ Tool results are fenced as untrusted data. There is no provider fallback.
 
 import json
 import os
+import re
 import socket
 import time
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from .config import Config
 from . import personas as persona_library
 from . import reasoning
 from .context import (
+    fence_untrusted,
     ANSWER_TOKENS,
     CLAIMS,
     MARGIN_TOKENS,
@@ -38,6 +40,7 @@ from .conversations import ConversationStore
 from .db import Database, utc_now
 from . import knowledge
 from .executor import ExecutionResult, Executor
+from .instant_caps import named
 from .feeds import FEEDS, feed_for, is_on, weather_elsewhere
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
@@ -189,6 +192,8 @@ PLAN_RULE = f"""When a request has several steps and any of them changes somethi
 APPT_TOOL, REMIND_TOOL = ("cap_" + name for name in ("calendar__add_event", "reminder__set"))
 APPOINTMENT_RULE = f"""Appointments vs reminders. A named activity at a clock time — "haircut Friday 11am", "lunch with Asha at 1pm", "dentist Thursday 3pm" — IS an appointment. Always put it on the calendar with {APPT_TOOL} (give it a start and a one-hour end). When the user also says to be reminded of it ("remind me an hour before", "nudge me 30 min before"), make BOTH the event and the {REMIND_TOOL} reminder, together in one {PLAN_TOOL}. Only a bare "remind me to X" with no activity at a fixed clock time is a reminder on its own.
 """
+# A question about something of the owner's own: it may stand in a paper of theirs.
+MINE = re.compile(r"^\W*(?:(?:and|so|can you tell me|tell me|do you know) )*(?:how|what|when|where|who|which|until|is|are|does|do)\b.*\b(?:my|our)\b", re.I)
 SEARCHES_HERE = frozenset({"memory.search", "docs.search", "files.search"})  # none of them reaches what an MCP server has
 SAYS_NOTHING_NEW = frozenset({None, "time.now", FIND_ID, "calc.run"})  # an answer after these is still from memory
 SEARCH_TOOL, BROWSER_TOOL = ("cap_" + name.replace(".", "__") for name in (SEARCH_ID, OPEN_ID))
@@ -873,15 +878,19 @@ class Planner:
                 user_text += f"\n\n{shell_note}"
             # Only the answer is kept and not what was read for it. Without the name of the file a model takes back what it said rightly.
             earlier = list(dict.fromkeys(path for row in messages[-6:] for path in (row.get("metadata") or {}).get("read", ())))[-3:] if local else []
+            papers_note = ""
             if earlier:
-                user_text += f"\n\n[Your answers above came from these files, listed by Sakura and not by the user: {'; '.join(earlier)}. Read them again for more.]"
+                papers_note = ("Sakura: your answers above came from these files. Read them again for more.\n" + fence_untrusted("file_names", "\n".join(earlier)))
+            elif local and piped is None and MINE.search(text) and self._allows(session_runtime)("files.read") and (papers := named([each for each in knowledge.query_terms(text) if len(each) >= 4], 3)):
+                papers_note = ("Sakura: these files of the user have a fitting name. When neither the records nor this conversation has the answer, read the one that fits.\n" + fence_untrusted("file_names", "\n".join(papers)))
             system_text = self._system_prompt(resolved, rules, notes, persona=persona, aloud=aloud)
-            if offer:
+            for more in filter(None, dict.fromkeys(("\n\n".join(filter(None, (offer, papers_note))), papers_note))):  # both, or else the files alone
                 # A shelf offer is optional help; conversation history is not. On a continued conversation do not
                 # let the offer squeeze history out of a small context. A first request keeps it as before.
-                with_offer = user_text + f"\n\n{offer}"
+                with_offer = user_text + f"\n\n{more}"
                 if not turns:
                     user_text = with_offer
+                    break
                 else:
                     free = (
                         context_length
@@ -896,6 +905,7 @@ class Planner:
                     )
                     if free >= history_cost:
                         user_text = with_offer
+                        break
             prompt = Prompt(
                 system=system_text,
                 # The rest of the time facts are in the system prompt, which a cloud model does not get.

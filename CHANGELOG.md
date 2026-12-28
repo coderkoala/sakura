@@ -55,6 +55,8 @@
 - Fixed: PDFs could not be merged where qpdf is installed, because a harmless warning counted as a broken file, and the refusal itself ended in an error.
 - New: spreadsheets (`.xlsx`, `.ods`) and LibreOffice texts (`.odt`) are read, indexed and compared. "What was the food in my household table in November?" is answered from the file.
 - When the records and notes do not know something, files with a fitting name are looked at: "How much is my rent?" finds the rental contract.
+- Faster: with a question about something of yours ("how much is my rent?") the model is told at once which of your files have a fitting name. In a large home folder such files were not found at all.
+- A shell command that only moves files is no longer asked for: the tools do it, which can be undone and approved by voice. In a plan, a folder is shown with its full path.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

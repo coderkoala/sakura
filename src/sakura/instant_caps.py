@@ -7,6 +7,8 @@ import json
 import os
 import re
 import shutil
+import time
+from contextlib import suppress
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -401,6 +403,8 @@ def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple
                                 break
             if scanned > 4000:
                 break
+    if not files and scanned > 4000 and terms:  # a large home: the names alone are looked at faster
+        files = [{"kind": "file", "path": path, "name": Path(path).name, "_score": (3, 0, path)} for path in named(terms, ends=("",)) if all(term in Path(path).name.casefold() for term in terms)]
     files.sort(key=lambda item: item["_score"])
     for item in files:
         item.pop("_score", None)
@@ -410,14 +414,38 @@ def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple
     return [*files[:6], *hits[:3]], scanned > 4000
 
 
+READABLE = (".pdf", ".docx", ".odt", ".epub", ".xlsx", ".ods", ".txt", ".md", ".csv")
+PAPERS = ("Documents", "Downloads", "Desktop", "Pictures")  # where people keep them; a home with projects has tens of thousands of other files
+
+
+def named(words: list[str], most: int = 4, seconds: float = 0.7, ends: tuple[str, ...] = READABLE) -> list[str]:
+    """Files of the owner with one of these words in their names: those with more of the words first, then the newest. Only names are looked at."""
+    home, until = Path.home(), time.monotonic() + seconds
+    found: dict[str, tuple[int, float]] = {}
+    for root in (*(home / each for each in PAPERS), home):
+        for current, dirs, names in os.walk(root, followlinks=False):
+            depth = len(Path(current).relative_to(root).parts)
+            dirs[:] = [each for each in dirs if depth < 4 and not each.startswith(".") and each not in SKIP_DIRS and not (current == str(home) and each in PAPERS)]
+            for name in names:
+                lower = name.casefold()
+                if name.startswith(".") or not lower.endswith(ends) or not (many := sum(word in lower for word in words)):
+                    continue
+                path = Path(current) / name
+                if path.is_symlink() or is_sensitive_path(path) or is_example(path) or str(path) in found:
+                    continue
+                with suppress(OSError):
+                    found[str(path)] = (many, path.stat().st_mtime)
+            if time.monotonic() > until:
+                break
+        if len(found) >= most or time.monotonic() > until:  # what lies among the papers comes before what lies among the projects
+            break
+    return sorted(found, key=lambda each: found[each], reverse=True)[:most]
+
+
 def files_that_may_say(ctx: CapabilityContext, query: str) -> dict[str, Any]:
     """For a search that found nothing: the owner's files with one of the words in their names. "Rent" is in "Rental contract.pdf"."""
-    found: dict[str, str] = {}
-    for word in [each for each in _lookup_terms(query) if len(each) >= 4][:4]:
-        for item in _lookup_files(ctx, word, [word])[0]:
-            if item["kind"] == "file" and len(found) < 4:
-                found.setdefault(item["path"], item["name"])
-    return {"files_that_may_say_it": list(found), "next": "read the one that fits with files.read before you answer that nothing is known"} if found else {}
+    found = named([each for each in _lookup_terms(query) if len(each) >= 4][:4])
+    return {"files_that_may_say_it": found, "next": "read the one that fits with files.read before you answer that nothing is known"} if found else {}
 
 
 def _lookup_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:

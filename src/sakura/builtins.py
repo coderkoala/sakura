@@ -61,7 +61,7 @@ from .clipboard import clipboard_capabilities
 from .imports import import_capabilities
 from .packing import packing_capabilities
 from .document_read import reading_capability
-from .opening import opening_capabilities
+from .opening import has_a_tool, opening_capabilities
 from .journeys import journey_capabilities
 from .pages import page_capabilities
 from .upkeep import upkeep_capabilities
@@ -113,6 +113,8 @@ def _shell_program() -> str:
 
 
 def _shell_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    if ctx.actor == "model" and (calls := has_a_tool(args["command"], args["cwd"])):
+        raise CapabilityError(f"typed tools do this. They can be undone, and approved by voice. Call them, with several in one plan.run: {calls}")
     return {
         "mutates": True,
         "effect": "run a free-form shell command on this computer (exact approval for this command and folder)",

@@ -5,7 +5,7 @@ import os
 import time
 import uuid
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from .approvals import ApprovalError, ApprovalStore
@@ -422,7 +422,7 @@ class Executor:
                 )
         decision = self.policy.evaluate(capability, normalized, ctx, actor=actor, source=source, digest=digest)
         try:
-            preview = capability.preview(normalized, ctx)
+            preview = capability.preview(normalized, replace(ctx, actor=actor))
         except Exception as exc:
             preview = None
             if decision.decision != "deny":
