@@ -28,6 +28,8 @@ BILLS = re.compile(r"(?:what|which) bills (?:are due|do i have(?: to pay)?|do i 
 DUE = re.compile(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| payment)? due|when do i (?:have|need) to pay (?:the |my |our )?(?P<what2>[\w' -]{2,40}?)(?: bill)?")
 REMINDERS = re.compile(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
 LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?")
+TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)")
+PACKING = re.compile(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
 BUY = re.compile(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
 NEXT = re.compile(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
 RAIN = re.compile(r"(?:will it|is it going to|does it look like) rain(?: here)?(?: today| tonight| this (?:morning|afternoon|evening|week)| later)?|do i need (?:an umbrella|a raincoat|a jacket)(?: today| tomorrow)?")
@@ -137,6 +139,10 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("reminder.list", {})
     if BUY.fullmatch(plain):
         return Everyday("todo.board", {"name": "shopping"})
+    if TASKS.fullmatch(plain):
+        return Everyday("todo.next", {}, lambda output: None if output["items"] else "No task is open.")
+    if PACKING.fullmatch(plain):
+        return Everyday("records.list", {"kind": "packing"}, _packing)
     if match := LIST.fullmatch(plain):
         return Everyday("todo.board", {"name": match["name"]})
     if NEXT.fullmatch(plain):
@@ -148,6 +154,13 @@ def meant(text: str, today: date) -> Everyday | None:
         when = date(today.year, month, day)
         return Everyday("numbers.days", {"end": (when if when >= today else when.replace(year=today.year + 1)).isoformat()})
     return None
+
+
+def _packing(output: dict[str, Any]) -> str | None:
+    """What is not packed yet. None when nothing is kept as packing: then it may be a list of that name."""
+    rows = [each for each in output["items"] if not each.get("closed_at")]
+    left = [f"{each['title']}: " + (", ".join(step.partition(". ")[2] for step in each["steps_left"]) or "everything is packed") for each in rows]
+    return "\n".join(left) or None
 
 
 def _bills(output: dict[str, Any]) -> str:

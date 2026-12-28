@@ -200,6 +200,8 @@ def for_a_list(text: str) -> tuple[str, list[str]] | None:
         return None
     things = [each.strip(" .") for each in re.split(r",\s*(?:and )?|\s+and\s+", match["what"])]
     things = [re.sub(r"^(?:some|a|an) ", "", each, flags=re.I) for each in things if each]
+    if any(re.match(r"(?:what|that|this|those|these|it|them|everything|all|the rest|the others?|whatever|anything|something|more)\b", each, re.I) for each in things):
+        return None  # that points at something, and the model knows at what
     return (match["name"].strip(), things) if things and len(things) <= 12 and all(len(each.split()) <= 8 for each in things) else None
 
 

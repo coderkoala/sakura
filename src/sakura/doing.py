@@ -439,11 +439,29 @@ def _change(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any
     return item, new
 
 
+def _told(key: str, value: Any) -> str:
+    """A value as somebody would say it."""
+    if key == "birthday" and (match := re.fullmatch(r"(?:(\d{4})-)?(\d\d)-(\d\d)", str(value or ""))):
+        return f"{date(2024, int(match[2]), int(match[3])):%-d %B}" + (f" {match[1]}" if match[1] else "")
+    return (", ".join(str(each) for each in value) if isinstance(value, list) else str(value or "")) or "nothing"
+
+
+def _told_change(key: str, old: Any, new: Any) -> str:
+    """"put sunscreen on it" for a list, "the amount from 1500 to 1800" for the rest."""
+    if isinstance(new, list) and old:
+        more, less = [each for each in new if each not in old], [each for each in old if each not in new]
+        if (more or less) and [each for each in new if each in old] == [each for each in old if each in new]:
+            where = "it" if key == "steps" else f"its {key}"
+            return " and ".join([*([f"put {_told(key, more)} on {where}"] if more else []), *([f"take {_told(key, less)} off {where}"] if less else [])])
+    key = {"phones": "phone number", "emails": "mail address", "org": "company", "notes": "note"}.get(key, key)
+    return f"the {key} from {_told(key, old)} to {_told(key, new)}" if old else f"the {key} is {_told(key, new)}"
+
+
 def _change_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     item, new = _change(ctx, args)
     said = [f"due {item['next_due'] or 'never'} -> {new['due']} ({date.fromisoformat(new['due']):%A})"] if "due" in new else []
     said += [f"title {item['title']} -> {new['title']}"] if "title" in new else []
-    said += [f"{key} {item['fields'].get(key, 'nothing')} -> {value}" for key, value in new.get("fields", {}).items() if item["fields"].get(key) != value]
+    said += [_told_change(key, item["fields"].get(key), value) for key, value in new.get("fields", {}).items() if item["fields"].get(key) != value]
     return {"mutates": True, "effect": f"change the {KINDS[item['kind']].id} #{item['id']} {item['title']}: {'; '.join(said) or 'nothing new'}"}
 
 
@@ -481,16 +499,12 @@ def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any
     return card, {column: value}
 
 
-def _flat(value: Any) -> str:
-    return (", ".join(value) if isinstance(value, list) else str(value or "")) or "nothing"
-
-
 def _person_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     card, new = _person(ctx, args)
     who = " ".join(args["who"].split())
     if card is None:
-        return {"mutates": True, "effect": "; ".join(f"add {who} as a new contact, {key}: {_flat(value)}" for key, value in new.items())}
-    return {"mutates": True, "effect": "; ".join(f"{card['name']} (contact #{card['id']}), {key}: {_flat(card[key])} -> {_flat(value)}" for key, value in new.items())}
+        return {"mutates": True, "effect": "; ".join(f"add {who} as a new contact, {key}: {_told(key, value)}" for key, value in new.items())}
+    return {"mutates": True, "effect": "; ".join(f"for {card['name']}: {_told_change(key, card[key], value)}" for key, value in new.items())}
 
 
 def _person_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -513,11 +527,14 @@ def _letter(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         raise CapabilityError("drafts are not available here")
     to = args["to"].strip()
     if "@" not in to:
-        card = ctx.contacts.resolve(to)
-        if not card["emails"]:
-            raise ContactError(f"{card['name']} has no mail address in your contacts")
-        to = card["emails"][0]
-    entry = {"to": [to], "subject": " ".join(args["subject"].split()), "body": args["body"]}
+        try:
+            card = ctx.contacts.resolve(to)
+        except ContactNotFound as exc:
+            if "Did you mean" in str(exc):
+                raise
+            card = {"emails": []}  # the words are worth keeping; the address is filled in where it is sent
+        to = card["emails"][0] if card["emails"] else ""
+    entry = {"to": [to] if to else [], "subject": " ".join(args["subject"].split()), "body": args["body"]}
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     normalize_draft_entry({**entry, "state": "draft", "created_at": now, "updated_at": now})  # refused before anybody is asked
     return entry
@@ -525,7 +542,7 @@ def _letter(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 
 def _letter_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     entry = _letter(ctx, args)
-    return {"mutates": True, "effect": f"put a draft to {entry['to'][0]} into your outbox. Nothing is sent", "subject": entry["subject"], "body": entry["body"]}
+    return {"mutates": True, "effect": f"put a draft to {entry['to'][0] if entry['to'] else args['to'].strip() + ', without an address,'} into your outbox. Nothing is sent", "subject": entry["subject"], "body": entry["body"]}
 
 
 def _letter_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -563,7 +580,7 @@ def _hand_over_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str,
     _mailto(draft)
     report = ctx.drafts.check(draft["id"], contacts=ctx.contacts)
     notes = [each["message"] for each in (*report["blockers"], *report["warnings"])] + ([f"attach yourself: {', '.join(Path(str(each)).name for each in draft['attachments'])}"] if draft["attachments"] else [])
-    return {"mutates": True, "effect": f"open draft #{draft['id']} to {', '.join(draft['to'])}, {draft['subject']!r}, in the mail program. You press Send there", **({"note": "; ".join(notes)} if notes else {})}
+    return {"mutates": True, "effect": f"open draft #{draft['id']} to {', '.join(draft['to']) or 'an address that you fill in'}, {draft['subject']!r}, in the mail program. You press Send there", **({"note": "; ".join(notes)} if notes else {})}
 
 
 def _hand_over(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -657,8 +674,8 @@ def doing_capabilities() -> list[Capability]:
              _off_effect, _off_list, _off_kept, lambda ctx, args, output: f"{output['name']}: ticked off {', '.join(output['done'])}" + (f"; still open {', '.join(output['open'])}" if output["open"] else "; the list is clear"),
              "add it again: sakura board NAME --add WHAT", ("tick off the list", "cross off the list", "bought the", "got the", "already have the")),
         make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent.",
-             {"to": ArgSpec("str", "a contact's name or a mail address", required=True, max_length=300), "subject": ArgSpec("str", "the subject", required=True, max_length=200), "body": ArgSpec("text", "the whole mail", required=True, max_length=20_000)},
-             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0]} waits in the outbox. To send it, say: open the draft. To read it: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")),
+             {"to": ArgSpec("str", "a contact's name or a mail address; a name without a known address is fine", required=True, max_length=300), "subject": ArgSpec("str", "the subject", required=True, max_length=200), "body": ArgSpec("text", "the whole mail", required=True, max_length=20_000)},
+             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0] if output['to'] else args['to'].strip()} waits in the outbox{'' if output['to'] else '. No address is known, so you fill it in there'}. To send it, say: open the draft. To read it: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")),
         make("drafts.open", "Open a draft in the owner's mail program, where the owner reads it and presses Send. Sakura itself sends no mail.",
              {"id": ArgSpec("int", "which draft; the newest if left out", min_value=1)}, _hand_over_effect, _hand_over,
              lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and ctx.drafts.get(output["id"])["body_sha256"] == output["sha256"], "the mail program took it"),
@@ -674,7 +691,7 @@ def doing_capabilities() -> list[Capability]:
         make("contacts.edit", "Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one.",
              {"who": ArgSpec("str", "the person's name", required=True, max_length=200), "field": ArgSpec("str", "what changes", required=True, choices=tuple(PERSON)),
               "value": ArgSpec("str", "the new value; a birthday as MM-DD", required=True, max_length=500), "replace": ArgSpec("bool", "the old number, address or note is wrong and goes")},
-             _person_effect, _person_run, _person_kept, lambda ctx, args, output: (f"New contact {output['name']}: " if output.get("made") else f"{output['name']}: ") + "; ".join(f"{key} {', '.join(value) if isinstance(value, list) else value}" for key, value in output["new"].items()),
+             _person_effect, _person_run, _person_kept, lambda ctx, args, output: (f"New contact {output['name']}: " if output.get("made") else f"{output['name']}: ") + "; ".join(f"{key} {_told(key, value)}" for key, value in output["new"].items()),
              "sakura contacts delete ID", ("new number", "new email", "moved to", "changed", "number is", "add a contact")),
         make("records.close", "End a record without its being done: a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200)}, _end_effect, _end, _ended, _end_said, "sakura records reopen ID", ("cancel", "unsubscribe", "close", "no longer")),

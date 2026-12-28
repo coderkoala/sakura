@@ -86,7 +86,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("deploy", "work", "what went out, when and with which commit", (F("project", "which project"), F("commit", "which commit")), settles=False, done="deployed"),
     # health
     Kind("medicine", "health", "a medicine or supplement, with what is left of it",
-         (F("dose", "how much each time", "number"), F("stock", "how much there is now", "number"), F("for", "what it is for"),
+         (F("dose", "how many each time, such as 1 tablet", "number"), F("strength", "such as 500 mg"), F("times", "when or how often, such as three times a day for a week"), F("stock", "how much there is now", "number"), F("for", "what it is for"),
           F("generic", "generic name"), F("expires", "date on the pack", "date")), rule="log", every="1d", done="taken", unit="dose"),
     Kind("symptom", "health", "pain or a symptom, with entries from 1 to 10", (F("place", "where"),), settles=False, done="noted", unit="severity"),
     Kind("vaccine", "health", "a shot and its booster", (F("batch", "batch number"), F("place", "where it was given"), F("file", "certificate file")),
@@ -102,7 +102,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("subscription", "money", "a charge that comes back by itself", (F("amount", "how much", "number"), F("currency", "such as NPR"), F("cancel", "how to cancel it")),
          rule="period", every="1m", lead_days=7, needs_date=True, done="charged", unit="amount"),
     Kind("owed", "money", "money someone owes you, or you owe them",
-         (F("who", "the person", required=True), F("direction", "to me or by me", required=True), F("amount", "how much", "number", True), F("currency", "such as NPR")),
+         (F("who", "the person", required=True), F("direction", "`to me` when they owe the owner, who lent or paid it; `by me` when the owner borrowed it and owes them", required=True), F("amount", "how much", "number", True), F("currency", "such as NPR")),
          lead_days=3, settles=False, done="paid", unit="amount"),
     Kind("invoice", "money", "an invoice you sent, until it is paid", (F("client", "who has to pay", required=True), F("amount", "how much", "number", True), F("currency", "such as NPR")),
          lead_days=3, settles=False, needs_date=True, done="paid", unit="amount"),
@@ -267,10 +267,35 @@ def get_kind(name: Any) -> Kind:
     raise RecordError(f"there is no kind {name!r}. There are: {', '.join(KINDS)}")
 
 
+def _medicine(given: dict[str, Any], known: set[str]) -> dict[str, Any]:
+    """People say "500 milligrams, three times a day for a week". The dose counts tablets, so the rest goes where it can be read."""
+    out, more = {}, []
+    for name, value in given.items():
+        if name in known:
+            out[name] = value
+        elif re.search(r"schedule|frequency|times|duration|start|until|end|period|course|often", name):
+            more.append(str(value) if re.search(r"[a-z]", str(value)) else f"{name.replace('_', ' ')} {value}")
+        else:
+            out[name] = value
+    if more:
+        out["times"] = ", ".join([*([str(out["times"])] if out.get("times") else []), *more])
+    if isinstance(out.get("dose"), str) and not re.fullmatch(r"\s*[\d.,]+\s*", out["dose"]):
+        dose = out.pop("dose")
+        if match := re.fullmatch(r"\s*(\d+(?:\.\d+)?) *(?:tablets?|pills?|capsules?|drops?|doses?|spoons?)\s*", dose, re.I):
+            out["dose"] = float(match[1])
+        elif re.search(r"\d", dose):
+            out.setdefault("strength", dose)
+    return out
+
+
 def clean_fields(kind: Kind, given: Any, today: date) -> dict[str, Any]:
     if not isinstance(given, dict):
         raise RecordError("fields have to be names with values")
-    known = {field.name: field for field in kind.fields}
+    # A remark fits on anything: "renew the licence, before the tenth".
+    given = {"note" if name in ("notes", "remark", "description", "details") and "note" not in given and name not in {field.name for field in kind.fields} else name: value for name, value in given.items()}
+    known = {**{field.name: field for field in kind.fields}, **({} if any(field.name == "note" for field in kind.fields) else {"note": F("note", "a remark")})}
+    if kind.id == "medicine":
+        given = _medicine(given, set(known))
     if unknown := sorted(set(given) - set(known)):
         raise RecordError(f"a {kind.id} has no {', '.join(unknown)}. It has: {', '.join(known) or 'only a title'}")
     out: dict[str, Any] = {}
@@ -293,9 +318,9 @@ def clean_fields(kind: Kind, given: Any, today: date) -> dict[str, Any]:
         else:
             out[name] = _text(value, name, MAX_TEXT, required=field.required)
     if kind.id == "owed":
-        direction = {"me": "to me", "to me": "to me", "in": "to me", "by me": "by me", "out": "by me", "i owe": "by me"}.get(out["direction"].lower())
+        direction = {"me": "to me", "to me": "to me", "in": "to me", "lent": "to me", "by me": "by me", "out": "by me", "i owe": "by me", "borrowed": "by me"}.get(out["direction"].lower())
         if not direction:
-            raise RecordError("direction is `to me` or `by me`")
+            raise RecordError("direction is `to me` (they owe the owner) or `by me` (the owner owes them)")
         out["direction"] = direction
     if "currency" in out:
         out["currency"] = out["currency"].upper()
@@ -449,8 +474,7 @@ def line(item: dict[str, Any], today: date) -> str:
     kind, fields, parts = KINDS[item["kind"]], item["fields"], []
     amount = money(fields["amount"], fields.get("currency", "")) if "amount" in fields else ""
     if item["kind"] == "owed":
-        parts.append(f"{fields['who']} owes you" if fields["direction"] == "to me" else f"you owe {fields['who']}")
-        parts.append(money(item["open_amount"], fields.get("currency", "")))
+        parts.append((f"{fields['who']} owes you " if fields["direction"] == "to me" else f"you owe {fields['who']} ") + money(item["open_amount"], fields.get("currency", "")) if item["open_amount"] > 0 else "all paid back")
     elif amount:
         parts.append(amount if item["kind"] != "invoice" else f"{fields['client']} has {money(item['open_amount'], fields.get('currency', ''))} of {amount} to pay")
     if item["state"] == "closed":
@@ -762,6 +786,8 @@ def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
         lines.append("together: " + ", ".join(money(value, currency) for currency, value in output["net_worth"].items()))
     if output["count"] > len(output["items"]):
         lines.append(f"and {output['count'] - len(output['items'])} more")
+    if args.get("kind") == "owed" and not lines:
+        return ["Nobody owes you money, and you owe nobody, as far as I was told."]
     return lines or [f"There is no {args.get('kind') or 'record'} yet. To add one: sakura records add {args.get('kind') or 'KIND'} TITLE"]
 
 
@@ -802,11 +828,25 @@ def _add_values(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Kind, dic
         fields = json.loads(args.get("fields") or "{}")
     except ValueError as exc:
         raise RecordError("fields has to be a JSON object") from exc
+    if args.get("note") and isinstance(fields, dict) and not fields.get("note"):
+        fields = {**fields, "note": args["note"]}
     return kind, clean_fields(kind, fields, city_today())
+
+
+def _whose_debt(title: str, fields: dict[str, Any]) -> str:
+    """Who has to pay whom, in words. A title that says the opposite is an error: "Lent to Ram" is not a debt of the owner's."""
+    told = {way for way, clear in (("to me", r"\b(?:lent|loaned)\b(?! (?:to )?me\b)|\bowes? me\b"), ("by me", r"\bborrowed\b(?! from me\b)|\bi owe\b")) if re.search(clear, title, re.I)}
+    if len(told) == 1 and told != {fields["direction"]}:
+        raise CapabilityError(f"{title!r} says one thing and the direction another: `to me` when they owe the owner, who lent it; `by me` when the owner borrowed it")
+    amount = money(fields["amount"], fields.get("currency", ""))
+    return f"write down that {fields['who']} owes you {amount}" if fields["direction"] == "to me" else f"write down that you owe {fields['who']} {amount}"
 
 
 def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     kind, fields = _guard(lambda: _add_values(ctx, args))
+    if kind.id == "owed":
+        effect, said = _whose_debt(args["title"], fields), {name: value for name, value in fields.items() if name not in ("who", "direction", "amount", "currency")}
+        return {"mutates": True, "effect": effect, "title": args["title"], **said, "due": args.get("due") or "", "every": args.get("every") or kind.every}
     # "steps" of a preview are the steps of a plan, and the cards read them as that.
     own = {("what is on it" if name == "steps" else name): value for name, value in fields.items()}
     return {"mutates": True, "effect": f"add the {kind.id} {args['title']!r} to your local records", "title": args["title"], **own,
@@ -906,7 +946,8 @@ def record_capabilities() -> list[Capability]:
             id="records.add", description="Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones.",
             args={"kind": ArgSpec("str", "which kind", required=True, choices=tuple(KINDS)), "title": ArgSpec("str", "a short name", required=True, max_length=MAX_TITLE),
                   "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}', max_length=MAX_TEXT),
-                  "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20)},
+                  "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
+                  "note": ArgSpec("text", "seldom: only what the owner said that no other field holds. Never the request again", max_length=MAX_TEXT)},
             preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **write),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",

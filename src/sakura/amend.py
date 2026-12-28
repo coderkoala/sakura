@@ -4,6 +4,7 @@ The calendar's own tools want the UID of an event, which nobody knows. These tak
 """
 
 import re
+from contextlib import suppress
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
@@ -66,13 +67,24 @@ def _near(event: dict[str, Any]) -> str:
     return f"{name}, " if name in ("today", "tomorrow") else ""
 
 
+def _in_words(what: str) -> str:
+    """"Gym on 2026-12-31" and a line of a listing, with its ID cut off, in the words that name an event here."""
+    def day(match: re.Match[str]) -> str:
+        with suppress(ValueError):
+            return f"{date.fromisoformat(match[0]):%A %-d %B}"
+        return match[0]
+
+    return re.sub(rf"\b{city_today().year}\b", "", re.sub(r"\b\d{4}-\d\d-\d\d\b", day, re.sub(r"\[[^\]]*\]?$", "", what)))
+
+
 def _event(ctx: CapabilityContext, what: str) -> dict[str, Any]:
+    uid, what = what, _in_words(what)
     now = datetime.now(timezone.utc)
     coming = [_shown(each) for each in _calendar(ctx).list_events(from_date=city_today().isoformat()) if datetime.fromisoformat(each["end"]) > now]
     named = [each for each in coming if _words(what) and _words(what) <= set(re.findall(r"[^\W_]+", f"{each['title']} {_near(each)} {_said(each)}".casefold()))]
     if named and "#" in named[0]["uid"] and len({each["uid"].partition("#")[0] for each in named}) == 1:
         return named[0]  # the next time of one that repeats
-    return next((each for each in coming if each["uid"] == what), None) or _one(coming, what, lambda each: f"{each['title']}, {_near(each)}{_said(each)} [{each['uid']}]", "coming events")
+    return next((each for each in coming if each["uid"] == uid), None) or _one(coming, what, lambda each: f"{each['title']}, {_near(each)}{_said(each)} [{each['uid']}]", "coming events")
 
 
 def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], datetime, datetime]:

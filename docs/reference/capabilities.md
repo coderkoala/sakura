@@ -357,7 +357,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `records.add` | Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones. | `kind`\*, `title`\*, `fields`, `due`, `every` | modify | model |
+| `records.add` | Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones. | `kind`\*, `title`\*, `fields`, `due`, `every`, `note` | modify | model |
 | `records.close` | End a record without its being done: a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log. | `what`\* | modify | model |
 | `records.due` | What is late, due or coming up: bills, habits, medicine, warranties, promises, renewals. | `days` | read | no |
 | `records.edit` | Change a record: move a task or bill to another day, a new title, amount or place. | `what`\*, `due`, `title`, `fields` | modify | model |

@@ -354,6 +354,18 @@ class ConversationTests(TalkCase):
         self.talk("One.", "Goodbye.", session=session).converse()
         self.assertEqual(self.mouth.spoken[0], "Shopping: bread, salt, tea, soap, rice and eggs.")
 
+    def test_a_week_is_told_to_its_end(self):
+        session = Session()
+        week = "Monday 28 December: free\nTuesday 29 December:\n  18:00 Gym\nWednesday 30 December:\n  10:00 Dentist\n  15:00 Call with Asha\nThursday 31 December to Sunday 3 January: free"
+        session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer=week)
+        self.talk("One.", "Goodbye.", session=session).converse()
+        self.assertTrue(self.mouth.spoken[0].endswith("Thursday 31 December to Sunday 3 January: free."), self.mouth.spoken[0])
+
+    def test_what_points_at_something_is_not_put_on_a_list(self):
+        for text in ("Add what I'm missing to the shopping list", "Put that on my shopping list", "Add the rest to the shopping list"):
+            self.assertIsNone(said.for_a_list(text), text)
+        self.assertEqual(said.for_a_list("Add salt and tea to the shopping list"), ("shopping", ["salt", "tea"]))
+
     def test_a_listing_is_begun_and_not_recited(self):
         session = Session()
         session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer="\n".join(f"- item {number} of the things to do" for number in range(1, 9)))
@@ -707,6 +719,44 @@ class EarsTests(unittest.TestCase):
         self.assertTrue(made.say(["Three."]))
         self.assertEqual((self.tmp / "played").read_bytes(), b"One.Two.Three.")
         self.assertEqual(made.saying, "")
+
+    def test_how_it_was_instead(self):
+        for said in ("No wait, it was 3200.", "Actually it got moved to four o'clock.", "It has been moved to Friday.", "Actually it was three thousand.", "Actually her birthday is the sixth.", "I meant the other Ram."):
+            self.assertTrue(talk.amends(said), said)
+        for said in ("Yes, it was.", "It was nice.", "Yes.", "Actually yes, please do that.", "Actually never mind about that."):
+            self.assertFalse(talk.amends(said), said)
+
+    def test_changes_are_asked_as_people_say_them(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        app = make_app(Path(folder.name))
+        self.addCleanup(app.close)
+        app.contacts.add("Sita")
+        app.records.add("packing", "Pokhara", fields={"steps": ["socks", "charger"]})
+        for tool, args, said in (
+            ("records.add", {"kind": "owed", "title": "Ram", "fields": '{"who": "Ram", "direction": "to me", "amount": 5000, "currency": "NPR"}'}, "write down that Ram owes you 5,000 rupees"),
+            ("records.add", {"kind": "owed", "title": "Sita", "fields": '{"who": "Sita", "direction": "borrowed", "amount": 2000, "currency": "NPR"}'}, "write down that you owe Sita 2,000 rupees"),
+            ("contacts.edit", {"who": "Sita", "field": "birthday", "value": "03-05"}, "for Sita: the birthday is 5 March"),
+            ("records.edit", {"what": "Pokhara", "fields": '{"steps": ["socks", "charger", "sunscreen"]}'}, "Pokhara: put sunscreen on it"),
+        ):
+            with self.subTest(tool, said=said):
+                asked = app.executor.execute(tool, args, actor="model", source="model")
+                self.assertEqual(asked.status, "approval_required", asked.error)
+                payload = app.approvals.get(asked.approval_id)
+                words = talk.approval_words({"capability_id": tool, "args": args, "preview": payload["preview"]})
+                self.assertTrue(words.rstrip(".").endswith(said), words)
+        for title in ("Ram owe 5000", "Owed by Ram", "Ram owes me", "Lent to Ram", "Ram borrowed from me"):
+            asked = app.executor.execute("records.add", {"kind": "owed", "title": title, "fields": '{"who": "Ram", "direction": "to me", "amount": 5000}'}, actor="model", source="model")
+            self.assertEqual(asked.status, "approval_required", (title, asked.error))
+        noted = app.executor.execute("records.add", {"kind": "task", "title": "Renew the licence", "due": "+9d", "note": "before the tenth"}, actor="user", source="cli")
+        self.assertEqual(noted.output["item"]["fields"]["note"], "before the tenth", noted.error)
+        wrong = app.executor.execute("records.add", {"kind": "owed", "title": "Lent to Ram", "fields": '{"who": "Ram", "direction": "by me", "amount": 5000}'}, actor="model", source="model")
+        self.assertIn("says one thing", wrong.error or "")
+
+    def test_a_question_instead_of_a_yes_in_a_conversation(self):
+        self.assertTrue(talk.REQUESTS.match("where did i park"))
+        for said in ("where", "the weather is nice", "yes please"):
+            self.assertFalse(talk.REQUESTS.match(said) and len(said.split()) > 2 and not talk.ANSWERS.match(said), said)
 
     def test_times_and_telephone_numbers_for_the_ear(self):
         for text, said in (("08:00 reminder", "8 AM reminder"), ("from 10:00 to 11:30.", "from 10 AM to 11:30 AM."), ("at 00:15, 12:00 and 17:45", "at 12:15 AM, 12 PM and 5:45 PM"), ("05:06:07", "05:06:07"), ("at 08:00 am", "at 08:00 am"),

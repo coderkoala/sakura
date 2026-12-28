@@ -22,7 +22,7 @@ class MeantTests(InstantCase):
 
     def test_other_questions(self):
         for text, wanted, args in (("What's Asha's number?", "contacts.card", {"name": "asha"}), ("When is Asha Rai's birthday?", "contacts.card", {"name": "asha rai"}), ("When is the internet bill due?", "records.last", {"what": "internet"}),
-                                   ("Do I have any reminders?", "reminder.list", {}), ("What do I need to buy?", "todo.board", {"name": "shopping"}), ("Read my packing list, please.", "todo.board", {"name": "packing"}),
+                                   ("Do I have any reminders?", "reminder.list", {}), ("What do I need to buy?", "todo.board", {"name": "shopping"}), ("Read my packing list, please.", "records.list", {"kind": "packing"}), ("Read the hardware list.", "todo.board", {"name": "hardware"}), ("What's left on my to-do list?", "todo.next", {}),
                                    ("Will it rain today?", "nepal.weather", {}), ("How many days until Christmas?", "numbers.days", {"end": "2027-12-25"}), ("How many days until new year?", "numbers.days", {"end": "2027-01-01"})):
             with self.subTest(text):
                 found = meant(text, MONDAY)
@@ -52,6 +52,15 @@ class AnswerTests(InstantCase):
         self.assertIsNone(self.answer("What is Zoltan's number?"), "the model may know more")
         self.assertIsNone(self.answer("When is the library book due?"))
         self.assertIn("feed", self.answer("Will it rain today?").answer)
+
+    def test_what_there_is_to_do_and_to_pack(self):
+        self.assertEqual(self.answer("What's on my to do list?").answer, "No task is open.")
+        run = self.app.executor.execute
+        self.app.records.add("task", "Call the bank")
+        self.app.records.add("packing", "Pokhara", fields={"steps": ["socks", "charger"]})
+        self.assertTrue(run("todo.board_add", {"what": "a gift for mum", "name": "Shopping"}, actor="user", source="deterministic").ok)
+        self.assertEqual(self.answer("What's on my to do list?").lines, ["#1 Call the bank (task)", "On Shopping: a gift for mum"])
+        self.assertEqual(self.answer("What do I still have to pack?").answer, "Pokhara: socks, charger")
 
     def test_a_day_with_nothing_and_one_with_a_reminder(self):
         self.assertTrue(self.answer("Do I have anything tomorrow?").answer.startswith("Nothing is planned for tomorrow, "))

@@ -393,6 +393,17 @@ class InstantAnswer:
         return f"provenance: deterministic capability ({self.capability_id})"
 
 
+def _on_lists(app: Any) -> list[str]:
+    """What is open on the lists: for somebody who asks what there is to do, that is the same thing."""
+    from .phonebox import _boards, rows_of
+
+    out = []
+    for path in sorted(_boards(app).glob("*.txt"))[:5]:
+        if not path.is_symlink() and (rows := [what for done, what in rows_of(path.read_text(encoding="utf-8")) if not done]):
+            out.append(f"On {path.stem}: {', '.join(rows[:10])}" + (f" and {len(rows) - 10} more" if rows[10:] else ""))
+    return out
+
+
 def _everyday(app: Any, text: str, started: float) -> InstantAnswer | None:
     """A question of every day. None when it is none, or when nothing was found that it could be about."""
     asked = meant(text, city_today())
@@ -404,9 +415,13 @@ def _everyday(app: Any, text: str, started: float) -> InstantAnswer | None:
         result = app.executor.execute(asked.capability, {"name": name}, actor="user", source="deterministic", ctx=ctx)
     if result.status != "succeeded" and asked.capability != "nepal.weather":
         return None  # perhaps it is about something else
-    said = result.error if result.status != "succeeded" else (asked.say or (lambda output: capability.answer_fn(ctx, result.args, output)))(result.output or {})
+    said = result.error if result.status != "succeeded" else asked.say(result.output or {}) if asked.say else None
+    if result.ok and said is None and (asked.say is None or asked.capability == "todo.next"):
+        said = capability.answer_fn(ctx, result.args, result.output or {})
     lines = said.splitlines() if isinstance(said, str) else [str(each) for each in said or ()]
     lines = [each for each in lines if each.strip()]
+    if asked.capability == "todo.next":
+        lines += _on_lists(app)
     return InstantAnswer(capability.id, result.args, "\n".join(lines), lines, result, text, int((time.monotonic() - started) * 1000)) if lines else None
 
 

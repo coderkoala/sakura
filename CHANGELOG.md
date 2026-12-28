@@ -37,6 +37,10 @@
 - New: questions of every day are answered without a model, also by voice: "What do I have tomorrow?", "Am I free on Friday?", "What's Asha's number?", "When is the internet bill due?", "What do I need to buy?".
 - Fixed: "What is coming up?" left out reminders, and what is late. Both are there now.
 - Fixed: read aloud, a telephone number came as "nine billion ..." and 08:00 as "eight hundred". Numbers come digit by digit now, and times as "8 AM".
+- Fixed: "I lent Ram five thousand" could be written down as your debt. The question now says who owes whom, and a title that says the opposite is refused.
+- By voice: "No wait, it was 3200" and "Actually it got moved to four" instead of a yes are taken as the correction. Another question instead of a yes is answered. "What's on my to do list?" names tasks and what is open on lists.
+- Fixed: a task or any other record takes a note, so "renew my licence before the tenth" is saved. A medicine takes "500 mg, three times a day for a week". A mail to somebody without a known address is drafted, and you fill the address in.
+- By voice: a week is told to its end, and free days in a row are named together.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

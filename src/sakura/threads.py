@@ -106,10 +106,15 @@ def ahead_lines(days: list[dict[str, Any]]) -> list[str]:
     lines = []
     often = Counter(what for each in days for what in each.get("reminders", ()))
     daily = [what for what, times in often.items() if times > 2 and times >= len(days) - 1]  # said once, and not for each day
+    free = None  # the first of some free days in a row: they are named together
     for each in days:
         head = f"{date.fromisoformat(each['day']):%A %-d %B}" + (f" ({', '.join(each['holidays'])})" if each["holidays"] else "")
         timed = sorted([*each["events"], *(f"{what[:5]} reminder: {what[6:]}" for what in each.get("reminders", ()) if what not in daily)], key=lambda what: what[:5] if re.match(r"\d\d:\d\d ", what) else "")
         rest = [*(f"  {what}" for what in timed), *([f"  late: {', '.join(each['late'])}"] if each.get("late") else []), *([f"  due: {', '.join(each['due'])}"] if each["due"] else []), *(f"  careful: {what}" for what in each["tight"])]
+        if not rest and not each["holidays"] and free is not None:
+            lines[-1] = f"{free} to {head}: free"
+            continue
+        free = head if not rest and not each["holidays"] else None
         lines += [head + (":" if rest else ": free"), *rest]
     return lines + ([f"Every day: {', '.join(daily)}"] if daily else [])
 

@@ -159,8 +159,9 @@ def _told(moment: str) -> str:
 
 # "No, at ten" and "yes, but on Friday": not this, but something else. It is a no, and the rest is a request of its own, with a question of its own.
 _LEADS = re.compile(r"^(?:(?:no|nope|nah|yes|yeah|okay|ok|sure|wait|sorry|actually|but|and|oh|well|please|hold on|i said|i meant|rather) )+")
+_INSTEAD = re.compile(r"(?:oh |no |sorry |wait )*(?:actually|i mean|i meant|no wait|correction)(?: \S+){3,}")  # "actually her birthday is the sixth"
 AMENDS = re.compile(
-    r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
+    r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|(?:it|that) (?:was|got|has been|will be)\b(?=.*(?:\d|\bmoved|\bchanged|\binstead|\bcancell?ed|day\b|\btomorrow|\bhundred|\bthousand))|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
 # A no with something after it that was not understood, such as "no, it can" for "no, at ten". "No, thanks" is only a no.
 NOT_THIS = re.compile(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
@@ -170,9 +171,12 @@ WHAT = re.compile(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| i
 def amends(text: str) -> bool:
     """Whether somebody who was asked for a yes said how it should be instead."""
     said = words(text)
+    if _INSTEAD.fullmatch(said) and not re.search(r"\b(?:yes|yeah|fine|okay|ok|good|right|correct|nothing|never ?mind|forget)\b", said):
+        return True
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
+REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search )")
 ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
 
 
@@ -229,7 +233,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
         if not whole:
             if re.match(r"\S+\.\w{1,5}:\d+: ", line):  # a line of a file, for the eye
                 continue
-            line = re.sub(r"^(?:note \d+: |#\d+ (?=\S+.*; (?:due|was due)\b))", "", line)
+            line = re.sub(r"^(?:note \d+: |#\d+ )", "", line)
         line = " ".join(re.sub(r"[*_`|#\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+", " ", line).split())
         if line:
             lines.append(line if line[-1] in ".!?:;,।" else line + ".")
@@ -240,6 +244,8 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"%(?=\w)", "% ", text)
     if not whole:
         text = re.sub(r" ?\bTo begin one: sakura [^.\n]*\.?", " Name something to put on it, and I begin one.", text)
+        text = re.sub(r" ?\bBut it cannot come yet: [^.]*sakura jobs on\.?", "", text)  # she offers to switch it on
+        text = re.sub(r" ?\bTo add one: sakura records add [^.\n]*\.?", "", text)
     text = re.sub(r"To switch it on: sakura feeds on (\w+)\.?", r"To switch it on, say: turn on the \1 feed.", text)
     text = re.sub(r"\bNPR:? ?([\d,]*\d)(?:\.00\b)?", r"\1 rupees", text)
     text = re.sub(r"([\d,]*\d)(?:\.00\b)? NPR\b", r"\1 rupees", text)
@@ -258,7 +264,7 @@ def in_a_row(text: str) -> str:
     run: list[str] = []
     for line in [*text.splitlines(), ""]:
         item = re.fullmatch(r"\s*[-*•] ([^\n:;,]{1,30})", line)
-        if item and len(item[1].split()) <= 3:
+        if item and len(item[1].split()) <= 5:
             run.append(item[1].strip().rstrip("."))
             continue
         if 3 <= len(run) <= MOST_IN_A_ROW:
@@ -323,7 +329,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 WORKED_OUT = {
     "reminder.set": {"when", "alarm"}, "reminder.move": {"when", "only"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how"},
-    "radio.device": {"connect"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
+    "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
 }
 
 
@@ -337,7 +343,9 @@ def _placed(path: str) -> str:
 
 
 def _names(effect: str, value: str) -> bool:
-    """Whether the sentence says this value, by itself: a 10 is not said by "10:00", nor by 2010."""
+    """Whether the sentence says this value, by itself: a 10 is not said by "10:00", nor by 2010. 5000 may be there as 5,000."""
+    if re.fullmatch(r"\d{4,9}", value) and re.search(rf"(?<![\d.,]){int(value):,}(?![\d,]|\.\d)", effect):
+        return True
     return re.search(rf"(?<!\w)(?<!\d[.,:]){re.escape(value)}(?!\w)(?![.,:]\d)", effect, re.I) is not None
 
 
@@ -356,12 +364,15 @@ def _all_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = No
 
     def one(effect: str, args: dict[str, Any], tool: str) -> str:
         which, known = tool in SAYS_WHICH and bool(effect), WORKED_OUT.get(tool, set()) if effect else set()
-        args = {**args, **_spread(args)}
+        # The change of a record is worked out field by field in the effect; what stays as it is needs no yes.
+        args = {**args, **(_spread(args) if tool != "records.edit" or not effect else {"fields": None})}
+        if tool == "contacts.edit" and args.get("field") == "birthday" and effect:
+            args = {**args, "value": None}  # it is in the effect as a day: 5 March
         args = {name: ", then ".join(_placed(str(each)) for each in value) if tool == "pdf.merge" and isinstance(value, (list, tuple)) else ", ".join(_placed(str(each)) for each in value) if isinstance(value, (list, tuple)) else value for name, value in args.items()}
         for path in sorted((each for each in args.values() if isinstance(each, str) and _placed(each) != each), key=len, reverse=True):
             effect = effect.replace(path, _placed(path))
         args = {name: _placed(value) if isinstance(value, str) else "yes" if value is True else value for name, value in args.items()}
-        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and value not in (None, "", [], {}, False) and not _names(effect, str(value)) and not (which and name == "what" and MACHINE_ID.fullmatch(str(value)))]
+        more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and value not in (None, "", [], {}, False) and not _names(effect, str(value)) and not (which and name == "what" and (MACHINE_ID.fullmatch(str(value)) or set(words(spoken(str(value), whole=True)).split()) - {"the", "my", "on", "at", "this", "next"} <= set(words(effect.replace("'", " ")).split())))]
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
 
     steps = preview.get("steps")
@@ -391,6 +402,9 @@ def locked(run: Callable[..., Any] = subprocess.run) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.stdout.strip() == "b true"
+
+
+_DAYS = re.compile(r"(?:\w+\. )*(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d{1,2} \w+[^\n]*:")
 
 
 class Talk:
@@ -465,7 +479,9 @@ class Talk:
     def say(self, text: str, most: int = MOST_WORDS) -> bool:
         text = in_a_row(text)
         lines = [each for each in text.splitlines() if spoken(each)]
-        if len(lines) > MOST_LINES + 1:  # a listing: its beginning, and the rest for "go on"
+        days = len(lines) > 2 and _DAYS.match(lines[0]) is not None  # a day or a week is told to its end where it can be
+        most = max(most, 90) if days else most
+        if len(lines) > MOST_LINES + 1 and not days:  # a listing: its beginning, and the rest for "go on"
             deep, count = [len(each) - len(each.lstrip()) for each in lines], MOST_LINES
             while count < len(lines) and (lines[count - 1].rstrip().endswith(":") or deep[count] > deep[count - 1]):
                 count += 1  # a heading is not the last thing that is said
@@ -552,9 +568,10 @@ class Talk:
             if said is not None:
                 return said
             again = bool(WHAT.fullmatch(words(asked or heard)))
-            if asked and not again and len(asked.split()) > 2 and not ANSWERS.match(words(asked)):  # called by name for something else: that is no yes, and it is not lost
+            other = asked or (heard if self._all_mine and REQUESTS.match(words(heard)) else "")
+            if other and not again and len(other.split()) > 2 and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
                 self.ears.say(["I leave that, then."])
-                self._next = tidy(asked)
+                self._next = tidy(other)
                 return False
         return False
 

@@ -341,8 +341,24 @@ class DoingTests(unittest.TestCase):
         self.app.contacts.add("Bina")
         self.do("drafts.write", to="Asha", subject="Saturday", body="Hi Asha,\n\nI can't come.")
         self.assertEqual([(each["to"], each["state"]) for each in self.app.drafts.list()], [(["asha@example.org"], "draft")])
-        for to in ("Bina", "Nobody", "a@b@c"):
-            self.assertNotIn(self.ask("drafts.write", to=to, subject="x", body="y").status, ("approval_required", "succeeded"), to)
+        for to in ("Bina", "Nobody"):  # the words are kept, and the owner fills in the address
+            asked = self.ask("drafts.write", to=to, subject="x", body="y")
+            self.assertIn(f"to {to}, without an address", self.app.approvals.get(asked.approval_id)["preview"]["effect"])
+        self.assertNotIn(self.ask("drafts.write", to="a@b@c", subject="x", body="y").status, ("approval_required", "succeeded"))
+
+    def test_an_event_is_found_by_its_date_and_by_a_line_of_a_listing(self):
+        from sakura.amend import _event
+
+        self.app.calendar.add_event("Gym", "2030-01-03T18:00:00", "2030-01-03T19:00:00")
+        self.app.calendar.add_event("Gym", "2030-01-08T18:00:00", "2030-01-08T19:00:00")
+        ctx = self.app.executor.context()
+        for what in ("Gym on 2030-01-03", "Gym, Thursday 3 January 2030, 18:00 to 19:00 [74a282c5debe@sakura.local"):
+            self.assertTrue(_event(ctx, what)["start"].startswith("2030-01-03"), what)
+
+    def test_a_medicine_as_it_is_told(self):
+        kept = self.do("records.add", kind="medicine", title="Amoxicillin", fields='{"dose": "500 mg", "frequency": "three times a day", "duration": "7 days"}')["item"]["fields"]
+        self.assertEqual(kept, {"strength": "500 mg", "times": "three times a day, 7 days"})
+        self.assertEqual(self.do("records.add", kind="medicine", title="Iron", fields='{"dose": "2 tablets"}')["item"]["fields"], {"dose": 2})
 
     def test_a_test_is_no_fact(self):
         for name in ("tests/test_x.py", "tests/brief.md", "src/passport.test.js", "notes.md"):
