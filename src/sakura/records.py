@@ -783,7 +783,13 @@ def _due_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, 
 def _list_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     today = city_today()
     items = _guard(lambda: _store(ctx).list(args.get("kind"), words=args.get("words") or "", today=today))
-    return {"as_of": today.isoformat(), "kind": args.get("kind"), "count": len(items),
+    # The rent stands in a contract more often than in a record.
+    more: dict[str, Any] = {}
+    if args.get("words") and not items:
+        from .instant_caps import files_that_may_say
+
+        more = files_that_may_say(ctx, args["words"])
+    return {**more, "as_of": today.isoformat(), "kind": args.get("kind"), "count": len(items),
             # A moment in UTC reads like yesterday in the morning; the day it was here says it right.
             "items": [{key: value for key, value in each.items() if key not in ("created_at", "updated_at")} for each in items[:50]], "net_worth": totals(items)}
 

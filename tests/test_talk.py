@@ -29,6 +29,7 @@ from sakura.context import system_prompt
 from sakura.gateway import Gateway
 from sakura.hotkey import approval_text
 from sakura.planner import PlanResult
+from sakura.proc import CancelToken
 
 
 class CalledTests(unittest.TestCase):
@@ -273,6 +274,25 @@ class ConversationTests(TalkCase):
                 self.mouth.during = {"Answer to One": heard}
                 talking.converse(once=True)
                 self.assertEqual(session.asked, asked)
+
+    def test_said_while_she_thinks(self):
+        for heard, asked, stopped in (("No, it was six thousand.", ["One.", "No, it was six thousand."], True), ("What time is it?", ["One.", "What time is it?"], False), ("I spent forty rupees on tea.", ["One.", "I spent forty rupees on tea."], False),
+                                      ("So I told her that it rains", ["One."], False), ("I think so too, really", ["One."], False)):
+            with self.subTest(heard):
+                session, seen = Session(), []
+
+                def ask(text, cancel_token=None, session=session, seen=seen, heard=heard):
+                    session.asked.append(text)
+                    if text == "One.":
+                        self.mouth.on_event({"event": "heard", "text": heard, "began": 9.0})
+                        seen.append(bool(cancel_token.is_cancelled() if callable(cancel_token.is_cancelled) else cancel_token.is_cancelled))
+                    return PlanResult("succeeded", answer="Two.")
+
+                session.ask = ask
+                talking = self.talk("One.", session=session)
+                with mock.patch.object(talking, "_at_once", return_value=None):
+                    talking.converse(once=True)
+                self.assertEqual((session.asked, seen), (asked, [stopped]))
 
     def test_in_a_conversation_her_name_is_not_needed_to_interrupt(self):
         for only_others, asked in ((True, ["One.", "No, I meant Friday."]), (False, ["One."])):
@@ -658,9 +678,61 @@ class ApprovalTests(TalkCase):
 
     def test_a_yes_over_her_own_question_does_not_count(self):
         waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
-        talking = self.talk(None)
+        talking = self.talk(None, None)
         self.mouth.during = {"remind": "Yes.", "Remind": "Yes."}
         self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+
+    def test_after_an_early_yes_she_asks_again_soon(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        payload = self.app.approvals.get(waiting.approval_id)
+        for early, after, wanted, spoken in (("Yes, please.", (None, "Yes."), True, 2), ("Yes, please.", (None, None), False, 2), ("No.", (), False, 1), ("No, thanks.", (), False, 1), ("So I told her", ("Yes.",), True, 1)):
+            with self.subTest(early):
+                talking = self.talk(*after)
+                self.mouth.during = {"remind": early}
+                self.assertIs(talking.approve(talking.session.approval_payload(payload)), wanted)
+                self.assertEqual((len(self.mouth.spoken), self.mouth.spoken[-1] == "Yes, or no?"), (spoken, spoken == 2))
+                self.assertIsNone(talking._next)
+
+    def test_a_no_is_heard_while_the_screen_waits(self):
+        waiting = self.request("shell.run", {"command": "echo hello"})
+        payload = self.app.approvals.get(waiting.approval_id)
+        for heard, given_up, leaving in (("No.", True, False), ("Never mind.", True, False), ("Goodbye.", True, True), ("Yes.", False, False), ("So I told her no", False, False)):
+            with self.subTest(heard):
+                talking = self.talk()
+                talking._all_mine, talking._token = True, CancelToken()
+                seen = []
+
+                def decide(shown, talking=talking, heard=heard, seen=seen):
+                    self.mouth.on_event({"event": "heard", "text": heard, "began": 9.0})
+                    seen.append(talking.withdrawn.is_set())
+                    return True
+
+                talking.decide = decide
+                self.assertIs(talking.approve(talking.session.approval_payload(payload)), not given_up)
+                self.assertEqual((seen, talking._leaving), ([given_up], leaving))
+
+    def test_the_dialog_closes(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        dialog = Path(folder.name) / "kdialog"
+        dialog.write_text("#!/bin/sh\nexec sleep 20\n")
+        dialog.chmod(0o755)
+        payload = {"capability_id": "shell.run", "args": {}, "preview": {"effect": "x"}}
+        gone = threading.Event()
+        threading.Timer(0.3, gone.set).start()
+        with mock.patch.dict("os.environ", {"PATH": f"{folder.name}:{os.environ['PATH']}"}):
+            began = time.monotonic()
+            self.assertIs(talk_cli._decide_on_desktop(payload, gone), False)
+            self.assertLess(time.monotonic() - began, 5)
+            dialog.write_text("#!/bin/sh\nexit 0\n")
+            self.assertIs(talk_cli._decide_on_desktop(payload, threading.Event()), True)
+
+    def test_what_is_told_instead_of_an_answer_is_not_lost(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        talking = self.talk("I read twenty pages of Sapiens today.", "Yes.")
+        talking._all_mine = True
+        self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), True)
+        self.assertEqual((self.mouth.spoken[-1], talking._after), ("Yes, or no?", "I read twenty pages of Sapiens today."))
 
     def test_what_cannot_be_undone_is_decided_on_the_screen(self):
         self.assertFalse(self.decide("shell.run", {"command": "echo hello"}, "Yes.", "Yes."))

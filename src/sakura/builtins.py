@@ -1053,7 +1053,11 @@ def _memory_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str
         limit=args["limit"],
     )
     out = {"query": args["query"], "scope": args.get("scope"), "results": results}
-    return out if results else {**out, "not_searched": "the owner's files. lookup.find looks for words in their names and in what they hold"}
+    if results:
+        return out
+    from .instant_caps import files_that_may_say
+
+    return {**out, **files_that_may_say(ctx, args["query"])}
 
 
 def _memory_search_verify(

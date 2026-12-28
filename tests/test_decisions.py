@@ -135,6 +135,21 @@ class AskConversationTests(unittest.TestCase):
             code = args.func(app, args)
         return code, out.getvalue(), err.getvalue()
 
+    def test_the_file_of_an_answer_is_named_with_the_next_question(self):
+        paper = self.tmp / "Household.csv"
+        paper.write_text("month,food\nNovember,16200\n")
+        calls = [{"tool": ("cap_files__read", {"path": str(paper)})}, {"content": "It was 16200."}, {"content": "November."}]
+        with FakeModel(calls) as model:
+            app = make_app(self.tmp, config=make_config(model.url))
+            try:
+                first = app.planner.ask("What was the food in November?", conversation_id="c1", save=True, stream=False)
+                self.assertEqual(first.answer, "It was 16200.", first.error)
+                app.planner.ask("Which month was the most expensive?", conversation_id="c1", save=True, stream=False)
+                self.assertNotIn("came from these files", str(model.requests[1]["messages"]))
+                self.assertIn(f"came from these files, listed by Sakura and not by the user: {paper}", str(model.requests[2]["messages"][-1]))
+            finally:
+                app.close()
+
     def test_conversation_id_or_last_continues_and_saves_in_that_conversation(self):
         with FakeModel([{"content": "Next step is Friday."}]) as model:
             app = make_app(self.tmp, config=make_config(model.url))

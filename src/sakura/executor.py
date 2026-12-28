@@ -745,7 +745,7 @@ class Executor:
         except VerificationError as exc:
             status = "verification_failed"
             error = str(exc)
-            verification = exc.result
+            verification = exc.result if isinstance(exc.result, VerificationResult) else VerificationResult(False, error)
         except CapabilityError as exc:
             status = "cancelled" if run_ctx.cancel_token.is_cancelled() else "failed"
             error = str(exc)

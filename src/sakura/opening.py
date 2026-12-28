@@ -3,11 +3,13 @@ minutes and cannot be undone."""
 
 import configparser
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
+from . import kit
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, missing
 from .undo import UndoError, _move_path
 from .verify import VerificationResult
@@ -225,6 +227,45 @@ def _move_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"from": str(source), "to": str(target), "_undo": [{"kind": "move", "from": str(target), "to": str(source)}], "_undo_summary": f"move {source.name} to {target.parent.name}"}
 
 
+PRINTS = (".pdf", ".txt", ".md", ".png", ".jpg", ".jpeg")
+
+
+def _printer(ctx: CapabilityContext) -> str:
+    """The owner's usual printer, or the only one."""
+    said = kit.run(ctx, "lpstat", "-d", ok=(0, 1))
+    if match := re.search(r"default destination: (\S+)", said):
+        return match[1]
+    names = kit.run(ctx, "lpstat", "-e", ok=(0, 1)).split()
+    if len(names) == 1:
+        return names[0]
+    raise CapabilityError(f"several printers are there and none is the usual one: {', '.join(names[:6])}" if names else "no printer is set up on this computer. The system settings have a page for printers")
+
+
+def _printable(args: dict[str, Any]) -> Path:
+    path = Path(args["path"])
+    check_sensitive_path(path)
+    if path.is_symlink() or not path.is_file():
+        raise CapabilityError(missing(path))
+    if path.suffix.lower() not in PRINTS:
+        raise CapabilityError(f"only {', '.join(PRINTS)} can be printed from here. Open {path.name} and print it there")
+    return path
+
+
+def _print_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    path, printer = _printable(args), _printer(ctx)
+    said = kit.run(ctx, "lp", "-d", printer, "-n", str(args.get("copies") or 1), "--", str(path), timeout_s=20.0)
+    match = re.search(r"request id is (\S+)", said)
+    if match is None:
+        raise CapabilityError("the printer did not take it")
+    return {"path": str(path), "printer": printer, "job": match[1]}
+
+
+def _print_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    jobs = kit.run(ctx, "lpstat", "-W", "all", "-o", output["printer"], ok=(0, 1))
+    good = any(row.split()[:1] == [output["job"]] for row in jobs.splitlines())
+    return VerificationResult(good, "it is in the printer's list" if good else "the printer's list does not have it")
+
+
 def opening_capabilities() -> list[Capability]:
     shared = {"risk": frozenset({"modify"}), "timeout_s": 20.0, "on_shelf": True}
     return [
@@ -251,6 +292,11 @@ def opening_capabilities() -> list[Capability]:
             permission="move a file", idempotency="not safe to repeat", rollback="?undo", preview_fn=lambda args, ctx: {"mutates": True, "effect": _move_said(args)},
             run_fn=_move_run, verify_fn=_renamed, answer_fn=lambda ctx, args, output: f"{Path(output['to']).name} is in {Path(output['to']).parent.name} now. ?undo takes it back.",
             phrases=("move the file", "move it to", "put it in the folder", "move to my documents"), **shared),
+        Capability(
+            id="files.print", description="Print a PDF, a text or a picture of the owner on the usual printer.",
+            args={"path": ArgSpec("str", "the file", required=True), "copies": ArgSpec("int", "how many", min_value=1, max_value=20)}, permission="print a file", idempotency="prints it once more", rollback="stop it before it is on paper: cancel JOB",
+            preview_fn=lambda args, ctx: {"mutates": True, "effect": f"print {_printable(args)} on {_printer(ctx)}, {args.get('copies') or 1} time{'s' if (args.get('copies') or 1) > 1 else ''}"},
+            run_fn=_print_run, verify_fn=_print_kept, answer_fn=lambda ctx, args, output: f"The printer {output['printer']} has {Path(output['path']).name}.", phrases=("print", "print it", "on paper"), **shared),
         Capability(
             id="files.write", description="Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed.",
             args={"path": ArgSpec("str", "the new file, such as ~/Documents/shopping list.txt", required=True), "text": ArgSpec("text", "all that is in it, a list with one thing on each line", required=True, max_length=20_000)},

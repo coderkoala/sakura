@@ -8,11 +8,8 @@ sheet. Nothing is modified.
 import csv
 import difflib
 import io
-import re
-import zipfile
 from pathlib import Path
 from typing import Any
-from xml.etree import ElementTree
 
 from .capabilities import (
     ArgSpec,
@@ -28,14 +25,14 @@ from .documents import (
     _extract_text,
     _Skip,
 )
+from .spreadsheets import MOST_COLUMNS, MOST_ROWS, SheetError, sheets_of
 from .verify import VerificationResult
 
-SPREADSHEET_EXTS = frozenset({".csv", ".tsv", ".xlsx"})
-DOCUMENT_EXTS = TEXT_EXTENSIONS | frozenset({".pdf", ".docx", ".epub"})
+SPREADSHEET_EXTS = frozenset({".csv", ".tsv", ".xlsx", ".ods"})
+DOCUMENT_EXTS = TEXT_EXTENSIONS | frozenset({".pdf", ".docx", ".epub", ".odt"})
 MAX_COMPARE_BYTES = 20 * 1024 * 1024
-MAX_XLSX_XML_BYTES = 16 * 1024 * 1024
-MAX_SHEET_ROWS = 20000
-MAX_SHEET_COLS = 256
+MAX_SHEET_ROWS = MOST_ROWS
+MAX_SHEET_COLS = MOST_COLUMNS
 MAX_SAMPLE_CHANGES = 20
 
 
@@ -66,16 +63,6 @@ def _kind(path: Path) -> str:
 # spreadsheets
 
 
-def _column_index(cell_ref: str) -> int:
-    letters = re.match(r"[A-Za-z]+", cell_ref)
-    if not letters:
-        return 0
-    value = 0
-    for char in letters.group(0).upper():
-        value = value * 26 + (ord(char) - ord("A") + 1)
-    return value
-
-
 def _column_name(index: int) -> str:
     if index < 1:
         return "A"
@@ -84,113 +71,6 @@ def _column_name(index: int) -> str:
         index, remainder = divmod(index - 1, 26)
         name = chr(ord("A") + remainder) + name
     return name
-
-
-def _local_tag(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1]
-
-
-def _xlsx_xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element | None:
-    try:
-        info = archive.getinfo(name)
-    except KeyError:
-        return None
-    if info.file_size > MAX_XLSX_XML_BYTES:
-        raise CapabilityError(f"spreadsheet part is too large: {name}")
-    data = archive.read(name)
-    try:
-        return ElementTree.fromstring(data)
-    except ElementTree.ParseError as exc:
-        raise CapabilityError(f"invalid spreadsheet XML in {name}: {exc}") from exc
-
-
-def _read_xlsx(path: Path) -> dict[str, dict[tuple[int, int], str]]:
-    try:
-        archive = zipfile.ZipFile(path)
-    except (OSError, zipfile.BadZipFile) as exc:
-        raise CapabilityError(f"could not open spreadsheet {path}: {exc}") from exc
-    with archive:
-        shared: list[str] = []
-        shared_root = _xlsx_xml(archive, "xl/sharedStrings.xml")
-        if shared_root is not None:
-            for item in shared_root:
-                if _local_tag(item.tag) == "si":
-                    shared.append("".join(node.text or "" for node in item.iter() if _local_tag(node.tag) == "t"))
-        workbook = _xlsx_xml(archive, "xl/workbook.xml")
-        if workbook is None:
-            raise CapabilityError(f"not a valid XLSX workbook (missing xl/workbook.xml): {path}")
-        rels: dict[str, str] = {}
-        rels_root = _xlsx_xml(archive, "xl/_rels/workbook.xml.rels")
-        if rels_root is not None:
-            for item in rels_root:
-                if _local_tag(item.tag) == "Relationship":
-                    target = item.attrib.get("Target", "")
-                    if target.startswith("/"):
-                        target = target.lstrip("/")
-                    elif not target.startswith("xl/"):
-                        target = "xl/" + target
-                    rels[item.attrib.get("Id", "")] = target
-        sheets: dict[str, dict[tuple[int, int], str]] = {}
-        for node in workbook.iter():
-            if _local_tag(node.tag) != "sheet":
-                continue
-            name = node.attrib.get("name", "Sheet")
-            rel_id = None
-            for key, value in node.attrib.items():
-                if _local_tag(key) == "id":
-                    rel_id = value
-                    break
-            target = rels.get(rel_id or "")
-            if not target:
-                continue
-            root = _xlsx_xml(archive, target)
-            if root is None:
-                continue
-            cells: dict[tuple[int, int], str] = {}
-            row_number = 0
-            for row in root.iter():
-                if _local_tag(row.tag) != "row":
-                    continue
-                parsed_row = int(row.attrib.get("r") or row_number + 1)
-                row_number = parsed_row
-                if parsed_row > MAX_SHEET_ROWS:
-                    break
-                col_fallback = 0
-                for cell in row:
-                    if _local_tag(cell.tag) != "c":
-                        continue
-                    ref = cell.attrib.get("r", "")
-                    column = _column_index(ref) if ref else col_fallback + 1
-                    col_fallback = column
-                    if column > MAX_SHEET_COLS:
-                        continue
-                    kind = cell.attrib.get("t", "")
-                    value = ""
-                    if kind == "inlineStr":
-                        value = "".join(
-                            node.text or "" for node in cell.iter() if _local_tag(node.tag) == "t"
-                        )
-                    else:
-                        raw = ""
-                        for child in cell:
-                            if _local_tag(child.tag) == "v":
-                                raw = child.text or ""
-                                break
-                        if kind == "s":
-                            try:
-                                value = shared[int(raw)]
-                            except (ValueError, IndexError):
-                                value = ""
-                        elif kind == "b":
-                            value = "TRUE" if raw == "1" else "FALSE"
-                        else:
-                            value = raw
-                    if value != "":
-                        cells[(parsed_row, column)] = value
-            sheets[name] = cells
-        if not sheets:
-            raise CapabilityError(f"no worksheets found in {path}")
-        return sheets
 
 
 def _read_delimited(path: Path) -> dict[str, dict[tuple[int, int], str]]:
@@ -211,8 +91,11 @@ def _read_delimited(path: Path) -> dict[str, dict[tuple[int, int], str]]:
 
 
 def _read_spreadsheet(path: Path) -> dict[str, dict[tuple[int, int], str]]:
-    if path.suffix.lower() == ".xlsx":
-        return _read_xlsx(path)
+    if path.suffix.lower() in (".xlsx", ".ods"):
+        try:
+            return sheets_of(path)
+        except SheetError as exc:
+            raise CapabilityError(f"could not read spreadsheet {path}: {exc}") from exc
     return _read_delimited(path)
 
 

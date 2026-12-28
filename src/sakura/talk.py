@@ -41,6 +41,7 @@ MORE = re.compile(r"(?:please )?(?:go on|carry on|read on|continue|the rest|read
 HANGS = re.compile(r"\b(?:to|the|a|an|and|or|my|of|because)$")
 FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
+SAID_EARLY = 2.5  # after a yes that came too soon, nobody should sit in silence
 # Said in just these words, these run at once, like a key on the keyboard: each is harmless, seen or heard right away, and taken back by saying the opposite.
 AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.lock", "screen.shot", "windows.arrange", "focus.quiet", "focus.loud", "power.stay")
 OPEN = re.compile(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
@@ -189,6 +190,9 @@ def amends(text: str) -> bool:
 
 
 REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search )")
+# What somebody did, for the records. "I think so" is none of these.
+TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}")
+NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
 ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
 
 
@@ -444,7 +448,10 @@ class Talk:
         clock: Callable[[], float] = time.monotonic,
         is_locked: Callable[[], bool] = lambda: False,
         patience: float = 4.0,
+        withdrawn: threading.Event | None = None,
     ):
+        self.withdrawn = withdrawn or threading.Event()  # what `decide` shows on the screen was given up by voice
+        self._at_screen = self._leaving = False
         self.app, self.ears, self.aloud, self.tell, self.decide, self.name = app, ears, aloud, tell, decide, name.lower()
         self.clock, self.is_locked, self.patience = clock, is_locked, patience
         self.session = session or HotkeySession(app, on_text=lambda chunk: self._shown.append(chunk), approval_callback=self.approve, ask_user=None)
@@ -459,6 +466,8 @@ class Talk:
         self._timed = False  # the last thing that was said set a timer
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
+        self._after: str | None = None  # said while Sakura was thinking or asking, about something else: it waits its turn
+        self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
         self._offered = False  # to switch on what makes reminders come
         self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
         ears.on_event = self._meanwhile
@@ -476,11 +485,26 @@ class Talk:
         text, saying = words(event["text"]), words(self.ears.saying)
         asked = called(event["text"], self.name or "sakura")
         plain = words(asked) if asked is not None else text
+        if self._at_screen:  # a yes is given there; a no counts from anywhere
+            if (asked is not None or self._all_mine) and plain not in saying and (STOP.fullmatch(plain) or BYE.fullmatch(plain) or len(plain.split()) <= 3 and answer_of(plain) is False):
+                self._leaving = self._all_mine and BYE.fullmatch(plain) is not None
+                self.withdrawn.set()
+            return True
         if STOP.fullmatch(plain) and (asked is not None or plain not in saying):
             self._stop()
         elif asked == "" and (self.name or "sakura") not in saying or asked and words(asked) not in saying:  # called by name, mostly with something new
             self._next = asked
             self._stop()
+        elif self._all_mine and asked is None and self._token is not None and (not saying or self.ears.hears_only_others) and len(set(text.split()) - set(saying.split())) >= 2 and (amends(text) or NEW.match(text)):
+            if amends(text):  # "no, it was six thousand", while she still thinks about five
+                self._next = tidy(event["text"])
+                self._stop()
+            else:
+                self._after = tidy(event["text"])
+        elif self._asking and len(plain.split()) <= 3 and plain not in saying and answer_of(plain) is False and not amends(plain):
+            self._stop()  # a no counts at any time
+        elif self._asking and answer_of(plain):
+            self._early = True  # it does not count: the end was not heard yet. She says it, and asks again
         elif self._all_mine and asked is None and self.ears.hears_only_others and self._token is None and len(set(text.split()) - set(saying.split())) >= 2:
             self._next = tidy(event["text"])  # in a conversation nobody has to be called to be interrupted
             self._stop()
@@ -565,16 +589,27 @@ class Talk:
         if not enough:
             if self.aloud:
                 self.ears.say(["This one needs you at the screen."])
-            return self.decide(payload)
+            self.withdrawn.clear()
+            self._at_screen = True
+            try:
+                decision = self.decide(payload)
+                return False if self.withdrawn.is_set() else decision
+            finally:
+                self._at_screen = False
         again = False
         for attempt in range(2):
             question = f"{about.rstrip('.')}. Shall I?" if attempt == 0 or again else "Yes, or no?"
             token, self._token = self._token, None  # now a "no" is an answer and not a stop
             try:
+                self._asking, self._early = True, False
                 if not self.ears.say(pieces(question)):
                     return False
-                heard = self.hear(ANSWER_WITHIN)
+                self._asking = False
+                heard = self.hear(SAID_EARLY if self._early else ANSWER_WITHIN)
+                if heard is None and self._early:
+                    continue
             finally:
+                self._asking = False
                 self._token = token
             if heard is None:
                 break
@@ -590,6 +625,8 @@ class Talk:
             if said is not None:
                 return said
             again = bool(WHAT.fullmatch(words(asked or heard)))
+            if not asked and self._all_mine and TELLS.match(words(heard)):
+                self._after = tidy(heard)  # "I read twenty pages today": no answer, and not lost
             other = asked or (heard if self._all_mine and REQUESTS.match(words(heard)) else "")
             if other and not again and len(other.split()) > 2 and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
                 self.ears.say(["I leave that, then."])
@@ -884,6 +921,8 @@ class Talk:
         while text and not BYE.fullmatch(words(text)):
             self._next = None
             self.answer(text)
+            if self._next is None and self._after:
+                self._next, self._after = self._after, None
             if self._next is None:
                 return
             text = self._next or self._go_ahead()
@@ -913,13 +952,13 @@ class Talk:
                 if once:
                     return
                 continue
-            if BYE.fullmatch(words(text)):
+            if not BYE.fullmatch(words(text)) and not STOP.fullmatch(words(text)):
+                self.answer_all(text)
+            if self._leaving or BYE.fullmatch(words(text)):
                 self.tell("sakura", "Bye.")
                 if self.aloud:
                     self.ears.say(["Bye."])
                 return
-            if not STOP.fullmatch(words(text)):
-                self.answer_all(text)
             if once:
                 return
 

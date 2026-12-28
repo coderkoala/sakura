@@ -93,6 +93,57 @@ class OpeningTests(unittest.TestCase):
         done = self.do("files.write", path=str(self.tmp / "list.txt"), text="milk\neggs")
         self.assertEqual((done.status, (self.tmp / "list.txt").read_text(), (self.tmp / "there.txt").read_text()), ("succeeded", "milk\neggs\n", "a"), done.error)
 
+    def tools(self, **scripts):
+        """Programs that only pretend, first in the PATH."""
+        place = self.tmp / "fakes"
+        place.mkdir(exist_ok=True)
+        for name, body in scripts.items():
+            (place / name).write_text(f"#!/bin/sh\n{body}\n")
+            (place / name).chmod(0o755)
+        path = f"{place}:{os.environ['PATH']}"
+        patch = mock.patch.dict("os.environ", {"PATH": path})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_print(self):
+        (self.tmp / "bill.pdf").write_text("%PDF-1.4")
+        (self.tmp / "a.odt").write_text("x")
+        self.tools(lpstat='case "$*" in *-d*) echo "no system default destination";; esac', lp="exit 1")
+        self.assertIn("no printer is set up", self.ask("files.print", path=str(self.tmp / "bill.pdf")).error)
+        self.tools(lpstat=f'case "$*" in *-d*) echo "system default destination: Home";; *) cat {self.tmp}/jobs;; esac', lp=f'echo "$@" > {self.tmp}/args; echo "Home-7 me 1024 Mon" > {self.tmp}/jobs; echo "request id is Home-7 (1 file(s))"')
+        self.assertNotIn(self.ask("files.print", path=str(self.tmp / "a.odt")).status, ("approval_required", "succeeded"))
+        done = self.do("files.print", path=str(self.tmp / "bill.pdf"), copies=2)
+        self.assertEqual((done.status, done.output["job"], (self.tmp / "args").read_text().strip()), ("succeeded", "Home-7", f"-d Home -n 2 -- {self.tmp}/bill.pdf"), done.error)
+
+    def test_a_pdf_with_a_warning_is_a_good_one(self):
+        from sakura.tidy import _pdf_probe
+
+        paper = self.tmp / "both.pdf"
+        paper.write_text("%PDF-1.7")
+        for code, good in ((0, True), (3, True), (2, False)):
+            self.tools(pdfinfo='echo "Pages: 2"', qpdf=f"echo WARNING >&2; exit {code}")
+            ctx = self.app.executor.context()
+            ctx.env["PATH"] = os.environ["PATH"]
+            self.assertEqual(_pdf_probe(paper, ctx)["valid"], good, code)
+
+    @unittest.skipUnless(all(map(shutil.which, ("pdfunite", "qpdf"))), "poppler or qpdf is not installed")
+    def test_a_failed_check_is_told_and_nothing_breaks(self):
+        for name in ("a.pdf", "b.pdf"):
+            (self.tmp / name).write_text("%PDF-1.4 and nothing else")
+        first = self.ask("pdf.merge", inputs=[str(self.tmp / "a.pdf"), str(self.tmp / "b.pdf")], output=str(self.tmp / "c.pdf"))
+        self.app.approvals.approve(first.approval_id, first.args_digest)
+        with mock.patch("sakura.tidy._run_tool", side_effect=lambda argv, ctx: Path(argv[-1]).write_text("%PDF-1.4 broken")):
+            done = self.app.executor.execute("pdf.merge", {"inputs": [str(self.tmp / "a.pdf"), str(self.tmp / "b.pdf")], "output": str(self.tmp / "c.pdf")}, actor="model", source="cli", approval_id=first.approval_id)
+        self.assertEqual((done.status, (self.tmp / "c.pdf").exists()), ("verification_failed", False), done.error)
+
+    def test_a_search_that_finds_nothing_names_files(self):
+        (self.tmp / "Rental contract.pdf").write_text("%PDF-1.4")
+        (self.tmp / "id_rsa").write_text("rent")
+        for tool, args in (("memory.search", {"query": "rent"}), ("records.list", {"words": "monthly rent"})):
+            done = self.app.executor.execute(tool, args, actor="model", source="cli")
+            self.assertEqual((done.status, done.output.get("files_that_may_say_it")), ("succeeded", [str(self.tmp / "Rental contract.pdf")]), done.error)
+        self.assertNotIn("next", self.app.executor.execute("memory.search", {"query": "zebra"}, actor="model", source="cli").output)
+
     def test_what_is_in_a_file_by_its_name(self):
         (self.tmp / "health insurance.txt").write_text("Policy 4471\nHelpline 01-4412345\n")
         (self.tmp / "other.txt").write_text("Helpline 9\n")

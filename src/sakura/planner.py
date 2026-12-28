@@ -871,6 +871,10 @@ class Planner:
                 user_text += f"\n\n{local_block}"
             if shell_note:
                 user_text += f"\n\n{shell_note}"
+            # Only the answer is kept and not what was read for it. Without the name of the file a model takes back what it said rightly.
+            earlier = list(dict.fromkeys(path for row in messages[-6:] for path in (row.get("metadata") or {}).get("read", ())))[-3:] if local else []
+            if earlier:
+                user_text += f"\n\n[Your answers above came from these files, listed by Sakura and not by the user: {'; '.join(earlier)}. Read them again for more.]"
             system_text = self._system_prompt(resolved, rules, notes, persona=persona, aloud=aloud)
             if offer:
                 # A shelf offer is optional help; conversation history is not. On a continued conversation do not
@@ -908,10 +912,12 @@ class Planner:
         steps: list[dict[str, Any]] = []
         approved = [{"capability_id": after[1].capability_id, "status": after[1].status}] if after else []  # what the user just let run is no memory
 
+        read: list[str] = []
+
         def used_tools() -> dict[str, list[str]]:
-            """Saved with the answer, so that these tools are listed again when the conversation goes on."""
+            """Saved with the answer, so that these tools and files are listed again when the conversation goes on."""
             names = [step["capability_id"] for step in steps if step.get("capability_id") in self.shelf.capabilities]
-            return {"tools": list(dict.fromkeys(names))} if names else {}
+            return {**({"tools": list(dict.fromkeys(names))} if names else {}), **({"read": list(dict.fromkeys(read))[-3:]} if read else {})}
 
         def did_change() -> bool:
             """Reading something first does not make "I've moved it" true."""
@@ -1258,6 +1264,8 @@ class Planner:
                     }
                 )
                 steps.append(step)
+                if capability_id == "files.read" and result.status == "succeeded":
+                    read.append(str((result.output or {}).get("path", "")))
                 if capability_id == "calc.run":
                     calculations.append(
                         {

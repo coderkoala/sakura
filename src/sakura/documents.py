@@ -21,6 +21,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .spreadsheets import SheetError
+from .spreadsheets import text_of as table_text
 from .capabilities import is_sensitive_path, off_limits
 from .config import is_loopback_url
 from .db import Database, utc_now
@@ -51,7 +53,7 @@ TEXT_EXTENSIONS = frozenset(
     }
 )
 SPECIAL_TEXT_NAMES = frozenset({"Dockerfile", "Makefile", "README", "LICENSE", "CHANGELOG"})
-EXTRACTOR_EXTENSIONS = {".pdf": "pdf", ".docx": "docx", ".epub": "epub"}
+EXTRACTOR_EXTENSIONS = {".pdf": "pdf", ".docx": "docx", ".epub": "epub", ".odt": "odt", ".xlsx": "xlsx", ".ods": "ods"}
 SKIP_DIR_NAMES = frozenset(
     {
         "node_modules", "__pycache__", "venv", "dist", "build", "target",
@@ -182,6 +184,11 @@ def _extract_text(path: Path) -> tuple[str, str]:
             text, source_kind = _run_extractor(
                 [binary, "-layout", str(path), "-"], "pdf"
             )
+        elif ext in (".xlsx", ".ods"):
+            try:
+                text = table_text(path)
+            except SheetError as exc:
+                raise _Skip("extractor_failed") from exc
         else:
             binary = shutil.which("pandoc")
             if not binary:

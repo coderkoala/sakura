@@ -34,6 +34,7 @@ ASKED = {
     "drafts.write": {"to": "asha@example.com", "subject": "Lunch", "body": "Are you free?\nI am."},
     "files.open": {"path": "~/Documents/a.txt"},
     "files.pack": {"path": "~/Documents"},
+    "files.print": {"path": "~/Documents/a.txt"},
     "files.move": {"path": "~/Documents/a.txt", "folder": "~/Documents/old"},
     "files.write": {"path": "~/Documents/list.txt", "text": "milk"},
     "files.folder": {"path": "~/Documents/trips"},
@@ -180,6 +181,9 @@ class CardTests(LibraryCase):
             self.assertEqual(app.executor.execute(tool, args, actor="user", source="deterministic").status, "succeeded", tool)
 
     def nothing_runs(self):
+        printer = mock.patch("sakura.opening._printer", return_value="Home")
+        printer.start()
+        self.addCleanup(printer.stop)
         for name, cap in list(self.app.registry._capabilities.items()):
             if not set(cap.risk) <= {"read"}:
                 self.app.registry._capabilities[name] = replace(cap, run_fn=never)

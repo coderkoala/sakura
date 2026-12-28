@@ -50,7 +50,7 @@ sakura docs remove ~/notes                    # forgets the folder and all it re
 sakura docs verify
 ```
 
-- **What is read:** text, Markdown, source code, configuration and data files up to 2 MB. PDF needs `pdftotext`; DOCX and EPUB need `pandoc`. At most 2000 files in
+- **What is read:** text, Markdown, source code, configuration and data files up to 2 MB. PDF needs `pdftotext`; DOCX, ODT and EPUB need `pandoc`. Spreadsheets (XLSX, ODS) need nothing. At most 2000 files in
   a folder.
 - **What is left out:** hidden files, links, build folders such as `node_modules`, and whatever looks like a secret (`.env`, `*.pem`, `*.key`, `credentials*`). `sakura docs add` and
   `sakura docs refresh` say how many files were skipped, and why.

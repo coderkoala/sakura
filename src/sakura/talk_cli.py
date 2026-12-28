@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -55,15 +56,40 @@ def at_terminal(who: str, text: str) -> None:
     print({"you": f"\nYou: {text}", "asks": f"\n{text}\n"}.get(who, f"Sakura: {text}"), flush=True)
 
 
-def _decide_on_desktop(payload: dict[str, Any]) -> bool | str | None:
-    return ask_kdialog_approval(payload) if shutil.which("kdialog") else False
+def _decide_on_desktop(payload: dict[str, Any], withdrawn: threading.Event) -> bool | str | None:
+    def show(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        """The dialog closes when somebody says no."""
+        with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as dialog:
+            for _ in range(3000):  # ten minutes
+                with suppress(subprocess.TimeoutExpired):
+                    typed, _nothing = dialog.communicate(timeout=0.2)
+                    return subprocess.CompletedProcess(argv, dialog.returncode, typed, "")
+                if withdrawn.is_set():
+                    break
+            dialog.kill()
+            dialog.communicate()
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    return ask_kdialog_approval(payload, show) if shutil.which("kdialog") else False
 
 
-def _decide_at_terminal(payload: dict[str, Any]) -> bool | str | None:
+def _typed(question: str, withdrawn: threading.Event) -> str:
+    """One line from the keyboard, or nothing when somebody says no instead."""
+    if not sys.stdin.isatty():
+        return input(question)
+    print(question, end="", flush=True)
+    while not withdrawn.is_set():
+        if select.select([sys.stdin], [], [], 0.2)[0]:
+            return sys.stdin.readline()
+    print()
+    return ""
+
+
+def _decide_at_terminal(payload: dict[str, Any], withdrawn: threading.Event) -> bool | str | None:
     """Typed, because this cannot be undone or reaches further than this computer. The request itself has just been printed."""
     wanted = (payload.get("preview") or {}).get("confirm")
     try:
-        typed = input(f"This changes production. To approve, type {wanted}: " if wanted else "Approve exactly this? Type y or n: ").strip()
+        typed = _typed(f"This changes production. To approve, type {wanted}: " if wanted else "Approve exactly this? Type y or n: ", withdrawn).strip()
     except EOFError:
         return False
     if wanted:
@@ -133,7 +159,8 @@ def _cmd_talk(app: SakuraApp, args: Any) -> int:
 
 
 def _make(app: SakuraApp, ears: Any, aloud: bool, terminal: bool, **more: Any) -> Talk:
-    talk = Talk(app, ears, aloud=aloud, name=app.config.voice_name, tell=at_terminal if terminal else on_desktop, decide=_decide_at_terminal if terminal else _decide_on_desktop, **more)
+    withdrawn, ask = threading.Event(), _decide_at_terminal if terminal else _decide_on_desktop
+    talk = Talk(app, ears, withdrawn=withdrawn, aloud=aloud, name=app.config.voice_name, tell=at_terminal if terminal else on_desktop, decide=lambda payload: ask(payload, withdrawn), **more)
     talk.session.aloud = aloud
     os.chdir(os.path.expanduser("~"))  # somebody who speaks does not mean the folder of a terminal
     if app.config.gateway_preload_model and (preload := app.planner.preload()) is not None:

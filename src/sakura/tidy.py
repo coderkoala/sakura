@@ -784,7 +784,8 @@ def _pdf_probe(path: Path, ctx: CapabilityContext) -> dict[str, Any]:
         result = run_process([qpdf, "--check", str(path)], timeout_s=30.0, env=ctx.env, cancel_token=ctx.cancel_token)
         if result.cancelled:
             raise CapabilityError("PDF check cancelled")
-        if result.error or result.timed_out or result.returncode != 0:
+        # 3 is "succeeded with warnings". pdfunite's own files get one, about how objects are counted, and every reader opens them.
+        if result.timed_out or result.returncode not in (0, 3) or result.error and result.returncode != 3:
             detail = (result.stderr or result.stdout or result.error or "qpdf --check failed").strip()[:200]
             return {"valid": False, "reason": detail, "pages": pages, "tools": tools}
     return {"valid": True, "reason": "", "pages": pages, "tools": tools}
@@ -857,7 +858,7 @@ def _merge_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         _run_tool([pdfunite, *(str(path) for path in inputs), str(temp)], ctx)
         probe = _pdf_probe(temp, ctx)
         if not probe["valid"]:
-            raise VerificationError(f"merged file failed PDF verification: {probe['reason']}", probe)
+            raise VerificationError(f"merged file failed PDF verification: {probe['reason']}", VerificationResult(False, probe["reason"], probe))
         if output.exists() or output.is_symlink():
             raise CapabilityError(f"output appeared while merging: {output}")
         os.rename(temp, output)
@@ -884,7 +885,7 @@ def _merge_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
         return VerificationResult(False, f"merged PDF missing or sensitive: {output_path}")
     probe = _pdf_probe(output_path, ctx)
     if not probe["valid"]:
-        return VerificationResult(False, f"merged PDF failed verification: {probe['reason']}", probe)
+        return VerificationResult(False, f"merged PDF failed verification: {probe['reason']}", VerificationResult(False, probe["reason"], probe))
     recorded = output.get("pages")
     if recorded is not None and probe.get("pages") is not None and recorded != probe["pages"]:
         return VerificationResult(False, f"merged PDF reports {probe['pages']} pages, expected {recorded}")
@@ -998,9 +999,9 @@ def _split_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         for index, part in enumerate(parts, 1):
             probe = _pdf_probe(part, ctx)
             if not probe["valid"]:
-                raise VerificationError(f"split page {index} failed PDF verification: {probe['reason']}", probe)
+                raise VerificationError(f"split page {index} failed PDF verification: {probe['reason']}", VerificationResult(False, probe["reason"], probe))
             if probe.get("pages") not in (None, 1):
-                raise VerificationError(f"split page {index} has {probe['pages']} pages, expected 1", probe)
+                raise VerificationError(f"split page {index} has {probe['pages']} pages, expected 1", VerificationResult(False, "more than one page", probe))
             target = _split_target(source, output, index)
             if target.exists() or target.is_symlink():
                 raise CapabilityError(f"page file already exists: {target}")
@@ -1041,7 +1042,7 @@ def _split_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
             return VerificationResult(False, f"split page missing or sensitive: {path}")
         probe = _pdf_probe(path, ctx)
         if not probe["valid"]:
-            return VerificationResult(False, f"split page failed verification: {path}: {probe['reason']}", probe)
+            return VerificationResult(False, f"split page failed verification: {path}: {probe['reason']}", VerificationResult(False, probe["reason"], probe))
         if probe.get("pages") not in (None, 1):
             return VerificationResult(False, f"split page has {probe['pages']} pages: {path}", probe)
     return VerificationResult(True, f"verified {len(files)} split PDF page(s)")

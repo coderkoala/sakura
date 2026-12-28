@@ -410,6 +410,16 @@ def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple
     return [*files[:6], *hits[:3]], scanned > 4000
 
 
+def files_that_may_say(ctx: CapabilityContext, query: str) -> dict[str, Any]:
+    """For a search that found nothing: the owner's files with one of the words in their names. "Rent" is in "Rental contract.pdf"."""
+    found: dict[str, str] = {}
+    for word in [each for each in _lookup_terms(query) if len(each) >= 4][:4]:
+        for item in _lookup_files(ctx, word, [word])[0]:
+            if item["kind"] == "file" and len(found) < 4:
+                found.setdefault(item["path"], item["name"])
+    return {"files_that_may_say_it": list(found), "next": "read the one that fits with files.read before you answer that nothing is known"} if found else {}
+
+
 def _lookup_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     query = args["query"]
     terms = _lookup_terms(query)
