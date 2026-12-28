@@ -12,6 +12,7 @@ import time
 import unittest
 from collections import deque
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -295,6 +296,37 @@ class ConversationTests(TalkCase):
                     talking.converse(once=True)
                 self.assertEqual(([each.partition("\n")[0] for each in session.asked], seen), (asked, [stopped]))
                 self.assertEqual("“One.”" in session.asked[-1], stopped)  # a change comes with what it changes
+
+    def test_her_own_guide_says_nothing_about_the_owner(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name).resolve()
+        for folder, text in (("sakura/docs", 'sakura memory add "The spare key is with Asha"'), ("Documents", "The spare key is with Ram")):
+            (home / folder).mkdir(parents=True, exist_ok=True)
+            (home / folder / "house.md").write_text(text)
+        (home / "sakura/src/sakura").mkdir(parents=True)
+        (home / "sakura/src/sakura/instant_caps.py").write_text("")
+        with mock.patch.object(Path, "home", return_value=home):
+            found = self.app.executor.execute("lookup.find", {"query": "spare key"}, actor="user", source="deterministic", ctx=replace(self.app.executor.context(), cwd=str(home)))
+        self.assertEqual([each["text"] for each in found.output["results"]], ["The spare key is with Ram"])
+
+    def test_what_begins_over_her_last_word_is_heard_like_anything_else(self):
+        talking = self.talk()
+        self.mouth.own_voice, self.mouth.hears_only_others = lambda event: True, True  # it began before she ended; she is silent now
+        for text, all_mine, kept in (("Hey Sakura, what is due today?", False, False), ("Hey Sakura.", False, False), ("What is due today?", True, False), ("And that was the news.", False, True)):
+            talking._all_mine = all_mine
+            self.assertIs(talking._meanwhile({"event": "heard", "text": text, "began": 1.0}), kept, text)
+            self.assertIsNone(talking._next, text)
+
+    def test_her_name_is_cut_short_over_her_own_voice(self):
+        talking = self.talk()
+        self.mouth.hears_only_others = True
+        for text, wanted in (("Sura, what's on my list?", "What's on my list?"), ("Hey yura, what's on my list?", "What's on my list?"), ("Laura, what's on my list?", None), ("Sure, what's on my list?", None), ("Sura what's on my list?", None)):
+            talking._next, self.mouth.saying = None, "Nothing is planned for today."
+            talking._meanwhile({"event": "heard", "text": text, "began": 1.0})
+            self.assertEqual(talking._next, wanted, text)
+        self.mouth.saying = ""  # in a silent room her whole name is needed
+        self.assertIsNone(talk.called("Sura, what's on my list?"))
 
     def test_nothing_that_is_said_while_she_thinks_is_lost(self):
         session = Session()

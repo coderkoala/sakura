@@ -107,6 +107,7 @@ SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
 
 
 ON_OFF = re.compile(r"(?:turn|switch) (?:it|that)(?: back)? (?P<way>on|off)(?: again| now)?(?: please)?")  # right after do not disturb, or after "mute"
+CUT_NAME = re.compile(r"(?:hey )?\w?(?P<end>[a-z]{3}),\s+(?=\w)", re.I)
 A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
 ASKS_NICELY = re.compile(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
 
@@ -518,7 +519,13 @@ class Talk:
             return True
         text, saying = words(event["text"]), words(self.ears.saying)
         asked = called(event["text"], self.name or "sakura")
+        if asked is None and self.ears.saying and self.ears.hears_only_others and (cut := CUT_NAME.match(event["text"])) and (self.name or "sakura").endswith(cut["end"].lower()):
+            asked = event["text"][cut.end():]  # over her own voice the beginning is lost: "Sura, what is due today?"
+            asked = asked[:1].upper() + asked[1:]
         plain = words(asked) if asked is not None else text
+        idle = self._token is None and not self.ears.saying and not self._asking and not self._at_screen
+        if idle and (asked or self.ears.hears_only_others and (asked == "" or self._all_mine and not STOP.fullmatch(plain))):
+            return False  # it began over her last word, and by now nobody looks at `_next` any more: it is heard like anything else
         if self._at_screen:  # a yes is given there; a no counts from anywhere
             if (asked is not None or self._all_mine) and plain not in saying and (STOP.fullmatch(plain) or BYE.fullmatch(plain) or len(plain.split()) <= 3 and answer_of(plain) is False):
                 self._leaving = self._all_mine and BYE.fullmatch(plain) is not None

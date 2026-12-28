@@ -340,6 +340,11 @@ def _lookup_terms(query: str) -> list[str]:
     return [word for word in re.findall(r"[^\W_]+", query.casefold()) if word not in {"my", "the", "a", "an", "of", "for", "about", "now"}]
 
 
+def _of_sakura(folder: Path, root: Path) -> bool:
+    """Whether this is a copy of her own source. The guide has examples such as "The spare key is with Asha", which say nothing about the owner."""
+    return any((each / "src/sakura/instant_caps.py").is_file() for each in (folder, *folder.parents) if each == root or root in each.parents)
+
+
 def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple[list[dict[str, Any]], bool]:
     roots: list[Path] = []
     for candidate in (Path.home(), Path(ctx.cwd)):
@@ -355,6 +360,7 @@ def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple
     for root in roots:
         for current, dirs, names in os.walk(root, followlinks=False):
             depth = len(Path(current).relative_to(root).parts)
+            own = _of_sakura(Path(current), root)
             dirs[:] = sorted(
                 name for name in dirs
                 if depth < 3 and not name.startswith(".") and name not in SKIP_DIRS
@@ -383,6 +389,7 @@ def _lookup_files(ctx: CapabilityContext, query: str, terms: list[str]) -> tuple
                     and content_scanned < 120
                     and path.suffix.lower() in TEXT_SUFFIXES
                     and not is_example(path)
+                    and not own
                     and terms
                 ):
                     try:
