@@ -495,7 +495,7 @@ class ScreenTests(unittest.TestCase):
         self.assertFalse(terminal.restarts.exists())
         terminal.send("y")  # one key, no Enter
         shown = terminal.expect("sakura>")
-        self.assertIn("✓ service.restart nginx\n  service nginx is active", shown)
+        self.assertRegex(shown, r"✓ service\.restart nginx(?:  \d+\.\d s)?\n  service nginx is active")  # a slow computer shows how long it took
         self.assertIn("\nAll done.\n", shown)  # the model went on by itself, with the result
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
         terminal.say("did it work?")
