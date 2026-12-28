@@ -120,8 +120,30 @@ def _person(who: str) -> bool:
     return len(who.split()) <= 4 and not re.match(r"(?:the|my|your|his|her|their|our|this|that|it|today|tomorrow|what|who)\b", who)
 
 
+_NUMBER = r"\d[\d,]*(?:\.\d+)?|[a-z]+(?:[ -](?:[a-z]+))*?"
+SUM = re.compile(rf"(?:(?:please )?(?:what is|what's|calculate|work out|how much is) )(?P<a>{_NUMBER}) (?:(?P<share>per ?cent) of|(?P<sign>plus|minus|times|multiplied by|divided by)) (?P<b>{_NUMBER})")
+
+
+def _sum(text: str) -> Everyday | None:
+    """ "What's fifteen percent of 2400", as it is heard: the tools for sums know digits only, and they get them here."""
+    from .said import number
+
+    match = SUM.fullmatch(" ".join(re.sub(r"[?!.]+$", "", text.lower().replace("’", "'")).split()))
+    if match is None or not re.search(r"[a-z]", match["a"] + match["b"]) and "percent" not in text.lower().replace(" ", ""):
+        return None
+    a, b = (each.replace(",", "") if re.fullmatch(r"\d[\d,]*\.\d+", each) else number(each) for each in (match["a"], match["b"]))
+    if a is None or b is None:
+        return None
+    if match["share"]:
+        return Everyday("numbers.percent", {"percent": str(a), "value": str(b)})
+    return Everyday("numbers.arithmetic", {"left": str(a), "right": str(b), "operation": {"multiplied by": "times", "divided by": "divided"}.get(match["sign"], match["sign"])})
+
+
 def meant(text: str, today: date) -> Everyday | None:
     from .instant import CONTRACTIONS
+
+    if (found := _sum(text)) is not None:
+        return found
 
     plain = " ".join(re.sub(r"[^\w' -]+", " ", text.lower().replace("’", "'")).split())
     plain = " ".join(CONTRACTIONS.get(each, each) for each in plain.split())

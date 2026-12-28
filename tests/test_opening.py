@@ -5,10 +5,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from support import make_app
 
+from sakura import opening
+from sakura.capabilities import CapabilityError
 from sakura.feeds import feed_for, switch
 from sakura.opening import programs
 
@@ -144,6 +147,26 @@ class OpeningTests(unittest.TestCase):
             done = self.app.executor.execute(tool, args, actor="model", source="cli")
             self.assertEqual((done.status, done.output.get("files_that_may_say_it")), ("succeeded", [str(self.tmp / "Rental contract.pdf")]), done.error)
         self.assertNotIn("next", self.app.executor.execute("memory.search", {"query": "zebra"}, actor="model", source="cli").output)
+
+    def test_a_program_by_what_it_is_for(self):
+        menu = self.tmp / "menu" / "applications"
+        menu.mkdir(parents=True)
+        for file, name, kind in (("org.x.kcalc", "KCalc", "Scientific Calculator"), ("fox", "Firefox", "Web Browser"), ("konq", "Konqueror", "Web Browser"), ("one", "Scan One", "Scanner"), ("two", "Scan Two", "Scanner"), ("w", "Writer", "")):
+            (menu / f"{file}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nGenericName={kind}\nExec=true\n")
+        tools = self.tmp / "tools"
+        tools.mkdir()
+        (tools / "xdg-mime").write_text("#!/bin/sh\n[ \"$3\" = x-scheme-handler/https ] && echo konq.desktop\n")
+        (tools / "xdg-mime").chmod(0o755)
+        ctx = SimpleNamespace(env={"HOME": str(self.tmp), "XDG_DATA_HOME": str(self.tmp / "menu"), "XDG_DATA_DIRS": str(self.tmp / "none"), "PATH": f"{tools}:/usr/bin:/bin"})
+        only = mock.patch.object(opening, "_places", lambda env: [menu])  # not what is installed here
+        only.start()
+        self.addCleanup(only.stop)
+        for said, name in (("calculator", "KCalc"), ("browser", "Konqueror"), ("writer", "Writer"), ("firefox", "Firefox")):
+            self.assertEqual(opening._program(ctx, said)[1], name, said)
+        with self.assertRaisesRegex(CapabilityError, "several programs fit 'scanner': Scan One, Scan Two"):
+            opening._program(ctx, "scanner")
+        with self.assertRaisesRegex(CapabilityError, "no program"):
+            opening._program(ctx, "zebra")
 
     def test_a_plan_says_where_exactly(self):
         (self.tmp / "Documents").mkdir()

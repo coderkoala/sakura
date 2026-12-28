@@ -56,6 +56,8 @@ SNOOZED = 10  # minutes, like the first button of the pop-up
 FAR = 14.0  # decibels: about five times as far away
 LONG = {"half an hour": "30 minutes", "an hour and a half": "90 minutes", "one and a half hours": "90 minutes", "two hours": "120 minutes", "an hour": "60 minutes", "one hour": "60 minutes"}
 LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
+_A_BIT = r"(?: (?:a (?:little|bit|little bit)|slightly))?"
+BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen )?brightness (?:(?P<up>up)|down)|(?:(?P<up2>up)|down) (?:the |my )?(?:screen )?brightness)|make (?:the |my )?(?:screen|display|it){_A_BIT} (?:(?P<up3>brighter)|darker|dimmer)|dim (?:the |my )?(?:screen|display)){_A_BIT}(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
@@ -798,7 +800,7 @@ class Talk:
         if (minutes := timer(text)) is not None:
             named = f"{minutes} minute{'s' if minutes > 1 else ''}"
             wanted, args, done = "reminder.set", {"message": f"The timer for {named} is over", "when": f"+{minutes}m"}, f"A timer for {named}, from now."
-        elif set_to := level(text):
+        elif set_to := level(text) or self._brighter(text):
             (wanted, args), done = set_to, "Done."
         else:
             simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
@@ -920,16 +922,27 @@ class Talk:
         self._steps = 1
         return f"Undone: {spoken('; '.join(reversed(back)), whole=True)}" if back else None
 
+    def _brighter(self, text: str) -> tuple[str, dict[str, Any]] | None:
+        """ "Turn the brightness down a bit": from what it is now."""
+        if not (match := BRIGHTER.fullmatch(words(text))) or not self.app.registry.has("screen.set_brightness"):
+            return None
+        result = self.app.executor.execute("screen.brightness", {}, actor="user", source="deterministic", ctx=self.app.executor.context())
+        now = [each["percent"] for each in (result.output or {}).get("displays", []) if each.get("internal")] if result.ok else []
+        if not now:
+            return None
+        up = bool(match["up"] or match["up2"] or match["up3"])
+        return "screen.set_brightness", {"percent": max(5, min(100, now[0] + (15 if up else -15)))}
+
     def _open(self, text: str) -> str | None:
         """ "Open Firefox", when exactly that is a program in the menu. Files, pages and everything else are for the model."""
         if not (match := OPEN.fullmatch(words(text))) or not self.app.registry.has("programs.open"):
             return None
         args = {"program": match["program"]}
         try:
-            self.app.registry.get("programs.open").preview(args, self.app.executor.context())
+            name = str(self.app.registry.get("programs.open").preview(args, self.app.executor.context()).get("effect", "")).removeprefix("open ")
         except (CapabilityError, ValueError, OSError):
             return None
-        return self._now("programs.open", args, "I have started it.")
+        return self._now("programs.open", args, "I have started it." if match["program"] in name.lower() else f"{name} is starting.")
 
     def _now(self, wanted: str, args: dict[str, Any], done: str) -> str | None:
         self._did.append(wanted)

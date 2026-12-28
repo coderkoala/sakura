@@ -19,7 +19,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import alarm, desk, ears, rules_cli, said, talk, talk_cli
+from sakura import alarm, desk, ears, everyday, rules_cli, said, talk, talk_cli
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.phonebox import board_of
@@ -28,6 +28,7 @@ from sakura.conversations import MemoryConversationStore
 from sakura.context import system_prompt
 from sakura.gateway import Gateway
 from sakura.hotkey import approval_text
+from sakura.instant import answer_now
 from sakura.planner import PlanResult
 from sakura.proc import CancelToken
 
@@ -537,6 +538,29 @@ class AtOnceTests(TalkCase):
             self.assertIn(day, said.the_day_meant(text, monday), text)
         for text in ("What did I spend last Friday?", "Wake me every Monday.", "Not on Friday though.", "Friday or Saturday?", "Friday in two weeks.", "Is Friday's meeting on?", "Hello."):
             self.assertEqual(said.the_day_meant(text, monday), "", text)
+
+    def test_a_bit_darker(self):
+        for text, up in (("Turn the brightness down a bit.", False), ("Turn up the brightness.", True), ("Make the screen a bit brighter, please.", True), ("Dim the screen.", False), ("Make it darker.", False)):
+            match = talk.BRIGHTER.fullmatch(talk.words(text))
+            self.assertIsNotNone(match, text)
+            self.assertEqual(bool(match["up"] or match["up2"] or match["up3"]), up, text)
+        for text in ("Turn the music down.", "Make the text darker.", "Turn the brightness to forty."):
+            self.assertIsNone(talk.BRIGHTER.fullmatch(talk.words(text)), text)
+        talking = self.talk()
+        for now, text, percent in ((50, "Dim the screen.", 35), (10, "Dim the screen.", 5), (95, "Turn up the brightness.", 100)):
+            seen = mock.Mock(ok=True, output={"displays": [{"internal": False, "percent": 70}, {"internal": True, "percent": now}]})
+            with mock.patch.object(self.app.executor, "execute", return_value=seen):
+                self.assertEqual(talking._brighter(text), ("screen.set_brightness", {"percent": percent}))
+        with mock.patch.object(self.app.executor, "execute", return_value=mock.Mock(ok=False, output=None)):
+            self.assertIsNone(talking._brighter("Dim the screen."), "the model says what is in the way")
+
+    def test_sums_need_no_model(self):
+        for text, wanted in (("What's fifteen percent of 2400?", "360"), ("What is twelve times thirty-four?", "408"), ("What is one hundred and twenty divided by eight?", "15"), ("What's fifteen per cent of two thousand?", "300")):
+            answered = answer_now(self.app, text)
+            self.assertIn(wanted, answered.answer if answered else "", text)
+        for text in ("What is love times two?", "What is 9/11?", "What is half of it plus one?", "What is seven plus or minus two?"):
+            self.assertIsNone(everyday._sum(text), text)
+        self.assertEqual(ears.for_the_voice("It is -5, for 2-3 days."), "It is minus 5, for 2-3 days.")
 
     def test_a_new_request_during_a_question_is_not_lost(self):
         for text in ("Lock the screen in two minutes.", "Turn the volume down.", "Schedule a call with Ram.", "Wake me up at six."):

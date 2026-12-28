@@ -171,6 +171,7 @@ def _digits(match: re.Match[str]) -> str:
 
 def for_the_voice(text: str) -> str:
     """With names spelled the way they have to sound, the time of day as people say it, and telephone numbers digit by digit."""
+    text = re.sub(r"(?<![\w-])[-−](?=\d)", "minus ", text)
     text = PHONE.sub(_digits, CLOCK.sub(_clock, text))
     return re.sub(r"\b(" + "|".join(SAID_AS) + r")\b", lambda each: SAID_AS[each[0].lower()], text, flags=re.I)
 

@@ -24,8 +24,13 @@ def _places(env: dict[str, str]) -> list[Path]:
 
 
 def programs(env: dict[str, str]) -> dict[str, str]:
-    """The entry (a file) of each program in the menu, with its name. The first folder that has an id wins, as on the desktop."""
-    found: dict[str, tuple[str, str]] = {}
+    """The entry (a file) of each program in the menu, with its name."""
+    return {path: name for path, name, _kind in _entries(env)}
+
+
+def _entries(env: dict[str, str]) -> list[tuple[str, str, str]]:
+    """File, name and kind ("Scientific Calculator") of each program. The first folder that has an id wins, as on the desktop."""
+    found: dict[str, tuple[str, str, str]] = {}
     for place in _places(env):
         for path in sorted(place.glob("*.desktop")) if place.is_dir() else []:
             if path.stem in found:
@@ -37,8 +42,28 @@ def programs(env: dict[str, str]) -> dict[str, str]:
             except (OSError, KeyError, configparser.Error):
                 continue
             hidden = "true" in (main.get("NoDisplay", "").lower(), main.get("Hidden", "").lower())
-            found[path.stem] = (str(path), "" if hidden or main.get("Type", "Application") != "Application" else main.get("Name", path.stem))
-    return {path: name for path, name in found.values() if name}
+            found[path.stem] = (str(path), "" if hidden or main.get("Type", "Application") != "Application" else main.get("Name", path.stem), main.get("GenericName", ""))
+    return [each for each in found.values() if each[1]]
+
+
+# What people call a program by what it is for: then it is the one that the desktop opens such things with.
+STANDARD = {"browser": "x-scheme-handler/https", "web browser": "x-scheme-handler/https", "internet": "x-scheme-handler/https", "mail program": "x-scheme-handler/mailto", "email": "x-scheme-handler/mailto", "mail": "x-scheme-handler/mailto",
+            "file manager": "inode/directory", "files": "inode/directory", "text editor": "text/plain", "editor": "text/plain", "music player": "audio/mpeg", "video player": "video/mp4", "image viewer": "image/png", "photo viewer": "image/jpeg"}
+
+
+def _by_kind(ctx: CapabilityContext, want: str) -> list[tuple[str, str]]:
+    entries = _entries(ctx.env)
+    if want in STANDARD and (ask := shutil.which("xdg-mime", path=ctx.env.get("PATH"))):
+        try:
+            entry = subprocess.run([ask, "query", "default", STANDARD[want]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, check=False, env=ctx.env).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            entry = ""
+        if entry and (found := [(key, name) for key, name, _kind in entries if Path(key).name == entry]):
+            return found
+    for fits in (lambda kind: kind == want, lambda kind: set(want.split()) <= set(kind.split())):
+        if found := [(key, name) for key, name, kind in entries if fits(kind.casefold())]:
+            return found
+    return []
 
 
 def _program(ctx: CapabilityContext, said: str) -> tuple[str, str]:
@@ -50,6 +75,11 @@ def _program(ctx: CapabilityContext, said: str) -> tuple[str, str]:
             return found[0]
         if found:
             raise CapabilityError(f"several programs fit {said!r}: {', '.join(sorted({name for _, name in found})[:8])}")
+    found = _by_kind(ctx, want)
+    if len({name for _, name in found}) == 1:
+        return found[0]
+    if found:
+        raise CapabilityError(f"several programs fit {said!r}: {', '.join(sorted({name for _, name in found})[:8])}")
     raise CapabilityError(f"no program in the menu is called {said!r}")
 
 
