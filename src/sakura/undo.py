@@ -338,7 +338,7 @@ def validate_actions(actions: Any) -> list[dict[str, Any]]:
             before = action.get("before")
             if action.get("table") not in KEPT or not isinstance(action.get("id"), (int, str)) or not isinstance(action.get("after"), str):
                 raise UndoError("undo row has no table, id or fingerprint")
-            if before is not None and not (isinstance(before, dict) and all(re.fullmatch(r"[a-z_]+", str(name)) for name in before)):
+            if before is not None and not (isinstance(before, dict) and all(re.fullmatch(r"[a-z][a-z0-9_]*", str(name)) for name in before)):
                 raise UndoError("undo row has no plain columns")
         elif kind == "move":
             for key in ("from", "to"):

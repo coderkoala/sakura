@@ -30,6 +30,7 @@ ASKED = {
     "contacts.import": {"path": "~/Downloads/people.vcf"},
     "drafts.delete": {"id": 1},
     "drafts.open": {"id": 1},
+    "drafts.change": {"body": "Are you free on Friday?"},
     "drafts.write": {"to": "asha@example.com", "subject": "Lunch", "body": "Are you free?\nI am."},
     "files.open": {"path": "~/Documents/a.txt"},
     "files.pack": {"path": "~/Documents"},

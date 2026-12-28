@@ -22,6 +22,7 @@ from .capabilities import CapabilityError
 from .context import local_times
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
+from . import said as said_plainly
 from .instant import answer_now
 from .mcp import field_prompt, parse_field_answer, question_lines
 from .planner import PlanResult
@@ -192,9 +193,11 @@ class HotkeySession:
         payload = {**record, "approval_id": record["id"], "risk": risk, "reasons": reasons, "changed": changed}
         return payload
 
-    def _execution_as_result(self, result: ExecutionResult) -> PlanResult:
+    def _execution_as_result(self, result: ExecutionResult, done: str = "") -> PlanResult:
         if result.ok:
-            if isinstance(result.output, dict) and result.output:
+            if done:
+                answer = done
+            elif isinstance(result.output, dict) and result.output:
                 answer = json.dumps(result.output, ensure_ascii=False, indent=2, sort_keys=True, default=str)
             else:
                 answer = (result.verification or {}).get("message") or "Done."
@@ -224,6 +227,11 @@ class HotkeySession:
             self.history.append(self.conversation_id, "user", text)
             self.history.append(self.conversation_id, "assistant", said, {"tools": [instant.capability_id]})
             return PlanResult("succeeded", answer=instant.answer)
+        if (content := said_plainly.note(text)) and self.app.registry.has("memory.save"):
+            result = self._run_capability("memory.save", {"content": content}, None, token, f"Noted: {content}")
+            self.history.append(self.conversation_id, "user", text)
+            self.history.append(self.conversation_id, "assistant", result.answer or result.error or "It was not saved.", {"tools": ["memory.save"]})
+            return result
         result = self.app.planner.ask(
             text,
             conversation_id=self.conversation_id,
@@ -299,7 +307,7 @@ class HotkeySession:
         self.history.append(self.conversation_id, "assistant", said, {"tools": [record["capability_id"]]})
         return said
 
-    def _run_capability(self, capability_id: str, args: dict[str, Any], lookups: Any, token: CancelToken) -> PlanResult:
+    def _run_capability(self, capability_id: str, args: dict[str, Any], lookups: Any, token: CancelToken, done: str = "") -> PlanResult:
         context = self.app.executor.context(token, lookups, ask_user=self.ask_user)
         result = self.app.executor.execute(capability_id, args, actor="user", source="deterministic", ctx=context)
         while result.status == "approval_required" and result.approval_id:
@@ -320,7 +328,7 @@ class HotkeySession:
                 capability_id, args, actor="user", source="deterministic", ctx=context,
                 approval_id=record["id"], ask_user=self.ask_user,
             )
-        return self._execution_as_result(result)
+        return self._execution_as_result(result, done)
 
 
 # ---------------------------------------------------------------------------

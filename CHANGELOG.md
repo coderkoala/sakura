@@ -46,6 +46,10 @@
 - New: move a file into another folder, make a folder, and write a new text file (`files.move`, `files.folder`, `files.write`). All three can be asked for and approved by voice, and undone.
 - New: the page you have reached in a book ("I read twenty pages of Sapiens"), and trips are named with the calendar.
 - Fixed: undoing the new name of a folder worked, but was reported as failed. "Where is ..." says the folder aloud, and no longer nothing when the word stands inside a file.
+- New: change a draft that waits (`drafts.change`). "Make it more friendly" no longer leaves two drafts of the same mail.
+- "Take a note that ..." always makes a note, and "actually, make that fifteen" sets the timer again without a question.
+- Fixed: what was answered without the model (the sound, a timer, a program, a screenshot) was not part of the conversation, so "make it ten more" was not understood.
+- Fixed: a changed draft could not be undone, and when a change could not be kept for undo, "undo that" took back the one before it.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

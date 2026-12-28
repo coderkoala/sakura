@@ -109,6 +109,20 @@ def _again(text: str) -> tuple[str, str] | None:
     return (first, {"day": "day", "weekday": "weekday", "workday": "weekday"}.get(part, "week")) if first else None
 
 
+NOTE = re.compile(r"(?:please |can you |could you )?(?:(?:take|make|save|write down|write) (?:me )?a (?:quick )?note(?: that| saying(?: that)?|[:,])|note(?: down)?(?: that|:)) ?(?P<what>\S.{4,})", re.I | re.S)
+# These have a better place than a note: money, debts and what should ring.
+_NO_NOTE = re.compile(r"\b(?:spent|paid|owes?|owed|lent|borrowed|remind)\b", re.I)
+
+
+def note(text: str) -> str | None:
+    """What is to be noted in "take a note that the plumber comes on Fridays". A model makes a weekly reminder of that."""
+    match = NOTE.fullmatch(text.strip())
+    if match is None or _NO_NOTE.search(match["what"]) or text.rstrip().endswith("?"):
+        return None
+    what = re.sub(r"(?:,? please)?[.!]*$", "", match["what"].strip(), flags=re.I)
+    return what[:1].upper() + what[1:] + "."
+
+
 def reminder(text: str) -> dict[str, Any] | None:
     """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
     said = re.sub(r"(?: please)?[.!?]*$", "", text.strip(), flags=re.I)

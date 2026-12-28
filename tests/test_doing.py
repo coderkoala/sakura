@@ -346,6 +346,30 @@ class DoingTests(unittest.TestCase):
             self.assertIn(f"to {to}, without an address", self.app.approvals.get(asked.approval_id)["preview"]["effect"])
         self.assertNotIn(self.ask("drafts.write", to="a@b@c", subject="x", body="y").status, ("approval_required", "succeeded"))
 
+    def test_a_draft_is_changed_and_not_written_twice(self):
+        self.app.contacts.add("Asha Rai", emails=["asha@example.org"])
+        self.do("drafts.write", to="Asha", subject="Friday", body="I am late.")
+        self.do("drafts.change", body="Dear Asha, I am late. Sorry!")
+        self.assertEqual([(each["subject"], each["body"], each["to"]) for each in self.app.drafts.list()], [("Friday", "Dear Asha, I am late. Sorry!", ["asha@example.org"])])
+        for args in ({}, {"body": "Dear Asha, I am late. Sorry!"}, {"to": "Nobody"}):
+            self.assertNotIn(self.ask("drafts.change", **args).status, ("approval_required", "succeeded"), args)
+        self.do("undo.last")
+        self.assertEqual(self.app.drafts.list()[0]["body"], "I am late.")
+
+    def test_every_table_can_be_taken_back(self):
+        from sakura.undo import KEPT, validate_actions
+
+        for table in KEPT:
+            names = [str(row[1]) for row in self.app.db.conn.execute(f"PRAGMA table_info({table})")]
+            self.assertTrue(names, table)
+            validate_actions([{"kind": "row", "table": table, "id": 1, "before": dict.fromkeys(names), "after": "x"}])
+
+    def test_an_older_change_is_not_taken_back_instead(self):
+        self.do("drafts.write", to="a@example.org", subject="Friday", body="I am late.")
+        with mock.patch.object(self.app.undo, "record", side_effect=ValueError("no")):
+            self.do("drafts.change", body="Sorry!")
+        self.assertEqual(self.app.undo.newest_without(), "drafts.change")
+
     def test_an_event_is_found_by_its_date_and_by_a_line_of_a_listing(self):
         from sakura.amend import _event
 

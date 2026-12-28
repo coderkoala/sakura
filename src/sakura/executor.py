@@ -4,6 +4,7 @@ import json
 import os
 import time
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -827,6 +828,8 @@ class Executor:
             except Exception as exc:
                 if isinstance(output, dict):
                     output["undo_record_error"] = f"{type(exc).__name__}: {exc}"
+                with suppress(Exception):
+                    self.undo_store.cannot(capability_id)  # or "undo that" would take back the change before it
         elif status == "succeeded" and mutating and self.undo_store is not None and capability_id not in ("undo.last", "plan.run"):
             self.undo_store.cannot(capability_id)
         return ExecutionResult(

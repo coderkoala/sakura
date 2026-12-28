@@ -24,6 +24,7 @@ from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.phonebox import board_of
 from sakura.config import ConfigError, config_from_dict
+from sakura.conversations import MemoryConversationStore
 from sakura.context import system_prompt
 from sakura.gateway import Gateway
 from sakura.hotkey import approval_text
@@ -472,6 +473,25 @@ class AtOnceTests(TalkCase):
         self.assertNotIn(str(year), talk.spoken(f"It is on {datetime.now():%Y-%m-%d}."))
         self.assertEqual(said.reminder("Remind me every weekday at 9 am to stretch.")["every"], "weekday")
 
+    def test_what_is_said_at_once_is_known_to_the_model(self):
+        session = Session()
+        session.history, session.conversation_id = MemoryConversationStore(), "c"
+        with mock.patch.object(self.app.executor, "execute", return_value=mock.Mock(status="succeeded", ok=True)):
+            self.talk("Set the volume to thirty percent.", "Goodbye.", session=session).converse()
+        kept = [(each["role"], each["content"]) for each in session.history.get_messages("c")]
+        self.assertEqual(kept, [("user", "Set the volume to thirty percent."), ("assistant", "Done.")])
+
+    def test_another_time_for_the_timer(self):
+        def timers():
+            return [each["payload"]["message"] for each in self.app.jobs.list("scheduled")]
+
+        self.talk("Set a timer for ten minutes.", "Actually, make that fifteen.", "Goodbye.", session=(session := Session())).converse()
+        self.assertEqual((timers(), session.asked), (["The timer for 15 minutes is over"], []))
+        self.talk("Set a timer for ten minutes.", "What time is it?", "Make it twenty minutes.", "Goodbye.", session=Session()).converse()
+        self.assertEqual(sorted(timers()), ["The timer for 10 minutes is over", "The timer for 15 minutes is over"], "something else was said in between")
+        for text in ("fifteen", "make that a coffee", "I would like fifteen", "make it louder"):
+            self.assertIsNone(talk.other_timer(text), text)
+
     def test_time_left_and_what_she_can_do(self):
         self.talk("How much time is left on the timer?", "Set a timer for ten minutes.", "How long is left on the timer?", "What can you do?", "Goodbye.", session=(session := Session())).converse()
         heard = self.mouth.spoken
@@ -757,6 +777,11 @@ class EarsTests(unittest.TestCase):
         self.assertTrue(talk.REQUESTS.match("where did i park"))
         for said in ("where", "the weather is nice", "yes please"):
             self.assertFalse(talk.REQUESTS.match(said) and len(said.split()) > 2 and not talk.ANSWERS.match(said), said)
+
+    def test_a_note_is_a_note(self):
+        for text, wanted in (("Take a note that the plumber comes on Fridays.", "The plumber comes on Fridays."), ("Note: the gate code changed", "The gate code changed."), ("Make a note, the drill is at Hari's please", "The drill is at Hari's."),
+                             ("Take a note that I lent Ram 500", None), ("Did you note that he came?", None), ("Read me my note", None), ("Notes on physics", None), ("Take a note", None)):
+            self.assertEqual(said.note(text), wanted, text)
 
     def test_where_a_file_is(self):
         self.assertEqual(talk.spoken(f"file: {Path.home()}/Documents/trips/my ticket (1).txt"), "my ticket 1.txt in Documents, trips.")

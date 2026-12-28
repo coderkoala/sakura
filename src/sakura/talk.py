@@ -140,6 +140,18 @@ def level(text: str) -> tuple[str, dict[str, Any]] | None:
     return ("screen.set_brightness" if match["what"] in ("brightness", "screen") else "sound.set_volume"), {"percent": percent}
 
 
+OTHER_TIME = re.compile(r"(?:(?:no|wait|sorry|actually|oh|i meant) )*(?:(?:make|change|set) (?:it|that|the timer)(?: to| for)? )?(?P<n>[\w -]+?)(?: (?P<u>minute|hour)s?)?(?: instead)?(?: please)?")
+
+
+def other_timer(text: str) -> int | None:
+    """"Actually, make that fifteen", when a timer was set just now."""
+    plain = words(text)
+    match = OTHER_TIME.fullmatch(plain)
+    if match is None or not (match["u"] or re.search(r"\b(?:make|change|set|meant|instead)\b", plain)):
+        return None
+    return timer(f"timer for {match['n']} {match['u'] or 'minutes'}")
+
+
 def timer(text: str) -> int | None:
     """The minutes of "set a timer for ten minutes"."""
     match = TIMER.fullmatch(words(text))
@@ -251,6 +263,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r" ?\?undo (?:takes|puts|brings|restores)[^.]*\.", "", text)  # it is said: undo that
     text = re.sub(r"%(?=\w)", "% ", text)
     if not whole:
+        text = re.sub(r" ?\bTo read it: sakura drafts show \d+\.?", "", text)
         text = re.sub(r" ?\bTo begin one: sakura [^.\n]*\.?", " Name something to put on it, and I begin one.", text)
         text = re.sub(r" ?\bBut it cannot come yet: [^.]*sakura jobs on\.?", "", text)  # she offers to switch it on
         text = re.sub(r" ?\bTo add one: sakura records add [^.\n]*\.?", "", text)
@@ -443,6 +456,7 @@ class Talk:
         self._waking: threading.Thread | None = None
         self._told_to_wait = False
         self._did: list[str] = []
+        self._timed = False  # the last thing that was said set a timer
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
         self._offered = False  # to switch on what makes reminders come
@@ -715,11 +729,20 @@ class Talk:
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
         before, self._did = self._did, []
+        was_timer, self._timed = self._timed, False
         if (done := self._undo_that(text, before)) is not None:
             return self._remembered(text, done)
         self._steps = 1
         if (done := self._plainly(text)) is not None:
             return self._remembered(text, done)
+        if was_timer and before == ["reminder.set"] and (minutes := other_timer(text)) is not None and self._undo_that("undo that", before) not in (None, "The last change cannot be taken back."):
+            text, self._did = f"set a timer for {minutes} minutes", []
+        self._timed = timer(text) is not None
+        done = self._like_a_key(text)
+        return None if done is None else self._remembered(text, done)
+
+    def _like_a_key(self, text: str) -> str | None:
+        """A timer, the sound, a window, a program: small things that run as soon as they are said."""
         if (minutes := timer(text)) is not None:
             named = f"{minutes} minute{'s' if minutes > 1 else ''}"
             wanted, args, done = "reminder.set", {"message": f"The timer for {named} is over", "when": f"+{minutes}m"}, f"A timer for {named}, from now."
