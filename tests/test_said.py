@@ -69,6 +69,15 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(said.year_that_is_over(text, {"start": "2026-01-21"}, today), "", text)
         self.assertIn("Friday here is 2027-01-01", said.the_day_meant("Lunch on Friday", today))
 
+    def test_what_was_refused_is_not_asked_again_for_something_else(self):
+        note = {"content": "The wifi password is on the fridge."}
+        for text in ("Tell me a joke.", "What can you do with my files?", "What's the weather like?"):
+            self.assertIn("declined", said.refused_already(text, note, [note]), text)
+            self.assertEqual(said.refused_already(text, note, []), "", text)
+            self.assertEqual(said.refused_already(text, note, [{"content": "Something else"}]), "", text)
+        for text in ("Yes.", "Save it after all.", "Note the wifi password.", "Okay, go ahead."):
+            self.assertEqual(said.refused_already(text, note, [note]), "", text)
+
     def test_an_appointment_in_plain_words(self):
         now = datetime(2026, 12, 29, 2, 0)
         for text, title, start, end in (

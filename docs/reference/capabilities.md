@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 243 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 244 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -231,6 +231,7 @@ An argument with `*` is needed.
 | `memory.change` | Change the text of one of the owner's saved notes. | `what`\*, `text`\* | modify | model |
 | `memory.forget` | Delete one of the owner's saved notes, for "forget my ...". | `what`\* | irreversible, modify | always |
 | `memory.save` | Suggest a note; saved only after the user approves it. | `content`\* | modify | always |
+| `memory.saved` | Read out what the owner had saved, the newest first. |  | read | no |
 | `memory.search` | Search explicit local user/project memory with SQLite FTS5. | `query`\*, `scope`, `limit` | read | no |
 
 ## money

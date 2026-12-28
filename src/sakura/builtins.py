@@ -1074,6 +1074,20 @@ def _memory_search_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str
     return {**out, **files_that_may_say(ctx, args["query"])}
 
 
+def _notes_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if ctx.memory is None:
+        raise CapabilityError("notes are not available here")
+    rows = sorted(ctx.memory.list(include_sensitive=False), key=lambda each: each["id"], reverse=True)
+    return {"count": len(rows), "notes": [{"id": each["id"], "content": str(each["content"])} for each in rows[:10]]}
+
+
+def _notes_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
+    if not output["count"]:
+        return ["You have no notes yet. To make one, say: note that, and then what it is."]
+    more = output["count"] - len(output["notes"])
+    return [*(f"- {each['content']}" for each in output["notes"]), *([f"And {more} older ones."] if more else [])]
+
+
 def _memory_search_verify(
     ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
 ) -> VerificationResult:
@@ -1585,6 +1599,25 @@ def default_registry() -> CapabilityRegistry:
             run_fn=_memory_save_run,
             verify_fn=_memory_save_verify,
             timeout_s=10.0,
+        )
+    )
+
+    registry.register(
+        Capability(
+            id="memory.saved",
+            description="Read out what the owner had saved, the newest first.",
+            args={},
+            risk=frozenset({"read"}),
+            permission="read-only, without what is marked sensitive",
+            idempotency="read-only; safe to retry",
+            rollback="none needed (read-only)",
+            preview_fn=lambda args, ctx: {"mutates": False, "effect": "read your saved notes"},
+            run_fn=_notes_run,
+            verify_fn=lambda ctx, args, output: VerificationResult(_notes_run(ctx, args) == output, "read again"),
+            answer_fn=_notes_answer,
+            timeout_s=10.0,
+            on_shelf=True,
+            examples=(("read me my notes", {}), ("read my notes", {}), ("what are my notes", {}), ("show my notes", {}), ("show me my notes", {}), ("what notes do I have", {}), ("do I have any notes", {}), ("list my notes", {})),
         )
     )
 

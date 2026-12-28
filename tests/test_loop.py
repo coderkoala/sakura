@@ -133,6 +133,16 @@ class LoopTests(LoopCase):
 
     # ---- a call that failed ---------------------------------------------------
 
+    def test_what_was_declined_is_not_proposed_for_something_else(self):
+        note = {"content": "The wifi password is on the fridge."}
+        app = self.start(call("memory.save", **note), answer("Why did the tent cross the road?"), call("memory.save", **note))
+        waiting = app.executor.execute("memory.save", note, actor="model", source="model")
+        app.approvals.deny(waiting.approval_id, app.approvals.get(waiting.approval_id)["args_digest"])
+        done = self.ask(app, "Tell me a joke.")
+        self.assertEqual((done.status, done.answer), ("succeeded", "Why did the tent cross the road?"), done.error)
+        self.assertIn("the user declined exactly this", self.told())
+        self.assertEqual(self.ask(app, "Save the wifi note after all.").status, "approval_required")
+
     def test_a_call_that_failed_is_not_run_again(self):
         gone = call("files.search", root="gone")
         app = self.start(gone, gone, answer("There is no such folder."))

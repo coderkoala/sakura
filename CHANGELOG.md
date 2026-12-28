@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- "Read me my notes" is answered at once.
+- What you declined is not proposed again a moment later, when you already ask for something else.
+- "Change my alarm to seven", "turn off my alarm", "book an hour for the gym tomorrow at six pm" and "make it half an hour longer" are understood without the model. Switching an alarm off is still asked about.
+- "Cancel yoga", when yoga comes every week, asks whether only the next time or every time is meant.
 - "Move the dentist to Friday at ten" is done at once when exactly one event or reminder fits and the time is clear. Sakura says what she did, and "undo that" takes it back. "Cancel the bank reminder" is asked about at once, without waiting for the model.
 - "No, at four", right after an appointment was entered or something was moved, corrects it at once.
 - "Yoga every Monday at seven in the morning" is entered in the calendar at once, with all its times. When several fit, or an event repeats, she asks as before.

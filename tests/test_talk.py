@@ -953,9 +953,10 @@ class AtOnceTests(TalkCase):
         now.assert_called_once_with("focus.quiet", {"minutes": 30}, "Done.")
 
     def test_an_alarm_is_set_and_stopped_by_voice(self):
-        self.talk("Wake me up at six.", "Stop the alarm.", "Goodbye.", session=(session := Session())).converse()
+        self.talk("Wake me up at six.", "Stop the alarm.", "No.", "Goodbye.", session=(session := Session())).converse()
         self.assertRegex(self.mouth.spoken[0], r"The alarm rings (today|tomorrow) at 6 AM\. Leave the computer on")
-        self.assertEqual(session.asked, ["Stop the alarm."])  # none rings
+        self.assertEqual(session.asked, [])
+        self.assertRegex(" ".join(self.mouth.spoken), r"Cancel the alarm, (today|tomorrow) at 6 AM\. Shall I\?.*I left it as it is\.")  # none rings, so the coming one is meant
         [job] = self.app.jobs.list("scheduled")
         self.assertTrue(job["payload"]["alarm"])
         alarm._mark(self.app.db.conn, job["id"])
@@ -1457,7 +1458,6 @@ class ApprovalTests(TalkCase):
         for text in ("Cancel the meeting.", "Move the meeting to four.", "Cancel lunch with Bikash.", "Cancel it.", "Move the dentist to seven.", "Move the dentist to the attic.", "Cancel my subscription."):
             self.assertIsNone(talking._at_once(text), text)
         self.app.calendar.add_event("Yoga", f"{day}T07:00", f"{day}T08:00", repeats="week")
-        self.assertIsNone(talking._at_once("Cancel yoga."), "one time or all of them")
 
     def test_a_reminder_is_moved_and_cancelled_at_once(self):
         talking = self.talk("No.", "Yes.", "Yes.")
@@ -1485,6 +1485,48 @@ class ApprovalTests(TalkCase):
         self.assertIsNotNone(talking._at_once("What time is it?") or "")
         self.assertIsNone(talking._at_once("No, at five."), "something else was said between")
         self.assertEqual(starts(), ["16:30"])
+
+    def test_one_time_or_every_time(self):
+        for answer, left in (("Only the next one.", 2), ("Just this one.", 2), ("Every time.", 0), ("All of them.", 0), ("No.", 3), ("Yes.", 3), ("Just.", 3), (None, 3)):
+            with self.subTest(answer):
+                start = datetime.now().replace(hour=7, minute=0, second=0, microsecond=0) + timedelta(days=2)
+                made = self.app.calendar.add_event("Yoga", start.isoformat(), (start + timedelta(hours=1)).isoformat(), repeats="week")
+                coming = lambda: self.app.calendar.list_events(from_date=date.today().isoformat(), to_date=(date.today() + timedelta(days=20)).isoformat())  # noqa: E731
+                self.assertEqual(len(coming()), 3)
+                told = self.talk(answer)._at_once("Cancel yoga.")
+                self.assertIn("or every time?", self.mouth.spoken[-1])
+                self.assertEqual(len(coming()), left, told)
+                self.assertTrue(told.startswith("I left it" if left == 3 else "Cancelled: Yoga"), told)
+                if left:
+                    self.app.calendar.delete_event(made["uid"].partition("#")[0])
+
+    def test_the_alarm_is_moved_and_switched_off(self):
+        talking = self.talk("No.", "Yes.")
+        alarms = lambda: [datetime.fromisoformat(each["due_at"]).astimezone().strftime("%H:%M") for each in self.app.jobs.list("scheduled") if each["payload"].get("alarm")]  # noqa: E731
+        self.assertIsNone(talking._at_once("Turn off my alarm."), "there is none")
+        talking._at_once("Wake me up at six thirty tomorrow.")
+        self.assertRegex(talking._at_once("Change my alarm to seven."), r"^The alarm rings tomorrow at 7 AM now\.")
+        self.assertIn("at 8 AM", talking._at_once("No, at eight."))
+        self.assertEqual(alarms(), ["08:00"])
+        self.assertEqual(talking._at_once("Turn off my alarm."), "I left it as it is.")
+        self.assertEqual(alarms(), ["08:00"])
+        self.assertEqual(talking._at_once("Turn off my alarm."), "Cancelled: the alarm, tomorrow at 8 AM.")
+        self.assertEqual(alarms(), [])
+
+    def test_time_is_booked_and_made_longer(self):
+        talking = self.talk()
+        self.assertIn("18:00 to 19:00", talking._at_once("Book an hour for the gym tomorrow at six pm."))
+        self.assertIn("from 18:00 to 19:30", talking._at_once("Make it half an hour longer."))
+        self.assertIn("from 18:00 to 19:15", talking._at_once("Make the gym fifteen minutes shorter."))
+        self.assertIsNone(talking._at_once("Make the gym two hours shorter."), "nothing would be left")
+        self.assertIsNone(talking._at_once("Make the text ten minutes longer."))
+        self.assertIn("Undone", talking._at_once("Undo that."))
+
+    def test_notes_are_read_out(self):
+        self.assertIn("You have no notes yet", answer_now(self.app, "Read me my notes.").answer)
+        self.app.memory.add("user", "The plumber comes on Fridays.")
+        self.app.memory.add("user", "The spare key is with Asha.")
+        self.assertEqual(answer_now(self.app, "Read me my notes.").answer, "- The spare key is with Asha.\n- The plumber comes on Fridays.")
 
     def test_silence_cancels_nothing(self):
         talking = self.talk(None)

@@ -460,6 +460,64 @@ def moves(text: str, now: datetime) -> tuple[str, date | None, tuple[int, int, s
     return (what, day, (*at, half)) if (at := clock(each["a"])) else None
 
 
+THE_ALARM = re.compile(r"(?:my|the) alarm(?: (?:for|on|of) (?P<day>.+))?", re.I)
+_ALARM_OFF = re.compile(r"(?:please )?(?:(?:turn|switch) off|cancel|delete|remove|stop) (?P<what>(?:my|the) alarm(?: (?:for|on) (?:today|tomorrow|" + _DAY + r"))?)|(?:please )?(?:turn|switch) (?P<what2>(?:my|the) alarm) off", re.I)
+_ALARM_TO = re.compile(r"(?:please )?(?:move|change|set|push|put|shift) (?:my|the) alarm (?P<when>(?:to|for|on) .+)", re.I)
+
+
+def alarm_off(text: str) -> str | None:
+    match = _ALARM_OFF.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I))
+    return match and (match["what"] or match["what2"])
+
+
+def alarm_to(text: str, now: datetime) -> tuple[date | None, tuple[int, int, str] | None] | None:
+    match = _ALARM_TO.fullmatch(text.strip())
+    found = moves(f"Move the thing {match['when']}", now) if match else None
+    return found[1:] if found and found[0] == "the thing" else None
+
+
+_LENGTH = r"(?P<n>half an|an?|[\w-]+(?: [a-z]+)?) (?P<u>hour|minute)s?"
+_LONGER = re.compile(rf"(?:please )?(?:make (?P<what>(?:the|my|our) .+?|it|that) {_LENGTH} (?P<way>longer|shorter)|extend (?P<what2>(?:the|my|our) .+?|it|that) by {_LENGTH.replace('?P<n>', '?P<n2>').replace('?P<u>', '?P<u2>')})", re.I)
+_BLOCKS = re.compile(rf"(?:please )?(?:book|block|reserve)(?: me| out| off)? (?P<long>{_LENGTH}) (?:for|of) (?P<rest>.+)", re.I)
+
+
+def _minutes(count: str, unit: str) -> int | None:
+    count = count.lower()
+    many = 0.5 if count == "half an" else 1 if count in ("a", "an") else int(count) if count.isdigit() else number(count)
+    minutes = int(many * (60 if unit.lower() == "hour" else 1)) if many else 0
+    return minutes if 5 <= minutes <= 720 else None
+
+
+def longer(text: str) -> tuple[str, int] | None:
+    """What, and by how many minutes, in "make the gym half an hour longer"."""
+    match = _LONGER.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I))
+    if not match or not (minutes := _minutes(match["n"] or match["n2"], match["u"] or match["u2"])):
+        return None
+    what = match["what"] or match["what2"]
+    if what.lower() not in ("it", "that") and _NOT_ONE.search(what):
+        return None
+    return what, -minutes if (match["way"] or "").lower() == "shorter" else minutes
+
+
+def blocks(text: str, now: datetime) -> dict[str, str] | None:
+    """"Book an hour for the gym tomorrow at six pm"."""
+    match = _BLOCKS.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I))
+    return event(f"Put {match['rest']} for {match['long']} in my calendar", now) if match else None
+
+
+_MEANS_IT = re.compile(r"\b(?:yes|yeah|yep|ok|okay|sure|it|that|this|them|those|again|anyway|after all|go ahead|please do|instead)\b", re.I)
+_SMALL = set("a an the and or but is are was were be on in at to of for from with my your our me you i we do does did can will would what when where who which how there not no by as about have has".split())
+
+
+def refused_already(text: str, args: dict[str, Any], refused: list[dict[str, Any]]) -> str:
+    """The model asks once more for what was declined a moment ago, although the user speaks about something else by now."""
+    if not any(each == args or args and all(each.get(key) == value for key, value in args.items()) for each in refused) or _MEANS_IT.search(text):
+        return ""
+    if (set(re.findall(r"[^\W_]+", text.lower())) - _SMALL) & set(re.findall(r"[^\W_]+", " ".join(map(str, args.values())).lower())):
+        return ""
+    return "the user declined exactly this a moment ago and does not ask for it now. Leave it. Answer only the newest message"
+
+
 _CORRECTS = re.compile(r"(?:oh |sorry |wait )*(?:no|actually|i meant?|make (?:it|that)|rather|not that|sorry|wait)(?:,? (?:no|sorry|wait|actually|i meant?|i said|make (?:it|that)|rather))*,? (?P<rest>(?:(?:at|on|to|for|the) )?\S.*)", re.I)
 
 

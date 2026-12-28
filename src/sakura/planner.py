@@ -14,7 +14,7 @@ import socket
 import time
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from .approvals import ApprovalError
@@ -53,7 +53,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import made_up, mail_names_another_day, not_past, the_day_meant, wrong_day, year_that_is_over
+from .said import made_up, mail_names_another_day, not_past, refused_already, the_day_meant, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context
@@ -513,6 +513,12 @@ class Planner:
         else:
             why = "To let Sakura look things up, type: sakura web on"
         return f"Not checked: this is from the model's own memory{end}. {why}"
+
+    def _refused(self, capability_id: str) -> list[dict[str, Any]]:
+        """What the user declined of this kind in the last ten minutes."""
+        since = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat(timespec="seconds")
+        rows = self.executor.approvals.db.conn.execute("SELECT args_json FROM approvals WHERE capability_id = ? AND status = 'denied' AND decided_at >= ?", (capability_id, since)).fetchall()
+        return [json.loads(each["args_json"]) for each in rows]
 
     def _approval(self, approval_id: str) -> dict[str, Any] | None:
         self.executor.approvals.expire_stale()
@@ -1278,6 +1284,7 @@ class Planner:
                 slip = wrong_day(text, args, datetime.now().date()) or mail_names_another_day(args, datetime.now().date()) or year_that_is_over(text, args, datetime.now().date()) or not_past(text, args, datetime.now().date())
                 if not slip and capability_id in ("drafts.write", "drafts.change", "files.write", PLAN_ID):
                     slip = made_up(" ".join([text, *(str(each.get("content") or "") for each in messages if each.get("role") == "user")]), args)
+                slip = slip or refused_already(text, args, self._refused(capability_id))
                 if slip and slip not in slips:  # once: perhaps it is meant so
                     slips.add(slip)
                     tool_error(step, call.id, "wrong_day", slip)
