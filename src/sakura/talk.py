@@ -20,6 +20,8 @@ from typing import Any, Callable
 
 from . import alarm, said, truth
 from .capabilities import CapabilityError
+from .away import planned_acts
+from .doing import often
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
@@ -57,7 +59,7 @@ LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
-DONE_AT_ONCE = {"reminder.set", "money.spent", "todo.board_add"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "time.later", "money.spent", "todo.board_add"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -352,8 +354,8 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
-    "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how"},
+    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
 }
 
@@ -769,6 +771,9 @@ class Talk:
         was_timer, self._timed = self._timed, False
         if (done := self._undo_that(text, before)) is not None:
             return self._remembered(text, done)
+        if before and set(before) <= DONE_AT_ONCE and YES.fullmatch(words(text)):  # a model would take it for a yes to doing it once more
+            self._did = before
+            return self._remembered(text, "It is done already.")
         self._steps = 1
         if (done := self._plainly(text)) is not None:
             return self._remembered(text, done)
@@ -825,10 +830,16 @@ class Talk:
             done = self._now("reminder.set", args, "")
             if done == "":
                 made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
-                every = f"every {args['every']}, first " if args.get("every") else ""
+                every = f"every {often(args['every'])}, first " if args.get("every") else ""
                 if made and args.get("alarm"):
                     return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
                 done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
+            return done
+        if (args := said.later(text)) and args["what"] != "sleep" and has("time.later"):  # sleep stops the alarms too, so it takes a yes
+            done = self._now("time.later", args, "")
+            if done == "":
+                made = [each for each in planned_acts(self.app.executor.context()) if each["act"] == args["what"]]
+                return f"I will {made[-1]['message']} {_told(made[-1]['at'])}." if made else "It is planned."
             return done
         if (args := said.expense(text)) and has("money.spent"):
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")

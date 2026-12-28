@@ -26,9 +26,10 @@ from .devices import DeviceError
 from .drafts import DraftError, normalize_draft_entry
 from .goals import GoalError
 from .instant_caps import SKIP_DIRS
-from .jobs import JobError, is_weekend, next_month, next_time, parse_when
+from .jobs import JobError, day_off, next_month, next_time, parse_when
 from .memory import MemoryError as NoteError
 from .alarm import AGAIN
+from .away import planned_acts
 from .opening import _start
 from .phonebox import _boards, board, list_meant
 from .records import KINDS, RecordError, _by_name, clean_fields, line, parse_day
@@ -57,14 +58,43 @@ def _local(moment: str) -> str:
 
 EVERY = {"hour": 3600, "day": 86400, "weekday": 86400, "week": 7 * 86400, "month": 30 * 86400, "year": 365 * 86400}
 MONTHS = {"month": 1, "year": 12}  # a weekday is Monday to Friday, and a month is counted by the calendar
+WEEK = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_A_DAY = r"(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*"
+HOW_OFTEN = rf"(?:{'|'.join(EVERY)}|{_A_DAY}(?:(?:, ?|,? and ){_A_DAY})*)"
+
+
+def days_of(every: str) -> list[int]:
+    """[0, 3] for "mon,thu". Nothing for "week" and the others that are no days."""
+    return [] if every in EVERY else sorted({next(at for at, day in enumerate(WEEK) if day.lower().startswith(each[:3])) for each in re.findall(_A_DAY, every)})
+
+
+def named_days(days: list[int]) -> str:
+    if len(days) > 5 or days == [0, 1, 2, 3, 4]:  # said aloud, six names are too many
+        return "weekday" if len(days) == 5 else "day" + "".join(f" except {name}" for at, name in enumerate(WEEK) if at not in days)
+    names = [WEEK[at] for at in days]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def often(every: str) -> str:
+    """"weekday", or "Monday and Thursday" for "mon,thu"."""
+    return named_days(days) if (days := days_of(every)) else every
+
+
+def _rhythm(every: str) -> dict[str, Any]:
+    """The same for `day_off`."""
+    return {"workdays": every == "weekday", "days": days_of(every)}
+
+
+def _seconds(every: str) -> int | None:
+    return 86400 if days_of(every) else EVERY.get(every)
 
 
 def _due(args: dict[str, Any]) -> str:
     due = parse_when(args["when"])
-    if (every := EVERY.get(args.get("every", ""))) and datetime.fromisoformat(due) <= datetime.now(timezone.utc):  # eight is over today, so it begins tomorrow
+    if (every := _seconds(args.get("every", ""))) and datetime.fromisoformat(due) <= datetime.now(timezone.utc):  # eight is over today, so it begins tomorrow
         first = datetime.fromisoformat(due)
         due = (next_month(first, first.astimezone().day, MONTHS[args["every"]]) if args["every"] in MONTHS else first + timedelta(seconds=every)).isoformat(timespec="seconds")
-    while args.get("every") == "weekday" and is_weekend(datetime.fromisoformat(due)):
+    while day_off(datetime.fromisoformat(due), _rhythm(args.get("every", ""))):
         due = (datetime.fromisoformat(due) + timedelta(days=1)).isoformat(timespec="seconds")
     if datetime.fromisoformat(due) <= datetime.now(timezone.utc):
         raise JobError(f"{_local(due)} is over already")
@@ -91,7 +121,7 @@ def _like_it(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any
 
 
 def _often(args: dict[str, Any]) -> str:
-    return f"every {args['every']}, first " if args.get("every") else ""
+    return f"every {often(args['every'])}, first " if args.get("every") else ""
 
 
 def _remind_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
@@ -101,11 +131,11 @@ def _remind_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, An
 
 def _remind(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old = _like_it(ctx, args)
-    job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args), interval_seconds=EVERY.get(args.get("every", "")), nag_seconds=AGAIN if args.get("alarm") else None, alarm=bool(args.get("alarm")), workdays=args.get("every") == "weekday", month_day=_day_of(_due(args)) if args.get("every") in MONTHS else None, months=MONTHS.get(args.get("every", ""), 1))
+    job = _jobs(ctx).submit_reminder(args["message"], due_at=_due(args), interval_seconds=_seconds(args.get("every", "")), nag_seconds=AGAIN if args.get("alarm") else None, alarm=bool(args.get("alarm")), **_rhythm(args.get("every", "")), month_day=_day_of(_due(args)) if args.get("every") in MONTHS else None, months=MONTHS.get(args.get("every", ""), 1))
     also = {"also_set": [f"{each['message']}, {_local(each['at'])}, {each['id']}" for each in old[:3]], "note": "If the new one replaces an earlier one, cancel that one now with reminder.cancel and its number."} if old else {}
     if why := _asleep(ctx):
         also["it_will_not_come_yet"] = f"{why}. Tell the owner"
-    return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"], **({"every": args["every"]} if args.get("every") else {}), **also}
+    return {"id": job["id"], "message": job["payload"]["message"], "at": job["due_at"], **({"every": often(args["every"])} if args.get("every") else {}), **also}
 
 
 def _asleep(ctx: CapabilityContext) -> str | None:
@@ -117,12 +147,12 @@ def _asleep(ctx: CapabilityContext) -> str | None:
 
 def _reminded(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     job = _jobs(ctx).get(output["id"])
-    good = job["kind"] == "reminder" and job["due_at"] == output["at"] and job["payload"]["message"] == args["message"].strip() and job["interval_seconds"] == EVERY.get(args.get("every", "")) and bool(job["payload"].get("workdays")) == (args.get("every") == "weekday") and bool(job["payload"].get("month_day")) == (args.get("every") in MONTHS)
+    good = job["kind"] == "reminder" and job["due_at"] == output["at"] and job["payload"]["message"] == args["message"].strip() and job["interval_seconds"] == _seconds(args.get("every", "")) and job["payload"].get("days", []) == days_of(args.get("every", "")) and bool(job["payload"].get("workdays")) == (args.get("every") == "weekday") and bool(job["payload"].get("month_day")) == (args.get("every") in MONTHS)
     return VerificationResult(good, "the reminder is set" if good else "the reminder is not as it was asked for")
 
 
 def _coming(ctx: CapabilityContext) -> list[dict[str, Any]]:
-    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"], **({"every": name} if (name := "weekday" if each["payload"].get("workdays") else next((key for key, seconds in EVERY.items() if seconds == each["interval_seconds"]), "")) else {})} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
+    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"], **({"every": name} if (name := "weekday" if each["payload"].get("workdays") else named_days(each["payload"]["days"]) if each["payload"].get("days") else next((key for key, seconds in EVERY.items() if seconds == each["interval_seconds"]), "")) else {})} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
     return sorted(rows, key=lambda each: each["at"])
 
 
@@ -156,7 +186,7 @@ def _again_at(ctx: CapabilityContext, job: dict[str, Any], due: str, *, repeats:
     payload = job["payload"]
     day = (payload["month_day"] if due in (job["due_at"], _after(job)) else _day_of(due)) if repeats and payload.get("month_day") else None
     return _jobs(ctx).submit_reminder(payload["message"], due_at=due, interval_seconds=job["interval_seconds"] if repeats else None, nag_seconds=payload.get("nag"), phone=bool(payload.get("phone")), alarm=bool(payload.get("alarm")),
-                                      workdays=repeats and bool(payload.get("workdays")), month_day=day, months=payload.get("months", 1) if repeats else 1, skip=(skip if skip is not None else payload.get("skip")) if repeats else None)
+                                      workdays=repeats and bool(payload.get("workdays")), days=payload.get("days") if repeats else None, month_day=day, months=payload.get("months", 1) if repeats else 1, skip=(skip if skip is not None else payload.get("skip")) if repeats else None)
 
 
 def _after(job: dict[str, Any]) -> str:
@@ -200,6 +230,8 @@ BARE_TIME = re.compile(r"\s*(?:at )?\d{1,2}(?:[:.]\d\d)? ?(?:[ap]\.?m\.?)?\s*", 
 
 def _moved_to(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any]) -> str:
     """A time alone keeps the day: "Thursday's at nine" is on Thursday, also when nine today is still to come."""
+    if not args.get("when"):
+        raise JobError("say when it should come, or on which days with every")
     if not BARE_TIME.fullmatch(args["when"]):
         return _due({"when": args["when"]})
     clock = datetime.fromisoformat(parse_when(args["when"])).astimezone()
@@ -210,8 +242,33 @@ def _moved_to(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any])
     return due.isoformat(timespec="seconds")
 
 
+def _other_rhythm(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any]) -> str:
+    """When it comes first with other days: at its old time of day, or at the one that is given."""
+    if args.get("only"):
+        raise JobError("either other days from now on, or only one time of it")
+    if args.get("when") and not BARE_TIME.fullmatch(args["when"]):
+        return _due(args)
+    clock = datetime.fromisoformat(parse_when(args["when"]) if args.get("when") else old["at"]).astimezone()
+    if _seconds(args["every"]) != 86400:  # weeks and months are counted from its coming time
+        return _due({"every": args["every"], "when": datetime.fromisoformat(old["at"]).astimezone().replace(hour=clock.hour, minute=clock.minute).isoformat()})
+    return _due({"every": args["every"], "when": datetime.now().astimezone().replace(tzinfo=None, hour=clock.hour, minute=clock.minute, second=0, microsecond=0).astimezone().isoformat()})
+
+
+def _put_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    old = _which(ctx, args["what"])
+    if args.get("every"):
+        return {"mutates": True, "effect": f"change {old['message']!r}, which comes {'every ' + old['every'] if old.get('every') else 'once'}, to every {often(args['every'])}, next on {_local(_other_rhythm(ctx, args, old))}"}
+    return {"mutates": True, "effect": f"move the reminder {old['message']!r} {_which_time(ctx, args, old)} to {_local(_moved_to(ctx, args, old))}"}
+
+
 def _put(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old = _which(ctx, args["what"])
+    if args.get("every"):
+        due, payload = _other_rhythm(ctx, args, old), _jobs(ctx).get(old["id"])["payload"]
+        made = _jobs(ctx).submit_reminder(payload["message"], due_at=due, interval_seconds=_seconds(args["every"]), nag_seconds=payload.get("nag"), phone=bool(payload.get("phone")), alarm=bool(payload.get("alarm")), **_rhythm(args["every"]),
+                                          month_day=_day_of(due) if args["every"] in MONTHS else None, months=MONTHS.get(args["every"], 1))
+        _jobs(ctx).cancel(old["id"])
+        return {"id": made["id"], "old": old["id"], "message": old["message"], "at": made["due_at"], "every": often(args["every"])}
     due = _moved_to(ctx, args, old)
     job, once = _jobs(ctx).get(old["id"]), _one_time(ctx, args, old)
     clock = datetime.fromisoformat(due).astimezone()
@@ -224,7 +281,7 @@ def _put(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 
 def _put_said(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
     then = f" After that it goes on every {output['every']}, from {_local(output['then'])}." if output.get("then") else ""
-    return f"I will remind you {'every ' + output['every'] + ', next ' if output.get('every') and not then else ''}on {_local(output['at'])}: {output['message']}{'.' if then else ''}{then}"
+    return f"{'The alarm rings' if _jobs(ctx).get(output['id'])['payload'].get('alarm') else 'I will remind you'} {'every ' + output['every'] + ', next ' if output.get('every') and not then else ''}on {_local(output['at'])}: {output['message']}{'.' if then else ''}{then}"
 
 
 def _was_put(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -656,9 +713,9 @@ def doing_capabilities() -> list[Capability]:
 
     return [
         *amend_capabilities(make, look),
-        look("reminder.list", "Which reminders are set, and when each comes.", {}, "read your reminders", lambda ctx, args: {"items": _coming(ctx)[:50]},
+        look("reminder.list", "Which reminders and alarms are set, what is planned with time.later, and when each comes.", {}, "read your reminders", lambda ctx, args: {"items": sorted([*_coming(ctx)[:50], *planned_acts(ctx)], key=lambda each: each["at"])},
              lambda ctx, args, output: [f"- {_local(each['at'])}: {each['message']}{', every ' + each['every'] if each.get('every') else ''}" for each in output["items"]] or ["No reminder is set."],
-             (("what reminders do I have", {}), ("show my reminders", {}), ("which reminders are set", {}), ("list my reminders", {})), ("reminders", "reminder")),
+             (("what reminders do I have", {}), ("show my reminders", {}), ("which reminders are set", {}), ("list my reminders", {}), ("what have you planned", {})), ("reminders", "reminder", "what is planned", "planned")),
         look("files.recent", "The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: \"the pdf I downloaded yesterday\". Names and times only.",
              {"folder": ArgSpec("str", "which one, else Downloads", choices=PLACES), "ending": ArgSpec("str", "only this kind, such as pdf", pattern=r"\.?[A-Za-z0-9]{1,8}"),
               "words": ArgSpec("str", "only names with these words", max_length=100), "days": ArgSpec("int", "not older than this, else 30", min_value=1, max_value=3660)},
@@ -666,14 +723,15 @@ def doing_capabilities() -> list[Capability]:
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
         make("reminder.set", "Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For \"remind me to ...\", not the calendar.",
              {"message": ArgSpec("str", "what to be reminded of, in the owner's words and in the language of this request", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),
-              "every": ArgSpec("str", "only when it comes again and again: every morning is day, Monday to Friday is weekday, the first of every month is month with its next date as when", choices=tuple(EVERY)),
+              "every": ArgSpec("str", "only when it repeats: hour, day, weekday (Monday to Friday), week, month (when is its next date), year, or days: mon,thu", pattern=HOW_OFTEN, max_length=80),
               "alarm": ArgSpec("bool", "it rings until it is stopped: for \"wake me up\" and \"set an alarm\"")},
              _remind_effect, _remind, _reminded,
              lambda ctx, args, output: f"{'The alarm rings' if args.get('alarm') else 'I will remind you'} {_often(args)}on {_local(output['at'])}: {output['message']}{'. Leave the computer on and awake' if args.get('alarm') else ''}{'. But it cannot come yet: ' + output['it_will_not_come_yet'].removesuffix('. Tell the owner') if output.get('it_will_not_come_yet') else ''}", "sakura jobs cancel ID", ("remind me", "reminder", "alarm", "wake me", "सम्झाऊ", "सम्झाउनु", "samjhau")),
-        make("reminder.move", "Move a reminder that is set to another time.",
+        make("reminder.move", "Move a reminder that is set to another time or other days: \"not on Friday\" is every mon,tue,wed,thu.",
              {"only": ArgSpec("str", "of one that repeats only the time on this day, and the others stay: tomorrow, friday, a date, or next for the coming one", max_length=30),
-              "what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "9am for the same day, or tomorrow 9am, +20m, 2026-12-31 18:00", required=True, max_length=40)},
-             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"move the reminder {old['message']!r} {_which_time(ctx, args, old)} to {_local(_moved_to(ctx, args, old))}"})(_which(ctx, args["what"])),
+              "what": ArgSpec("str", "words of the reminder, or its number", required=True, max_length=300), "when": ArgSpec("str", "9am for the same day, or tomorrow 9am, +20m, 2026-12-31 18:00", max_length=40),
+              "every": ArgSpec("str", "all days it comes on from now on", pattern=HOW_OFTEN, max_length=80)},
+             _put_effect,
              _put, _was_put, _put_said, "move it back the same way", ("move the reminder", "remind me later", "change the reminder", "make it", "instead")),
         make("reminder.cancel", "Cancel a reminder that is set, or skip one time of it.",
              {"all": ArgSpec("bool", "every reminder that the words fit, when several do"), "only": ArgSpec("str", "of one that repeats only the time on this day, and the others stay: tomorrow, friday, a date, or next for the coming one", max_length=30),

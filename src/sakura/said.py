@@ -93,11 +93,25 @@ def _monthly(text: str) -> tuple[str, str] | None:
     return (first if first > now else next_month(first, day)).astimezone().isoformat(timespec="minutes"), "month"
 
 
+_DAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+ON_DAYS = re.compile(rf"(?:every (?P<all>day|weekday|workday)(?: (?:except|but not)(?: on)?) (?P<no>{_DAY}s?(?:(?:, | and |, and | or ){_DAY}s?)*)|every (?P<yes>{_DAY}(?:(?:, | and |, and ){_DAY})+)) at (?P<clock>.+)")
+
+
+def _on_days(text: str) -> tuple[str, str] | None:
+    """"every Monday and Thursday at 7 am" and "every weekday except Friday at 7 am"."""
+    if not (match := ON_DAYS.fullmatch(" ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).split()))) or not (first := _when(f"at {match['clock']}")):
+        return None
+    named = {each[:3] for each in re.findall(_DAY, match["yes"] or match["no"])}
+    whole = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    days = [each for each in whole if each in named] if match["yes"] else [each for each in (whole if match["all"] == "day" else whole[:5]) if each not in named]
+    return (first, ",".join(days)) if days else None
+
+
 def _again(text: str) -> tuple[str, str] | None:
     """The first time and how often, from "every morning at eight" and "every Friday at 5 pm"."""
     match = re.fullmatch(r"every (?:single )?(day|weekday|workday|morning|evening|night|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: at (.+))?", " ".join(re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", text.lower()).split()))
     if match is None:
-        return _monthly(text)
+        return _on_days(text) or _monthly(text)
     part, clock = match[1], match[2] or ""
     if part in ("morning", "evening", "night"):
         clock = clock or {"morning": "8", "evening": "6", "night": "8"}[part]
@@ -161,6 +175,17 @@ def alarm(text: str) -> dict[str, Any] | None:
         return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": again[0], "every": again[1], "alarm": True}
     first = _when(when) or (_when(f"{when} am") if said.lower().removeprefix("please ").startswith("wake") else None)  # people wake up in the morning
     return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": first, "alarm": True} if first else None
+
+
+LATER = re.compile(r"(?:please |can you |could you )?(?:(?P<lock>b?lock (?:the |my )?(?:screen|computer))|(?P<pause>(?:pause|stop) (?:the |my )?(?:music|video|player|song))|(?P<mute>mute (?:the |my )?(?:sound|computer|volume))|(?P<sleep>put (?:the |my |this )?(?:computer|laptop) to sleep|(?:go to )?sleep)) (?P<when>(?:in|at|tonight|tomorrow)\b.+?)(?: please)?", re.I)
+
+
+def later(text: str) -> dict[str, Any] | None:
+    """"Lock the screen in five minutes" and "Stop the music at 11 pm"."""
+    said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"[.!]*$", "", text.strip()), flags=re.I)
+    if MORE_TO_DO.search(said) or not (match := LATER.fullmatch(said)) or not (when := _when(match["when"])):
+        return None
+    return {"what": next(each for each in ("lock", "pause", "mute", "sleep") if match[each]), "when": when}
 
 
 def expense(text: str) -> dict[str, Any] | None:

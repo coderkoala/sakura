@@ -214,12 +214,17 @@ def next_time(due: datetime, interval: int, payload: dict[str, Any]) -> datetime
     """When something that repeats comes again after `due`. `skip` in the payload: times that are left out."""
     while True:
         due = next_month(due, payload["month_day"], payload.get("months", 1)) if payload.get("month_day") else due + timedelta(seconds=int(interval))
-        if not (payload.get("workdays") and is_weekend(due)) and due.isoformat(timespec="seconds") not in payload.get("skip", ()):
+        if not day_off(due, payload) and due.isoformat(timespec="seconds") not in payload.get("skip", ()):
             return due
 
 
 def is_weekend(moment: datetime) -> bool:
     return moment.astimezone().weekday() > 4
+
+
+def day_off(moment: datetime, payload: dict[str, Any]) -> bool:
+    """Whether something that repeats leaves out this day: `workdays` the weekend, `days` every weekday that is not in it (Monday is 0)."""
+    return bool(payload.get("workdays") and is_weekend(moment) or payload.get("days") and moment.astimezone().weekday() not in payload["days"])
 
 
 class JobManager:
@@ -371,7 +376,9 @@ class JobManager:
         retry_base_seconds: int = 60,
         notify: bool = True,
         when_online: bool = False,
+        not_after: str | None = None,
     ) -> dict[str, Any]:
+        """`not_after`: when the computer was off or asleep until then, it is left out. Then only a failure is told."""
         if actor != "user":
             raise JobError("only user CLI may schedule jobs; model-proposed actions need explicit approval")
         capability = self.executor.registry.get(capability_id)
@@ -451,6 +458,7 @@ class JobManager:
             "args_digest": digest,
             "notify": bool(notify),
             **({"online": True} if when_online else {}),
+            **({"not_after": not_after} if not_after else {}),
         }
         if session_snapshot is not None:
             payload["_session_snapshot"] = session_snapshot
@@ -507,11 +515,12 @@ class JobManager:
         phone: bool = False,
         alarm: bool = False,
         workdays: bool = False,
+        days: list[int] | None = None,
         month_day: int | None = None,
         months: int = 1,
         skip: list[str] | None = None,
     ) -> dict[str, Any]:
-        """`skip`: times of one that repeats which are left out. `month_day`: one that repeats comes once in so many `months`, on that day. `workdays`: one that comes every day leaves out Saturday and Sunday. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
+        """`skip`: times of one that repeats which are left out. `month_day`: one that repeats comes once in so many `months`, on that day. `workdays`: one that comes every day leaves out Saturday and Sunday. `days`: one that comes every day comes on these weekdays only, Monday is 0. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
         if nag_seconds is not None and nag_seconds < 60:
             raise JobError("ask again after at least a minute")
         if not isinstance(message, str) or not message.strip():
@@ -520,7 +529,7 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"month_day": month_day, "months": months} if month_day else {}), **({"skip": later} if (later := [each for each in skip or () if each > (due_at or "")]) else {})},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"days": sorted(set(days))} if days else {}), **({"month_day": month_day, "months": months} if month_day else {}), **({"skip": later} if (later := [each for each in skip or () if each > (due_at or "")]) else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
@@ -725,7 +734,7 @@ class JobManager:
         end, did = clock() // 60 * 60 + 57, 0  # and the next minute finds the worker gone
         while (now := clock()) < end:
             row = self.db.conn.execute(
-                "SELECT due_at FROM jobs WHERE kind = 'reminder' AND state = 'scheduled' AND due_at <= ? ORDER BY due_at LIMIT 1",
+                "SELECT due_at FROM jobs WHERE (kind = 'reminder' OR payload_json LIKE '%not_after%') AND state = 'scheduled' AND due_at <= ? ORDER BY due_at LIMIT 1",
                 (datetime.fromtimestamp(end, timezone.utc).isoformat(timespec="seconds"),),
             ).fetchone()
             if row is None:
@@ -761,6 +770,10 @@ class JobManager:
 
     def _execute_capability_job(self, job: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
         job_id = job["id"]
+        if payload.get("not_after") and utc_now() > payload["not_after"]:
+            if payload.get("approval_id"):
+                self.executor.approvals.withdraw(payload["approval_id"], "its time was over")
+            return self._finish_job(job_id, "failed", None, None, "the computer was off or asleep at that time, so it was left out", None)
         cancel_token = CancelToken(external_check=lambda: self._cancel_requested(job_id))
         ctx = CapabilityContext(
             cwd=os.getcwd(),
@@ -900,7 +913,7 @@ class JobManager:
             payload = json.loads(row["payload_json"] or "{}")
         except (TypeError, json.JSONDecodeError):
             payload = {}
-        if payload.get("notify") is False:
+        if payload.get("notify") is False or payload.get("not_after") and status == "succeeded":  # the screen is locked: that is seen
             return None
         kind = row["kind"]
         if kind == "reminder":
@@ -1057,7 +1070,7 @@ class JobManager:
                 base_due = base_due.replace(tzinfo=timezone.utc)
             next_due = base_due
             payload = json.loads(row["payload_json"])
-            while next_due <= now_dt or (payload.get("workdays") and is_weekend(next_due)):
+            while next_due <= now_dt or day_off(next_due, payload):
                 next_due = next_time(next_due, interval, payload)
             next_state = "paused" if pause_requested else "scheduled"
         self.db.conn.execute(

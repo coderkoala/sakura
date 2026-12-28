@@ -348,6 +348,13 @@ class ConversationTests(TalkCase):
         self.assertEqual(self.app.jobs.list("scheduled"), [])
         self.assertEqual(session.asked, ["No."])  # the second one is about nothing that was just done
 
+    def test_a_yes_after_something_done_at_once_does_not_do_it_again(self):
+        session = Session()
+        self.talk("Remind me to send the invoice tomorrow at noon.", "Yes.", "Undo that.", "Goodbye.", session=session).converse()
+        self.assertEqual(self.mouth.spoken[1], "It is done already.")
+        self.assertTrue(self.mouth.spoken[2].startswith("Undone"), self.mouth.spoken)
+        self.assertEqual((self.app.jobs.list("scheduled"), session.asked), ([], []))
+
     def test_a_fault_in_one_answer_does_not_end_the_conversation(self):
         session = Session()
         real = session.ask
@@ -492,6 +499,14 @@ class AtOnceTests(TalkCase):
         self.assertIn(f"March {year + 2}", talk.spoken(f"It expires {year + 2}-03-01."))
         self.assertNotIn(str(year), talk.spoken(f"It is on {datetime.now():%Y-%m-%d}."))
         self.assertEqual(said.reminder("Remind me every weekday at 9 am to stretch.")["every"], "weekday")
+
+    def test_days_and_later_in_plain_words(self):
+        for text, every in (("Wake me up every weekday except Friday at 7 am.", "mon,tue,wed,thu"), ("Wake me up every Monday and Thursday at 7 am.", "mon,thu"), ("Wake me up every day but not on Saturday or Sunday at 7 am.", "mon,tue,wed,thu,fri")):
+            self.assertEqual((said.alarm(text) or {}).get("every"), every, text)
+        for text, what in (("Lock the screen in five minutes.", "lock"), ("Block the screen in 50 minutes.", "lock"), ("Stop the music in half an hour.", "pause"), ("Mute the sound at 11 pm.", "mute"), ("Put the computer to sleep in twenty minutes.", "sleep")):
+            self.assertEqual((said.later(text) or {}).get("what"), what, text)
+        for text in ("Lock the screen.", "Stop the music in the kitchen.", "Lock the screen in five minutes and call Ram.", "Shut down the computer in an hour."):
+            self.assertIsNone(said.later(text), text)
 
     def test_what_is_said_at_once_is_known_to_the_model(self):
         session = Session()

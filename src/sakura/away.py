@@ -6,11 +6,13 @@ KDE, and Sakura's own messages wait as well.
 
 import shutil
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
+from .db import local_day
 from .focus import State, be_quiet, quiet_until, span
 from .proc import run_process
 from .verify import VerificationResult
@@ -38,7 +40,7 @@ def planned(ctx: CapabilityContext) -> tuple[str, datetime | None]:
 
 
 def _off(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    _run(ctx, "shutdown", KINDS[args["how"]][0], "--no-wall", "+1")
+    _run(ctx, "shutdown", KINDS[args["how"]][0], "--no-wall", f"+{args['minutes']}")
     return {"how": args["how"]}
 
 
@@ -125,20 +127,100 @@ def _quiet_said(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, 
     return f"Do not disturb is on until {until}. Alarms still ring." if output["desktop"] else f"Sakura keeps quiet until {until}. Other programs do not know about it here."
 
 
+# What may be done later without anybody there: harmless, seen or heard, and called off until then. A shutdown loses work, so it has its own tool.
+ACTS: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "lock": ("lock the screen", "screen.lock", {}), "pause": ("pause the music or video", "player.control", {"action": "pause"}), "play": ("play the music or video", "player.control", {"action": "play"}),
+    "mute": ("mute the sound", "sound.mute", {"muted": True}), "unmute": ("turn the sound on again", "sound.mute", {"muted": False}), "sleep": ("put this computer to sleep", "power.sleep", {}),
+}
+LATE = timedelta(minutes=5)  # a computer that wakes in the morning must not be sent back to sleep for last night
+
+
+def planned_acts(ctx: CapabilityContext) -> list[dict[str, Any]]:
+    """What `time.later` has planned, in the form of a reminder."""
+    if ctx.app is None:
+        return []
+    return [{"id": each["id"], "message": says, "at": each["due_at"], "act": act} for each in ctx.app.jobs.list("scheduled", limit=500) if each["kind"] == "capability" and each["payload"].get("not_after")
+            for act, (says, tool, args) in ACTS.items() if each["payload"]["capability_id"] == tool and each["payload"]["args"] == args]
+
+
+def _clock(moment: str) -> str:
+    at = datetime.fromisoformat(moment).astimezone()
+    return f"at {at:%H:%M}" if local_day(moment) == local_day(datetime.now(timezone.utc).isoformat()) else f"on {at:%A %-d %B}, {at:%H:%M}"
+
+
+def _moment(args: dict[str, Any]) -> str:
+    from .jobs import JobError, parse_when
+
+    try:
+        due = parse_when(args["when"])
+    except (JobError, ValueError) as exc:
+        raise CapabilityError(str(exc)) from exc
+    if datetime.fromisoformat(due) <= datetime.now(timezone.utc):
+        raise CapabilityError("that time is over already")
+    return due
+
+
+def _later(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    """The yes was for exactly this action at this time. It is kept with the job as an approval of its own, for the one action."""
+    from .jobs import JobApprovalRequired, JobError
+
+    says, tool, given = ACTS[args["what"]]
+    due = _moment(args)
+    plan = {"due_at": due, "not_after": (datetime.fromisoformat(due) + LATE).isoformat(timespec="seconds")}
+    try:
+        try:
+            job = ctx.app.jobs.submit_capability(tool, given, **plan)
+        except JobApprovalRequired as wanted:
+            if not ctx.approval_id:  # nobody has said yes to it
+                ctx.app.approvals.withdraw(wanted.approval_id, "not asked for by itself")
+                raise CapabilityError(f"your rules ask for a yes before {tool}, so say it as a request that is asked back") from None
+            ctx.app.approvals.approve(wanted.approval_id, wanted.digest, reason=f"time.later {ctx.approval_id or ''}".strip())
+            job = ctx.app.jobs.submit_capability(tool, given, approval_id=wanted.approval_id, **plan)
+    except JobError as exc:
+        raise CapabilityError(str(exc)) from exc
+    from .selfhealth import timer_is_off
+
+    return {"id": job["id"], "message": says, "at": job["due_at"], **({"it_will_not_come_yet": why} if (why := timer_is_off(ctx.app)) else {})}
+
+
+def _call_off(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    found = _planned(ctx, args)
+    for each in found:
+        ctx.app.jobs.cancel(each["id"])
+        if approval := ctx.app.jobs.get(each["id"])["payload"].get("approval_id"):
+            ctx.app.approvals.withdraw(approval, "called off")
+    return {"cancelled": found}
+
+
+def _planned(ctx: CapabilityContext, args: dict[str, Any]) -> list[dict[str, Any]]:
+    if not (found := [each for each in planned_acts(ctx) if args.get("what") in (None, each["act"])]):
+        raise CapabilityError("nothing like that is planned")
+    return found
+
+
 def away_capabilities() -> list[Capability]:
     def make(name: str, says: str, args: dict[str, ArgSpec], effect: Callable[..., str], run: Any, verify: Any, answer: Any, undo: str, phrases: tuple[str, ...], examples: Any = (), timeout: float = 30.0) -> Capability:
         return Capability(id=name, description=says, args=args, risk=frozenset({"modify"}), permission="change what this computer does", idempotency="look first whether it is still needed", rollback=undo,
                           preview_fn=lambda given, ctx: {"mutates": True, "effect": effect(given)}, run_fn=run, verify_fn=verify, answer_fn=answer, timeout_s=timeout, on_shelf=True, phrases=phrases, examples=examples)
 
     return [
-        make("power.off", "Shut this computer down or restart it, a minute from now.", {"how": ArgSpec("str", "which", choices=tuple(KINDS), default="shut_down")},
-             lambda args: f"{'restart' if args['how'] == 'restart' else 'shut down'} this computer in one minute. What is not saved in open programs is lost", _off, _off_checked,
-             lambda ctx, args, output: f"The computer {KINDS[args['how']][2]} in one minute. To stop it, say: cancel the shutdown.", "none for what was not saved; power.stay stops it within the minute",
+        make("power.off", "Shut this computer down or restart it, a minute from now or later.", {"how": ArgSpec("str", "which", choices=tuple(KINDS), default="shut_down"), "minutes": ArgSpec("int", "minutes from now, at least one", min_value=1, max_value=1440, default=1)},
+             lambda args: f"{'restart' if args['how'] == 'restart' else 'shut down'} this computer in {span(args['minutes']) if args['minutes'] > 1 else 'one minute'}. What is not saved in open programs is lost", _off, _off_checked,
+             lambda ctx, args, output: f"The computer {KINDS[args['how']][2]} in {span(args['minutes']) if args['minutes'] > 1 else 'one minute'}. To stop it, say: cancel the shutdown.", "none for what was not saved; power.stay stops it until then",
              ("shut down", "turn off the computer", "power off", "restart", "reboot"),
              (("shut down the computer", {"how": "shut_down"}), ("turn off the computer", {"how": "shut_down"}), ("restart the computer", {"how": "restart"}), ("reboot the computer", {"how": "restart"}))),
         make("power.stay", "Cancel a shutdown or restart that is planned.", {}, lambda args: "cancel the planned shutdown", _stay, lambda ctx, args, output: VerificationResult(not planned(ctx)[0], "looked again"),
              lambda ctx, args, output: "The computer stays on.", "shut it down again", ("cancel the shutdown", "stop the shutdown", "do not restart"),
              (("cancel the shutdown", {}), ("stop the shutdown", {}), ("cancel the restart", {}))),
+        replace(make("time.later", "Do one of these later and not now: \"lock the screen in five minutes\", \"stop the music in half an hour\".",
+             {"what": ArgSpec("str", "which", choices=tuple(ACTS), required=True), "when": ArgSpec("str", "+30m, at 23:00 or tomorrow 9am", required=True, max_length=40)}, lambda args: "", _later,
+             lambda ctx, args, output: VerificationResult(any(each["id"] == output["id"] and each["at"] == output["at"] and each["act"] == args["what"] for each in planned_acts(ctx)), "looked at what is planned"),
+             lambda ctx, args, output: f"I will {output['message']} {_clock(output['at'])}." + (f" But it cannot come yet: {output['it_will_not_come_yet']}." if output.get("it_will_not_come_yet") else ""), "time.not_later",
+             ("later", "in half an hour", "in ten minutes", "sleep timer")), preview_fn=lambda args, ctx: {"mutates": True, "effect": f"{ACTS[args['what']][0]} {_clock(_moment(args))}"}),
+        replace(make("time.not_later", "Drop what time.later has planned.", {"what": ArgSpec("str", "which, else all of it", choices=tuple(ACTS))}, lambda args: "", _call_off,
+             lambda ctx, args, output: VerificationResult(not {each["id"] for each in output["cancelled"]} & {each["id"] for each in planned_acts(ctx)}, "looked again"),
+             lambda ctx, args, output: "Called off: " + "; ".join(each["message"] for each in output["cancelled"]) + ".", "plan it again", ("do not lock", "cancel the sleep timer")),
+             preview_fn=lambda args, ctx: {"mutates": True, "effect": "do not " + ", and do not ".join(f"{each['message']} {_clock(each['at'])}" for each in _planned(ctx, args))}),
         make("power.sleep", "Put this computer to sleep.", {}, lambda args: "put this computer to sleep. No alarm and no reminder comes while it sleeps", _sleep, _slept_checked, lambda ctx, args, output: "It slept, and is awake again.", "press a key to wake it",
              ("go to sleep", "suspend", "sleep mode", "standby"), (("put the computer to sleep", {}), ("suspend the computer", {}), ("send the computer to sleep", {})), timeout=7 * 86400.0),
         make("focus.quiet", "Do not disturb: no message pops up for a while.", {"minutes": ArgSpec("int", "how long", min_value=1, max_value=1440, default=60)}, lambda args: f"do not disturb for {span(args['minutes'])}", _quiet,

@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 228 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 230 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -321,7 +321,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `power.off` | Shut this computer down or restart it, a minute from now. | `how` | modify | model |
+| `power.off` | Shut this computer down or restart it, a minute from now or later. | `how`, `minutes` | modify | model |
 | `power.profile` | Show which power profile this computer is using |  | read | no |
 | `power.set_profile` | Switch this computer between performance, balanced and power-saver | `profile`\* | modify | model |
 | `power.sleep` | Put this computer to sleep. |  | modify | model |
@@ -376,8 +376,8 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `reminder.cancel` | Cancel a reminder that is set, or skip one time of it. | `all`, `only`, `what`\* | modify | model |
-| `reminder.list` | Which reminders are set, and when each comes. |  | read | no |
-| `reminder.move` | Move a reminder that is set to another time. | `only`, `what`\*, `when`\* | modify | model |
+| `reminder.list` | Which reminders and alarms are set, what is planned with time.later, and when each comes. |  | read | no |
+| `reminder.move` | Move a reminder that is set to another time or other days: "not on Friday" is every mon,tue,wed,thu. | `only`, `what`\*, `when`, `every` | modify | model |
 | `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every`, `alarm` | modify | model |
 
 ## renewals
@@ -491,6 +491,8 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `time.convert` | Convert a clock time or date-time from one time zone to another (default: this computer's zone). | `when`\*, `from_zone`\*, `to_zone` | read | no |
+| `time.later` | Do one of these later and not now: "lock the screen in five minutes", "stop the music in half an hour". | `what`\*, `when`\* | modify | model |
+| `time.not_later` | Drop what time.later has planned. | `what` | modify | model |
 | `time.now` | Tell the current date and time here or in another time zone. | `timezone` | read | no |
 
 ## todo

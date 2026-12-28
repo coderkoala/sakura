@@ -39,7 +39,7 @@ USE_TOOL = {
 }
 ADD_IS = "calendar.add_event"
 # What people say next is often about what was just done: "make it four".
-FOLLOWS = {ADD_IS: ("calendar.move", "calendar.cancel"), "calendar.move": ("calendar.cancel",), "reminder.set": ("reminder.move", "reminder.cancel"), "money.spent": ("money.correct",),
+FOLLOWS = {ADD_IS: ("calendar.move", "calendar.cancel"), "calendar.move": ("calendar.cancel",), "reminder.set": ("reminder.move", "reminder.cancel"), "time.later": ("time.not_later",), "money.spent": ("money.correct",),
            "drafts.write": ("drafts.change", "drafts.open", "drafts.delete"), "drafts.queue": ("drafts.open", "drafts.change", "drafts.delete"), "memory.save": ("memory.change", "memory.forget"), "files.search": ("files.read",), "lookup.find": ("files.read",), "nepal.weather": ("nepal.feed",), "nepal.news": ("nepal.feed",), "nepal.world_news": ("nepal.feed",), "nepal.air": ("nepal.feed",), "nepal.towns": ("nepal.feed",), "money.rates": ("nepal.feed",),
            "todo.board_add": ("todo.board",), "todo.board": ("todo.board_add",)}
 SHORT = 6  # words

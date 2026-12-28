@@ -97,6 +97,34 @@ class DoingTests(unittest.TestCase):
     def coming(self):
         return [each for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]
 
+    def test_not_on_friday_though(self):
+        self.do("reminder.set", message="Wake up", when="7am", every="weekday", alarm=True)
+        asked = self.ask("reminder.move", what="wake up", every="mon,tue,wed,thu")
+        self.assertRegex(self.app.approvals.get(asked.approval_id)["preview"]["effect"], r"^change 'Wake up', which comes every weekday, to every Monday, Tuesday, Wednesday and Thursday, next on ")
+        self.do("reminder.move", what="wake up", every="mon,tue,wed,thu")
+        [only] = self.coming()
+        self.assertEqual((only["payload"]["days"], only["payload"]["alarm"], "workdays" in only["payload"]), ([0, 1, 2, 3], True, False))
+        due, seen = datetime.fromisoformat(only["due_at"]), []
+        for _ in range(8):
+            seen.append((due.astimezone().weekday(), due.astimezone().hour))
+            due = next_time(due, only["interval_seconds"], only["payload"])
+        self.assertEqual((set(seen), len(seen)), ({(0, 7), (1, 7), (2, 7), (3, 7)}, 8))
+        self.do("reminder.move", what="wake up", when="8am")
+        [moved] = self.coming()
+        self.assertEqual((moved["payload"]["days"], datetime.fromisoformat(moved["due_at"]).astimezone().hour), ([0, 1, 2, 3], 8), "the days stay")
+        self.assertIn("Monday, Tuesday, Wednesday and Thursday", str(self.ask("reminder.list").output))
+        self.do("reminder.move", what="wake up", every="weekday")
+        self.assertTrue(self.coming()[0]["payload"]["workdays"])
+        for wrong in ({"what": "wake up"}, {"what": "wake up", "every": "day", "only": "next"}):
+            self.assertNotEqual(self.ask("reminder.move", **wrong).status, "approval_required", wrong)
+        self.assertEqual(self.ask("reminder.set", message="x", when="7am", every="now and then").status, "invalid_arguments")
+        self.do("reminder.set", message="gym", when="6pm", every="monday, thursday")
+        self.assertEqual([each["payload"]["days"] for each in self.coming() if each["payload"]["message"] == "gym"], [[0, 3]])
+
+    def test_days_are_said_shortly(self):
+        for every, said in (("week", "week"), ("mon,tue,wed,thu,fri", "weekday"), ("mon,tue,wed,thu,fri,sat", "day except Sunday"), ("sun", "Sunday"), ("friday and monday", "Monday and Friday")):
+            self.assertEqual(doing.often(every), said)
+
     def test_one_time_of_a_reminder_that_repeats(self):
         self.do("reminder.set", message="stretch", when="tomorrow 9am", every="weekday")
         first = self.coming()[0]

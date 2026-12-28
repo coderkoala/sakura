@@ -48,6 +48,8 @@ ASKED = {
     "memory.change": {"what": "key", "text": "the key is with Asha"},
     "memory.forget": {"what": "key"},
     "memory.save": {"content": "the car is in the yard"},
+    "time.not_later": {},
+    "time.later": {"what": "pause", "when": "in 2 hours"},
     "money.correct": {"what": "tea", "amount": "120"},
     "money.forget": {"what": "tea"},
     "money.import": {"path": "~/Downloads/bank.csv", "currency": "NPR"},
@@ -177,7 +179,7 @@ class CardTests(LibraryCase):
         app.memory.add("user", "the key is under the mat")
         self.uid = app.calendar.add_event("Dentist", f"{DAY}T10:00:00", f"{DAY}T11:00:00")["uid"]
 
-        for tool, args in (("reminder.set", {"message": "call Hari", "when": "in 2 hours"}), ("money.spent", {"amount": "90", "what": "tea"}), ("todo.board_add", {"what": "milk", "name": "Shopping"})):
+        for tool, args in (("reminder.set", {"message": "call Hari", "when": "in 2 hours"}), ("time.later", {"what": "lock", "when": "in 2 hours"}), ("money.spent", {"amount": "90", "what": "tea"}), ("todo.board_add", {"what": "milk", "name": "Shopping"})):
             self.assertEqual(app.executor.execute(tool, args, actor="user", source="deterministic").status, "succeeded", tool)
 
     def nothing_runs(self):

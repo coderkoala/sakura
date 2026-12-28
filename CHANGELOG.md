@@ -57,6 +57,9 @@
 - When the records and notes do not know something, files with a fitting name are looked at: "How much is my rent?" finds the rental contract.
 - Faster: with a question about something of yours ("how much is my rent?") the model is told at once which of your files have a fitting name. In a large home folder such files were not found at all.
 - A shell command that only moves files is no longer asked for: the tools do it, which can be undone and approved by voice. In a plan, a folder is shown with its full path.
+- New: something harmless later (`time.later`, `time.not_later`): "lock the screen in five minutes", "stop the music in half an hour". It is left out when the computer was asleep at that time.
+- New: a shutdown in so many minutes.
+- New: reminders and alarms on some weekdays only, and other days for one that is set: "not on Friday though".
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.
