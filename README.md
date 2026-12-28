@@ -25,7 +25,8 @@ $ ? ssh to staging, then status, then deploy abc1234
   if you configure one and name it in the question.
 - **It works without a model.** Tasks, reminders, records, search, check-ups and everyday questions are ordinary, predictable code.
 - **It asks before it acts.** You see the exact action and answer with one key. A model can ask for something; it can never
-  approve it.
+  approve it. In a conversation, small things that you say plainly, such as a reminder, an appointment or moving one of them, are done
+  at once and told to you, and "undo that" takes them back.
 - **It checks what it did.** After a change Sakura looks again, in a second way where there is one. "The command returned 0" does not count.
 - **It can go back.** Files go to the trash and are not deleted, and `?undo` takes back the last change that can be undone.
 - **It is small.** Python and shell, with nothing to install from PyPI.

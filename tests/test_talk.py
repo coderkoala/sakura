@@ -1434,7 +1434,7 @@ class ApprovalTests(TalkCase):
         self.assertTrue(self.app.registry.get("mail.newest").model_local_only)
 
     def test_the_one_that_fits_is_moved_and_cancelled_at_once(self):
-        talking, day = self.talk(), date.today() + timedelta(days=9)
+        talking, day = self.talk("Yes."), date.today() + timedelta(days=9)
         named = f"{day:%A %-d %B}"
         add = lambda title, hour, on=day: self.app.calendar.add_event(title, f"{on}T{hour:02d}:00", f"{on}T{hour + 1:02d}:00")  # noqa: E731
         add("Lunch with Asha", 13)
@@ -1449,6 +1449,7 @@ class ApprovalTests(TalkCase):
         self.assertIn("Undone", talking._at_once("Undo that."))
         self.assertEqual(when("Dentist"), f"{day}T15:00")
         self.assertRegex(talking._at_once(f"Cancel the dentist on {named}."), r"^Cancelled: Dentist, on ")
+        self.assertRegex(self.mouth.spoken[-1], r"Shall I\?$")
         self.assertIsNone(when("Dentist"))
         self.assertIn("Undone", talking._at_once("Undo that."))
         self.assertEqual(when("Dentist"), f"{day}T15:00")
@@ -1459,17 +1460,42 @@ class ApprovalTests(TalkCase):
         self.assertIsNone(talking._at_once("Cancel yoga."), "one time or all of them")
 
     def test_a_reminder_is_moved_and_cancelled_at_once(self):
-        talking = self.talk()
+        talking = self.talk("No.", "Yes.", "Yes.")
         mine = lambda: [(each["payload"]["message"], each["due_at"][:10]) for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]  # noqa: E731
         talking._at_once("Remind me to call the bank tomorrow at ten am.")
         talking._at_once("Remind me to stretch every hour between nine and five.")
         self.assertRegex(talking._at_once("Move the bank reminder to three."), r"^I will remind you tomorrow at 3 PM instead: Call the bank\.$")
+        self.assertEqual(talking._at_once("Cancel the bank reminder."), "I left it as it is.")
+        self.assertEqual(sorted(each[0] for each in mine()), ["Call the bank", "Stretch"])
         self.assertRegex(talking._at_once("Cancel the bank reminder."), r"^Cancelled: Call the bank, tomorrow at 3 PM\.$")
         self.assertEqual([each[0] for each in mine()], ["Stretch"])
         self.assertIn("Undone", talking._at_once("Undo that."))
         self.assertEqual(sorted(each[0] for each in mine()), ["Call the bank", "Stretch"])
         self.assertEqual(talking._at_once("Cancel the stretch reminder."), "Cancelled: Stretch, with all its times.")
         self.assertIsNone(talking._at_once("Remove the bank."))
+
+    def test_no_at_four_corrects_what_was_entered_or_moved(self):
+        talking = self.talk()
+        day = date.today() + timedelta(days=9)
+        starts = lambda: [datetime.fromisoformat(each["start"]).astimezone().strftime("%H:%M") for each in self.app.calendar.list_events()]  # noqa: E731
+        self.assertIn("is in the calendar", talking._at_once(f"Dentist on {day:%B} {day.day} at three."))
+        self.assertIn("16:00 to 17:00", talking._at_once("No, at four."))
+        self.assertIn("16:30 to 17:30", talking._at_once("Sorry, at half past four."))
+        self.assertEqual(starts(), ["16:30"])
+        self.assertIsNotNone(talking._at_once("What time is it?") or "")
+        self.assertIsNone(talking._at_once("No, at five."), "something else was said between")
+        self.assertEqual(starts(), ["16:30"])
+
+    def test_silence_cancels_nothing(self):
+        talking = self.talk(None)
+        talking._at_once("Remind me to call the bank tomorrow at ten am.")
+        self.assertEqual(talking._at_once("Cancel the bank reminder."), "I left it as it is.")
+        self.assertEqual(len([each for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]), 1)
+
+    def test_yoga_every_monday_is_in_the_calendar(self):
+        self.assertRegex(self.talk()._at_once("Yoga every Monday and Thursday at seven in the morning."), r"^Yoga is in the calendar every Monday and Thursday, first .*, 7:00 to 8:00\.$")
+        days = {datetime.fromisoformat(each["start"]).astimezone().weekday() for each in self.app.calendar.list_events(from_date=date.today().isoformat(), to_date=(date.today() + timedelta(days=20)).isoformat())}
+        self.assertEqual(days, {0, 3})
 
     def test_an_event_every_two_weeks(self):
         first = date.today() + timedelta(days=5)

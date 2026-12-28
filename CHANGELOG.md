@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- "Move the dentist to Friday at ten" and "cancel the bank reminder" are done at once when exactly one event or reminder fits and the time is clear. Sakura says what she did, and "undo that" takes it back. When several fit, or an event repeats, she asks as before.
+- "Move the dentist to Friday at ten" is done at once when exactly one event or reminder fits and the time is clear. Sakura says what she did, and "undo that" takes it back. "Cancel the bank reminder" is asked about at once, without waiting for the model.
+- "No, at four", right after an appointment was entered or something was moved, corrects it at once.
+- "Yoga every Monday at seven in the morning" is entered in the calendar at once, with all its times. When several fit, or an event repeats, she asks as before.
 - "Read me the latest email" and "do I have any new mail" are answered at once, also when no mail was brought in yet.
 - Hourly reminders can keep to days as well: "every hour on weekdays between nine and five".
 - Reminders and events can come every 2 hours, every other day, every 2 weeks or every 3 months. Before, "every two hours" was offered as every hour. Hourly ones can keep to hours of the day: "every hour between nine and five".

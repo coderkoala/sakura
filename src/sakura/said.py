@@ -460,6 +460,36 @@ def moves(text: str, now: datetime) -> tuple[str, date | None, tuple[int, int, s
     return (what, day, (*at, half)) if (at := clock(each["a"])) else None
 
 
+_CORRECTS = re.compile(r"(?:oh |sorry |wait )*(?:no|actually|i meant?|make (?:it|that)|rather|not that|sorry|wait)(?:,? (?:no|sorry|wait|actually|i meant?|i said|make (?:it|that)|rather))*,? (?P<rest>(?:(?:at|on|to|for|the) )?\S.*)", re.I)
+
+
+def corrects(text: str, now: datetime) -> tuple[date | None, tuple[int, int, str] | None] | None:
+    """The other day or time in "no, at four", said right after something was entered or moved."""
+    match = _CORRECTS.fullmatch(re.sub(r"[,.!]+(?=\s|$)", "", text).strip())
+    found = moves(f"Move the thing to {re.sub(r'^(?:to|for) ', '', match['rest'], flags=re.I)}", now) if match else None
+    return found[1:] if found and found[0] == "the thing" else None
+
+
+_EVERY = re.compile(rf",? (?:every|each) (?P<days>{_DAY}(?:(?:, | and |, and ){_DAY})*)\b", re.I)
+
+
+def repeating(text: str, now: datetime) -> dict[str, str] | None:
+    """"Yoga every Monday at seven in the morning": the first time, and the days on which it comes again."""
+    if not (match := _EVERY.search(text)):
+        return None
+    days = [each for each in WEEK if each.lower() in re.findall(_DAY, match["days"].lower())]
+    found = []
+    for each in days:
+        near = "today" if each == WEEK[now.weekday()] else ""
+        for day in (near, f"on {each}"):
+            if day and (one := event(f"{text[:match.start()]} {day}{text[match.end():]}", now)):
+                found.append(one)
+                break
+    if len(found) != len(days):
+        return None
+    return {**min(found, key=lambda one: one["start"]), "repeats": ",".join(each.lower() for each in days)}
+
+
 def _ordinal(text: str) -> int:
     said = text.lower().replace("-", " ")
     if match := re.match(r"\d+", said):
