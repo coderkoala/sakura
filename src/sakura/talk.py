@@ -118,6 +118,15 @@ A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)
 ASKS_NICELY = re.compile(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
 
 
+# "Six thirty" arrives as 6.30. It is a clock after these words or before those, and not where money or amounts are spoken of.
+DOTTED = re.compile(r"(?:(?<=\bat )|(?<=\bfor )|(?<=\bfrom )|(?<=\bto )|(?<=\buntil )|(?<=\btill )|(?<=\bbefore )|(?<=\bafter )|(?<=\baround )|(?<=\bmake it ))([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\d)|\b([01]?\d|2[0-3])\.([0-5]\d)(?= ?(?:[ap]\.?m\b|tomorrow|today|tonight|in the (?:morning|afternoon|evening)|o'clock))", re.I)
+AMOUNTS = re.compile(r"[$€£%]|\b(?:percent|per cent|dollars?|euros?|pounds?|rupees|rs|npr|kilos?|kilograms?|kg|kilomet\w+|km|miles?|met(?:er|re)s?|lit(?:er|re)s?|degrees?|million|billion|spent|paid|pay|costs?|price|owes?|lent|divided|times|plus|minus|multipl\w+|convert|version|gigabytes?|average)\b", re.I)
+
+
+# "Twelve hundred" arrives as $1,200, with and without the word dollars. "One thousand two hundred" does not, and neither does $300.
+HUNDREDS = re.compile(r" ?\$ ?([1-9]),?([1-9]00)\b(?![,.]\d)")
+
+
 def tidy(text: str) -> str:
     """What the recogniser wrote, as somebody would have typed it."""
     text = text.replace("’", "'")
@@ -125,6 +134,9 @@ def tidy(text: str) -> str:
     for slip, right in SLIPS:
         text = slip.sub(right, text)
     text = re.sub(r"\b(\d{1,2}(?::\d\d)?) um\b", r"\1 am", text)  # "seven am", heard as "7 um"
+    text = re.sub(r"\bto-(?=(?:morrow|day|night)\b)", "to", text, flags=re.I)
+    if not AMOUNTS.search(text):
+        text = DOTTED.sub(lambda each: f"{each[1] or each[3]}:{each[2] or each[4]}", text)
     text = re.sub(r"(?<=[^\W\d_])(?=[$€£]\d)", " ", text)  # "What's$200"
     return " ".join(FILLERS.sub("", text.replace("<unk>", " ")).split())
 
@@ -973,6 +985,7 @@ class Talk:
         text = re.sub(r"^(stop|pause)p?e?d(?= the (?:music|song|video)[.!]?$)", r"\1", text, flags=re.IGNORECASE)  # over music "stop the" is easily "stopped the"
         if (plain := ASKS_NICELY.sub("", text)) != text:
             text = plain.rstrip(" ?")
+        text = said.in_figures(text)
         before, self._did = self._did, []
         was_timer, self._timed = self._timed, False
         if before and words(text) in ("and do that", "on do that", "un do that"):  # right after something was done
@@ -985,6 +998,11 @@ class Talk:
             self._did, self._turn = before, self._before  # "undo that" still means it
             return self._remembered(text, "It is done already.")
         self._steps = 1
+        if (rupees := HUNDREDS.sub(r" \1\2", text)) != text and "$" not in rupees and (said.expense(rupees) or said.expenses(rupees) or said.lent(rupees)):
+            done = self._plainly(rupees)
+            if done and done.startswith("Noted"):  # nobody can tell from what was heard, so she says what she took it for
+                return self._remembered(rupees, f"{done} If you meant dollars, say so.")
+            return None if done is None else self._remembered(rupees, done)
         if (done := self._plainly(text)) is not None:
             return self._remembered(text, done)
         if was_timer and before == ["reminder.set"] and (minutes := other_timer(text)) is not None and self._undo_that("undo that", before) not in (None, "The last change cannot be taken back."):

@@ -42,6 +42,16 @@ class ReadingTests(unittest.TestCase):
         for text, minutes in (("Add five minutes.", 5), ("Ten more minutes, please", 10), ("Make it five minutes longer", 5), ("Make it five minutes", None), ("Add milk", None), ("Another two minutes", 2)):
             self.assertEqual(talk.more_time(text), minutes, text)
 
+    def test_times_in_figures(self):
+        for text, figures in (
+            ("Set an alarm for half past seven tomorrow.", "Set an alarm for 7:30 tomorrow."), ("Wake me at quarter past six.", "Wake me at 6:15."), ("Set an alarm for a quarter to one tomorrow", "Set an alarm for 12:45 tomorrow"), ("Call me at ten to twelve", "Call me at 11:50"),
+            ("Remind me in an hour and a half to check the oven.", "Remind me in 90 minutes to check the oven."), ("Set a timer for two and a half hours", "Set a timer for 150 minutes"), ("Set a timer for one hour and twenty five minutes", "Set a timer for 85 minutes"),
+            ("Remind me to pay the rent on the 1 of every month at 9am.", "Remind me to pay the rent on the 1th of every month at 9am."),
+            ("Set an alarm for 630 tomorrow.", "Set an alarm for 6:30 tomorrow."),
+            ("Book a table for ten to twelve people", None), ("Count from ten to twelve", None), ("I walked for a quarter of the way", None), ("Set the alarm for 630 people", None),
+        ):
+            self.assertEqual(said.in_figures(text), figures or text)
+
     def test_a_whole_list(self):
         self.assertEqual(said.off_a_list("Remove the bread."), ("", "bread"))
         self.assertEqual(said.a_new_list("Start a shopping list with milk, bread and eggs."), ("shopping", ["milk", "bread", "eggs"]))

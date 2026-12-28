@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Times as they are spoken: the recogniser writes "six thirty" as 6.30 and "tomorrow" sometimes as to-morrow, and both sent an alarm to the language model. "Half past seven", "quarter to eight" and "in an hour and a half" are understood at once too.
+- "I paid twelve hundred for electricity" is written down by the recogniser as $1,200, just like twelve hundred dollars. Sakura notes rupees, says so, and offers to correct it.
+- "Do I have an alarm set?" names alarms only, and at once.
 - Fixed: "remind me to call the bank at three tomorrow" was set for nine, with the text "Call the bank at three". Now it is three in the afternoon. "At seven tomorrow" could be either, so the model asks or decides.
 - An event can get another length, place or title: "make it two hours long", "add that it's at the Himalayan Cafe" (`calendar.move`).
 - Without the language model: "make it seven" right after an alarm or a reminder, "add five minutes" and "stop the timer".

@@ -36,6 +36,12 @@ from sakura.proc import CancelToken
 
 
 class CalledTests(unittest.TestCase):
+    def test_whether_an_alarm_is_set(self):
+        for text in ("do i have an alarm set", "is my alarm set", "are any alarms set for tomorrow", "when is my alarm"):
+            self.assertTrue(everyday.ALARM.fullmatch(text), text)
+        for text in ("do i have an alarm clock", "is my alarm too loud"):
+            self.assertFalse(everyday.ALARM.fullmatch(text), text)
+
     def test_her_name_as_the_recogniser_writes_it(self):
         for text, asked in (
             ("Hey Sakura, what is due this week?", "What is due this week?"), ("Okay, Secura. Turn the volume down.", "Turn the volume down."),
@@ -1223,6 +1229,20 @@ class ApprovalTests(TalkCase):
         self.assertIn("6:30 AM", talking._at_once("Set an alarm for six thirty tomorrow."))
         self.assertIn("7 AM", talking._at_once("Make it seven."))
         self.assertEqual(len(due()), 1, "the first one is gone")
+
+    def test_a_clock_with_a_dot_as_the_recogniser_writes_it(self):
+        for heard, meant in (
+            ("Set an alarm for 6.30 tomorrow.", "Set an alarm for 6:30 tomorrow."), ("Make it 7.15.", "Make it 7:15."), ("Remind me at 10.45 p.m. to sleep", "Remind me at 10:45 p.m. to sleep"), ("Lunch from 12.30 to 1.30 to-morrow", "Lunch from 12:30 to 1:30 tomorrow"),
+            ("I spent 6.30 at the shop", None), ("What is 6.30 times 2", None), ("Convert 6.30 kilos to pounds", None), ("Sales rose to 8.25 percent", None), ("Set it to 6.75", None), ("Is version 3.12 out", None), ("Go to 6.30.1", None),
+        ):
+            self.assertEqual(talk.tidy(heard), meant or heard)
+
+    def test_twelve_hundred_is_heard_as_dollars(self):
+        talking = self.talk()
+        self.assertEqual(talking._at_once(talk.tidy("I paid$1,200 for electricity.")), "Noted: 1200 rupees for electricity. If you meant dollars, say so.")
+        self.assertEqual([(each["amount"], each["currency"]) for each in self.app.captures.expenses()], [("1200", "NPR")])
+        for text in ("I spent $300 on lunch.", "I spent $2,000 on a laptop.", "I paid $1,250 for a phone.", "I paid $1,200 for this and $300 for that"):
+            self.assertIsNone(talking._at_once(text), text)
 
     def test_two_things_on_a_list_are_joined_too(self):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")

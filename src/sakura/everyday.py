@@ -235,7 +235,7 @@ def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
 
 
 SPENDING = re.compile(r"(?:how much (?:money )?(?:have i spent|did i spend)|what (?:have i spent|did i spend))(?: (?P<when>today|this week|this month))|what (?:is|are) my (?:spending|expenses)(?: for)? (?P<when2>today|this week|this month)")
-ALARM = re.compile(r"(?:when|what time) (?:is|does) (?:my|the)(?: next)? alarm(?: (?:set(?: for)?|go off|ring|on))?|what time is (?:my|the)(?: next)? alarm(?: set)?(?: for| at)?|how long (?:is it )?(?:until|till|before) (?:my|the)(?: next)? alarm(?: (?:goes off|rings))?")
+ALARM = re.compile(r"(?:when|what time) (?:is|does) (?:my|the)(?: next)? alarm(?: (?:set(?: for)?|go off|ring|on))?|what time is (?:my|the)(?: next)? alarm(?: set)?(?: for| at)?|how long (?:is it )?(?:until|till|before) (?:my|the)(?: next)? alarm(?: (?:goes off|rings))?|(?:do i have|is there) (?:an|any|my) alarms?(?: (?:set|on))?(?: (?:for )?tomorrow)?|(?:is|are) (?:my|the|any) alarms? (?:set|on)(?: (?:for )?tomorrow)?")
 FESTIVAL = re.compile(r"(?:when|what) is the next (?:public )?(?:holiday|festival)|what (?:holiday|festival) is next")
 BS = re.compile(r"what is (?:the|today's) (?:date (?:today )?in nepali|nepali date(?: today)?|date in (?:bikram sambat|bs))|what (?:nepali )?(?:date|day) is (?:it|today) in (?:nepali|bikram sambat|bs)|what is today in (?:nepali|bikram sambat|bs)")
 UNTIL = re.compile(rf"how (?:many days|long)(?: is it| are there)?(?: left)? (?:until|till|to|before) (?P<day>{DATED})")

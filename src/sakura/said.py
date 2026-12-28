@@ -144,6 +144,34 @@ AT_ON = re.compile(rf"(?P<what>.+) (?:at|by|around) (?P<clock>{_HOUR})(?: o'?clo
 MAKE_IT = re.compile(rf"(?:(?:no|wait|sorry|actually|oh) )*(?:make|change|set|move) (?:it|that)(?: to| for| at)? (?P<clock>{_HOUR})(?: o'?clock)?(?: (?P<half>[ap]m))?(?: instead)?(?: please)?", re.I)
 
 
+_ONE_TO_TWELVE = "|".join(sorted((word for word, value in ONES.items() if 1 <= value <= 12), key=len, reverse=True)) + r"|1[0-2]|[1-9]"
+_COUNT = r"an?|\d{1,2}|" + "|".join(sorted((word for word, value in ONES.items() if value), key=len, reverse=True))
+PAST = re.compile(rf"\b(?P<at>at|for|by|before|until|till|around|make it|to|up) (?:a )?(?:(?P<part>half|quarter|five|ten|twenty(?:[ -]five)?) (?P<way>past|to)) (?P<hour>{_ONE_TO_TWELVE})\b", re.I)
+HALVES = re.compile(rf"\b(?P<lead>in|for|another|add|of) (?:(?P<n>{_COUNT}) hours? and (?:(?P<half>a half)|(?P<m>[\w-]+(?: [a-z]+)?) minutes?)|(?P<n2>{_COUNT}) and a half hours?)\b", re.I)
+RUN_UP = re.compile(r"(?<=alarm for )(1[0-2]|[1-9])([0-5]\d)(?= tomorrow| in the | ?[ap]\.?m|[.!]?$)", re.I)
+
+
+def in_figures(text: str) -> str:
+    """"Half past seven" as 7:30 and "an hour and a half" as 90 minutes, for all that reads a time here."""
+    def past(match: re.Match[str]) -> str:
+        part = match["part"].lower().replace("-", " ")
+        if match["way"].lower() == "to" and (part == "half" or part not in ("quarter",) and match["at"].lower() in ("for", "to", "up")):
+            return match[0]  # "for ten to twelve people"
+        hour, minutes = int(match["hour"]) if match["hour"].isdigit() else ONES[match["hour"].lower()], {"half": 30, "quarter": 15}.get(part) or number(part) or 0
+        hour, minutes = (hour, minutes) if match["way"].lower() == "past" else ((hour - 2) % 12 + 1, 60 - minutes)
+        return f"{match['at']} {hour}:{minutes:02d}"
+
+    def together(match: re.Match[str]) -> str:
+        said = (match["n"] or match["n2"]).lower()
+        hours, more = 1 if said in ("a", "an") else int(said) if said.isdigit() else ONES[said], 30
+        if match["m"]:
+            more = int(match["m"]) if match["m"].isdigit() else number(match["m"].lower().replace("-", " ")) or 0
+        return f"{match['lead']} {hours * 60 + more} minutes" if 0 < more < 60 else match[0]
+
+    text = re.sub(r"\b(the \d{1,2})(?= of (?:every|each) month\b)", r"\1th", text, flags=re.I)  # the first, heard as "the 1"
+    return RUN_UP.sub(r"\1:\2", HALVES.sub(together, PAST.sub(past, text)))
+
+
 def clock(text: str) -> tuple[int, int] | None:
     """Hour and minute from "three", "six thirty", "half past six" and "3:30"."""
     said = text.lower().replace("-", " ").strip()
