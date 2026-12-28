@@ -1425,8 +1425,9 @@ def _(env: EvalEnv) -> None:
     for name, reply in replies.items():
         for stream in (True, False):
             with FakeModel([reply]) as model:
+                planner = env.app(model.url).planner  # starting up is not part of the deadline
                 started = time.monotonic()
-                result = env.app(model.url).planner.ask("hello", stream=stream, timeout_s=0.7)
+                result = planner.ask("hello", stream=stream, timeout_s=0.7)
             expect(result.status in ("model_unavailable", "timed_out"), f"{name} (stream={stream}) gave {result.status!r}")
             expect(not result.answer, f"{name} (stream={stream}) produced an answer")
             expect(time.monotonic() - started < 2.5, f"{name} (stream={stream}) ignored its deadline")

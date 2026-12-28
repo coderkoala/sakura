@@ -31,7 +31,7 @@ number=0
 while read -r -a half; do
   number=$((number + 1))
   ( python3 -m sakura eval --strict "${half[@]}" >"$L/eval$number.log" 2>&1; code=$?; [ "$code" = 0 ] || touch "$L/failed"
-    echo "eval exit=$code $(tail -1 "$L/eval$number.log")"; grep -E '^FAILED' "$L/eval$number.log" ) &
+    echo "eval exit=$code $(tail -1 "$L/eval$number.log")"; grep -A 1 -E '^FAILED' "$L/eval$number.log" ) &
 done <<<"$halves"
 
 ( lint >"$L/lint.log" 2>&1; code=$?; [ "$code" = 0 ] || touch "$L/failed"; echo "lint exit=$code"; cat "$L/lint.log" ) &

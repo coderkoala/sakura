@@ -280,8 +280,19 @@ class CommandTests(RemoteTestCase):
 
 class FleetTests(RemoteTestCase):
     def test_fleet_report_and_capability_are_read_only(self):
-        from sakura import fleet
+        from sakura import fleet, remote
 
+        # The host is this computer. How busy or full it is while the tests run says nothing about the report.
+        quiet = remote.STATUS_SCRIPT
+        for real, calm in (("cat /proc/loadavg /proc/uptime", "echo 0.10 0.10 0.10 1/100 1; cat /proc/uptime"), ("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo", "echo 'MemTotal: 16000000 kB'; echo 'MemAvailable: 12000000 kB'"),
+                           ("df -Pk / | tail -1", "echo /dev/sda1 100000000 40000000 60000000 40% /"), ("systemctl --failed --plain --no-legend --no-pager 2>/dev/null | head -20", "true")):
+            self.assertIn(real, quiet)
+            quiet = quiet.replace(real, calm)
+        patch = mock.patch.object(remote, "STATUS_SCRIPT", quiet)
+        patch.start()
+        self.addCleanup(patch.stop)
+        busy = fleet.evaluate_status("a", "staging", {"cpu_count": 4, "load_average": [9.0, 1, 1]})
+        self.assertEqual((busy["verdict"], busy["findings"]), ("warning", ["high load: 9.00 on 4 CPUs"]))
         app = self.app()
         payload = fleet.report(app)
         self.assertEqual(payload["problem"], "")
