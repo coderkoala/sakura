@@ -63,7 +63,7 @@ BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
-DONE_AT_ONCE = {"reminder.set", "calendar.add_event", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -1122,6 +1122,10 @@ class Talk:
             return self._remind(args)
         if (args := said.event(text, datetime.now())) and has("calendar.add_event") and self.app.calendar is not None:
             return self._enter(args)
+        if (what := said.cancels(text)) and (one := self._the_one(what)):
+            return self._call_off(one)
+        if (moved := said.moves(text, datetime.now())) and (one := self._the_one(moved[0])) and (done := self._shift(one, moved[1], moved[2])) is not None:
+            return done
         if (args := said.later(text)) and args["what"] != "sleep" and has("time.later"):  # sleep stops the alarms too, so it takes a yes
             done = self._now("time.later", args, "")
             if done == "":
@@ -1214,6 +1218,66 @@ class Talk:
                 return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
             done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
         return done
+
+    def _the_one(self, what: str) -> dict[str, Any] | None:
+        """The one coming event or reminder that these words fit. Of an event that repeats nobody knows whether one time or all are meant."""
+        said_of, today = words(what), datetime.now().date()
+        kinds = {"calendar"} if re.search(r"\b(?:meeting|appointment|event)\b", said_of) else {"reminder"} if "reminder" in said_of else {"calendar", "reminder"}
+        rows = []
+        if self.app.calendar is not None and "calendar" in kinds and self.app.registry.has("calendar.move"):
+            rows += [{"kind": "calendar", "id": each["uid"], "title": each["summary"], "at": datetime.fromisoformat(each["start"]).astimezone(), "end": datetime.fromisoformat(each["end"]).astimezone(), "repeats": "#" in each["uid"]}
+                     for each in self.app.calendar.list_events(from_date=today.isoformat()) if datetime.fromisoformat(each["end"]) > datetime.now(timezone.utc)]
+        if "reminder" in kinds and self.app.registry.has("reminder.move"):
+            rows += [{"kind": "reminder", "id": each["id"], "title": str(each["payload"]["message"]), "at": datetime.fromisoformat(each["due_at"]).astimezone(), "end": None, "repeats": bool(each["interval_seconds"])}
+                     for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and not each["payload"].get("alarm")]
+        asked = set(said_of.split()) - {"the", "my", "our", "a", "an", "to", "at", "on", "about", "for", "of", "reminder", "with"}
+        for left in (asked, asked - {"meeting", "appointment", "event"}):
+            fits = [each for each in rows if left and left <= set(words(f"{each['title']} {self._day_words(each['at'])}").split()) and left & set(words(each["title"]).split())]
+            if fits:
+                return fits[0] if len(fits) == 1 and not (fits[0]["repeats"] and (fits[0]["kind"] == "calendar" or "reminder" not in said_of)) else None
+        return None
+
+    @staticmethod
+    def _day_words(at: datetime) -> str:
+        near = {0: "today", 1: "tomorrow"}.get((at.date() - datetime.now().date()).days, "")
+        return f"{near} {at:%A} {at:%-d} {at:%B}"
+
+    def _call_off(self, one: dict[str, Any]) -> str | None:
+        done = self._now(f"{one['kind']}.cancel", {"what": one["id"]}, "")
+        if done != "":
+            return done
+        return f"Cancelled: {one['title']}, {_told(one['at'].astimezone(timezone.utc).isoformat()) if not one['repeats'] else 'with all its times'}."
+
+    def _shift(self, one: dict[str, Any], day: date | None, time: tuple[int, int, str] | None) -> str | None:
+        old = one["at"]
+        if one["repeats"]:
+            return None
+        hour, minute = old.hour, old.minute
+        if time:
+            late = time[2] == "pm" if time[2] else True if old.hour >= 17 and time[0] != 12 else said._pm(time[0], one["title"])
+            if late is None:
+                return None
+            hour, minute = time[0] % 12 + (12 if late else 0), time[1]
+        new = (day or old.date())
+        begin = datetime(new.year, new.month, new.day, hour, minute).astimezone()
+        if begin <= datetime.now().astimezone():
+            return None
+        if begin == old:
+            return f"{one['title']} is there already."
+        if one["kind"] == "reminder":
+            done = self._now("reminder.move", {"what": one["id"], "when": begin.isoformat()}, "")
+            return done if done != "" else f"I will remind you {_told(begin.astimezone(timezone.utc).isoformat())} instead: {one['title']}."
+        end = begin + (one["end"] - old)
+        there = self._at_that_time(begin, end, one["id"])
+        done = self._now("calendar.move", {"what": one["id"], "day": begin.date().isoformat(), "time": f"{begin:%H:%M}"}, "")
+        if done != "":
+            return done
+        return f"{one['title']} is now {self._day_words(begin).split()[0] + ', ' if (begin.date() - datetime.now().date()).days in (0, 1) else 'on '}{begin:%A %-d %B}{_year(begin)}, {begin:%-H:%M} to {end:%-H:%M}.{there}"
+
+    def _at_that_time(self, begin: datetime, end: datetime, but: str = "") -> str:
+        there = [each["summary"] for each in self.app.calendar.list_events(from_date=begin.date().isoformat(), to_date=end.date().isoformat())
+                 if each["uid"] != but and datetime.fromisoformat(each["start"]) < end and datetime.fromisoformat(each["end"]) > begin]
+        return f" At that time there is also {' and '.join(there[:2])}." if there else ""
 
     def _enter(self, args: dict[str, str]) -> str | None:
         """An appointment that was said plainly. What is there at that time already is named."""

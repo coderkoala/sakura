@@ -404,6 +404,62 @@ def event(text: str, now: datetime) -> dict[str, str] | None:
     return {"summary": title[:1].upper() + title[1:], "start": start.isoformat(timespec="minutes"), "end": end.isoformat(timespec="minutes")}
 
 
+_MOVES = re.compile(r"(?:please )?(?:(?:move|push|shift|reschedule|postpone) (?P<what>.+?)|(?:change|put) (?P<what2>(?:the|my|our) .+?)) (?:to|until|till|for|on) (?P<when>.+)", re.I)
+_CANCELS = re.compile(r"(?:please )?(?:(?:cancel|call off) (?P<what>.+)|(?:delete|remove|drop) (?P<what2>(?:the|my|our) .*\b(?:reminder|meeting|appointment|event)\b.*))", re.I)
+_NOT_ONE = re.compile(r"\b(?:every|each|all|next|last|other|timers?|alarms?|list|lists|note|file|folder|contact|memo|everything|both|it|that|this|them|and|or|if|from)\b", re.I)
+
+
+def cancels(text: str) -> str | None:
+    """What is to be cancelled, in "cancel my dentist appointment on Friday"."""
+    match = _CANCELS.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I))
+    what = (match["what"] or match["what2"]) if match else ""
+    return what if what and not _NOT_ONE.search(what) and len(what.split()) <= 9 else None
+
+
+def moves(text: str, now: datetime) -> tuple[str, date | None, tuple[int, int, str] | None] | None:
+    """What, the new day, and the new hour, minute and "am", "pm" or nothing, in "move lunch with Asha to Friday at one"."""
+    said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)
+    said = re.sub(r"(?<=\d)(?=[ap]m\b)", " ", said, flags=re.I)
+    match = _MOVES.fullmatch(said)
+    what = (match["what"] or match["what2"]) if match else ""
+    if not what or _NOT_ONE.search(what) or len(what.split()) > 9:
+        return None
+    rest, found = f" {re.sub(r'^(?:on|at) ', '', match['when'], flags=re.I)}", {}
+    if re.match(rf" (?:{_HOUR}|noon|(?:1[3-9]|2[0-3]):[0-5]\d)\b(?!(?: of)? (?:{_MONTH}))", rest, re.I):
+        rest = f" at{rest}"
+    while hit := next(((name, each) for name in ("date", "day", "clock") if name not in found and (each := _ENDS[name].search(rest))), None):
+        found[hit[0]], rest = hit[1], rest[:hit[1].start()]
+    if rest.strip() or not found or "date" in found and "day" in found:
+        return None
+    day = None
+    if each := found.get("date"):
+        month, count = _MONTHS_SAID.index((each["m"] or each["m2"]).lower()) + 1, _ordinal(each["d"] or each["d2"])
+        try:
+            day = date(now.year, month, count)
+            day = day if day >= now.date() else date(now.year + 1, month, count)
+        except ValueError:
+            return None
+        if each["w"] and each["w"].capitalize() != WEEK[day.weekday()]:
+            return None
+    elif each := found.get("day"):
+        near = (each["near"] or "").lower()
+        ahead = {"today": 0, "tomorrow": 1}[near] if near else ([one.lower() for one in WEEK].index(each["name"].lower()) - now.weekday()) % 7
+        if not near and not ahead:
+            return None  # Friday, said on a Friday
+        day = now.date() + timedelta(days=ahead)
+        if each["part"] and "clock" not in found:
+            return None
+    if not (each := found.get("clock")):
+        return what, day, None
+    part = ((found["day"]["part"] if "day" in found else None) or each["part"] or "").lower()
+    half = (each["ha"] or "").lower() or {"morning": "am", "afternoon": "pm", "evening": "pm"}.get(part, "")
+    if each["a"].lower() == "noon":
+        return what, day, (12, 0, "pm")
+    if re.fullmatch(r"(?:1[3-9]|2[0-3]):\d\d", each["a"]):
+        return what, day, (int(each["a"][:2]) - 12, int(each["a"][3:]), "pm")
+    return (what, day, (*at, half)) if (at := clock(each["a"])) else None
+
+
 def _ordinal(text: str) -> int:
     said = text.lower().replace("-", " ")
     if match := re.match(r"\d+", said):

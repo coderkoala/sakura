@@ -1433,6 +1433,44 @@ class ApprovalTests(TalkCase):
         self.assertEqual(answer_now(self.app, "Do I have any new mail?").answer, "2 messages are unread. The newest is from Asha: Lunch.")
         self.assertTrue(self.app.registry.get("mail.newest").model_local_only)
 
+    def test_the_one_that_fits_is_moved_and_cancelled_at_once(self):
+        talking, day = self.talk(), date.today() + timedelta(days=9)
+        named = f"{day:%A %-d %B}"
+        add = lambda title, hour, on=day: self.app.calendar.add_event(title, f"{on}T{hour:02d}:00", f"{on}T{hour + 1:02d}:00")  # noqa: E731
+        add("Lunch with Asha", 13)
+        add("Dentist", 10)
+        add("Meeting with Hari", 14)
+        when = lambda title: next((datetime.fromisoformat(each["start"]).astimezone().strftime("%Y-%m-%dT%H:%M") for each in self.app.calendar.list_events() if each["summary"] == title), None)  # noqa: E731
+        later = day + timedelta(days=30)
+        self.assertRegex(talking._at_once(f"Move lunch with Asha to {later:%B} {later.day} at one."), r"^Lunch with Asha is now on .*, 13:00 to 14:00\.$")
+        self.assertEqual(when("Lunch with Asha"), f"{later}T13:00")
+        self.assertRegex(talking._at_once("Move my dentist appointment to three."), r"^Dentist is now on .*, 15:00 to 16:00\.$")
+        self.assertRegex(talking._at_once("Change the dentist to half past two."), r"14:30 to 15:30\. At that time there is also Meeting with Hari\.$")
+        self.assertIn("Undone", talking._at_once("Undo that."))
+        self.assertEqual(when("Dentist"), f"{day}T15:00")
+        self.assertRegex(talking._at_once(f"Cancel the dentist on {named}."), r"^Cancelled: Dentist, on ")
+        self.assertIsNone(when("Dentist"))
+        self.assertIn("Undone", talking._at_once("Undo that."))
+        self.assertEqual(when("Dentist"), f"{day}T15:00")
+        add("Meeting with Bikash", 9)
+        for text in ("Cancel the meeting.", "Move the meeting to four.", "Cancel lunch with Bikash.", "Cancel it.", "Move the dentist to seven.", "Move the dentist to the attic.", "Cancel my subscription."):
+            self.assertIsNone(talking._at_once(text), text)
+        self.app.calendar.add_event("Yoga", f"{day}T07:00", f"{day}T08:00", repeats="week")
+        self.assertIsNone(talking._at_once("Cancel yoga."), "one time or all of them")
+
+    def test_a_reminder_is_moved_and_cancelled_at_once(self):
+        talking = self.talk()
+        mine = lambda: [(each["payload"]["message"], each["due_at"][:10]) for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]  # noqa: E731
+        talking._at_once("Remind me to call the bank tomorrow at ten am.")
+        talking._at_once("Remind me to stretch every hour between nine and five.")
+        self.assertRegex(talking._at_once("Move the bank reminder to three."), r"^I will remind you tomorrow at 3 PM instead: Call the bank\.$")
+        self.assertRegex(talking._at_once("Cancel the bank reminder."), r"^Cancelled: Call the bank, tomorrow at 3 PM\.$")
+        self.assertEqual([each[0] for each in mine()], ["Stretch"])
+        self.assertIn("Undone", talking._at_once("Undo that."))
+        self.assertEqual(sorted(each[0] for each in mine()), ["Call the bank", "Stretch"])
+        self.assertEqual(talking._at_once("Cancel the stretch reminder."), "Cancelled: Stretch, with all its times.")
+        self.assertIsNone(talking._at_once("Remove the bank."))
+
     def test_an_event_every_two_weeks(self):
         first = date.today() + timedelta(days=5)
         done = self.app.executor.execute("calendar.add_event", {"summary": "Team", "start": f"{first}T10:00", "end": f"{first}T11:00", "repeats": "2 weeks"}, actor="user", source="deterministic", ctx=self.app.executor.context())
