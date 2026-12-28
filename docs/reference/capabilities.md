@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 235 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 236 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -132,7 +132,7 @@ An argument with `*` is needed.
 | `files.search` | Search files on this computer by extension, size, name and depth, and folders by name. | `root`, `extensions`, `min_size`, `name_contains`, `max_depth`, `limit` | read | no |
 | `files.stop_printing` | Take back what waits for the printer and is not on paper yet. |  | modify | model |
 | `files.unpack` | Unpack a zip or tar file into a new folder beside it. | `path` | modify | model |
-| `files.write` | Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed. | `path`\*, `text`\* | modify | model |
+| `files.write` | Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed, except one that you wrote (again). | `path`\*, `text`\*, `again` | modify | model |
 
 ## focus
 
@@ -429,6 +429,7 @@ An argument with `*` is needed.
 | `screen.copy` | Copy a text to the clipboard, so that the owner can paste it. | `text`\* | modify | model |
 | `screen.lock` | Lock the screen |  | modify | model |
 | `screen.set_brightness` | Set the built-in screen brightness | `percent`\* | modify | model |
+| `screen.set_size` | Show the text and everything else on the screen bigger or smaller | `size`\* | modify | model |
 | `screen.set_theme` | Switch the desktop to dark or light colours: dark mode, night mode | `look`\* | modify | model |
 | `screen.shot` | Take a screenshot and keep it as a picture on this computer | `what` | modify | model |
 

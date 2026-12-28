@@ -86,7 +86,7 @@ def env_with_fake_bin(fake_bin: Path) -> dict[str, str]:
 
 # And they must not change the computer of whoever runs them: once a test turned the real volume down. A stand-in earlier on the PATH is let through.
 CHANGES = {
-    "wpctl": lambda args: args[0].startswith("set-"), "powerprofilesctl": lambda args: args[0] == "set", "nmcli": lambda args: args[:2] == ("radio", "wifi") and len(args) > 2, "lp": lambda args: True, "cancel": lambda args: True, "spectacle": lambda args: True, "plasma-apply-colorscheme": lambda args: args[0] != "--list-schemes",
+    "wpctl": lambda args: args[0].startswith("set-"), "powerprofilesctl": lambda args: args[0] == "set", "nmcli": lambda args: args[:2] == ("radio", "wifi") and len(args) > 2, "lp": lambda args: True, "cancel": lambda args: True, "spectacle": lambda args: True, "kscreen-doctor": lambda args: args[0].startswith("output."), "plasma-apply-colorscheme": lambda args: args[0] != "--list-schemes",
     "bluetoothctl": lambda args: args[0] in ("power", "connect", "disconnect"), "busctl": lambda args: "call" in args and args[-1] != "GetActive", "qdbus6": lambda args: len(args) > 3,
 }
 _really = kit.run_process

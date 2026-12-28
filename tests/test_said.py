@@ -14,6 +14,31 @@ from support import make_app
 
 
 class ReadingTests(unittest.TestCase):
+    def test_a_weekday_that_is_over(self):
+        monday = date(2026, 12, 28)
+        words = said.not_past("I paid the rent on Friday. Write my landlord a mail.", {"body": "I have paid the rent on Friday, 1 January 2027."}, monday)
+        self.assertIn("2026-12-25", words)
+        self.assertIn("it was 2026-12-25, 25 December", said.the_day_meant("I paid the rent on Friday. Write my landlord a mail.", monday))
+        self.assertIn("2027-01-01", said.the_day_meant("Lunch with Asha on Friday", monday))
+        self.assertEqual(said.the_day_meant("I met Asha on Friday. Put lunch with her on Thursday.", monday), "")
+        for text, args in (("I paid the rent on Friday.", {"on": "2026-12-25"}), ("I pay the rent on Friday.", {"due": "2027-01-01"}), ("I paid on Friday, and the next one is due soon.", {"due": "2027-01-01"}),
+                           ("I met Asha on Friday. Put lunch with her on Thursday.", {"start": "2026-12-31T12:00"}), ("I bought tickets for a concert.", {"start": "2027-01-01"})):
+            with self.subTest(text):
+                self.assertEqual(said.not_past(text, args, monday), "")
+        self.assertIn("2026-12-21", said.not_past("I went running last Monday", {"on": "2027-01-04"}, monday))
+
+    def test_a_letter_does_not_say_what_nobody_said(self):
+        asked = "Write a letter to my landlord that the heating is broken"
+        for body, wrong in (("Dear Landlord,\nThe heating is broken. I have already checked the thermostat and the power.\nYours", "checked"), ("Dear Sir, I've enclosed my passbook.", "enclosed"), ("Hello, enclosed is my card.", "enclosed"),
+                            ("Dear Landlord, the heating is broken. Could you send someone?", ""), ("I have paid 300 for tea", "")):
+            with self.subTest(body):
+                words = said.made_up(asked, {"text": body})
+                self.assertEqual(bool(words), bool(wrong))
+                self.assertIn(wrong, words)
+        self.assertEqual(said.made_up("Write that I checked the thermostat", {"body": "Dear Landlord, I have checked the thermostat."}), "")
+        self.assertIn("paid", said.made_up(asked, {"steps": ["drafts.write to=Hari 'body=Hi Hari, I have paid the rent.'"]}))
+        self.assertEqual(said.made_up(asked, {"steps": ["reminder.set message=x"]}), "")
+
     def test_yesterday_is_not_to_come(self):
         today = date(2026, 12, 28)
         self.assertIn("2026-12-27", said.not_past("I lent Bikash 500 yesterday", {"note": "Lent on Monday 27 December 2027"}, today))

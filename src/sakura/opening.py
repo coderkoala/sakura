@@ -1,6 +1,7 @@
 """Open a program with a window, and give a file another name. Both used to need a free-form shell command, which stops a program after two
 minutes and cannot be undone."""
 
+import hashlib
 import configparser
 import getpass
 import json
@@ -208,25 +209,55 @@ def _new_folder_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, A
 WRITES = (".txt", ".md", ".csv")
 
 
-def _new_text(args: dict[str, Any]) -> Path:
+WRITTEN, MOST_WRITTEN = "files.written", 50
+
+
+def _own_files(ctx: CapabilityContext) -> dict[str, str]:
+    """The files that were written here, with the fingerprint of what they held then."""
+    row = ctx.app.db.conn.execute("SELECT value FROM session_state WHERE key = ?", (WRITTEN,)).fetchone() if ctx.app else None
+    return json.loads(row[0]) if row else {}
+
+
+def _keep_as_own(ctx: CapabilityContext, path: Path) -> None:
+    if not ctx.app:
+        return
+    kept = _own_files(ctx)
+    kept.pop(str(path), None)
+    kept[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+    ctx.app.db.conn.execute("INSERT OR REPLACE INTO session_state(key, value) VALUES(?, ?)", (WRITTEN, json.dumps(dict(list(kept.items())[-MOST_WRITTEN:]))))
+    ctx.app.db.conn.commit()
+
+
+def _is_own(ctx: CapabilityContext, path: Path) -> bool:
+    """Written here, and by nobody else since. Only such a file may be written anew."""
+    return path.is_file() and not path.is_symlink() and _own_files(ctx).get(str(path)) == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _new_text(args: dict[str, Any], ctx: CapabilityContext) -> Path:
     path = Path(args["path"])
     _movable(path)
     if path.suffix.lower() not in WRITES:
         raise CapabilityError(f"the name has to end in {', '.join(WRITES)}")
     if path.exists() or path.is_symlink():
-        raise CapabilityError(f"{path.name} is there already, and nothing is overwritten")
+        own = _is_own(ctx, path)
+        if not own or not args.get("again"):
+            raise CapabilityError(f"{path.name} is there already, and nothing is overwritten" + (". You wrote it, and nobody changed it since: with again=true it gets the new text" if own else ""))
     if not path.parent.is_dir():
         raise CapabilityError(f"there is no folder {path.parent}")
     return path
 
 
 def _new_text_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    path = _new_text(args)
+    path = _new_text(args, ctx)
+    before = path.read_text(encoding="utf-8") if path.exists() else None
     try:
-        with path.open("x", encoding="utf-8") as file:  # "x" fails when the name was taken meanwhile
+        with path.open("x" if before is None else "w", encoding="utf-8") as file:  # "x" fails when the name was taken meanwhile
             file.write(args["text"].rstrip("\n") + "\n")
     except OSError as exc:
         raise CapabilityError(f"it could not be written: {exc.strerror}") from exc
+    _keep_as_own(ctx, path)
+    if before is not None:
+        return {"path": str(path), "_undo": [{"kind": "file_restore", "path": str(path), "content": before}], "_undo_summary": f"write {path.name} anew"}
     return {"path": str(path), "_undo": [{"kind": "trash", "path": str(path)}], "_undo_summary": f"write {path.name}"}
 
 
@@ -436,9 +467,10 @@ def opening_capabilities() -> list[Capability]:
             verify_fn=lambda ctx, args, output: VerificationResult(not set(output["stopped"]) & set(_waiting(ctx)), "looked at the printer's list"),
             answer_fn=lambda ctx, args, output: f"Stopped. {'It is' if len(output['stopped']) == 1 else 'They are'} not printed any further.", phrases=("stop printing", "cancel the print", "cancel printing", "print job"), **shared),
         Capability(
-            id="files.write", description="Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed.",
-            args={"path": ArgSpec("str", "the new file, such as ~/Documents/shopping list.txt", required=True), "text": ArgSpec("text", "all that is in it, a list with one thing on each line", required=True, max_length=20_000)},
-            permission="write a new file", idempotency="not safe to repeat", rollback="?undo", preview_fn=lambda args, ctx: {"mutates": True, "effect": f"write the new file {_new_text(args)}"},
+            id="files.write", description="Write a new text file for the owner: a list, a letter or notes that they want as a file. An existing file is never changed, except one that you wrote (again).",
+            args={"path": ArgSpec("str", "the new file, such as ~/Documents/shopping list.txt", required=True), "text": ArgSpec("text", "all that is in it, a list with one thing on each line", required=True, max_length=20_000),
+                  "again": ArgSpec("bool", "true to replace your own file")},
+            permission="write a new file", idempotency="not safe to repeat", rollback="?undo", preview_fn=lambda args, ctx: {"mutates": True, "effect": (lambda path: f"{'write anew' if path.exists() else 'write the new file'} {path}")(_new_text(args, ctx))},
             run_fn=_new_text_run, verify_fn=_written, answer_fn=lambda ctx, args, output: f"{Path(output['path']).name} is written. ?undo takes it back.",
             phrases=("write to a file", "text file", "save as a file", "write a file"), **shared),
         Capability(

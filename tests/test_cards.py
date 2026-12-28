@@ -83,6 +83,7 @@ ASKED = {
     "screen.copy": {"text": "some words"},
     "screen.lock": {},
     "screen.set_brightness": {"percent": 40},
+    "screen.set_size": {"size": "bigger"},
     "screen.set_theme": {"look": "dark"},
     "screen.shot": {},
     "service.restart": {"service": "nginx"},
@@ -136,7 +137,7 @@ class CardTests(LibraryCase):
         self.addCleanup(patch.stop)
         self.programs.update(wpctl=lambda *_: "Volume: 0.40", busctl=self.busctl, nmcli=lambda *_: "enabled", qdbus6=self.qdbus6, journalctl=lambda *_: "\n".join(self.log),
                              bluetoothctl=lambda *said: "Powered: yes" if said[0] == "show" else "Device AA:BB:CC:DD:EE:FF Test Buds" if said[-1] == "Paired" else "")
-        self.programs.update(powerprofilesctl=lambda *said: "balanced" if said[0] == "get" else "  performance:\n* balanced:\n  power-saver:", spectacle=lambda *_: "", mkdir=lambda *_: "", gio=lambda *_: "", **{"plasma-apply-colorscheme": lambda *_: " * BreezeLight (current color scheme)"})
+        self.programs.update(powerprofilesctl=lambda *said: "balanced" if said[0] == "get" else "  performance:\n* balanced:\n  power-saver:", spectacle=lambda *_: "", mkdir=lambda *_: "", gio=lambda *_: "", **{"kscreen-doctor": lambda *_: '{"outputs": [{"name": "eDP-1", "enabled": true, "connected": true, "scale": 1.25, "priority": 1}]}', "plasma-apply-colorscheme": lambda *_: " * BreezeLight (current color scheme)"})
         self.log = []
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.home)  # a model may only name files in the folder that Sakura was opened in

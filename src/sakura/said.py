@@ -345,6 +345,8 @@ _IN_WORDS = re.compile(rf"\b(?:(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m1>
 def the_day_meant(text: str, today: date) -> str:
     """The date of a weekday that was said, for the model: it thinks for half a minute about "next Friday", and then not the same in each step. Empty when no day to come is meant."""
     named = {each.capitalize() for each in re.findall(r"\b(" + "|".join(WEEK) + r")\b(?!'s)", text, re.I)}
+    if len(named) == 1 and (gone := _day_gone(text, today)):
+        return f"Sakura: the {WEEK[gone.weekday()]} the user speaks of is over: it was {gone}, {gone.day} {_MONTHS[gone.month - 1].capitalize()}. Use this date."
     if len(named) != 1 or re.search(r"\b(?:last|past|before|after|except|until|till|since|every|each|not|from|week|weeks|than|was|were|did|had|ago|yesterday)\b", text, re.I):
         return ""
     [name] = named
@@ -363,15 +365,53 @@ def mail_names_another_day(args: dict[str, Any], today: date) -> str:
     return f"The mail names another day than the calendar step, which is on {meant}. Today is {WEEK[today.weekday()]} {today}. Nothing was done. Find out which day is right, use it in every step, and call it again."
 
 
-def not_past(text: str, args: dict[str, Any], today: date) -> str:
-    """The words for the model when somebody said yesterday and the call has a day that is still to come, as from a wrong year."""
-    if not re.search(r"\byesterday\b", text, re.I) or re.search(r"\b(?:tomorrow|next|until|till|by|due|back|" + "|".join(WEEK) + r")\b", text, re.I):
-        return ""
+# What somebody has done before they write, and what lies in the envelope. A model likes to fill a letter with it.
+CLAIMED = re.compile(r"[^.!?\n]*\b(?:(?:I|we)(?:['’]ve| have)(?: (?:also|already|since|now))* (?P<did>tried|checked|enclosed|attached|paid|called|contacted|informed|spoken|reported|asked|visited|included|restarted|reset|tested|returned|signed|waited|sent)|(?P<with>enclosed|attached) (?:is|are|you))\b[^.!?\n]*[.!?]?", re.I)
+_LETTER = re.compile(r"\b(?:dear|hi|hello|regards|sincerely|yours)\b", re.I)
+
+
+def made_up(heard: str, args: dict[str, Any]) -> str:
+    """The words for the model when a letter in the owner's name says that they did something which they never mentioned. Empty when it does not."""
+    texts = [str(args[name]) for name in ("body", "text") if args.get(name)] + [str(each) for each in args.get("steps") or [] if str(each).startswith(("drafts.write ", "drafts.change ", "files.write "))]
+    known = heard.lower()
+    for letter in texts:
+        if not _LETTER.search(letter):
+            continue
+        for match in CLAIMED.finditer(letter):
+            if (match["did"] or match["with"]).lower()[:4] not in known:
+                return f"The letter says “{match[0].strip()[:200]}”, and the user did not say that. Nothing was written. Leave out all that they did not tell you, and call it again."
+    return ""
+
+
+WAS_ON = re.compile(r"\b(?:i|we|he|she|they)(?:'ve| have| has)? (?:just |already )?(?:paid|spent|bought|sent|called|met|went|did|had|was|were|took|got|gave|saw|visited|finished|slept|lent|borrowed|ordered|booked|signed|moved|renewed)\b[^.!?]*?\b(?:on|last) (?P<day>" + "|".join(WEEK) + r")\b", re.I)
+
+
+def _day_gone(text: str, today: date) -> date | None:
+    """The day of "I paid the rent on Friday": the last Friday before today."""
+    found = WAS_ON.search(text)
+    if not found or re.search(r"\b(?:tomorrow|next|until|till|by|due|back|will)\b", text, re.I):
+        return None
+    weekday = [each.lower() for each in WEEK].index(found["day"].lower())
+    return today - timedelta(days=(today.weekday() - weekday - 1) % 7 + 1)
+
+
+def _dates_in(args: dict[str, Any]) -> list[str]:
+    """Every full date in a call, as 2027-01-01."""
     whole = " ".join(str(value) for value in args.values())
     found = re.findall(r"\b20\d\d-[01]\d-[0-3]\d\b", whole)
     for match in re.finditer(_IN_WORDS.pattern + r",? (?P<year>20\d\d)\b", whole, re.I):
         found.append(f"{match['year']}-{_MONTHS.index((match['m1'] or match['m2']).lower()) + 1:02d}-{int(match['d1'] or match['d2']):02d}")
-    if not (ahead := [each for each in found if _is_day(each) and date.fromisoformat(each) > today]):
+    return [each for each in found if _is_day(each)]
+
+
+def not_past(text: str, args: dict[str, Any], today: date) -> str:
+    """The words for the model when somebody said yesterday and the call has a day that is still to come, as from a wrong year."""
+    if last := _day_gone(text, today):
+        ahead = [each for each in _dates_in(args) if date.fromisoformat(each) > today and date.fromisoformat(each).weekday() == last.weekday()]
+        return f"{ahead[0]} is still to come, but the user speaks of a {WEEK[last.weekday()]} that is over, which was {last}. Nothing was done. Call it again with that date." if ahead else ""
+    if not re.search(r"\byesterday\b", text, re.I) or re.search(r"\b(?:tomorrow|next|until|till|by|due|back|" + "|".join(WEEK) + r")\b", text, re.I):
+        return ""
+    if not (ahead := [each for each in _dates_in(args) if date.fromisoformat(each) > today]):
         return ""
     return f"{ahead[0]} is still to come, but the user said yesterday, which was {WEEK[(today.weekday() - 1) % 7]} {today - timedelta(days=1)}. Nothing was done. Call it again with that date."
 

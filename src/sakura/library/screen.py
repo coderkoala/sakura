@@ -1,5 +1,7 @@
 """Screen brightness through KDE's ScreenBrightness D-Bus service."""
 
+import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -177,6 +179,61 @@ def _(ctx, output, look):
 @set_theme.answer
 def _(ctx, output, look):
     return [f"The desktop is {look} now. Some programs follow after they are opened again."]
+
+
+def _main_screen(ctx) -> tuple[str, int]:
+    """The name of the main screen, and how large everything on it is, in percent."""
+    try:
+        found = [each for each in json.loads(kit.run(ctx, "kscreen-doctor", "-j"))["outputs"] if each.get("enabled") and each.get("connected")]
+        first = min(found, key=lambda each: each.get("priority") or 99)
+        name, percent = str(first["name"]), round(float(first["scale"]) * 100)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise kit.Fail("KDE does not say how large it shows things") from exc
+    if not re.fullmatch(r"[\w-]{1,40}", name):
+        raise kit.Fail("KDE names no screen")
+    return name, percent
+
+
+def _new_size(size: str, now: int) -> int:
+    if size.isdigit():
+        return int(size)
+    return max(75, min(300, now + (25 if size == "bigger" else -25)))
+
+
+@kit.capability(
+    "screen.set_size",
+    "Show the text and everything else on the screen bigger or smaller",
+    says=[(text.format(size), {"size": size}) for size in ("bigger", "smaller") for text in ("make the text on the screen {}", "make everything on the screen {}", "make the text {}", "make everything {}")],
+    args={"size": kit.text("bigger, smaller, or a percentage from 75 to 300", 7, pattern=r"bigger|smaller|7[5-9]|[89]\d|[12]\d\d|300")},
+    risk="modify",
+    undo="Run it again with the other word, or with the percentage that the approval card names",
+    needs={"kscreen-doctor": "libkscreen-bin"},
+)
+def set_size(ctx, size):
+    name, before = _main_screen(ctx)
+    percent = _new_size(size, before)
+    if percent != before:
+        kit.run(ctx, "kscreen-doctor", f"output.{name}.scale.{percent / 100:g}")
+    return {"before": before, "percent": percent}
+
+
+@set_size.preview
+def _(ctx, size):
+    _name, now = _main_screen(ctx)
+    return f"show everything on the screen at {_new_size(size, now)}%. It is at {now}% now"
+
+
+@set_size.check
+def _(ctx, output, size):
+    good = kit.wait(ctx, lambda: abs(_main_screen(ctx)[1] - output["percent"]) <= 1, seconds=5.0)
+    return good, f"the screen shows things at {_main_screen(ctx)[1]}%"
+
+
+@set_size.answer
+def _(ctx, output, size):
+    if output["percent"] == output["before"]:
+        return [f"It stays at {output['percent']} percent: further is not possible."]
+    return [f"Everything is at {output['percent']} percent now, before it was {output['before']}."]
 
 
 SAVER = ("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver")

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: for "I paid the rent on Friday" Sakura told the model the date of the coming Friday. Now it is the one that is over.
+- A letter or mail in your name is sent back to the model when it says that you did something which you never mentioned, such as "I have already checked the thermostat" or "I have enclosed my passbook".
+- "Make the text on the screen bigger" or "smaller", on KDE: everything on the main screen grows or shrinks by 25 points (`screen.set_size`).
+- "Make it shorter" for a text file that Sakura wrote replaces it, and "undo that" brings the old text back. A file that somebody else wrote or changed is never overwritten.
 - "Turn on dark mode" and "light mode", on KDE (`screen.set_theme`).
 - While a question is open, "print it", "close it", "make the text bigger" and "I went running for thirty minutes" are no longer lost. An error while something is heard can no longer end the listening.
 - The first spoken question after a break comes about ten seconds sooner: the model server keeps the fixed prompt in a file (about 330 MB) instead of reading it anew. To switch it on after an update: `sakura models service install`, then `sakura models service restart`.

@@ -125,6 +125,23 @@ class OpeningTests(unittest.TestCase):
         done = self.do("files.write", path=str(self.tmp / "list.txt"), text="milk\neggs")
         self.assertEqual((done.status, (self.tmp / "list.txt").read_text(), (self.tmp / "there.txt").read_text()), ("succeeded", "milk\neggs\n", "a"), done.error)
 
+    def test_only_what_was_written_here_can_be_written_anew(self):
+        letter, theirs = self.tmp / "letter.txt", self.tmp / "theirs.txt"
+        theirs.write_text("a")
+        self.assertIn("nothing is overwritten", self.ask("files.write", path=str(theirs), text="b", again=True).error)
+        self.assertEqual(self.do("files.write", path=str(letter), text="long").status, "succeeded")
+        self.assertIn("again=true", self.ask("files.write", path=str(letter), text="short").error)
+        done = self.do("files.write", path=str(letter), text="short", again=True)
+        self.assertEqual((done.status, letter.read_text()), ("succeeded", "short\n"), done.error)
+        self.assertEqual(self.do("undo.last").status, "succeeded")
+        self.assertEqual(letter.read_text(), "long\n")
+        self.do("files.write", path=str(self.tmp / "b.txt"), text="one")
+        (self.tmp / "b.txt").write_text("changed by the owner")
+        self.assertNotIn("again=true", self.ask("files.write", path=str(self.tmp / "b.txt"), text="two", again=True).error)
+        self.assertEqual((self.tmp / "b.txt").read_text(), "changed by the owner")
+        (self.tmp / "c.txt").symlink_to(letter)
+        self.assertIn("nothing is overwritten", self.ask("files.write", path=str(self.tmp / "c.txt"), text="two", again=True).error)
+
     def tools(self, **scripts):
         """Programs that only pretend, first in the PATH."""
         place = self.tmp / "fakes"

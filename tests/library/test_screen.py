@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from library_case import LibraryCase
@@ -83,6 +84,33 @@ class ThemeTests(LibraryCase):
         self.computer["scheme"] = "MyDark"  # the owner's own dark colours stay
         self.assertEqual(self._approved("screen.set_theme", {"look": "dark"}).status, "succeeded")
         self.assertEqual(self.computer["scheme"], "MyDark")
+
+
+class SizeTests(LibraryCase):
+    def setUp(self):
+        super().setUp()
+        self.computer["scale"] = 1.25
+        self.programs["kscreen-doctor"] = self.kscreen
+
+    def kscreen(self, said):
+        if said == "-j":
+            return json.dumps({"outputs": [{"name": "HDMI-A-1", "enabled": True, "connected": True, "scale": 1, "priority": 2}, {"name": "eDP-1", "enabled": True, "connected": True, "scale": self.computer["scale"], "priority": 1}]})
+        self.assertRegex(said, r"^output\.eDP-1\.scale\.")
+        self.computer["scale"] = float(said.partition("scale.")[2])
+        return ""
+
+    def test_bigger_and_smaller_and_a_percentage(self):
+        self.assertEqual(self.preview("screen.set_size", size="bigger"), "show everything on the screen at 150%. It is at 125% now")
+        self.assertEqual(self.changes("screen.set_size", size="bigger"), {"before": 125, "percent": 150})
+        self.changes("screen.set_size", size="smaller")
+        self.changes("screen.set_size", size="200")
+        self.assertEqual(self.computer["scale"], 2)
+
+    def test_it_has_an_end(self):
+        self.computer["scale"] = 3
+        self.assertEqual(self._approved("screen.set_size", {"size": "bigger"}).output, {"before": 300, "percent": 300})
+        for size in ("400", "10", "huge"):
+            self.fails("screen.set_size", size=size)
 
 
 class LockTests(LibraryCase):
