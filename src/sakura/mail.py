@@ -689,6 +689,34 @@ class MailStore:
         return [_row_mail(row) for row in rows]
 
 
+NONE_YET = "I have no mail yet. I only know messages that were brought in with: sakura mail import."
+
+
+def newest(store: "MailStore") -> dict[str, Any]:
+    """The newest message in the inbox, with how many are unread."""
+    rows = store.list(mailbox="inbox", limit=1)
+    unread = store.db.conn.execute("SELECT count(*) FROM mail_messages WHERE mailbox = 'inbox' AND unread = 1").fetchone()[0]
+    if not rows:
+        return {"found": False, "unread": 0}
+    return {"found": True, "unread": unread, **{key: rows[0].get(key) for key in ("id", "from_name", "from_email", "subject", "body", "received_at")}}
+
+
+def newest_lines(output: dict[str, Any]) -> list[str]:
+    if not output["found"]:
+        return [NONE_YET]
+    when = datetime.fromisoformat(output["received_at"]).astimezone()
+    lines = [each.strip() for each in str(output["body"] or "").splitlines() if each.strip() and not each.lstrip().startswith(">")]
+    return [f"From {output['from_name'] or output['from_email']}, {when:%A %-d %B, %H:%M}: {output['subject'] or 'no subject'}.", *(lines[:60] or ["It has no text."])]
+
+
+def unread_lines(output: dict[str, Any]) -> list[str]:
+    if not output["found"]:
+        return [NONE_YET]
+    if not output["unread"]:
+        return ["No, nothing is unread."]
+    return [f"{output['unread']} message{'s are' if output['unread'] > 1 else ' is'} unread. The newest is from {output['from_name'] or output['from_email']}: {output['subject'] or 'no subject'}."]
+
+
 def triage_lines(output: dict[str, Any]) -> list[str]:
     groups = output.get("groups") or {}
     if not output.get("count"):

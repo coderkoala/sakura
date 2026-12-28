@@ -62,12 +62,20 @@ WEEK = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sun
 _A_DAY = r"(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*"
 _COUNTED = re.compile(r"(?:every )?(?P<n>[1-9]\d{0,2}|two|three|four|six|eight|twelve|other|second) (?P<unit>minute|hour|day|week|month)s?")
 HOW_OFTEN = rf"(?:{'|'.join(EVERY)}|{_COUNTED.pattern.replace('?P<n>', '?:').replace('?P<unit>', '?:')}|{_A_DAY}(?:(?:, ?|,? and ){_A_DAY})*)"
+_ONLY_ON = rf"(?: on (?:weekdays?|{_A_DAY}(?:(?:, ?|,? and ){_A_DAY})*))?"
+HOW_OFTEN = rf"(?:{HOW_OFTEN[3:-1]}|(?:hour|{_COUNTED.pattern.split(' (?P<unit>')[0].replace('?P<n>', '?:')} (?:minute|hour)s?){_ONLY_ON})"
 OFTENEST = 300  # seconds. Something that rings more often than that is a mistake
+
+
+def _apart(every: str) -> tuple[str, str]:
+    """("2 hours", "weekday") for "2 hours on weekdays"; what comes on days alone has nothing behind."""
+    base, _, only = every.partition(" on ")
+    return base, "weekday" if only.startswith("weekday") else only
 
 
 def counted(every: str) -> tuple[int, str] | None:
     """(2, "hour") for "2 hours" and "other hour"."""
-    if not (match := _COUNTED.fullmatch(every)):
+    if not (match := _COUNTED.fullmatch(_apart(every)[0])):
         return None
     named = {"two": 2, "three": 3, "four": 4, "six": 6, "eight": 8, "twelve": 12, "other": 2, "second": 2}
     return named.get(match["n"]) or int(match["n"]), match["unit"]
@@ -82,6 +90,9 @@ def months_of(every: str) -> int | None:
 
 def days_of(every: str) -> list[int]:
     """[0, 3] for "mon,thu". Nothing for "week" and the others that are no days."""
+    base, only = _apart(every)
+    if only:
+        return [] if only == "weekday" else days_of(only)
     return [] if every in EVERY or counted(every) else sorted({next(at for at, day in enumerate(WEEK) if day.lower().startswith(each[:3])) for each in re.findall(_A_DAY, every)})
 
 
@@ -94,6 +105,9 @@ def named_days(days: list[int]) -> str:
 
 def often(every: str) -> str:
     """"weekday", or "Monday and Thursday" for "mon,thu"."""
+    base, only = _apart(every)
+    if only:
+        return f"{often(base)} on {'weekdays' if only == 'weekday' else named_days(days_of(only))}"
     if found := counted(every):
         return found[1] if found[0] == 1 else f"{found[0]} {found[1]}s"
     return named_days(days) if (days := days_of(every)) else every
@@ -101,7 +115,7 @@ def often(every: str) -> str:
 
 def _rhythm(every: str) -> dict[str, Any]:
     """The same for `day_off`."""
-    return {"workdays": every == "weekday", "days": days_of(every)}
+    return {"workdays": "weekday" in (every, _apart(every)[1]), "days": days_of(every)}
 
 
 def _seconds(every: str) -> int | None:
@@ -110,7 +124,8 @@ def _seconds(every: str) -> int | None:
         if seconds < OFTENEST:
             raise JobError("more often than every 5 minutes is too often")
         return seconds
-    return 86400 if days_of(every) else EVERY.get(every)
+    base, only = _apart(every)
+    return EVERY.get(base) if only else 86400 if days_of(every) else EVERY.get(every)
 
 
 def name_of(interval: int | None, months: int | None) -> str:
@@ -128,12 +143,15 @@ def _due(args: dict[str, Any]) -> str:
     if (every := _seconds(args.get("every", ""))) and datetime.fromisoformat(due) <= datetime.now(timezone.utc):  # eight is over today, so it begins tomorrow
         first = datetime.fromisoformat(due)
         due = (next_month(first, first.astimezone().day, months) if (months := months_of(args["every"])) else first + timedelta(seconds=every)).isoformat(timespec="seconds")
+    between, moved = _hours(args), False
+    due = in_hours(datetime.fromisoformat(due), between).isoformat(timespec="seconds") if between else due
     while day_off(datetime.fromisoformat(due), _rhythm(args.get("every", ""))):
-        due = (datetime.fromisoformat(due) + timedelta(days=1)).isoformat(timespec="seconds")
+        due, moved = (datetime.fromisoformat(due) + timedelta(days=1)).isoformat(timespec="seconds"), True
+    if between and moved:  # another day begins with its first hour
+        begin = datetime.fromisoformat(due).astimezone().replace(hour=0, minute=0)
+        due = in_hours(begin.astimezone(timezone.utc), between).isoformat(timespec="seconds")
     if datetime.fromisoformat(due) <= datetime.now(timezone.utc):
         raise JobError(f"{_local(due)} is over already")
-    if between := _hours(args):
-        due = in_hours(datetime.fromisoformat(due), between).isoformat(timespec="seconds")
     return due
 
 
@@ -196,12 +214,12 @@ def _asleep(ctx: CapabilityContext) -> str | None:
 
 def _reminded(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     job = _jobs(ctx).get(output["id"])
-    good = job["kind"] == "reminder" and job["due_at"] == output["at"] and job["payload"]["message"] == args["message"].strip() and job["interval_seconds"] == _seconds(args.get("every", "")) and job["payload"].get("days", []) == days_of(args.get("every", "")) and bool(job["payload"].get("workdays")) == (args.get("every") == "weekday") and bool(job["payload"].get("month_day")) == (months_of(args.get("every", "")) is not None) and job["payload"].get("between") == _hours(args)
+    good = job["kind"] == "reminder" and job["due_at"] == output["at"] and job["payload"]["message"] == args["message"].strip() and job["interval_seconds"] == _seconds(args.get("every", "")) and job["payload"].get("days", []) == days_of(args.get("every", "")) and bool(job["payload"].get("workdays")) == _rhythm(args.get("every", ""))["workdays"] and bool(job["payload"].get("month_day")) == (months_of(args.get("every", "")) is not None) and job["payload"].get("between") == _hours(args)
     return VerificationResult(good, "the reminder is set" if good else "the reminder is not as it was asked for")
 
 
 def _coming(ctx: CapabilityContext) -> list[dict[str, Any]]:
-    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"], **({"alarm": True} if each["payload"].get("alarm") else {}), **({"every": name} if (name := "weekday" if each["payload"].get("workdays") else named_days(each["payload"]["days"]) if each["payload"].get("days") else name_of(each["interval_seconds"], each["payload"].get("months", 1) if each["payload"].get("month_day") else None) + (f" between {' and '.join(each['payload']['between'])}" if each["payload"].get("between") else "")) else {})} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
+    rows = [{"id": each["id"], "message": str(each["payload"]["message"]), "at": each["due_at"], **({"alarm": True} if each["payload"].get("alarm") else {}), **({"every": name} if (name := often(name_of(each["interval_seconds"], None) + _only_on(each["payload"])) + (f" between {' and '.join(each['payload']['between'])}" if each["payload"].get("between") else "") if (each["interval_seconds"] or 86400) < 86400 else "weekday" if each["payload"].get("workdays") else named_days(each["payload"]["days"]) if each["payload"].get("days") else name_of(each["interval_seconds"], each["payload"].get("months", 1) if each["payload"].get("month_day") else None) + (f" between {' and '.join(each['payload']['between'])}" if each["payload"].get("between") else "")) else {})} for each in _jobs(ctx).list("scheduled", limit=500) if each["kind"] == "reminder"]
     return sorted(rows, key=lambda each: each["at"])
 
 
@@ -291,6 +309,10 @@ def _moved_to(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any])
     return due.isoformat(timespec="seconds")
 
 
+def _only_on(payload: dict[str, Any]) -> str:
+    return " on weekday" if payload.get("workdays") else f" on {','.join(WEEK[each][:3].lower() for each in payload['days'])}" if payload.get("days") else ""
+
+
 def _whole_rhythm(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, Any]) -> dict[str, Any]:
     """Of how often and in which hours, what was not said stays as it was."""
     if not args.get("every") and not args.get("between"):
@@ -299,7 +321,11 @@ def _whole_rhythm(ctx: CapabilityContext, args: dict[str, Any], old: dict[str, A
     if not args.get("every"):
         if not job["interval_seconds"] or job["interval_seconds"] >= 86400:
             raise JobError(f"{old['message']!r} does not come every hour or every few hours, so it has no hours of the day")
-        args = {**args, "every": name_of(job["interval_seconds"], None)}
+        args = {**args, "every": name_of(job["interval_seconds"], None) + _only_on(job["payload"])}
+    elif (args["every"] == "weekday" or days_of(args["every"]) and not _apart(args["every"])[1]) and not args.get("when") and (job["interval_seconds"] or 86400) < 86400:
+        args = {**args, "every": f"{name_of(job['interval_seconds'], None)} on {args['every']}"}  # "only on Monday": still every two hours
+    elif (_seconds(args["every"]) or 86400) < 86400 and not _apart(args["every"])[1]:
+        args = {**args, "every": args["every"] + _only_on(job["payload"])}
     if not args.get("between") and (hours := job["payload"].get("between")) and (_seconds(args["every"]) or 86400) < 86400:
         args = {**args, "between": "-".join(hours)}
     return args
@@ -799,7 +825,7 @@ def doing_capabilities() -> list[Capability]:
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
         make("reminder.set", "Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For \"remind me to ...\", not the calendar.",
              {"message": ArgSpec("str", "what to be reminded of, in the owner's words and in the language of this request", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),
-              "every": ArgSpec("str", "only when it repeats: hour, 2 hours, day, 3 days, weekday (Monday to Friday), week, 2 weeks, month (when is its next date), year, or days: mon,thu", pattern=HOW_OFTEN, max_length=80),
+              "every": ArgSpec("str", "only when it repeats: hour, 2 hours, hour on weekdays, day, 3 days, weekday (Monday to Friday), week, 2 weeks, month (when is its next date), year, or days: mon,thu", pattern=HOW_OFTEN, max_length=80),
               "between": ArgSpec("str", "only for hours or minutes: the hours of the day in which it comes, 09:00-17:00", pattern=r"\d{1,2}:\d{2}-\d{1,2}:\d{2}"),
               "alarm": ArgSpec("bool", "it rings until it is stopped: for \"wake me up\" and \"set an alarm\"")},
              _remind_effect, _remind, _reminded,

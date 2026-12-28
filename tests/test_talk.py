@@ -1401,6 +1401,38 @@ class ApprovalTests(TalkCase):
             self.assertEqual((done.status, (done.output or {}).get("every")), ("succeeded", every), done.error)
         self.assertIn("no hours of the day", move(between="9:00-16:00").error)
 
+    def test_certain_hours_on_certain_days(self):
+        talking = self.talk()
+        self.assertRegex(talking._at_once("Remind me to stretch every two hours on weekdays between nine and five."), r"^I will remind you every 2 hours on weekdays between 09:00 and 17:00, first ")
+        self.assertRegex(talking._at_once("Remind me every hour on Monday and Thursday to stand up."), r"^I will remind you every hour on Monday and Thursday, first ")
+        for job in (each for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"):
+            due = datetime.fromisoformat(job["due_at"])
+            for _ in range(60):
+                here = due.astimezone()
+                if job["payload"].get("workdays"):
+                    self.assertTrue(here.weekday() < 5 and "09:00" <= f"{here:%H:%M}" <= "17:00", here)
+                else:
+                    self.assertIn(here.weekday(), (0, 3))
+                due = next_time(due, job["interval_seconds"], job["payload"])
+        told = answer_now(self.app, "What reminders do I have?").answer
+        self.assertIn("every 2 hours on weekdays between 09:00 and 17:00", told)
+        self.assertIn("every hour on Monday and Thursday", told)
+        done = self.app.executor.execute("reminder.move", {"what": "Stretch", "between": "10:00-16:00"}, actor="user", source="deterministic", ctx=self.app.executor.context())
+        self.assertEqual(done.output["every"], "2 hours on weekdays between 10:00 and 16:00", done.error)
+        done = self.app.executor.execute("reminder.move", {"what": "Stretch", "every": "mon,wed"}, actor="user", source="deterministic", ctx=self.app.executor.context())
+        self.assertEqual(done.output["every"], "2 hours on Monday and Wednesday between 10:00 and 16:00", done.error)
+        done = self.app.executor.execute("reminder.move", {"what": "Stretch", "every": "mon,wed", "when": "10:00"}, actor="user", source="deterministic", ctx=self.app.executor.context())
+        self.assertEqual(done.output["every"], "Monday and Wednesday", done.error)
+
+    def test_the_newest_mail_is_read_at_once(self):
+        self.assertIn("I have no mail yet", answer_now(self.app, "Read me the latest email.").answer)
+        self.assertIn("I have no mail yet", answer_now(self.app, "Do I have any new mail?").answer)
+        self.app.mail.add(from_email="old@example.com", subject="Old", body="Old text", received_at="2026-12-01T08:00:00+00:00")
+        self.app.mail.add(from_email="asha@example.com", from_name="Asha", subject="Lunch", body="Are you free on Friday?\n> earlier words\nAsha", received_at="2026-12-28T08:00:00+00:00")
+        self.assertRegex(answer_now(self.app, "Read me the latest email.").answer, r"^From Asha, .*: Lunch\.\nAre you free on Friday\?\nAsha$")
+        self.assertEqual(answer_now(self.app, "Do I have any new mail?").answer, "2 messages are unread. The newest is from Asha: Lunch.")
+        self.assertTrue(self.app.registry.get("mail.newest").model_local_only)
+
     def test_an_event_every_two_weeks(self):
         first = date.today() + timedelta(days=5)
         done = self.app.executor.execute("calendar.add_event", {"summary": "Team", "start": f"{first}T10:00", "end": f"{first}T11:00", "repeats": "2 weeks"}, actor="user", source="deterministic", ctx=self.app.executor.context())

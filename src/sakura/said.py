@@ -112,6 +112,10 @@ def _on_days(text: str) -> tuple[str, str] | None:
 
 def _again(text: str) -> tuple[str, str] | None:
     """The first time and how often, from "every morning at eight" and "every Friday at 5 pm"."""
+    text = " ".join(text.split())
+    if (match := re.fullmatch(rf"(every (?:[\w-]+ )?(?:minute|hour)s?),? (?:(?:on|from) )?(weekdays|work ?days|monday (?:to|till|until|through) friday|{_DAY}s?(?:(?:, | and |, and ){_DAY}s?)*)", text, re.I)) and (every := _again(match[1])):
+        days = re.findall(_DAY, match[2].lower())
+        return every[0], every[1] + " on " + ("weekday" if not days or re.search(r"\b(?:to|till|until|through)\b", match[2]) else ",".join(each[:3] for each in days))
     if match := re.fullmatch(r"every ([\w-]+) (minute|hour)s?", text.lower().strip()):  # begins that much later: "every two hours"
         count = int(match[1]) if match[1].isdigit() else 2 if match[1] in ("other", "second") else number(match[1])
         minutes = (count or 0) * (60 if match[2] == "hour" else 1)
@@ -255,7 +259,7 @@ def reminder(text: str) -> dict[str, Any] | None:
     if (window := _HOURS.search(rest)) and (hours := _day_hours(window)) is None:
         return None
     if hours:
-        rest = (rest[:window.start()] + rest[window.end():]).strip()
+        rest = " ".join((rest[:window.start()] + rest[window.end():]).split())
         again = re.fullmatch(r"(?:to (?P<a>.+?) (?P<b>every .+)|(?P<c>every .+?),? to (?P<d>.+))", rest, re.I)
         if not again or not (each := _again(again["b"] or again["c"])) or not each[0].startswith("+"):
             return None
