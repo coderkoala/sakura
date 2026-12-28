@@ -111,6 +111,7 @@ ON_OFF = re.compile(r"(?:turn|switch) (?:it|that)(?: back)? (?P<way>on|off)(?: a
 CALL_OFF = re.compile(r"(?:(?:oh|no|wait|please|sorry|actually) )*(?:no|wait|hold on|abort|don'?t|do not|(?:don'?t|do not) (?:do (?:it|that)|restart|shut (?:it )?down|turn (?:it )?off)|stop(?: it| that| now)?|(?:cancel|stop|abort)(?: (?:that|it|the (?:shut ?down|restart|reboot)))?|never ?mind|(?:leave|keep) (?:it|the computer) on|stay on)(?: please| now| again)?")
 PLAY = re.compile(r"(?:(?:and|now|then|and now|and then) )?play (?:me )?(?P<what>(?!(?:it|this|that|them|these|those|one|again)\b|(?:the |a |my )?(?:next|previous|last|video|film|movie|game)\b).+)")
 SOON_OFF = timedelta(minutes=3)
+SCRAPS = 8.0  # decibels below the voice of who speaks with her: over music that is what is left of a song
 CUT_NAME = re.compile(r"(?:hey )?\w?(?P<end>[a-z]{3}),\s+(?=\w)", re.I)
 A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
 ASKS_NICELY = re.compile(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
@@ -550,6 +551,13 @@ class Talk:
 
     # while Sakura thinks or speaks
 
+    def _called(self, text: str) -> str | None:
+        name = self.name or "sakura"
+        asked = called(text, name)
+        if asked is None and name == "sakura" and (maybe := called_over_music(text)) is not None and self.ears.over_music():
+            return maybe
+        return asked
+
     def _beside(self, event: dict[str, Any]) -> bool:
         done = self._meanwhile(event)
         if done and event["event"] == "heard":
@@ -565,7 +573,7 @@ class Talk:
         if self._far(event):
             return True
         text, saying = words(event["text"]), words(self.ears.saying)
-        asked = called(event["text"], self.name or "sakura")
+        asked = self._called(event["text"])
         if asked is None and self.ears.saying and self.ears.hears_only_others and (cut := CUT_NAME.match(event["text"])) and (self.name or "sakura").endswith(cut["end"].lower()):
             asked = event["text"][cut.end():]  # over her own voice the beginning is lost: "Sura, what is due today?"
             asked = asked[:1].upper() + asked[1:]
@@ -607,7 +615,9 @@ class Talk:
     def _far(self, event: dict[str, Any]) -> bool:
         """Whether this is a television, or somebody at the other end of the room: much quieter than who speaks with her. Her name counts from anywhere."""
         level = event.get("level")
-        return self._near is not None and level is not None and level < self._near - FAR and called(event["text"], self.name or "sakura") is None
+        if self._near is None or level is None or level >= self._near - SCRAPS or called(event["text"], self.name or "sakura") is not None:
+            return False
+        return level < self._near - FAR or self.ears.over_music()
 
     def _stop(self) -> None:
         if self._token is not None:
@@ -1184,9 +1194,7 @@ class Talk:
         """Hands free. Only what follows the name is for Sakura; the rest is dropped here and shown or kept nowhere."""
         while True:
             heard = self.hear(3600, anybody=True)
-            text = called(heard, self.name or "sakura") if heard else None
-            if heard and text is None and (self.name or "sakura") == "sakura" and (maybe := called_over_music(heard)) is not None and self.ears.over_music():
-                text = maybe
+            text = self._called(heard) if heard else None
             if heard and self._for_the_alarm(text or heard):
                 continue
             if heard and self._keeps_on(text or heard):  # without her name and on a locked screen too: it only keeps the computer on, and there is a minute for it

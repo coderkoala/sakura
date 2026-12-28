@@ -343,8 +343,8 @@ class Ears:
     def feed(self, sound: bytes) -> None:
         self.sent += len(sound) / 2 / RATE
         if self._tracks is not None and (both := self._tracks.take(len(sound))):
-            others = not self.saying and self.sent > self.spoke_until + 0.5  # for her own voice the sound server's way is better
-            self._send(b"T", struct.pack("<I", others) + sound + both[0] + both[1])
+            silent = 1 if not self.saying and self.sent > self.spoke_until + 0.5 else 0 if self.attentive else 2
+            self._send(b"T", struct.pack("<I", silent) + sound + both[0] + both[1])
             return
         self._send(b"A", sound)
 

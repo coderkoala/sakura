@@ -1,6 +1,7 @@
 """Music and films get quieter while Sakura is spoken to and while she answers, and come back afterwards.
 
-The sound server remembers how loud each program was, also after it was closed. So what was lowered is written down until it is back as it was."""
+The sound server remembers how loud each program was, also after it was closed, and mostly for all programs of a kind: what is lowered for one music player
+is low for the next one that starts. So what was lowered is written down until it is back as it was."""
 
 import json
 import threading
@@ -12,7 +13,7 @@ from typing import Any
 
 OWN = frozenset({"pw-play", "pw-cat", "pw-record", "paplay", "parec", "aplay", "arecord", "speech-dispatcher"})  # what Sakura speaks, rings and listens with
 SHARE = 0.5  # of the slider: about 18 decibels less
-AFTER, THINKS, AGAIN = 2.0, 8.0, 5.0  # seconds: once she has ended, while she thinks, and until a program that was away is looked for again
+AFTER, THINKS, AGAIN, MORE = 2.0, 8.0, 5.0, 1.0  # seconds: once she has ended, while she thinks, until a program that was away is looked for again, and until one that has just begun is lowered too
 
 
 class Others:
@@ -20,6 +21,7 @@ class Others:
         self._ask, self._keep = ask, keep
         self._lock = threading.Lock()
         self._until, self._awake, self._ended, self._low = 0.0, threading.Event(), False, False
+        self._looked = 0.0
         self._left: list[dict[str, Any]] = []  # what is lowered, or was when its program went away
         with suppress(OSError, ValueError):
             read = json.loads(keep.read_text())
@@ -27,7 +29,7 @@ class Others:
         threading.Thread(target=self._watch, daemon=True).start()
 
     def something_plays(self) -> bool:
-        return any(not each["silent"] for each in self._playing())
+        return any(not each["silent"] and not each["own"] for each in self._playing())
 
     def lower(self, seconds: float = THINKS) -> None:
         """From now on, for this long unless it is said again."""
@@ -50,7 +52,7 @@ class Others:
             with self._lock:
                 if self._ended:
                     return
-                if wait > 0 and not self._low:
+                if wait > 0 and (not self._low or time.monotonic() > self._looked + MORE):
                     self._take()
                 elif wait <= 0 and (self._low or self._left):
                     self._give_back()
@@ -70,8 +72,8 @@ class Others:
             about = row.get("properties") or {}
             app = str(about.get("application.name") or "")  # without one it is a part of the sound server
             volume = [int(each["value"]) for each in (row.get("volume") or {}).values() if str(each.get("value", "")).isdigit()]
-            if app and volume and not app.startswith(tuple(OWN)):
-                out.append({"index": row.get("index"), "app": app, "volume": volume, "silent": bool(row.get("corked") or row.get("mute"))})
+            if app and volume:
+                out.append({"index": row.get("index"), "app": app, "role": str(about.get("media.role") or "").lower(), "own": app.startswith(tuple(OWN)), "volume": volume, "silent": bool(row.get("corked") or row.get("mute"))})
         return out
 
     def _in_a_call(self) -> bool:
@@ -87,17 +89,22 @@ class Others:
         self._ask("set-sink-input-volume", str(index), *map(str, volume))
 
     def _take(self) -> None:
-        self._low = True
-        playing = [each for each in self._playing() if not each["silent"]]
+        self._low, self._looked = True, time.monotonic()
+        every = self._playing()
+        playing = [each for each in every if not each["silent"] and not each["own"] and not any(self._is_low(each, one) or each["index"] == one["index"] for one in self._left)]  # not twice
         if not playing or self._in_a_call():
             return
         for each in playing:
-            if any(one["app"] == each["app"] and one["low"] == each["volume"] for one in self._left):
-                continue  # still low from the last time
             low = [int(one * SHARE) for one in each["volume"]]
-            self._left.append({"index": each["index"], "app": each["app"], "was": each["volume"], "low": low})
+            self._left.append({"index": each["index"], "app": each["app"], "role": each["role"], "beside": [one["index"] for one in every if one["index"] != each["index"]], "was": each["volume"], "low": low})
             self._note()  # first, so that it comes back even when Sakura is killed right now
             self._set(each["index"], low)
+
+    @staticmethod
+    def _is_low(each: dict[str, Any], one: dict[str, Any]) -> bool:
+        """Whether this stream is as quiet as that program was made: the same one, or a later one of its kind."""
+        kind = each["app"] == one["app"] or bool(each["role"]) and each["role"] == one.get("role") and each["index"] not in one.get("beside", ())
+        return kind and each["volume"][:1] == one["low"][:1]
 
     def _give_back(self) -> None:
         self._low = False
@@ -105,11 +112,10 @@ class Others:
             return
         playing, still = self._playing(), []
         for one in self._left:
-            same = [each for each in playing if each["app"] == one["app"]]
-            low = [each for each in same if each["volume"] == one["low"]]  # also a new stream of this program: it starts as the last one ended
+            low = [each for each in playing if self._is_low(each, one)]
             for each in low:
-                self._set(each["index"], one["was"])
-            if not same:
+                self._set(each["index"], one["was"] if len(one["was"]) == len(each["volume"]) else one["was"][:1])
+            if not low and not any(each["app"] == one["app"] for each in playing):
                 still.append(one)  # the program is away. It would start low
         self._left = still
         self._note()

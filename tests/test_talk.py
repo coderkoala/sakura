@@ -360,6 +360,14 @@ class ConversationTests(TalkCase):
                 self.talk()._at_once(text)
                 self.assertEqual(execute.call_args.args[:2], ("player.control", {"action": action}))
 
+    def test_scraps_of_a_song_are_nobody(self):
+        talking = self.talk()
+        talking._near = -22.0
+        for music, level, text, wanted in ((True, -32.0, "Look at the stars.", True), (True, -26.0, "Next song.", False), (True, -32.0, "Hey Sakura, next song.", False), (False, -32.0, "Next song.", False)):
+            with self.subTest(text, level=level, music=music):
+                self.mouth.music = music
+                self.assertIs(talking._far({"event": "heard", "text": text, "level": level}), wanted)
+
     def test_what_is_left_of_her_name_counts_only_while_music_plays(self):
         for text, asked in (("Pain Sakura next song.", "Next song."), ("Hang secure.", ""), ("Heng Sakura, what is it?", "What is it?"), ("Ninsecura.", ""), ("Asa Cura, stop the music.", "Stop the music."),
                             ("Some sugar in the tea.", None), ("Insecure people talk.", None), ("The secure one.", None), ("Is secure enough?", None), ("The soccer game is on.", None), ("Secure the door.", None), ("We secured it.", None)):

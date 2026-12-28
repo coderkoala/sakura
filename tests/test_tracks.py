@@ -42,13 +42,13 @@ class TracksTests(unittest.TestCase):
         self.assertIsNone(made.take(COUNT))
         made.close()
 
-    def test_her_own_voice_is_left_to_the_sound_server(self):
+    def test_the_filter_is_told_whether_she_speaks(self):
         made = ears.Ears.__new__(ears.Ears)
         made._tracks, sent = mock.Mock(), []
         made._send = lambda kind, body: sent.append((kind, body[:4]))
         made.sent, made.spoke_until = 10.0, -1.0
-        for saying, both, wanted in (("", (b"m" * COUNT, b"p" * COUNT), (b"T", b"\1\0\0\0")), ("Hello.", (b"m" * COUNT, b"p" * COUNT), (b"T", b"\0\0\0\0")), ("", None, (b"A", b"ssss"))):
-            made.saying, made._tracks.take.return_value = saying, both
+        for saying, attentive, both, wanted in (("", True, (b"m" * COUNT, b"p" * COUNT), (b"T", b"\1\0\0\0")), ("Hello.", True, (b"m" * COUNT, b"p" * COUNT), (b"T", b"\0\0\0\0")), ("Hello.", False, (b"m" * COUNT, b"p" * COUNT), (b"T", b"\2\0\0\0")), ("", True, None, (b"A", b"ssss"))):
+            made.saying, made.attentive, made._tracks.take.return_value = saying, attentive, both
             made.feed(b"s" * COUNT)
             self.assertEqual(sent[-1], wanted)
 
@@ -101,6 +101,13 @@ class WithoutTests(unittest.TestCase):
                 self.assertTrue(all(each is None or len(each) == 1600 for each in out))
                 self.assertIsNotNone(out[-1])
                 self.assertLess(np.abs(np.concatenate(out[-10:])).max(), 0.05)
+
+    def test_while_she_speaks_it_is_only_for_her_name(self):
+        self.assertFalse(self.without.good_enough(0))
+        self.left(4)
+        self.assertFalse(self.without.good_enough(0), "nothing else played before she spoke")
+        self.assertTrue(self.without.good_enough(1))
+        self.assertEqual([self.without.good_enough(each) for each in (0, 2)], [False, True])
 
     def test_silence_leaves_the_sound_as_it_came(self):
         zero = self.np.zeros(1600)

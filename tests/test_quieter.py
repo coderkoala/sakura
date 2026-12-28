@@ -16,8 +16,9 @@ class QuieterTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.keep = Path(folder.name) / "lowered.json"
         self.streams = {5: ["Elisa", 60000, False], 6: ["pw-play", 65536, False], 7: ["Firefox", 40000, True]}
+        self.roles = {5: "Music", 6: "Communication"}
         self.listening = [{"application.name": "pw-record"}, {"node.name": "sakura_microphone"}]
-        for name, value in (("AFTER", 0.05), ("AGAIN", 0.05)):
+        for name, value in (("AFTER", 0.05), ("AGAIN", 0.05), ("MORE", 0.05)):
             patch = mock.patch.object(quieter, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -27,7 +28,7 @@ class QuieterTests(unittest.TestCase):
             self.streams[int(argv[1])][1] = int(argv[2])
             return ""
         if argv[-1] == "sink-inputs":
-            return json.dumps([{"index": index, "corked": corked, "mute": False, "properties": {"application.name": app}, "volume": {"front-left": {"value": loud}, "front-right": {"value": loud}}} for index, (app, loud, corked) in self.streams.items()])
+            return json.dumps([{"index": index, "corked": corked, "mute": False, "properties": {"application.name": app, "media.role": self.roles.get(index, "")}, "volume": {"front-left": {"value": loud}, "front-right": {"value": loud}}} for index, (app, loud, corked) in self.streams.items()])
         return json.dumps([{"corked": False, "properties": each} for each in self.listening])
 
     def loud(self):
@@ -74,6 +75,26 @@ class QuieterTests(unittest.TestCase):
         time.sleep(0.2)
         self.streams[9] = ["Elisa", 30000, False]  # the sound server remembers how it was
         self.until("Elisa", 60000)
+
+    def test_another_player_of_that_kind_does_not_stay_low_either(self):
+        self.streams[8], self.roles[8] = ["Old", 30000, False], "Music"  # it was that low before
+        others = self.open()
+        others.lower(60)
+        self.until("Elisa", 30000)
+        self.until("Old", 15000)
+        self.streams[9], self.roles[9] = ["Strawberry", 30000, False], "Music"  # the sound server gives it the volume of the last one of its kind
+        del self.streams[5]
+        others.soon()
+        self.until("Strawberry", 60000)
+        self.until("Old", 30000)
+
+    def test_music_that_begins_while_she_speaks_gets_quieter_too(self):
+        kept = self.streams.pop(5)
+        others = self.open()
+        others.lower(60)
+        time.sleep(0.2)
+        self.streams[5] = kept
+        self.until("Elisa", 30000)
 
     def test_what_the_owner_sets_meanwhile_stays(self):
         others = self.open()

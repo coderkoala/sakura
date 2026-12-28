@@ -1,9 +1,12 @@
 """Turns speech into text and text into speech. Runs in an environment and a sandbox of its own, without a network: see `ears.py`.
 
 Both ways, a message is one letter, four bytes of length, and that many bytes. In: "A" sound (16 kHz, one channel, 16 bit), "J" an order,
-"T" three sounds of the same length: the microphone as the sound server cleans it, as it is, and what the loudspeaker plays. Before them a number: whether Sakura is silent.
+"T" three sounds of the same length: the microphone as the sound server cleans it, as it is, and what the loudspeaker plays. Before them a number: 1 when Sakura is silent, 0 when
+she speaks in a conversation, 2 when she speaks and only her name counts.
 Out: "J" what happened, "S" sound to play. Nothing is written anywhere: what was heard is gone as soon as it is text.
 """
+
+from __future__ import annotations
 
 import json
 import math
@@ -98,6 +101,20 @@ class Way:
         self.noise = numpy.full(block + 1, 1e-3)
         self.left, self.age = 0.0, 0
 
+    def moved(self, samples: int) -> Way:
+        """The same way, begun that much later or earlier."""
+        np, size = self.np, self.block
+        whole = np.fft.irfft(self.way, axis=1)[:, :size].ravel()
+        there = np.zeros_like(whole)
+        if samples >= 0:
+            there[samples:] = whole[: len(whole) - samples]
+        else:
+            there[:samples] = whole[-samples:]
+        new = Way(np, size, len(self.way))
+        new.way = np.fft.rfft(np.concatenate([there.reshape(-1, size), np.zeros((len(self.way), size))], axis=1), axis=1)
+        new.doubt = np.maximum(self.doubt, 0.01)
+        return new
+
     def rest(self, mic: Any, far: Any) -> tuple[Any, Any]:
         """What the microphone heard besides, and what was taken out."""
         np, size = self.np, self.block
@@ -123,7 +140,7 @@ class Without:
 
     BLOCK, PARTS = 256, 32  # half a second of the way through the room
     LEFT, HOLD = 0.1, 20  # quieter than this share of what was taken out, nobody speaks; blocks that the gate stays open
-    BEFORE, FAR, LOOK = 320, 4800, 24_000  # samples: so much before it is heard, at most, and what is compared for that
+    BEFORE, FAR, LOOK, SHORT = 320, 4800, 24_000, 9600  # samples: so much before it is heard, at most, and what is compared for that, once and later
     LASTS = 24_000  # samples after the last sound that others count as playing
     LITTLE, SOON, LATE = 0.3, 30, 200  # more than this share is left: the way may be another one now. Blocks until a new one is trusted, and until it is given up
 
@@ -133,23 +150,42 @@ class Without:
         self.way, self.other = Way(numpy, self.BLOCK, self.PARTS), None
         self.last = numpy.zeros(2 * self.BLOCK)
         self.gate, self.open, self.taken, self.kept, self.heard, self.silent = 1.0, 0, 0.0, 0.0, 0.0, self.LASTS
+        self.beside = False  # whether something else played when Sakura began to speak
         self.proven = False  # it has taken out the most of it, since something began to play
         self.mic = self.played = numpy.zeros(0)
         self.out = numpy.zeros(self.BLOCK)
         self.lately = [numpy.zeros(0), numpy.zeros(0)]  # both, as they were used
+        self.made = numpy.zeros(0)  # the last sound, also when it is not good enough to begin with
+        self.after = numpy.zeros(0)  # and what was left
+        self.since, self.at, self.fails, self.bad = 0, None, False, False  # samples since the last look; how far the two were apart then; and whether music is still in what is left
 
-    def _apart(self) -> int | None:
-        """How many samples later the microphone hears what is played; below zero when that came too late. None when it is not clear."""
-        np, (mic, played), size = self.np, self.lately, 1 << 16
+    def _apart(self, mic: Any, played: Any, sure: float = 0.2) -> int | None:
+        """How many samples later the microphone hears what is played; below zero when that came too late. None when it is not clear, or not there."""
+        np, size = self.np, 1 << 16
         both = np.fft.irfft(np.fft.rfft(mic, size) * np.conj(np.fft.rfft(played, size)))
         at = int(np.abs(both).argmax())
-        if abs(both[at]) < 0.2 * math.sqrt(float(mic @ mic) * float(played @ played)) + 1e-9:
+        if abs(both[at]) < sure * math.sqrt(float(mic @ mic) * float(played @ played)) + 1e-9:
             return None
         return at - size if at > size // 2 else at
 
+    def _look(self) -> None:
+        """Sound servers let the two slip by some milliseconds when a program starts or stops. The room is still the same, so what is known of it is moved."""
+        mic, played, after = (each[-self.SHORT :] for each in (*self.lately, self.after))
+        bad = float(after @ after) > 0.05 * float(mic @ mic) and self._apart(after, played, 0.4) is not None
+        self.fails, self.bad = bad and self.bad, bad  # what is left is loud, and is music and no voice. Twice, for the beginning of a word is easily taken for it
+        now = self._apart(mic, played)
+        if now is None or not 0 <= now <= self.FAR:
+            return
+        if self.fails and self.at is not None and now != self.at:
+            self.other = self.way.moved(now - self.at)
+            self.other.left = self.way.left
+        if self.fails and self.at is not None or not self.fails:
+            self.at = now
+
     def _line_up(self) -> None:
         """Two recordings never begin at the same moment. What is played has to come a little before it is heard, and not half a second."""
-        apart, (mic, played) = self._apart(), self.lately
+        (mic, played), self.at = self.lately, None
+        apart = self._apart(mic, played)
         self.lately = [mic[:0], played[:0]]
         if apart is None or 0 <= apart <= self.FAR:
             return
@@ -169,7 +205,7 @@ class Without:
         self.far[0] = np.fft.rfft(self.last)
         rest, echo = self.way.rest(mic, self.far)
         self.heard = 0.95 * self.heard + 0.05 * float(mic @ mic) / size
-        # Sound servers let the two slip when another program starts, and then the old way takes nothing out any more. A new one begins beside it.
+        # When the old way takes hardly anything out any more, a new one begins beside it.
         if self.other is not None:
             newer = self.other.rest(mic, self.far)
             if self.other.age > self.SOON and self.other.left < 0.6 * self.way.left:
@@ -188,6 +224,13 @@ class Without:
         before, self.gate = self.gate, want if want > self.gate else max(want, self.gate * 0.7)
         return rest * np.linspace(before, self.gate, size)
 
+    def good_enough(self, silent: int) -> bool:
+        """Whether to listen this way. While Sakura speaks, scraps of her voice are left when the two slip. In a conversation she answered them."""
+        if silent == 1:
+            self.beside = self.proven and self.silent < self.LASTS
+            return True
+        return self.beside and silent == 2
+
     def next(self, mic: Any, played: Any) -> Any | None:
         """As much sound without the music, or None when nothing plays or it is not known yet how to take it out."""
         np = self.np
@@ -203,10 +246,16 @@ class Without:
         self.mic, self.played = self.mic[used:], self.played[used:]
         if self.silent == 0 and (not self.proven or self.other is not None) and len(self.lately[0]) == self.LOOK:
             self._line_up()
+        self.after = np.concatenate([self.after, *made])[-self.SHORT :]
+        self.since += used
+        if self.silent == 0 and self.proven and self.since >= self.SHORT // 3 and len(self.after) == self.SHORT:
+            self.since = 0
+            self._look()
         self.out = np.concatenate([self.out, *made])
         out, self.out = self.out[: len(mic)], self.out[len(mic) :]
         out = np.concatenate([np.zeros(len(mic) - len(out)), out])
-        return out if self.proven and self.silent < self.LASTS else None
+        self.made = out
+        return out if self.proven and not self.fails and self.silent < self.LASTS else None
 
 
 def main() -> None:
@@ -293,6 +342,7 @@ def main() -> None:
     def samples(sound: bytes) -> Any:
         return numpy.frombuffer(sound, dtype="<i2").astype(numpy.float32) / 32768
 
+    filtered = False
     tell(event="ready")
     source = sys.stdin.buffer
     while True:
@@ -315,9 +365,12 @@ def main() -> None:
         if detector is None:
             continue
         if head[:1] == b"T":
-            quiet, long = struct.unpack("<I", body[:4])[0], (len(body) - 4) // 3
+            silent, long = struct.unpack("<I", body[:4])[0], (len(body) - 4) // 3
             clean = without.next(samples(body[4 + long : 4 + 2 * long]), samples(body[4 + 2 * long :]))
-            new = clean.astype(numpy.float32) if quiet and clean is not None else samples(body[4 : 4 + long])
+            better = without.good_enough(silent) and clean is not None
+            if better != filtered and not near.speaking:  # not in the middle of a word: the two ways are not equally late
+                filtered = better
+            new = without.made.astype(numpy.float32) if filtered else samples(body[4 : 4 + long])
         else:
             new = samples(body)
         sound = numpy.concatenate([rest, new])
