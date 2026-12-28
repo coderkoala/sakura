@@ -631,7 +631,7 @@ def _redraft(args: dict[str, Any], ctx: CapabilityContext) -> tuple[dict[str, An
 
 def _redraft_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     draft, new = _redraft(args, ctx)
-    return {"mutates": True, "effect": f"change the draft to {', '.join(draft['to']) or 'nobody yet'}, {draft['subject']!r}, in your outbox. Nothing is sent", **new}
+    return {"mutates": True, "effect": f"change draft {draft['id']} to {', '.join(draft['to']) or 'nobody yet'}, {draft['subject']!r}, in your outbox. Nothing is sent", **new}
 
 
 def _redraft_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:

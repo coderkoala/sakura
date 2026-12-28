@@ -73,6 +73,7 @@ ABILITIES = (
 JUST_NOW = timedelta(minutes=10)
 MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
 MOST_TO_APPROVE = 60
+MOST_OF_A_LETTER = 200  # a mail is read out before the yes, however it ends: that is how somebody checks it who does not look at the screen
 MOST_LINES = 3
 MOST_IN_A_ROW = 15  # short things of a list, such as what to buy
 MOST_WHEN_IT_FAILS = 25
@@ -191,7 +192,7 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search )")
+REQUESTS = re.compile(r"(?:what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my)|tell me|call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take a |make an? |move the )")
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ran|walked|need to|want to|have to)\b(?: \S+){2,}")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
@@ -346,6 +347,7 @@ def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, An
         return False, []
 
 
+LETTERS = ("drafts.write", "drafts.change")
 # The effect of these is worked out from the thing itself and names its title, day and time. An ID on top says nothing to a listener; the screen shows it.
 SAYS_WHICH = {"calendar.move", "calendar.cancel", "reminder.move", "reminder.cancel"}
 _ID = r"(?:job[_ ])?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
@@ -385,6 +387,11 @@ def _spread(args: dict[str, Any]) -> dict[str, Any]:
     return {"fields": None, **{str(name): value if isinstance(value, list) and value else str(value) if value not in (None, "", [], {}) else "empty" for name, value in fields.items()}} if isinstance(fields, dict) and not set(fields) & set(args) else {}
 
 
+def _with_a_letter(payload: dict[str, Any]) -> bool:
+    steps = (payload.get("args") or {}).get("steps") if payload.get("capability_id") == PLAN_ID else None
+    return any(str(each).split(" ")[0] in LETTERS for each in steps or [payload.get("capability_id")])
+
+
 def _all_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
     """Everything that a yes would be for. Every value that the preview does not name is read out too, except the ID of something it does name."""
     preview = payload.get("preview") or {}
@@ -398,6 +405,8 @@ def _all_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = No
         args = {name: ", then ".join(_placed(str(each)) for each in value) if tool == "pdf.merge" and isinstance(value, (list, tuple)) else ", ".join(_placed(str(each)) for each in value) if isinstance(value, (list, tuple)) else value for name, value in args.items()}
         for path in sorted((each for each in args.values() if isinstance(each, str) and _placed(each) != each), key=len, reverse=True):
             effect = effect.replace(path, _placed(path))
+        if tool in LETTERS:
+            args = {name: args[name] for name in ("to", "subject", "body", *args) if name in args}  # as a letter is read
         args = {name: _placed(value) if isinstance(value, str) else "yes" if value is True else value for name, value in args.items()}
         more = [f"{name.replace('_', ' ')}: {value}" for name, value in args.items() if name not in known and not (tool == "records.log" and effect and name == "value" and str(value).startswith("+")) and value not in (None, "", [], {}, False) and not _names(effect, str(value)) and not (which and name == "what" and (MACHINE_ID.fullmatch(str(value)) or set(words(spoken(str(value), whole=True)).split()) - {"the", "my", "on", "at", "this", "next"} <= set(words(effect.replace("'", " ")).split())))]
         return ". ".join(filter(None, [effect.strip().rstrip("."), *more]))
@@ -586,7 +595,7 @@ class Talk:
         """By voice when it can be undone, on the screen when it cannot."""
         enough, values = by_voice(self.app, payload)
         about = approval_words(payload, values)
-        enough = self.aloud and enough and len(about.split()) <= MOST_TO_APPROVE
+        enough = self.aloud and enough and len(about.split()) <= (MOST_OF_A_LETTER if _with_a_letter(payload) else MOST_TO_APPROVE)
         self.tell("asks", approval_text(payload))
         if not enough:
             if self.aloud:
@@ -744,7 +753,8 @@ class Talk:
         finally:
             self._token = None
             patience.cancel()
-        said = "".join(self._shown).strip() or result.answer or result.error or ""
+        # What she writes before and after a tool comes without a space between.
+        said = re.sub(r"(?<=[a-z][.!?])(?=[A-Z][a-z']* )", " ", "".join(self._shown)).strip() or result.answer or result.error or ""
         if result.status == "cancelled":
             said = "Stopped."
         note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" else ""

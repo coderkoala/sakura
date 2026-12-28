@@ -152,6 +152,7 @@ class ArgSpec:
     schema: Any = None  # for "json", an argument of somebody else's tool: what that tool says about it,
     root: Any = None  # and the whole of what it says about its arguments
     max_length: int | None = None  # characters, for "str" and "text"
+    lines: bool = False  # for "list[str]": an item may have line breaks, as a mail in a plan does
     as_json: bool = False  # a "text" that holds a JSON object: the object itself is taken too
 
     def validate(self, name: str, value: Any) -> Any:
@@ -209,7 +210,7 @@ class ArgSpec:
             for item in value:
                 if not isinstance(item, str):
                     raise ArgValidationError(f"argument {name!r} items must be strings")
-                if "\x00" in item or "\n" in item or "\r" in item:
+                if any(ord(char) < 32 and not (self.lines and char == "\n") for char in item if char != "\t"):
                     raise ArgValidationError(f"argument {name!r} contains control characters")
                 if self.pattern is not None and re.fullmatch(self.pattern, item) is None:
                     raise ArgValidationError(f"argument {name!r} items have invalid format")

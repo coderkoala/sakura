@@ -50,7 +50,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, ProviderError
 from .service import ModelServiceError
-from .said import wrong_day
+from .said import mail_names_another_day, the_day_meant, wrong_day
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context
@@ -883,6 +883,8 @@ class Planner:
                 papers_note = ("Sakura: your answers above came from these files. Read them again for more.\n" + fence_untrusted("file_names", "\n".join(earlier)))
             elif local and piped is None and MINE.search(text) and self._allows(session_runtime)("files.read") and (papers := named([each for each in knowledge.query_terms(text) if len(each) >= 4], 3)):
                 papers_note = ("Sakura: these files of the user have a fitting name. When neither the records nor this conversation has the answer, read the one that fits.\n" + fence_untrusted("file_names", "\n".join(papers)))
+            if local and piped is None and (day := the_day_meant(text, now.astimezone().date())):
+                papers_note = "\n\n".join(filter(None, (day, papers_note)))
             system_text = self._system_prompt(resolved, rules, notes, persona=persona, aloud=aloud)
             for more in filter(None, dict.fromkeys(("\n\n".join(filter(None, (offer, papers_note))), papers_note))):  # both, or else the files alone
                 # A shelf offer is optional help; conversation history is not. On a continued conversation do not
@@ -1241,7 +1243,7 @@ class Planner:
                     tool_error(step, call.id, "not_repeated", f"this very call has already failed: {why_not}. Nothing has changed since, "
                                "so it was not run again. Try another way, or tell the user what is in the way")
                     continue
-                slip = wrong_day(text, args, datetime.now().date())
+                slip = wrong_day(text, args, datetime.now().date()) or mail_names_another_day(args, datetime.now().date())
                 if slip and slip not in slips:  # once: perhaps it is meant so
                     slips.add(slip)
                     tool_error(step, call.id, "wrong_day", slip)

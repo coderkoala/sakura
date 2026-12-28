@@ -124,9 +124,10 @@ def plan_capability(registry: CapabilityRegistry, tasks: TaskManager) -> Capabil
 
     def preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         shown = [
-            {"step": text, **capability.preview(values, ctx)}
+            {"step": text.replace("\n", " ⏎ "), **capability.preview(values, ctx)}
             for text, (capability, values) in zip(args["steps"], steps(args, ctx))
         ]
+        # A line break within a step is shown as a sign: it could look like one more step.
         names = sorted({facts["confirm"] for facts in shown if facts.get("confirm")})
         return {
             "mutates": any(facts.get("mutates") for facts in shown),
@@ -186,6 +187,7 @@ def plan_capability(registry: CapabilityRegistry, tasks: TaskManager) -> Capabil
                 "each step is a capability id, as shown in [brackets] in the other tools, then name=value for each argument",
                 required=True,
                 max_items=MAX_STEPS,
+                lines=True,
             )
         },
         risk=frozenset({"read"}),  # what a plan really does is decided by its steps

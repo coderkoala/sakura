@@ -60,6 +60,9 @@
 - New: something harmless later (`time.later`, `time.not_later`): "lock the screen in five minutes", "stop the music in half an hour". It is left out when the computer was asleep at that time.
 - New: a shutdown in so many minutes.
 - New: reminders and alarms on some weekdays only, and other days for one that is set: "not on Friday though".
+- By voice, a mail is read out in full before the yes, also together with the meeting it is about. Both needed the screen before.
+- A meeting that is in the calendar already is not entered a second time by the model.
+- Faster: the date of "next Friday" is worked out by Sakura and not by the model, and a mail that names another day than its meeting is sent back to the model.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.

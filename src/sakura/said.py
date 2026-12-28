@@ -177,7 +177,7 @@ def alarm(text: str) -> dict[str, Any] | None:
     return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": first, "alarm": True} if first else None
 
 
-LATER = re.compile(r"(?:please |can you |could you )?(?:(?P<lock>b?lock (?:the |my )?(?:screen|computer))|(?P<pause>(?:pause|stop) (?:the |my )?(?:music|video|player|song))|(?P<mute>mute (?:the |my )?(?:sound|computer|volume))|(?P<sleep>put (?:the |my |this )?(?:computer|laptop) to sleep|(?:go to )?sleep)) (?P<when>(?:in|at|tonight|tomorrow)\b.+?)(?: please)?", re.I)
+LATER = re.compile(r"(?:please |can you |could you )?(?:(?P<lock>(?:b?lock|knock) (?:the |my )?(?:screen|computer))|(?P<pause>(?:pause|stop) (?:the |my )?(?:music|video|player|song))|(?P<mute>mute (?:the |my )?(?:sound|computer|volume))|(?P<sleep>put (?:the |my |this )?(?:computer|laptop) to sleep|(?:go to )?sleep)) (?P<when>(?:in|at|tonight|tomorrow)\b.+?)(?: please)?", re.I)
 
 
 def later(text: str) -> dict[str, Any] | None:
@@ -268,3 +268,35 @@ def wrong_day(text: str, args: dict[str, Any], today: date) -> str:
             return (f"{day} is a {WEEK[day.weekday()]}, but the user said {name}. The coming {name} is {ahead}, the one before it {ahead - timedelta(days=7)}. "
                     "Nothing was done. Call it again with the right date, and give the user that date.")
     return ""
+
+
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+_IN_WORDS = re.compile(rf"\b(?:(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m1>{'|'.join(_MONTHS)})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?)\b", re.I)
+
+
+def the_day_meant(text: str, today: date) -> str:
+    """The date of a weekday that was said, for the model: it thinks for half a minute about "next Friday", and then not the same in each step. Empty when no day to come is meant."""
+    named = {each.capitalize() for each in re.findall(r"\b(" + "|".join(WEEK) + r")\b(?!'s)", text, re.I)}
+    if len(named) != 1 or re.search(r"\b(?:last|past|before|after|except|until|till|since|every|each|not|from|week|weeks|than|was|were|did|had|ago|yesterday)\b", text, re.I):
+        return ""
+    [name] = named
+    day = today + timedelta(days=(WEEK.index(name) - today.weekday() - 1) % 7 + 1)
+    return f"Sakura: {name} here is {day}, {day.day} {_MONTHS[day.month - 1].capitalize()}, the coming one. Use this date in every step and say it."
+
+
+def mail_names_another_day(args: dict[str, Any], today: date) -> str:
+    """The words for the model when a plan enters a meeting on one day and its mail invites for another one. Empty when they agree or the mail names no day."""
+    steps = [str(each) for each in args["steps"]] if isinstance(args.get("steps"), list) else []
+    days = {date.fromisoformat(match[1]) for each in steps if each.startswith("calendar.add_event ") and (match := re.search(r"\bstart=['\"]?(\d{4}-[01]\d-[0-3]\d)", each)) and _is_day(match[1])}
+    named = {(int(match["d1"] or match["d2"]), _MONTHS.index((match["m1"] or match["m2"]).lower()) + 1) for each in steps if each.startswith("drafts.write ") for match in _IN_WORDS.finditer(each)}
+    if not days or not named or {(each.day, each.month) for each in days} & named:
+        return ""
+    meant = " and ".join(f"{WEEK[each.weekday()]} {each}" for each in sorted(days))
+    return f"The mail names another day than the calendar step, which is on {meant}. Today is {WEEK[today.weekday()]} {today}. Nothing was done. Find out which day is right, use it in every step, and call it again."
+
+
+def _is_day(text: str) -> bool:
+    try:
+        return bool(date.fromisoformat(text))
+    except ValueError:
+        return False

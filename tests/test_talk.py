@@ -12,7 +12,7 @@ import time
 import unittest
 from collections import deque
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -500,10 +500,58 @@ class AtOnceTests(TalkCase):
         self.assertNotIn(str(year), talk.spoken(f"It is on {datetime.now():%Y-%m-%d}."))
         self.assertEqual(said.reminder("Remind me every weekday at 9 am to stretch.")["every"], "weekday")
 
+    def test_a_meeting_and_a_mail_about_it_with_one_spoken_yes(self):
+        day = f"{datetime.now() + timedelta(days=3):%Y-%m-%d}"
+        body = "Dear Hari,\n\nI would like to meet you. " + "We have a good deal to talk about, and I have written all of it down for you. " * 4 + "\n\nBest regards"
+        steps = [f"calendar.add_event summary='Meeting with Hari' start={day}T15:00 end={day}T16:00", f'drafts.write to=hari@example.org subject="Our meeting" body="{body}"']
+
+        def ask():
+            return self.app.executor.execute("plan.run", {"steps": steps}, actor="model", source="model", ctx=self.app.executor.context())
+
+        asked = ask()
+        self.assertEqual(asked.status, "approval_required", asked.error)
+        payload = {**self.app.approvals.get(asked.approval_id), "approval_id": asked.approval_id}
+        self.assertNotIn("\n", payload["preview"]["steps"][1]["step"], "a line break could look like one more step")
+        talking = self.talk("Yes.")
+        self.assertIs(talking.approve(payload), True)
+        said = " ".join(self.mouth.spoken)
+        self.assertEqual((self.on_screen, "Best regards" in said, said.count("good deal"), said.index("Our meeting") < said.index("Dear Hari")), ([], True, 4, True))
+        self.app.approvals.approve(asked.approval_id, asked.args_digest)
+        done = self.app.executor.execute("plan.run", {"steps": steps}, actor="model", source="model", approval_id=asked.approval_id, ctx=self.app.executor.context())
+        self.assertEqual(done.status, "succeeded", done.error)
+        self.assertEqual(self.app.drafts.list()[0]["body"].count("\n\n"), 2, "the mail keeps its paragraphs")
+        self.assertIn("in the calendar already", ask().error)
+
+    def test_the_mail_names_the_day_of_the_meeting(self):
+        today = date(2026, 12, 28)
+        event = "calendar.add_event start=2027-01-01T15:00 end=2027-01-01T16:00 'summary=Meeting with Hari'"
+        for body, wrong in (("Next Friday, 8 January 2027, at 15:00", True), ("On January 8th at three", True), ("Friday, 1 January 2027", False), ("on the 1st of January, and not 8 January", False), ("Next Friday at three", False)):
+            self.assertEqual(bool(said.mail_names_another_day({"steps": [event, f"drafts.write to=Hari 'body={body}'"]}, today)), wrong, body)
+        self.assertIn("Friday 2027-01-01", said.mail_names_another_day({"steps": [event, "drafts.write 'body=On 8 January'"]}, today))
+        self.assertEqual(said.mail_names_another_day({"steps": ["drafts.write 'body=On 8 January'"]}, today), "")
+        self.assertEqual(said.mail_names_another_day({"what": "x"}, today), "")
+
+    def test_the_day_that_is_meant(self):
+        monday = date(2026, 12, 28)
+        for text, day in (("Meet Hari next Friday at three.", "2027-01-01"), ("Dentist on Monday.", "2027-01-04"), ("What is on Tuesday?", "2026-12-29")):
+            self.assertIn(day, said.the_day_meant(text, monday), text)
+        for text in ("What did I spend last Friday?", "Wake me every Monday.", "Not on Friday though.", "Friday or Saturday?", "Friday in two weeks.", "Is Friday's meeting on?", "Hello."):
+            self.assertEqual(said.the_day_meant(text, monday), "", text)
+
+    def test_a_new_request_during_a_question_is_not_lost(self):
+        for text in ("Lock the screen in two minutes.", "Turn the volume down.", "Schedule a call with Ram.", "Wake me up at six."):
+            self.assertTrue(talk.REQUESTS.match(talk.words(text)), text)
+
+    def test_a_long_plan_without_a_letter_is_for_the_screen(self):
+        steps = [f"todo.board_add name=Shopping what='something number {number} that has a rather long name to it'" for number in range(9)]
+        asked = self.app.executor.execute("plan.run", {"steps": steps}, actor="model", source="model", ctx=self.app.executor.context())
+        self.talk("Yes.").approve({**self.app.approvals.get(asked.approval_id), "approval_id": asked.approval_id})
+        self.assertEqual(self.on_screen, ["plan.run"])
+
     def test_days_and_later_in_plain_words(self):
         for text, every in (("Wake me up every weekday except Friday at 7 am.", "mon,tue,wed,thu"), ("Wake me up every Monday and Thursday at 7 am.", "mon,thu"), ("Wake me up every day but not on Saturday or Sunday at 7 am.", "mon,tue,wed,thu,fri")):
             self.assertEqual((said.alarm(text) or {}).get("every"), every, text)
-        for text, what in (("Lock the screen in five minutes.", "lock"), ("Block the screen in 50 minutes.", "lock"), ("Stop the music in half an hour.", "pause"), ("Mute the sound at 11 pm.", "mute"), ("Put the computer to sleep in twenty minutes.", "sleep")):
+        for text, what in (("Lock the screen in five minutes.", "lock"), ("Block the screen in 50 minutes.", "lock"), ("Knock the screen in two minutes.", "lock"), ("Stop the music in half an hour.", "pause"), ("Mute the sound at 11 pm.", "mute"), ("Put the computer to sleep in twenty minutes.", "sleep")):
             self.assertEqual((said.later(text) or {}).get("what"), what, text)
         for text in ("Lock the screen.", "Stop the music in the kitchen.", "Lock the screen in five minutes and call Ram.", "Shut down the computer in an hour."):
             self.assertIsNone(said.later(text), text)
