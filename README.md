@@ -16,7 +16,7 @@ $ make 2>&1 | ? why did this fail
 $ ? ssh to staging, then status, then deploy abc1234
 ```
 
-> **2.0.0-rc.1 is a release candidate.** It is a complete rewrite, and not an upgrade of 1.0.0: see
+> **2.0.0-rc.2 is a release candidate.** It is a complete rewrite, and not an upgrade of 1.0.0: see
 > [Coming from 1.x](docs/getting-started.md#coming-from-1x). Sakura is developed and tested on Linux.
 
 ## Why Sakura
@@ -35,7 +35,7 @@ $ ? ssh to staging, then status, then deploy abc1234
 You need Python 3.11 or newer, with SQLite's FTS5 (most builds have it), and Bash for the `?` shortcut.
 
 ```bash
-git clone https://github.com/coderkoala/sakura.git
+git clone --branch v2.0.0-rc.2 https://github.com/coderkoala/sakura.git
 cd sakura
 ./scripts/install.sh
 ```
@@ -46,6 +46,7 @@ Then add this line to your `~/.bashrc`, and open a new terminal:
 source ~/.config/sakura/sakura.bash
 ```
 
+This is one fixed version, and it stays that version until you [update](docs/getting-started.md#update).
 Keep the folder: the `sakura` command is a link into it. Check the result with `sakura health`. More in
 [Getting started](docs/getting-started.md).
 

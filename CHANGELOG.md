@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-rc.2 (28 December 2026)
+
+- The install instructions name one fixed version. All downloads of the setup scripts and the actions of the CI are pinned to an exact version.
 
 - [Talk with Sakura](docs/guide/talking.md): `sakura talk` for a conversation, `sakura listen on` for "Hey Sakura", with answers and reminders read out if you like.
   Speech is recognised and made on this computer, in a program without a network. Needs `scripts/install-voice.sh` once.

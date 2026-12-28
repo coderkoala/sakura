@@ -461,7 +461,7 @@ class ScreenTests(unittest.TestCase):
 
         terminal, model = self.open(reply)
         banner = terminal.expect("sakura>")
-        self.assertIn("Sakura 2.0.0-rc.1  model-a, on this computer", banner)
+        self.assertIn("Sakura 2.0.0-rc.2  model-a, on this computer", banner)
         self.assertNotIn("Active role/model", banner)
         shown = terminal.say("please look at the clock")
         self.assertRegex(shown, r"One moment\.\n✓ time\.now  0\.\d s\n\nIt is noon\.\n\n• one\n.*to the first words.*12 tokens\n")

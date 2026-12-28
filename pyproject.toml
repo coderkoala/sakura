@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sakura"
-version = "2.0.0-rc.1"
+version = "2.0.0-rc.2"
 description = "Sakura: local-first personal assistant with typed capabilities, policy, memory, jobs and shell UX"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -25,7 +25,7 @@ done
 mkdir -p "$tess" "$whisper"
 
 echo "Text recognition ..."
-fetch https://github.com/tesseract-ocr/tessdata_fast/raw/main/nep.traineddata "$tess/nep.traineddata" "$nep_sum"
+fetch https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/nep.traineddata "$tess/nep.traineddata" "$nep_sum"
 
 # tesseract looks in one folder only, so English is linked in next to it.
 system=$(tesseract --list-langs 2>/dev/null | sed -n '1s/.*"\(.*\)".*/\1/p')
@@ -34,7 +34,7 @@ ln -sfn "$system/eng.traineddata" "$tess/eng.traineddata"
 
 if [ "${1:-}" != "--text-only" ]; then
   echo "Speech recognition: one model, 1 GB ..."
-  fetch "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$model" "$whisper/$model" "$model_sum"
+  fetch "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/$model" "$whisper/$model" "$model_sum"
   if [ ! -x "$whisper/whisper-cli" ]; then
     echo "Speech recognition: program ..."
     build=$(mktemp -d)

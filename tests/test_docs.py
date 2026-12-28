@@ -13,6 +13,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
+import sakura
 from sakura import cli
 from sakura.config import config_from_dict
 
@@ -107,6 +108,20 @@ class DocumentationTests(unittest.TestCase):
                     second = re.match(r" ([a-z][a-z-]*)(?= |$)", rest)
                     if below and second:
                         self.assertIn(second.group(1), below.choices)
+
+    def test_one_version_is_named_everywhere(self):
+        version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        self.assertEqual(sakura.__version__, version)
+        self.assertIn(f"## {version} (", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        for page in (ROOT / "README.md", ROOT / "docs" / "getting-started.md"):
+            named = re.findall(r"^git (?:clone --branch|checkout) v(\S+)", page.read_text(encoding="utf-8"), re.M)
+            self.assertEqual(set(named), {version}, page.name)
+
+    def test_what_is_downloaded_is_pinned(self):
+        for action in re.findall(r"uses: (\S+)", (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")):
+            self.assertRegex(action, r"@[0-9a-f]{40}$")
+        for script in sorted((ROOT / "scripts").glob("install*.sh")):
+            self.assertNotRegex(script.read_text(encoding="utf-8"), r"(?:raw|resolve)/(?:main|master)/|releases/latest", script.name)
 
     def test_every_link_leads_somewhere(self):
         for page in PAGES:

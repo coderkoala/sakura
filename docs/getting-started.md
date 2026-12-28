@@ -26,7 +26,7 @@ Everything else is optional. Sakura uses a program when it is there, and says so
 ## Install
 
 ```bash
-git clone https://github.com/coderkoala/sakura.git
+git clone --branch v2.0.0-rc.2 https://github.com/coderkoala/sakura.git
 cd sakura
 ./scripts/install.sh --dry-run     # shows what it would do
 ./scripts/install.sh
@@ -129,9 +129,13 @@ The export is not everything: see [what is in it](privacy-and-safety.md#backing-
 ```bash
 cd sakura
 sakura data export --out ~/sakura-before-update.json
-git pull
+git fetch --tags
+git checkout v2.0.0-rc.2              # the version you want
 ./scripts/install.sh
 ```
+
+Each version is a tag, listed under [Releases](https://github.com/coderkoala/sakura/releases). `git switch sakura-next` and `git pull` give you
+the newest state instead, which is not released.
 
 The database is brought up to date the next time Sakura starts. An older Sakura may not understand it afterwards, which is why the
 export comes first.
