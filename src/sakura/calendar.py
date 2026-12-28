@@ -657,6 +657,43 @@ class CalendarStore:
         write_private_text(self.path, "\r\n".join(out))
         return event
 
+    def from_now_on(self, uid: str, start: str, end: str) -> dict[str, Any]:
+        """Move this time of an event that repeats and every later one. The earlier ones stay: the old series ends, and a new one begins. Its first time."""
+        event = next((each for each in self.read_events() if each["uid"] == uid), None)
+        if event is None or "repeats" not in event:
+            raise CalendarError("this is not one time of an event that repeats")
+        base = uid.partition("#")[0]
+        entries = [each for each in self.base_events() if each["uid"] == base]
+        if len(entries) != 1 or not base.endswith("@sakura.local"):
+            raise CalendarError("this series comes from another program. Move all of its times there, or only the next one here")
+        old, default_tz = entries[0], self._default_zone()[0]
+        zone = old["_zone"]
+        was, begin, finish = datetime.fromisoformat(event["start"]).astimezone(zone), parse_datetime(start, zone, "start").astimezone(zone), parse_datetime(end, zone, "end")
+        parts = dict(each.split("=", 1) for each in old["repeats"].split(";"))
+        days = parts.get("BYDAY", "").split(",") if parts.get("BYDAY") else []
+        shift = begin.date() - was.date()
+        if "COUNT" in parts or shift.days % 7 and len(days) > 1:
+            raise CalendarError("I cannot move all of these to other days at once. Take the event out and make it anew, with its days")
+        if days and shift.days % 7:
+            parts["BYDAY"] = WEEKDAYS[begin.weekday()]
+        stamp = _iso(datetime.now(timezone.utc))
+        new = {**{key: old[key] for key in ("summary", "description", "location", "created_at")}, "uid": uuid.uuid4().hex[:12] + "@sakura.local", "start": _iso(begin), "end": _iso(finish),
+               "updated_at": stamp, "repeats": ";".join(f"{key}={value}" for key, value in parts.items()), "zone": getattr(zone, "key", None) or self._default_zone()[1]}
+        left_out = [datetime.combine(at.date() + shift, begin.time(), tzinfo=zone) for each in old["_skipped"] if (at := datetime.fromisoformat(each).astimezone(zone)) > was]
+        out: list[str] = []
+        for is_event, lines in _blocks(self.raw_text() or ""):
+            if is_event and lines[-1].strip() == "END:VEVENT" and _read_block(lines, default_tz)["uid"] == base:
+                if _iso(was) == old["start"]:
+                    continue
+                stop = _ics_dt(was - timedelta(seconds=1))
+                lines = [re.sub(r";UNTIL=[^;]*", "", each.rstrip("\r")) + f";UNTIL={stop}" if each.startswith("RRULE:") else each for each in lines]
+            out += lines
+        text = _changed("\n".join(out), default_tz, {}, new)
+        skips = "".join(f"EXDATE:{_ics_dt(each)}\r\n" for each in left_out)
+        at = text.index("END:VEVENT", text.index("UID:" + new["uid"]))
+        write_private_text(self.path, text[:at] + skips + text[at:])
+        return next(each for each in self.list_events(from_date=begin.date().isoformat()) if each["uid"].startswith(new["uid"] + "#"))
+
     def edit_event(
         self,
         uid: str,

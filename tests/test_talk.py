@@ -940,8 +940,21 @@ class AtOnceTests(TalkCase):
         with mock.patch.dict("os.environ", {"HOME": str(self.tmp)}):
             done = self.app.executor.execute("tidy.duplicates", {"path": str(folder)}, actor="user", source="deterministic")
             self.assertEqual((done.status, (folder / "a (1).txt").exists()), ("succeeded", False), done.error)
-            self.talk("Undo that.", session=(session := Session())).converse(once=True)
+            self.talk("Undo that.", "Yes.", session=(session := Session())).converse(once=True)
         self.assertEqual((session.asked, (folder / "a (1).txt").exists()), ([], True))
+
+    def test_undo_that_asks_when_nothing_was_changed_just_now(self):
+        """It took back a debt from another conversation, without a word before."""
+        for answer, left in (("No.", 1), ("Yes.", 0)):
+            with self.subTest(answer):
+                session = Session()
+                self.talk("I lent Bikash two thousand rupees.", "Goodbye.", session=session).converse()
+                self.talk("What is the capital of Bhutan?", "Undo that.", answer, "Goodbye.", session=session).converse()
+                self.assertIn("Shall I undo that?", " ".join(self.mouth.spoken))
+                self.assertEqual(len(self.app.records.list("owed")), left)
+        session = Session()
+        self.talk("I lent Asha fifty rupees.", "Undo that.", "Goodbye.", session=session).converse()
+        self.assertEqual((len(self.app.records.list("owed")), "Shall I" in " ".join(self.mouth.spoken)), (0, False))
 
     def test_undo_that_leaves_older_things_to_the_screen(self):
         self.app.executor.execute("money.spent", {"amount": "10", "what": "tea"}, actor="user", source="deterministic")

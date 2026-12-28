@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: "undo that" by voice could take back something from an earlier conversation. When nothing was changed just now, Sakura names the last change and asks first.
+- An event that repeats can be moved from now on: "move yoga to seven from now on". The earlier times stay. The question says whether one time or every later time is meant.
 - Timers have names: "set a timer for ten minutes for the rice", "another one for the eggs", "how long does the rice still need?".
 - Without the language model: "take the onions off again", "got the bread", "Bikash paid me back", "I owe Asha 350 for the cinema".
 - New: note your sleep and mood by voice or in the chat (`wellbeing.add`), and hear about your sleep in one sentence. The first dose of a new medicine is noted in one step.

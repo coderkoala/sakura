@@ -62,7 +62,7 @@ An argument with `*` is needed.
 | `calendar.leave` | When to leave for the next events, by the known way to their place. |  | read | no |
 | `calendar.list` | The events in the calendar with their titles and times: a day, this week, or between two days. | `from_day`, `to_day` | read | no |
 | `calendar.load` | Overlapping events, long runs without a pause and days without lunch, for seven days. | `week` | read | no |
-| `calendar.move` | Move an event in the calendar to another day or time. What is not said stays as it is, and so does its length. | `what`\*, `day`, `time` | modify | model |
+| `calendar.move` | Move an event in the calendar to another day or time. What is not said stays as it is, and so does its length. | `what`\*, `day`, `time`, `all` | modify | model |
 | `calendar.next` | The next event, with what is known about the people in it. |  | read | no |
 | `calendar.slot` | The first free times for a task before a day, within working hours. Writes nothing. | `minutes`\*, `by` | read | no |
 | `calendar.together` | Times that suit you and people in other time zones. | `people`\*, `minutes`, `days` | read | no |

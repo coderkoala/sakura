@@ -1,12 +1,13 @@
 import os
 import tempfile
 import unittest
-from zoneinfo import ZoneInfo
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from support import make_app
+from sakura.calendar import CalendarError
 from sakura.instant import answer_now
 
 from sakura.contacts import city_today
@@ -54,6 +55,43 @@ class AmendTests(unittest.TestCase):
         self.assertEqual(self.titles(), ["Dentist"])
         self.do("undo.last")
         self.assertEqual(sorted(self.titles()), ["Dentist", "Team call"])
+
+    def test_a_series_moves_from_now_on(self):
+        """The earlier times stay as they were, what was left out stays left out, and the clock stays the same over the change to summer time."""
+        store = self.app.calendar
+        today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+        first = today - timedelta(days=14)
+        store.add_event("Yoga", f"{first}T18:00", f"{first}T19:00", timezone_name="Europe/Berlin", repeats="week")
+        coming = lambda: [each for each in store.list_events(timezone="Europe/Berlin") if each["summary"] == "Yoga"]  # noqa: E731
+        ahead = [each for each in coming() if each["start"][:10] > today.isoformat()]
+        store.skip(ahead[2]["uid"])
+        text = store.raw_text()
+        self.assertIn("only this one time", self.ask("calendar.move", what="Yoga", day=ahead[0]["start"][:10], time="20:00").preview["effect"])
+        store.skip(next(each["uid"] for each in coming() if each["start"][:10] == today.isoformat()))
+        moved = store.from_now_on(ahead[0]["uid"], f"{ahead[0]['start'][:10]}T19:30", f"{ahead[0]['start'][:10]}T20:30")
+        self.assertEqual(moved["start"][:10], ahead[0]["start"][:10])
+        rows = [(each["start_local"][:10], each["start_local"][11:16]) for each in coming()]
+        self.assertEqual(rows[:2], [(first.isoformat(), "18:00"), ((first + timedelta(days=7)).isoformat(), "18:00")])
+        self.assertEqual({clock for day, clock in rows if day > today.isoformat()}, {"19:30"})
+        self.assertNotIn(ahead[2]["start"][:10], [day for day, _clock in rows])
+        self.assertIn(ahead[3]["start"][:10], [day for day, _clock in rows])
+        self.assertGreater(len(rows), 40)
+        self.assertNotEqual(store.raw_text(), text)
+
+    def test_which_series_do_not_move_as_a_whole(self):
+        store, monday = self.app.calendar, date.today() + timedelta(days=7 - date.today().weekday())
+        store.add_event("Gym", f"{monday}T06:00", f"{monday}T07:00", repeats="monday,thursday")
+        before = store.raw_text()
+        gym = next(each for each in store.list_events(from_date=monday.isoformat()) if each["summary"] == "Gym")
+        with self.assertRaisesRegex(CalendarError, "with its days"):
+            store.from_now_on(gym["uid"], f"{monday + timedelta(days=1)}T06:00", f"{monday + timedelta(days=1)}T07:00")
+        self.assertEqual(store.raw_text(), before)
+        done = self.do("calendar.move", what="Gym", time="07:00", all=True)
+        self.assertIn("07:00", done["event"]["start"])
+        self.assertEqual({each["start_local"][11:16] for each in store.list_events(from_date=monday.isoformat()) if each["summary"] == "Gym"}, {"07:00"})
+        self.assertEqual(store.raw_text().count("BEGIN:VEVENT"), 3)  # none of its times is over, so nothing of the old one is left beside the other two events
+        self.do("undo.last")
+        self.assertEqual(store.raw_text(), before)
 
     def test_an_event_that_repeats(self):
         monday = self.day + timedelta(days=(0 - self.day.weekday()) % 7)

@@ -116,7 +116,9 @@ def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any]
 def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old, start, end = _moved(ctx, args)
     before = ctx.calendar.raw_text()
-    if "#" in old["uid"]:  # only this time of one that repeats
+    if "#" in old["uid"] and args.get("all"):
+        event = _shown(ctx.calendar.from_now_on(old["uid"], start.isoformat(), end.isoformat()))
+    elif "#" in old["uid"]:  # only this time of one that repeats
         whole = ctx.calendar.skip(old["uid"])
         event = _shown(ctx.calendar.add_event(whole["summary"], start.isoformat(), end.isoformat(), description=whole["description"], location=whole["location"]))
     else:
@@ -127,6 +129,10 @@ def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 def _was_moved(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     good = _shown(ctx.calendar.get_event(output["event"]["uid"])) == output["event"]
     return VerificationResult(good, "it is in the calendar at the new time" if good else "the calendar says something else")
+
+
+def _how_many(old: dict[str, Any], args: dict[str, Any]) -> str:
+    return "" if "#" not in old["uid"] else ", and every later time the same way" if args.get("all") else ", only this one time"
 
 
 def _which_times(old: dict[str, Any], args: dict[str, Any]) -> str:
@@ -237,9 +243,10 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
              "read the calendar", lambda ctx, args: {"items": _events(ctx, args), **({"trips": trips} if (trips := _trips(ctx, args)) else {})}, lambda ctx, args, output: [f"- {_said(each)}: {each['title']}" for each in output["items"]] + [f"- {each['from']} to {each['until']}: {each['title']}, a trip" for each in output.get("trips", ())] or ["Nothing is in the calendar then."],
              (("what is in my calendar", {}), ("what is in my calendar tomorrow", {"from_day": "tomorrow"}), ("show my events", {}), ("what's on this week", {})), ("calendar", "events", "appointments", "this week", "busy", "free", "हप्ता")),
         make("calendar.move", "Move an event in the calendar to another day or time. What is not said stays as it is, and so does its length.",
-             {"what": event, "day": ArgSpec("str", "the new day: wednesday, tomorrow or 2026-12-31", max_length=30), "time": ArgSpec("str", "the new time, 24 hours, as 14:30", pattern=r"\d{1,2}:\d{2}")},
-             lambda args, ctx: (lambda old, start, end: {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}. Nobody else is told"})(*_moved(ctx, args)),
-             _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
+             {"what": event, "day": ArgSpec("str", "the new day: wednesday, tomorrow or 2026-12-31", max_length=30), "time": ArgSpec("str", "the new time, 24 hours, as 14:30", pattern=r"\d{1,2}:\d{2}"),
+              "all": ArgSpec("bool", "of an event that repeats, also every later time: \"from now on\", \"always\"")},
+             lambda args, ctx: (lambda old, start, end: {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}{_how_many(old, args)}. Nobody else is told"})(*_moved(ctx, args)),
+             _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}{', and the same way every time after it' if args.get('all') and '#' in output['event']['uid'] else ''}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
         make("calendar.cancel", "Take an event out of the calendar.", {"what": event, "all": ArgSpec("bool", "of an event that repeats, every time of it and not only the next one")},
              lambda args, ctx: (lambda old: {"mutates": True, "effect": f"take {old['title']!r} {_which_times(old, args)} out of the calendar. Nobody else is told"})(_event(ctx, args["what"])),
              _cancel, _was_cancelled, lambda ctx, args, output: f"{output['event']['title']} {_which_times(output['event'], args)} is out of the calendar.", "?undo", ("cancel the meeting", "cancel the appointment", "delete the event")),

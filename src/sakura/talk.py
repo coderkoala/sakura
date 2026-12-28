@@ -62,7 +62,7 @@ BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
 UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
-DONE_AT_ONCE = {"reminder.set", "time.later", "money.spent", "todo.board_add", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -438,7 +438,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "reminder.set": {"when", "alarm", "every"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
     "files.pack": {"path", "more"},
@@ -562,6 +562,7 @@ class Talk:
         self._next: str | None = None  # asked while Sakura was still speaking
         self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
         self._agreed = ""  # what the last yes was for
+        self._turn = self._before = self._last_change()  # what could be undone when this request began, and when the one before it began
         self._made = ""  # a file that was made without the model, for what is said next
         self._after: list[str] = []  # said while Sakura was thinking or asking, about something else: each waits its turn
         self._music_off = False  # said while a question for a yes was open: it is no answer to that
@@ -874,6 +875,7 @@ class Talk:
             return " ".join(now)
         self.tell("you", text)
         self._agreed = ""
+        self._before, self._turn = self._turn, self._last_change()
         if (done := self._at_once(text)) is not None:
             self._changes, self._wanted = False, ""
             self.tell("sakura", done)
@@ -931,7 +933,7 @@ class Talk:
         if before in (["focus.quiet"], ["sound.mute"]) and (match := ON_OFF.fullmatch(words(text))) and (match["way"] == "off") == (before == ["focus.quiet"]):
             text = "turn off do not disturb" if before == ["focus.quiet"] else "unmute"
         if before and set(before) <= DONE_AT_ONCE and YES.fullmatch(words(text)):  # a model would take it for a yes to doing it once more
-            self._did = before
+            self._did, self._turn = before, self._before  # "undo that" still means it
             return self._remembered(text, "It is done already.")
         self._steps = 1
         if (done := self._plainly(text)) is not None:
@@ -1133,12 +1135,33 @@ class Talk:
             if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash"} or \
                     datetime.now(timezone.utc) - datetime.fromisoformat(record["created_at"]) > JUST_NOW:
                 break
+            if not back and record["id"] <= self._before and not self._means_that(record["summary"]):
+                return "I left it as it is."
             answer = self._now("undo.last", {}, "")
             if answer != "":
                 return answer
             back.append(record["summary"])
         self._steps = 1
         return f"Undone: {spoken('; '.join(reversed(back)), whole=True)}" if back else None
+
+    def _last_change(self) -> int:
+        return self.app.db.conn.execute("SELECT coalesce(max(id), 0) FROM undo_records").fetchone()[0]
+
+    def _means_that(self, summary: str) -> bool:
+        """Nothing was changed just now, so "that" may be something else than what would be taken back."""
+        question = f"The last change was: {spoken(summary, whole=True).rstrip('.')}. Shall I undo that?"
+        self.tell("sakura", question)
+        if self.aloud:
+            self.ears.say(pieces(question))
+        heard = self.hear(ANSWER_WITHIN)
+        if heard is None:
+            return False
+        self.tell("you", heard)
+        asked = called(heard, self.name or "sakura") or heard
+        said = answer_of(asked)
+        if said is None:
+            self._next = tidy(asked)
+        return bool(said)
 
     def _brighter(self, text: str) -> tuple[str, dict[str, Any]] | None:
         """ "Turn the brightness down a bit": from what it is now."""
