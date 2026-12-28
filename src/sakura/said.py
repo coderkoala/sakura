@@ -24,6 +24,8 @@ OTHER_DAY = re.compile(r"\b(?:yesterday|today|tomorrow|last|ago|on|this|" + "|".
 def number(text: str) -> int | None:
     """450, 1,200, "four hundred and fifty" and "two thousand three hundred"."""
     said = text.lower().strip()
+    if match := re.fullmatch(r"([1-9]00) and ([1-9]\d?)", said):  # "400 and 60", as it is heard
+        return int(match[1]) + int(match[2])
     if re.fullmatch(r"\d{1,3}(?:,\d{2,3})+|\d{1,9}", said):
         return int(said.replace(",", ""))
     total = part = 0

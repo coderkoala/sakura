@@ -55,7 +55,7 @@ ALARM_LATER = re.compile(r"(?:ok(?:ay)? |please )?(?:snooze(?: it| that)?(?: for
 SNOOZED = 10  # minutes, like the first button of the pop-up
 FAR = 14.0  # decibels: about five times as far away
 LONG = {"half an hour": "30 minutes", "an hour and a half": "90 minutes", "one and a half hours": "90 minutes", "two hours": "120 minutes", "an hour": "60 minutes", "one hour": "60 minutes"}
-LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:the )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
+LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:(?:the|a|that) )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
 _A_BIT = r"(?: (?:a (?:little|bit|little bit)|slightly))?"
 BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen )?brightness (?:(?P<up>up)|down)|(?:(?P<up2>up)|down) (?:the |my )?(?:screen )?brightness)|make (?:the |my )?(?:screen|display|it){_A_BIT} (?:(?P<up3>brighter)|darker|dimmer)|dim (?:the |my )?(?:screen|display)){_A_BIT}(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
@@ -92,8 +92,21 @@ def words(text: str) -> str:
     return " ".join(re.sub(r"[^\w' ]+", " ", text.lower().replace("’", "'")).split())
 
 
+# Slips of the recogniser that can only mean one thing. Whatever could mean two is left for the model, which asks.
+SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
+    (r"\bto morrow\b", "tomorrow"),
+    (r"^(?:it|is|it's) spent (?=\d|[a-z]+ (?:hundred|thousand|rupees)\b)", "I spent "),
+    (r"\b([1-9])00 and ([1-9]\d?)(?= rupees\b)", lambda each: str(int(each[1]) * 100 + int(each[2]))),  # "400 and 60 rupees", for one sum
+    (r"^(?:search|said|sat|sent|such|seth)(?= (?:(?:a|the|that) )?(?:volume to|brightness to|timer for|alarm for)\b)", "Set"),
+    (r"^(?:lark|look|log|block|knock)(?= (?:the |my |your )?(?:screen|skin)\b)", "Lock"),
+    (r"^(Lock (?:the |my )?)(?:your )?skin\b", r"\1screen"),
+))
+
+
 def tidy(text: str) -> str:
     """What the recogniser wrote, as somebody would have typed it."""
+    for slip, right in SLIPS:
+        text = slip.sub(right, text)
     text = re.sub(r"\b(\d{1,2}(?::\d\d)?) um\b", r"\1 am", text)  # "seven am", heard as "7 um"
     text = re.sub(r"(?<=[^\W\d_])(?=[$€£]\d)", " ", text)  # "What's$200"
     return " ".join(FILLERS.sub("", text.replace("<unk>", " ")).split())
@@ -781,6 +794,8 @@ class Talk:
         """Do what needs no thinking and no yes. None when this is something else."""
         before, self._did = self._did, []
         was_timer, self._timed = self._timed, False
+        if before and words(text) in ("and do that", "on do that", "un do that"):  # right after something was done
+            text = "undo that"
         if (done := self._undo_that(text, before)) is not None:
             return self._remembered(text, done)
         if before and set(before) <= DONE_AT_ONCE and YES.fullmatch(words(text)):  # a model would take it for a yes to doing it once more
@@ -801,7 +816,8 @@ class Talk:
             named = f"{minutes} minute{'s' if minutes > 1 else ''}"
             wanted, args, done = "reminder.set", {"message": f"The timer for {named} is over", "when": f"+{minutes}m"}, f"A timer for {named}, from now."
         elif set_to := level(text) or self._brighter(text):
-            (wanted, args), done = set_to, "Done."
+            wanted, args = set_to
+            done = f"{'Volume' if wanted == 'sound.set_volume' else 'Brightness'} {args['percent']} percent."  # thirty is easily heard as twenty
         else:
             simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
             if (opened := self._open(text)) is not None:

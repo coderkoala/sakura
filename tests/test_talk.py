@@ -443,7 +443,7 @@ class AtOnceTests(TalkCase):
                 session = Session()
                 self.talk(said, session=session).converse(once=True)
                 self.assertEqual((execute.call_args.args[:2], session.asked), (wanted, []))
-                self.assertEqual(self.mouth.spoken, ["Done."])
+                self.assertEqual(self.mouth.spoken, [f"{'Volume' if wanted[0] == 'sound.set_volume' else 'Brightness'} {wanted[1]['percent']} percent." if "percent" in wanted[1] else "Done."])
 
     def test_opening_a_program_by_its_name(self):
         def preview(args, ctx):
@@ -562,6 +562,22 @@ class AtOnceTests(TalkCase):
             self.assertIsNone(everyday._sum(text), text)
         self.assertEqual(ears.for_the_voice("It is -5, for 2-3 days."), "It is minus 5, for 2-3 days.")
 
+    def test_slips_with_one_meaning(self):
+        for heard, meant in (("What do I have to morrow?", "What do I have tomorrow?"), ("It spent 450 rupees on lunch.", "I spent 450 rupees on lunch."), ("I spent 400 and 60 rupees on lunch.", "I spent 460 rupees on lunch."),
+                             ("Search volume to 30%.", "Set volume to 30%."), ("Such a timer for ten minutes.", "Set a timer for ten minutes."), ("Look the screen in five minutes.", "Lock the screen in five minutes."),
+                             ("Lock your skin in 5 minutes.", "Lock screen in 5 minutes.")):
+            self.assertEqual(talk.tidy(heard), meant)
+        for plain in ("He spent 450 rupees on lunch.", "Look at the screen.", "Search the volume of the sphere.", "I paid 400 for food and 60 rupees for tea.", "Look for my skin cream.", "It spent the night outside."):
+            self.assertEqual(talk.tidy(plain), plain)
+        self.assertEqual(talk.level(talk.tidy("Search volume to 30%.")), ("sound.set_volume", {"percent": 30}))
+        self.assertEqual(said.later(talk.tidy("Lock your skin in 5 minutes."))["what"], "lock")
+
+    def test_and_do_that_is_undo_only_after_something_was_done(self):
+        session = Session()
+        self.talk("Remind me to send the invoice tomorrow at noon.", "And do that.", "And do that.", "Goodbye.", session=session).converse()
+        self.assertTrue(self.mouth.spoken[1].startswith("Undone"), self.mouth.spoken)
+        self.assertEqual(session.asked, ["And do that."])
+
     def test_a_new_request_during_a_question_is_not_lost(self):
         for text in ("Lock the screen in two minutes.", "Turn the volume down.", "Schedule a call with Ram.", "Wake me up at six."):
             self.assertTrue(talk.REQUESTS.match(talk.words(text)), text)
@@ -586,7 +602,7 @@ class AtOnceTests(TalkCase):
         with mock.patch.object(self.app.executor, "execute", return_value=mock.Mock(status="succeeded", ok=True)):
             self.talk("Set the volume to thirty percent.", "Goodbye.", session=session).converse()
         kept = [(each["role"], each["content"]) for each in session.history.get_messages("c")]
-        self.assertEqual(kept, [("user", "Set the volume to thirty percent."), ("assistant", "Done.")])
+        self.assertEqual(kept, [("user", "Set the volume to thirty percent."), ("assistant", "Volume 30 percent.")])
 
     def test_another_time_for_the_timer(self):
         def timers():
