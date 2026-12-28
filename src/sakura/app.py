@@ -223,7 +223,7 @@ class SakuraApp:
         models = ModelRegistry(config)
         model_packages = ModelPackages(config, db)
         model_service = ModelServiceManager(
-            config, models, paths.systemd_user_dir, package_manager=model_packages
+            config, models, paths.systemd_user_dir, package_manager=model_packages, prompts_dir=paths.data_dir / "prompt-cache"
         )
         jobs = JobManager(
             db,

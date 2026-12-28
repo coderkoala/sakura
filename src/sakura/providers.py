@@ -138,6 +138,15 @@ class ModelProvider:
             )
 
 
+def _http_get_list(url: str, timeout_s: float) -> list[dict[str, Any]]:
+    try:
+        with open_url(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=timeout_s) as response:
+            found = json.loads(response.read(4 * 1024 * 1024).decode("utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ProviderError(f"provider request to {url} failed: {exc}") from exc
+    return [each for each in found if isinstance(each, dict)] if isinstance(found, list) else []
+
+
 def _http_json(
     method: str,
     url: str,
@@ -569,6 +578,33 @@ class LlamaCppProvider(OpenAICompatibleProvider):
             return _http_json("GET", f"{root}/props", timeout_s=timeout_s).get("is_sleeping") is True
         except ProviderError:
             return False
+
+    def _root(self) -> str:
+        self._validate_transport_policy()
+        return self.config.base_url.removesuffix("/v1")
+
+    def is_cold(self) -> str:
+        """Which model on which server has nothing read yet, asleep or just started. Empty when it holds a prompt, or when that cannot be told."""
+        try:
+            props = _http_json("GET", f"{self._root()}/props", timeout_s=1.0)
+            if props.get("total_slots") != 1:
+                return ""  # with several, a conversation may be in the one that is written over
+            if props.get("is_sleeping") is not True:
+                slots = _http_get_list(f"{self._root()}/slots", timeout_s=1.0)
+                if len(slots) != 1 or slots[0].get("is_processing") or slots[0].get("n_prompt_tokens"):
+                    return ""
+            path = Path(str(props.get("model_path") or ""))
+            facts = path.stat()
+            return f"{path}|{facts.st_size}|{facts.st_mtime_ns}|{props.get('build_info')}|{props.get('default_generation_settings', {}).get('n_ctx')}"
+        except (ProviderError, OSError):
+            return ""
+
+    def prompt_file(self, action: str, name: str) -> int:
+        """`save` what the server has read into a file of its own folder, or `restore` it. How many tokens that were, 0 when this server cannot."""
+        try:
+            return int(_http_json("POST", f"{self._root()}/slots/0?action={action}", {"filename": name}, timeout_s=60.0).get(f"n_{action}d") or 0)
+        except ProviderError:
+            return 0
 
     def launch_command(
         self,

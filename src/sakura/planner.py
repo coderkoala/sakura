@@ -5,11 +5,14 @@ approval, execution and verification are external and independent of model outpu
 Tool results are fenced as untrusted data. There is no provider fallback.
 """
 
+import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -48,7 +51,7 @@ from .models import ModelRegistry, ModelResolutionError
 from .piped import Piped
 from .plans import PLAN_ID
 from .proc import CancelToken
-from .providers import ChatRequest, ContextOverflow, ProviderError
+from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
 from .said import mail_names_another_day, not_past, the_day_meant, wrong_day
 from .session import SessionError, SessionLimitError
@@ -522,6 +525,28 @@ class Planner:
         approval = self._approval(approval_id)
         return approval_outcome(approval, self.executor.audit.run_for_approval(approval_id)) if approval else None
 
+    def _kept_prompt(self, provider: Any, request: ChatRequest) -> str:
+        """The file with this fixed prompt as this very server and model have read it, when nothing is read now. Empty: read it as always.
+
+        Reading it takes ten seconds and more after a break, the file a tenth of a second. Only for speech, where the prompt is always the same.
+        """
+        folder = getattr(self.model_service, "prompts_dir", None)
+        if not isinstance(provider, LlamaCppProvider) or folder is None or not folder.is_dir() or not (server := provider.is_cold()):
+            return ""
+        what = json.dumps([server, request.model, request.messages, request.tools, request.extra_body], sort_keys=True, default=str)
+        return f"voice-{hashlib.sha256(what.encode()).hexdigest()[:24]}.bin"
+
+    def _room_for_prompt(self, name: str) -> bool:
+        """Only the newest is kept: each is some hundred megabytes."""
+        folder = self.model_service.prompts_dir
+        try:
+            for old in folder.glob("voice-*.bin"):
+                if old.name != name:
+                    old.unlink()
+            return shutil.disk_usage(folder).free > 3 * 1024**3
+        except OSError:
+            return False
+
     def preload(self, aloud: bool = False) -> Callable[[], None] | None:
         """A call that loads the model and its fixed prompt, to be run while the user is still typing.
 
@@ -553,10 +578,17 @@ class Planner:
         )
 
         def call() -> None:
+            name = self._kept_prompt(resolved.provider, request) if aloud else ""
+            known = bool(name) and resolved.provider.prompt_file("restore", name)
             try:
-                resolved.provider.complete(request)
+                read = int((resolved.provider.complete(request).usage or {}).get("prompt_tokens") or 0)
             except ProviderError:
-                pass  # the first real question reports what is wrong
+                return  # the first real question reports what is wrong
+            if name and not known and self._room_for_prompt(name):
+                if resolved.provider.prompt_file("save", name) > read + 1:  # a question came between: what somebody said does not stay in a file
+                    (self.model_service.prompts_dir / name).unlink(missing_ok=True)
+                with suppress(OSError):
+                    (self.model_service.prompts_dir / name).chmod(0o600)
 
         return call
 

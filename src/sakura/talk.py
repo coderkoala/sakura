@@ -689,6 +689,10 @@ class Talk:
         if self._changes and self._wanted:  # the model only sees that somebody said no or broke off, and would forget the rest of it
             text = f"{text}\n(This changes or adds to my last request, which is not done: “{self._wanted}”. Do all of it together, with this change.)"
         self._changes, self._wanted = False, text if len(text) < 1500 else ""
+        if self.aloud:  # asleep, it gets its fixed prompt back from a file: that is much faster than when the question itself wakes it
+            self._wake()
+            while self._waking is not None and self._waking.is_alive() and not token.is_cancelled():
+                self._waking.join(0.05)
         result = self.session.ask(text, cancel_token=token)
         if result.status != "model_unavailable" or not (result.model_start or {}).get("ok"):
             return result

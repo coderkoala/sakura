@@ -109,7 +109,9 @@ sakura models service uninstall
 ```
 
 The server listens on this computer only. It frees the memory after 20 idle minutes, so the first question after a break takes a
-little longer. If the service is installed and does not run, a question starts it once.
+little longer. For speech, Sakura keeps the fixed part of its prompt as the model has read it, in `~/.local/share/sakura/prompt-cache`
+(one file of about 330 MB): that saves about ten seconds after each break. It holds Sakura's rules and what you set about yourself in the settings, never a conversation.
+After an update from an older version, run `sakura models service install` and `sakura models service restart` once to switch this on. If the service is installed and does not run, a question starts it once.
 
 `install` refuses when the server program or the model file is missing, and writes nothing then. `--dry-run` works with each of these commands and
 only shows what would happen.

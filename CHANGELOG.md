@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The first spoken question after a break comes about ten seconds sooner: the model server keeps the fixed prompt in a file (about 330 MB) instead of reading it anew. To switch it on after an update: `sakura models service install`, then `sakura models service restart`.
 - Tasks by voice: "I need to renew my passport by the end of January" is noted at once, and "I've renewed my passport" ticks it off. "I need to call the dentist", without a day, takes one yes. "What do I still have to do?" is answered at once.
 - Fixed: an answer such as "No printer is set up on this computer" lost that sentence when it was read out, because it looked like a claim that something was done.
 - What the model adds of its own to a note ("Owner's task, noted Monday") is left out. The model is warmed up with the rules for speech, so the first spoken question takes about a second less.
