@@ -149,7 +149,7 @@ def _over_music(plain: list[str], name: str) -> int:
     return 1 if len(plain) > 1 and name[0] == "s" and plain[0] != "a" + name and _is_name(RUN_TOGETHER.sub("", plain[0], count=1), name, False) else 0
 
 
-NAME_OVER_MUSIC = re.compile(r"(?!insecure)\w{0,4}?s[aeiou]{1,2}[kc]h?[aeiou]{1,2}r[aeiou]{0,2}h?")
+NAME_OVER_MUSIC = re.compile(r"(?!insecure)\w{0,4}?s[aeiou]{1,2}[kc]h?[aeiou]{1,2}r[aeiou]{0,2}(?:th|t|h)?")  # also "Hey secureth"
 NO_CALL = frozenset("the this that is are was were be been very more most not to so and or of your my his her our their for with it you we they feel keep make less".split())
 
 
@@ -615,7 +615,7 @@ class Talk:
     def _far(self, event: dict[str, Any]) -> bool:
         """Whether this is a television, or somebody at the other end of the room: much quieter than who speaks with her. Her name counts from anywhere."""
         level = event.get("level")
-        if self._near is None or level is None or level >= self._near - SCRAPS or called(event["text"], self.name or "sakura") is not None:
+        if self._near is None or level is None or level >= self._near - SCRAPS or self._called(event["text"]) is not None:
             return False
         return level < self._near - FAR or self.ears.over_music()
 
@@ -794,8 +794,8 @@ class Talk:
                 until = max(latest, self.clock() + 0.3) if not parts else self.clock()  # who spoke over it comes right after
             elif event["event"] == "heard":
                 text = tidy(event["text"])
-                if text and event.get("level") is not None and (not anybody or called(event["text"], self.name or "sakura") is not None):
-                    named = called(event["text"], self.name or "sakura") is not None
+                named = self._called(event["text"]) is not None  # also "A secura", over music: else nobody knows how loud the owner is, and a song is the request
+                if text and event.get("level") is not None and (not anybody or named):
                     self._near = event["level"] if named or self._near is None else max(self._near, event["level"])
                 until = self.clock() + timeout if not text and not parts else self.clock()
                 if text:
@@ -1155,12 +1155,19 @@ class Talk:
     def _go_ahead(self) -> str:
         """Called without a question: now it comes."""
         self.tell("sakura", "Yes?")
+        before, self._all_mine = self._all_mine, True  # also what begins over her "Yes?", without her name again
+        try:
+            if self.aloud:
+                self.ears.say(["Yes?"])
+            else:
+                self.ears.ring()
+            heard = self.hear(8.0) or ""
+        finally:
+            self._all_mine = before
         if self.aloud:
-            self.ears.say(["Yes?"])
-        else:
-            self.ears.ring()
-        heard = self.hear(8.0) or ""
-        text = called(heard, self.name or "sakura")
+            heard = re.sub(r"^yes[.,?!]+\s+(?=\w)", "", heard, flags=re.I)  # her own "Yes?", heard over music
+            heard = heard[:1].upper() + heard[1:]
+        text = self._called(heard)
         text = heard if text is None else text
         return "" if STOP.fullmatch(words(text)) else text
 

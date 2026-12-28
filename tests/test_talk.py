@@ -368,8 +368,31 @@ class ConversationTests(TalkCase):
                 self.mouth.music = music
                 self.assertIs(talking._far({"event": "heard", "text": text, "level": level}), wanted)
 
+    def test_a_request_that_begins_over_her_yes_is_not_lost(self):
+        talking = self.talk(aloud=True)
+        self.mouth.hears_only_others, dropped = True, []
+        event = {"event": "heard", "text": "Yes. What time is it?", "began": 1.0}
+        self.mouth.own_voice = lambda each: True
+        self.assertTrue(talking._meanwhile(event))  # hands-free it is for somebody else
+        talking.hear = lambda *_: dropped.append(talking._meanwhile(event)) or event["text"]
+        self.assertEqual(talking._go_ahead(), "What time is it?")
+        self.assertEqual((dropped, talking._all_mine), ([False], False))
+
+    def test_her_own_yes_is_no_part_of_the_request(self):
+        for heard, asked in (("Yes. What time is it?", "What time is it?"), ("Yes, what time is it?", "What time is it?"), ("Yes.", "Yes."), ("Yesterday's notes.", "Yesterday's notes.")):
+            with self.subTest(heard):
+                self.assertEqual(self.talk(heard, aloud=True)._go_ahead(), asked)
+
+    def test_her_name_as_music_left_it_tells_how_loud_the_owner_is(self):
+        for said in ("A secura.", "Hey secureth."):
+            with self.subTest(said):
+                talking = self.talk((said, -22.0))
+                self.mouth.music = True
+                self.assertEqual(talking.hear(1, anybody=True), said)
+                self.assertTrue(talking._far({"event": "heard", "text": "Look at the stars.", "level": -34.0}))
+
     def test_what_is_left_of_her_name_counts_only_while_music_plays(self):
-        for text, asked in (("Pain Sakura next song.", "Next song."), ("Hang secure.", ""), ("Heng Sakura, what is it?", "What is it?"), ("Ninsecura.", ""), ("Asa Cura, stop the music.", "Stop the music."),
+        for text, asked in (("Pain Sakura next song.", "Next song."), ("Hang secure.", ""), ("Heng Sakura, what is it?", "What is it?"), ("Ninsecura.", ""), ("Hey secureth.", ""), ("Hey Sekuret.", ""), ("A secret.", None), ("The securest way.", None), ("Hey Sekureth, next song.", "Next song."), ("Asa Cura, stop the music.", "Stop the music."),
                             ("Some sugar in the tea.", None), ("Insecure people talk.", None), ("The secure one.", None), ("Is secure enough?", None), ("The soccer game is on.", None), ("Secure the door.", None), ("We secured it.", None)):
             with self.subTest(text):
                 self.assertEqual(talk.called(text) if talk.called(text) is not None else talk.called_over_music(text), asked)

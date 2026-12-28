@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Voice: when Sakura is called by name alone, a request that begins over her "Yes?" is not lost, and her "Yes?" is no part of it. Her name is heard in more forms over music, and a song is less often taken for the request.
 - The install instructions leave out the history of the old engine: 3 MB to download instead of 300.
 
 ## 2.0.0-rc.2 (28 December 2026)
