@@ -413,7 +413,7 @@ def _everyday(app: Any, text: str, started: float) -> InstantAnswer | None:
     result = app.executor.execute(asked.capability, asked.args, actor="user", source="deterministic", ctx=ctx)
     if asked.capability == "contacts.card" and result.ok and not result.output["found"] and app.contacts and (name := closest(asked.args["name"], [each["name"] for each in app.contacts.list()])):
         result = app.executor.execute(asked.capability, {"name": name}, actor="user", source="deterministic", ctx=ctx)
-    if result.status != "succeeded" and asked.capability != "nepal.weather":
+    if result.status != "succeeded" and asked.capability not in ("nepal.weather", "programs.site"):
         return None  # perhaps it is about something else
     said = result.error if result.status != "succeeded" else asked.say(result.output or {}) if asked.say else None
     if result.ok and said is None and (asked.say is None or asked.capability == "todo.next"):

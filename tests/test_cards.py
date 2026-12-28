@@ -207,7 +207,7 @@ class CardTests(LibraryCase):
     def test_every_tool_can_be_asked_about(self):
         self.fill()
         self.nothing_runs()
-        mine = {cap.id for cap in self.app.registry.list() if not set(cap.risk) <= {"read"}}
+        mine = {cap.id for cap in self.app.registry.list() if not set(cap.risk) <= {"read"} and not cap.owner_only}  # those never ask
         self.assertEqual(mine - set(ASKED), set(), "a new tool needs a line in ASKED")
         for tool, args in ASKED.items():
             if tool.startswith("pdf.") and not shutil.which("pdfunite"):

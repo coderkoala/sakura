@@ -109,7 +109,7 @@ class Shelf:
 
     def __init__(self, capabilities: Iterable[Capability], about: dict[str, str] | None = None):
         self.about = about or {}
-        self.capabilities = {capability.id: capability for capability in capabilities if capability.on_shelf}
+        self.capabilities = {capability.id: capability for capability in capabilities if capability.on_shelf and not capability.owner_only}
         self._words = {
             capability.id: Counter(_terms(" ".join([
                 *[re.sub(r"[._-]", " ", capability.id.removeprefix("mcp."))] * 2, first_sentence(capability.description), *capability.phrases,

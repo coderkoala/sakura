@@ -307,6 +307,8 @@ class Capability:
     binding_fn: Callable[[dict[str, Any], CapabilityContext], str] | None = None
     # Only as a request of its own, while the user looks on: never as a step of a plan or a task, and never in a job.
     alone: bool = False
+    # Only on the owner's own words, matched without a model. No model is told of it, and one that asks for it is refused.
+    owner_only: bool = False
     # Whether arguments called path, root, input and output are files on this computer. For somebody else's tool they may be anything.
     paths: bool = True
     # The argument with `as_json` that takes names which are no arguments: a model puts the fields of a record next to `fields`.
@@ -482,7 +484,7 @@ class CapabilityRegistry:
         return [
             cap.model_tool()
             for cap in self.list()
-            if not cap.on_shelf and not (cap.model_local_only and locality not in (None, "local"))
+            if not cap.on_shelf and not cap.owner_only and not (cap.model_local_only and locality not in (None, "local"))
         ]
 
     def capability_for_tool_name(
@@ -492,6 +494,6 @@ class CapabilityRegistry:
         if capability_id is None:
             return None
         capability = self._capabilities[capability_id]
-        if capability.model_local_only and locality not in (None, "local"):
+        if capability.owner_only or capability.model_local_only and locality not in (None, "local"):
             return None
         return capability_id

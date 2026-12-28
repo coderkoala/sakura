@@ -157,35 +157,52 @@ def _unpacked(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, An
 # packing
 
 
-def _to_pack(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, Path, list[Path]]:
-    source = _path(ctx, args["path"])
+def _to_pack(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[list[Path], Path, list[tuple[Path, Path]]]:
+    """What was named, the archive, and each file with its name in there."""
+    sources = list(dict.fromkeys(_path(ctx, each) for each in (args["path"], *(args.get("more") or []))))
+    files = [pair for source in sources for pair in _files_of(source)]
+    first = sources[0]
+    name = first.name if first.is_dir() else first.stem
+    if len(sources) > 1:
+        name += f" and {(sources[1].name if sources[1].is_dir() else sources[1].stem) if len(sources) == 2 else f'{len(sources) - 1} more'}"
+    target = first.with_name(name + ".zip")
+    if target.exists() or target.is_symlink():
+        raise CapabilityError(f"{target} is there already")
+    if len({inside for _file, inside in files}) != len(files):
+        raise CapabilityError("two of them have the same name, so one would hide the other in the archive")
+    if len(files) > MOST_FILES or sum(each.stat().st_size for each, _inside in files) > MOST_BYTES:
+        raise CapabilityError(f"that is more than {MOST_FILES} files or {size(MOST_BYTES)}")
+    return sources, target, files
+
+
+def _files_of(source: Path) -> list[tuple[Path, Path]]:
     if source.is_symlink() or not source.exists():
         raise CapabilityError(f"there is no such file or folder: {source}")
     if source.resolve() in (Path.home(), Path("/")):
         raise CapabilityError("say one folder, not the whole home folder")
-    target = source.with_name((source.name if source.is_dir() else source.stem) + ".zip")
-    if target.exists() or target.is_symlink():
-        raise CapabilityError(f"{target} is there already")
     files = [source] if source.is_file() else sorted(each for each in source.rglob("*") if each.is_file() and not each.is_symlink() and not is_sensitive_path(each))
     if not files:
         raise CapabilityError(f"{source} has no files in it")
-    if len(files) > MOST_FILES or sum(each.stat().st_size for each in files) > MOST_BYTES:
-        raise CapabilityError(f"{source.name} has more than {MOST_FILES} files or {size(MOST_BYTES)}")
-    return source, target, files
+    return [(each, each.relative_to(source.parent)) for each in files]
+
+
+def _folder(path: Path) -> str:
+    home = Path.home()
+    return "the home folder" if path.parent == home else str(path.parent.relative_to(home)) if path.is_relative_to(home) else str(path.parent)
 
 
 def _pack_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
-    source, target, files = _to_pack(ctx, args)
-    return {"mutates": True, "effect": f"make {target.name} from {source.name}: {len(files)} file{'s' if len(files) != 1 else ''}, {size(sum(each.stat().st_size for each in files))}", "file": str(target)}
+    sources, target, files = _to_pack(ctx, args)
+    return {"mutates": True, "effect": f"make {target.name} in {_folder(target)} from {', '.join(each.name + (f' in {_folder(each)}' if each.parent != target.parent else '') for each in sources)}: {len(files)} file{'s' if len(files) != 1 else ''}, {size(sum(each.stat().st_size for each, _inside in files))}", "file": str(target)}
 
 
 def _pack(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    source, target, files = _to_pack(ctx, args)
+    _sources, target, files = _to_pack(ctx, args)
     part = target.with_name(f".{target.name}.part")
     try:
         with zipfile.ZipFile(part, "x", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
-            for each in files:
-                archive.write(each, each.relative_to(source.parent))
+            for each, inside in files:
+                archive.write(each, inside)
         os.link(part, target)  # fails when the name was taken meanwhile
     except OSError as exc:
         raise CapabilityError(f"{target.name} could not be made: {exc}") from exc
@@ -330,13 +347,13 @@ def packing_capabilities() -> list[Capability]:
             except (CapabilityError, OSError):
                 return "none"
 
-        return Capability(id=name, description=says, args=args, risk=frozenset({"read" if looks else "modify"}), permission="read files" if looks else "write files in one folder", idempotency="read-only; safe to retry" if looks else "look first whether it is still needed",
+        return Capability(id=name, description=says, args=args, risk=frozenset({"read" if looks else "modify"}), path_args=("more",) if "more" in args else (), permission="read files" if looks else "write files in one folder", idempotency="read-only; safe to retry" if looks else "look first whether it is still needed",
                           rollback=undo, preview_fn=effect, run_fn=run, verify_fn=verify, answer_fn=answer, timeout_s=300.0, on_shelf=True, phrases=phrases, examples=examples, **({} if looks else {"binding_fn": binding}))
 
     return [
         make("files.unpack", "Unpack a zip or tar file into a new folder beside it.", {"path": ArgSpec("str", "the archive; without it the newest one in Downloads", max_length=4096)}, _unpack_effect, _unpack, _unpacked,
              lambda ctx, args, output: f"Unpacked: {output['files']} file{'s' if output['files'] != 1 else ''} in the folder {Path(output['folder']).name}.", "sakura undo", ("unzip", "extract", "unpack", "zip file", "archive")),
-        make("files.pack", "Make a zip file from a file or folder.", {"path": ArgSpec("str", "the file or folder", required=True, max_length=4096)}, _pack_effect, _pack, _packed,
+        make("files.pack", "Make a zip file from files or folders.", {"path": ArgSpec("str", "the file or folder", required=True, max_length=4096), "more": ArgSpec("list[str]", "other files or folders that go into the same zip", max_items=50)}, _pack_effect, _pack, _packed,
              lambda ctx, args, output: f"{Path(output['file']).name} is there, {size(output['bytes'])}.", "sakura undo", ("zip the folder", "compress", "make a zip", "archive")),
         make("files.duplicates", "Files that are there more than once, by their content, and the room that they take.", {"path": ArgSpec("str", "the folder, else Downloads", max_length=4096)},
              lambda args, ctx: {"mutates": False, "effect": "compare the files in a folder"}, _twice, _twice_checked, _twice_said, "none needed (read-only)", ("duplicate files", "duplicates", "the same file twice"),

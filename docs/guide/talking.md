@@ -46,6 +46,7 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 - "Lock the screen", "Take a screenshot"
 - "Read what I copied", "Translate what I copied", "Copy that". Each look at the clipboard needs a yes on the screen, and she never reads what a password manager marked as secret
 - "Turn on the news feed", then "What is the news?"
+- "Open YouTube", "search YouTube for lo-fi music" or "show me Thamel on the map": it opens in your browser. Only your own words do this, for well-known sites, and as a request of its own
 - "Write a mail to Ram that I am late", then "Open the draft": it opens in your mail program, and you press Send
 - "What does the insurance file say?", "Summarise the newest PDF in my downloads"
 - "Schedule gym every Monday and Thursday at seven am", then "Cancel the next gym" or "Cancel gym for good"

@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from . import kit
+from . import kit, sites
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path, missing, resolve_path
 from .undo import UndoError, _move_path
 from .verify import VerificationResult
@@ -87,6 +87,18 @@ def _open(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     key, name = _program(ctx, args["program"])
     _start(ctx, ["launch", key], name)
     return {"entry": key, "name": name, "returncode": 0}
+
+
+def _open_site(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    _name, url = sites.address(args)
+    name = sites.said(args)
+    try:
+        _start(ctx, ["open", url], "the site")
+    except CapabilityError as exc:
+        if "could not be opened" in str(exc) and not _by_kind(ctx, "browser"):
+            raise CapabilityError("no browser is set as the standard one. Choose it in the system settings, under default applications") from exc
+        raise
+    return {"name": name, "address": url, "returncode": 0}
 
 
 def _start(ctx: CapabilityContext, words: list[str], name: str) -> None:
@@ -350,6 +362,12 @@ def opening_capabilities() -> list[Capability]:
             preview_fn=lambda args, ctx: {"mutates": True, "effect": f"open {_program(ctx, args['program'])[1]}"}, run_fn=_open,
             verify_fn=lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and output["entry"] in programs(ctx.env), "the desktop started it"),
             answer_fn=lambda ctx, args, output: f"{output['name']} is starting.", phrases=("open", "start", "launch", "run the program"), **shared),
+        Capability(
+            id="programs.site", description="Open a well-known website in the owner's browser, such as YouTube, or a search on it. What the page says does not come back. Only on the owner's own words, never for a model.",
+            args={"site": ArgSpec("str", "its name, such as YouTube", required=True, max_length=100), "search": ArgSpec("str", "what to search for there", max_length=150)},
+            permission="open a website in the browser", idempotency="may open a second tab", rollback="close its tab", preview_fn=lambda args, ctx: {"mutates": True, "effect": f"open {sites.address(args)[0]}"}, run_fn=_open_site,
+            verify_fn=lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and output["address"] == sites.address(args)[1], "the browser got the address"),
+            answer_fn=lambda ctx, args, output: f"{output['name']} is opening in the browser.", phrases=("open youtube", "search youtube for", "search google for", "show on the map"), owner_only=True, **{**shared, "on_shelf": False}),
         Capability(
             id="files.open", description="Open a document, picture, film or folder of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it.",
             args={"path": ArgSpec("str", "the file or folder", required=True)}, permission="open a file on the screen", idempotency="may open a second window", rollback="close its window",

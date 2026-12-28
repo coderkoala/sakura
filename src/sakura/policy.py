@@ -114,6 +114,8 @@ class Policy:
             return PolicyDecision("deny", [f"unknown actor: {actor!r}"], [], digest)
         if source not in ALLOWED_SOURCES:
             return PolicyDecision("deny", [f"unknown source: {source!r}"], [], digest)
+        if (actor == "model" or source in ("model", "job", "task")) and (kept := [each.id for each in (capability, *(step for step, _values in capability.steps(args, ctx))) if each.owner_only]):
+            return PolicyDecision("deny", [f"{kept[0]} only runs on the owner's own words, never for a model, a job or a task. Do not try another way: tell the owner to say it as a request of its own"], sorted(capability.risk), digest)
         risks = set(capability.dynamic_risk(args, ctx))
         reasons: list[str] = []
         path_denials = [

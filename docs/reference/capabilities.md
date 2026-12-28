@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 230 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 231 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -124,7 +124,7 @@ An argument with `*` is needed.
 | `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
 | `files.move` | Move a file or folder of the owner into another folder. The folder is made when it is not there. Nothing is overwritten. | `path`\*, `folder`\* | modify | model |
 | `files.open` | Open a document, picture, film or folder of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it. | `path`\* | modify | model |
-| `files.pack` | Make a zip file from a file or folder. | `path`\* | modify | model |
+| `files.pack` | Make a zip file from files or folders. | `path`\*, `more` | modify | model |
 | `files.print` | Print a PDF, a text or a picture of the owner on the usual printer. | `path`\*, `copies` | modify | model |
 | `files.read` | Read what a document says, to answer about it or sum it up: text, PDF, Word, EPUB, spreadsheet. A long one comes in parts. | `path`\*, `part` | read | no |
 | `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
@@ -342,6 +342,7 @@ An argument with `*` is needed.
 | `programs.open` | Open a program with a window, such as Firefox or the calculator. | `program`\* | modify | model |
 | `programs.running` | Show which running programs use the most processor time or memory right now | `sort` | read | no |
 | `programs.servers` | Programs you started from a folder that still listen on a port. |  | read | no |
+| `programs.site` | Open a well-known website in the owner's browser, such as YouTube, or a search on it. What the page says does not come back. Only on the owner's own words, never for a model. | `site`\*, `search` | modify | model |
 | `programs.timers` | Timers and containers on this computer, with the last and next run. |  | read | no |
 
 ## project

@@ -10,6 +10,8 @@ from datetime import date, timedelta
 from difflib import SequenceMatcher
 from typing import Any, Callable
 
+from . import sites
+
 DAYS = r"today|tonight|this (?:morning|afternoon|evening)|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:on |at )?(?:the|this) weekend|(?:for |in )?(?:this|next|the) week"
 PLANS = re.compile(
     rf"what (?:do i have|have i got|do i have got)(?: (?:to do|planned|on|going on|coming up))? (?:for |on )?(?P<a>{DAYS})"
@@ -144,6 +146,9 @@ def meant(text: str, today: date) -> Everyday | None:
 
     if (found := _sum(text)) is not None:
         return found
+
+    if (site := sites.asked(text)) is not None:
+        return Everyday("programs.site", site)
 
     plain = " ".join(re.sub(r"[^\w' -]+", " ", text.lower().replace("’", "'")).split())
     plain = " ".join(CONTRACTIONS.get(each, each) for each in plain.split())

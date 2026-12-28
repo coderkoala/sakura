@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -10,9 +11,10 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import opening
+from sakura import opening, sites
 from sakura.capabilities import CapabilityError
 from sakura.feeds import feed_for, switch
+from sakura.instant import answer_now
 from sakura.opening import programs
 
 
@@ -51,6 +53,31 @@ class OpeningTests(unittest.TestCase):
         self.assertEqual(mine, {"a_fox": "Test Fox", "b": "Test Notes"})
         for name in ("nothing like it", "test", "Hidden Fox", "true", "/bin/sh"):
             self.assertNotIn(self.ask("programs.open", program=name).status, ("approval_required", "succeeded"), name)
+
+    def test_a_site_opens_only_on_the_owners_words(self):
+        for text, wanted in (
+            ("Open YouTube.", ("YouTube", None)), ("Please open the YouTube website", ("YouTube", None)), ("go to www.youtube.com", ("YouTube", None)), ("Open Google Maps, please.", ("Google Maps", None)),
+            ("Search YouTube for lo-fi & chill #1", ("YouTube", "lo-fi & chill #1")), ("Play some lo-fi on YouTube.", ("YouTube", "some lo-fi")), ("search for cats and dogs on Google", ("Google", "cats and dogs")),
+            ("Show me Thamel on the map.", ("Google Maps", "Thamel")), ("Google the bus to Pokhara", ("Google", "the bus to Pokhara")),
+            # not these
+            ("Open the letter from the bank", None), ("Open example.org", None), ("open youtube.com/watch?v=1", None), ("Open youtube.com.evil.example", None), ("google calendar", None), ("Search YouTube for it", None),
+            ("Search YouTube for cats and mute the sound", None), ("Search for cats on YouTube and mute the sound", None), ("Find the invoice on Google Drive", None), ("Search my notes for cats", None), ("Search volume to 30%", None),
+        ):
+            with self.subTest(text):
+                args = sites.asked(text)
+                self.assertEqual(args and (args["site"], args.get("search")), wanted)
+        with mock.patch("sakura.opening._start") as start:
+            self.assertEqual(answer_now(self.app, "Search YouTube for R&B?q=1#x").answer, "YouTube, with a search for R&B?q=1#x, is opening in the browser.")
+            self.assertEqual(start.call_args.args[1], ["open", "https://www.youtube.com/results?search_query=R%26B%3Fq%3D1%23x"])
+            start.reset_mock()
+            # No model gets near it: not listed, not found, not by its name, not in a plan.
+            self.assertNotIn("programs__site", json.dumps(self.app.registry.model_tools()))
+            self.assertIsNone(self.app.registry.capability_for_tool_name("cap_programs__site"))
+            for source in ("model", "cli", "job", "task"):
+                self.assertEqual(self.app.executor.execute("programs.site", {"site": "YouTube"}, actor="model", source=source).status, "denied")
+            plan = self.app.executor.execute("plan.run", {"steps": [json.dumps({"tool": "programs.site", "args": {"site": "YouTube"}}), json.dumps({"tool": "sound.mute", "args": {"muted": True}})]}, actor="model", source="model")
+            self.assertNotIn(plan.status, ("approval_required", "succeeded"))
+            start.assert_not_called()
 
     @unittest.skipUnless(shutil.which("gio"), "gio is not installed")
     def test_it_stays_open(self):

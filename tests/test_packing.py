@@ -78,6 +78,23 @@ class PackingTests(unittest.TestCase):
             self.assertEqual(archive.namelist(), ["Trip/plan.txt"])
         self.assertIn("there already", self.do("files.pack", path="Trip").error)
 
+    def test_several_files_in_one_zip(self):
+        for name in ("a.txt", "b.txt", "c.txt"):
+            (self.downloads / name).write_text(name)
+        (self.home / "a.txt").write_text("another")
+        effect = self.app.registry.get("files.pack").preview({"path": str(self.downloads / "a.txt"), "more": [str(self.downloads / "c.txt")]}, self.app.executor.context())["effect"]
+        self.assertIn("make a and c.zip in Downloads from a.txt, c.txt: 2 files", effect)
+        result = self.do("files.pack", path="Downloads/a.txt", more=["Downloads/b.txt"])
+        self.assertEqual(result.status, "succeeded", result.error)
+        with zipfile.ZipFile(self.downloads / "a and b.zip") as archive:
+            self.assertEqual(archive.namelist(), ["a.txt", "b.txt"])
+        self.assertEqual(self.do("files.pack", path="Downloads/a.txt", more=["Downloads/b.txt", "Downloads/c.txt"]).status, "succeeded")
+        self.assertTrue((self.downloads / "a and 2 more.zip").exists())
+        self.assertIn("same name", self.do("files.pack", path="Downloads/a.txt", more=["a.txt"]).error)
+        (self.home / ".ssh").mkdir(exist_ok=True)
+        (self.home / ".ssh/id_rsa").write_text("secret")
+        self.assertNotEqual(self.do("files.pack", path="Downloads/b.txt", more=[".ssh/id_rsa"]).status, "succeeded")
+
     def test_the_same_file_twice(self):
         for name, text in (("a.pdf", "same"), ("a (1).pdf", "same"), ("b.pdf", "same"), ("other.pdf", "diff"), ("nothing", ""), ("nothing2", "")):
             (self.downloads / name).write_text(text)

@@ -66,6 +66,8 @@
 - Without the model: "open the calculator" or "open the browser" (by what a program is for), "turn the brightness down a bit", "what's fifteen percent of 2400?".
 - Slips of the speech recognition that can only mean one thing are put right ("to morrow", "look the screen", "400 and 60 rupees").
 - New: `sakura talk --try` to check the microphone and your voice: read six sentences aloud and see what arrives.
+- New: "open YouTube", "search YouTube for ..." and "show me Thamel on the map" open in your browser (`programs.site`). Only on your own words and for well-known sites: no model can do it.
+- `files.pack` puts several files or folders into one zip.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.
