@@ -168,14 +168,18 @@ def alarm(text: str) -> dict[str, Any] | None:
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"[.!]*$", "", text.strip()), flags=re.I)
     if MORE_TO_DO.search(said) or not (match := WAKE.fullmatch(said)):
         return None
-    when = re.sub(r"^for (?!\w+ (?:minute|hour))", "at ", match["when"].lower())
+    when = re.sub(r"^for (?=tomorrow|every)", "", match["when"].lower())
+    when = re.sub(r"^for (?!\w+ (?:minute|hour))", "at ", when)
     when = re.sub(r"^(?:for|in) (?=.*(?:minute|hour)s?$)", "in ", when)
     if turned := re.fullmatch(r"at (.+?) (tomorrow|every)(?: (morning|day))?", when):  # "at six thirty tomorrow morning"
         clock = turned[1] + ("" if re.search(r"[ap]m$", turned[1]) or turned[3] != "morning" else " am")
         when = f"tomorrow at {clock}" if turned[2] == "tomorrow" else f"every {turned[3] or 'day'} at {clock}"
     if again := _again(when):
         return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": again[0], "every": again[1], "alarm": True}
-    first = _when(when) or (_when(f"{when} am") if said.lower().removeprefix("please ").startswith("wake") else None)  # people wake up in the morning
+    wakes = said.lower().removeprefix("please ").startswith("wake")
+    first = _when(when) or (_when(f"{when} am") if wakes or "tomorrow" in when and not re.search(r"\b(?:noon|midnight|afternoon|evening|night|[ap]m)\b", when) else None)  # people wake up in the morning
+    if first and not wakes and not _when(when) and re.search(r"\b(?:12|[1-3]):", first):
+        return None  # an alarm for two is no more likely at night
     return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": first, "alarm": True} if first else None
 
 
@@ -280,7 +284,7 @@ def expenses(text: str) -> list[dict[str, Any]]:
     return [each for each in found if each] if len(found) > 1 and all(found) else []
 
 
-OFF = re.compile(r"(?:please )?(?:take|cross|tick|scratch|remove) (?:the |my )?(?P<what>[\w' -]+?)(?: (?:off|from)(?: (?:my |the |our )?(?!the list)(?P<name>[\w' -]+?) list| the list| (?:it|there|that))?(?: again)?)(?: please)?|(?:please )?(?:take|cross|tick) off (?:the |my )?(?P<what2>[\w' -]+?)(?: again)?(?: please)?", re.I)
+OFF = re.compile(r"(?:please )?(?:take|cross|tick|scratch|remove) (?:the |my )?(?P<what>[\w' -]+?)(?: (?:off|from)(?: (?:my |the |our )?(?!the list)(?P<name>[\w' -]+?) list| the list| (?:it|there|that))?(?: again)?)(?: please)?|(?:please )?(?:take|cross|tick) off (?:the |my )?(?P<what2>[\w' -]+?)(?: again)?(?: please)?|(?:please )?(?:remove|delete) (?:the |my )?(?P<what3>[\w' -]+?)(?: again)?(?: please)?", re.I)
 
 
 GOT = re.compile(r"(?:i(?:'ve| have)? )?(?:just )?(?:got|bought) (?P<what>.+?)(?: (?:now|already|today))?", re.I)
@@ -297,7 +301,25 @@ def off_a_list(text: str) -> tuple[str, str] | None:
     if not (match := OFF.fullmatch(re.sub(r"[.!]*$", "", text.strip()))):
         return None
     name = (match["name"] or "").strip()
-    return "" if name.lower() in ("the", "my", "our") else name, (match["what"] or match["what2"]).strip()
+    return "" if name.lower() in ("the", "my", "our") else name, (match["what"] or match["what2"] or match["what3"]).strip()
+
+
+CLEARED = re.compile(r"(?:please )?(?:(?:clear|empty|wipe)(?: out)? (?:the|my|our)(?P<name>(?: [\w-]+){0,3}?) list|(?:tick|take|cross) (?:everything|all of it) off (?:the|my|our)(?P<name2>(?: [\w-]+){0,3}?) list)(?: please)?", re.I)
+BEGUN = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin|write)(?: me)? (?:a|my|the)(?: new)? (?P<name>[\w-]+(?: [\w-]+)?) list with[: ]+(?P<what>.+)", re.I)
+
+
+def cleared(text: str) -> str | None:
+    """The list that is to be empty, "" when it was not named: "Clear the shopping list"."""
+    match = CLEARED.fullmatch(re.sub(r"[.!]*$", "", text.strip()))
+    return (match["name"] or match["name2"] or "").strip() if match else None
+
+
+def a_new_list(text: str) -> tuple[str, list[str]] | None:
+    """The same for "Start a shopping list with milk, bread and eggs"."""
+    match = BEGUN.fullmatch(re.sub(r"[.!?]*$", "", text.strip()))
+    if not match or re.search(r"\b(?:to-?do|task|reminder|play|price|contact|guest|new)\b", match["name"], re.I):
+        return None
+    return for_a_list(f"add {match['what']} to my {match['name']} list")
 
 
 def for_a_list(text: str) -> tuple[str, list[str]] | None:

@@ -751,8 +751,13 @@ def _system_status_answer(ctx: CapabilityContext, args: dict[str, Any], output: 
     if not filesystems and output.get("disk"):
         disk = output["disk"]
         filesystems = [{"mount": disk.get("mount", "/"), "total_bytes": disk.get("total_bytes", 0), "free_bytes": disk.get("free_bytes", 0)}]
+    seen: set[tuple[int, int]] = set()
     for row in filesystems[:6]:
         total = row.get("total_bytes") or 0
+        same = (total, row.get("free_bytes") or 0)
+        if same in seen or (seen and total < 2 << 30 and same[1] > total * 0.1):
+            continue  # one disk under two names, or the small partition that the computer starts from
+        seen.add(same)
         free = row.get("free_bytes") or 0
         used = row.get("used_bytes", max(0, total - free))
         percent = round(100 * used / total) if total else 0

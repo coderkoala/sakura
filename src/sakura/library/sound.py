@@ -91,7 +91,7 @@ def _(ctx, output, percent):
 @kit.capability(
     "sound.mute",
     "Mute the sound, or turn it on again",
-    says=[("mute the sound", {"muted": True}), ("silence the computer", {"muted": True}), ("unmute", {"muted": False})],
+    says=[("mute", {"muted": True}), ("mute the sound", {"muted": True}), ("silence the computer", {"muted": True}), ("unmute", {"muted": False})],
     args={"muted": kit.yes_no("true for silence, false for sound")},
     risk="modify",
     undo="Run it again with the other value",

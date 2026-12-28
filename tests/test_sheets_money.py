@@ -85,6 +85,7 @@ class SheetTests(Case):
         self.add("medicine", "Iron", dose=1, generic="ferrous sulfate")
         self.add("symptom", "Headache", place="left")
         self.app.records.log("headache", value=7, on="2026-12-20", note="after work", today=DAY)
+        self.app.records.log("headache", on="2026-12-22", today=DAY)  # "I have a headache"
         self.app.records.log("headache", value=3, on="2026-01-20", today=DAY)
         self.add("item", "Laptop", serial="X1", price=150000, currency="NPR")
         self.add("warranty", "Phone", due="2027-06-01", serial="P2")
@@ -93,6 +94,7 @@ class SheetTests(Case):
         self.assertRegex(make_sheet(self.app, "emergency", DAY), r"(?s)Blood group: O\+.*Iron \(ferrous sulfate\)")
         doctor = make_sheet(self.app, "doctor", DAY)
         self.assertIn("2026-12-20  Headache (left): 7 of 10, after work", doctor)
+        self.assertIn("2026-12-22  Headache (left): noted", doctor)
         self.assertNotIn("2026-01-20", doctor)
         self.assertRegex(make_sheet(self.app, "inventory", DAY), r"(?s)Laptop: serial X1; 1,50,000 NPR.*Phone: serial P2; warranty until 2027-06-01.*Together: 1,50,000 NPR")
         trip = make_sheet(self.app, "trip", DAY)

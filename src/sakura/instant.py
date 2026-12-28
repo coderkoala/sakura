@@ -426,6 +426,12 @@ def _everyday(app: Any, text: str, started: float) -> InstantAnswer | None:
     return InstantAnswer(capability.id, result.args, "\n".join(lines), lines, result, text, int((time.monotonic() - started) * 1000)) if lines else None
 
 
+def _part_meant(text: str) -> str:
+    """Whoever asks about the disk does not want to hear about the graphics card."""
+    parts = {name for word, name in (("disk", "Disk"), ("drive", "Disk"), ("storage", "Disk"), ("memory", "Memory"), ("ram", "Memory")) if re.search(rf"\b{word}s?\b", text, re.I)}
+    return parts.pop() if len(parts) == 1 else ""
+
+
 def answer_now(app: Any, text: str) -> InstantAnswer | None:
     """Match, run through the executor, and format a short answer. None means: let the model have the question."""
     started = time.monotonic()
@@ -455,6 +461,8 @@ def answer_now(app: Any, text: str) -> InstantAnswer | None:
             return None
         lines = [str(line) for line in said] if isinstance(said, (list, tuple)) else str(said).splitlines()
         lines = [line for line in lines if str(line).strip()]
+        if capability.id == "system.status" and (part := _part_meant(text)):
+            lines = [line for line in lines if line.startswith(part)] or lines
         if not lines:
             return None
     else:

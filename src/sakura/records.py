@@ -624,9 +624,9 @@ class RecordStore:
         date_of = parse_day(on, day) if on else day
         if date_of > day:
             raise RecordError("an entry says what happened, so its date cannot be in the future")
-        if kind.id in ("measure", "account", "owed", "invoice", "symptom", "benchmark") and number is None:
+        if kind.id in ("measure", "account", "owed", "invoice", "benchmark") and number is None:
             raise RecordError(f"a {kind.id} needs a number: sakura log {item['title']!r} NUMBER")
-        if kind.id == "symptom" and not 1 <= (number or 0) <= 10:
+        if kind.id == "symptom" and number is not None and not 1 <= number <= 10:  # "I have a headache" is worth noting without one
             raise RecordError("severity goes from 1 to 10")
         note = _text(note, "note", MAX_TEXT)
         self.db.conn.execute("INSERT INTO record_log(record_id, on_date, value, note, counted, created_at) VALUES(?,?,?,?,1,?)",
@@ -1024,7 +1024,7 @@ def _begins(ctx: CapabilityContext, args: dict[str, Any]) -> Kind | None:
     # "I took my cetirizine" is about the medicine that is there, also when the model calls it a habit.
     if any(each["title"].lower() == name or (each["kind"] == "medicine" and words and words <= set(re.findall(r"\w+", each["title"].lower()))) for each in _store(ctx).list()):
         return None
-    if args["kind"] in ("measure", "symptom", "benchmark") and args.get("value") in (None, ""):
+    if args["kind"] in ("measure", "benchmark") and args.get("value") in (None, ""):
         raise CapabilityError(f"a new {args['kind']} needs a short name and its number, such as what=Weight value=71")
     return get_kind(args["kind"])
 

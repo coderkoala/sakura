@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed: "cancel the alarm", said while Sakura asked whether to move it, was taken for a no to moving it. She said "Okay, I won't do that", and the alarm stayed. Now it is cancelled, after its own question.
+- "I have a headache" can be noted without a number from 1 to 10. "Set an alarm for six thirty tomorrow" is set at once.
+- Lists by voice: "start a shopping list with milk, bread and eggs", "remove the bread" and "clear the list" work at once, without a question for each thing. "Undo that" brings a cleared list back.
+- "Mute" and "unmute" work at once, also while a question is open.
+- "How much space is left on my disk?" names each disk once and leaves out the memory and the graphics card.
 - Fixed: for "I paid the rent on Friday" Sakura told the model the date of the coming Friday. Now it is the one that is over.
 - A letter or mail in your name is sent back to the model when it says that you did something which you never mentioned, such as "I have already checked the thermostat" or "I have enclosed my passbook".
 - "Make the text on the screen bigger" or "smaller", on KDE: everything on the main screen grows or shrinks by 25 points (`screen.set_size`).

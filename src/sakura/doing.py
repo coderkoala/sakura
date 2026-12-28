@@ -456,18 +456,28 @@ def _sole_list(ctx: CapabilityContext, name: str) -> str:
     raise CapabilityError(f"which list? There is: {', '.join(here)}" if here else "there is no list yet")
 
 
+def _all_of_it(ctx: CapabilityContext, name: str, what: str) -> bool:
+    """Whether the whole list is meant, and no item that is called so."""
+    return what.strip().lower() in ("everything", "all") and what.strip().lower() not in [each.lower() for each in board(SimpleNamespace(db=ctx.records.db), name)["open"]]
+
+
 def _off_list(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     name = _sole_list(ctx, args.get("name", ""))
+    if _all_of_it(ctx, name, args["what"]):
+        return _with_undo(ctx, name, f"tick everything off {name}", all_done=True)
     return _with_undo(ctx, name, f"tick {args['what']} off {name}", done=args["what"])
 
 
 def _off_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     name = _sole_list(ctx, args.get("name", ""))
+    if _all_of_it(ctx, name, args["what"]):
+        return {"mutates": True, "effect": f"tick everything off {name}: {', '.join(board(SimpleNamespace(db=ctx.records.db), name)['open']) or 'nothing is open'}"}
     return {"mutates": True, "effect": f"tick {args['what']!r} off {name}"}
 
 
 def _off_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
-    good = " ".join(args["what"].split()).lower() in [each.lower() for each in output["done"]]
+    now = board(SimpleNamespace(db=ctx.records.db), output["name"])
+    good = " ".join(args["what"].split()).lower() in [each.lower() for each in now["done"]] or args["what"].strip().lower() in ("everything", "all") and not now["open"]
     return VerificationResult(good, "it is ticked off" if good else "it is not ticked off")
 
 
@@ -755,7 +765,7 @@ def doing_capabilities() -> list[Capability]:
              {"what": ArgSpec("str", "what to put there", required=True, max_length=300), "name": ArgSpec("str", "which list, such as Shopping", required=True, max_length=60)},
              _list_effect, _on_list, _listed, lambda ctx, args, output: f"{output['name']}: {', '.join(output['open'])}", "tick it: sakura board NAME --done WHAT", ("shopping list", "on my list", "to buy")),
         make("todo.board_done", "Tick something off a shared list, such as Shopping, once it is bought or taken care of.",
-             {"what": ArgSpec("str", "the item to tick off", required=True, max_length=300), "name": ArgSpec("str", "which list; the only one if left out", max_length=60)},
+             {"what": ArgSpec("str", "the item to tick off, or everything", required=True, max_length=300), "name": ArgSpec("str", "which list; the only one if left out", max_length=60)},
              _off_effect, _off_list, _off_kept, lambda ctx, args, output: f"{output['name']}: ticked off {', '.join(output['done'])}" + (f"; still open {', '.join(output['open'])}" if output["open"] else "; the list is clear"),
              "add it again: sakura board NAME --add WHAT", ("tick off the list", "cross off the list", "bought the", "got the", "already have the")),
         make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent.",

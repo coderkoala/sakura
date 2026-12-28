@@ -7,13 +7,34 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from sakura import doing, said
+from sakura import doing, instant, said
 from sakura.builtins import default_registry
 from sakura.instant import answer_now, find_match
 from support import make_app
 
 
 class ReadingTests(unittest.TestCase):
+    def test_what_was_asked_about_the_computer(self):
+        for text, part in (("How much space is left on my disk?", "Disk"), ("how much RAM is free", "Memory"), ("how is my computer", ""), ("disk and memory", "")):
+            self.assertEqual(instant._part_meant(text), part, text)
+
+    def test_an_alarm_for_tomorrow(self):
+        for text, when in (("Set an alarm for six thirty tomorrow.", "tomorrow at 6:30 am"), ("Set an alarm for tomorrow at six thirty", "tomorrow at 6:30 am"), ("Set an alarm for three pm tomorrow", "tomorrow at 3:00 pm"), ("Wake me at two tomorrow", "tomorrow at 2:00 am")):
+            self.assertEqual((said.alarm(text) or {}).get("when"), when, text)
+        for text in ("Set an alarm for seven", "Set an alarm for two tomorrow", "Set an alarm for twelve tomorrow", "Set an alarm for tomorrow evening at six"):
+            self.assertIsNone(said.alarm(text), text)
+
+    def test_a_whole_list(self):
+        self.assertEqual(said.off_a_list("Remove the bread."), ("", "bread"))
+        self.assertEqual(said.a_new_list("Start a shopping list with milk, bread and eggs."), ("shopping", ["milk", "bread", "eggs"]))
+        self.assertEqual(said.a_new_list("Make me a packing list with socks"), ("packing", ["socks"]))
+        for text in ("Make a to-do list with three things", "Make a list of my files", "Make a price list for the shop", "Start a shopping list"):
+            self.assertIsNone(said.a_new_list(text), text)
+        for text, name in (("Clear the list.", ""), ("Empty my shopping list", "shopping"), ("Tick everything off the list", ""), ("take everything off my packing list please", "packing")):
+            self.assertEqual(said.cleared(text), name, text)
+        for text in ("Clear the clipboard", "Take the milk off the list", "Is the list clear?"):
+            self.assertIsNone(said.cleared(text), text)
+
     def test_a_weekday_that_is_over(self):
         monday = date(2026, 12, 28)
         words = said.not_past("I paid the rent on Friday. Write my landlord a mail.", {"body": "I have paid the rent on Friday, 1 January 2027."}, monday)

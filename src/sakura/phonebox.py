@@ -261,7 +261,7 @@ def merged(path: Path, text: str) -> str:
     return f"{path.stem}: " + (", ".join([*(["new " + ", ".join(new[:10])] if new else []), *(["done " + ", ".join(ticked[:10])] if ticked else [])]) or "nothing new")
 
 
-def board(app: Any, name: str, *, add: list[str] | None = None, done: str | None = None, clear: bool = False) -> dict[str, Any]:
+def board(app: Any, name: str, *, add: list[str] | None = None, done: str | None = None, clear: bool = False, all_done: bool = False) -> dict[str, Any]:
     if not re.fullmatch(r"[^\W_][\w &'-]{0,60}", name):
         raise DeviceError("a list has a plain name, such as Shopping")
     path = list_meant(app, name)
@@ -284,9 +284,11 @@ def board(app: Any, name: str, *, add: list[str] | None = None, done: str | None
         if len(exact or fitting) != 1:
             raise DeviceError(f"{'nothing open' if not fitting else 'more than one line'} on {path.stem} fits {done}")
         rows = [(True, row[1]) if row == (exact or fitting)[0] else row for row in rows]
+    if all_done:
+        rows = [(True, what) for _ticked, what in rows]
     if clear:
         rows = [row for row in rows if not row[0]]
-    if add or done or clear:
+    if add or done or clear or all_done:
         write(path, rows)
     return {"name": path.stem, "file": str(path), "open": [what for ticked, what in rows if not ticked], "done": [what for ticked, what in rows if ticked]}
 

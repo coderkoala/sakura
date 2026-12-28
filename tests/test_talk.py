@@ -1211,8 +1211,36 @@ class ApprovalTests(TalkCase):
             self.assertEqual([hearing._dealt_with({"event": "heard"}) for _ in range(2)], [False, True])
         self.assertIn("ValueError while something was heard: broken", said.getvalue())
 
+    def test_two_things_on_a_list_are_joined_too(self):
+        self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")
+        self.assertEqual(talk.in_a_row("Hello.\n- tea\n- sugar"), "Hello.\n- tea\n- sugar")
+
+    def test_cancel_the_alarm_is_no_answer_when_the_alarm_would_go_on(self):
+        """She said "Okay, I won't do that" about moving it, and it rang."""
+        moves, sets, meets = ({"capability_id": each} for each in ("reminder.move", "reminder.set", "calendar.add_event"))
+        for said, payload, about, another in (
+            ("Cancel the alarm.", moves, "move the reminder 'Alarm' to 07:00", True), ("Cancel the alarm.", sets, "ring on Wednesday at 07:00: Alarm", False), ("Cancel my alarm, please.", meets, "add calendar event 'Lunch'", True),
+            ("Cancel the meeting.", meets, "add calendar event 'Lunch'", False), ("Cancel the lunch.", meets, "add calendar event 'Lunch'", False), ("Cancel that.", moves, "x", False), ("Cancel.", moves, "x", False), ("Cancel the whole thing.", moves, "x", False),
+        ):
+            with self.subTest(said, about=about):
+                self.assertIs(talk.cancels_another(said, payload, about), another)
+        first = self.request("reminder.set", {"message": "Alarm", "when": "+9h", "alarm": True})
+        self.app.approvals.approve(first.approval_id, first.args_digest)
+        self.app.executor.execute("reminder.set", {"message": "Alarm", "when": "+9h", "alarm": True}, actor="model", source="model", approval_id=first.approval_id)
+        waiting = self.request("reminder.move", {"what": "Alarm", "when": "+10h"})
+        talking = self.talk("Cancel the alarm.")
+        talking._all_mine = True
+        self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+        self.assertEqual((self.mouth.spoken[-1], talking._next), ("I leave that, then.", "Cancel the alarm."))
+        for about, following in ((moves, "Cancel the alarm."), (sets, None)):  # the same while she is still asking
+            talking = self.talk()
+            talking._all_mine, talking._asking, talking._token, talking._asked_about = True, True, None, (about, "Alarm at seven")
+            self.mouth.saying = "Alarm at seven. Shall I?"
+            talking._beside({"event": "heard", "text": "Cancel the alarm.", "began": 5.0})
+            self.assertEqual(talking._next, following)
+
     def test_a_short_request_instead_of_an_answer_is_the_next_one(self):
-        for said in ("Print it.", "Close it.", "Make the text on the screen bigger.", "Translate that."):
+        for said in ("Print it.", "Close it.", "Make the text on the screen bigger.", "Translate that.", "Unmute."):
             waiting = self.request("reminder.set", {"message": said, "when": "+2h"})
             talking = self.talk(said)
             talking._all_mine = True

@@ -61,7 +61,7 @@ LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:(?:the|a|
 _A_BIT = r"(?: (?:a (?:little|bit|little bit)|slightly))?"
 BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen )?brightness (?:(?P<up>up)|down)|(?:(?P<up2>up)|down) (?:the |my )?(?:screen )?brightness)|make (?:the |my )?(?:screen|display|it){_A_BIT} (?:(?P<up3>brighter)|darker|dimmer)|dim (?:the |my )?(?:screen|display)){_A_BIT}(?: please)?")
 TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
-UNDO = re.compile(r"(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
+UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
 DONE_AT_ONCE = {"reminder.set", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
@@ -275,7 +275,7 @@ def amends(text: str) -> bool:
 
 
 REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell me|print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |stop the )")
-IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?")  # short, and still a request of its own
+IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?")  # short, and still a request of its own
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
@@ -289,6 +289,22 @@ def answer_of(text: str) -> bool | None:
     if NO.fullmatch(said):
         return False
     return True if YES.fullmatch(said) else None
+
+
+CANCELS = re.compile(r"(?:please )?(?:cancel|delete|stop) (?:the|my|all(?: the| my)?) (?P<what>.+?)(?: please)?")
+THIS_ONE = {"it", "that", "this", "thing", "whole", "request", "action", "question", "plan", "change", "last"}
+CALLED = {"reminder": {"alarm", "alarms", "timer", "timers", "reminder", "reminders"}, "calendar": {"meeting", "event", "appointment", "entry"}, "drafts": {"mail", "email", "draft", "letter", "message"}}
+
+
+def cancels_another(text: str, payload: dict[str, Any], about: str) -> bool:
+    """Whether "cancel the alarm" is no answer but a request: what is asked about is something else, or only a change of an alarm that is there and would go on."""
+    match = CANCELS.fullmatch(words(text))
+    if not match or (named := set(match["what"].split())) & THIS_ONE:
+        return False
+    group, _, does = str(payload.get("capability_id") or "").partition(".")
+    if does in ("move", "change", "edit"):
+        return True
+    return not named & (set(re.findall(r"\w+", about.lower())) | CALLED.get(group, set()))
 
 
 # ---------------------------------------------------------------------------
@@ -379,7 +395,7 @@ def in_a_row(text: str) -> str:
         if item and len(item[1].split()) <= 5:
             run.append(item[1].strip().rstrip("."))
             continue
-        if 3 <= len(run) <= MOST_IN_A_ROW:
+        if 3 <= len(run) <= MOST_IN_A_ROW or len(run) == 2 and out and out[-1].rstrip().endswith(":"):
             row = f"{', '.join(run[:-1])} and {run[-1]}."
             out = [*out[:-1], f"{out[-1]} {row}"] if out and out[-1].rstrip().endswith(":") else [*out, row]
         else:
@@ -561,6 +577,7 @@ class Talk:
         self._told_to_wait = False
         self._did: list[str] = []
         self._timed = False  # the last thing that was said set a timer
+        self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
         self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
@@ -630,6 +647,8 @@ class Talk:
             else:
                 self._after.append(tidy(event["text"]))
         elif self._asking and len(plain.split()) <= 3 and plain not in saying and answer_of(plain) is False and not amends(plain):
+            if (asked is not None or self._all_mine) and cancels_another(plain, *self._asked_about):
+                self._next = tidy(asked or event["text"])
             self._stop()  # a no counts at any time
         elif self._asking and answer_of(plain):
             self._early = True  # it does not count: the end was not heard yet. She says it, and asks again
@@ -725,6 +744,7 @@ class Talk:
         """By voice when it can be undone, on the screen when it cannot."""
         enough, values = by_voice(self.app, payload)
         about = approval_words(payload, values)
+        self._asked_about = (payload, about)
         enough = self.aloud and enough and len(about.split()) <= (MOST_OF_A_LETTER if _with_a_letter(payload) else MOST_TO_APPROVE)
         self.tell("asks", approval_text(payload))
         if not enough:
@@ -764,6 +784,10 @@ class Talk:
             if self._music_off or MUSIC_OFF.fullmatch(words(asked or heard)):
                 self._music_off = True
                 continue
+            if (asked or self._all_mine) and cancels_another(asked or heard, payload, about):
+                self.ears.say(["I leave that, then."])
+                self._next = tidy(asked or heard)
+                return False
             if amends(asked or heard):
                 self._next, self._changes = tidy(asked or heard), True
                 return False
@@ -1058,7 +1082,14 @@ class Talk:
         if has("records.log") and (open_ := [each for each in self.app.records.list("task") if not each["closed_at"]]) and (title := finished(text, [each["title"] for each in open_])):
             [item] = [each for each in open_ if each["title"] == title]
             return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
-        if (found := said.for_a_list(text)) and has("todo.board_add") and (found[0].lower() == "shopping" or board_of(self.app, found[0])):
+        if (cleared := said.cleared(text)) is not None and has("todo.board_done"):
+            lists = [list_meant(self.app, cleared)] if cleared else sorted(_boards(self.app).glob("*.txt"))
+            full = [found for each in lists if each and not each.is_symlink() and (found := board(self.app, each.stem))["open"]]
+            if len(full) == 1:
+                [found] = full
+                return self._now("todo.board_done", {"what": "everything", "name": found["name"]}, f"Your {found['name']} list is empty now. Off it: {', '.join(found['open'])}.")
+        begun = said.a_new_list(text)
+        if (found := begun or said.for_a_list(text)) and has("todo.board_add") and (begun or found[0].lower() == "shopping" or board_of(self.app, found[0])):
             name, things = found
             name = name[:1].upper() + name[1:]
             for index, each in enumerate(things):

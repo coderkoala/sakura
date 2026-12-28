@@ -270,6 +270,14 @@ class DoingTests(unittest.TestCase):
         self.do("todo.board_done", what="milk")
         again = board(self.app, "Shopping")
         self.assertEqual((again["open"], again["done"]), (["eggs"], ["milk"]))
+        self.do("todo.board_add", what="tea", name="Shopping")
+        self.assertIn("tick everything off Shopping: eggs, tea", str(self.ask("todo.board_done", what="everything").preview))
+        self.assertEqual(self.do("todo.board_done", what="everything")["open"], [])
+        self.do("undo.last")
+        self.assertEqual(board(self.app, "Shopping")["open"], ["eggs", "tea"])
+        self.do("todo.board_add", what="All", name="Shopping")
+        self.do("todo.board_done", what="all")
+        self.assertEqual(board(self.app, "Shopping")["open"], ["eggs", "tea"], "something that is called so")
 
     def test_each_does_what_was_shown(self):
         self.do("reminder.set", message="call mum", when="tomorrow 7pm")
