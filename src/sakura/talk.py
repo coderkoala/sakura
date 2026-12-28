@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from . import alarm, said, truth
 from .capabilities import CapabilityError
-from .away import planned_acts
+from .away import planned, planned_acts
 from .doing import often
 from .everyday import bones, closest
 from .gateway_render import can_go_back, undoable
@@ -107,6 +107,9 @@ SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
 
 
 ON_OFF = re.compile(r"(?:turn|switch) (?:it|that)(?: back)? (?P<way>on|off)(?: again| now)?(?: please)?")  # right after do not disturb, or after "mute"
+# When the computer is about to go off, these keep it on. "Be quiet" does not.
+CALL_OFF = re.compile(r"(?:(?:oh|no|wait|please|sorry|actually) )*(?:no|wait|hold on|abort|don'?t|do not|(?:don'?t|do not) (?:do (?:it|that)|restart|shut (?:it )?down|turn (?:it )?off)|stop(?: it| that| now)?|(?:cancel|stop|abort)(?: (?:that|it|the (?:shut ?down|restart|reboot)))?|never ?mind|(?:leave|keep) (?:it|the computer) on|stay on)(?: please| now| again)?")
+SOON_OFF = timedelta(minutes=3)
 CUT_NAME = re.compile(r"(?:hey )?\w?(?P<end>[a-z]{3}),\s+(?=\w)", re.I)
 A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
 ASKS_NICELY = re.compile(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
@@ -501,6 +504,7 @@ class Talk:
         self._steps = 1  # how many changes the last thing that was said made
         self._next: str | None = None  # asked while Sakura was still speaking
         self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
+        self._agreed = ""  # what the last yes was for
         self._made = ""  # a file that was made without the model, for what is said next
         self._after: list[str] = []  # said while Sakura was thinking or asking, about something else: each waits its turn
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
@@ -532,7 +536,10 @@ class Talk:
                 self._leaving = self._all_mine and BYE.fullmatch(plain) is not None
                 self.withdrawn.set()
             return True
-        if STOP.fullmatch(plain) and (asked is not None or plain not in saying):
+        if not self._asking and (self.ears.hears_only_others or plain not in saying) and self._keeps_on(plain):
+            self._next = "Cancel the shutdown."
+            self._stop()
+        elif STOP.fullmatch(plain) and (asked is not None or plain not in saying):
             self._stop()
         elif asked == "" and (self.name or "sakura") not in saying or asked and words(asked) not in saying:  # called by name, mostly with something new
             self._next = asked
@@ -639,6 +646,7 @@ class Talk:
             try:
                 decision = self.decide(payload)
                 self._wanted = "" if decision else self._wanted
+                self._agreed = str(payload.get("capability_id") or "") if decision else self._agreed
                 return False if self.withdrawn.is_set() else decision
             finally:
                 self._at_screen = False
@@ -669,6 +677,7 @@ class Talk:
                 self._instead()
                 return False
             if said is not None:
+                self._agreed = str(payload.get("capability_id") or "") if said else self._agreed
                 self._wanted = "" if said else self._wanted  # from here on it is being done: a change after that is a request of its own
                 return said
             again = bool(WHAT.fullmatch(words(asked or heard)))
@@ -769,6 +778,7 @@ class Talk:
                 self.ears.say(now)
             return " ".join(now)
         self.tell("you", text)
+        self._agreed = ""
         if (done := self._at_once(text)) is not None:
             self._changes, self._wanted = False, ""
             self.tell("sakura", done)
@@ -949,6 +959,20 @@ class Talk:
         left = f"{round(seconds / 60)} minutes" if seconds >= 90 else "about a minute" if seconds >= 45 else "less than a minute"
         return f"{left[:1].upper()}{left[1:]} left on the timer{' that ends first' if rows[1:] else ''}."
 
+    def _taken_back(self, text: str) -> str:
+        """ "Cancel that", right after something was done without a question, means that and not "be quiet"."""
+        return "Undo that." if self._did and set(self._did) <= DONE_AT_ONCE and re.fullmatch(r"(?:please )?cancel (?:that|it)(?: please)?", words(text)) else text
+
+    def _keeps_on(self, text: str) -> bool:
+        """Whether this calls off a shutdown or restart: said right after it was agreed to, or in its last minutes. "Cancel that" was once only taken for "be quiet"."""
+        if not CALL_OFF.fullmatch(words(text)):
+            return False
+        try:
+            kind, at = planned(self.app.executor.context())
+        except (CapabilityError, OSError, ValueError):
+            return False
+        return bool(kind and at) and (self._agreed == "power.off" or at - datetime.now(timezone.utc) < SOON_OFF)
+
     def _for_the_alarm(self, text: str) -> bool:
         """Whether an alarm rings and this was about it. It works without her name and on a locked screen: it only ends a sound."""
         plain = words(text)
@@ -1015,6 +1039,8 @@ class Talk:
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None
+        if result.ok and wanted == "power.stay":
+            return "The computer stays on."
         if result.ok and wanted == "screen.shot":
             self._made = str((result.output or {}).get("file") or "")
             return "The picture is in Pictures, Screenshots."
@@ -1048,6 +1074,9 @@ class Talk:
         while (heard := self.hear(patience)) is not None:
             text = called(heard, self.name or "sakura")
             text = heard if text is None else text
+            if text and self._keeps_on(text):
+                text = "Cancel the shutdown."
+            text = self._taken_back(text)
             if not text:
                 self.answer_all(self._go_ahead())
                 continue
@@ -1072,8 +1101,10 @@ class Talk:
             text = called(heard, self.name or "sakura") if heard else None
             if heard and self._for_the_alarm(text or heard):
                 continue
-            if text is None or self.is_locked():
+            if heard and self._keeps_on(text or heard):  # without her name and on a locked screen too: it only keeps the computer on, and there is a minute for it
+                text = "Cancel the shutdown."
+            elif text is None or self.is_locked():
                 continue
-            text = text or self._go_ahead()
+            text = self._taken_back(text) or self._go_ahead()
             if not STOP.fullmatch(words(text)):
                 self.answer_all(text)

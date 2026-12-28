@@ -13,7 +13,7 @@ import unittest
 from collections import deque
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -309,6 +309,36 @@ class ConversationTests(TalkCase):
         with mock.patch.object(Path, "home", return_value=home):
             found = self.app.executor.execute("lookup.find", {"query": "spare key"}, actor="user", source="deterministic", ctx=replace(self.app.executor.context(), cwd=str(home)))
         self.assertEqual([each["text"] for each in found.output["results"]], ["The spare key is with Ram"])
+
+    def test_a_restart_is_called_off_in_any_words(self):
+        soon, later = (datetime.now(timezone.utc) + timedelta(minutes=each) for each in (1, 60))
+        for said, at, agreed, wanted in (
+            ("Cancel that.", soon, "", True), ("Stop!", soon, "", True), ("No, no, don't!", soon, "", True), ("Wait.", soon, "", True), ("Leave it on, please.", soon, "", True), ("Don't restart.", soon, "", True),
+            ("Cancel that.", later, "power.off", True), ("Never mind.", later, "power.off", True), ("Cancel that.", later, "", False),
+            ("Be quiet.", soon, "power.off", False), ("What time is it?", soon, "power.off", False), ("Cancel that.", None, "power.off", False),
+        ):
+            with self.subTest(said, at=at, agreed=agreed), mock.patch("sakura.talk.planned", return_value=("reboot", at) if at else ("", None)):
+                talking = self.talk()
+                talking._agreed = agreed
+                self.assertIs(talking._keeps_on(said), wanted)
+        with mock.patch("sakura.talk.planned", return_value=("reboot", soon)), mock.patch.object(self.app.executor, "execute", return_value=SimpleNamespace(status="succeeded", ok=True, error=None, output={})) as execute:
+            self.talk("Cancel that.").converse(once=True)
+            self.assertEqual((execute.call_args.args[0], self.mouth.spoken), ("power.stay", ["The computer stays on."]))
+            execute.reset_mock()
+            hands_free = self.talk("Cancel that.", is_locked=lambda: True)  # without her name
+            with self.assertRaises(EOFError):
+                hands_free.wait_to_be_called()
+            self.assertEqual(execute.call_args.args[0], "power.stay")
+            over_her = self.talk()
+            self.mouth.saying, self.mouth.hears_only_others = "The computer restarts in one minute. To stop it, say: cancel the shutdown.", True
+            self.assertTrue(over_her._meanwhile({"event": "heard", "text": "Cancel the shutdown!", "began": 1.0}))
+            self.assertEqual(over_her._next, "Cancel the shutdown.")
+
+    def test_cancel_that_takes_back_what_was_just_done(self):
+        session = Session()
+        self.talk("Remind me in ten minutes to stretch.", "Cancel that.", "Cancel that.", "Goodbye.", session=session).converse()
+        self.assertIn("Undone: remind you", self.mouth.spoken[1])
+        self.assertEqual((session.asked, self.app.jobs.list("scheduled"), len(self.mouth.spoken)), ([], [], 3))  # the second one has nothing left to cancel
 
     def test_a_screenshot_can_be_talked_about(self):
         file = "/home/me/Pictures/Screenshots/Sakura 1.png"

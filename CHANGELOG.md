@@ -73,6 +73,7 @@
 - Voice: nothing that is said while she thinks or asks is lost, also not the second and third remark. "And one to buy stamps", said over her question, keeps the first part. "How much does Bikash owe me?" is answered at once, and a name that was heard a little differently is still the same person.
 - Voice: what you say while she speaks her last word is not lost, and her name counts when her own voice cuts it short. "Where is the spare key?" does not quote her own guide any more.
 - Printing says so when the printer is paused or does not answer; it said "the printer has it". New: stop what is not on paper yet (`files.stop_printing`). Two screenshots in one second are two pictures; the second replaced the first.
+- Fixed: "cancel that", "no, don't" or "stop" after "restart the computer" was only taken for "be quiet", and the restart came. It keeps the computer on now, without her name and on a locked screen too. After a reminder or an expense "cancel that" takes it back.
 - New: delete a draft (`drafts.delete`).
 - New: events that repeat (every day, week, month or year, or on weekdays such as Monday and Thursday), of which one time can be moved or cancelled. Reminders for every year. Notes can be changed (`memory.change`), and folders opened.
 - New: a spoken answer is checked against the log: when it sounds as if something was done and nothing ran, Sakura says "Nothing was changed just now" first.
