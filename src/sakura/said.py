@@ -503,6 +503,8 @@ def event(text: str, now: datetime) -> dict[str, str] | None:
     """"Put lunch with Asha in my calendar on Friday at one" and "Dentist on 21 January at 10:30"."""
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)
     said = nth_day(re.sub(r"(?<=\d)(?=[ap]m\b)", " ", said, flags=re.I), now.date())
+    said = re.sub(rf"^(?:please )?book (?=(?:an? |the |my )?(?:dentist|doctor|haircut|meeting|appointment|interview|physio)\b)(.+?) for (?=(?:today|tomorrow|(?:this |next )?(?:{_DAY}))\b)", r"put \1 ", said, flags=re.I)
+    said = re.sub(r"^put (?:the|my) (?=dentist|doctor|haircut)", "put ", said, flags=re.I)
     plain = _IN_CALENDAR.sub("", said)
     puts = _PUTS.fullmatch(plain)
     if MORE_TO_DO.search(said) or re.search(r"\b(?:every|each|daily|weekly|monthly|yearly|weekdays|weekends?)\b", said, re.I) or text.rstrip().endswith("?"):
@@ -883,6 +885,33 @@ def off_a_list(text: str) -> tuple[str, str] | None:
 
 CLEARED = re.compile(r"(?:please )?(?:(?:clear|empty|wipe)(?: out)? (?:the|my|our)(?P<name>(?: [\w-]+){0,3}?) list|(?:tick|take|cross) (?:everything|all of it) off (?:the|my|our)(?P<name2>(?: [\w-]+){0,3}?) list)(?: please)?", re.I)
 BEGUN = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin|write)(?: me)? (?:a|my|the)(?: new)? (?P<name>[\w-]+(?: [\w-]+)?) list with[: ]+(?P<what>.+)", re.I)
+
+
+_OUT_OF = re.compile(r"(?:(?:we|i)(?:'re| are|'m| am)(?: all| almost| nearly)? out of|(?:we|i)(?:'ve| have)? (?:just |almost |nearly )?(?:ran|run) out of|(?:we|i) need (?:some )?more) (?P<what>[a-z]+(?: [a-z]+)?)(?: again)?", re.I)
+_NOT_BOUGHT = re.compile(r"\b(?:the|my|our|your|this|that|time|luck|town|here|there|ideas?|office|money|cash|control|options|danger|sync|order|reach|sight|breath|patience|work|bed|space|memory|disk|battery|power|energy|sleep|help|people|information|details|practice|date|focus|petrol|fuel|gas|medicine|pills?|insulin|than|to|for|on|in|at)\b", re.I)
+_EMPTY_LIST = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin)(?: me)? (?:a|another)(?: new)? (?:list (?:called|named|for) (?:my |the |our )?(?P<name>[\w-]+(?: [\w-]+)?)|(?P<name2>[\w-]+(?: [\w-]+)?) list)(?: please)?", re.I)
+_IS_DONE = re.compile(r"(?:please )?(?:mark|tick|check) (?:off )?(?P<what>.+?) (?:as )?(?:done|finished|complete|completed|off)|(?:okay |ok |so )?i(?:'m| am) (?:done|finished) with (?P<what2>.+)|(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |finally )*(?:finished|completed|did|done) (?P<what3>.+ (?:thing|task))|(?P<what4>.+) is (?:done|finished)(?: now)?", re.I)
+
+
+def ran_out(text: str) -> str | None:
+    """What has to be bought: "We're out of coffee"."""
+    match = _OUT_OF.fullmatch(re.sub(r"[.!]*$", "", text.strip().replace("’", "'")))
+    return match["what"].lower() if match and not _NOT_BOUGHT.search(match["what"]) else None
+
+
+def an_empty_list(text: str) -> str | None:
+    """The name in "make a new list called holiday"."""
+    match = _EMPTY_LIST.fullmatch(re.sub(r"[.!?]*$", "", text.strip()))
+    name = (match["name"] or match["name2"]) if match else ""
+    return None if not name or re.search(r"\b(?:to[ -]?do|tasks?|reminders?|play|price|contacts?|guest|new|of|with|short|long|quick|me|all|every\w*)\b", name, re.I) else name
+
+
+def is_done(text: str) -> str | None:
+    """The task in "mark renew my passport as done" and "I finished the passport thing"."""
+    match = _IS_DONE.fullmatch(re.sub(r"[.!]*$", "", text.strip().replace("’", "'")))
+    if not match or re.search(r"\b(?:not|never|half|almost|nearly|and|but|if|when|everything|all|it|that|this|what)\b", text, re.I):
+        return None
+    return re.sub(r" (?:thing|task)$", "", next(filter(None, match.groups())), flags=re.I)
 
 
 def cleared(text: str) -> str | None:

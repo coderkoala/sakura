@@ -780,6 +780,7 @@ class Talk:
         self._answers: deque[str] = deque(maxlen=6)  # what she said last, for "the second one"
         self._busy = False  # whether the model writes for somebody else
         self._topic = ""  # what the note is about that was made just now
+        self._new_list = ""  # the name of a list on which nothing stands yet
         self._debtor = ""  # who owes, for "how much does he still owe me"
         self._listed = False  # whether the reminders were just read out
         self._awaited: tuple[str, datetime] | None = None  # what "before that" means
@@ -1692,6 +1693,8 @@ class Talk:
         if has("records.log") and (open_ := [each for each in self.app.records.list("task") if not each["closed_at"]]) and (title := finished(text, [each["title"] for each in open_])):
             [item] = [each for each in open_ if each["title"] == title]
             return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
+        if (what := said.is_done(text)) and has("records.log") and (item := self._task(what, coming=False)):
+            return self._now("records.log", {"what": str(item["id"])}, f"Done: {item['title'][:1].lower()}{item['title'][1:]}.")
         if (again := told.chore(text)) and has("records.add") and not self._chore(again[0]):
             count, unit = again[1][:-1], {"d": "day", "w": "week", "m": "month", "y": "year"}[again[1][-1]]
             done = self._now("records.add", {"kind": "routine", "title": again[0], "every": again[1]},
@@ -1759,12 +1762,22 @@ class Talk:
         if (cleared := said.cleared(text)) is not None and has("todo.board_done"):
             lists = [list_meant(self.app, cleared)] if cleared else sorted(_boards(self.app).glob("*.txt"))
             full = [found for each in lists if each and not each.is_symlink() and (found := board(self.app, each.stem))["open"]]
+            if cleared and lists[0] and not full:
+                return f"Your {lists[0].stem} list is empty already."
             if len(full) == 1:
                 [found] = full
                 return self._now("todo.board_done", {"what": "everything", "name": found["name"]}, f"Your {found['name']} list is empty now. Off it: {', '.join(found['open'])}.")
+        if (name := said.an_empty_list(text)) and has("todo.board_add"):
+            if there := list_meant(self.app, name):
+                return f"You have a {there.stem} list already."
+            self._new_list = name.lower()
+            return f"What goes on the {name} list first? Say, for example: add a pen to the {name} list."
+        if (what := said.ran_out(text)) and has("todo.board_add") and not self._list_with("shopping", what):
+            text = f"add {what} to my shopping list"
         begun = said.a_new_list(text)
-        if (found := begun or said.for_a_list(text)) and has("todo.board_add") and (begun or found[0].lower() == "shopping" or board_of(self.app, found[0])):
+        if (found := begun or said.for_a_list(text)) and has("todo.board_add") and (begun or found[0].lower() in ("shopping", self._new_list) or board_of(self.app, found[0])):
             name, things = found
+            self._new_list = ""
             name = name[:1].upper() + name[1:]
             for index, each in enumerate(things):
                 answer = self._now("todo.board_add", {"what": each, "name": name}, "")
@@ -1781,7 +1794,7 @@ class Talk:
     def _counted(self, what: str, count: float, unit: str) -> str | None:
         kept = self._measure(what)
         done = self._now("records.log", {"what": str(kept["id"]) if kept else what, "value": f"{count:g}", "note": unit, **({} if kept else {"kind": "measure"})}, "")
-        return done if done != "" else f"Noted: {told.units(count, unit)}{' of ' + what.lower() if unit != 'kilometre' else ''}. {self._sum(what, self._measure(what))}"
+        return done if done != "" else f"Noted: {told.units(count, unit)}{' of ' + what.lower() if unit not in ('kilometre', 'step') else ''}. {self._sum(what, self._measure(what))}"
 
     def _chore(self, what: str) -> dict[str, Any] | None:
         kept = [each for each in self.app.records.list("routine") if not each["closed_at"]]

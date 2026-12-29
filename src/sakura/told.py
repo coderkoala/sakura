@@ -11,6 +11,7 @@ _WHO = r"(?P<who>(?!(?:my|his|her|their|our|your|the|its|today|tomorrow|what|tha
 _POSSESSIVE = rf"(?:(?P<her>her|his|their)|(?:my )?{_WHO}(?:'s|s'))"
 _NUMBER = r"(?P<number>(?:\+|plus )?\d[\d ,-]{5,22}\d)"  # said in one go it is written 9,841,234,567
 _PHONE = (re.compile(rf"(?:please )?(?:save |note |add |store )?{_POSSESSIVE} (?:new )?(?:(?:phone|mobile|cell|telephone) )?number(?:,? (?:is|as|now is|is now))?:?,? {_NUMBER}"),
+          re.compile(rf"(?:please )?(?:save|note|add|store) (?P<her>(?!))?{_WHO},? (?:(?:with )?(?:the )?)?(?:(?:phone|mobile|cell|telephone)(?: number)?|number):?,? {_NUMBER}"),
           re.compile(rf"(?:please )?(?:save|note|add|store) {_NUMBER} (?:as|for) (?:(?:my )?{_WHO}(?:'s)?|(?P<her>her|his|their))(?: (?:(?:phone|mobile) )?number)?"))
 _BIRTHDAY = re.compile(rf"(?:please )?(?:save |note |remember )?(?:that )?{_POSSESSIVE} birthday(?: is|,)? (?:on )?(?P<day>.+)")
 _BILL = (re.compile(r"(?:please )?(?:(?:add|note|save) )?(?:the |my |our |an? )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:of|for|is|over)(?: (?:about|now))? (?P<amount>\d[\d,.]*)(?: (?:rupees|rs|npr))?)?(?:,? (?:and )?(?:it )?is|,)? due (?:on |by )?(?P<day>.+)"),
@@ -74,6 +75,7 @@ _COUNT = r"(?P<n>\d{1,3}(?:\.\d)?|an?|another|one|two|three|four|five|six|seven|
 _DRANK = re.compile(rf"i(?:'ve| have)? (?:just |already )?(?:drank|drunk|had) {_COUNT} (?:more )?(?P<unit>glass|cup|bottle)(?:es|s)? of (?P<what>water|coffee|tea|juice|milk)(?: today| just now| now| already)?")
 _MOVED = (re.compile(rf"i(?:'ve| have)? (?:just )?(?P<did>ran|run|walked|swam|swum|cycled|biked) {_COUNT} ?(?:km|kms|kilomet(?:er|re)s?)(?: today| this morning| just now)?"),
           re.compile(rf"i (?:just )?went for an? {_COUNT} ?-?(?:km|kms|kilomet(?:er|re)s?) (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| just now)?"))
+_STEPS = re.compile(r"i(?:'ve| have)? (?:just |already )?(?:walked|did|done|took|made|taken) (?:about |around )?(?P<n>\d{1,3}(?:,\d{3})|\d{3,6}|[a-z]+(?: [a-z]+)? thousand(?: [a-z]+ hundred)?) steps(?: today)?")  # "so far" may be the sum of the day: that is for the model
 _HOW_MUCH = re.compile(r"how (?:much|many (?:glasses|cups|bottles) of) (?P<what>water|coffee|tea|juice|milk) (?:did i (?:drink|have)|have i (?:drunk|had|drank))(?: so far)?(?: today)?(?: so far)?")
 _HOW_FAR = re.compile(r"how (?:far|much|many (?:km|kilomet(?:er|re)s)) (?:did i|have i) (?P<did>run|walk|walked|swim|swum|cycle|cycled)(?: so far)?(?: today)?")
 EXAMPLE = {"Run": "I ran five kilometres", "Walk": "I walked three kilometres", "Swim": "I swam one kilometre", "Cycling": "I cycled ten kilometres"}
@@ -83,6 +85,9 @@ _WAY = {"ran": "Run", "run": "Run", "walked": "Walk", "walk": "Walk", "swam": "S
 def counted(text: str) -> tuple[str, float, str] | None:
     """What, how much, and in what: "I drank two glasses of water", "I ran five kilometres"."""
     plain = _plain(text)
+    if match := _STEPS.fullmatch(plain):
+        steps = match["n"].replace(",", "")
+        return ("Steps", float(count), "step") if (count := int(steps) if steps.isdigit() else number(steps)) else None
     if match := _DRANK.fullmatch(plain):
         what, unit = match["what"].capitalize(), match["unit"]
     elif match := next(filter(None, (says.fullmatch(plain) for says in _MOVED)), None):

@@ -83,6 +83,8 @@ def wanted(text: str, home: Path, last: Path | None = None) -> Wanted | None:
         if not (match := says.fullmatch(plain)):
             continue
         said = match.groupdict()
+        if tool == "files.open" and re.search(r"^(?:my|the|our) | folder$|^(?:downloads|documents)$", said["what"], re.I) and (folder := _place(said["what"], home)):
+            return Wanted(tool, {"path": str(folder)})  # "open my downloads"
         if tool in ("files.copy", "files.move") and said.get("place") and not _place(said["place"], home):
             there = _all(home) if there is None else there
             folder = find(said["place"], home, there) if re.search(r"\bfolder$", said["place"], re.I) else None

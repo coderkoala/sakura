@@ -27,6 +27,12 @@ class FiledTests(unittest.TestCase):
         found = filed.wanted(text, self.home, last)
         return found and (found.tool, {key: value.removeprefix(f"{self.home}/") for key, value in found.args.items()})
 
+    def test_a_folder_of_the_home(self):
+        (self.home / "Downloads").mkdir(exist_ok=True)
+        for text in ("Open my downloads", "open the downloads folder"):
+            found = filed.wanted(text, self.home, None)
+            self.assertEqual((found.tool, found.args) if hasattr(found, "tool") else tuple(found), ("files.open", {"path": str(self.home / "Downloads")}), text)
+
     def test_a_plain_name(self):
         for text, tool, args in (
             ("Copy the household spreadsheet to my downloads.", "files.copy", {"path": "Documents/Household.xlsx", "folder": "Downloads"}),

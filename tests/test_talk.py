@@ -23,7 +23,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import alarm, desk, ears, everyday, music, rules_cli, said, stopwatch, talk, talk_cli
+from sakura import alarm, desk, ears, everyday, music, rules_cli, said, stopwatch, talk, talk_cli, told
 from sakura.builtins import _resolve_timezone
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
@@ -1899,6 +1899,46 @@ class ApprovalTests(TalkCase):
         talking.answer("Actually make it two.")
         self.assertRegex(talking.answer("And remind me half an hour before."), "I will remind you .* at 1:30 PM: Lunch with Asha")
         self.assertEqual(talking.session.asked, [])
+
+    def test_small_things_that_went_to_the_model(self):
+        from sakura.phonebox import board
+
+        talking = self.talk(session=Session())
+        self.app.records.add("task", "Renew my passport")
+        self.app.records.add("task", "Send the report to Hari")
+        self.assertEqual(talking.answer("I finished the passport thing."), "Done: renew my passport.")
+        self.assertEqual(talking.answer("Mark send the report as done."), "Done: send the report to Hari.")
+        self.assertEqual([each["title"] for each in self.app.records.list("task") if not each["closed_at"]], [])
+        self.assertEqual(talking.answer("We're out of coffee."), "Coffee is on your Shopping list.")
+        talking.answer("Clear the shopping list.")
+        self.assertEqual(talking.answer("Clear the shopping list."), "Your Shopping list is empty already.")
+        self.assertRegex(talking.answer("Make a new list called holiday."), "^What goes on the holiday list first")
+        self.assertEqual(talking.answer("Add sunscreen to the holiday list."), "Sunscreen is on your Holiday list.")
+        self.assertEqual(board(self.app, "Holiday")["open"], ["sunscreen"])
+        self.assertEqual(talking.answer("Make a holiday list."), "You have a Holiday list already.")
+        self.assertRegex(talking.answer("I walked 5000 steps."), r"^Noted: 5,?000 steps\. ")
+        self.assertEqual(talking.session.asked, [])
+
+    def test_what_only_sounds_like_them(self):
+        now = datetime(2026, 12, 30, 12)
+        for text in ("We're out of time", "I am out of the office", "I need more time", "We're out of medicine", "we need more people"):
+            self.assertIsNone(said.ran_out(text), text)
+        for text in ("Make a new list", "make a to do list", "Make a list of all files", "make a list called holiday with sunscreen"):
+            self.assertIsNone(said.an_empty_list(text), text)
+        for text in ("the wash is not done", "I almost finished the passport thing", "Set the timer off", "it is done"):
+            self.assertIsNone(said.is_done(text), text)
+        self.assertEqual((said.event("Book the dentist for Thursday at 9 am", now) or {}).get("start"), "2026-12-31T09:00")
+        for text in ("Book a flight for Thursday at 9 am", "Book a table for Friday at 7 pm"):  # nothing was booked anywhere
+            self.assertIsNone(said.event(text, now), text)
+        self.assertEqual(told.phone("Add Asha Rai, phone 9841234567"), ("Asha Rai", "9841234567"))
+        self.assertIsNone(told.phone("Add milk number 7"))
+
+    def test_the_day_after_and_easter(self):
+        today = date(2026, 12, 30)
+        for text, says in (("What day is it tomorrow", "Tomorrow is Thursday, 31 December 2026."), ("What day was yesterday", "Yesterday was Tuesday, 29 December 2026."), ("When is Easter", "Easter Sunday is on 28 March 2027."), ("When is Easter in 2025", "Easter Sunday was on 20 April 2025.")):
+            with self.subTest(text):
+                self.assertTrue(everyday.meant(text, today).say({}).startswith(says))
+        self.assertEqual([f"{everyday.easter(year):%m-%d}" for year in (2000, 2008, 2016, 2024, 2025, 2026, 2027, 2038)], ["04-23", "03-23", "03-27", "03-31", "04-20", "04-05", "03-28", "04-25"])
 
     def test_off_a_list_by_a_part_of_its_name(self):
         for each in ("Balloons and decorations", "Party hats", "Paper plates", "Paper cups"):

@@ -284,6 +284,20 @@ HEARD = {"dashing": "dashain", "dashane": "dashain", "dash ain": "dashain", "the
          "tage": "teej", "tiege": "teej", "teach": "teej", "teach festival": "teej", "ch have": "chhath", "ch hath": "chhath", "ch hat": "chhath", "ch hearth": "chhath", "chat": "chhath", "the wali": "diwali", "lassar": "losar", "loss r": "losar", "loss are": "losar", "larsa": "losar", "lassa": "losar", "last hour": "losar", "ch has": "chhath", "ch": "chhath"}
 
 
+_WHAT_DAY = re.compile(r"(?:what|which) (?:day|date)(?: of the week)? (?:is it|is|was it|was|will it be|it is) (?:tomorrow|yesterday)|what is (?:tomorrow|yesterday)'?s? date|what (?:is|was) the date (?:tomorrow|yesterday)")
+_EASTER = re.compile(r"(?:when|what (?:day|date)) is easter(?: sunday)?(?: (?:this year|(?P<next>next year)|in (?P<year>20\d\d)))?")
+
+
+def easter(year: int) -> date:
+    """Easter Sunday of the western churches, by the rule of Meeus, Jones and Butcher."""
+    a, (b, c) = year % 19, divmod(year, 100)
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    n = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * n) // 451
+    month, day = divmod(h + n - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
 def feast(said: str) -> str | None:
     """The name under which the calendar has a festival."""
     said = re.sub(r"^the | (?:festival|puja|holiday)$", "", said.strip())
@@ -553,6 +567,16 @@ def meant(text: str, today: date) -> Everyday | None:
     now = datetime.now()
     if (free := _free(text, now if now.date() == today else datetime.combine(today, time()))) is not None:
         return free
+    if match := _WHAT_DAY.fullmatch(plain):
+        off = {"tomorrow": 1, "yesterday": -1}[re.search(r"tomorrow|yesterday", plain)[0]]  # type: ignore[index]
+        other = today + timedelta(days=off)
+        return Everyday("time.now", {}, lambda output: f"{'Tomorrow is' if off > 0 else 'Yesterday was'} {other:%A}, {other.day} {other:%B %Y}.")
+    if match := _EASTER.fullmatch(plain):
+        year = int(match["year"]) if match["year"] else today.year + (match["next"] is not None)
+        when = easter(year)
+        if not match["year"] and not match["next"] and when < today:
+            when = easter(year + 1)
+        return Everyday("time.now", {}, lambda output: f"Easter Sunday {'was' if when < today else 'is'} on {when.day} {when:%B %Y}. In the Orthodox churches the day is often another.")
     if match := BIGGEST.fullmatch(plain):
         return Everyday("disk.space", {"path": "~" if match["where"] == "home" else f"~/{match['where'].capitalize()}"}, _biggest(match["where"].capitalize()))
     if (match := re.fullmatch(r"(?:pick|choose|draw|give me|say|tell me|think of) (?:me )?a (?:random )?number (?:between|from) (?P<a>[\w -]+?) (?:and|to) (?P<b>[\w -]+)", plain)):
