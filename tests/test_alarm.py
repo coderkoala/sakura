@@ -41,7 +41,14 @@ class AlarmTests(unittest.TestCase):
         for pressed, left in (("done", 0), ("", 1), ("10m", 1)):
             with self.subTest(pressed):
                 job, rounds = self.fire(), []
-                desk.ask_reminder(self.app, job, ask=lambda pop_up: time.sleep(0.1) or pressed, bell=self.bell(rounds))
+
+                def press(pop_up, pressed=pressed, rounds=rounds):  # when it has rung, however slow the machine is
+                    until = time.monotonic() + 10
+                    while len(rounds) < 2 and time.monotonic() < until:
+                        time.sleep(0.01)
+                    return pressed
+
+                desk.ask_reminder(self.app, job, ask=press, bell=self.bell(rounds))
                 self.assertGreater(len(rounds), 1)
                 self.assertEqual(alarm.ringing(self.app.db), "")
                 waiting = self.app.jobs.list("scheduled")
