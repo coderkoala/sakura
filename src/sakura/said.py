@@ -457,6 +457,12 @@ def alarm(text: str) -> dict[str, Any] | None:
     if turned := re.fullmatch(r"at (.+?) (tomorrow|every)(?: (morning|day))?", when):  # "at six thirty tomorrow morning"
         clock = turned[1] + ("" if re.search(r"[ap]m$", turned[1]) or turned[3] != "morning" else " am")
         when = f"tomorrow at {clock}" if turned[2] == "tomorrow" else f"every {turned[3] or 'day'} at {clock}"
+    if turned := re.fullmatch(rf"(?:at )?(.+?) (?:on (weekdays|weekends|(?:{_DAY})s)|(every (?:weekday|(?:{_DAY}))))", when):  # "at 6:45 on weekdays"
+        half = re.search(r"[ap]m$", turned[1])
+        if not half and re.match(r"(?:12|[1-3]|one|two|three|twelve)\b", turned[1]):
+            return None  # at night or after noon
+        clock = turned[1] + ("" if half else " am")
+        when = f"{turned[3] or 'every ' + turned[2].removesuffix('s')} at {clock}"
     if again := _again(when):
         return {"message": "Wake up" if "wake" in said.lower() else "Alarm", "when": again[0], "every": again[1], "alarm": True}
     wakes = said.lower().removeprefix("please ").startswith("wake")
@@ -813,7 +819,7 @@ def lent(text: str) -> dict[str, Any] | None:
 PAID_BACK = re.compile(r"(?:(?P<who>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|given) me back (?P<n>.+)|(?P<who2>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|returned|given) me (?P<n2>.+) back|i(?:'ve| have)? (?:just )?(?:gave|paid|given) (?P<who3>[^\W\d_]+) back (?P<n3>.+))", re.I)
 
 
-ALL_BACK = re.compile(r"(?P<who>[^\W\d_]+) (?:has |have |just )*(?:paid|gave|given) me back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:paid|gave|given) (?P<who2>[^\W\d_]+) back(?: (?:everything|all of it|the money|in full|it all))?", re.I)
+ALL_BACK = re.compile(r"(?P<who>[^\W\d_]+) (?:has |have |just )*(?:paid|gave|given) me back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:paid|gave|given) (?P<who2>[^\W\d_]+) back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:gave|given|returned) (?P<who3>[^\W\d_]+) (?:his|her|their|the) money back", re.I)
 NOBODY = ("you", "i", "it", "nobody", "who", "somebody", "someone", "and", "they", "bank", "never", "not", "hasn't")
 
 
@@ -821,8 +827,8 @@ def paid_back(text: str) -> tuple[str, str, int] | None:
     """"He gave me back 200", "I paid Ram back 500 rupees": who (empty for he or she), the direction of the debt, and how much."""
     plain = re.sub(r" today$", "", text.strip().rstrip(".!").replace("’", "'"), flags=re.I)
     if match := ALL_BACK.fullmatch(plain):  # nothing for the amount: all that is open
-        who = match["who"] or match["who2"]
-        return None if who.lower() in NOBODY else ("" if who.lower() in ("he", "she", "him", "her") else who, "by me" if match["who2"] else "to me", 0)
+        who = match["who"] or match["who2"] or match["who3"]
+        return None if who.lower() in NOBODY else ("" if who.lower() in ("he", "she", "him", "her") else who, "by me" if not match["who"] else "to me", 0)
     if not (match := PAID_BACK.fullmatch(plain)):
         return None
     who, amount = match["who"] or match["who2"] or match["who3"], number(re.sub(r"^(?:the |rs\.?|npr) ?| (?:nepali )?(?:rupees|rs|npr)$", "", match["n"] or match["n2"] or match["n3"], flags=re.I))
@@ -887,15 +893,17 @@ CLEARED = re.compile(r"(?:please )?(?:(?:clear|empty|wipe)(?: out)? (?:the|my|ou
 BEGUN = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin|write)(?: me)? (?:a|my|the)(?: new)? (?P<name>[\w-]+(?: [\w-]+)?) list with[: ]+(?P<what>.+)", re.I)
 
 
-_OUT_OF = re.compile(r"(?:(?:we|i)(?:'re| are|'m| am)(?: all| almost| nearly)? out of|(?:we|i)(?:'ve| have)? (?:just |almost |nearly )?(?:ran|run) out of|(?:we|i) need (?:some )?more) (?P<what>[a-z]+(?: [a-z]+)?)(?: again)?", re.I)
-_NOT_BOUGHT = re.compile(r"\b(?:the|my|our|your|this|that|time|luck|town|here|there|ideas?|office|money|cash|control|options|danger|sync|order|reach|sight|breath|patience|work|bed|space|memory|disk|battery|power|energy|sleep|help|people|information|details|practice|date|focus|petrol|fuel|gas|medicine|pills?|insulin|than|to|for|on|in|at)\b", re.I)
+_OUT_OF = re.compile(r"(?:(?:we|i)(?:'re| are|'m| am)(?: all| almost| nearly)? out of|(?:we|i)(?:'ve| have)? (?:just |almost |nearly )?(?:ran|run) out of|(?:we|i) need (?:some )?more|we(?: still)? need(?: some)?|(?:we|i)(?: still)? (?:need|have) to (?:buy|get)(?: some| an?)?|(?:please )?(?:get|buy)(?: me| us)? some) (?P<what>[a-z]+(?: [a-z]+){0,2})(?: again)?", re.I)
+_GOODS = re.compile(r"i need (?:some )?(?P<what>(?:(?:aa|aaa|new|fresh|light|toilet|paper|dish|laundry|trash|garbage|olive|cooking|tooth) ?)?(?:batter(?:y|ies)|bulbs?|paper|towels?|soap|shampoo|tooth(?:paste|brush(?:es)?)|detergent|bags|milk|bread|eggs|butter|cheese|rice|flour|sugar|salt|tea|coffee|oil|onions|potatoes|tomatoes|vegetables|fruits?|apples|bananas|lentils|tissues|groceries))", re.I)
+_NOT_BOUGHT = re.compile(r"\b(?:the|my|our|your|this|that|time|luck|town|here|there|ideas?|office|money|cash|control|options|danger|sync|order|reach|sight|breath|patience|work|bed|space|memory|disk|battery|power|energy|sleep|help|people|information|details|practice|date|focus|petrol|fuel|gas|medicine|pills?|insulin|than|to|for|on|in|at|a|an|it|them|you|him|her|us|and|or|by|with|from|of|rest|air|fresh air|break|change|changes|plan|talk|rain|answers?|music|tickets?|up|out|ready|home|married|started|going|today|tomorrow|tonight|now|soon|\w+ing|house|car|flat|visa|passport)\b", re.I)
 _EMPTY_LIST = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin)(?: me)? (?:a|another)(?: new)? (?:list (?:called|named|for) (?:my |the |our )?(?P<name>[\w-]+(?: [\w-]+)?)|(?P<name2>[\w-]+(?: [\w-]+)?) list)(?: please)?", re.I)
 _IS_DONE = re.compile(r"(?:please )?(?:mark|tick|check) (?:off )?(?P<what>.+?) (?:as )?(?:done|finished|complete|completed|off)|(?:okay |ok |so )?i(?:'m| am) (?:done|finished) with (?P<what2>.+)|(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |finally )*(?:finished|completed|did|done) (?P<what3>.+ (?:thing|task))|(?P<what4>.+) is (?:done|finished)(?: now)?", re.I)
 
 
 def ran_out(text: str) -> str | None:
     """What has to be bought: "We're out of coffee"."""
-    match = _OUT_OF.fullmatch(re.sub(r"[.!]*$", "", text.strip().replace("’", "'")))
+    plain = re.sub(r"[.!]*$", "", text.strip().replace("’", "'"))
+    match = _GOODS.fullmatch(plain) or _OUT_OF.fullmatch(plain)
     return match["what"].lower() if match and not _NOT_BOUGHT.search(match["what"]) else None
 
 

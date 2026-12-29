@@ -21,7 +21,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
+from . import alarm, asked, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import last_time_of, often
@@ -286,6 +286,10 @@ ANOTHER = re.compile(r"^(?:and |also |then )*(?:(?:set|start|make) )?(?:another|
 STILL = re.compile(r"how (?:long|much|many)\b.*\b(?:still|left|more|longer|remaining|need|needs|to go)\b.*")
 
 
+def _is_or_are(thing: str) -> str:
+    return "are" if re.search(r"[^s]s$", thing) else "is"
+
+
 def named_timer(text: str, again: bool = False) -> tuple[int, str] | None:
     """The minutes and what they are for: "set a timer for ten minutes for the rice". `again`: "another one for ten minutes", right after a timer."""
     plain, name = re.sub(r" please$| for me(?: please)?$", "", words(text)), ""
@@ -306,6 +310,8 @@ OTHER_TIME = re.compile(r"(?:(?:no|wait|sorry|actually|oh|i meant) )*(?:(?:make|
 
 
 MORE_TIME = re.compile(r"(?:please )?(?:add|give (?:it|me)|make it) (?:another )?(?P<n>[\w -]+?) (?:more )?(?P<u>minute|hour)s?(?: (?:more|longer|extra))?(?: (?:to|on|for) (?:the|my) timer)?(?: please)?|(?P<n2>[\w-]+(?: [\w-]+)?) more (?P<u2>minute|hour)s?(?: please)?|another (?P<n3>[\w -]+?) (?P<u3>minute|hour)s?(?: please)?")
+MORE_FOR = re.compile(r"(?:please )?(?:add|give) (?P<long>(?:[\w-]+ ){1,3}?(?:minute|hour)s?)(?: more)? (?:to|on|for) (?:the|my) (?P<name>[a-z][\w'-]*(?: [\w'-]+)?) timer(?: please)?")
+HOW_LONG_ON = re.compile(r"how (?:long|much time) (?:is |are |is it |is there )?(?:on|for) (?:the |my )?[\w' -]+?(?: timer)?")
 TIMER_WAITS = re.compile(r"(?:please )?(?:pause|hold|halt) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: for (?:the |my )?(?P<name2>[\w-]+))?(?: for now| now| please)*")
 TIMER_GOES_ON = re.compile(r"(?:please )?(?:(?:resume|continue|unpause|restart) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: again| now| please)*|start (?:the |my )?(?:(?P<name2>[\w-]+(?: [\w-]+)?) )?timer again(?: please)?|let (?:the|my) (?:(?P<name3>[\w-]+) )?timer (?:go on|run)(?: again)?)")
 TO_DO_LIST = {"to do", "to-do", "todo", "task", "tasks"}
@@ -1498,7 +1504,7 @@ class Talk:
             return self._now(*work, "")
         if (so_far := working.running(self.app, words(text))) is not None:
             return so_far
-        if STILL.fullmatch(words(text)) and (name := next((each for each in self._timers() if re.search(rf"\b{re.escape(each)}\b", words(text))), "")):
+        if (STILL.fullmatch(words(text)) or HOW_LONG_ON.fullmatch(words(text))) and (name := next((each for each in self._timers() if re.search(rf"\b{re.escape(each)}\b", words(text))), "")):
             return self._time_left(name)
         if (match := KEEPS.fullmatch(words(text))) and has("files.write"):
             return self._as_file(match["name"] or "")
@@ -1576,6 +1582,8 @@ class Talk:
                 return f"That would be {at:%H:%M} on {at:%A}, and it is past already."
             name = f"{what[:1].upper()}{what[1:]}" if what else "What you wait for"
             return self._remind({"message": f"{name}, {when:%A} at {when:%H:%M}", "when": f"{at:%Y-%m-%d %H:%M}"})
+        if (exact := self._asked(text)) is not None:
+            return exact
         if self.app.captures is not None and (most := told.most(text, self.app.captures.export_expenses(), date.today())):
             return most
         if (paid := told.paid_now(text)) and has("money.spent") and not any(set(paid[0].lower().split()) - {"bill"} <= set(words(each["title"]).split()) for each in self.app.records.list("bill")):
@@ -1772,7 +1780,9 @@ class Talk:
                 return f"You have a {there.stem} list already."
             self._new_list = name.lower()
             return f"What goes on the {name} list first? Say, for example: add a pen to the {name} list."
-        if (what := said.ran_out(text)) and has("todo.board_add") and not self._list_with("shopping", what):
+        if (what := said.ran_out(text)) and has("todo.board_add"):
+            if self._list_with("shopping", what):
+                return f"{what[:1].upper()}{what[1:]} {_is_or_are(what)} on your shopping list already."
             text = f"add {what} to my shopping list"
         begun = said.a_new_list(text)
         if (found := begun or said.for_a_list(text)) and has("todo.board_add") and (begun or found[0].lower() in ("shopping", self._new_list) or board_of(self.app, found[0])):
@@ -1785,8 +1795,28 @@ class Talk:
                     return answer if index == 0 else f"Only {', '.join(things[:index])} went on the list. {answer or 'The next one needs a yes on the screen.'}"
             self._steps = len(things)
             both = f"{', '.join(things[:-1]) + ' and ' if things[1:] else ''}{things[-1]}"
-            return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
+            return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else _is_or_are(things[0])} on your {name} list."
         return self._with_a_file(text)
+
+    def _asked(self, text: str) -> str | None:
+        """What is only counted, or looked up in what is kept here."""
+        if (counted := asked.reckoned(text, date.today()) or asked.sunset(text, date.today())) is not None:
+            return counted
+        if self.app.captures is not None and (spent := asked.spent(text, self.app.captures.export_expenses(), date.today())):
+            return spent
+        if self.app.registry.has("records.log") and (owed := asked.owed(text, self.app.records.list("owed"))):
+            return owed
+        if (found := asked.on_a_list(text)) and self.app.registry.has("todo.board_add"):
+            what, name = found
+            if where := self._list_with(name, what) or (self._list_with(name, what, loosely=True) if what else None):
+                return f"Yes, {where[1]} {_is_or_are(where[1])} on your {where[0]} list."
+            there = list_meant(self.app, name or "shopping")
+            open_ = board(self.app, there.stem)["open"] if there and not there.is_symlink() else []
+            if not what:
+                return f"On your {there.stem if there else 'Shopping'} list: {', '.join(open_)}." if open_ else "Nothing is on your shopping list."
+            if not name or there:
+                return f"No, {what} {_is_or_are(what)} not on {'any list' if not name else f'your {there.stem} list'}."  # type: ignore[union-attr]
+        return asked.when_is(text, self._coming({"calendar"}), datetime.now())
 
     def _measure(self, what: str) -> dict[str, Any] | None:
         return next((each for kind in ("measure", "habit") for each in self.app.records.list(kind) if each["title"].lower() == what.lower() and not each["closed_at"]), None)
@@ -2115,6 +2145,10 @@ class Talk:
         if (match := THAT_TIMER.fullmatch(words(text))) and (name := match["name"] or match["name2"]) in self._timers() and self.app.registry.has("reminder.cancel"):
             row = next(each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and each["payload"].get("message") == f"The timer for the {name} is over")
             return self._now("reminder.cancel", {"what": str(row["id"])}, f"The timer for the {name} is off.")
+        if (match := MORE_FOR.fullmatch(words(text))) and match["name"] in self._timers() and (minutes := timer(f"timer for {match['long']}")) and self.app.registry.has("reminder.move"):
+            row = next(each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and each["payload"].get("message") == f"The timer for the {match['name']} is over")
+            later = (datetime.fromisoformat(row["due_at"]) + timedelta(minutes=minutes)).isoformat()
+            return self._now("reminder.move", {"what": str(row["id"]), "when": later}, "") or self._time_left(match["name"])
         more, off = more_time(text), TIMER_OFF.fullmatch(words(text)) is not None
         if more is None and not off:
             return None

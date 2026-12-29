@@ -1,0 +1,229 @@
+"""Questions with one exact answer, from what is kept here or by counting. No model, and nothing is changed. None whenever a question is not plain."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from datetime import date, datetime, time, timedelta
+from fractions import Fraction
+from math import acos, cos, degrees, isqrt, radians, sin, tan
+from typing import Any
+
+from .feeds import TOWNS
+from .said import number
+
+_N = r"(?:\d[\d,]*(?:\.\d+)?|[a-z]+(?:[ -][a-z]+){0,5}?)"
+_LEAD = r"(?:(?:what is|how much is|calculate|work out|tell me) )?(?:the )?"
+_OPS = {"plus": "+", "+": "+", "and": "+", "minus": "-", "-": "-", "times": "*", "multiplied by": "*", "x": "*", "*": "*", "divided by": "/", "over": "/", "/": "/"}
+_OP = r"(?:plus|minus|times|multiplied by|divided by|[+*/x-])"
+_CHAIN = re.compile(rf"{_LEAD}(?P<sum>{_N}(?: {_OP} {_N}){{2,8}})")
+_PART = re.compile(rf"{_LEAD}(?P<part>half|(?:a |one )?(?:third|quarter)|three quarters|two thirds|double|twice) (?:of )?(?P<n>{_N})")
+_PARTS = {"half": Fraction(1, 2), "third": Fraction(1, 3), "quarter": Fraction(1, 4), "three quarters": Fraction(3, 4), "two thirds": Fraction(2, 3), "double": Fraction(2), "twice": Fraction(2)}
+_ROOT = re.compile(rf"{_LEAD}square root of (?P<n>{_N})")
+_SQUARE = re.compile(rf"{_LEAD}(?P<n>{_N}) squared")
+_SPLIT = re.compile(rf"(?:(?:split|divide|share) (?P<n>{_N})|what is (?P<n2>{_N}) split)(?: rupees)? (?:between|among|by|into|for|with) (?:the )?(?P<k>{_N})(?: (?:of us|people|persons|friends|parts|ways))?")
+_TIP = re.compile(rf"(?:{_LEAD}tip (?:on|for) (?P<n>{_N})(?: rupees)? (?:at|with) (?P<p>{_N}) per ?cent|{_LEAD}(?:an? )?(?P<p2>{_N}) per ?cent tip (?:on|for) (?P<n2>{_N})(?: rupees)?)")
+_TALL = re.compile(rf"(?:(?:what|how much|how many centimet(?:er|re)s) is |convert )?(?P<f>{_N}) (?:feet|foot)(?: and)? (?P<i>{_N})(?: inch(?:es)?)?(?: (?:in|to|into) (?P<to>centimet(?:er|re)s?|cm|met(?:er|re)s?))?")
+_BETWEEN = re.compile(r"how many days (?:are there |is it |are )?(?:between|from) (?P<a>.+?) (?:and|to|until|till) (?P<b>.+)")
+_WEEKDAY = re.compile(r"(?:what|which) (?:day|weekday|day of the week) (?:is|was|will be|does) (?P<day>.+?)(?: fall on| on| be)?")
+_WEEK = re.compile(r"(?:what|which) (?:week(?: number)?(?: of the year)?) (?:is it|is this|are we in)|what is the week number")
+_SPENT = re.compile(r"how much (?:money )?(?:did i spend|have i spent)(?: on (?P<what>[a-z][a-z' -]*?))?(?: (?P<when>today|yesterday|this week|last week|this month|last month|this year))?")
+_ALL_OWED = re.compile(r"how much (?:money )?(?:(?P<mine>do i owe)|(?:am i owed|is owed to me|do (?:people|others|they) owe me))(?: (?:in total|altogether|in all|overall|now))*")
+_ON_LIST = re.compile(r"(?:is|are) (?:there )?(?:the |any |some )?(?P<what>[a-z][a-z' -]*?) (?:already )?on (?:the|my|our) (?P<name>[a-z][\w' -]*? )?list(?: already)?|do i (?:already )?have (?P<what2>[a-z][a-z' -]*?) on (?:the|my|our) (?P<name2>[a-z][\w' -]*? )?list")
+_FROM_SHOP = re.compile(r"(?:do (?:we|i) need (?:anything|something)|what do (?:we|i) need|is there anything (?:we|i) need)(?: (?:to (?:buy|get)))? (?:from|at) (?:the )?(?:store|shops?|supermarket|market|grocery store|grocer'?s?)")
+_WHEN_IS = re.compile(r"(?:what time|when) (?:is|are) (?:my |the |our )(?P<what>[a-z][a-z' -]*?)(?: (?P<day>(?:on |this |next )?(?:today|tomorrow|[a-z]+day)))?|(?:who|whom) (?:am i|are we) (?:having |meeting for |going to )?(?P<what2>[a-z][a-z' -]*?) with(?: (?P<day2>(?:on |this |next )?(?:today|tomorrow|[a-z]+day)))?")
+
+
+_SUN = re.compile(r"(?:what time|when) (?:is|will be|was) (?:the )?(?:sun ?)(?P<way>rise|set)(?P<rest>.*)|(?:what time|when) (?:does|will) the sun (?P<way2>rise|set|come up|go down)(?P<rest2>.*)")
+_SUN_WHERE = re.compile(r"(?: (?P<day>today|tomorrow))?(?: in (?P<town>[a-z]+))?(?: (?P<day2>today|tomorrow))?")
+
+
+def _plain(text: str) -> str:
+    said = " ".join(re.sub(r"[?!]|[.,](?!\d)", " ", text.lower().replace("’", "'")).split())
+    said = re.sub(r"\b(what|when|who|where)'s\b", r"\1 is", said)
+    return re.sub(r"^(?:and|so|please|okay|ok|hey|(?:can|could) you(?: please)?(?: tell me)?) | please$", "", said)
+
+
+def _count(said: str | None) -> Fraction | None:
+    if not said:
+        return None
+    if re.fullmatch(r"\d[\d,]*(?:\.\d+)?", said):
+        return Fraction(said.replace(",", ""))
+    whole = number(said.replace("-", " "))
+    return None if whole is None else Fraction(whole)
+
+
+def _figure(value: Fraction) -> str:
+    if value.denominator == 1:
+        return f"{value.numerator:,}"
+    shown = f"{float(value):,.2f}".rstrip("0").rstrip(".")
+    return shown if Fraction(shown.replace(",", "")) == value else f"about {shown}"
+
+
+def _day(said: str, today: date) -> date | None:
+    from .told import day_told
+
+    said = re.sub(r"^(?:on|this) ", "", said.strip())
+    return {"yesterday": today - timedelta(days=1), "today": today}.get(said) or day_told(said, today)
+
+
+def _chain(said: str) -> str | None:
+    """Several signs in a row, with times and divided before plus and minus."""
+    parts = re.split(rf" ({_OP}) ", said)
+    counts, signs = [_count(each) for each in parts[::2]], [_OPS[each] for each in parts[1::2]]
+    if any(each is None for each in counts):
+        return None
+    terms: list[Fraction] = [counts[0]]  # type: ignore[list-item]
+    for sign, value in zip(signs, counts[1:], strict=True):
+        if sign == "/" and not value:
+            return "Nothing can be divided by zero."
+        if sign in "*/":
+            terms[-1] = terms[-1] * value if sign == "*" else terms[-1] / value  # type: ignore[operator]
+        else:
+            terms.append(value if sign == "+" else -value)  # type: ignore[arg-type,operator]
+    return f"That is {_figure(sum(terms, Fraction(0)))}."
+
+
+def reckoned(text: str, today: date) -> str | None:
+    """What is only counted: "half of 750", "split 3400 between four people", "what day is March 15"."""
+    said = _plain(text)
+    if match := _PART.fullmatch(said):
+        value = _count(match["n"])
+        return None if value is None else f"{match['part'][:1].upper()}{match['part'][1:]}{'' if match['part'] in ('double', 'twice') else ' of'} {_figure(value)} is {_figure(value * _PARTS[re.sub(r'^(?:a|one) ', '', match['part'])])}."
+    if match := _ROOT.fullmatch(said):
+        value = _count(match["n"])
+        if value is None:
+            return None
+        exact = isqrt(value.numerator) if value.denominator == 1 else 0
+        return f"The square root of {_figure(value)} is {f'{exact:,}' if exact * exact == value else f'about {float(value) ** 0.5:,.3f}'}."
+    if (match := _SQUARE.fullmatch(said)) and (value := _count(match["n"])) is not None:
+        return f"{_figure(value)} squared is {_figure(value * value)}."
+    if match := _SPLIT.fullmatch(said):
+        value, ways = _count(match["n"] or match["n2"]), _count(match["k"])
+        return None if value is None or not ways or ways.denominator != 1 or ways < 2 else f"{_figure(value)} between {_figure(ways)} is {_figure(value / ways)} each."
+    if match := _TIP.fullmatch(said):
+        value, share = _count(match["n"] or match["n2"]), _count(match["p"] or match["p2"])
+        return None if value is None or share is None else f"The tip is {_figure(value * share / 100)}, and {_figure(value * (100 + share) / 100)} together."
+    if match := _TALL.fullmatch(said):
+        feet, inches = _count(match["f"]), _count(match["i"])
+        if feet is None or inches is None or inches >= 12:
+            return None
+        centimetres = float(feet * 12 + inches) * 2.54
+        return f"{_figure(feet)} feet {_figure(inches)} is {f'{centimetres / 100:.2f} metres' if (match['to'] or 'c').startswith('m') else f'{centimetres:.0f} centimetres'}."
+    if (match := _CHAIN.fullmatch(said)) and (total := _chain(match["sum"])):
+        return total
+    if match := _BETWEEN.fullmatch(said):
+        first, last = _day(match["a"], today), _day(match["b"], today)
+        if first is None or last is None:
+            return None
+        if last < first:
+            try:
+                last = last.replace(year=last.year + 1)
+            except ValueError:
+                return None
+        days = (last - first).days
+        return f"{days} day{'' if days == 1 else 's'}, from {first:%A} {first.day} {first:%B %Y} to {last:%A} {last.day} {last:%B %Y}." if days >= 0 else None
+    if match := _WEEKDAY.fullmatch(said):
+        if re.fullmatch(r"(?:it|today|tomorrow|yesterday|this|that)(?: .*)?|.*day", match["day"]) or (day := _day(match["day"], today)) is None:
+            return None
+        return f"{day.day} {day:%B %Y} is a {day:%A}."
+    if _WEEK.fullmatch(said):
+        monday = today - timedelta(days=today.weekday())
+        return f"It is week {today.isocalendar().week}, from Monday {monday.day} {monday:%B}."
+    return None
+
+
+def sun(day: date, north: float, east: float, hours: float) -> tuple[time, time]:
+    """Sunrise and sunset by the equations of NOAA, to about a minute, for a place where the sun rises and sets every day. `hours`: the clock there, ahead of UTC."""
+    turn = 2 * 3.141592653589793 / (366 if day.year % 4 == 0 and (day.year % 100 or day.year % 400 == 0) else 365) * (day.timetuple().tm_yday - 1)
+    clock_off = 229.18 * (0.000075 + 0.001868 * cos(turn) - 0.032077 * sin(turn) - 0.014615 * cos(2 * turn) - 0.040849 * sin(2 * turn))
+    tilt = 0.006918 - 0.399912 * cos(turn) + 0.070257 * sin(turn) - 0.006758 * cos(2 * turn) + 0.000907 * sin(2 * turn) - 0.002697 * cos(3 * turn) + 0.00148 * sin(3 * turn)
+    half = degrees(acos(cos(radians(90.833)) / (cos(radians(north)) * cos(tilt)) - tan(radians(north)) * tan(tilt)))
+    up, down = (round(720 - 4 * (east + way * half) - clock_off + hours * 60) for way in (1, -1))
+    return time(up // 60, up % 60), time(down // 60, down % 60)
+
+
+def sunset(text: str, today: date) -> str | None:
+    """ "What time is sunset", for the town of the weather or one that is named. Mountains around it are not counted."""
+    match = _SUN.fullmatch(_plain(text))
+    where = _SUN_WHERE.fullmatch(match["rest"] if match["way"] else match["rest2"]) if match else None
+    town = (where["town"] or "kathmandu").capitalize() if where else ""
+    if not match or not where or town not in TOWNS or where["day"] and where["day2"]:
+        return None
+    tomorrow = "tomorrow" in (where["day"], where["day2"])
+    up, down = sun(today + timedelta(days=tomorrow), *TOWNS[town], 5.75)
+    rises = (match["way"] or match["way2"]) in ("rise", "come up")
+    return f"The sun {'rises' if rises else 'sets'} at about {up if rises else down:%-H:%M} in {town}{' tomorrow' if tomorrow else ' today'}."
+
+
+def _window(when: str, today: date) -> tuple[date, date]:
+    monday, first = today - timedelta(days=today.weekday()), today.replace(day=1)
+    before = first - timedelta(days=1)
+    return {"today": (today, today), "yesterday": (today - timedelta(days=1),) * 2, "this week": (monday, today), "last week": (monday - timedelta(days=7), monday - timedelta(days=1)),
+            "this month": (first, today), "last month": (before.replace(day=1), before), "this year": (today.replace(month=1, day=1), today)}[when]
+
+
+def spent(text: str, rows: Iterable[dict[str, Any]], today: date) -> str | None:
+    """ "How much did I spend yesterday" and "how much did I spend on lunch this month". None for a thing that is under no expense: a model may know what counts as food."""
+    match = _SPENT.fullmatch(_plain(text))
+    if not match or not match["what"] and match["when"] in (None, "today", "this week", "this month"):  # those have their answer already
+        return None
+    when = match["when"] or "this month"
+    first, last = _window(when, today)
+    asked = set((match["what"] or "").split()) - {"the", "my", "a", "an", "our"}
+    sums: dict[str, float] = {}
+    for each in rows:
+        if first.isoformat() <= str(each["spent_on"]) <= last.isoformat() and asked <= set(re.findall(r"[\w'-]+", f"{each['note'] or ''} {each.get('category') or ''}".lower())):
+            sums[each["currency"]] = sums.get(each["currency"], 0) + float(each["amount"])
+    if not sums:
+        return None if asked else f"No spending is written down for {when}."
+    money = " and ".join(f"{sums[each]:,g} {'rupees' if each == 'NPR' else each}" for each in sorted(sums, key=lambda name: name != "NPR"))
+    return f"{money[:1].upper()}{money[1:]}{' for ' + match['what'] if match['what'] else ''} {when}."
+
+
+def owed(text: str, rows: Iterable[dict[str, Any]]) -> str | None:
+    """ "How much do I owe": all of it, and to whom. One currency only, else a model has to tell it."""
+    if not (match := _ALL_OWED.fullmatch(_plain(text))):
+        return None
+    mine = match["mine"] is not None
+    sums: dict[str, float] = {}
+    for each in rows:
+        fields = each["fields"]
+        if fields.get("direction") == ("by me" if mine else "to me") and (each.get("open_amount") or 0) > 0:
+            if fields.get("currency", "NPR") != "NPR":
+                return None
+            name = str(fields.get("who") or each["title"])
+            sums[name] = sums.get(name, 0) + float(each["open_amount"])
+    if not sums:
+        return "No debt of yours is written down." if mine else "Nobody owes you anything, as far as it is written down."
+    people = [f"{name} {amount:,g}" for name, amount in sorted(sums.items(), key=lambda one: -one[1])]
+    if len(people) == 1:
+        [(name, amount)] = sums.items()
+        return f"You owe {name} {amount:,g} rupees." if mine else f"{name} owes you {amount:,g} rupees."
+    return f"{sum(sums.values()):,g} rupees in all: {', '.join(people)}."
+
+
+def on_a_list(text: str) -> tuple[str, str] | None:
+    """What is looked for, and on which list. Nothing to look for means: all of the shopping list."""
+    said = _plain(text)
+    if _FROM_SHOP.fullmatch(said):
+        return "", "shopping"
+    if not (match := _ON_LIST.fullmatch(said)):
+        return None
+    what = match["what"] or match["what2"]
+    return None if re.fullmatch(r"(?:anything|something|what|it|that|this|there|nothing|everything|he|she|they)", what) else (what, (match["name"] or match["name2"] or "").strip())
+
+
+def when_is(text: str, coming: Iterable[dict[str, Any]], now: datetime) -> str | None:
+    """ "What time is my lunch on Friday" and "who am I having lunch with": the appointment that has these words. None when none does."""
+    if not (match := _WHEN_IS.fullmatch(_plain(text))):
+        return None
+    who, named = match["what"] is None, match["day"] or match["day2"]
+    asked = set((match["what"] or match["what2"]).split()) - {"next", "the", "my", "a", "an", "appointment", "meeting"} or {"meeting"}
+    day = _day(named, now.date()) if named else None
+    if named and day is None:
+        return None
+    fits = [each for each in coming if asked <= set(re.findall(r"[\w'-]+", each["title"].lower())) and (day is None or each["at"].date() == day) and (not who or " with " in each["title"])]
+    if not fits or not named and len({each["title"] for each in fits}) > 1:
+        return None
+    return " ".join(f"{each['title']}: {each['at']:%A} {each['at'].day} {each['at']:%B}, {each['at']:%-H:%M}{' to ' + format(each['end'], '%-H:%M') if each.get('end') else ''}." for each in (fits[:3] if named else fits[:1]))

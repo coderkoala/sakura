@@ -1940,6 +1940,23 @@ class ApprovalTests(TalkCase):
                 self.assertTrue(everyday.meant(text, today).say({}).startswith(says))
         self.assertEqual([f"{everyday.easter(year):%m-%d}" for year in (2000, 2008, 2016, 2024, 2025, 2026, 2027, 2038)], ["04-23", "03-23", "03-27", "03-31", "04-20", "04-05", "03-28", "04-25"])
 
+    def test_questions_with_one_exact_answer(self):
+        talking = self.talk(session=Session())
+        self.assertEqual(talking.answer("We need toilet paper."), "Toilet paper is on your Shopping list.")
+        self.assertEqual(talking.answer("Is toilet paper on the shopping list?"), "Yes, toilet paper is on your Shopping list.")
+        self.assertEqual(talking.answer("Is milk on the shopping list?"), "No, milk is not on your Shopping list.")
+        self.assertEqual(talking.answer("Do we need anything from the store?"), "On your Shopping list: toilet paper.")
+        self.assertEqual(talking.answer("I need batteries."), "Batteries are on your Shopping list.")
+        self.assertEqual(talking.answer("I need to buy batteries."), "Batteries are on your shopping list already.")
+        talking.answer("I owe Hari 500 rupees.")
+        self.assertEqual(talking.answer("How much do I owe?"), "You owe Hari 500 rupees.")
+        self.assertRegex(talking.answer("I gave Hari his money back."), "^Noted: 500 rupees paid back to Hari")
+        talking.answer("Set a pasta timer for nine minutes.")
+        self.assertEqual(talking.answer("How long on the pasta?"), "9 minutes left for the pasta.")
+        self.assertEqual(talking.answer("Add two minutes to the pasta timer."), "11 minutes left for the pasta.")
+        self.assertEqual(talking.answer("What's half of 750?"), "Half of 750 is 375.")
+        self.assertEqual(talking.session.asked, [])
+
     def test_off_a_list_by_a_part_of_its_name(self):
         for each in ("Balloons and decorations", "Party hats", "Paper plates", "Paper cups"):
             talk.board(self.app, "Party", add=[each])
