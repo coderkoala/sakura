@@ -431,7 +431,9 @@ class EntryTests(unittest.TestCase):
             self.assertEqual(hotkey.choose_toolkit("auto"), "")
 
     def test_cli_instructions_and_no_display_error(self):
-        app = make_app(Path(tempfile.mkdtemp()), config=unreachable_config())
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        app = make_app(Path(temp.name), config=unreachable_config())
         self.addCleanup(app.close)
         args = build_parser().parse_args(["hotkey", "--instructions"])
         out = io.StringIO()

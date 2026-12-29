@@ -41,11 +41,13 @@ MAX_REQUEST = 8_000_000  # a conversation that is opened again comes in one piec
 MAX_REPLY = 14_000
 STANDING = 20  # runs after one "always" before a card is shown again
 OUTSIDE = "outside the current workspace"
+TRY_ID = "code.try"
+SUMS_ID = "calc.run"
 RULES = """You are in a terminal conversation. These rules are for it:
 - Look before you answer. What only looks at this computer runs at once and the user is not asked: use it freely.
 - For a command, a language or a library, call look_up first. It searches the manuals and documentation kept here, then the user's own files and notes. Say where a fact is from. If nothing here has the answer, say so, and give what you know as unchecked.
-- Test what can be tested with code.try before you say that it works: a command line, a program, a calculation.
-- Never add up or count the lines of a file yourself: run code.try with its `path`, and print a line for each thing that was asked for.
+- Test what can be tested with cap_code__try before you say that it works: a command line, a program, a calculation.
+- Never add up or count the lines of a file yourself: run cap_code__try with its `path`, and print a line for each thing that was asked for. Its amounts are plain numbers unless the file names a currency.
 - A request that changes something is shown to the user, who presses a key. If they say something else instead, do that. If they refuse, do not ask for the same thing again.
 - The line in [brackets] below a message is from Sakura: the time now, and tools that may fit.
 """
@@ -105,6 +107,7 @@ class Broker:
     def __init__(self, path: Path, make_app: Callable[[], Any], folder: Path):
         self.path, self.make_app, self.folder, self.words = path, make_app, folder, Words()
         self.asked: dict[str, dict[str, Any]] = {}  # what waits for a key: its digest, and the folder it was judged in
+        self.files: dict[str, str] = {}  # by name, the files that were read: a trial program sees them as /data/NAME
         self.standing: set[str] = set()
         self.stood = 0
         self.stopped = False
@@ -280,6 +283,8 @@ class Broker:
         except BadCall as exc:
             return {"ok": False, "text": str(exc)}
         folder = str(self.folder)
+        if tool == TRY_ID:
+            args = self._at_data(args)
         result = self._execute(app, tool, args, folder, token)
         if result.status == "denied" and OUTSIDE in (result.error or "") and self.folder.is_relative_to(Path.home()):
             # Elsewhere in the home folder: looking is free, and a change is shown with its whole path. Private places stay refused.
@@ -298,6 +303,20 @@ class Broker:
             return self._decide(app, {"id": record["id"], "digest": record["args_digest"], "yes": True}, token)
         return {"ok": True, "ask": self._card(app, record)}
 
+    def _at_data(self, args: dict[str, Any]) -> dict[str, Any]:
+        """/data/NAME is where a trial program sees its file, and models give that name back as the path, or no path at all.
+
+        Only a file that this conversation has read already, or one in its own folder, is meant by it; the policy judges the real path as ever.
+        """
+        path, code = str(args.get("path") or ""), str(args.get("code") or "")
+        if path.startswith("/data/") and not Path(path).exists():
+            name = path.removeprefix("/data/")
+            real = self.files.get(name) or (str(self.folder / name) if "/" not in name and (self.folder / name).is_file() else "")
+            return {**args, "path": real} if real else args
+        if not path and (named := [real for name, real in self.files.items() if f"/data/{name}" in code]) and len(named) == 1:
+            return {**args, "path": named[0]}
+        return args
+
     def _execute(self, app: Any, tool: str, args: dict[str, Any], folder: str, token: CancelToken, **more: Any) -> Any:
         context = app.executor.context(token, web=self.words.lookups)
         context.cwd = folder
@@ -310,9 +329,14 @@ class Broker:
         if len(text) > MAX_REPLY:
             text = text[:MAX_REPLY] + " … (cut here: ask for less, or for a part)"
         note = ""
-        if tool == "files.read" and result.ok and str(args.get("path")).lower().endswith((".csv", ".tsv")) and app.registry.has("code.try"):
-            note = (f"\nSakura: this is a table. For totals, groups or counts run cap_use with code.try and path={args['path']!r}: read /data/{Path(args['path']).name} with csv, and print one line for "
+        if tool in ("files.read", TRY_ID) and result.ok and args.get("path"):
+            real = (self.folder / Path(str(args["path"])).expanduser()).resolve()
+            self.files[real.name] = str(real)
+        if tool == "files.read" and result.ok and str(args.get("path")).lower().endswith((".csv", ".tsv")) and app.registry.has(TRY_ID):
+            note = (f"\nSakura: this is a table. For totals, groups or counts run cap_code__try with path={args['path']!r}: read /data/{Path(args['path']).name} with csv, and print one line for "
                     "each group that the user asked for (per item: one line for each item). Name no currency that is not in the file.")
+        elif tool == TRY_ID and result.ok and str(args.get("path")).lower().endswith((".csv", ".tsv")):
+            note = "\nSakura: write amounts as plain numbers, with no currency, unless the file itself names one."
         return {"ok": result.ok, "text": fence_untrusted(f"capability:{tool}", text) + note}
 
     # ---- the owner's yes --------------------------------------------------------
@@ -467,6 +491,10 @@ def missing(package: Path) -> str:
 def tools(app: Any) -> tuple[list[dict[str, Any]], str]:
     """What the model is given, and the rules for it: the few fixed tools, and `cap_use` for every other one."""
     offered, rules = app.planner._tools(None, "local")
+    if app.registry.has(TRY_ID):
+        # A program does all that the calculator does, and reads a file as well. With both in sight a small model takes the calculator for a table.
+        sums = app.registry.get(SUMS_ID).model_tool_name() if app.registry.has(SUMS_ID) else ""
+        offered = [each for each in offered if each["function"]["name"] != sums] + [app.registry.get(TRY_ID).model_tool()]
     return [LOOK_TOOL, *({name: each["function"][name] for name in ("name", "description", "parameters")} for each in offered)], rules
 
 

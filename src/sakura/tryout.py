@@ -52,7 +52,7 @@ def sandbox(inner: list[str], file: Path | None = None, node: Path | None = None
         path = "/opt:" + path
     argv += ["--size", str(512 * 1024**2), "--tmpfs", "/tmp", "--size", str(512 * 1024**2), "--tmpfs", "/work"]
     if file:
-        argv += ["--ro-bind", str(file), f"/data/{file.name}"]
+        argv += ["--ro-bind", str(file), f"/data/{file.name}", "--symlink", f"/data/{file.name}", f"/work/{file.name}"]  # also by its bare name
     for name, value in {"PATH": path, "HOME": "/work", "TMPDIR": "/tmp", "LANG": "C.UTF-8", "TERM": "dumb"}.items():
         argv += ["--setenv", name, value]
     return [*argv, "--remount-ro", "/", "--chdir", "/work", "--", "prlimit", f"--as={MEMORY if not node else 'unlimited'}", f"--cpu={SECONDS}", "--nproc=512", "--core=0", "--", *inner]

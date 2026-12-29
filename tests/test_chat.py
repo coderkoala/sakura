@@ -81,6 +81,7 @@ class ToolTests(Talking):
         self.assertIn("look_up", {each["name"] for each in offered})
         self.assertIn("There are:", self.use("goals.new", title="x")["text"])
         direct = {self.app.registry.capability_for_tool_name(each["name"]) for each in offered}
+        direct.add("calc.run")  # out of sight on purpose: code.try does the same and more
         for capability in self.app.registry.list():
             if not capability.owner_only:
                 self.assertTrue(capability.id in direct or capability.id in self.app.planner.shelf.capabilities or capability.id.startswith("numbers."), capability.id)
@@ -91,8 +92,10 @@ class ToolTests(Talking):
     @unittest.skipUnless(BWRAP, "no sandbox here")
     def test_a_table_is_worked_out_by_a_program(self):
         (self.folder / "spending.csv").write_text("item,amount\nrice,5\n")
-        self.assertIn("code.try", self.use("files.read", path="spending.csv")["text"])
-        self.assertNotIn("code.try", self.use("files.read", path="../notes.txt")["text"])
+        self.assertIn("cap_code__try", self.use("files.read", path="spending.csv")["text"])
+        self.assertNotIn("cap_code__try", self.use("files.read", path="../notes.txt")["text"])
+        self.assertIn("no currency", self.use("code.try", code="print(5)", path="spending.csv")["text"])
+        self.assertNotIn("no currency", self.use("code.try", code="print(5)")["text"])
 
     def test_unknown_requests_and_nonsense(self):
         for op in ("approve", "_call", "close", "", None):
@@ -203,6 +206,30 @@ class TryTests(Talking):
         self.assertIn("the gate is blue", said["text"])
         self.assertEqual(Path(path).read_text(), "the gate is blue")
         self.assertFalse(self.use("code.try", code="print(1)", path=str(self.home / ".ssh" / "id_rsa"))["ok"])
+
+    def test_the_name_it_sees_its_file_by_will_do_as_the_path(self):
+        (self.folder / "spending.csv").write_text("item,amount\nrice,5\n")
+        show = "print(open('/data/notes.txt').read())"
+        self.assertFalse(self.use("code.try", code=show, path="/data/notes.txt")["ok"])  # nobody has read it yet
+        self.assertIn("rice", self.use("code.try", language="bash", code="cat /data/spending.csv", path="/data/spending.csv")["text"])
+        self.assertIn("rice", self.use("code.try", code="print(open('spending.csv').read())", path="spending.csv")["text"])
+        self.use("files.read", path="../notes.txt")
+        self.assertIn("the gate is blue", self.use("code.try", code=show, path="/data/notes.txt")["text"])
+        self.assertIn("the gate is blue", self.use("code.try", code=show)["text"])
+
+    def test_that_name_opens_no_private_place(self):
+        self.use("files.read", path="~/.ssh/id_rsa")
+        for path in ("/data/id_rsa", "/data/../.ssh/id_rsa", "/data/../../.ssh/id_rsa"):
+            said = self.use("code.try", language="bash", code="cat /data/*", path=path)
+            self.assertFalse(said["ok"], path)
+            self.assertNotIn("PRIVATE", said["text"])
+
+    def test_it_is_in_sight_in_place_of_the_calculator(self):
+        names = [each["name"] for each in chat.tools(self.app)[0]]
+        self.assertIn("cap_code__try", names)
+        self.assertNotIn("cap_calc__run", names)
+        self.assertIn("42", self.ask("call", name="cap_code__try", args={"code": "print(6 * 7)"})["text"])
+        self.assertIn("42", self.use("calc.run", code="6 * 7")["text"])
 
     def test_hanging_up_stops_it(self):
         started = time.monotonic()
