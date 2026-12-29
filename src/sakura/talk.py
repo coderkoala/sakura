@@ -717,7 +717,7 @@ class Talk:
         self._steps = 1  # how many changes the last thing that was said made
         self._own = ""  # the owner's name as it was heard last, while it may still have to be spelled
         self._number_of = ""  # whose number she has just asked for
-        self._unanswered: tuple[str, dict[str, Any]] | None = None  # what she asked, when a question came instead of a yes
+        self._unanswered: tuple[str, dict[str, Any], str] | None = None  # what she asked, when a question came instead of a yes
         self._again = False  # while she asks it for the second time
         self._held: tuple[str, str, str] | None = None  # what was told about somebody whose name was not right yet
         self._spoken_of = ""  # whose number or birthday was told last: "her"
@@ -1019,7 +1019,7 @@ class Talk:
             if other and not again and (len(other.split()) > 2 or IT.fullmatch(words(other))) and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
                 if QUESTION.match(words(other)) and not self._again and hasattr(self.session, "take_up"):  # only a question in between: what was asked is not off the table
                     self.ears.say(["We'll come back to that."])
-                    self._unanswered = (str(payload.get("capability_id") or ""), dict(payload.get("args") or {}))
+                    self._unanswered = (str(payload.get("capability_id") or ""), dict(payload.get("args") or {}), f"Done: {about.rstrip('.')}.")
                 else:
                     self.ears.say(["I leave that, then."])
                 self._next = tidy(other)
@@ -2194,12 +2194,12 @@ class Talk:
 
     def _take_up(self) -> None:
         """After the question that came between: what she had asked before, once. Not when it was done meanwhile."""
-        (wanted, args), self._unanswered = self._unanswered, None  # type: ignore[misc]
+        (wanted, args, done), self._unanswered = self._unanswered, None  # type: ignore[misc]
         if self._agreed == wanted or wanted in self._did:
             return
         self._again, self._token = True, CancelToken()
         try:
-            result = self.session.take_up(wanted, args, self._token)
+            result = self.session.take_up(wanted, args, self._token, done)
         except (EOFError, EarsError):
             raise
         except Exception as exc:

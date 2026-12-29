@@ -1928,13 +1928,14 @@ class ApprovalTests(TalkCase):
         for between, comes_back in (("What time is it?", True), ("Set a timer for ten minutes.", False)):
             talking, taken = self.talk(between), []
             talking._all_mine = True
-            talking.session.take_up = lambda wanted, args, token, taken=taken, talking=talking: taken.append((wanted, args["message"], talking._again)) or mock.Mock(status="succeeded", answer="Noted.")
+            talking.session.take_up = lambda wanted, args, token, done, taken=taken, talking=talking: taken.append((wanted, args["message"], talking._again)) or mock.Mock(status="succeeded", answer=done)
             self.assertIs(talking.approve(payload), False)
             self.assertEqual((talking._next, talking._unanswered is not None), (between, comes_back))
             if comes_back:
                 self.assertEqual(self.mouth.spoken[-1], "We'll come back to that.")
                 talking._next = None
                 talking._take_up()
+                self.assertRegex(self.mouth.spoken[-1], r"^Done: remind you .*tea")
                 self.assertEqual((taken, talking._unanswered, talking._again), ([("reminder.set", "tea", True)], None, False))
 
     def test_a_fault_in_an_instant_answer_does_not_end_the_conversation(self):

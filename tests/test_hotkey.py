@@ -80,8 +80,10 @@ class HotkeyCoreTests(unittest.TestCase):
             app, _model = self.app([{"content": "x"}])
             asked = []
             session = hotkey.HotkeySession(app, approval_callback=lambda payload, asked=asked, agrees=agrees: asked.append(payload) or agrees)
-            result = session.take_up("reminder.set", {"message": "tea", "when": "+2h"}, CancelToken())
-            self.assertEqual((len(asked), result.status, len(app.jobs.list("scheduled"))), (1, "succeeded" if agrees else "denied", int(agrees)))
+            result = session.take_up("calendar.add_event", {"summary": "Lunch", "start": "2099-01-01T12:00", "end": "2099-01-01T13:00"}, CancelToken(), "Done: lunch.")
+            self.assertEqual((len(asked), result.status, len(app.calendar.list_events(from_date="2099-01-01"))), (1, "succeeded" if agrees else "denied", int(agrees)))
+            if agrees:
+                self.assertEqual(result.answer, "Done: lunch.")  # and not the raw output
 
     def test_the_model_knows_what_was_answered_without_it_but_not_the_words_of_others(self):
         app, model = self.app([{"content": "Which one?"}])

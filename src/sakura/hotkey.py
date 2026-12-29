@@ -315,9 +315,9 @@ class HotkeySession:
         self.history.append(self.conversation_id, "assistant", said, {"tools": [record["capability_id"]]})
         return said
 
-    def take_up(self, capability_id: str, args: dict[str, Any], token: CancelToken) -> PlanResult:
+    def take_up(self, capability_id: str, args: dict[str, Any], token: CancelToken, done: str = "") -> PlanResult:
         """What the model had proposed, asked about once more: it still needs its own yes."""
-        result = self._run_capability(capability_id, args, None, token, source="model")
+        result = self._run_capability(capability_id, args, None, token, done, source="model")
         self.history.append(self.conversation_id, "assistant", f"(Asked about {capability_id} once more.) {result.answer or result.error or ''}".strip(), {"tools": [capability_id]})
         return result
 
