@@ -613,7 +613,7 @@ WORKED_OUT = {
     "reminder.set": {"when", "alarm", "every", "between"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
-    "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"}, "pictures.make": {"words", "shape", "size"}, "todo.board_add": {"what", "more"},
+    "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"}, "pictures.make": {"words", "shape", "size", "like"}, "todo.board_add": {"what", "more"},
 }
 
 

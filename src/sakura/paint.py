@@ -24,6 +24,7 @@ from .verify import VerificationResult
 INSTALL = "bash scripts/install-paint.sh in Sakura's folder"
 NEEDED = ("engine/sd-cli", "draws.gguf", "words.gguf", "vae.safetensors")
 SIZES = {"small": 512, "medium": 768, "large": 1024}
+LASTS = {"small": "half a minute", "medium": "a minute", "large": "two minutes"}  # about, on the graphics chip of a laptop
 SHAPES = {"square": (1.0, 1.0), "wide": (1.25, 0.75), "tall": (0.75, 1.25)}
 STEPS = 8  # what this model was made for
 MOST_SECONDS = 600.0
@@ -107,6 +108,22 @@ def _target(args: dict[str, Any]) -> Path:
     return Path.home() / "Pictures" / "Sakura" / f"{'-'.join(words[:6]).lower()[:60] or 'picture'}.png"
 
 
+def _earlier(name: str) -> tuple[Path, int, int, int]:
+    """A picture that was drawn before, its number, width and height, all from the file itself."""
+    folder = Path.home() / "Pictures" / "Sakura"
+    there = sorted((each for each in folder.glob("*.png") if each.is_file() and not each.is_symlink()), key=lambda each: each.stat().st_mtime, reverse=True)
+    stem = Path(name.strip()).name.lower().removesuffix(".png")
+    found = next((each for each in there if stem in ("last", each.stem.lower())), None)
+    if found is None:
+        raise CapabilityError(f"there is no picture {name!r} in Pictures/Sakura" + (f". The newest are: {', '.join(each.stem for each in there[:5])}" if there else ""))
+    data = found.read_bytes()
+    # The words come first in there and may say anything, so the last one counts.
+    numbers = re.findall(rb"\bSeed: (\d{1,10}),", data[data.rfind(b"iTXtparameters"):]) if data.startswith(PNG) and b"iTXtparameters" in data else []
+    if not numbers:
+        raise CapabilityError(f"{found.name} does not say how it was drawn")
+    return found, int(numbers[-1]), int.from_bytes(data[16:20]), int.from_bytes(data[20:24])
+
+
 def _free(target: Path) -> Path:
     return next(each for each in (target, *(target.with_stem(f"{target.stem}-{number}") for number in range(2, 10_000))) if not each.exists() and not each.is_symlink())
 
@@ -116,7 +133,9 @@ def _effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         raise CapabilityError(why)
     if not re.search(r"\w", args["words"]):
         raise CapabilityError("say what is to be seen in the picture")
-    return {"mutates": True, "effect": f"draw a {args['size']} {args['shape']} picture into Pictures/Sakura: {args['words'].strip()}"}
+    if args.get("like"):
+        return {"mutates": True, "effect": f"draw {_earlier(args['like'])[0].name} once more into a new file, with these words: {args['words'].strip()}"}
+    return {"mutates": True, "effect": f"draw a {args['size']} {args['shape']} picture into Pictures/Sakura, in about {LASTS[args['size']]}: {args['words'].strip()}"}
 
 
 def _make(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -128,6 +147,10 @@ def _make(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         raise CapabilityError(f"{folder} leads out of the home folder")
     wide, high = _measure(args)
     number = args["number"] if args.get("number") is not None else secrets.randbelow(2**31)
+    if args.get("like"):
+        _file, number, wide, high = _earlier(args["like"])
+        if max(wide, high) > 1280 or min(wide, high) < 64:
+            raise CapabilityError(f"{_file.name} has a size that is not drawn here")
     with open(home() / ".busy", "w", encoding="ascii") as busy, tempfile.TemporaryDirectory(prefix="sakura-paint-") as made:
         try:
             fcntl.flock(busy, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -170,6 +193,7 @@ def paint_capability() -> Capability:
             "shape": ArgSpec("str", "its shape", default="square", choices=tuple(SHAPES)),
             "size": ArgSpec("str", "small takes half a minute, large two minutes", default="medium", choices=tuple(SIZES)),
             "name": ArgSpec("str", "a short name for the file", max_length=60),
+            "like": ArgSpec("str", "when the user wants a picture of before with something changed (\"now make it night\"): its file name, or last. Its shape, size and figures stay much the same; say all of it again in words, with only that changed", max_length=100),
             "number": ArgSpec("int", "the number of an earlier picture, to draw nearly the same one again with other words", min_value=0, max_value=2**31 - 1),
         },
         risk=frozenset({"modify"}),

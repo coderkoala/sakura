@@ -66,7 +66,7 @@ Or say it: "Make me a picture of a lighthouse in a storm". She asks first. Pictu
 
 - On a laptop with two graphics chips she draws on the one that shares the main memory, so the language model goes on answering. Measured on a Radeon 780M: 27 seconds for `small` (512), 49 for a wide `medium`, 94 for `large` (1024).
 - With only one graphics card, a picture needs 5.5 GB free on it. When the language model holds the card, she says so and draws nothing.
-- `--json` shows the number of a picture. The same number with slightly other words gives a similar picture. The same person or figure in many pictures is not possible yet.
+- "Now make it night" draws the last picture again: the scene stays, and figures come out alike but not the same. In the terminal: `sakura paint "the same fox at night" --like last`, or the name of the picture. The same person or figure in many pictures is not possible yet.
 - She does not know what you or your friends look like. The words you gave are written into the file, so look at that before you pass a picture on.
 
 ## People in photos

@@ -2391,6 +2391,7 @@ Draw a new picture from words, on this computer, into Pictures/Sakura.
 | `--shape square\|wide\|tall` |  |
 | `--size small\|medium\|large` |  |
 | `--name NAME` | a short name for the file |
+| `--like PICTURE` | an earlier picture, by its name, or last: draws it again with these words, and the rest stays much the same |
 | `--number NUMBER` | the number of an earlier picture, to draw nearly the same one with other words (--json shows it) |
 
 ## `sakura palette`

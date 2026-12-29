@@ -44,9 +44,10 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("--shape", choices=tuple(SHAPES), default="square")
     sp.add_argument("--size", choices=tuple(SIZES), default="medium")
     sp.add_argument("--name", help="a short name for the file")
+    sp.add_argument("--like", metavar="PICTURE", help="an earlier picture, by its name, or last: draws it again with these words, and the rest stays much the same")
     sp.add_argument("--number", type=int, help="the number of an earlier picture, to draw nearly the same one with other words (--json shows it)")
     _add_json(sp)
-    sp.set_defaults(func=lambda app, args: _run(app, args, "pictures.make", {name: getattr(args, name) for name in ("words", "shape", "size", "name", "number")}))
+    sp.set_defaults(func=lambda app, args: _run(app, args, "pictures.make", {name: getattr(args, name) for name in ("words", "shape", "size", "name", "like", "number")}))
 
 
 def _cmd_scan(app: SakuraApp, args: Any) -> int:

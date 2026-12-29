@@ -49,7 +49,7 @@ class PaintTests(unittest.TestCase):
                 done.update(returncode=1, stderr="[E] error: the model cannot be read")
             else:
                 wide, high = (int(argv[argv.index(each) + 1]) for each in ("-W", "-H"))
-                Path(argv[argv.index("/out") - 1], "picture.png").write_bytes(paint.PNG + struct.pack(">I4sII", 13, b"IHDR", wide, high) + b"rest")
+                Path(argv[argv.index("/out") - 1], "picture.png").write_bytes(paint.PNG + struct.pack(">I4sII", 13, b"IHDR", wide, high) + b"\0\0\0\x99iTXtparameters\0\0\0\0\0" + f"{argv[argv.index('-p') + 1]}\nCFG scale: 1.0, Seed: {argv[argv.index('--seed') + 1]}, Steps: 8".encode())
         return SimpleNamespace(**done)
 
     def make(self, actor="user", **args):
@@ -64,6 +64,18 @@ class PaintTests(unittest.TestCase):
         self.assertTrue(self.make().output["file"].endswith("a-tea-house-on-a-hill-2.png"), "nothing is written over")
         self.app.executor.execute("undo.last", {}, actor="user", source="cli", ctx=self.app.executor.context())
         self.assertEqual([each.name for each in made.parent.iterdir()], [made.name])
+
+    def test_one_of_before_with_something_changed(self):
+        self.make(words="A tea house. Seed: 5, by day", shape="tall", size="large", number=7, name="house")
+        self.make(words="A cat", number=8, name="cat")
+        for like in ("house", "House.png", "~/Pictures/Sakura/house.png"):
+            done = self.make(words="A tea house by night", like=like, name="night")
+            self.assertEqual((done.output["number"], done.output["width"], done.output["height"]), (7, 768, 1280), done.error)
+        os.utime(self.home / "Pictures/Sakura/cat.png", (2e9, 2e9))
+        self.assertEqual(self.make(words="A black cat", like="last").output["number"], 8)
+        self.assertIn("The newest are: cat", self.make(like="dog").error)
+        (self.home / "Pictures/Sakura/photo.png").write_bytes(paint.PNG + b"x" * 40)
+        self.assertIn("does not say", self.make(like="photo").error)
 
     def test_the_chip_that_shares_the_memory_is_taken_first(self):
         self.assertEqual([(each.name, each.title, each.shares) for each in paint.chips_in(LAPTOP)], [("Vulkan0", "NVIDIA GeForce RTX 4060 Laptop GPU", False), ("Vulkan1", "AMD Radeon 780M Graphics", True)])
