@@ -6,8 +6,9 @@ sentences that are made of "have", "do" and "I". Whatever does not fit goes on t
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
+from pathlib import Path
 from typing import Any, Callable
 
 from . import sites
@@ -355,6 +356,117 @@ def _sum(text: str) -> Everyday | None:
     return Everyday("numbers.arithmetic", {"left": str(a), "right": str(b), "operation": {"multiplied by": "times", "divided by": "divided"}.get(match["sign"], match["sign"])})
 
 
+_AT_CLOCK = r"noon|(?:half|quarter) (?:past|to) [a-z]+|\d{1,2}(?::\d\d)?|[a-z]+(?: (?:thirty|fifteen|forty[ -]five))?"
+FREE = re.compile(
+    r"(?:(?P<when>when (?:am i|will i be) free|when do i have (?:any |some )?(?:free )?time|what time am i free)|(?:am i|will i be) (?:free|busy)|do i have (?:any |some )?(?:free )?time)"
+    rf"(?: (?P<day>{DAYS}))?(?: (?:in the )?(?P<part>morning|afternoon|evening))?"
+    rf"(?: at (?P<at>{_AT_CLOCK})(?: (?P<ha>[ap]m)| in the (?P<part2>morning|afternoon|evening))?| (?:from|between) (?P<a>{_AT_CLOCK})(?: (?P<h1>[ap]m))? (?:to|till|until|and) (?P<b>{_AT_CLOCK})(?: (?P<h2>[ap]m))?)?(?: (?P<day2>{DAYS}))?"
+)
+_PARTS = {"morning": (6, 12), "afternoon": (12, 17), "evening": (17, 22), "night": (18, 23), "": (8, 20)}
+BIGGEST = re.compile(r"(?:(?:what|which) (?:are|is)|find|show|show me|list|which files are) (?:me )?the (?:biggest|largest) files? (?:in|on) (?:my |the )?(?P<where>downloads|documents|desktop|pictures|videos|music|home)(?: (?:folder|directory))?")
+
+
+def _hour(said: str, half: str | None, part: str) -> tuple[int, int] | None:
+    """Without am or pm, one to six are after noon and eight to twelve are not. Seven could be either."""
+    from .said import clock
+
+    if said == "noon":
+        return 12, 0
+    if re.fullmatch(r"(?:1[3-9]|2[0-3]):\d\d", said):
+        return int(said[:2]), int(said[3:])
+    if (at := clock(said)) is None:
+        return None
+    half = half or {"morning": "am", "afternoon": "pm", "evening": "pm"}.get(part, "")
+    late = half == "pm" if half else True if at[0] <= 6 or at[0] == 12 else None if at[0] == 7 else False
+    return None if late is None else (at[0] % 12 + (12 if late else 0), at[1])
+
+
+def _free(text: str, now: datetime) -> Everyday | None:
+    """ "Am I free tomorrow afternoon", "am I free on Friday at three" and "when am I free on Thursday"."""
+    plain = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"[?!.,]+(?=\s|$)", "", text.lower().replace("’", "'")))
+    match = FREE.fullmatch(" ".join(re.sub(r"(?<=\d)(?=[ap]m\b)", " ", plain).split()))
+    if match is None or match["day"] and match["day2"]:
+        return None
+    named = match["day"] or match["day2"] or "today"
+    if re.search(r"\b(?:week|weekend)$", named):
+        return None
+    inside = re.search(r" ?\b(morning|afternoon|evening|night|tonight)$", named)
+    part = match["part"] or match["part2"] or (inside[1] if inside else "")
+    part = "evening" if part == "tonight" else part
+    if not (match["when"] or part or match["at"] or match["a"]):
+        return None  # the whole day: with what is due and the reminders, as ever
+    today = now.date()
+    day = _dated(named, today) if re.fullmatch(DATED, named) else _days(named, today)[0]
+    if day is None:
+        return None
+    first, last = _PARTS[part]
+    begin, end = datetime.combine(day, time(first)), datetime.combine(day, time(last))
+    if match["at"]:
+        if (at := _hour(match["at"], match["ha"], part)) is None:
+            return None
+        begin = end = datetime.combine(day, time(*at))
+    elif match["a"]:
+        last_, first_ = _hour(match["b"], match["h2"], part), _hour(match["a"], match["h1"] or match["h2"], part)
+        if first_ is None or last_ is None or last_ <= first_:
+            return None
+        begin, end = datetime.combine(day, time(*first_)), datetime.combine(day, time(*last_))
+    if end < now or begin == end and begin <= now:
+        return None
+    if begin < now:
+        begin = now.replace(second=0, microsecond=0)
+    return Everyday("calendar.list", {"from_day": day.isoformat()}, _told_free(begin, end, part, match["when"] is not None, today, match["a"] is not None))
+
+
+def _told_free(begin: datetime, end: datetime, part: str, when: bool, today: date, span: bool = False) -> Callable[[dict[str, Any]], str | None]:
+    near = {0: "today", 1: "tomorrow"}.get((begin.date() - today).days, f"on {begin:%A %-d %B}")
+    named = {"today morning": "this morning", "today afternoon": "this afternoon", "today evening": "this evening"}.get(f"{near} {part}", f"{near} {'in the ' if near.startswith('on ') else ''}{part}") if part else near
+
+    named += f" from {begin:%H:%M} to {end:%H:%M}" if span else ""
+
+    def say(output: dict[str, Any]) -> str | None:
+        away = "".join(f" But {each['title']} is from {date.fromisoformat(each['from']):%-d %B} to {date.fromisoformat(each['until']):%-d %B}." for each in output.get("trips", ()))
+        rows = [(datetime.fromisoformat(each["start"]).replace(tzinfo=None), datetime.fromisoformat(each["end"]).replace(tzinfo=None), each["title"]) for each in output["items"]]
+        rows.sort()
+        named_so = lambda row: f"{row[2]} is " + ("all day" if row[0] <= datetime.combine(begin.date(), time()) and row[1] >= datetime.combine(begin.date(), time(23, 59)) else f"from {row[0]:%H:%M} to {row[1]:%H:%M}")  # noqa: E731
+        if begin == end:
+            if busy := [row for row in rows if row[0] <= begin < row[1]]:
+                return f"No, {named_so(busy[0])}.{away}"
+            later = next((row for row in rows if row[0] > begin), None)
+            return f"Yes, you are free {near} at {begin:%H:%M}" + (f", until {later[2]} at {later[0]:%H:%M}" if later else "") + f".{away}"
+        busy = [row for row in rows if row[0] < end and row[1] > begin]
+        gaps, at = [], begin
+        for start, stop, _title in busy:
+            if start - at >= timedelta(minutes=15):
+                gaps.append((at, start))
+            at = max(at, stop)
+        if end - at >= timedelta(minutes=15):
+            gaps.append((at, end))
+        if not busy:
+            return f"{'You' if when else 'Yes, you'} are free {'all day ' if when and not part else ''}{named}.{away}"
+        if not gaps:
+            return f"No, {' and '.join(named_so(row) for row in busy)}.{away}"
+        said = [f"from {start:%H:%M} to {stop:%H:%M}" for start, stop in gaps]
+        spans = " and ".join([", ".join(said[:-1]), said[-1]] if said[1:] else said)
+        if when:
+            return f"You are free {near} {spans}.{away}"
+        return f"Partly: {' and '.join(named_so(row) for row in busy)}. You are free {spans}.{away}"
+
+    return say
+
+
+def _biggest(where: str) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        from .checkups import _human_bytes
+
+        files = output.get("largest_files") or []
+        if not files:
+            return f"There are no files in {where}."
+        cut = " There are more files than I could look at, so a bigger one may be missing." if output.get("truncated") else ""
+        return f"The biggest in {where}: " + ", ".join(f"{Path(each['path']).name} with {_human_bytes(each['bytes'])}" for each in files[:5]) + f".{cut}"
+
+    return say
+
+
 def meant(text: str, today: date) -> Everyday | None:
     from .instant import CONTRACTIONS
 
@@ -367,6 +479,16 @@ def meant(text: str, today: date) -> Everyday | None:
     plain = " ".join(re.sub(r"[^\w' -]+", " ", text.lower().replace("’", "'")).split())
     plain = " ".join(CONTRACTIONS.get(each, each) for each in plain.split())
     plain = re.sub(r"^(?:please|and|so|okay|ok|well|(?:can|could) you (?:please )?(?:tell me )?) |(?: please| again| then)$", "", plain)
+    now = datetime.now()
+    if (free := _free(text, now if now.date() == today else datetime.combine(today, time()))) is not None:
+        return free
+    if match := BIGGEST.fullmatch(plain):
+        return Everyday("disk.space", {"path": "~" if match["where"] == "home" else f"~/{match['where'].capitalize()}"}, _biggest(match["where"].capitalize()))
+    if (match := re.fullmatch(r"(?:pick|choose|draw|give me|say|tell me|think of) (?:me )?a (?:random )?number (?:between|from) (?P<a>[\w -]+?) (?:and|to) (?P<b>[\w -]+)", plain)):
+        from .said import number
+
+        low, high = number(match["a"]), number(match["b"])
+        return Everyday("chance.number", {"low": low, "high": high}) if low is not None and high is not None and low < high else None
     if match := PLANS.fullmatch(plain):
         named = next((each for each in match.groups() if each), "today")
         if re.fullmatch(DATED, named):

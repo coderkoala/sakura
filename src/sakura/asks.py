@@ -151,7 +151,7 @@ def ask_capabilities() -> list[Capability]:
              lambda output: [f"- {datetime.fromisoformat(each['start']):%A %-d %B, %H:%M} to {datetime.fromisoformat(each['end']):%H:%M}" for each in output["items"]] or ["There is no free time that long before then."],
              (("find 45 minutes before friday", {"minutes": 45, "by": "friday"}), ("find 90 minutes before tomorrow", {"minutes": 90, "by": "tomorrow"})), ("find time", "time for"),
              {"minutes": ArgSpec("int", "how long", required=True, min_value=5, max_value=480), "by": ArgSpec("str", "the last day: friday, tomorrow, +10d or 2026-12-31", max_length=40)}),
-        make("contacts.birthdays", "Whose birthday is near.", lambda ctx, given, now: {"today": city_today().isoformat(), "items": birthdays(ctx, city_today(), given.get("days", 30))},
+        make("contacts.birthdays", "Whose birthday is near.", lambda ctx, given, now: {"today": city_today().isoformat(), "items": birthdays(ctx, city_today(), given.get("days", 30)) or ([] if given.get("days") else birthdays(ctx, city_today(), 366)[:1])},  # "next" is also in March
              lambda output: birthday_lines(output["items"], date.fromisoformat(output["today"])), (("whose birthday is next", {}), ("which birthdays are coming up", {}), ("who has a birthday soon", {})), ("birthday", "birthdays"),
              {"days": ArgSpec("int", "how many days ahead", min_value=1, max_value=366)}),
         make("money.month", "A month in money: spending next to the month before, what costs more, subscriptions by the year.", lambda ctx, given, now: month_review(ctx, f"{city_today():%Y-%m}" if given.get("month") == "this" else given.get("month"), city_today()), month_lines,

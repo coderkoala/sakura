@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 244 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 246 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -18,7 +18,7 @@ is `external` can be allowed beforehand in a few cases: see [Privacy and safety]
 
 An argument with `*` is needed.
 
-[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [camera](#camera) · [captures](#captures) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
+[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [camera](#camera) · [captures](#captures) · [chance](#chance) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
 
 ## backup
 
@@ -78,6 +78,13 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `captures.inbox` | List untriaged quick-capture items and what destination they suggest. | `limit` | read | no |
+
+## chance
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `chance.coin` | Toss a coin. |  | read | no |
+| `chance.number` | Draw random numbers, or roll dice. | `low`, `high`, `count` | read | no |
 
 ## commitments
 

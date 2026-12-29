@@ -129,12 +129,19 @@ def counts(piped: dict[str, int]) -> str:
     return came + (f", {piped['shown']:,} of them shown to the model" if piped["shown"] < piped["lines"] else "")
 
 
+def _next(fd: int) -> bytes:
+    """What comes next. Never a read that has to wait: a Ctrl-C in the moment before it would be lost, and only a second one would stop it."""
+    while not select.select([fd], [], [], 0.5)[0]:
+        pass
+    return os.read(fd, 1 << 16)
+
+
 def take_in(fd: int, waiting: Any = None) -> Piped:
     """Read all of it, which takes as long as the command before the pipe. Of a very long text the middle is dropped. `waiting` is called once when nothing comes for a second."""
     first, last, size, lines, dropped = bytearray(), deque(), 0, 0, False
     if waiting is not None and not select.select([fd], [], [], 1.0)[0]:
         waiting()
-    while chunk := os.read(fd, 1 << 16):
+    while chunk := _next(fd):
         lines, unfinished = lines + chunk.count(b"\n"), not chunk.endswith(b"\n")
         if len(first) < KEPT_BYTES:
             first += chunk

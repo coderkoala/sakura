@@ -153,4 +153,4 @@ def deploy_lines(items: list[dict[str, Any]]) -> list[str]:
 
 
 def birthday_lines(items: list[dict[str, Any]], today: date) -> list[str]:
-    return [f"- {each['name']}: {date.fromisoformat(each['day']):%A %-d %B}, {when((date.fromisoformat(each['day']) - today).days)}" for each in items] or ["No birthday is near. To keep one: sakura contacts edit NAME --birthday MM-DD"]
+    return [f"- {each['name']}: {date.fromisoformat(each['day']):%A %-d %B}, {when((date.fromisoformat(each['day']) - today).days)}" for each in items] or ["No birthday is near, or none is kept. To keep one, say for example: Asha's birthday is on the fifth of March."]

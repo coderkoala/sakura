@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from dataclasses import replace
@@ -360,6 +361,16 @@ class ShellTests(unittest.TestCase):
         self.shell("echo zebra | $SAKURA_BIN ask --piped why")
         self.assertIn("zebra", self.model.requests[-1]["messages"][-1]["content"])
         self.assertIn("nothing is piped in", self.shell("$SAKURA_BIN ask --piped why").stderr)
+
+    def test_a_read_never_waits_by_itself(self):
+        """A Ctrl-C between the message and a waiting read was lost, about once in a hundred times on a busy computer."""
+        reading, writing = os.pipe()
+        self.addCleanup(os.close, reading)
+        os.set_blocking(reading, False)  # a read before something is there would fail at once
+        writer = threading.Timer(1.3, lambda: (os.write(writing, b"late"), os.close(writing)))
+        writer.start()
+        self.addCleanup(writer.join)
+        self.assertEqual(take_in(reading, lambda: None).lines, ["late"])
 
     def test_waiting_is_said_and_can_be_stopped(self):
         reading, writing = os.pipe()

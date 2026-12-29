@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Ctrl-C always stops the waiting for piped text. It could be lost in one unlucky moment.
+- "Am I free tomorrow afternoon", "am I free on Friday at three" and "when am I free on Thursday" are answered at once, for exactly that time.
+- "Flip a coin", "roll two dice" and "pick a number between one and ten" are really drawn. The model used to make one up.
+- "Whose birthday is next" also names one that is months away. "Is my battery okay" and "what are the biggest files in my downloads folder" need no model.
 - "Read me my notes" is answered at once.
 - What you declined is not proposed again a moment later, when you already ask for something else.
 - "Change my alarm to seven", "turn off my alarm", "book an hour for the gym tomorrow at six pm" and "make it half an hour longer" are understood without the model. Switching an alarm off is still asked about.

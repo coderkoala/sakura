@@ -1,13 +1,13 @@
 """Questions of every day, answered without a model."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from test_instant import InstantCase
 
 from sakura.instant import answer_now
 from sakura import threads
 from sakura.contacts import city_today
-from sakura.everyday import closest, finished, meant, task
+from sakura.everyday import _free, closest, finished, meant, task
 from sakura.records import line
 
 MONDAY = date(2026, 12, 28)
@@ -21,6 +21,35 @@ class MeantTests(InstantCase):
                 found = meant(text, MONDAY)
                 self.assertEqual((found.capability, found.args), ("brief.ahead", {"days": days, **({"from_day": first} if first else {})}))
         self.assertEqual(meant("am I free this weekend", date(2027, 1, 3)).args, {"days": 1})
+
+    def test_free_at_a_time_or_for_a_part_of_the_day(self):
+        now = datetime(2026, 12, 29, 9, 20)
+        day = [{"title": "Lunch with Asha", "start": "2026-12-30T13:00:00", "end": "2026-12-30T14:00:00"}, {"title": "Dentist", "start": "2026-12-30T16:00:00", "end": "2026-12-30T17:00:00"}]
+        for text, answer in (
+            ("Am I free tomorrow afternoon?", "Partly: Lunch with Asha is from 13:00 to 14:00 and Dentist is from 16:00 to 17:00. You are free from 12:00 to 13:00 and from 14:00 to 16:00."),
+            ("Am I free tomorrow morning?", "Yes, you are free tomorrow morning."),
+            ("Am I free tomorrow at one?", "No, Lunch with Asha is from 13:00 to 14:00."),
+            ("Am I free at two tomorrow?", "Yes, you are free tomorrow at 14:00, until Dentist at 16:00."),
+            ("Am I free tomorrow at seven in the evening?", "Yes, you are free tomorrow at 19:00."),
+            ("Am I free tomorrow from one to two?", "No, Lunch with Asha is from 13:00 to 14:00."),
+            ("Do I have time tomorrow between two and four?", "Yes, you are free tomorrow from 14:00 to 16:00."),
+            ("When am I free tomorrow?", "You are free tomorrow from 08:00 to 13:00, from 14:00 to 16:00 and from 17:00 to 20:00."),
+        ):
+            with self.subTest(text):
+                found = _free(text, now)
+                self.assertEqual((found.capability, found.args, found.say({"items": day})), ("calendar.list", {"from_day": "2026-12-30"}, answer))
+        self.assertEqual(_free("When am I free on Thursday?", now).say({"items": [], "trips": [{"title": "Pokhara", "from": "2026-12-31", "until": "2027-01-02"}]}),
+                         "You are free all day on Thursday 31 December. But Pokhara is from 31 December to 2 January.")
+        for text in ("Am I free tomorrow?", "Am I free this week?", "Am I free to go?", "Am I free tomorrow at seven?", "Am I free today at eight in the morning?", "Do I have time?", "When am I free for 90 minutes tomorrow?"):
+            self.assertIsNone(_free(text, now), text)
+
+    def test_chance_and_the_biggest_files(self):
+        self.assertEqual(meant("Pick a number between one and ten.", MONDAY).args, {"low": 1, "high": 10})
+        self.assertIsNone(meant("Pick a number between ten and one.", MONDAY))
+        found = meant("Find the biggest files in my downloads folder.", MONDAY)
+        self.assertEqual((found.capability, found.args), ("disk.space", {"path": "~/Downloads"}))
+        self.assertEqual(found.say({"largest_files": [], "truncated": False}), "There are no files in Downloads.")
+        self.assertIn("a bigger one may be missing", found.say({"largest_files": [{"path": "/x/film.mkv", "bytes": 5}], "truncated": True}))
 
     def test_a_day_by_its_number(self):
         for text, day in (("What do I have on Wednesday the thirtieth?", "2026-12-30"), ("What do I have on Tuesday the twelfth of January?", "2027-01-12"), ("Am I free on the 5th?", "2027-01-05"),
@@ -173,6 +202,14 @@ class AnswerTests(InstantCase):
         self.assertEqual([each["late"] for each in days], [["Water"], [], [], [], [], [], []])
         lines = threads.ahead_lines(days)
         self.assertEqual((sum("take the pill" in each for each in lines), lines[-1].split(":")[0]), (1, "Every day"))
+
+class BirthdayTests(InstantCase):
+    def test_the_next_birthday_may_be_far_off(self):
+        self.assertIn("No birthday is near, or none is kept", answer_now(self.app, "Whose birthday is next?").answer)
+        far = city_today() + timedelta(days=100)
+        self.app.contacts.add("Asha", birthday=f"{far:%m-%d}")
+        self.assertIn(f"Asha: {far:%A %-d %B}", answer_now(self.app, "Whose birthday is next?").answer)
+
 
 class SleepTests(InstantCase):
     def test_a_difference_that_is_not_between_files_goes_to_the_model(self):
