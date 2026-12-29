@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sakura begins with a long spoken answer while the model still writes it. A story began after 35 seconds and now begins after 11.
 - A reminder "on the first" comes on the first of the coming month. "Call Ram on January 5th at 4 pm", "Friday at 5 pm" and "next week at 5 pm" were set for today, with the day in the title.
 - "Read it to me", while Sakura waits for a yes, reads it once more. A "yes" after "say go on, and I read it" reads on. "Who is it to?" is answered without a pause.
 - Ctrl-C always stops the waiting for piped text. It could be lost in one unlucky moment.

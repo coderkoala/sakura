@@ -13,6 +13,7 @@ import subprocess
 import threading
 import time
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -485,6 +486,15 @@ def pieces(text: str) -> list[str]:
     return joined
 
 
+@dataclass
+class Ahead:
+    """The beginning of a long answer, said while the rest of it is being written."""
+
+    parts: list[str]
+    voice: threading.Thread | None = None
+    whole: bool = True
+
+
 def portion(parts: list[str], most: int = MOST_WORDS) -> tuple[list[str], list[str]]:
     """What is said now, and what is kept for "go on"."""
     count = 0
@@ -631,8 +641,10 @@ class Talk:
         self._at_screen = self._leaving = False
         self.app, self.ears, self.aloud, self.tell, self.decide, self.name = app, ears, aloud, tell, decide, name.lower()
         self.clock, self.is_locked, self.patience = clock, is_locked, patience
-        self.session = session or HotkeySession(app, on_text=lambda chunk: self._shown.append(chunk), approval_callback=self.approve, ask_user=None)
+        self.session = session or HotkeySession(app, on_text=self._written, approval_callback=self.approve, ask_user=None)
         self._shown: list[str] = []
+        self._ahead: Ahead | None = None  # what she says already while the model still writes
+        self._not_ahead = True
         self._last: list[str] = []
         self._rest: list[str] = []
         self._token: CancelToken | None = None
@@ -692,6 +704,13 @@ class Talk:
         idle = self._token is None and not self.ears.saying and not self._asking and not self._at_screen
         if idle and (asked or self.ears.hears_only_others and (asked == "" or self._all_mine and not STOP.fullmatch(plain))):
             return False  # it began over her last word, and by now nobody looks at `_next` any more: it is heard like anything else
+        ahead = self._ahead is not None and self._token is not None  # she has begun with the answer, and the model still writes it
+        if ahead and not self.ears.saying and (asked or self._all_mine and asked is None) and not STOP.fullmatch(plain):
+            if MORE.fullmatch(plain) or YES.fullmatch(plain) or READS_IT.fullmatch(plain):
+                return False  # for the rest of it, as soon as that is there
+            self._next = tidy(asked or event["text"])
+            self._stop()
+            return True
         if self._at_screen:  # a yes is given there; a no counts from anywhere
             if (asked is not None or self._all_mine) and plain not in saying and (STOP.fullmatch(plain) or BYE.fullmatch(plain) or len(plain.split()) <= 3 and answer_of(plain) is False):
                 self._leaving = self._all_mine and BYE.fullmatch(plain) is not None
@@ -708,7 +727,7 @@ class Talk:
         elif asked == "" and (self.name or "sakura") not in saying or asked and words(asked) not in saying:  # called by name, mostly with something new
             self._next = asked
             self._stop()
-        elif self._all_mine and asked is None and self._token is not None and (not saying or self.ears.hears_only_others) and len(set(text.split()) - set(saying.split())) >= 2 and (amends(text) or NEW.match(text)):
+        elif self._all_mine and asked is None and self._token is not None and not ahead and (not saying or self.ears.hears_only_others) and len(set(text.split()) - set(saying.split())) >= 2 and (amends(text) or NEW.match(text)):
             if amends(text):  # "no, it was six thousand", while she still thinks about five
                 self._next, self._changes = tidy(event["text"]), True
                 self._stop()
@@ -720,7 +739,7 @@ class Talk:
             self._stop()  # a no counts at any time
         elif self._asking and answer_of(plain):
             self._early = True  # it does not count: the end was not heard yet. She says it, and asks again
-        elif self._all_mine and asked is None and self.ears.hears_only_others and self._token is None and len(set(text.split()) - set(saying.split())) >= 2:
+        elif self._all_mine and asked is None and self.ears.hears_only_others and (self._token is None or ahead) and len(set(text.split()) - set(saying.split())) >= 2:
             self._next, self._changes = tidy(event["text"]), self._asking and amends(text)  # in a conversation nobody has to be called to be interrupted
             self._stop()
         return True  # anything else is Sakura's own voice, or talk in the room
@@ -739,7 +758,64 @@ class Talk:
 
     # speaking
 
+    def _written(self, chunk: str) -> None:
+        """The model writes. As soon as there is more than she says in one go, she begins: a long story was half a minute of silence."""
+        self._shown.append(chunk)
+        if self._not_ahead or self._ahead is not None or not self.aloud or self._token is None or self._token.is_cancelled() or not re.search(r"[.!?।\n]|^\s", chunk):
+            return
+        text = "".join(self._shown)
+        ends = [each.end() for each in re.finditer(r"[.!?।][\"”’)]*(?=\s)", text)]
+        if not ends:
+            return
+        now, rest = self._portions(text[:ends[-1]])
+        if not rest:
+            return
+        if truth.claims_it(" ".join(now)):  # whether that is so is known at the end
+            self._not_ahead = True
+            return
+        ahead = self._ahead = Ahead(now)
+
+        def speak() -> None:
+            with suppress(EarsError):
+                ahead.whole = self.ears.say([*now, GO_ON])
+
+        ahead.voice = threading.Thread(target=speak, daemon=True)
+        ahead.voice.start()
+
+    def _said_ahead(self) -> bool:
+        """Wait for the end of it. Whether nobody broke in."""
+        if self._ahead is None or self._ahead.voice is None:
+            return True
+        self._ahead.voice.join(300)
+        return self._ahead.whole
+
+    def _say_rest(self, text: str, note: str = "") -> None:
+        """The answer is there as a whole. What was said ahead is not said again. `note` corrects it."""
+        ahead = self._ahead
+        if ahead is None:
+            self.say(f"{note} {text}".strip())
+            return
+        now, rest = self._portions(text)
+        every, count = [*now, *rest], len(ahead.parts)
+        whole = self._said_ahead()
+        if every[:count] != ahead.parts:  # something else came of it, after a tool or a correction
+            if whole:
+                self.say(f"{note} {text}".strip())
+            return
+        if note and whole:
+            self.ears.say([note])
+        self._rest = every[count:]
+        self._last = [*ahead.parts, GO_ON] if self._rest else ahead.parts
+
     def say(self, text: str, most: int = MOST_WORDS) -> bool:
+        now, self._rest = self._portions(text, most)
+        if self._rest:
+            now = [*now, GO_ON]
+        self._last = now
+        return self.ears.say(now) if self.aloud else True
+
+    @staticmethod
+    def _portions(text: str, most: int = MOST_WORDS) -> tuple[list[str], list[str]]:
         text = in_a_row(text)
         lines = [each for each in text.splitlines() if spoken(each)]
         days = len(lines) > 2 and _DAYS.match(lines[0]) is not None  # a day or a week is told to its end where it can be
@@ -748,14 +824,9 @@ class Talk:
             deep, count = [len(each) - len(each.lstrip()) for each in lines], MOST_LINES
             while count < len(lines) and (lines[count - 1].rstrip().endswith(":") or deep[count] > deep[count - 1]):
                 count += 1  # a heading is not the last thing that is said
-            now, self._rest = portion(pieces(spoken("\n".join(lines[:count]))), most)
-            self._rest += pieces(spoken("\n".join(lines[count:])))
-        else:
-            now, self._rest = portion(pieces(spoken(text)), most)
-        if self._rest:
-            now = [*now, GO_ON]
-        self._last = now
-        return self.ears.say(now) if self.aloud else True
+            now, rest = portion(pieces(spoken("\n".join(lines[:count]))), most)
+            return now, rest + pieces(spoken("\n".join(lines[count:])))
+        return portion(pieces(spoken(text)), most)
 
     def _wake(self) -> None:
         """After a while without questions the model server lets go of the model. It is loaded again while somebody still speaks."""
@@ -810,6 +881,9 @@ class Talk:
 
     def approve(self, payload: dict[str, Any]) -> bool | str | None:
         """By voice when it can be undone, on the screen when it cannot."""
+        if not self._said_ahead() and self._token is not None and self._token.is_cancelled():
+            return False  # who said stop is not asked anything now
+        self._not_ahead = True
         enough, values = by_voice(self.app, payload)
         about = approval_words(payload, values)
         self._asked_about = (payload, about)
@@ -983,6 +1057,7 @@ class Talk:
                 self.ears.say(now)
             return " ".join(now)
         self.tell("you", text)
+        self._ahead, self._not_ahead = None, True
         self._agreed = ""
         self._before, self._turn = self._turn, self._last_change()
         if (done := self._at_once(text)) is not None:
@@ -991,7 +1066,7 @@ class Talk:
             self.say(done)
             return done
         since = truth.newest(self.app)
-        self._shown, self._token, self._told_to_wait = [], CancelToken(), False
+        self._shown, self._token, self._told_to_wait, self._not_ahead = [], CancelToken(), False, False
         patience = threading.Timer(self.patience, self._one_moment, args=(self._token,))
         patience.daemon = True
         patience.start()
@@ -1004,24 +1079,28 @@ class Talk:
             self.say("Something went wrong inside me, and I stopped there. The reason is on the screen. You can go on.")
             return "Something went wrong."
         finally:
-            self._token = None
+            self._token, self._not_ahead = None, True
             patience.cancel()
         # What she writes before and after a tool comes without a space between.
         said = re.sub(r"(?<=[a-z][.!?])(?=[A-Z][a-z']* )", " ", "".join(self._shown)).strip() or result.answer or result.error or ""
         if result.status == "cancelled":
+            if self._ahead is not None and (history := getattr(self.session, "history", None)) is not None:  # "how old do they get?" is about what was heard
+                history.append(self.session.conversation_id, "assistant", f"{said} (The user broke in here.)", {})
             said = "Stopped."
         note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" else ""
         aloud = result.answer or said
         if note:
-            said, aloud = (f"{note} {truth.without_claims(each)}".strip() for each in (said, aloud))
+            said, aloud = f"{note} {truth.without_claims(said)}".strip(), truth.without_claims(aloud)
         self.tell("sakura", said)
         if self._next is None and result.status != "cancelled":
             if result.status == "succeeded":
-                self.say(aloud)
+                self._say_rest(aloud, note)
             elif result.status == "denied" and result.error == "approval declined by user":
                 self.say("Okay, I won't do that.")
             elif result.status in WITHOUT_A_MODEL:
                 self.say(WITHOUT_A_MODEL[result.status])
+            elif not self._said_ahead():
+                pass  # somebody broke in
             elif len(said.split()) <= MOST_WHEN_IT_FAILS:
                 self.say(said)
             else:

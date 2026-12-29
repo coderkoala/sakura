@@ -6,6 +6,7 @@ import json
 import contextlib
 import io
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -244,6 +245,128 @@ class TalkCase(unittest.TestCase):
         self.mouth = Mouth(*said)
         return talk.Talk(self.app, self.mouth, aloud=aloud, tell=lambda who, text: self.shown.append((who, text)), decide=lambda payload: self.on_screen.append(payload["capability_id"]) or False,
                          session=session, **more)
+
+
+class Writing(Session):
+    """A model that writes its answer in small pieces. `during` runs once so many of them are written."""
+
+    def __init__(self, text, *, answer=None, status="succeeded", during=None):
+        super().__init__()
+        self.text, self.answer, self.status, self.during, self.talk, self.wrote, self.kept = text, answer, status, during or {}, None, 0, []
+        self.conversation_id, self.history = "x", self
+
+    def append(self, _conversation, role, text, _meta=None):
+        self.kept.append((role, text))
+
+    def ask(self, text, *, cancel_token=None):
+        self.asked.append(text)
+        if len(self.asked) > 1:
+            return PlanResult("succeeded", answer=f"Answer to {text}")
+        for number, chunk in enumerate(re.findall(r"\S+\s*", self.text)):
+            if cancel_token.is_cancelled():
+                return PlanResult("cancelled", error="cancelled")
+            self.talk._written(chunk)
+            self.wrote += 1
+            if number in self.during:
+                self.talk._said_ahead()
+                self.during[number](self.talk)
+        return PlanResult(self.status, answer=self.answer or self.text)
+
+
+class AheadTests(TalkCase):
+    """She begins with a long answer while the model still writes it."""
+
+    LONG = " ".join(f"The tiger went to valley number {each}, and it was quiet there." for each in range(40))
+
+    def telling(self, session, *said):
+        talking = self.talk(*said, session=session)
+        session.talk = talking
+        return talking
+
+    def test_a_long_answer_begins_before_it_is_written(self):
+        begun = []
+        session = Writing(self.LONG, during={100: lambda _talk: begun.append(list(self.mouth.spoken))})
+        talking = self.telling(session)
+        talking.answer("Tell me a story.")
+        self.assertEqual(len(begun[0]), 1)
+        self.assertTrue(begun[0][0].startswith("The tiger went to valley number 0"))
+        self.assertTrue(begun[0][0].endswith(talk.GO_ON))
+        self.assertEqual(self.mouth.spoken, begun[0], "and it is said once")
+        heard = begun[0][0].removesuffix(talk.GO_ON)
+        while talking._rest:
+            heard += talking.answer("Go on.").removesuffix(talk.STILL_MORE) + " "
+        self.assertEqual(heard.split(), self.LONG.split(), "nothing is left out and nothing comes twice")
+
+    def test_a_short_answer_is_said_as_a_whole(self):
+        session = Writing("It is four. That is all.")
+        self.telling(session).answer("What is two and two?")
+        self.assertEqual(self.mouth.spoken, ["It is four. That is all."])
+
+    def test_what_claims_a_deed_waits_for_the_end(self):
+        text = "I've added milk to your shopping list. " + self.LONG
+        self.telling(Writing(text)).answer("Order milk and then tell me a story.")
+        self.assertEqual(len(self.mouth.spoken), 1)
+        self.assertTrue(self.mouth.spoken[0].startswith("Nothing was changed just now."), self.mouth.spoken[0][:80])
+
+    def test_another_end_than_was_written_is_said(self):
+        self.telling(Writing(self.LONG, answer="It is four.")).answer("What is two and two?")
+        self.assertEqual(self.mouth.spoken[1:], ["It is four."])
+
+    def test_go_on_while_it_is_written_is_not_lost(self):
+        kept = []
+        session = Writing(self.LONG, during={150: lambda talking: kept.append(talking._beside({"event": "heard", "text": "Go on.", "began": 1.0}))})
+        talking = self.telling(session)
+        talking._all_mine = True
+        talking.answer("Tell me a story.")
+        self.assertEqual(kept, [False], "it stays for the one who listens next")
+
+    def test_a_new_question_ends_the_writing(self):
+        session = Writing(self.LONG, during={150: lambda talking: talking._beside({"event": "heard", "text": "How old do they get?", "began": 1.0})})
+        talking = self.telling(session)
+        talking._all_mine = True
+        talking.answer_all("Tell me about tigers.")
+        self.assertEqual((session.asked, session.wrote), (["Tell me about tigers.", "How old do they get?"], 151))
+        self.assertIn("The user broke in here", session.kept[-1][1])
+        self.assertEqual(self.mouth.spoken[-1], "Answer to How old do they get?")
+
+    def test_after_a_stop_nothing_is_asked(self):
+        waiting = self.app.executor.execute("reminder.set", {"message": "call Ram", "when": "+2h"}, actor="model", source="model")
+        payload = self.talk().session.approval_payload(self.app.approvals.get(waiting.approval_id))
+        said = []
+
+        def ask(talking):
+            said.append(talking.approve(payload))
+
+        session = Writing(self.LONG, during={150: ask})
+        talking = self.telling(session, "Yes.")
+        self.mouth.during = {"The tiger": "Stop."}
+        self.mouth.hears_only_others = talking._all_mine = True
+        self.assertEqual(talking.answer("Tell me a story and remind me."), "Stopped.")
+        self.assertNotIn("Shall I?", " ".join(self.mouth.spoken))
+        self.assertIn(said, ([], [False]))
+
+    def test_stop_ends_both(self):
+        session = Writing(self.LONG, during={150: lambda talking: talking._beside({"event": "heard", "text": "Stop.", "began": 1.0})})
+        talking = self.telling(session)
+        talking._all_mine = True
+        self.assertEqual(talking.answer("Tell me a story."), "Stopped.")
+        self.assertEqual((session.wrote, len(self.mouth.spoken)), (151, 1))
+
+    def test_a_question_waits_for_her_voice(self):
+        waiting = self.app.executor.execute("reminder.set", {"message": "call Ram", "when": "+2h"}, actor="model", source="model")
+        order = []
+
+        def ask(talking):
+            order.append(talking._ahead.voice.is_alive())
+            talking._ask_again = talking.approve(real.approval_payload(self.app.approvals.get(waiting.approval_id)))
+
+        real = self.talk().session
+        session = Writing(self.LONG, during={120: ask})
+        talking = self.telling(session, "Yes.")
+        talking.answer("Tell me a story and remind me.")
+        self.assertTrue(talking._ask_again)
+        self.assertEqual(order, [False])
+        self.assertIn("Shall I?", self.mouth.spoken[1])
 
 
 class ConversationTests(TalkCase):
