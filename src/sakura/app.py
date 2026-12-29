@@ -56,6 +56,7 @@ from .policy import Policy
 from .post import post_capabilities
 from .privacy_status import privacy_capabilities
 from .records import RecordStore, record_capabilities
+from .reference import Reference, reference_capabilities
 from .remote import RemoteConfig, load_remote, remote_capabilities
 from .renewals import RenewalStore, renewal_capabilities
 from .repos import repo_capabilities
@@ -71,6 +72,8 @@ from .shelving import shelving_capabilities
 from .spending import spending_capabilities
 from .tasks import TaskManager
 from .tidy import pdf_capabilities, tidy_capabilities
+from .tryout import tryout_capability
+from .tryout import usable as can_try
 from .undo import UndoStore, undo_capabilities
 from .upkeep import upkeep_capabilities
 from .voice import VoiceStore, voice_capabilities
@@ -125,6 +128,7 @@ class SakuraApp:
     local: LocalConfig
     routines: RoutineConfig
     rules: RuleConfig
+    reference: Reference
     config_file: Path
 
     @classmethod
@@ -241,6 +245,9 @@ class SakuraApp:
             registry.register(capability)
         apply_limits(paths.config_dir / "never.txt")
         rules = load_rules(paths.rules_path)
+        reference = Reference(paths.data_dir / "reference.db")
+        for capability in [*reference_capabilities(reference), *([tryout_capability()] if can_try() else [])]:
+            registry.register(capability)
         jobs.asleep = lambda: sleeps_until(app.rules, datetime.now(UTC)) is not None
         routines = load_routines(paths.routines_path)
         routine_caps = routine_capabilities(routines, registry, tasks)
@@ -357,6 +364,7 @@ class SakuraApp:
             local=local,
             routines=routines,
             rules=rules,
+            reference=reference,
             config_file=Path(config_path).expanduser() if config_path is not None else paths.config_file,
         )
         executor.app = app

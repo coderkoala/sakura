@@ -40,6 +40,9 @@ in `PROPOSAL-screen-reading.md` / `PROPOSAL-hotkey-window.md`).
   the rules of `docs/rebuild/SPEC-browser.md`; `fake_browser.py` has to answer like the driver (`test_both_answer_alike`).
 - `src/sakura/coding.py` + `coding_cli.py` + `coding/` — `sakura code`: pi in a bubblewrap sandbox, free in one project, with a broker
   for memory and for what needs the owner's yes. Contract: `docs/rebuild/SPEC-code.md`. The rules are in `coding.py`, never in `sakura.js`.
+- `src/sakura/chat.py` + `chat_cli.py` + `chat/` — `sakura chat`: the conversation in another pi, which shares nothing with `sakura code`. Contract: `docs/rebuild/SPEC-chat.md`.
+  The rules are in `chat.py` and `policy.py`. Never switch pi's own tools on there: the owner's yes comes from that process.
+- `src/sakura/reference.py` — documentation and manual pages in `reference.db`; `src/sakura/tryout.py` — `code.try`, a program in an empty sandbox.
 - `src/sakura/policy.py` — model-independent allow/approval/deny rules, canonical args
   digest, path/sensitive-location/workspace restrictions.
 - `src/sakura/approvals.py` — exact-args SHA-256 approval requests, approve/deny/consume

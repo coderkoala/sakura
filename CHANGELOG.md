@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New: `sakura chat`, the conversation in pi's interface, with every tool that Sakura has. `q` approves, `w` denies, `e` says what to do instead. Looking at this computer needs no yes. When pi or the model cannot start, the built-in conversation opens.
+- The keys `q`, `w` and `e` work in the built-in conversation too. `y` and `n` still do.
+- New: `sakura reference`, manuals and programming documentation that are kept on this computer and searched without internet or a model.
+- New: `code.try`. Sakura runs a short program in an empty sandbox to test an answer before she gives it.
 - Sakura begins with a long spoken answer while the model still writes it. A story began after 35 seconds and now begins after 11.
 - "Add call the plumber to my to do list" makes a task, and it is on the list that is read out. "I slept seven hours", "I weigh 72 kilos" and "I took my vitamins" are noted at once. A little rest of an answer is said without a "go on".
 - "Pause the timer" and "resume the timer". A task moves to another day, or off the to do list, as soon as it is said.

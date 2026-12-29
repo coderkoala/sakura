@@ -26,7 +26,7 @@ Questions that only look are often answered in under a second, without a model. 
 When one word does not fit, or two things might be meant, it asks the model instead of guessing. `sakura ask` always asks the
 model, which helps when a quick answer missed the point.
 
-A request that changes something shows a card first. `y` does it, `n` does not. See
+A request that changes something shows a card first. `q` does it, `w` does not, and `e` lets you say what to do instead. See
 [Approving](../privacy-and-safety.md#approving).
 
 ## Shortcuts
@@ -90,6 +90,24 @@ message.
 `sakura ask --save "..."`; `sakura ask --conversation last "..."` goes on with it, and so does `?continue`. `sakura conversations`
 lists and deletes what was saved.
 
+## `sakura chat`
+
+The same conversation in the interface of [pi](https://pi.dev), for longer work: it keeps the conversation, shows every step, and lets you steer in the middle.
+
+```bash
+sakura chat setup                     # once: installs pi, about 170 MB
+sakura chat                           # opens it, for this folder
+sakura chat -- --continue             # goes on with the last one of this folder
+```
+
+- **Every tool that Sakura has.** What only looks at this computer runs without asking, anywhere in your home folder except [private places](../privacy-and-safety.md#what-sakura-may-never-touch).
+- **A change waits for a key:** `q` approve, `w` deny, `e` steer. While she works, type and press Enter to steer, or Esc to stop.
+- **She tests before she claims.** Short programs run in an empty sandbox without a network and without your files, except one that you name.
+- `/look WORDS` searches this computer without the model. `/deep` lets her think longer.
+- When pi or the model cannot start, the built-in conversation opens instead.
+
+It has nothing in common with [`sakura code`](code.md#the-coding-agent), which works freely inside one project. The contract is in [SPEC-chat.md](../rebuild/SPEC-chat.md).
+
 ## What the model knows
 
 A local model is shown your question, the conversation so far, the time, the current folder, this computer's name and the notes you typed. Before it answers, Sakura
@@ -108,6 +126,8 @@ a small calculator (`calc.run`), which runs behind a wall without files, program
 
 Instant answers, all commands, reminders and search go on working. A question for the model says at once that none is there, shows a few
 things that do work, and, if you installed the [model service](../models.md#run-it-as-a-service), starts it once.
+
+[Documentation that you keep](notes-and-documents.md#manuals-and-documentation-without-internet) is searched without a model and without internet.
 
 With web search off, a question about current facts is not guessed at. You get `Search words:` and the command that
 [switches search on](web-and-programs.md#web-search).

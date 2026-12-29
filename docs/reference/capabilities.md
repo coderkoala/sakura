@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 257 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 260 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -18,7 +18,7 @@ is `external` can be allowed beforehand in a few cases: see [Privacy and safety]
 
 An argument with `*` is needed.
 
-[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [camera](#camera) · [captures](#captures) · [chance](#chance) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
+[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [camera](#camera) · [captures](#captures) · [chance](#chance) · [code](#code) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reference](#reference) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
 
 ## backup
 
@@ -85,6 +85,12 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `chance.coin` | Toss a coin. |  | read | no |
 | `chance.number` | Draw random numbers, or roll dice. | `low`, `high`, `count` | read | no |
+
+## code
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `code.try` | Run a short program to test an idea, check a calculation or work through a file: python, bash or node. No network, nothing is kept, and only the file in `path` is there, read-only as /data/NAME. Print what you want to see. | `language`, `code`\*, `path` | read | no |
 
 ## commitments
 
@@ -401,6 +407,13 @@ An argument with `*` is needed.
 | `records.list` | List records of one kind, or those with certain words in them. | `kind`, `words` | read | no |
 | `records.log` | Log that something was done, paid, taken or measured: "I paid the internet bill", "I weigh 71 kg". | `what`\*, `value`, `on`, `note`, `kind` | modify | model |
 | `records.unlog` | Take back what was logged last for a medicine, bill, habit or other record: "I didn't take it after all", "I have not paid that". | `what`\* | irreversible, modify | always |
+
+## reference
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `reference.read` | Read on in the documentation, from a passage that reference.search found. | `id`\* | read | no |
+| `reference.search` | Look in the manuals and programming documentation kept on this computer: commands and their options, languages, libraries. Works without internet. | `query`\*, `set`, `limit` | read | no |
 
 ## reminder
 

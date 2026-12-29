@@ -9,6 +9,7 @@ from . import PRODUCT_NAME, __version__
 from .app import SakuraApp
 from .browser_cli import add_parser as add_browser_parser
 from .screen_cli import add_parser as add_screen_parser
+from .chat_cli import add_parser as add_chat_parser
 from .coding_cli import add_parser as add_code_parser
 from .hotkey_cli import add_parser as add_hotkey_parser
 from .config import ConfigError, ROLE_NAMES
@@ -53,6 +54,7 @@ from .feeds_cli import add_parser as add_feeds_parser
 from .faces_cli import add_parser as add_faces_parser
 from .upkeep_cli import add_parser as add_upkeep_parser
 from .machine_cli import add_parser as add_machine_parser
+from .reference_cli import add_parser as add_reference_parser
 from .repos_cli import add_parser as add_repos_parser
 from .records_cli import add_parser as add_records_parser
 from .privacy_cli import add_parser as add_privacy_parser
@@ -236,6 +238,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_screen_parser(sub)
     add_hotkey_parser(sub)
     add_code_parser(sub)
+    add_chat_parser(sub)
+    add_reference_parser(sub)
 
     p_perm = sub.add_parser("permissions", help="show policy/approval rules")
     _add_json(p_perm)

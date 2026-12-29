@@ -54,6 +54,15 @@ class OneYesTests(unittest.TestCase):
         self.ask("y", self.request("memory.forget", what="blood group"))
         self.assertEqual(len(self.app.memory.list()), 0)
 
+    def test_q_w_and_e(self):
+        with mock.patch.object(Gateway, "handle_line") as line:
+            self.ask("w", self.request("calendar.cancel", what="dentist"))
+            self.ask("e", self.request("calendar.cancel", what="dentist"))
+        line.assert_not_called()
+        self.assertEqual((len(self.app.calendar.list_events()), self.app.approvals.list("pending")), (1, []))
+        self.ask("q", self.request("calendar.cancel", what="dentist"))
+        self.assertEqual(self.app.calendar.list_events(), [])
+
     def test_no_and_another_sentence_decline(self):
         for typed in ("n", "\n", "", "\x1b", "ok maybe later then what\n"):
             with mock.patch.object(Gateway, "handle_line") as line:

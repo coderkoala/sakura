@@ -70,6 +70,22 @@ sakura paper lease.pdf "how much notice do I have to give"
 The answer comes with the passages it is from. Each passage is looked up in the text, and an answer without one is marked as not proven. This needs a
 model.
 
+## Manuals and documentation, without internet
+
+```bash
+sakura reference add usual            # the manual pages of this computer, Python, Git, JavaScript and more
+sakura reference offered rust         # what else there is: 885 sets
+sakura reference add rust react
+sakura reference find tar extract to a folder
+sakura reference find --in python str.removeprefix
+sakura reference read 1234            # read on from a passage
+sakura reference update               # when you are online again
+```
+
+`usual` downloads about 100 MB and takes a few minutes, once. After that everything is on your computer: a search takes less than a tenth of a second and needs neither a
+connection nor a model. When you ask Sakura about a command or a language, she looks there first and says where a fact is from.
+The texts come from [devdocs.io](https://devdocs.io); `sakura reference --credits` names who wrote them and their licences.
+
 ## Search everything
 
 ```bash

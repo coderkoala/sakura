@@ -16,12 +16,13 @@ The question comes as a card with the exact action. One key answers, without Ent
 
 | Key | What happens |
 | --- | --- |
-| `y` | it runs, exactly as shown |
+| `q` | it runs, exactly as shown |
 | `a` | it runs, and this tool does not ask again in this conversation. Only for what `?undo` or a command can take back, and for looking things up on the web |
-| `n`, Esc, Enter | nothing runs |
+| `w`, Esc, Enter | nothing runs |
+| `e` | nothing runs, and you say what to do instead |
 | `d` | everything about the request: arguments as sent, reasons, expiry, digest |
 
-Or type what you want instead: the request is declined and your sentence goes on. What you typed before the card came is never taken as an answer. A red `?` marks what cannot be undone or leaves this computer.
+`y` and `n` work too. Or type what you want instead: the request is declined and your sentence goes on. What you typed before the card came is never taken as an answer. A red `?` marks what cannot be undone or leaves this computer.
 Production still needs its name typed.
 
 A model can ask, and never approve. An approval is for exactly these arguments, works once, and runs out after ten minutes. If the files changed in the meantime, it no
@@ -74,10 +75,11 @@ At first, nothing does. This is the whole list:
 | [Phone](guide/this-computer.md#your-phone) | after `sakura phone use` | alerts and files, in your own network |
 | `sakura ci`, `sakura prs`, `sakura repos tag --push` | when you run them | questions to GitHub with your login; your commits and tags |
 | `sakura advisories` | when you run or switch it on | names and versions of public packages, to osv.dev |
+| `sakura reference add`, `update` | when you run them | the names of the sets, to devdocs.io. Looking something up sends nothing |
 | `sakura mail newsletters --leave` | after your yes, each time | the request to be taken off that list |
 | [MCP servers](guide/web-and-programs.md#tools-from-other-programs-mcp-servers) | after `sakura mcp trust` | whatever that program does. Sakura cannot see it |
 | [Cloud model](models.md#a-cloud-model) | when you name it in the question | the question |
-| Setup scripts (`browser setup`, `code setup`, `install-faces.sh`, `install-nepali.sh`, `install-voice.sh`) | when you run them | downloads |
+| Setup scripts (`browser setup`, `code setup`, `chat setup`, `install-faces.sh`, `install-nepali.sh`, `install-voice.sh`) | when you run them | downloads |
 
 The microphone is off until you run `sakura talk`, `sakura voice record` or `sakura listen on`. [Speech](guide/talking.md) becomes text on this computer, in a program
 without a network. The sound is not kept, and what is said without Sakura's name is dropped.

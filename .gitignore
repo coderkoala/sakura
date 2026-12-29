@@ -34,3 +34,6 @@ browser/node_modules/
 
 # The coding harness: pi and its packages (sakura code setup)
 coding/node_modules/
+
+# The conversation harness: pi and its packages again, on its own (sakura chat setup)
+chat/node_modules/

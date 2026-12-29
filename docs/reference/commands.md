@@ -39,6 +39,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`calendar`](#sakura-calendar) | local ICS calendar: list, free slots, add/edit/delete events |
 | [`capabilities`](#sakura-capabilities) | list, find or inspect what Sakura can do |
 | [`capture`](#sakura-capture) | unified capture inbox: quick-capture then triage into todo/reminder/note/event/expense |
+| [`chat`](#sakura-chat) | the conversation with Sakura in pi's interface: every tool, and q w e to approve, deny or steer |
 | [`ci`](#sakura-ci) | why the checks on GitHub are red: the first error, since which commits, whether it wavers |
 | [`claim`](#sakura-claim) | a folder for a warranty or insurance claim: papers, what is missing, a letter |
 | [`clip`](#sakura-clip) | what the copied text is good for; `on` offers it by itself after each copy, `off` ends that |
@@ -112,6 +113,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`quiet`](#sakura-quiet) | keep notifications off the screen for a while: sakura quiet 2h, sakura quiet off |
 | [`receipt`](#sakura-receipt) | amount, day and shop of a receipt or payment screenshot; --yes makes it an expense |
 | [`records`](#sakura-records) | bills, habits, medicine, check-ups, warranties, decisions and more, with what is due next |
+| [`reference`](#sakura-reference) | manuals and programming documentation, kept here and searched without internet |
 | [`remind`](#sakura-remind) | remind me: sakura remind "call home" at 18:00, in 20m, tomorrow 9:30; without words, what is coming |
 | [`remote`](#sakura-remote) | other computers: what Sakura may run there (remote.toml) |
 | [`renewals`](#sakura-renewals) | renewals and document-expiry radar from explicit local metadata (never reads documents) |
@@ -535,6 +537,15 @@ Open the quick-capture window (PyQt6 or kdialog) and save the typed text.
 | --- | --- |
 | `--toolkit auto\|qt\|kdialog` |  |
 | `--instructions` |  |
+
+## `sakura chat`
+
+The conversation with Sakura in pi's interface: every tool, and q w e to approve, deny or steer.
+
+| Argument | Meaning |
+| --- | --- |
+| `--in FOLDER` | the folder that is meant (default: this one) |
+| `[PI_ARGS] ...` | setup, status, or the first message |
 
 ## `sakura ci`
 
@@ -2536,6 +2547,59 @@ Take back one entry of a log (its number is in `show`).
 | Argument | Meaning |
 | --- | --- |
 | `ENTRY` |  |
+
+## `sakura reference`
+
+Manuals and programming documentation, kept here and searched without internet.
+
+| Argument | Meaning |
+| --- | --- |
+| `--credits` | also who wrote each set, and under which licence |
+
+### `sakura reference add`
+
+Download sets by name: python, git, react ...; man: the manual pages; usual: a good start.
+
+| Argument | Meaning |
+| --- | --- |
+| `SET ...` |  |
+
+### `sakura reference remove`
+
+Delete sets.
+
+| Argument | Meaning |
+| --- | --- |
+| `SET ...` |  |
+
+### `sakura reference update`
+
+Download again what has changed.
+
+### `sakura reference offered`
+
+Which sets there are to add.
+
+| Argument | Meaning |
+| --- | --- |
+| `[WORD]` |  |
+
+### `sakura reference find`
+
+Search, without a model.
+
+| Argument | Meaning |
+| --- | --- |
+| `WORDS ...` |  |
+| `--in SET` | only in this set |
+
+### `sakura reference read`
+
+Read on from a passage.
+
+| Argument | Meaning |
+| --- | --- |
+| `ID` |  |
 
 ## `sakura remind`
 

@@ -482,13 +482,13 @@ class ScreenTests(unittest.TestCase):
         )
         terminal.expect("sakura>")
         self.assertIn("Nothing is waiting for approval", terminal.say("approve"))
-        card = terminal.say("restart nginx", until="y yes   n no   d details")
+        card = terminal.say("restart nginx", until="q approve   w deny   e steer   d details")
         self.assertIn("? Restart system service nginx on this computer\n", card)
         for part in ("service: nginx", "scope:   system", "runs:    systemctl restart nginx", "undo:    none"):
             self.assertIn(part, card)
         self.assertNotIn("digest", card)
         terminal.send("d")
-        card = terminal.expect("y yes   n no   d details")
+        card = terminal.expect("q approve   w deny   e steer   d details")
         for part in ('{"scope": "system", "service": "nginx"}', "asked by:  the model", "on:        this computer"):
             self.assertIn(part, card)
         self.assertRegex(card, r"digest: +[0-9a-f]{64}")
@@ -502,7 +502,7 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("It ran and succeeded", model.requests[-1]["messages"][2]["content"])
         # The approval is used up: saying approve again must not run it twice.
         self.assertIn("Nothing is waiting", terminal.say("approve"))
-        terminal.say("again", until="y yes   n no   d details")
+        terminal.say("again", until="q approve   w deny   e steer   d details")
         self.assertIn("Declined. Nothing was run.", terminal.say(""))
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
         self.assertIn("Nothing is waiting", terminal.say("approve"))
@@ -518,7 +518,7 @@ class ScreenTests(unittest.TestCase):
             lambda body, n: tool("cap_plan__run", {"steps": steps}) if n == 1 else answer("abc1234 is live.")
         )
         terminal.expect("sakura>")
-        card = terminal.say("deploy abc1234 to staging, check it, then restart nginx here", until="y yes   n no   d details")
+        card = terminal.say("deploy abc1234 to staging, check it, then restart nginx here", until="q approve   w deny   e steer   d details")
         for part in ("1. Deploy abc1234 on staging remote.staging.deploy ref=abc1234", f"{self.tmp}/host/deploy.sh abc1234", "on: deploy@staging", "3. Restart system service nginx on this computer service.restart service=nginx"):
             self.assertIn(part, " ".join(card.split()))
         shown = terminal.say("y")
@@ -674,7 +674,7 @@ class ScreenTests(unittest.TestCase):
         """It begins with a y, but its second letter comes at once. Nothing runs, and the sentence goes on at the prompt."""
         terminal, model = self.open(lambda body, n: tool("cap_service__restart", {"service": "nginx"}) if n == 1 else answer("Fine."))
         terminal.expect("sakura>")
-        terminal.say("restart nginx", until="y yes   n no   d details")
+        terminal.say("restart nginx", until="q approve   w deny   e steer   d details")
         terminal.send("you kn")
         terminal.expect("sakura> you kn")
         self.assertIn("Fine.", terminal.say("ow what, leave it"))
@@ -691,7 +691,7 @@ class ScreenTests(unittest.TestCase):
         terminal.send("restart nginx\r")
         time.sleep(0.3)
         terminal.send("y")
-        terminal.expect("y yes   n no   d details")
+        terminal.expect("q approve   w deny   e steer   d details")
         time.sleep(0.4)
         self.assertFalse(terminal.restarts.exists())
         terminal.send("n")
@@ -700,7 +700,7 @@ class ScreenTests(unittest.TestCase):
     def test_yes_as_a_word_is_a_yes(self):
         terminal, _ = self.open(lambda body, n: answer("ok"))
         terminal.expect("sakura>")
-        terminal.say("?sysadmin restart nginx", until="y yes   n no   d details")
+        terminal.say("?sysadmin restart nginx", until="q approve   w deny   e steer   d details")
         self.assertIn("✓ service.restart nginx", terminal.say("yes"))
         self.assertEqual(terminal.restarts.read_text(), "restart nginx\n")
 

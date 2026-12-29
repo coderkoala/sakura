@@ -551,10 +551,10 @@ class Gateway(GatewayCommands):
         return out
 
     def _choose(self, payload: dict[str, Any]) -> bool:
-        """One key decides. Anything else that is typed declines, and goes on as the next thing the owner says."""
+        """One key decides: q, w and e, as in `sakura chat`, or y and n. Anything else that is typed declines, and goes on as the next thing the owner says."""
         theme, approval_id = self.theme, payload.get("approval_id")
         stand = bool(approval_id) and payload.get("source") == "model" and may_stand(self.app, approval_id)
-        keys = [("y", "yes"), *([("a", "always, in this conversation")] if stand else []), ("n", "no"), ("d", "details")]
+        keys = [("q", "approve"), ("w", "deny"), ("e", "steer"), *([("a", "always, in this conversation")] if stand else []), ("d", "details")]
         self._typed = ""
         self._show(self._card(payload))
         while True:
@@ -583,8 +583,12 @@ class Gateway(GatewayCommands):
                 self._standing.add(payload["capability_id"])
                 self._words |= self._carried(payload)
                 return True
-            if _reply(key) == "yes":
+            if key == "q" or _reply(key) == "yes":
                 return True
+            if key in ("w", "e"):  # after e the prompt is there again, and what is typed goes to the model, which knows that this was declined
+                if key == "e":
+                    self.write("Not done. What should Sakura do instead?")
+                return False
             if key and not key.startswith("\x1b") and not _reply(key):
                 self._typed = typed
             return False

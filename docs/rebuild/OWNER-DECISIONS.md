@@ -58,3 +58,9 @@ conversation. This file records them; code and tests that follow them are in the
 - **Approvals: "One key, always (Recommended)".** Replaces the two yeses of this morning: the short card comes at once and one `y` runs it, also for what cannot be undone, which is marked in red. Production still needs its name typed.
 - **Voice (evening): "Making sakura truly a voice controlled, optionally voice replying TTS complete package PA that can do whatever one needs to do."** This replaces "Sakura does not listen". The answers are read out only when the owner switches that on, and so is "Hey Sakura". What was chosen and measured: `SPEC-voice-control.md`. Her name is said **"Saa-ku-ra. Not say-ku-ra"**, and her **"voice should be female"**.
 - **"Undoable and web only (Recommended)":** `a` stops asking for that tool until the conversation ends. Never for deletes, shell commands, mail, other computers or production. A web search that carries new words from notes or files is still asked about.
+
+## 29 December 2026
+
+- **`sakura chat`:** "build the harness for core sakura interactive as a pi fork as well", sharing nothing with `sakura code`, with all tools. "approve, deny, and steer should be q w e." "It needs fallback. Local lookups can be done without approval."
+- **Without internet:** "Improve the way the AI can reach more info, esp for documentations, all local. Think if the internet went down". First answer: `sakura reference` and `code.try`.
+- **Pictures:** the owner asked for image generation and training LoRAs for consistency. Next.
