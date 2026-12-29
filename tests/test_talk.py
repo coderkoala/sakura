@@ -1401,8 +1401,8 @@ class OwnDayTests(TalkCase):
 
     def test_a_little_rest_is_said_at_once(self):
         long, little = "This sentence has exactly seven words here. " * 7, "And this is the little end of it."
-        self.assertEqual(talk.Talk._portions(long + little)[1], [])
-        self.assertTrue(talk.Talk._portions(long * 2)[1])
+        self.assertEqual(self.talk()._portions(long + little)[1], [])
+        self.assertTrue(self.talk()._portions(long * 2)[1])
 
 
 class ApprovalTests(TalkCase):

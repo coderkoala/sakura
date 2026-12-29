@@ -38,7 +38,8 @@ FIRST = 1_000_000_000  # the numbers of passages below it belong to the document
 PARTS = 1000  # passages of one article that have a number
 MOST_BYTES = 20_000_000_000
 LEFT_OUT = frozenset(("references", "external links", "further reading", "notes", "see also", "sources", "bibliography", "citations"))
-NOISE = re.compile(r"<head[\s>].*?</head>|<sup[^>]*class=\"[^\"]*reference.*?</sup>|<(?:nav|button)\b.*?</(?:nav|button)>", re.S)
+NOISE = re.compile(r"<head[\s>].*?</head>|<sup[^>]*class=\"[^\"]*reference.*?</sup>|<(nav|button|figcaption)\b.*?</\1>|<div[^>]*class=\"[^\"]*\bhatnote\b.*?</div>", re.S)
+BOX = re.compile(r"<table[^>]*class=\"[^\"]*\binfobox\b")
 SCHEMA = """
 CREATE TABLE about (slug TEXT, number INTEGER, name TEXT, release TEXT, added_at TEXT);
 CREATE TABLE docs (id INTEGER PRIMARY KEY, title TEXT NOT NULL, cluster INTEGER NOT NULL, blob INTEGER NOT NULL);
@@ -52,10 +53,27 @@ class BookProblem(RuntimeError):
     pass
 
 
+def _box_last(html: str) -> str:
+    """The box of facts beside an article stands before its first words. Here it comes after the introduction."""
+    if not (box := BOX.search(html)):
+        return html
+    depth, end = 0, -1
+    for each in re.finditer(r"<(/?)table\b[^>]*>", html[box.start() :]):
+        depth += -1 if each[1] else 1
+        if not depth:
+            end = box.start() + each.end()
+            break
+    if end < 0:
+        return html
+    rest = html[: box.start()] + html[end:]
+    after = next((each.start() for each in re.finditer(r"<h2\b", rest) if each.start() >= box.start()), len(rest))
+    return f"{rest[:after]}<h2>At a glance</h2>{html[box.start() : end]}{rest[after:]}"
+
+
 def _article(html: bytes) -> Passages:
     from .reference import passages
 
-    return [each for each in passages(NOISE.sub("", html.decode("utf-8", "replace"))) if each[0].lower() not in LEFT_OUT]
+    return [each for each in passages(_box_last(NOISE.sub("", html.decode("utf-8", "replace")))) if each[0].lower() not in LEFT_OUT]
 
 
 def _read(path: str, clusters: list[tuple[int, list[tuple[int, int]]]]) -> list[tuple[int, str]]:
@@ -85,22 +103,27 @@ def _stem(word: str) -> str:
 
 # What people ask, and what the heading above the answer is called.
 HEADINGS = (
-    (re.compile(r"treat\w*|cure\w*|heal\w*|help|remed\w+"), re.compile(r"\b(?:treatments?|management|first aid|therapy|care)\b")),
+    (re.compile(r"treat\w*|cure\w*|heal\w*|help|helps|remed\w+|stop|remove|aid"), re.compile(r"\b(?:treatments?|management|first aid|therapy|care|removal|general strategy|compressions?|rescue)\b")),
     (re.compile(r"symptoms?|signs?|recogni[sz]e"), re.compile(r"\b(?:symptoms?|signs|presentation)\b")),
     (re.compile(r"side|effects?"), re.compile(r"\b(?:adverse|side) effects\b")),
     (DOSE := re.compile(r"dos(?:e|es|age)|much|maximum"), re.compile(r"\b(?:dos(?:e|es|age|ing)|overdose)\b")),
     (re.compile(r"causes?|caused"), re.compile(r"\bcauses?\b")),
     (re.compile(r"prevent\w*|avoid\w*"), re.compile(r"\bprevention\b")),
 )
-ASIDE = re.compile(r"\b(?:history|etymology|culture|research|society|other animals|terminology)\b")
+# What people say, and what the article is called. Only beside a word of care: "how do I cut a film" is no wound.
+CARE = re.compile(r"treat\w*|heal\w*|clean|bandage|bleed\w*|infected|deep|aid|hurts?")
+SAID = {**dict.fromkeys(("cut", "cuts", "gash", "scrape", "scrapes"), "wound"), "unconscious": "unconsciousness"}
+AT_ONCE = re.compile(r"\b(?:first aid|general strategy|compressions?|removal|bleeding control|emergency care)\b")
+ASIDE = re.compile(r"\b(?:law|legal|epidemiology|history|etymology|culture|research|society|other animals|terminology)\b")
 
 
-def _best(parts: Passages, terms: list[str], intro: bool) -> tuple[int, set[str]]:
-    """The passage that says most about these words, and which of them it speaks of. An article that is called so begins with what it is."""
+def _best(parts: Passages, terms: list[str], intro: bool) -> list[tuple[int, set[str]]]:
+    """The passages that say most about these words, the best first and one below each heading, and which of the words they speak of. An article that is called so begins with what it is."""
     if intro or not terms:
-        return 0, set()
+        return [(0, set())]
     looks = [(term, re.compile(rf"\b{_stem(term)}"), re.compile(rf"\b{re.escape(term)}\b"), [title for asked, title in HEADINGS if asked.fullmatch(term)]) for term in terms]
-    best, most, covered = 0, -99.0, set()
+    care = any(HEADINGS[0][0].fullmatch(term) for term in terms)
+    best: dict[str, tuple[float, int, set[str]]] = {}
     begins = None if any(DOSE.fullmatch(term) for term in terms) else parts[0][0]  # how much is safe is not a matter for an introduction
     for number, (heading, _anchors, text) in enumerate(parts):
         inside, above, total, about = text.lower(), heading.lower(), 0.0, set()
@@ -111,10 +134,11 @@ def _best(parts: Passages, terms: list[str], intro: bool) -> tuple[int, set[str]
             total += 10 * bool(count or over) + 8 * over + 3 * bool(same.search(inside) or same.search(above)) + min(count, 4) * 0.5
         if about and heading == begins and number < 6:  # the beginning of an article says it in plain words, and what follows is for those who know more
             total += 10
-        total -= number * 0.02 + 8 * bool(ASIDE.search(above) and not any(term in above for term in terms))
-        if total > most:
-            best, most, covered = number, total, about
-    return best, covered
+        total -= number * 0.02 + 14 * bool(ASIDE.search(above) and not any(term in above for term in terms))
+        total += 6 * bool(care and AT_ONCE.search(above))
+        if heading not in best or total > best[heading][0]:
+            best[heading] = total, number, about
+    return [(number, about) for _total, number, about in sorted(best.values(), key=lambda each: -each[0])[:2]]
 
 
 class Books:
@@ -241,12 +265,15 @@ class Books:
 
     # ---- looking up -----------------------------------------------------------
 
-    def search(self, words: list[str], within: list[str], limit: int = 3) -> list[dict[str, Any]]:
-        """The best passage of each of the best articles. `words` are those that say what is looked for."""
-        found = []
+    def search(self, words: list[str], within: list[str], limit: int = 3, to_do: bool = False) -> list[dict[str, Any]]:
+        """The best passage of each of the best articles. `words` are those that say what is looked for. `to_do`: somebody asks what to do about it."""
+        found, asked = [], words
         for slug in within:
             with closing(self._index(slug)) as db, Zim(self.folder / f"{slug}.zim") as book:
                 number = db.execute("SELECT number FROM about").fetchone()[0]
+                words = [SAID.get(each, each) for each in asked] if slug == "medicine" and any(CARE.fullmatch(each) for each in asked) else asked
+                if to_do and slug == "medicine" and not any(CARE.fullmatch(each) for each in asked):
+                    words = [*words, "treat"]
                 named = self._named(db, words)
                 docs = dict.fromkeys(named)
                 for joined in (" AND ", " OR "):
@@ -260,9 +287,10 @@ class Books:
                         continue
                     name = named.get(doc, ())
                     rest = [word for word in words if word not in name]
-                    part, covered = _best(parts[:PARTS], rest, bool(name) and not rest)
-                    heading, _anchors, text = parts[part]
-                    found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(covered) + len(name), "named": bool(name)})
+                    several = 2 if name and any(HEADINGS[0][0].fullmatch(word) for word in rest) else 1  # what to do at once stands in the introduction of one article and below a heading of another
+                    for part, covered in _best(parts[:PARTS], rest, bool(name) and not rest)[:several]:
+                        heading, _anchors, text = parts[part]
+                        found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(covered) + len(name), "named": bool(name)})
         return found
 
     @staticmethod

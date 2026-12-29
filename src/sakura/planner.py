@@ -56,7 +56,7 @@ from .service import ModelServiceError
 from .said import made_up, mail_names_another_day, not_past, refused_already, the_day_meant, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
-from . import shell_context
+from . import shell_context, urgent
 from .suggestions import examples_for
 from .system import local_timezone_name
 from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, doubts, may_be_outdated, month_name, search_words
@@ -905,7 +905,7 @@ class Planner:
                 )
                 if self._allows(session_runtime)("reference.search"):
                     local_sources = [*local_sources, *knowledge.from_reference(text, self.reference)]
-            local_block = knowledge.prompt_block(local_sources) if local else ""
+            local_block = "\n\n".join(filter(None, (knowledge.prompt_block(local_sources) if local else "", urgent.note(text))))
             shell_note = shell_context.prompt_note(shell_context.from_env()) if local and not after and piped is None else ""
             lookups = self._lookups(messages, text, notes, bool(store)) if local else None
             if store is not None and conv_id:

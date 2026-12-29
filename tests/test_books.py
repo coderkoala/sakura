@@ -285,3 +285,32 @@ class RealTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FIRST_AID = """<html><body><h1>Choking</h1><div class="hatnote navigation">For other uses, see Choke.</div><table class="infobox"><tr><td>Other names</td><td><table><tr><td>Airway obstruction</td></tr></table></td></tr></table>
+<figure><figcaption>Two people on a lawn</figcaption></figure><p>Choking is a blocked airway.</p><h2>Law</h2><p>How to treat choking in the eyes of the law, treat, treat.</p>
+<h2>Treatment</h2><p>Doctors treat it with instruments.</p><h2>Basic treatment (first aid)</h2><p>Give five back blows, then five abdominal thrusts.</p></body></html>"""
+WOUND = "<html><body><h1>Wound</h1><p>A wound is damage to the skin.</p><h2>Management</h2><p>Wash it with clean water, press on it, and cover it.</p></body></html>"
+
+
+class HelpTests(Here):
+    def setUp(self):
+        super().setUp()
+        self.fill(pages=(*PAGES, ("Choking", FIRST_AID), ("Wound", WOUND)))
+
+    def test_the_box_comes_after_the_introduction(self):
+        parts = books._article(FIRST_AID.encode())
+        self.assertEqual([each[0] for each in parts], ["Choking", "At a glance", "Law", "Treatment", "Basic treatment (first aid)"])
+        self.assertEqual(parts[0][2].strip(), "Choking is a blocked airway.")
+        self.assertIn("Airway obstruction", parts[1][2])
+        self.assertEqual(books._box_last('<table class="infobox"><p>never closed'), '<table class="infobox"><p>never closed')
+
+    def test_what_to_do_leads_to_first_aid(self):
+        found = self.reference.search("What do I do when someone is choking?")
+        self.assertEqual(found[0]["heading"], "Basic treatment (first aid)")
+        self.assertNotIn("Law", [each["heading"] for each in found])
+        self.assertEqual(knowledge.from_reference("What do I do when someone is choking?", self.reference)[0]["title"], "Choking, Basic treatment (first aid)")
+
+    def test_a_cut_is_a_wound_but_not_every_cut(self):
+        self.assertEqual({(each["title"], each["heading"]) for each in self.reference.search("how do I treat a cut")} & {("Wound", "Management")}, {("Wound", "Management")})
+        self.assertNotIn("Wound", [each["title"] for each in self.reference.search("how do I cut a film")])

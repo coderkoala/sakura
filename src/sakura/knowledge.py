@@ -3,6 +3,7 @@
 import os
 import re
 import time
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from .capabilities import is_sensitive_path
 from .context import fence_untrusted
 from .documents import SPECIAL_TEXT_NAMES, TEXT_EXTENSIONS
+from .urgent import danger
 
 MAX_SOURCES = 6
 MAX_NOTES = 2
@@ -367,6 +369,11 @@ OWN = re.compile(r"\b(?:my|mine|our|ours|we|today|tomorrow|yesterday|tonight|thi
 
 def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
     """What the manuals and libraries on this computer say about a question of general knowledge. A small model rarely thinks of looking there itself."""
+    urgent = danger(question)
+    if urgent and reference is not None:
+        with suppress(Exception):
+            return [_passage(each) for each in reference.search(f"what to do {urgent[0]}", "medicine", 2)[:2] if each.get("named")] if "medicine" in reference.books.slugs() else []
+        return []
     if reference is None or not (ASKS.match(question) or question.rstrip().endswith("?")) or OWN.search(question) or len(question) > 200:
         return []
     if trip := TRIP.search(question):
@@ -378,13 +385,13 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
         found = reference.sure(question, alone=bool(WHAT_IS.fullmatch(question)))
     except Exception:  # a broken library must not stand in the way of an answer
         return []
-    results = []
-    for each in found:
-        lines = each["text"].splitlines()
-        plain = "\n".join(line for line in lines if not line.lstrip().startswith("|")).strip()  # the table beside an article
-        title = each["title"] + (f", {each['heading']}" if each["heading"] and each["heading"] != each["title"] else "")
-        results.append({"kind": "reference", "id": each["id"], "set": each["set"], "title": title, "snippet": _compact(plain if len(plain) > 80 else each["text"], MAX_PASSAGE)})
-    return results
+    return [_passage(each) for each in found]
+
+
+def _passage(each: dict[str, Any]) -> dict[str, Any]:
+    plain = "\n".join(line for line in each["text"].splitlines() if not line.lstrip().startswith("|")).strip()  # the table beside an article
+    title = each["title"] + (f", {each['heading']}" if each["heading"] and each["heading"] != each["title"] else "")
+    return {"kind": "reference", "id": each["id"], "set": each["set"], "title": title, "snippet": _compact(plain if len(plain) > 80 else each["text"], MAX_PASSAGE)}
 
 
 def format_lines(sources: list[dict[str, Any]]) -> list[str]:

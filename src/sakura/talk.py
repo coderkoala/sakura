@@ -37,6 +37,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .selfhealth import switch_timer_on, timer_is_off
 from .system import local_timezone_name
+from .urgent import call_first, danger
 from .terminal import clean
 
 GREETINGS = {"hey", "hi", "hei", "hello", "ok", "okay", "he", "a", "yo", "key", "say"}
@@ -740,6 +741,8 @@ class Talk:
         self._waking: threading.Thread | None = None
         self._loads: Callable[[], None] | None = None  # what wakes the model. Made in the thread of the conversation: the database can be used in no other
         self._told_to_wait = False
+        self._urgent = False
+        self._warned: dict[str, float] = {}
         self._did: list[str] = []
         self._read_again = False
         self._placed: dict[str, Any] | None = None  # what was entered or moved just now, for "no, at four"
@@ -924,8 +927,18 @@ class Talk:
         self._last = now
         return self.ears.say(now) if self.aloud else True
 
-    @staticmethod
-    def _portions(text: str, most: int = MOST_WORDS) -> tuple[list[str], list[str]]:
+    def _first_aid(self, text: str) -> str | None:
+        """Somebody may be in danger. What to do is said at once and without the model, which would take some seconds or may not run. What is asked after that goes to it."""
+        found = danger(text)
+        self._urgent = found is not None or any(each > self.clock() - 300 for each in self._warned.values())  # "he is six months old" comes next, and that answer is read to its end too
+        if found is None or self._warned.get(found[0], float("-inf")) > self.clock() - 300:
+            return None
+        self._warned[found[0]] = self.clock()
+        return self._remembered(text, f"{call_first(local_timezone_name())} {found[1]}")
+
+    def _portions(self, text: str, most: int = MOST_WORDS) -> tuple[list[str], list[str]]:
+        if self._urgent:  # nobody whose hands are busy with that says "go on"
+            return portion(pieces(spoken(text)), 400)
         text = in_a_row(text)
         lines = [each for each in text.splitlines() if spoken(each)]
         days = len(lines) > 2 and _DAYS.match(lines[0]) is not None  # a day or a week is told to its end where it can be
@@ -1270,7 +1283,9 @@ class Talk:
         self._agreed = ""
         self._before, self._turn = self._turn, self._last_change()
         try:
-            done = self._at_once(text)
+            done = self._first_aid(text)
+            if done is None and danger(text) is None:  # "I took too many pills" is nothing to be noted down
+                done = self._at_once(text)
         except (EOFError, EarsError):
             raise
         except Exception as exc:  # as below: a fault in one answer must not end the conversation
@@ -1304,7 +1319,7 @@ class Talk:
             if self._ahead is not None and (history := getattr(self.session, "history", None)) is not None:  # "how old do they get?" is about what was heard
                 history.append(self.session.conversation_id, "assistant", f"{said} (The user broke in here.)", {})
             said = "Stopped."
-        note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" else ""
+        note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" and danger(text) is None else ""
         aloud = result.answer or said
         if note:
             said, aloud = f"{note} {truth.without_claims(said)}".strip(), truth.without_claims(aloud)

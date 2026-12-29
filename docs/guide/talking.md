@@ -78,6 +78,7 @@ This holds only for these plain words. "Pause the music at ten" goes to the mode
 - "I spent four hundred and fifty rupees on lunch"
 - "Add milk, eggs and bread to my shopping list"
 - "Remind me to take my medicine every eight hours for five days", or "until Friday". She says when it comes for the last time
+- "My son is choking": she says at once to call an ambulance and what to do until it comes. It works without the language model. It is what first aid courses teach, for thirteen dangers, and no doctor
 - "Undo that", within ten minutes, for a reminder, expense, contact, note, list or event
 
 Sakura says what it understood. If it is not sure, for example about "at seven", the model takes over and asks for a yes.

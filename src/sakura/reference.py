@@ -49,6 +49,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5 (title, heading, body, token
 # Words of a question that say nothing about what to look for.
 EMPTY = frozenset("a an and are can do does for from get how i in into is it my of on or that the there this to use using what when where which why with you your me show tell about make someone somebody anyone person happens who whom whose".split())
 
+TO_DO = re.compile(r"\bwhat (?:to do|(?:do|should|can|must) (?:I|we|you) do|helps)\b|\bhow (?:do|can|should) (?:I|we|you) (?:do|give|perform|help|treat|stop)\b|\bhow to (?:do|give|perform|help|treat|stop)\b", re.I)
+
 
 BADGE = re.compile(r"<details class=\"baseline-indicator.*?</details>", re.S)  # since when browsers have it, above every page of MDN
 
@@ -314,7 +316,7 @@ class Reference:
         shelves = self.books.slugs()
         named = [slug for slug in shelves if only and slug == only.lower()]
         if named or only:
-            return (self.books.search(telling, named, limit) if telling else []) if named else self._passages(query, only, limit)
+            return (self.books.search(telling, named, limit, bool(TO_DO.search(query))) if telling else []) if named else self._passages(query, only, limit)
         found = self._passages(query, "", limit)
         about_a_set = any(slug != MAN for word in telling for slug in self._which(self._slugs(), word))  # "python read a file"
         if not shelves or not telling or about_a_set:
@@ -325,11 +327,12 @@ class Reference:
             return each.get("covers", sum(1 for word in telling if re.search(rf"\b{_stem(word)}", text))) + bool(each.get("named"))
 
         # What is called so counts more. Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
-        return sorted([*found, *self.books.search(telling, shelves, 3)], key=says, reverse=True)[:limit]
+        return sorted([*found, *self.books.search(telling, shelves, 3, bool(TO_DO.search(query)))], key=says, reverse=True)[:limit]
 
     def sure(self, question: str, limit: int = 2, alone: bool = False) -> list[dict[str, Any]]:
         """Passages that very likely answer this, or none: what the question names has an article or a manual page, and it speaks of most of the words."""
         telling = [word for word in dict.fromkeys(re.findall(r"\w+", question.lower().replace("_", " "))) if word not in EMPTY]
+        alone = alone or bool(TO_DO.search(question))
         if not (1 if alone else 2) <= len(telling) <= 10:
             return []
 

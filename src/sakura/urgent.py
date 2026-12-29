@@ -1,0 +1,63 @@
+"""Somebody may be in danger: what is said at once, before any model has begun to think."""
+
+import re
+
+_HAS = r"\b(?:has|have|having|had|got|gets|has had) (?:just )?(?:a|an) (?:\w+ )?"
+_IS = r"\b(?:is|are|am|'s|'m|'re|was|started|someone|somebody|baby|child) (?:\w+ )?"
+_FELL = r"(?:passed out|fainted|collapsed)"
+# What it is, in the words of the library, how it is said, and the rule that every first-aid course teaches for it.
+DANGERS = tuple((topic, re.compile(said, re.I), rule) for topic, said, rule in (
+    ("choking", _IS + r"choking\b|\bchok(?:es|ed) on\b",
+     "Let them cough while they can. If they cannot: five firm blows between the shoulder blades, then five abdominal thrusts, in turn. For a baby under one year: five back blows, then five chest thrusts with two fingers, never the belly. If they go limp: CPR."),
+    ("CPR", r"\b(?:do|give|perform|start) cpr\b|\b(?:not|stopped|isn't|barely|hardly) (?:\w+ )?breath(?:e|ing)\b|" + _HAS + r"cardiac arrest\b",
+     "On their back on a hard floor. Push hard and fast in the middle of the chest, five to six centimetres deep, 100 to 120 times a minute, and let it rise each time. Who has learned it gives two breaths after every thirty. Do not stop until help comes. Send somebody for a defibrillator."),
+    ("asphyxia", _IS + r"suffocating\b|\b(?:can't|cannot|can not) (?:\w+ )?breathe?\b",
+     "Sit upright, leaning forward a little, and loosen tight clothes. Use their inhaler, or their adrenaline pen for an allergy, if they have one. If they stop breathing: CPR."),
+    ("drowning", _IS + r"drowning\b",
+     "Do not go into danger yourself: reach or throw something. Out of the water, if they do not breathe normally: five breaths first, then CPR, thirty pushes to two breaths. Keep them warm."),
+    ("heart attack", _HAS + r"heart attack\b",
+     "Let them sit down and rest, and loosen tight clothes. If they are awake and not allergic to it, one aspirin of 300 milligrams, chewed. They do not drive. If they stop breathing normally: CPR."),
+    ("stroke", _HAS + r"stroke\b",
+     "Note the time when it began: the hospital needs it. Nothing to eat or drink, and no aspirin. If they are drowsy, lay them on their side."),
+    ("seizure", _HAS + r"seizure\b|" + _IS + r"convulsing\b",
+     "Do not hold them down, and put nothing into the mouth. Move hard things away, something soft under the head, and look at the clock. When it stops, turn them on their side. Longer than five minutes needs an ambulance in any case."),
+    ("electrical injury", _HAS + r"electric shock\b|" + _IS + r"electrocuted\b",
+     "Do not touch them until the power is off at the switch or the fuse. Then see whether they breathe. If not: CPR. They need a doctor even if they feel well."),
+    ("poisoning", _IS + r"overdosing\b|\b(?:swallowed|drank|drunk|eaten|ate) (?:\w+ ){0,3}(?:poison|bleach|pills|tablets|battery|batteries|petrol|kerosene|pesticide|detergent)\b|\btook (?:too many|a lot of) (?:\w+ )?(?:pills|tablets)\b",
+     "Do not make them vomit. Take what is left out of the mouth and rinse it. Keep the package for the doctor, with how much and when. A swallowed battery needs the hospital at once. If they are drowsy, lay them on their side."),
+    ("snakebite", r"\b(?:got|was|been) (?:just )?(?:bitten|bit) by (?:a |an )?(?:\w+ )?snake\b|\bsnake (?:just )?bit (?:me|him|her|my|us|them)\b",
+     "Keep them still, and the bitten limb still and not raised. Take off rings and tight things. Do not cut, suck, cool or tie it off. To a hospital with antivenom."),
+    ("bleeding", r"\b(?:won't|doesn't|does not|will not|can't) stop bleeding\b|\bbleeding (?:badly|heavily|a lot|out|won't stop)\b",
+     "Press hard on it with a clean cloth, without lifting it to look, for ten minutes at least. If it soaks through, put more on top. If blood spurts from an arm or a leg and pressing does not stop it: a tight band above the wound, and note the time."),
+    ("fainting", rf"\b(?:has|just|has just|\w+) {_FELL}\b",
+     "Lay them flat and raise the legs. If they do not wake within a minute, see whether they breathe: on their side if they do, CPR if they do not."),
+    ("unconsciousness", _IS + r"(?:unconscious|unresponsive)\b",
+     "Tilt the head back and see for ten seconds whether they breathe normally. If they do, lay them on their side. If not, or if you are not sure: CPR."),
+))
+# Whoever tells a story, or only wants to know, is not in danger.
+PAST = re.compile(r"\b(?:yesterday|last (?:night|week|month|year|\w+day)|years? ago|months? ago|weeks? ago|once|movie|film|book|story|novel|poem|history|remind me|course|training|class)\b", re.I)
+# The number for an ambulance, checked for these places only. Everywhere else none is named.
+AMBULANCE = {"Asia/Kathmandu": "102", "Asia/Katmandu": "102", "Asia/Kolkata": "112", "Europe/London": "999", "Australia/Sydney": "triple zero", "Australia/Melbourne": "triple zero", "Pacific/Auckland": "111",
+             **dict.fromkeys(("America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "America/Vancouver"), "911"),
+             **dict.fromkeys(("Europe/Berlin", "Europe/Paris", "Europe/Madrid", "Europe/Rome", "Europe/Amsterdam", "Europe/Brussels", "Europe/Vienna", "Europe/Lisbon", "Europe/Dublin", "Europe/Copenhagen", "Europe/Stockholm",
+                              "Europe/Helsinki", "Europe/Warsaw", "Europe/Prague", "Europe/Budapest", "Europe/Athens", "Europe/Bucharest", "Europe/Sofia"), "112")}
+
+
+def danger(text: str) -> tuple[str, str] | None:
+    """What it is and the rule for it, when somebody seems to be in danger now."""
+    plain = text.replace("’", "'")
+    return None if PAST.search(plain) else next(((topic, rule) for topic, said, rule in DANGERS if said.search(plain)), None)
+
+
+def note(text: str) -> str:
+    """For the model, which once offered to set a reminder when somebody told of a heart attack."""
+    if not (found := danger(text)):
+        return ""
+    return ("Sakura: Somebody may be in danger right now. The user was already told to call an ambulance. Say only what to do until it comes, in the order in which it is done, in at most seven short sentences. "
+            f"No joke, no question, no offer to note or remind, no tools. What first aid teaches for this: {found[1]} Leave none of it out, and say nothing against it.")
+
+
+def call_first(zone: str) -> str:
+    """By the time zone of this computer, the only thing it knows of where it is."""
+    number = AMBULANCE.get(zone)
+    return f"If this is happening now, call an ambulance first{f': {number}' if number else ''}. Put the phone on loudspeaker."
