@@ -361,7 +361,11 @@ def trip(text: str, today: date) -> tuple[str, date, date] | None:
     """ "I'm going to Pokhara from the fifth to the ninth of January": where, the first and the last day."""
     if not (match := _TRIP.fullmatch(re.sub(r"[.! ]+$", "", text.strip()).replace("’", "'"))):
         return None
+    from .everyday import closest
+    from .feeds import TOWNS
+
     last = match["b"]
     first = match["a"] if _OF.fullmatch(match["a"]) else f"{match['a']} of {month['m']}" if (month := _OF.fullmatch(last)) else match["a"]
     a, b = (day_told(each if re.search(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\btomorrow\b", each, re.I) else f"the {each}", today) for each in (first, last))
-    return (match["where"], a, b) if a and b and today <= a <= b and (b - a).days <= 120 else None
+    where = closest(match["where"], list(TOWNS), least=0.75) or match["where"]  # "Pakara" is Pokhara
+    return (where, a, b) if a and b and today <= a <= b and (b - a).days <= 120 else None

@@ -239,6 +239,7 @@ class KeptTests(Spoken):
         today = date(2026, 12, 29)
         for text in ("I'm going to Pokhara from the fifth to the ninth of January.", "I am going to Pokhara from the 5th to the 9th of January", "We're flying to Pokhara from 5 January to 9 January."):
             self.assertEqual(told.trip(text, today), ("Pokhara", date(2027, 1, 5), date(2027, 1, 9)), text)
+        self.assertEqual([told.trip(f"I'm going to {each} from the 5th to 9 January.", today)[0] for each in ("Pakara", "Pakhara", "Delhi", "Dhaka")], ["Pokhara", "Pokhara", "Delhi", "Dhaka"])  # as it was heard
         for text in ("I'm going to Pokhara from the ninth to the fifth of January.", "I'm going to bed from ten to six", "I'm going to Pokhara soon."):
             self.assertIsNone(told.trip(text, today), text)
 
@@ -253,6 +254,16 @@ class KeptTests(Spoken):
         self.assertIn("Dentist at 10:00, Lunch with Asha at 13:00.", self.talking.answer("I have the dentist at ten and lunch with Asha at one tomorrow."))
         self.assertEqual(self.talking.answer("Undo that."), "Undone: add calendar event 'Dentist'; add calendar event 'Lunch with Asha'.")
         self.assertEqual((self.app.calendar.list_events(from_date=date.today().isoformat(), to_date=(date.today() + timedelta(days=3)).isoformat()), self.session.asked), ([], []))
+
+    def test_a_name_that_was_not_heard_well_among_several(self):
+        self.app.contacts.add("Asha Rai")
+        self.assertIn("Lunch with Asha at 13:00.", self.talking.answer("I have the dentist at ten and lunch with a shah at one tomorrow."))
+        self.talking.answer("I have the plumber at ten and lunch with a sofa at one tomorrow.")  # nobody she knows: not written down as it was heard
+        self.assertEqual(len(self.session.asked), 1)
+
+    def test_the_news_in_other_words(self):
+        for text, tool in (("read me the latest news", "nepal.news"), ("what is in the news", "nepal.news"), ("tell me the world news", "nepal.world_news")):
+            self.assertEqual(everyday.meant(text, date(2026, 12, 29)).capability, tool, text)
 
     def test_what_the_most_money_went_to(self):
         self.assertEqual(self.talking.answer("What did I spend the most on this month?"), "No spending is written down for this month.")

@@ -1522,7 +1522,9 @@ class Talk:
             return self._now("time.not_every", {"what": what}, f"I no longer show you {each_day.known(what)[0]} by myself.")  # type: ignore[index]
         if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
-        if (several := said.events(text, datetime.now())) and has("calendar.add_event") and self.app.calendar is not None:
+        several = said.events(text, datetime.now()) if has("calendar.add_event") and self.app.calendar is not None else None
+        if several and all(named := [self._with_whom(each) for each in several]):
+            several = [each for each in named if each]
             for index, args in enumerate(several):
                 if (answer := self._now("calendar.add_event", dict(args), "")) != "":
                     self._steps = max(1, index)
@@ -1947,13 +1949,19 @@ class Talk:
                  if each["uid"] != but and datetime.fromisoformat(each["start"]) < end and datetime.fromisoformat(each["end"]) > begin]
         return f" At that time there is also {' and '.join(there[:2])}." if there else ""
 
-    def _enter(self, args: dict[str, str]) -> str | None:
-        """An appointment that was said plainly. What is there at that time already is named."""
+    def _with_whom(self, args: dict[str, str]) -> dict[str, str] | None:
+        """The appointment with the name of somebody she knows, when it was heard a little differently."""
         if who := re.search(r"(?<=\bwith )(a )?([^\W\d_]+)$", args["summary"]):
             known = closest(who[0], sorted({each["name"].split()[0] for each in self.app.contacts.list() if each["name"].strip()}), least=0.75 if who[1] else 0.85)
             if known is None and who[1]:
                 return None  # "with a share": a name that was not heard well, or a friend without one
-            args = {**args, "summary": args["summary"][:who.start()] + (known or who[0])}
+            return {**args, "summary": args["summary"][:who.start()] + (known or who[0])}
+        return args
+
+    def _enter(self, args: dict[str, str]) -> str | None:
+        """An appointment that was said plainly. What is there at that time already is named."""
+        if (args := self._with_whom(args)) is None:
+            return None
         begin, end = (datetime.fromisoformat(args[each]).astimezone() for each in ("start", "end"))
         there = [each for each in self.app.calendar.list_events(from_date=args["start"][:10], to_date=args["end"][:10]) if datetime.fromisoformat(each["start"]) < end and datetime.fromisoformat(each["end"]) > begin]
         if any(each["summary"].casefold() == args["summary"].casefold() for each in there):
@@ -2109,6 +2117,7 @@ class Talk:
 
     def _means_that(self, summary: str) -> bool:
         """Nothing was changed just now, so "that" may be something else than what would be taken back."""
+        summary = re.sub(r" \([\w.-]+@sakura\.local\)", "", summary)
         return self._really(f"The last change was: {spoken(summary, whole=True).rstrip('.')}. Shall I undo that?")
 
     def _really(self, question: str) -> bool:

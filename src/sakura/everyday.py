@@ -244,6 +244,7 @@ CHANGED = re.compile(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|ha
 
 
 WORK = re.compile(r"how (?:many hours|much|long)(?: time)? (?:did i work|have i worked|did i spend working)(?: (?P<when>today|this week|in the last seven days|in the last week))")
+NEWS = re.compile(r"(?:read|tell|give|show)(?: me)? (?:the |today's )*(?:latest |newest )?(?P<world>world |international )?(?:news|headlines)(?: from nepal| of nepal| today|(?P<world2> from the world| of the world))?|what (?:is|are) (?:in )?the (?:latest )?(?:news|headlines)(?: today)?")
 ON_SCREEN = re.compile(r"what is (?:open )?on my screen(?: right now| now)?|what do i have open|what is open(?: right now| now)?")
 
 
@@ -579,6 +580,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return _there(match)
     if match := WORK.fullmatch(plain):
         return Everyday("focus.spent", {"days": 1 if match["when"] == "today" else 7})
+    if match := NEWS.fullmatch(plain):
+        return Everyday("nepal.world_news" if match["world"] or match["world2"] else "nepal.news", {})
     if ON_SCREEN.fullmatch(plain):
         return Everyday("windows.list", {})
     if DOWNLOADED.fullmatch(plain):
