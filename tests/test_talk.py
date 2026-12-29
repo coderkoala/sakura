@@ -1168,6 +1168,52 @@ class OwnDayTests(TalkCase):
         self.answers(first="Add call the plumber to my to do list.")
         self.assertEqual(self.app.records.list("task"), [])
 
+    def test_a_task_is_moved_and_taken_off(self):
+        talking, _answer, session = self.answers(first="Add buy a birthday present by tomorrow to my to do list.")
+        day = date.today() + timedelta(days=3)
+        self.assertEqual(talking.answer(f"Move the birthday present to {day:%A}."), f"Buy a birthday present: by {day:%A} {day.day} {day:%B}{talk._year(datetime(day.year, day.month, day.day))} now.")
+        self.assertEqual(self.app.records.list("task")[0]["due_on"], day.isoformat())
+        talking.answer("Undo that.")
+        self.assertNotEqual(self.app.records.list("task")[0]["due_on"], day.isoformat())
+        self.assertEqual(talking.answer("Take the birthday present off my to do list."), "Off your to do list: buy a birthday present.")
+        self.assertIn("Undone", talking.answer("Undo that."))
+        self.assertEqual(talking.answer("Tick the birthday present off my to-do list."), "Done: buy a birthday present.")
+        self.assertEqual(session.asked, [])
+
+    def test_a_task_like_a_reminder_is_not_guessed(self):
+        self.app.records.add("task", "Call Ram")
+        self.app.executor.execute("reminder.set", {"message": "Call Ram", "when": "+1d", "every": "day"}, actor="user", source="deterministic")
+        day = date.today() + timedelta(days=3)
+        _talking, _answer, session = self.answers(first=f"Move call Ram to {day:%A}.")
+        self.assertEqual(len(session.asked), 1)
+        self.assertIsNone(self.app.records.list("task")[0]["due_on"])
+
+    def test_a_timer_waits_and_goes_on(self):
+        rows = lambda: [each["payload"]["message"] for each in self.app.jobs.list("scheduled")]  # noqa: E731
+        talking, _answer, session = self.answers(first="Set a timer for five minutes.")
+        self.assertRegex(talking.answer("Pause the timer."), r"^Paused, with (?:5 minutes|4 minutes 5\d seconds) left\.")
+        self.assertEqual(rows(), [])
+        self.assertIn("is paused, with", talking.answer("How much time is left?"))
+        self.assertIn("paused already", talking.answer("Pause the timer."))
+        self.assertEqual(talking.answer("Resume the timer."), "It goes on. 5 minutes left on the timer.")
+        self.assertEqual(rows(), ["The timer for 5 minutes is over"])
+        self.assertEqual(talking.answer("Continue the timer."), "No timer is paused.")
+        talking.answer("Pause the timer.")
+        self.assertIn("Undone", talking.answer("Undo that."))
+        self.assertEqual((rows(), talking._paused()), (["The timer for 5 minutes is over"], None))
+        talking.answer("Pause the timer.")
+        self.assertEqual(talking.answer("Stop the timer."), "The timer is off.")
+        self.assertIn("No timer is running", talking.answer("How much time is left on the timer?"))
+        self.assertEqual(session.asked, [])
+
+    def test_two_timers_are_told_apart(self):
+        talking, _answer, session = self.answers(first="Set a timer for ten minutes for the rice.")
+        talking.answer("Set a timer for twenty minutes for the dal.")
+        self.assertIn("Which one", talking.answer("Pause the timer."))
+        self.assertIn("Paused, with", talking.answer("Pause the rice timer."))
+        self.assertIn("left for the rice", talking.answer("Resume the rice timer."))
+        self.assertEqual((len(self.app.jobs.list("scheduled")), session.asked), (2, []))
+
     def test_sleep_asks_once_how_it_feels(self):
         talking, answer, session = self.answers("For.", first="I slept seven and a half hours.")
         self.assertEqual(answer, "Noted: 7.5 hours of sleep, and you feel 4 of five.")
@@ -1266,6 +1312,26 @@ class ApprovalTests(TalkCase):
         for plain in ("No.", "No, thanks.", "No, stop.", "Don't.", "No, leave it."):
             self.assertIs(self.decide(*wanted, plain), False)
             self.assertEqual(len(self.mouth.spoken), 1, plain)
+
+    def test_an_offer_is_no_claim(self):
+        from sakura.truth import claims_it
+        self.assertFalse(claims_it("Bored is fixable. Shall I put a little something on your calendar?"))
+        self.assertTrue(claims_it("I put it on your calendar."))
+        self.assertTrue(claims_it("I've put it on your calendar."))
+
+    def test_save_it_is_a_yes_to_a_letter_only(self):
+        letter = "drafts.write", {"to": "Asha", "subject": "Late", "body": "Ten minutes late.\n\nTake care,\n[Your name]"}
+        self.assertIs(self.decide(*letter, "Save it."), True)
+        self.assertIn("Take care. Shall I?", self.mouth.spoken[0])
+        self.assertIs(self.decide("reminder.set", {"message": "tea", "when": "+2h"}, "Save it.", None), False)
+
+    def test_what_is_told_past_a_question_is_not_lost(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        for said, following in ((["I'm bored.", "I have a headache."], "I have a headache."), (["Hm.", "I think so."], None), (["Hm.", "I would like that very much."], None)):
+            talking = self.talk(*said)
+            talking._all_mine = True
+            self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+            self.assertEqual(talking._next, following)
 
     def test_what_was_misheard_is_never_a_yes(self):
         """What the recogniser made of short answers in six voices, with noise and echo."""

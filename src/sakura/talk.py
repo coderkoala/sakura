@@ -24,6 +24,7 @@ from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
 from .contacts import city_today
+from .focus import State
 from .everyday import bones, closest, finished, task
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
@@ -67,7 +68,7 @@ UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
 ONLY_THAT = re.compile(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
 EVERY_TIME = re.compile(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
-DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "wellbeing.add"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -261,6 +262,9 @@ OTHER_TIME = re.compile(r"(?:(?:no|wait|sorry|actually|oh|i meant) )*(?:(?:make|
 
 
 MORE_TIME = re.compile(r"(?:please )?(?:add|give (?:it|me)|make it) (?:another )?(?P<n>[\w -]+?) (?:more )?(?P<u>minute|hour)s?(?: (?:more|longer|extra))?(?: (?:to|on|for) (?:the|my) timer)?(?: please)?|(?P<n2>[\w-]+(?: [\w-]+)?) more (?P<u2>minute|hour)s?(?: please)?|another (?P<n3>[\w -]+?) (?P<u3>minute|hour)s?(?: please)?")
+TIMER_WAITS = re.compile(r"(?:please )?(?:pause|hold|halt) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: for (?:the |my )?(?P<name2>[\w-]+))?(?: for now| now| please)*")
+TIMER_GOES_ON = re.compile(r"(?:please )?(?:(?:resume|continue|unpause|restart) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: again| now| please)*|start (?:the |my )?(?:(?P<name2>[\w-]+(?: [\w-]+)?) )?timer again(?: please)?|let (?:the|my) (?:(?P<name3>[\w-]+) )?timer (?:go on|run)(?: again)?)")
+TO_DO_LIST = {"to do", "to-do", "todo", "task", "tasks"}
 TIMER_OFF = re.compile(r"(?:please )?(?:stop|cancel|end|turn off|switch off|delete) (?:the|my) timer(?: please)?")
 
 
@@ -530,6 +534,9 @@ def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, An
 
 
 LETTERS = ("drafts.write", "drafts.change")
+KEEP_IT = re.compile(r"(?:yes |okay |ok |good |great |perfect |now |please )*(?:save|keep) (?:it|that|this)(?: please| now| like that| like this)?")  # a yes to a question about keeping a text
+# Said twice past the question, it is about something else: "I have a headache".
+ELSEWHERE = re.compile(r"(?!.*\b(?:think|guess|agree|said|say|mean|know|sure|suppose|believe|want|like|would|yes|no)\b)(?:i|i'm|i've|my|we|we're|he|she|they|there's|the)\b(?: \S+){2,}")
 # The effect of these is worked out from the thing itself and names its title, day and time. An ID on top says nothing to a listener; the screen shows it.
 SAYS_WHICH = {"calendar.move", "calendar.cancel", "reminder.move", "reminder.cancel"}
 _ID = r"(?:job[_ ])?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
@@ -929,6 +936,8 @@ class Talk:
                 break
             asked = called(heard, self.name or "sakura")
             said = answer_of(heard if not asked else asked)
+            if said is None and payload.get("capability_id") in (*LETTERS, "files.write") and KEEP_IT.fullmatch(words(asked or heard)):
+                said = True
             self.tell("you", heard)
             if self._music_off or MUSIC_OFF.fullmatch(words(asked or heard)):
                 self._music_off = True
@@ -954,6 +963,10 @@ class Talk:
             if other and not again and (len(other.split()) > 2 or IT.fullmatch(words(other))) and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
                 self.ears.say(["I leave that, then."])
                 self._next = tidy(other)
+                return False
+            if attempt and not again and not asked and self._all_mine and ELSEWHERE.fullmatch(words(heard)) and not TELLS.match(words(heard)):
+                self.ears.say(["I leave that, then."])
+                self._next = tidy(heard)
                 return False
         return False
 
@@ -1236,8 +1249,11 @@ class Talk:
             return done
         if (more := said.longer(text)) and (one := self._the_one(more[0])) and (done := self._stretch(one, more[1])) is not None:
             return done
-        if (moved := said.moves(text, datetime.now())) and (one := self._the_one(moved[0])) and (done := self._shift(one, moved[1], moved[2])) is not None:
-            return done
+        if moved := said.moves(text, datetime.now()):
+            if (one := self._the_one(moved[0])) and (done := self._shift(one, moved[1], moved[2])) is not None:
+                return done
+            if one is None and moved[1] and not moved[2] and has("records.edit") and (task_ := self._task(moved[0])):
+                return self._now("records.edit", {"what": str(task_["id"]), "due": moved[1].isoformat()}, f"{task_['title']}: by {moved[1]:%A %-d %B}{_year(datetime(moved[1].year, moved[1].month, moved[1].day))} now.")
         if (args := said.later(text)) and args["what"] != "sleep" and has("time.later"):  # sleep stops the alarms too, so it takes a yes
             done = self._now("time.later", args, "")
             if done == "":
@@ -1264,6 +1280,9 @@ class Talk:
             self._steps = len(several)
             noted = [f"{each['amount']} rupees for {each['what']}" for each in several]
             return f"Noted: {' and '.join(noted)}."
+        if (found := said.off_a_list(text)) and found[0].lower() in TO_DO_LIST and has("records.close") and not any(board_of(self.app, each) for each in TO_DO_LIST) and (task_ := self._task(found[1], coming=False)):
+            ticked = re.match(r"(?:please )?(?:tick|cross)\b", words(text)) is not None  # that is done, and the rest is only gone
+            return self._now("records.log" if ticked else "records.close", {"what": str(task_["id"])}, f"{'Done' if ticked else 'Off your to do list'}: {task_['title'][:1].lower()}{task_['title'][1:]}.")
         if (found := said.off_a_list(text)) and has("todo.board_done") and (where := self._list_with(*found)):
             name, thing = where
             return self._now("todo.board_done", {"what": thing, "name": name}, f"{thing[:1].upper()}{thing[1:]}: off your {name} list.")
@@ -1274,7 +1293,7 @@ class Talk:
             self._steps = len(places)
             return f"Off your {places[0][0]} list: {' and '.join(thing for _name, thing in places)}."
         listed = said.to_do(text)
-        if listed and has("records.add") and not any(board_of(self.app, each) for each in ("to do", "to-do", "todo", "task", "tasks")):  # a list of that name is the owner's own, and goes first
+        if listed and has("records.add") and not any(board_of(self.app, each) for each in TO_DO_LIST):  # a list of that name is the owner's own, and goes first
             if (dated := task(f"I need to {listed}", city_today())) is None:
                 listed = listed[:1].upper() + listed[1:]
                 return self._now("records.add", {"kind": "task", "title": listed}, f"On your to do list: {listed[:1].lower()}{listed[1:]}.")
@@ -1365,6 +1384,14 @@ class Talk:
                     return fits[0]  # the next time of one that repeats. Who changes it asks which times are meant, or leaves it
                 return fits[0] if len(fits) == 1 and not (fits[0]["repeats"] and "reminder" not in said_of) else None
         return None
+
+    def _task(self, what: str, coming: bool = True) -> dict[str, Any] | None:
+        """The one open task that has all these words. Not when something in the calendar or a reminder has them too: then nobody knows which is meant."""
+        asked = set(words(what).split()) - {"the", "my", "our", "a", "an", "to", "task", "for", "of", "with"}
+        fits = [each for each in self.app.records.list("task") if not each["closed_at"] and asked and asked <= set(words(each["title"]).split())]
+        if len(fits) != 1 or coming and any(asked <= set(words(each["title"]).split()) for each in self._coming({"calendar", "reminder"})):
+            return None
+        return fits[0]
 
     def _still(self, placed: dict[str, Any]) -> dict[str, Any] | None:
         same = [each for each in self._coming({placed["kind"]}) if each["title"] == placed["title"] and each["at"] == placed["at"]]
@@ -1483,10 +1510,15 @@ class Talk:
 
     def _timer_changed(self, text: str) -> str | None:
         """"Add five minutes" and "stop the timer", when just one is running."""
+        if (done := self._timer_waits(text)) is not None:
+            return done
         more, off = more_time(text), TIMER_OFF.fullmatch(words(text)) is not None
         if more is None and not off:
             return None
         rows = [each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"].get("message", "")).startswith("The timer for ")]
+        if off and not rows and self._paused():
+            State(self.app.db).set("timer paused", None)
+            return "The timer is off."
         if len(rows) != 1 or not self.app.registry.has("reminder.move"):
             return None
         [row] = rows
@@ -1494,6 +1526,42 @@ class Talk:
             return self._now("reminder.cancel", {"what": str(row["id"])}, "The timer is off.")
         later = (datetime.fromisoformat(row["due_at"]) + timedelta(minutes=more or 0)).isoformat()
         return self._now("reminder.move", {"what": str(row["id"]), "when": later}, "") or self._time_left()
+
+    def _paused(self) -> dict[str, Any] | None:
+        """The timer that waits, and its seconds. After half a day nobody means it any more, and one that runs again is not paused."""
+        kept = State(self.app.db).get("timer paused")
+        if kept and (time.time() - kept["at"] > 12 * 3600 or any(each["payload"].get("message") == kept["message"] for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder")):
+            return None
+        return kept
+
+    def _timer_waits(self, text: str) -> str | None:
+        """ "Pause the timer" and "resume the timer". The reminder goes, and what was left of it is kept."""
+        wait, go = TIMER_WAITS.fullmatch(words(text)), TIMER_GOES_ON.fullmatch(words(text))
+        if not (wait or go) or not self.app.registry.has("reminder.cancel"):
+            return None
+        name = next((each for each in (wait or go).groupdict().values() if each), "")  # type: ignore[union-attr]
+        kept = self._paused()
+        about = lambda message: re.sub(r"^The timer for (?:the )?(.+) is over$", r"\1", message)  # noqa: E731
+        if go:
+            if kept is None or name and name != about(kept["message"]):
+                return "No timer is paused." if not name or kept is None else None
+            when = (datetime.now(timezone.utc) + timedelta(seconds=kept["seconds"])).isoformat()
+            if (done := self._now("reminder.set", {"message": kept["message"], "when": when}, "")) != "":
+                return done
+            State(self.app.db).set("timer paused", None)
+            return f"It goes on. {self._time_left(name)}"
+        rows = [each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"].get("message", "")).startswith("The timer for ") and (not name or about(each["payload"]["message"]) == name)]
+        if not rows:
+            return f"It is paused already, with {stopwatch.lasted(kept['seconds'])} left." if kept else "No timer is running."
+        if rows[1:]:
+            return f"Which one: {' or '.join(about(each['payload']['message']) for each in rows)}?"
+        if kept:
+            return "One timer is paused already, and I can hold only one."
+        seconds = max(1, round((datetime.fromisoformat(rows[0]["due_at"]) - datetime.now(timezone.utc)).total_seconds()))
+        if (done := self._now("reminder.cancel", {"what": str(rows[0]["id"])}, "")) != "":
+            return done
+        State(self.app.db).set("timer paused", {"message": rows[0]["payload"]["message"], "seconds": seconds, "at": time.time()})
+        return f"Paused, with {stopwatch.lasted(seconds)} left. Say: resume the timer."
 
     def _timers(self) -> list[str]:
         """What the running timers are for."""
@@ -1503,6 +1571,8 @@ class Talk:
     def _time_left(self, name: str = "") -> str:
         rows = sorted((each["due_at"], str(each["payload"]["message"])) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"]["message"]).startswith("The timer for "))
         rows = [each for each in rows if not name or each[1] == f"The timer for the {name} is over"]
+        if not rows and (kept := self._paused()):
+            return f"The timer is paused, with {stopwatch.lasted(kept['seconds'])} left."
         if not rows:
             return "No timer is running."
         seconds = max(0, (datetime.fromisoformat(rows[0][0]) - datetime.now(timezone.utc)).total_seconds())

@@ -700,6 +700,13 @@ def _letter(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return entry
 
 
+def _unsigned(args: dict[str, Any]) -> dict[str, Any]:
+    """ "[Your name]" at the end of a mail is a hole that nobody notices before it is sent."""
+    if args.get("body"):
+        args = {**args, "body": re.sub(r",?\s*\[(?:your|my)(?: (?:full|first))? name\]\.?\s*$", "", args["body"], flags=re.I) or args["body"]}
+    return args
+
+
 def _letter_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     entry = _letter(ctx, args)
     return {"mutates": True, "effect": f"put a draft to {entry['to'][0] if entry['to'] else args['to'].strip() + ', without an address,'} into your outbox. Nothing is sent", "subject": entry["subject"], "body": entry["body"]}
@@ -862,14 +869,14 @@ def doing_capabilities() -> list[Capability]:
              {"what": ArgSpec("str", "the item to tick off, or everything", required=True, max_length=300), "name": ArgSpec("str", "which list; the only one if left out", max_length=60)},
              _off_effect, _off_list, _off_kept, lambda ctx, args, output: f"{output['name']}: ticked off {', '.join(output['done'])}" + (f"; still open {', '.join(output['open'])}" if output["open"] else "; the list is clear"),
              "add it again: sakura board NAME --add WHAT", ("tick off the list", "cross off the list", "bought the", "got the", "already have the")),
-        make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent.",
+        replace(make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent.",
              {"to": ArgSpec("str", "a contact's name or a mail address; a name without a known address is fine", required=True, max_length=300), "subject": ArgSpec("str", "the subject", required=True, max_length=200), "body": ArgSpec("text", "the whole mail", required=True, max_length=20_000)},
-             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0] if output['to'] else args['to'].strip()} waits in the outbox{'' if output['to'] else '. No address is known, so you fill it in there'}. To send it, say: open the draft. To read it: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")),
-        make("drafts.change", "Change the text, subject or address of a draft that waits: \"make it more friendly\", \"add that I am sorry\". Never write a second one for that.",
+             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0] if output['to'] else args['to'].strip()} waits in the outbox{'' if output['to'] else '. No address is known, so you fill it in there'}. To send it, say: open the draft. To read it: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")), normalize_fn=_unsigned),
+        replace(make("drafts.change", "Change the text, subject or address of a draft that waits: \"make it more friendly\", \"add that I am sorry\". Never write a second one for that.",
              {"id": ArgSpec("int", "which draft; the newest if left out", min_value=1), "body": ArgSpec("text", "the whole new mail", max_length=20_000), "subject": ArgSpec("str", "a new subject", max_length=200),
               "to": ArgSpec("str", "somebody else: a contact's name or a mail address", max_length=300)},
              _redraft_effect, _redraft_run, lambda ctx, args, output: VerificationResult(ctx.drafts.get(output["id"])["body_sha256"] == output["sha256"], "the outbox holds the new text"),
-             lambda ctx, args, output: "The draft is changed. To send it, say: open the draft.", "?undo", ("change the draft", "change the mail", "make it shorter", "make it more friendly", "rewrite the mail")),
+             lambda ctx, args, output: "The draft is changed. To send it, say: open the draft.", "?undo", ("change the draft", "change the mail", "make it shorter", "make it more friendly", "rewrite the mail")), normalize_fn=_unsigned),
         make("drafts.open", "Open a draft in the owner's mail program, where the owner reads it and presses Send. Sakura itself sends no mail.",
              {"id": ArgSpec("int", "which draft; the newest if left out", min_value=1)}, _hand_over_effect, _hand_over,
              lambda ctx, args, output: VerificationResult(output["returncode"] == 0 and ctx.drafts.get(output["id"])["body_sha256"] == output["sha256"], "the mail program took it"),

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from support import env_with_fake_bin, make_app, make_paths, write_executable
 
+from sakura.gateway_render import undoable
 from sakura.approvals import ApprovalError
 from sakura.capabilities import (
     ArgSpec,
@@ -583,6 +584,9 @@ class ExecutorPolicyApprovalTests(unittest.TestCase):
             ctx=ctx,
         )
         self.assertEqual(forced.status, "approval_required")
+        self.assertFalse(undoable(self.app, forced.approval_id), "not by a spoken yes")
+        fresh = self.app.executor.execute("media.convert", {"input": str(input_path), "format": "opus", "output": str(self.work / "new.opus")}, actor="model", source="model", ctx=ctx)
+        self.assertTrue(undoable(self.app, fresh.approval_id), "a new file goes back to the trash")
         self.assertEqual(output_path.read_bytes(), old)
         self.app.approvals.approve(forced.approval_id, forced.args_digest)
         forced_ok = self.app.executor.execute(

@@ -1347,7 +1347,7 @@ def default_registry() -> CapabilityRegistry:
             risk=frozenset({"modify"}),
             permission="write converted file (overwrite requires approval)",
             idempotency="refuses overwrite by default; safe for new output path",
-            rollback="temporary output removed on failure; overwrite has no automatic rollback",
+            rollback="sakura undo puts the new file in the trash; a file that was written over does not come back",
             preview_fn=_media_convert_preview,
             run_fn=_media_convert_run,
             verify_fn=_media_convert_verify,
