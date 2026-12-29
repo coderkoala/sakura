@@ -6,6 +6,8 @@
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.
 - When somebody may be in danger ("my son is choking", "she's not breathing", "somebody drank bleach"), Sakura says at once to call an ambulance and what to do until it comes, to the end and without the language model. The number is told where it is known: Nepal 102, most of Europe 112, and some more.
 - "Remind me when I leave the house to take the umbrella": Sakura says that she cannot tell when that is, and asks for a time. It was answered with the weather.
+- "Undo that" after several files were moved or renamed puts all of them back, by voice. The answer to a move says where the files are now.
+- "I slept badly, only five hours" is noted at once, like "I slept five hours".
 - "Take the balloons off" finds "Balloons and decorations" on the list. A text that was reworded ("make it shorter") is saved under the name of what it is.
 - What to do comes first when a medical article is looked up: first aid and treatment before history and statistics. "How do I treat a cut" finds wounds.
 - A reminder that repeats can have an end: "remind me to take my medicine every eight hours for five days", "ten times", "until Friday". The question tells the last time.

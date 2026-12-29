@@ -1262,6 +1262,31 @@ class AtOnceTests(TalkCase):
         self.talk("I lent Asha fifty rupees.", "Undo that.", "Goodbye.", session=session).converse()
         self.assertEqual((len(self.app.records.list("owed")), "Shall I" in " ".join(self.mouth.spoken)), (0, False))
 
+    def test_what_was_moved_in_one_go_goes_back_in_one_go(self):
+        """Three pictures were moved by one plan, and "undo that" would have taken back one of them, at the screen."""
+        files = [self.tmp / f"{number}.jpg" for number in range(3)]
+
+        class Moving(Session):
+            def ask(inner, text, *, cancel_token=None):
+                if "roof" in text:
+                    for each in files:
+                        each.write_text("x")
+                        done = self.app.executor.execute("files.move", {"path": str(each), "folder": str(self.tmp / "roof")}, actor="user", source="deterministic", ctx=self.app.executor.context())
+                        self.assertTrue(done.ok, done.error)
+                return super().ask(text)
+
+        with mock.patch.dict(os.environ, {"HOME": str(self.tmp)}):
+            for asked_between in (False, True):
+                talking = self.talk("Yes.", session=Moving())
+                talking.answer("Move the pictures into a folder called roof")
+                self.assertFalse(files[0].exists())
+                if asked_between:
+                    talking.answer("Where are they now")
+                self.assertIn("Undone", talking.answer("Undo that."))
+                self.assertTrue(all(each.exists() for each in files))
+                self.assertEqual(any("the 2 before it" in each for each in self.mouth.spoken), asked_between, "asked first when something else was said meanwhile")
+                self.assertEqual(self.on_screen, [])
+
     def test_undo_that_leaves_older_things_to_the_screen(self):
         self.app.executor.execute("money.spent", {"amount": "10", "what": "tea"}, actor="user", source="deterministic")
         self.app.db.conn.execute("UPDATE undo_records SET created_at = '2026-01-01T00:00:00+00:00'")
@@ -1827,6 +1852,11 @@ class ApprovalTests(TalkCase):
         self.assertIn("nothing is set", self.talk("The blue one.")._at_once("Remind me when I leave to take my keys."))
         for text, feed in (("Do I need an umbrella?", "weather"), ("Should I take my umbrella?", "weather"), ("I lost my umbrella", None), ("Remind me to take the umbrella", None), ("Add an umbrella to my shopping list", None)):
             self.assertEqual(feed_for(text), feed, text)
+
+    def test_slept_badly(self):
+        for text, hours in (("I slept badly, only five hours", 5), ("I slept really well last night, eight hours", 8), ("I slept well for about six hours", 6), ("I slept seven hours", 7), ("I slept badly", None)):
+            with self.subTest(text):
+                self.assertEqual(said.slept(text), hours)
 
     def test_off_a_list_by_a_part_of_its_name(self):
         for each in ("Balloons and decorations", "Party hats", "Paper plates", "Paper cups"):

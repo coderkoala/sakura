@@ -968,8 +968,9 @@ def _amount(match: re.Match[str]) -> float | None:
 
 
 def slept(text: str) -> float | None:
-    """The hours of "I slept seven and a half hours"."""
-    match = SLEPT.fullmatch(_plain(text))
+    """The hours of "I slept seven and a half hours" and "I slept badly, only five hours"."""
+    plain = re.sub(r"^((?:i|i've|i have) (?:only |just )?slept) (?:very |really |quite |so |pretty )?(?:badly|poorly|well|great|terribly|fine|okay|good|little|bad)(?: last night)?,? (?:and |but )?(?=(?:only |just |for |about |around )*[\w-]+(?: [\w-]+){0,4} hours?\b)", r"\1 ", _plain(text))
+    match = SLEPT.fullmatch(re.sub(r"\b(only|just) \1\b", r"\1", plain))
     hours = _amount(match) if match else None
     return hours if hours and hours <= 24 else None
 

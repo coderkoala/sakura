@@ -1320,6 +1320,7 @@ class Talk:
             if self._ahead is not None and (history := getattr(self.session, "history", None)) is not None:  # "how old do they get?" is about what was heard
                 history.append(self.session.conversation_id, "assistant", f"{said} (The user broke in here.)", {})
             said = "Stopped."
+        self._steps = max(self._steps, self.app.db.conn.execute("SELECT count(*) FROM undo_records WHERE id > ? AND state = 'active'", (self._turn,)).fetchone()[0])  # three pictures that were moved in one plan go back together
         note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" and danger(text) is None else ""
         aloud = result.answer or said
         if note:
@@ -2181,7 +2182,7 @@ class Talk:
         return True
 
     def _undo_that(self, text: str, before: list[str]) -> str | None:
-        """ "Undo that", right after a small change. Anything older, or with files that move, is asked for on the screen."""
+        """ "Undo that", right after a small change. Anything older is asked for on the screen. A file that was moved or renamed goes back as it went: with a spoken word."""
         if not UNDO.fullmatch(words(text)) and not (WRONG.fullmatch(words(text)) and before and set(before) <= DONE_AT_ONCE):
             return None
         store, back = self.app.undo, []
@@ -2191,7 +2192,7 @@ class Talk:
             return "The last change cannot be taken back."  # and an older one is not what "that" means
         for _step in range(self._steps):
             record = store.latest_active()
-            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash", *(["trash"] if before == ["files.write"] or record["capability_id"] in NEW_FILES and len(record["actions"]) == 1 else [])} or \
+            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash", *(["trash"] if before == ["files.write"] or record["capability_id"] in NEW_FILES and len(record["actions"]) == 1 else []), *(["move"] if record["capability_id"] in ("files.move", "files.rename") else [])} or \
                     datetime.now(timezone.utc) - datetime.fromisoformat(record["created_at"]) > JUST_NOW:
                 break
             if not back and record["id"] <= self._before and not self._means_that(record["summary"] + (f", and the {self._steps - 1} before it" if self._steps > 1 else "")):

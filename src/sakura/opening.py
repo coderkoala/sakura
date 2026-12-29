@@ -286,6 +286,17 @@ def _move(args: dict[str, Any]) -> tuple[Path, Path]:
     return source, target
 
 
+def _spot(folder: Path) -> str:
+    """A folder as it is said: "roof in Downloads". Outside the home folder its whole path."""
+    try:
+        parts = folder.relative_to(Path.home()).parts
+    except ValueError:
+        return f"the folder {folder}"
+    if not parts:
+        return "your home folder"
+    return " in ".join(reversed(parts)) + (" in your home folder" if len(parts) == 1 and parts[0] not in ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos") else "")
+
+
 def _move_said(args: dict[str, Any]) -> str:
     source, target = _move(args)
     return f"move {source} to {'the' if target.parent.is_dir() else 'the new'} folder {target.parent}"
@@ -457,9 +468,9 @@ def opening_capabilities() -> list[Capability]:
             run_fn=_rename_run, verify_fn=_renamed, answer_fn=lambda ctx, args, output: f"{Path(output['from']).name} is now {Path(output['to']).name}. ?undo takes it back.", phrases=("rename", "change the name"), **shared),
         Capability(
             id="files.move", description="Move a file or folder of the owner into another folder. The folder is made when it is not there. Nothing is overwritten.",
-            args={"path": ArgSpec("str", "the file or folder", required=True), "folder": ArgSpec("str", "the folder that it goes into, such as ~/Documents/trips", required=True)}, path_args=("path", "folder"),
+            args={"path": ArgSpec("str", "the file or folder", required=True), "folder": ArgSpec("str", "the folder that it goes into, such as ~/Documents/trips. A new one stands beside the file, in the same folder as it, unless the user says where", required=True)}, path_args=("path", "folder"),
             permission="move a file", idempotency="not safe to repeat", rollback="?undo", preview_fn=lambda args, ctx: {"mutates": True, "effect": _move_said(args)},
-            run_fn=_move_run, verify_fn=_renamed, answer_fn=lambda ctx, args, output: f"{Path(output['to']).name} is in {Path(output['to']).parent.name} now. ?undo takes it back.",
+            run_fn=_move_run, verify_fn=_renamed, answer_fn=lambda ctx, args, output: f"{Path(output['to']).name} is in {_spot(Path(output['to']).parent)} now. ?undo takes it back.",
             phrases=("move the file", "move it to", "put it in the folder", "move to my documents"), **shared),
         Capability(
             id="files.print", description="Print a PDF, a text or a picture of the owner on the usual printer.",

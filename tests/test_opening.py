@@ -125,6 +125,7 @@ class OpeningTests(unittest.TestCase):
         (self.tmp / ".config").mkdir()
         for path, folder in ((old, self.tmp / ".config"), (old, self.tmp / ".config" / "autostart"), (old, "/tmp"), (old, "/etc"), (old, self.tmp), (self.tmp / "taken.txt", papers), (papers, papers / "in"), (self.tmp / "none.txt", papers), (old, papers / "no" / "such"), (self.tmp / ".config", papers)):
             self.assertNotIn(self.ask("files.move", path=str(path), folder=str(folder)).status, ("approval_required", "succeeded"), (path, folder))
+        self.assertEqual((opening._spot(Path.home()), opening._spot(Path.home() / "roof"), opening._spot(Path("/srv/a"))), ("your home folder", "roof in your home folder", "the folder /srv/a"))
         done = self.do("files.move", path=str(old), folder=str(papers / "trips"))
         self.assertEqual((done.status, (papers / "trips" / "ticket.txt").read_text(), old.exists()), ("succeeded", "a", False), done.error)
         self.assertEqual(self.do("undo.last").status, "succeeded")
