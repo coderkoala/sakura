@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from sakura import ears, knowledge, phrases, said, talk, told
+from sakura.library import sound
 from test_working import Spoken
 
 TODAY = date(2026, 12, 29)
@@ -59,9 +60,8 @@ class PhrasesTests(unittest.TestCase):
 class SoundTests(Spoken):
     def why(self, volume, status):
         with mock.patch("sakura.kit.run", side_effect=lambda ctx, program, *args: status if args[0] == "status" else volume):
-            tool = self.app.registry.get("sound.why")
-            ctx = self.app.executor.context()
-            return tool.answer_fn(ctx, {}, tool.run(ctx, {}))
+            facts = {**sound.now(None), "outputs": sound.outputs(None), "playing": sound.playing(None)}
+        return self.app.registry.get("sound.why").answer_fn(None, {}, facts)  # without wpctl too, which is not everywhere
 
     def test_why_nothing_is_heard(self):
         status = "Audio\n ├─ Sinks:\n │  *   40. Living Room HDMI [vol: 0.40]\n │      41. Analog Stereo [vol: 0.40 MUTED]\n │  \n ├─ Sources:\n └─ Streams:\n       80. Firefox   \n            78. output_FR > X:playback_FR\t[active]\n\nVideo\n"
