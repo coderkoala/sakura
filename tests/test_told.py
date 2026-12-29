@@ -1,0 +1,104 @@
+"""What somebody tells in passing: numbers, birthdays and bills, and lists that are filled in one go."""
+
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+from sakura import knowledge, said, told
+from test_working import Spoken
+
+TODAY = date(2026, 12, 29)
+
+
+class ToldTests(unittest.TestCase):
+    def test_numbers(self):
+        for text, wanted in (
+            ("Save Asha's number, 9841234567.", ("Asha", "9841234567")), ("Asha's new number is 984-123-4567.", ("Asha", "9841234567")), ("Save 9841234567 as Bikash's number", ("Bikash", "9841234567")),
+            ("My mum's phone number is 01 441 2345", ("Mum", "014412345")), ("Her number is 9841234567", ("", "9841234567")), ("Save Asha's number, 9,841,234,567.", ("Asha", "9841234567")), ("Asha's number is plus 977-9841-234567.", ("Asha", "+9779841234567")),
+            ("What's Asha's number?", None), ("The number is 9841234567", None), ("My number is 9841234567", None), ("Asha's number is 42", None),
+        ):
+            self.assertEqual(told.phone(text), wanted, text)
+
+    def test_birthdays(self):
+        self.assertEqual(told.birthday("Asha's birthday is on March 12th.", TODAY), ("Asha", date(2027, 3, 12)))
+        self.assertEqual(told.birthday("Her birthday is the 5th of May", TODAY), ("", date(2027, 5, 5)))
+        for text in ("My birthday is on March 12th", "When is Asha's birthday?", "Asha's birthday is on Friday"):
+            self.assertIsNone(told.birthday(text, TODAY), text)
+
+    def test_bills(self):
+        for text, wanted in (
+            ("The electricity bill of 2300 rupees is due on January 10th.", ("Electricity bill", 2300.0, date(2027, 1, 10))), ("The internet bill is due on Friday", ("Internet bill", None, date(2027, 1, 1))),
+            ("The water bill is 1,450 rupees and is due on the 5th of January", ("Water bill", 1450.0, date(2027, 1, 5))), ("I have to pay the phone bill by tomorrow", ("Phone bill", None, date(2026, 12, 30))),
+            ("When is the electricity bill due?", None), ("Is the electricity bill due on Friday", None), ("The electricity bill is due", None),
+        ):
+            self.assertEqual(told.bill(text, TODAY), wanted, text)
+        self.assertEqual((told.paid("I've already paid the electricity bill."), told.paid("I paid Asha")), ("electricity", None))
+
+    def test_monthly(self):
+        for text in ("Remind me every month on the 5th to pay the rent.", "Remind me on the 5th of every month to pay the rent", "Remind me to pay the rent every month on the 5th"):
+            found = said.reminder(text)
+            self.assertEqual((found["message"], found["every"], found["when"][8:16]), ("Pay the rent", "month", "05T09:00"), text)
+
+
+class KeptTests(Spoken):
+    def do(self, tool, **args):
+        return self.app.executor.execute(tool, args, actor="user", source="deterministic", ctx=self.app.executor.context())
+
+    def test_a_new_person_is_asked_for_and_then_known(self):
+        self.talking.ears.said.clear()
+        self.talking.ears.said.append("Yes.")
+        self.assertIn("Noted: Asha's number", self.talking.answer("Save Asha's number, 9841234567."))
+        self.assertIn("12 March", self.talking.answer("Her birthday is on March 12th."))
+        [card] = self.app.contacts.list()
+        self.assertEqual((card["name"], card["phones"], card["birthday"]), ("Asha", ["9841234567"], "03-12"))
+        self.assertIn("Undone", self.talking.answer("Undo that."))
+        self.assertIsNone(self.app.contacts.list()[0]["birthday"])
+        self.assertEqual(self.session.asked, [])
+
+    def test_a_no_keeps_nobody_and_two_of_a_name_go_to_the_model(self):
+        self.talking.ears.said.clear()
+        self.talking.ears.said.append("No.")
+        self.talking.answer("Asha's number is 9841234567.")
+        self.assertEqual(self.app.contacts.list(), [])
+        self.app.contacts.add("Asha Rai")
+        self.app.contacts.add("Asha Thapa")
+        self.talking.answer("Asha's number is 9841234567.")
+        self.assertEqual((len(self.session.asked), [each["phones"] for each in self.app.contacts.list()]), (1, [[], []]))
+
+    def test_a_bill_comes_and_is_paid(self):
+        self.assertIn("2300 rupees, due", self.talking.answer("The electricity bill of 2300 rupees is due on January 10th."))
+        [bill] = self.app.records.list("bill")
+        self.assertEqual((bill["title"], bill["fields"]["amount"]), ("Electricity bill", 2300))
+        self.assertIn("paid", self.talking.answer("I paid the electricity bill."))
+        self.assertEqual(self.app.records.list("bill")[0]["entries"], 1)
+        self.assertEqual(self.session.asked, [])
+        self.talking.answer("I paid the water bill.")
+        self.assertEqual(self.session.asked, ["I paid the water bill."])
+
+    def test_a_list_in_one_go(self):
+        self.assertTrue(self.do("todo.board_add", what="flour", more=["eggs", "milk"], name="Shopping").ok)
+        self.assertEqual(self.do("todo.board", name="Shopping").output["open"], ["flour", "eggs", "milk"])
+        self.assertIn("is not on Shopping", str(self.do("todo.board_done", what="sugar", name="Shopping").error))
+        shown = self.app.registry.get("todo.board_add").preview({"what": "tea", "more": ["salt"], "name": "Shopping"}, self.app.executor.context())
+        self.assertIn("put tea and salt on Shopping", json.dumps(shown))
+        self.assertTrue(self.do("undo.last").ok)
+        self.assertFalse(self.do("todo.board", name="Shopping").ok)
+
+    def test_her_own_source_is_not_the_owners(self):
+        with tempfile.TemporaryDirectory() as folder:
+            own = Path(folder).resolve() / "sakura"
+            for path in (own / "src" / "sakura" / "knowledge.py", own / "scripts" / "practice.md", own.parent / "greetings.md"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("How do you say good morning in Nepali\n")
+            with mock.patch.object(knowledge, "__file__", str(own / "src" / "sakura" / "knowledge.py")):
+                outside = [Path(each["path"]).name for each in knowledge.gather("How do you say good morning in Nepali?", cwd=own.parent)]
+                inside = [Path(each["path"]).name for each in knowledge.gather("How do you say good morning in Nepali?", cwd=own)]
+        self.assertEqual(outside, ["greetings.md"])
+        self.assertIn("practice.md", inside)
+
+
+if __name__ == "__main__":
+    unittest.main()

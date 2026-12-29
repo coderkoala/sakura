@@ -16,6 +16,9 @@
 - After a pause, a question that needs no language model ("what is due this week?") no longer waits up to 20 seconds for the model to load.
 - Names from your contacts are heard much better: "call Asha" was "call a shower". The recogniser favours them, on this computer only.
 - "Remind me at six to buy milk" without a.m. or p.m. is set at once, for the next six o'clock of a waking day. She says the time back.
+- Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
+- "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
+- A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
 - The work timer by voice: "start a 25 minute focus session", "I'm starting to work on the report", "how long is left?", "I'm done working" (`focus.start`, `focus.stop`).
 - Two small things in one sentence are done at once: "add milk to my shopping list and remind me to buy it at six". "Undo that" takes back both.
 - A reminder "on the first" comes on the first of the coming month. "Call Ram on January 5th at 4 pm", "Friday at 5 pm" and "next week at 5 pm" were set for today, with the day in the title.

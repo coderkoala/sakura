@@ -1,0 +1,69 @@
+"""Facts that somebody tells in passing, read without a model: a telephone number, a birthday, a bill and that it is paid."""
+
+import re
+from datetime import date
+
+from .records import RecordError, parse_day
+from .said import _on_date, _plain
+
+_WHO = r"(?P<who>(?!(?:my|his|her|their|our|your|the|its|today|tomorrow|what|that|this|it|there|here|who|when|where)\b)[^\W\d_][\w-]*(?: [^\W\d_][\w-]*){0,2})"
+_POSSESSIVE = rf"(?:(?P<her>her|his|their)|(?:my )?{_WHO}(?:'s|s'))"
+_NUMBER = r"(?P<number>(?:\+|plus )?\d[\d ,-]{5,22}\d)"  # said in one go it is written 9,841,234,567
+_PHONE = (re.compile(rf"(?:please )?(?:save |note |add |store )?{_POSSESSIVE} (?:new )?(?:(?:phone|mobile|cell|telephone) )?number(?:,? (?:is|as|now is|is now))?:?,? {_NUMBER}"),
+          re.compile(rf"(?:please )?(?:save|note|add|store) {_NUMBER} (?:as|for) (?:(?:my )?{_WHO}(?:'s)?|(?P<her>her|his|their))(?: (?:(?:phone|mobile) )?number)?"))
+_BIRTHDAY = re.compile(rf"(?:please )?(?:save |note |remember )?(?:that )?{_POSSESSIVE} birthday(?: is|,)? (?:on )?(?P<day>.+)")
+_BILL = (re.compile(r"(?:please )?(?:(?:add|note|save) )?(?:the |my |our |an? )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:of|for|is|over)(?: (?:about|now))? (?P<amount>\d[\d,.]*)(?: (?:rupees|rs|npr))?)?(?:,? (?:and )?(?:it )?is|,)? due (?:on |by )?(?P<day>.+)"),
+         re.compile(r"i (?:have|need|must|got) (?:to )?pay (?:the |my |our )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:of|for|over) (?P<amount>\d[\d,.]*)(?: (?:rupees|rs|npr))?)? (?:on|by|until) (?P<day>.+)"))
+_PAID = re.compile(r"(?:i(?:'ve| have)? (?:just |already )?paid|we(?:'ve| have)? paid) (?:the |my |our )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:today|now|already|just now))?")
+
+
+def day_told(text: str, today: date) -> date | None:
+    """A day as somebody says it: "January 10th", "the 5th of March", "Friday", "tomorrow"."""
+    text = text.strip(" ,.")
+    if at := _on_date(f"on {text}", today):
+        return date.fromisoformat(at[:10])
+    try:
+        return parse_day(text, today) if re.fullmatch(r"(?:today|tomorrow|(?:next )?\w+day)", text) else None
+    except RecordError:
+        return None
+
+
+def _name(match: re.Match[str]) -> str | None:
+    """"" for "her": whoever was spoken of last."""
+    if match["her"]:
+        return ""
+    who = match["who"].strip()
+    return " ".join(part[:1].upper() + part[1:] for part in who.split())
+
+
+def phone(text: str) -> tuple[str, str] | None:
+    """Whose number, and the number: "Save Asha's number, 984 123 4567"."""
+    for says in _PHONE:
+        if match := says.fullmatch(_plain(text)):
+            digits = re.sub(r"[ ,-]", "", match["number"].replace("plus ", "+"))
+            name = _name(match)
+            return (name, digits) if name is not None and 7 <= len(digits.lstrip("+")) <= 15 else None
+    return None
+
+
+def birthday(text: str, today: date) -> tuple[str, date] | None:
+    match = _BIRTHDAY.fullmatch(_plain(text))
+    if not match or (day := _on_date(f"on {match['day'].strip()}", today)) is None or (name := _name(match)) is None:
+        return None
+    return name, date.fromisoformat(day[:10])
+
+
+def bill(text: str, today: date) -> tuple[str, float | None, date] | None:
+    """What for, how much when that was said, and by when."""
+    if "?" in text or re.match(r"(?:is|are|was|when|what|how|which|does|do|did|has|why|if)\b", _plain(text)):
+        return None
+    for says in _BILL:
+        if (match := says.fullmatch(_plain(text))) and (day := day_told(match["day"], today)):
+            amount = float(match["amount"].replace(",", "")) if match["amount"] and re.fullmatch(r"\d+(?:,\d{2,3})*(?:\.\d+)?", match["amount"]) else None
+            return None if match["amount"] and amount is None else (f"{match['what'][:1].upper()}{match['what'][1:]} bill", amount, day)
+    return None
+
+
+def paid(text: str) -> str | None:
+    match = _PAID.fullmatch(_plain(text))
+    return match["what"] if match else None

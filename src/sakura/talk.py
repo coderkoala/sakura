@@ -20,7 +20,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, each_day, filed, keys, music, own_voice, said, stopwatch, truth, working
+from . import alarm, each_day, filed, keys, music, own_voice, said, stopwatch, told, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
@@ -69,7 +69,7 @@ UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
 ONLY_THAT = re.compile(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
 EVERY_TIME = re.compile(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
-DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every", "voice.set", "focus.start", "focus.stop"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every", "voice.set", "focus.start", "focus.stop", "contacts.edit"}  # without a yes before, so that a "no" after it takes it back
 NOTHING = re.compile(r"(?:no|nope|nah|no thanks|no thank you|nothing|never ?mind|that'?s all|that is all|it'?s (?:fine|ok(?:ay)?|good))(?: sakura)?")
 OFFERS = re.compile(r"(?i)\b(?:want me to|shall i|should i|would you like|do you want) [^?.!]*\?\s*$")
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
@@ -562,7 +562,7 @@ WORKED_OUT = {
     "reminder.set": {"when", "alarm", "every", "between"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
-    "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"},
+    "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"}, "todo.board_add": {"what", "more"},
 }
 
 
@@ -698,6 +698,7 @@ class Talk:
         self._timed = False  # the last thing that was said set a timer
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
+        self._spoken_of = ""  # whose number or birthday was told last: "her"
         self._batch = (1, 0)  # the last request that made several, and the last of them
         self._next: str | None = None  # asked while Sakura was still speaking
         self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
@@ -1405,6 +1406,20 @@ class Talk:
         if has("records.log") and (open_ := [each for each in self.app.records.list("task") if not each["closed_at"]]) and (title := finished(text, [each["title"] for each in open_])):
             [item] = [each for each in open_ if each["title"] == title]
             return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
+        if (found := told.phone(text)) and has("contacts.edit") and (done := self._about(found[0], "phone", found[1], f"number is {found[1]}")):
+            return done
+        if (born := told.birthday(text, city_today())) and has("contacts.edit") and (done := self._about(born[0], "birthday", f"{born[1]:%m-%d}", f"birthday is {born[1]:%-d %B}")):
+            return done
+        if (bill := told.bill(text, city_today())) and has("records.add"):
+            what, amount, day = bill
+            if any(each["title"].lower() == what.lower() and not each["closed_at"] for each in self.app.records.list("bill")):
+                return None  # the model asks what is to change
+            return self._now("records.add", {"kind": "bill", "title": what, "due": day.isoformat(), **({"fields": json.dumps({"amount": f"{amount:g}"})} if amount else {})},
+                             f"Noted: the {what[:1].lower()}{what[1:]}{f', {amount:g} rupees' if amount else ''}, due {day:%A %-d %B}{_year(datetime(day.year, day.month, day.day))}, and then every month.")
+        if (what := told.paid(text)) and has("records.log"):
+            due = [each for each in self.app.records.list("bill") if not each["closed_at"] and set(what.split()) <= set(each["title"].lower().split())]
+            if len(due) == 1:
+                return self._now("records.log", {"what": str(due[0]["id"])}, f"Noted: {due[0]['title'][:1].lower()}{due[0]['title'][1:]}, paid.")
         if (hours := said.slept(text)) and has("wellbeing.add"):
             return self._slept(hours)
         if (kilos := said.weigh(text)) and has("records.log"):
@@ -1434,6 +1449,24 @@ class Talk:
             both = f"{', '.join(things[:-1]) + ' and ' if things[1:] else ''}{things[-1]}"
             return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
         return self._with_a_file(text)
+
+    def _about(self, who: str, field: str, value: str, says: str) -> str | None:
+        """Something about a person. Whose name is new is asked for: a recogniser spells a strange name as it likes."""
+        name = who or self._spoken_of
+        if not name or self.app.contacts is None:
+            return None  # the model may know who "her" is
+        known = [each["name"] for each in self.app.contacts.list()]
+        if name not in known and (near := [each for each in known if each.lower() == name.lower() or each.split()[0].lower() == name.lower()]):
+            if len(near) > 1:
+                return None
+            name = near[0]
+        elif name not in known:
+            name = closest(name, known) or name
+        if name not in known and not self._really(f"{name} is not in your contacts yet. A new contact, and the {says}. Shall I?"):
+            return "I left it as it is."
+        done = self._now("contacts.edit", {"who": name, "field": field, "value": value}, f"Noted: {name}'s {says}.")
+        self._spoken_of = name
+        return done
 
     def _with_a_file(self, text: str) -> str | None:
         """A file that its name makes plain. She says which one she found, and asks, but nobody waits for a model."""

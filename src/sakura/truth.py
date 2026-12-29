@@ -47,7 +47,7 @@ def correction(app: Any, since: int, request: str, answer: str, steps: list[dict
     if SAID_SO.search(answer) or any(status not in NOT_RUN and name != "plan.run" and _changes(app, name) for name, status in rows):
         return ""
     refused = any(status in NOT_RUN and _changes(app, name) for name, status in rows) or any(step.get("status") in ("not_repeated", "wrong_day") for step in steps)
-    if not claims_it(answer) and re.search(r"\b(?:can['’]?t|cannot|couldn['’]?t|could not|not able|unable|didn['’]?t|did not|refused|failed)\b", answer, re.I):
+    if not claims_it(answer) and re.search(r"\b(?:can['’]?t|cannot|couldn['’]?t|could not|not able|unable|didn['’]?t|did not|refused|failed|there(?:['’]s| is| are) no|(?:isn['’]t|is not|aren['’]t|are not) (?:on|in))\b", answer, re.I):
         return ""  # it says itself that it did not work
     if not claims_it(answer) and answer.rstrip().endswith("?") and all(name != "plan.run" for name, _status in rows):
         return ""  # "which of the two do you mean?" claims nothing

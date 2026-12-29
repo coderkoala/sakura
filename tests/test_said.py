@@ -81,7 +81,7 @@ class ReadingTests(unittest.TestCase):
     def test_a_day_never_lands_in_the_title(self):
         """"Call Ram on January 5th at 4 pm" was set for today at four."""
         for text in ("January 5th at 4 pm", "Friday at 5 pm", "next week at 5 pm", "in two weeks at 5 pm", "in three days at 5 pm", "the fifth at 5 pm", "next month at 5 pm", "on Dashain at 5 pm",
-                     "Tuesday week at 5 pm", "on New Year's Day at 5 pm", "a week from now at 5 pm", "tomorrow week at 5 pm", "on the first of every month", "on the fifth at seven"):
+                     "Tuesday week at 5 pm", "on New Year's Day at 5 pm", "a week from now at 5 pm", "tomorrow week at 5 pm", "on the fifth at seven"):
             self.assertIsNone(said.reminder(said.in_figures(f"Remind me to call Ram {text}")), text)
         for text, what in (("Remind me to bring the Friday report at 5 pm", "Bring the Friday report"), ("Remind me at 5 pm to call Ram on Friday", "Call Ram on Friday"), ("Remind me to watch the first half at 5 pm", "Watch the first half"),
                            ("Remind me tomorrow at 9 am to book a table for Friday", "Book a table for Friday"), ("Remind me to plan the week at 5 pm", "Plan the week")):

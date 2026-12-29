@@ -529,12 +529,18 @@ def _with_undo(ctx: CapabilityContext, name: str, effect: str, **change: Any) ->
     return {**output, "_undo": [{"kind": "file_restore", "path": output["file"], "content": before}], "_undo_summary": effect}
 
 
+def _things(args: dict[str, Any]) -> str:
+    *first, last = [args["what"], *(args.get("more") or [])]
+    return f"{', '.join(first)} and {last}" if first else last
+
+
 def _on_list(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    return _with_undo(ctx, args["name"], f"put {args['what']} on {args['name']}", add=[args["what"]])
+    return _with_undo(ctx, args["name"], f"put {_things(args)} on {args['name']}", add=[args["what"], *(args.get("more") or [])])
 
 
 def _listed(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
-    good = " ".join(args["what"].split()).lower() in [each.lower() for each in board(SimpleNamespace(db=ctx.records.db), args["name"])["open"]]
+    there = {each.lower() for each in board(SimpleNamespace(db=ctx.records.db), args["name"])["open"]}
+    good = {" ".join(each.split()).lower() for each in (args["what"], *(args.get("more") or [])) if each.strip()} <= there
     return VerificationResult(good, "it is on the list" if good else "it is not on the list")
 
 
@@ -564,6 +570,9 @@ def _off_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     name = _sole_list(ctx, args.get("name", ""))
     if _all_of_it(ctx, name, args["what"]):
         return {"mutates": True, "effect": f"tick everything off {name}: {', '.join(board(SimpleNamespace(db=ctx.records.db), name)['open']) or 'nothing is open'}"}
+    there = [each for each in board(SimpleNamespace(db=ctx.records.db), name)["open"] if args["what"].strip().lower() in each.lower()]
+    if not there:
+        raise CapabilityError(f"{args['what']} is not on {name}")
     return {"mutates": True, "effect": f"tick {args['what']!r} off {name}"}
 
 
@@ -580,7 +589,7 @@ def _list_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
         if not str(exc).startswith("there is no list"):
             raise
         name = f"{args['name']}, a new list"
-    return {"mutates": True, "effect": f"put {args['what']} on {name}"}
+    return {"mutates": True, "effect": f"put {_things(args)} on {name}"}
 
 
 def _change(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -862,8 +871,8 @@ def doing_capabilities() -> list[Capability]:
              {"what": ArgSpec("str", "words of the expense, or its number", required=True, max_length=200)},
              lambda args, ctx: {"mutates": True, "effect": f"take out the expense of {_cost(_that_expense(ctx, args['what']))}"}, _forget_expense, _forgotten,
              lambda ctx, args, output: f"Taken out: {_cost(output['expense'])}.", "none: note it again", ("delete the expense", "remove the expense")),
-        make("todo.board_add", "Put something on a shared list, such as Shopping. For things to buy, not a task.",
-             {"what": ArgSpec("str", "what to put there", required=True, max_length=300), "name": ArgSpec("str", "which list, such as Shopping", required=True, max_length=60)},
+        make("todo.board_add", "Put things on a shared list, such as Shopping. For things to buy, not a task. All that a dish or a trip needs in one call.",
+             {"what": ArgSpec("str", "the first thing", required=True, max_length=300), "more": ArgSpec("list[str]", "all the other things for this list", max_items=40), "name": ArgSpec("str", "which list, such as Shopping", required=True, max_length=60)},
              _list_effect, _on_list, _listed, lambda ctx, args, output: f"{output['name']}: {', '.join(output['open'])}", "tick it: sakura board NAME --done WHAT", ("shopping list", "on my list", "to buy")),
         make("todo.board_done", "Tick something off a shared list, such as Shopping, once it is bought or taken care of.",
              {"what": ArgSpec("str", "the item to tick off, or everything", required=True, max_length=300), "name": ArgSpec("str", "which list; the only one if left out", max_length=60)},

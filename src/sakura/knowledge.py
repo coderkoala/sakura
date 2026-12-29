@@ -348,6 +348,9 @@ def gather(
     asks_knowledge = bool(PROJECT_CUE.search(question))
     docs = _search_documents(documents, terms, MAX_DOCUMENTS) if allow_documents and documents is not None and asks_knowledge else []
     files = _search_project_files(roots, terms, MAX_FILES * 4) if allow_files and asks_knowledge else []
+    own = Path(__file__).resolve().parents[2]  # Sakura's own source holds questions and answers for trying her. They are nothing of the owner's, unless the work is on Sakura
+    if (own / "src" / "sakura").is_dir() and not folder.is_relative_to(own):
+        files = [each for each in files if not Path(each["path"]).is_relative_to(own)]
     if not re.search(r"\btests?\b", question, re.I):
         files = [each for each in files if not is_example(each["path"])]
     files = files[:MAX_FILES]

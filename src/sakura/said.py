@@ -83,7 +83,9 @@ OFTEN = re.compile(r"\b(?:every|each|daily|weekly|monthly|yearly|weekdays|weeken
 
 def _monthly(text: str) -> tuple[str, str] | None:
     """"on the first of every month at 9 am"."""
-    match = re.fullmatch(r"(?:on )?the (\d+(?=st|nd|rd|th)|[a-z]+)(?:(?<=\d)(?:st|nd|rd|th))?(?: day)? of (?:every|each) month at (.+)", text.lower().strip())
+    text = re.sub(r"^(?P<often>(?:every|each) month),? (?P<day>(?:on )?the (?:\d+(?:st|nd|rd|th)|[a-z]+))(?= at |$)", lambda each: f"{each['day']} of {each['often']}", text.lower().strip())
+    text = text if " at " in text else f"{text} at 9 am"  # she says the time, and it can be moved
+    match = re.fullmatch(r"(?:on )?the (\d+(?=st|nd|rd|th)|[a-z]+)(?:(?<=\d)(?:st|nd|rd|th))?(?: day)? of (?:every|each) month at (.+)", text)
     if match is None:
         return None
     day = int(match[1]) if match[1].isdigit() else ORDINALS.get(match[1], 0)
