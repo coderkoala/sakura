@@ -226,7 +226,7 @@ class CardTests(LibraryCase):
         mine = {cap.id for cap in self.app.registry.list() if not set(cap.risk) <= {"read"} and not cap.owner_only}  # those never ask
         self.assertEqual(mine - set(ASKED), set(), "a new tool needs a line in ASKED")
         for tool, args in ASKED.items():
-            if tool.startswith("pdf.") and not shutil.which("pdfunite"):
+            if tool.startswith("pdf.") and not shutil.which("pdfunite") or tool == "files.to_pdf" and not (shutil.which("soffice") and shutil.which("bwrap")):
                 continue
             with self.subTest(tool):
                 self.cards(tool, json.loads(json.dumps(args).replace("~", str(self.home)).replace("UID", self.uid)))
