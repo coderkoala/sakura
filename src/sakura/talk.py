@@ -14,7 +14,7 @@ import threading
 import time
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -67,7 +67,7 @@ UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
 ONLY_THAT = re.compile(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
 EVERY_TIME = re.compile(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
-DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "wellbeing.add"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -79,6 +79,7 @@ ABILITIES = (
     "Just say it, such as: remind me in ten minutes to call home."
 )
 JUST_NOW = timedelta(minutes=10)
+LITTLE = 25  # words that are said at once and do not wait for a "go on"
 MOST_WORDS = 50  # said in one go; the rest is on the screen, and "go on" reads it
 MOST_TO_APPROVE = 60
 MOST_OF_A_LETTER = 200  # a mail is read out before the yes, however it ends: that is how somebody checks it who does not look at the screen
@@ -327,8 +328,8 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell me|print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |stop the )")
-IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?")  # short, and still a request of its own
+REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell me|print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |stop the )")
+IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?|(?:please )?(?:undo|take back) (?:it|that)(?: please)?")  # short, and still a request of its own
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
@@ -413,6 +414,10 @@ def spoken(text: str, *, whole: bool = False) -> str:
         text = _shorter(text)
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
     text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?\b", _moment, text)
+    text = re.sub(r"\b((\w+day) \d{1,2} \w+(?: \d{4})?) \(\2\)", r"\1", text)  # the day is in the date already
+    text = re.sub(r" (?:->|→) ", " to ", text)
+    if whole:
+        text = re.sub(r"(?<=\w )#(\d+) (?=\w)", r"number \1, ", text)  # "log that 4 vitamins was taken" would be another thing
     lines: list[str] = []
     unsaid: list[str] = []
     for line in text.splitlines():
@@ -501,6 +506,8 @@ def portion(parts: list[str], most: int = MOST_WORDS) -> tuple[list[str], list[s
     for number, each in enumerate(parts):
         count += len(each.split())
         if number and count > most and count - len(each.split()) >= most // 3:  # not only an opening line
+            if sum(len(more.split()) for more in parts[number:]) <= LITTLE:
+                break  # nobody wants to say "go on" for one more sentence
             return parts[:number], parts[number:]
     return parts, []
 
@@ -1266,12 +1273,30 @@ class Talk:
                     return answer
             self._steps = len(places)
             return f"Off your {places[0][0]} list: {' and '.join(thing for _name, thing in places)}."
-        if (found := task(text, city_today())) and has("records.add"):
+        listed = said.to_do(text)
+        if listed and has("records.add") and not any(board_of(self.app, each) for each in ("to do", "to-do", "todo", "task", "tasks")):  # a list of that name is the owner's own, and goes first
+            if (dated := task(f"I need to {listed}", city_today())) is None:
+                listed = listed[:1].upper() + listed[1:]
+                return self._now("records.add", {"kind": "task", "title": listed}, f"On your to do list: {listed[:1].lower()}{listed[1:]}.")
+        else:
+            dated = None
+        if (found := dated or task(text, city_today())) and has("records.add"):
             what, day = found
             return self._now("records.add", {"kind": "task", "title": what, "due": day.isoformat()}, f"Noted as a task: {what[:1].lower()}{what[1:]}, by {day:%A %-d %B}.")
         if has("records.log") and (open_ := [each for each in self.app.records.list("task") if not each["closed_at"]]) and (title := finished(text, [each["title"] for each in open_])):
             [item] = [each for each in open_ if each["title"] == title]
             return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
+        if (hours := said.slept(text)) and has("wellbeing.add"):
+            return self._slept(hours)
+        if (kilos := said.weigh(text)) and has("records.log"):
+            return self._now("records.log", {"what": "Weight", "value": f"{kilos:g}", "kind": "measure"}, f"Noted: {kilos:g} kilos.")
+        if said.WEIGHED.fullmatch(words(text)) and has("records.last"):
+            last = next((each["last"] for each in self.app.records.list("measure") if each["title"].lower() == "weight" and each["last"]), None)
+            return f"{last['value']:g} kilos, on {date.fromisoformat(last['on_date']):%A %-d %B}." if last and last["value"] is not None else "Your weight is not noted yet. Say: I weigh, and the kilos."
+        if (what := said.took(text)) and has("records.log"):
+            fits = [each for each in self.app.records.list("medicine") if not each["closed_at"] and set(re.findall(r"\w+", what)) <= set(re.findall(r"\w+", each["title"].lower()))]
+            if len(fits) == 1:
+                return self._now("records.log", {"what": str(fits[0]["id"])}, f"Noted: {fits[0]['title']}, taken.")
         if (cleared := said.cleared(text)) is not None and has("todo.board_done"):
             lists = [list_meant(self.app, cleared)] if cleared else sorted(_boards(self.app).glob("*.txt"))
             full = [found for each in lists if each and not each.is_symlink() and (found := board(self.app, each.stem))["open"]]
@@ -1537,7 +1562,7 @@ class Talk:
             answer = self._now("undo.last", {}, "")
             if answer != "":
                 return answer
-            back.append(record["summary"])
+            back.append(re.sub(r"(?<= )#\d+ (?=\w)", "", record["summary"]))
         self._steps = 1
         if len(back) > 3:
             return f"Undone, all {len(back)}: from {spoken(back[-1], whole=True)} to {spoken(back[0], whole=True)}"
@@ -1557,6 +1582,21 @@ class Talk:
         if said is None:
             self._next = tidy(heard or "")
         return bool(said)
+
+    def _slept(self, hours: float) -> str | None:
+        """A day begins with how somebody feels, so that is asked for once, and never guessed."""
+        args: dict[str, Any] = {"sleep_hours": f"{hours:g}"}
+        told = f"{hours:g} {'hour' if hours == 1 else 'hours'}"
+        if not self.app.db.conn.execute("SELECT 1 FROM wellbeing_checkins WHERE date = ?", (city_today().isoformat(),)).fetchone():
+            heard = self._heard(f"{told[:1].upper()}{told[1:]} of sleep. And how do you feel, from one to five?")
+            if heard and len(heard.split()) < 3 and said.one_to_five(heard) is None and answer_of(heard) is None and not STOP.fullmatch(words(heard)):
+                heard = self._heard("Which number, from one to five?")  # a short word is easily misheard
+            if heard is None or (mood := said.one_to_five(heard)) is None:
+                if heard is not None and answer_of(heard) is None:
+                    self._next = tidy(heard)
+                return "I did not note the sleep. It needs a number from one to five with it."
+            args["mood"] = mood
+        return self._now("wellbeing.add", args, f"Noted: {told} of sleep{', and you feel ' + str(args['mood']) + ' of five' if 'mood' in args else ''}.")
 
     def _heard(self, question: str) -> str | None:
         self.tell("sakura", question)

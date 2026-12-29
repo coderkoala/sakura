@@ -148,6 +148,11 @@ class SpokenTests(unittest.TestCase):
         self.assertEqual(said(f"add 'Lunch': {day} at 13:00 to {day} at 14:00 (Asia/Kathmandu)"), f"add 'Lunch': {day} at 13:00 to 14:00.")
         self.assertEqual(said(f"add 'Trip': {day} at 13:00 to {other} at 14:00 (Europe/Berlin)"), f"add 'Trip': {day} at 13:00 to {other} at 14:00 (Europe/Berlin).")
 
+    def test_a_number_of_a_record_is_no_count(self):
+        self.assertEqual(talk.spoken("log that #4 vitamins was taken", whole=True), "log that number 4, vitamins was taken.")
+        self.assertEqual(talk.spoken("change the task #2 Buy a present: due 2027-01-01 -> 2027-01-02 (Saturday)", whole=True).count("Saturday"), 1)
+        self.assertIn(" to Saturday 2 January", talk.spoken("due 2027-01-01 -> 2027-01-02 (Saturday)", whole=True))
+
     def test_the_command_to_go_back_is_not_read_out(self):
         for effect, said in (("move 2 files; they stay in the trash and ?undo restores them", "move 2 files; they stay in the trash. days: 30."), ("sort 6 files; every move can be undone with ?undo", "sort 6 files; every move can be undone. days: 30.")):
             self.assertEqual(talk.approval_words({"capability_id": "some.tool", "preview": {"effect": effect}, "args": {"days": 30}}), said)
@@ -1131,6 +1136,79 @@ class AtOnceTests(TalkCase):
         for each in talk.AT_ONCE:
             capability = self.app.registry.get(each)
             self.assertEqual((capability.risk, capability.always_approval), (frozenset({"modify"}), False), each)
+
+
+class OwnDayTests(TalkCase):
+    """Tasks, sleep, weight and medicine, said in plain words and without a model."""
+
+    def answers(self, *said, first):
+        session = Session()
+        talking = self.talk(*said, session=session)
+        return talking, talking.answer(first), session
+
+    def test_what_goes_on_the_to_do_list_is_what_is_on_it(self):
+        talking, answer, session = self.answers(first="Add call the plumber to my to do list.")
+        self.assertEqual(answer, "On your to do list: call the plumber.")
+        self.assertIn("by Friday", talking.answer("Put buy a birthday present by Friday on my to-do list."))
+        self.assertEqual([each["title"] for each in self.app.records.list("task")].count("Buy a birthday present"), 1)
+        listed = answer_now(self.app, "What's on my to do list?").answer
+        self.assertIn("Call the plumber", listed)
+        self.assertIn("Buy a birthday present", listed)
+        self.assertEqual(talking.answer("I called the plumber."), "Done: call the plumber.")
+        self.assertEqual(session.asked, [])
+
+    def test_a_task_is_taken_back(self):
+        talking, _answer, _session = self.answers(first="Add call Ram and Sita to my tasks.")
+        self.assertEqual([each["title"] for each in self.app.records.list("task")], ["Call Ram and Sita"])
+        self.assertIn("Undone", talking.answer("Undo that."))
+        self.assertEqual(self.app.records.list("task"), [])
+
+    def test_an_own_list_of_that_name_goes_first(self):
+        self.app.executor.execute("todo.board_add", {"what": "water the plants", "name": "To do"}, actor="user", source="deterministic")
+        self.answers(first="Add call the plumber to my to do list.")
+        self.assertEqual(self.app.records.list("task"), [])
+
+    def test_sleep_asks_once_how_it_feels(self):
+        talking, answer, session = self.answers("For.", first="I slept seven and a half hours.")
+        self.assertEqual(answer, "Noted: 7.5 hours of sleep, and you feel 4 of five.")
+        self.assertEqual(talking.answer("I slept six hours last night."), "Noted: 6 hours of sleep.")
+        self.assertIn("6 hours", answer_now(self.app, "How did I sleep this week?").answer)
+        self.assertEqual(session.asked, [])
+
+    def test_a_misheard_number_is_asked_for_once_more(self):
+        _talking, answer, _session = self.answers("Full.", "And two.", first="I slept seven hours.")
+        self.assertEqual(answer, "Noted: 7 hours of sleep, and you feel 2 of five.")
+        _talking, answer, _session = self.answers("Full.", "Full.", first="I slept eight hours.")
+        self.assertEqual(answer, "Noted: 8 hours of sleep.")  # the day has its number
+
+    def test_sleep_without_a_number_is_not_guessed(self):
+        for said, following in ((["What time is it?"], "What time is it?"), ([None], None), (["No."], None)):
+            talking, answer, _session = self.answers(*said, first="I slept seven hours.")
+            self.assertIn("did not note", answer)
+            self.assertEqual(talking._next, following)
+        self.assertEqual(self.app.db.conn.execute("SELECT count(*) FROM wellbeing_checkins").fetchone()[0], 0)
+
+    def test_weight(self):
+        talking, answer, session = self.answers(first="What was my weight last time?")
+        self.assertIn("not noted yet", answer)
+        self.assertEqual(talking.answer("I weigh seventy two kilos."), "Noted: 72 kilos.")
+        self.assertEqual(talking.answer("I weigh 71.5 kg."), "Noted: 71.5 kilos.")
+        self.assertTrue(talking.answer("How much do I weigh?").startswith("71.5 kilos, on "))
+        self.assertEqual(len(self.app.records.list("measure")), 1)
+        self.assertEqual(session.asked, [])
+
+    def test_a_medicine_that_is_known(self):
+        self.app.records.add("medicine", "Vitamins")
+        talking, answer, session = self.answers(first="I took my vitamins.")
+        self.assertEqual((answer, session.asked), ("Noted: Vitamins, taken.", []))
+        self.assertEqual(talking.answer("Undo that."), "Undone: log that Vitamins was taken.")
+        _talking, _answer, session = self.answers(first="I took the bus.")
+        self.assertEqual(len(session.asked), 1)
+
+    def test_a_little_rest_is_said_at_once(self):
+        long, little = "This sentence has exactly seven words here. " * 7, "And this is the little end of it."
+        self.assertEqual(talk.Talk._portions(long + little)[1], [])
+        self.assertTrue(talk.Talk._portions(long * 2)[1])
 
 
 class ApprovalTests(TalkCase):

@@ -766,6 +766,60 @@ def for_a_list(text: str) -> tuple[str, list[str]] | None:
     return (match["name"].strip(), things) if things and len(things) <= 12 and all(len(each.split()) <= 8 for each in things) else None
 
 
+TO_DO = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:add|put) (?P<what>.+?) (?:to|on|onto) (?:my |the )?(?:to[ -]?do|task)s?(?: list)?(?: please)?", re.I)
+AMOUNT = r"(?P<n>\d{1,3}(?:[.,]\d{1,2})?|[a-z]+(?:[ -][a-z]+){0,4}?)(?P<half> and a half)?"
+SLEPT = re.compile(rf"i(?:'ve| have)? (?:only |just )?slept (?:for )?(?:only |about |around )?{AMOUNT} hours?(?: last night| tonight| today)?")
+WEIGH = re.compile(rf"(?:i(?: now)? weigh|my weight is)(?: now)? (?:about |exactly )?{AMOUNT} ?(?:kg|kgs|kilos?|kilograms?)(?: now| today| this morning)?")
+WEIGHED = re.compile(r"(?:what (?:was|is) my (?:last )?weight(?: last time| now)?|(?:how much|what) (?:do|did) i weigh(?: last time| now| last)?)")
+TOOK = re.compile(r"i(?:'ve| have)? (?:just |already )*(?:took|taken) (?:my |the )?(?P<what>[a-z][\w -]*?)(?: (?:already|now|just now|today|this morning|tonight|this evening))?")
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.lower().replace("’", "'").split()).rstrip(".! ")
+
+
+def to_do(text: str) -> str | None:
+    """What goes on the list of tasks: "Add call the plumber to my to do list". It stays one task, also with an "and" in it."""
+    match = TO_DO.fullmatch(re.sub(r"[.!]*$", "", text.strip()))
+    if match is None or MORE_TO_DO.search(text) or len(match["what"].split()) > 12:
+        return None
+    if re.match(r"(?:what|that|this|those|these|it|them|everything|all|the rest|the others?|whatever|anything|something|more)\b", match["what"], re.I):
+        return None  # that points at something, and the model knows at what
+    return match["what"].strip(" ,\"'")
+
+
+def _amount(match: re.Match[str]) -> float | None:
+    count = float(match["n"].replace(",", ".")) if match["n"][0].isdigit() else number(match["n"])
+    return None if count is None else count + (0.5 if match["half"] else 0)
+
+
+def slept(text: str) -> float | None:
+    """The hours of "I slept seven and a half hours"."""
+    match = SLEPT.fullmatch(_plain(text))
+    hours = _amount(match) if match else None
+    return hours if hours and hours <= 24 else None
+
+
+def weigh(text: str) -> float | None:
+    """The kilos of "I weigh seventy two kilos"."""
+    match = WEIGH.fullmatch(_plain(text))
+    kilos = _amount(match) if match else None
+    return kilos if kilos and 2 <= kilos <= 400 else None
+
+
+def one_to_five(text: str) -> int | None:
+    """The answer to "from one to five"."""
+    match = re.fullmatch(r"(?:(?:i feel|i'm|i am|it's|a|an|and|for|about|maybe|like|say|well|today|oh|um) )*(?P<n>[1-5]|one|two|three|four|five)(?: out of (?:five|5)| of (?:five|5)| today| please| i think| i guess)*", re.sub(r"[,.!]", "", _plain(text)))
+    heard = {"for": 4, "to": 2, "too": 2}.get(_plain(text))  # how a short "four" or "two" is written down; she says the number back
+    return number(match["n"]) if match else heard
+
+
+def took(text: str) -> str | None:
+    """What was taken: "I took my vitamins". Whether it is a medicine is for the records to say."""
+    match = TOOK.fullmatch(_plain(text))
+    return match["what"] if match else None
+
+
 # days
 
 DAY_KEYS = {"start", "day", "when", "due", "date", "from_day", "from_date"}
