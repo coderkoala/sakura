@@ -75,7 +75,7 @@ At first, nothing does. This is the whole list:
 | [Phone](guide/this-computer.md#your-phone) | after `sakura phone use` | alerts and files, in your own network |
 | `sakura ci`, `sakura prs`, `sakura repos tag --push` | when you run them | questions to GitHub with your login; your commits and tags |
 | `sakura advisories` | when you run or switch it on | names and versions of public packages, to osv.dev |
-| `sakura reference add`, `update` | when you run them | the names of the sets, to devdocs.io. Looking something up sends nothing |
+| `sakura reference add`, `update` | when you run them | the names of the sets, to devdocs.io, or for a whole library to kiwix.org and one of its mirrors. Looking something up sends nothing |
 | `sakura mail newsletters --leave` | after your yes, each time | the request to be taken off that list |
 | [MCP servers](guide/web-and-programs.md#tools-from-other-programs-mcp-servers) | after `sakura mcp trust` | whatever that program does. Sakura cannot see it |
 | [Cloud model](models.md#a-cloud-model) | when you name it in the question | the question |

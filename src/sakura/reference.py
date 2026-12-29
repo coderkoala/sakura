@@ -1,6 +1,6 @@
 """Manuals and programming documentation, kept on this computer and searched without a connection or a model.
 
-Two sources. The manual pages that are installed anyway, and the documentation sets of devdocs.io, which the owner
+Two sources, and whole libraries such as an encyclopedia besides (`books.py`). The manual pages that are installed anyway, and the documentation sets of devdocs.io, which the owner
 downloads by name with `sakura reference add`. Both are cut into passages at their headings and indexed with FTS5 in a
 file of their own, `reference.db`: it holds nothing of the owner's, so it is no part of a backup and can be thrown away.
 Looking something up opens that file read-only and reaches nothing else. Only `add` and `update` use the network, and
@@ -23,9 +23,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
+from .books import FIRST, BookProblem, Books, _stem
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .net import open_url
 from .verify import VerificationResult
+from .zim import ZimError
 
 LIST = "https://devdocs.io/docs.json"
 FILES = "https://documents.devdocs.io"
@@ -174,6 +176,7 @@ class Reference:
     def __init__(self, path: Path, fetch: Callable[[str], bytes] | None = None):
         self.path = path
         self.fetch = fetch or _download
+        self.books = Books(path.parent / "books")
 
     def _open(self, write: bool = False) -> sqlite3.Connection:
         if write:
@@ -186,6 +189,10 @@ class Reference:
         return db
 
     def sets(self) -> list[dict[str, Any]]:
+        """The documentation, and then the libraries."""
+        return self._sets() + self.books.sets()
+
+    def _sets(self) -> list[dict[str, Any]]:
         if not self.path.exists():
             return []
         try:
@@ -274,6 +281,8 @@ class Reference:
         return db.execute("DELETE FROM sets WHERE slug = ?", (slug,)).rowcount > 0
 
     def remove(self, slug: str) -> bool:
+        if self.books.remove(slug):
+            return True
         if not self.path.exists():
             return False
         with closing(self._open(write=True)) as db:
@@ -286,7 +295,7 @@ class Reference:
 
     def which(self, wanted: str) -> list[str]:
         """The sets that a word such as `python` or `man` means."""
-        return self._which(self._slugs(), wanted)
+        return self._which(self._slugs() + self.books.slugs(), wanted)
 
     def _slugs(self) -> list[str]:
         if not self.path.exists():
@@ -299,6 +308,25 @@ class Reference:
         return [slug for slug in slugs if slug == wanted.lower()] or [slug for slug in slugs if slug.partition("~")[0] == wanted.lower()]
 
     def search(self, query: str, only: str = "", limit: int = 6) -> list[dict[str, Any]]:
+        """The best passages of the documentation and of the libraries: first those that speak of most of the words."""
+        words = [word for word in re.findall(r"\w+", query.lower().replace("_", " "))[:14]]
+        telling = [word for word in words if word not in EMPTY] or words
+        shelves = self.books.slugs()
+        named = [slug for slug in shelves if only and slug == only.lower()]
+        if named or only:
+            return (self.books.search(telling, named, limit) if telling else []) if named else self._passages(query, only, limit)
+        found = self._passages(query, "", limit)
+        if not shelves or not telling:
+            return found
+
+        def says(each: dict[str, Any]) -> int:
+            text = f"{each['set']} {each['title']} {each['heading']} {each['text']}".lower()
+            return sum(1 for word in telling if re.search(rf"\b{_stem(word)}", text))
+
+        # Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
+        return sorted([*found, *self.books.search(telling, shelves, 3)], key=says, reverse=True)[:limit]
+
+    def _passages(self, query: str, only: str = "", limit: int = 6) -> list[dict[str, Any]]:
         """The best passages: what is called exactly so first, then what has all the words, then what has some."""
         have = self._slugs()
         within = self._which(have, only) if only else have
@@ -352,6 +380,10 @@ class Reference:
 
     def page(self, number: int, chars: int = PAGE) -> dict[str, Any]:
         """The passage with this number and what follows it on its page."""
+        if number >= FIRST:
+            if (found := self.books.page(number, chars)) is None:
+                raise ReferenceProblem(f"there is no passage {number}. Search first: each passage found has its number")
+            return found
         with closing(self._open()) if self.path.exists() else closing(sqlite3.connect(":memory:")) as db:
             here = db.execute("SELECT slug, page, part FROM passages WHERE id = ?", (number,)).fetchone() if self.path.exists() else None
             if here is None:
@@ -430,7 +462,7 @@ def reference_capabilities(reference: Reference) -> list[Capability]:
         def safely(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             try:
                 return run(ctx, args)
-            except (ReferenceProblem, sqlite3.Error) as exc:
+            except (ReferenceProblem, BookProblem, ZimError, sqlite3.Error, OSError) as exc:
                 raise CapabilityError(str(exc)) from exc
         return safely
 
@@ -445,7 +477,7 @@ def reference_capabilities(reference: Reference) -> list[Capability]:
     return [
         Capability(
             id="reference.search",
-            description="Look in the manuals and programming documentation kept on this computer: commands and their options, languages, libraries. Works without internet.",
+            description="Look in what is kept on this computer to look things up: manuals of commands, programming documentation, and the encyclopedia, medicine, travel or repair guides if the user has them. Works without internet.",
             args={
                 "query": ArgSpec("str", "a name such as str.removeprefix, or a few words", required=True, max_length=300),
                 "set": ArgSpec("str", "only in one, such as python, git or man", max_length=60),
@@ -455,7 +487,7 @@ def reference_capabilities(reference: Reference) -> list[Capability]:
             preview_fn=lambda args, ctx: {"mutates": False, "effect": f"look up {args['query']} in the documentation on this computer"},
             run_fn=wrapped(search),
             verify_fn=there,
-            phrases=("look it up in the documentation", "what does the manual say", "which option does the command have", "how does this function work in python", "man page", "docs offline"),
+            phrases=("look it up in the documentation", "what does the manual say", "which option does the command have", "how does this function work in python", "man page", "docs offline", "what does the encyclopedia say", "symptoms of", "first aid for", "how do I repair", "look it up offline"),
             **common,
         ),
         Capability(

@@ -2572,7 +2572,7 @@ Manuals and programming documentation, kept here and searched without internet.
 
 ### `sakura reference add`
 
-Download sets by name: python, git, react ...; man: the manual pages; usual: a good start.
+Download sets by name: python, git, react ...; man: the manual pages; usual: a good start; medicine, travel ...: a whole library.
 
 | Argument | Meaning |
 | --- | --- |

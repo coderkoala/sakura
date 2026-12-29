@@ -1,0 +1,227 @@
+"""Libraries for the time without internet: the packed files, the index, and looking up."""
+
+import contextlib
+import hashlib
+import io
+import lzma
+import os
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from sakura import books, reference_cli, zim
+from sakura.books import FIRST, BookProblem
+from sakura.reference import Reference, ReferenceProblem
+from sakura.zim import Zim, ZimError
+
+BURN = """<html><body><h1>Burn</h1><p>A burn is an injury to skin caused by heat.<sup class="mw-ref reference"><a>[12]</a></sup></p><h2>Signs</h2><p>Blisters and pain.</p>
+<h2>Management</h2><p>Treatment begins with cooling: hold the burn under cool running water for twenty minutes. Ice is not used.</p><h2>References</h2><p>Smith, treatment of a burn, burn, burn.</p></body></html>"""
+HEART = "<html><body><h1>Myocardial infarction</h1><p>It happens when blood stops flowing to the heart.</p><h2>Symptoms</h2><p>The most common symptom is chest pain that may travel into the arm.</p></body></html>"
+TAR = "<html><body><h1>Tar</h1><p>Tar is a dark liquid of wood or coal. To extract it, wood is heated.</p></body></html>"
+PAGES = (("Burn", BURN), ("Myocardial_infarction", HEART), ("Tar", TAR))
+LEADS = (("Heart_attack", "Heart attack", 1), ("Burns", "Burns", 0))
+HAS_ZSTD = zim._library() is not None
+
+
+def zstd(data):
+    """A frame that is not packed, which is allowed."""
+    return b"\x28\xb5\x2f\xfd\xa0" + struct.pack("<I", len(data)) + struct.pack("<I", 1 | len(data) << 3)[:3] + data
+
+
+def pack(how=1, pages=PAGES, leads=LEADS):
+    """The smallest library file that has everything the reader looks at."""
+    blobs = [html.encode() for _name, html in pages]
+    places, at = [], 4 * (len(blobs) + 1)
+    for blob in [*blobs, b""]:
+        places.append(at)
+        at += len(blob)
+    inside = struct.pack(f"<{len(places)}I", *places) + b"".join(blobs)
+    cluster = bytes([how]) + {1: lambda: inside, 4: lambda: lzma.compress(inside), 5: lambda: zstd(inside)}[how]()
+    entries = [struct.pack("<HBcIII", 0, 0, b"C", 0, 0, number) + name.encode() + b"\0" + name.replace("_", " ").encode() + b"\0" for number, (name, _html) in enumerate(pages)]
+    entries += [struct.pack("<HBcII", 0xFFFF, 0, b"C", 0, to) + url.encode() + b"\0" + title.encode() + b"\0" for url, title, to in leads]
+    kinds = b"text/html\0\0"
+    urls = 80 + len(kinds)
+    first = urls + 8 * len(entries)
+    starts = [first + sum(map(len, entries[:number])) for number in range(len(entries))]
+    where = first + sum(map(len, entries))
+    end = where + 8 + len(cluster)
+    head = struct.pack("<IHH16sIIQQQQIIQ", zim.MAGIC, 6, 1, b"x" * 16, len(entries), 1, urls, 0, where, 80, 0, 0, end)
+    data = head + kinds + struct.pack(f"<{len(starts)}Q", *starts) + b"".join(entries) + struct.pack("<Q", where + 8) + cluster
+    return data + hashlib.md5(data).digest()
+
+
+class Here(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.reference = Reference(self.home / "reference.db")
+        self.books = self.reference.books
+        self.books.folder.mkdir()
+
+    def file(self, data):
+        path = self.home / "some.zim"
+        path.write_bytes(data)
+        return path
+
+    def fill(self, slug="medicine", **more):
+        return self.books.keep(slug, self.file(pack(**more)), "2026-10")
+
+
+class FileTests(Here):
+    def test_every_way_of_packing(self):
+        for how in (1, 4, 5):
+            if how == 5 and not HAS_ZSTD:
+                continue
+            with self.subTest(how), Zim(self.file(pack(how))) as book:
+                pages = list(book.pages())
+                self.assertEqual([(each.title, each.kind) for each in pages], [("Burn", "text/html"), ("Myocardial infarction", "text/html"), ("Tar", "text/html"), ("Heart attack", "redirect"), ("Burns", "redirect")])
+                self.assertEqual(book.blob(0, 1).decode(), HEART)
+
+    def test_a_damaged_file_is_refused_and_never_read_outside_itself(self):
+        good = pack()
+        for data in (b"", b"ZIM", b"\0" * 200, good[:79], good[:300]):
+            with self.subTest(len(data)), self.assertRaises(ZimError):
+                with Zim(self.file(data)) as book:
+                    for each in list(book.pages()):
+                        book.blob(max(each.cluster, 0), max(each.blob, 0))
+        for at in range(24, len(good) - 16, 7):  # any byte may be wrong: an error in words, or a text that is wrong
+            broken = bytearray(good)
+            broken[at] ^= 0xFF
+            with contextlib.suppress(ZimError), Zim(self.file(bytes(broken))) as book:
+                for number in range(min(book.entries, 10)):
+                    each = book.entry(number)
+                    book.blob(each.cluster, each.blob)
+
+    @unittest.skipUnless(HAS_ZSTD, "no libzstd here")
+    def test_unpacking_has_a_limit(self):
+        self.assertEqual(zim.unpack_zstd(zstd(b"a" * 1000)), b"a" * 1000)
+        with self.assertRaisesRegex(ZimError, "too large"):
+            zim.unpack_zstd(zstd(b"a" * 1000), 999)
+        for data in (b"", b"nonsense", zstd(b"a" * 1000)[:500]):
+            with self.subTest(data[:9]), self.assertRaises(ZimError):
+                zim.unpack_zstd(data)
+
+
+class LookTests(Here):
+    def test_the_passage_that_answers(self):
+        self.assertEqual(self.fill(), 3)
+        first = self.reference.search("how do I treat a burn")[0]
+        self.assertEqual((first["set"], first["title"], first["heading"]), ("medicine", "Burn", "Management"))
+        self.assertIn("cool running water", first["text"])
+        self.assertNotIn("[12]", self.reference.search("burn")[0]["text"])
+
+    def test_another_name_leads_there(self):
+        self.fill()
+        first = self.reference.search("symptoms of a heart attack")[0]
+        self.assertEqual((first["title"], first["heading"]), ("Myocardial infarction", "Symptoms"))
+        self.assertIn("blood stops", self.reference.search("what is a heart attack?")[0]["text"])
+
+    def test_reading_on(self):
+        self.fill()
+        first = self.reference.search("burn")[0]
+        self.assertGreater(first["id"], FIRST)
+        page = self.reference.page(first["id"])
+        self.assertIn("## Management", page["text"])
+        self.assertNotIn("Smith", page["text"])
+        self.assertIsNone(page["next"])
+        short = self.reference.page(first["id"], 50)
+        self.assertIn("Blisters", self.reference.page(short["next"], 50)["text"])
+        for wrong in (FIRST + 99 * books.PARTS, 7 * FIRST + books.PARTS, 5):
+            with self.assertRaises(ReferenceProblem):
+                self.reference.page(wrong)
+
+    def test_the_manual_comes_before_an_article_of_the_same_name(self):
+        self.fill()
+        self.reference._keep("man", "Manual pages", "", 1, "", [("tar(1)", "tar(1)", [("Options", [], "-x, --extract: extract files from an archive")])], [("tar", "tar(1)", "")])
+        self.assertEqual(self.reference.search("tar extract")[0]["set"], "man")
+        self.assertEqual(self.reference.search("symptoms of a heart attack")[0]["set"], "medicine")
+        self.assertEqual({each["set"] for each in self.reference.search("tar", "medicine")}, {"medicine"})
+        self.assertEqual({each["set"] for each in self.reference.search("tar", "man")}, {"man"})
+
+    def test_several_libraries_and_one_less(self):
+        self.fill()
+        self.fill("travel", pages=(("Pokhara", "<h1>Pokhara</h1><p>A town at a lake.</p>"),), leads=())
+        self.assertEqual([each["slug"] for each in self.reference.sets()], ["medicine", "travel"])
+        found = self.reference.search("Pokhara")[0]
+        self.assertIn("lake", self.reference.page(found["id"])["text"])
+        self.assertTrue(self.reference.remove("travel"))
+        self.assertFalse(self.reference.remove("travel"))
+        self.assertEqual(self.reference.search("Pokhara"), [])
+        self.assertEqual([each.name for each in sorted(self.books.folder.iterdir())], ["medicine.db", "medicine.zim"])
+
+    def test_a_file_that_is_none_changes_nothing(self):
+        self.fill()
+        with self.assertRaises(BookProblem):
+            self.books.keep("medicine", self.file(b"<html>not found</html>" * 20), "2026-11")
+        self.assertEqual(self.reference.search("burn")[0]["title"], "Burn")
+
+
+class NetTests(Here):
+    """The server is a stand-in that breaks off."""
+
+    def setUp(self):
+        super().setUp()
+        self.data, self.asked, self.most = pack(), [], 400
+        self.sum = hashlib.sha256(self.data).hexdigest()
+        patch = mock.patch.object(books, "open_url", self.open)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def open(self, request, timeout):
+        address, start = request.full_url, int((request.get_header("Range") or "bytes=0-")[6:-1])
+        self.asked.append((address, start))
+        if address.endswith("/"):
+            body = b'<a href="wikipedia_en_medicine_nopic_2026-09.zim"> <a href="wikipedia_en_medicine_nopic_2026-10.zim"> <a href="wikipedia_en_medicine_maxi_2026-11.zim">'
+        elif address.endswith(".sha256"):
+            body = f"{self.sum}  name.zim\n".encode()
+        else:
+            answer = io.BytesIO(self.data[start : start + self.most])
+            return self.dress(answer, 206 if start else 200, len(self.data) - start, address)
+        return self.dress(io.BytesIO(body), 200, len(body), address)
+
+    @staticmethod
+    def dress(answer, status, length, address):
+        answer.status, answer.headers, answer.geturl = status, {"Content-Length": str(length)}, lambda: address
+        return answer
+
+    def test_it_goes_on_where_it_broke_off(self):
+        self.assertEqual(self.books.add("medicine"), 3)
+        self.assertGreater(len([start for _address, start in self.asked if start]), 1)
+        self.assertEqual(self.reference.sets()[0]["release"], "2026-10")
+        self.assertEqual(self.books.add("medicine"), 0, "the newest is here")
+        self.assertEqual([each.name for each in sorted(self.books.folder.iterdir())], ["medicine.db", "medicine.zim"])
+
+    def test_it_gives_up_when_nothing_comes_and_keeps_what_came(self):
+        self.most = 0
+        with mock.patch.object(books.time, "sleep") as slept, self.assertRaisesRegex(BookProblem, "goes on from there"):
+            self.books.add("medicine")
+        self.assertEqual(slept.call_count, 7)
+
+    def test_a_file_with_another_checksum_is_thrown_away(self):
+        self.sum = "0" * 64
+        with self.assertRaisesRegex(BookProblem, "as it was published"):
+            self.books.add("medicine")
+        self.assertEqual(list(self.books.folder.iterdir()), [])
+
+    def test_the_command(self):
+        app = SimpleNamespace(reference=self.reference)
+        for command, says in (({"reference_command": "add", "sets": ["medicine"]}, "3 articles"), ({"reference_command": "", "json": False, "credits": True}, "CC BY-SA"), ({"reference_command": "remove", "sets": ["medicine"]}, "removed")):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(reference_cli._reference(app, SimpleNamespace(**command)), 0)
+            self.assertIn(says, out.getvalue())
+
+
+@unittest.skipUnless(os.environ.get("SAKURA_ZIM"), "reads a real library with SAKURA_ZIM=FILE")
+class RealTests(unittest.TestCase):
+    def test_every_part_can_be_read(self):
+        with Zim(Path(os.environ["SAKURA_ZIM"])) as book:
+            for number in range(book.clusters):
+                self.assertTrue(book.cluster(number))
+
+
+if __name__ == "__main__":
+    unittest.main()

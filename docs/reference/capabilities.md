@@ -419,7 +419,7 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `reference.read` | Read on in the documentation, from a passage that reference.search found. | `id`\* | read | no |
-| `reference.search` | Look in the manuals and programming documentation kept on this computer: commands and their options, languages, libraries. Works without internet. | `query`\*, `set`, `limit` | read | no |
+| `reference.search` | Look in what is kept on this computer to look things up: manuals of commands, programming documentation, and the encyclopedia, medicine, travel or repair guides if the user has them. Works without internet. | `query`\*, `set`, `limit` | read | no |
 
 ## reminder
 

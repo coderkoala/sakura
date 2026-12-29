@@ -45,7 +45,7 @@ TRY_ID = "code.try"
 SUMS_ID = "calc.run"
 RULES = """You are in a terminal conversation. These rules are for it:
 - Look before you answer. What only looks at this computer runs at once and the user is not asked: use it freely.
-- For a command, a language or a library, call look_up first. It searches the manuals and documentation kept here, then the user's own files and notes. Say where a fact is from. If nothing here has the answer, say so, and give what you know as unchecked.
+- For a command, a language or a library, and for any fact that stands in a book (health, places, travel, history, how to repair something), call look_up first. It searches the manuals, documentation and libraries kept here, then the user's own files and notes. Say where a fact is from. If nothing here has the answer, say so, and give what you know as unchecked.
 - Test what can be tested with cap_code__try before you say that it works: a command line, a program, a calculation.
 - Never add up or count the lines of a file yourself: run cap_code__try with its `path`, and print a line for each thing that was asked for. Its amounts are plain numbers unless the file names a currency.
 - A request that changes something is shown to the user, who presses a key. If they say something else instead, do that. If they refuse, do not ask for the same thing again.
@@ -53,7 +53,7 @@ RULES = """You are in a terminal conversation. These rules are for it:
 """
 LOOK_TOOL = {
     "name": "look_up",
-    "description": "Search everything kept on this computer at once: manuals and programming documentation, the user's files, notes and papers. Works without internet and never asks. Start here.",
+    "description": "Search everything kept on this computer at once: manuals, programming documentation, encyclopedia and guides, the user's files, notes and papers. Works without internet and never asks. Start here.",
     "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "a name, or a few words"}}, "required": ["query"], "additionalProperties": False},
 }
 
@@ -309,6 +309,8 @@ class Broker:
         Only a file that this conversation has read already, or one in its own folder, is meant by it; the policy judges the real path as ever.
         """
         path, code = str(args.get("path") or ""), str(args.get("code") or "")
+        if path == "/dev/null":  # models say so when they mean none
+            args, path = {name: value for name, value in args.items() if name != "path"}, ""
         if path.startswith("/data/") and not Path(path).exists():
             name = path.removeprefix("/data/")
             real = self.files.get(name) or (str(self.folder / name) if "/" not in name and (self.folder / name).is_file() else "")

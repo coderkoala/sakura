@@ -216,6 +216,7 @@ class TryTests(Talking):
         self.use("files.read", path="../notes.txt")
         self.assertIn("the gate is blue", self.use("code.try", code=show, path="/data/notes.txt")["text"])
         self.assertIn("the gate is blue", self.use("code.try", code=show)["text"])
+        self.assertIn("42", self.use("code.try", code="print(6 * 7)", path="/dev/null")["text"])
 
     def test_that_name_opens_no_private_place(self):
         self.use("files.read", path="~/.ssh/id_rsa")

@@ -86,6 +86,29 @@ sakura reference update               # when you are online again
 connection nor a model. When you ask Sakura about a command or a language, she looks there first and says where a fact is from.
 The texts come from [devdocs.io](https://devdocs.io); `sakura reference --credits` names who wrote them and their licences.
 
+### Whole libraries
+
+For the day when the internet is gone: an encyclopedia, medicine, travel, repair. They come from [kiwix.org](https://kiwix.org), whole and packed.
+
+```bash
+sakura reference add travel medicine  # goes on where it broke off when you type it again
+sakura reference find emergency number in Norway
+sakura reference find --in medicine how do I treat a burn
+sakura reference remove travel
+```
+
+| Name | What it is | Download |
+| --- | --- | --- |
+| `medicine` | Wikipedia's articles on medicine | 1.0 GB |
+| `wikipedia-simple` | Wikipedia in simple English | 1.1 GB |
+| `wikipedia` | the articles of Wikipedia that are read most | 3.5 GB |
+| `travel` | Wikivoyage | 0.3 GB |
+| `repair` | iFixit's repair guides | 4.3 GB |
+| `cooking`, `gardening`, `house` | questions and answers from Stack Exchange | 0.2, 0.9 and 2.1 GB |
+
+Text only: pictures in them are not shown. Sakura makes an index of every word once, which takes some more room and a few seconds to minutes. An encyclopedia
+is no doctor: in an emergency call for help first.
+
 ## Search everything
 
 ```bash
