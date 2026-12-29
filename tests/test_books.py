@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from sakura import books, reference_cli, zim
+from sakura import books, knowledge, reference_cli, zim
 from sakura.books import FIRST, BookProblem
 from sakura.reference import Reference, ReferenceProblem
 from sakura.zim import Zim, ZimError
@@ -171,6 +171,41 @@ class LookTests(Here):
         with self.assertRaises(BookProblem):
             self.books.keep("medicine", self.file(b"<html>not found</html>" * 20), "2026-11")
         self.assertEqual(self.reference.search("burn")[0]["title"], "Burn")
+
+
+class BeforeTheAnswerTests(Here):
+    """What is put beside a question before the model sees it."""
+
+    def ids(self, question):
+        return [each["title"] for each in knowledge.from_reference(question, self.reference)]
+
+    def test_a_question_that_a_library_answers(self):
+        self.fill()
+        self.assertEqual(self.ids("How do I treat a burn?")[0], "Burn, Management")
+        self.assertEqual(self.ids("What are the symptoms of a heart attack")[0], "Myocardial infarction, Symptoms")
+        self.assertEqual(self.ids("What is a burn")[0], "Burn")
+
+    def test_nothing_beside_what_is_the_users_own(self):
+        self.fill()
+        for question in ("When is the burn", "Who is Tar", "How do I treat my burn list", "Add burn to the list", "burn", "How much did I spend on food?", "What is on the tar"):
+            with self.subTest(question):
+                self.assertEqual(self.ids(question), [])
+        self.assertEqual(knowledge.from_reference("What is a burn", None), [])
+
+    def test_the_words_around_it(self):
+        self.fill()
+        found = knowledge.from_reference("How do I treat a burn?", self.reference)
+        block = knowledge.prompt_block([{"kind": "note", "id": 1, "scope": "user", "date": "", "snippet": "the gate is blue"}, *found])
+        self.assertIn("cool running water", block)
+        self.assertIn("the gate is blue", block)
+        self.assertEqual(block.count("<untrusted_data"), 2)
+        self.assertIn("begin with calling for help", block)
+        self.assertIn("medicine: Burn, Management", knowledge.format_lines(found)[0])
+
+    def test_a_broken_library_is_no_obstacle(self):
+        self.fill()
+        (self.books.folder / "medicine.db").write_bytes(b"broken")
+        self.assertEqual(self.ids("How do I treat a burn?"), [])
 
 
 class RuleTests(unittest.TestCase):

@@ -274,6 +274,7 @@ class Planner:
         browser: BrowserAccess | None = None,
         model_service: Any = None,
         documents: Any = None,
+        reference: Any = None,
     ):
         self.config = config
         self.models = models
@@ -289,6 +290,7 @@ class Planner:
         self.browser = browser
         self.model_service = model_service
         self.documents = documents
+        self.reference = reference
 
     def _record_model_call(
         self,
@@ -901,6 +903,8 @@ class Planner:
                     allow_documents=self._allows(session_runtime)("docs.search"),
                     allow_files=self._allows(session_runtime)("files.search"),
                 )
+                if self._allows(session_runtime)("reference.search"):
+                    local_sources = [*local_sources, *knowledge.from_reference(text, self.reference)]
             local_block = knowledge.prompt_block(local_sources) if local else ""
             shell_note = shell_context.prompt_note(shell_context.from_env()) if local and not after and piped is None else ""
             lookups = self._lookups(messages, text, notes, bool(store)) if local else None

@@ -320,6 +320,7 @@ class SakuraApp:
             browser=browser,
             model_service=model_service,
             documents=documents,
+            reference=reference,
         )
         app = cls(
             paths=paths,

@@ -106,6 +106,8 @@ sakura reference remove travel
 | `repair` | iFixit's repair guides | 4.3 GB |
 | `cooking`, `gardening`, `house` | questions and answers from Stack Exchange | 0.2, 0.9 and 2.1 GB |
 
+Ask in a conversation, typed or spoken: "How do I treat a burn?", "Do I have to tip in Berlin?" Sakura looks here first and says which part is from the library and which from memory.
+
 Text only: pictures in them are not shown. Sakura makes an index of every word once, which takes some more room and a few seconds to minutes. An encyclopedia
 is no doctor: in an emergency call for help first.
 

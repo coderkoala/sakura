@@ -78,6 +78,8 @@ def _stem(word: str) -> str:
             if len(word) > 3 and word[-1] == word[-2] and word[-1] not in "aeiouls":
                 word = word[:-1]
             break
+    if len(word) < 5:  # Ram is not Ramaswamy
+        return rf"{re.escape(word)}{word[-1:]}?(?:s|es|ed|ing)?\b"
     return re.escape(word[: max(5, len(word) - 2)] if len(word) > 5 else word)
 
 
@@ -86,7 +88,7 @@ HEADINGS = (
     (re.compile(r"treat\w*|cure\w*|heal\w*|help|remed\w+"), re.compile(r"\b(?:treatments?|management|first aid|therapy|care)\b")),
     (re.compile(r"symptoms?|signs?|recogni[sz]e"), re.compile(r"\b(?:symptoms?|signs|presentation)\b")),
     (re.compile(r"side|effects?"), re.compile(r"\b(?:adverse|side) effects\b")),
-    (re.compile(r"dos(?:e|es|age)|much"), re.compile(r"\b(?:dos(?:e|es|age|ing)|overdose)\b")),
+    (DOSE := re.compile(r"dos(?:e|es|age)|much|maximum"), re.compile(r"\b(?:dos(?:e|es|age|ing)|overdose)\b")),
     (re.compile(r"causes?|caused"), re.compile(r"\bcauses?\b")),
     (re.compile(r"prevent\w*|avoid\w*"), re.compile(r"\bprevention\b")),
 )
@@ -99,6 +101,7 @@ def _best(parts: Passages, terms: list[str], intro: bool) -> tuple[int, set[str]
         return 0, set()
     looks = [(term, re.compile(rf"\b{_stem(term)}"), re.compile(rf"\b{re.escape(term)}\b"), [title for asked, title in HEADINGS if asked.fullmatch(term)]) for term in terms]
     best, most, covered = 0, -99.0, set()
+    begins = None if any(DOSE.fullmatch(term) for term in terms) else parts[0][0]  # how much is safe is not a matter for an introduction
     for number, (heading, _anchors, text) in enumerate(parts):
         inside, above, total, about = text.lower(), heading.lower(), 0.0, set()
         for term, like, same, titles in looks:
@@ -106,6 +109,8 @@ def _best(parts: Passages, terms: list[str], intro: bool) -> tuple[int, set[str]
             if count or over:
                 about.add(term)
             total += 10 * bool(count or over) + 8 * over + 3 * bool(same.search(inside) or same.search(above)) + min(count, 4) * 0.5
+        if about and heading == begins and number < 6:  # the beginning of an article says it in plain words, and what follows is for those who know more
+            total += 10
         total -= number * 0.02 + 8 * bool(ASIDE.search(above) and not any(term in above for term in terms))
         if total > most:
             best, most, covered = number, total, about

@@ -190,6 +190,8 @@ class ArgSpec:
                 )
             return value
         if self.type == "int":
+            if isinstance(value, str) and re.fullmatch(r"-?\d{1,18}", value):  # small models put numbers in quotes
+                value = int(value)
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ArgValidationError(f"argument {name!r} must be an integer")
             if self.min_value is not None and value < self.min_value:

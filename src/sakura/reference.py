@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS names_slug ON names (slug);
 CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5 (title, heading, body, tokenize = 'porter unicode61');
 """
 # Words of a question that say nothing about what to look for.
-EMPTY = frozenset("a an and are can do does for from get how i in into is it my of on or that the there this to use using what when where which why with you your me show tell about make someone somebody anyone person happens".split())
+EMPTY = frozenset("a an and are can do does for from get how i in into is it my of on or that the there this to use using what when where which why with you your me show tell about make someone somebody anyone person happens who whom whose".split())
 
 
 BADGE = re.compile(r"<details class=\"baseline-indicator.*?</details>", re.S)  # since when browsers have it, above every page of MDN
@@ -326,6 +326,19 @@ class Reference:
 
         # What is called so counts more. Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
         return sorted([*found, *self.books.search(telling, shelves, 3)], key=says, reverse=True)[:limit]
+
+    def sure(self, question: str, limit: int = 2, alone: bool = False) -> list[dict[str, Any]]:
+        """Passages that very likely answer this, or none: what the question names has an article or a manual page, and it speaks of most of the words."""
+        telling = [word for word in dict.fromkeys(re.findall(r"\w+", question.lower().replace("_", " "))) if word not in EMPTY]
+        if not (1 if alone else 2) <= len(telling) <= 10:
+            return []
+
+        def speaks(each: dict[str, Any]) -> bool:
+            text = f"{each['title']} {each['heading']} {each['text']}".lower()
+            covered = each.get("covers", sum(1 for word in telling if re.search(rf"\b{_stem(word)}", text)))
+            return bool(each.get("named")) and covered >= max(1 if alone else 2, 0.6 * len(telling))
+
+        return [each for each in self.search(question, "", 4) if speaks(each)][:limit]
 
     def _passages(self, query: str, only: str = "", limit: int = 6) -> list[dict[str, Any]]:
         """The best passages: what is called exactly so first, then what has all the words, then what has some."""

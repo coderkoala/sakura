@@ -21,6 +21,7 @@ MAX_SCAN_BYTES = 6 * 1024 * 1024
 MAX_SCAN_SECONDS = 0.35
 MAX_DEPTH = 4
 MAX_SNIPPET = 240
+MAX_PASSAGE = 900
 SKIP_DIRS = frozenset({
     "node_modules", "__pycache__", "venv", "dist", "build", "target", "coverage",
     "htmlcov", "site-packages", ".git", ".hg", ".svn",
@@ -358,6 +359,29 @@ def gather(
     return sources[:MAX_SOURCES]
 
 
+ASKS = re.compile(r"\s*(?:what|how|which|who|when|where|why|is|are|do|does|did|can|could|should|may|must|tell me|explain|symptoms|side effects|first aid)\b", re.I)
+WHAT_IS = re.compile(r"\s*(?:what(?:'s| is| are)|explain|tell me about) (?:an? |the )?[\w-]+(?: mean)?\s*[?.!]?\s*", re.I)
+OWN = re.compile(r"\b(?:my|mine|our|ours|we|today|tomorrow|yesterday|tonight|this week|you|your)\b", re.I)
+
+
+def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
+    """What the manuals and libraries on this computer say about a question of general knowledge. A small model rarely thinks of looking there itself."""
+    if reference is None or not (ASKS.match(question) or question.rstrip().endswith("?")) or OWN.search(question) or len(question) > 200:
+        return []
+    try:
+        # "When is the dentist" is about the calendar of the user, and "who is Ram" about their people. "What is a migraine" is not.
+        found = reference.sure(question, alone=bool(WHAT_IS.fullmatch(question)))
+    except Exception:  # a broken library must not stand in the way of an answer
+        return []
+    results = []
+    for each in found:
+        lines = each["text"].splitlines()
+        plain = "\n".join(line for line in lines if not line.lstrip().startswith("|")).strip()  # the table beside an article
+        title = each["title"] + (f", {each['heading']}" if each["heading"] and each["heading"] != each["title"] else "")
+        results.append({"kind": "reference", "id": each["id"], "set": each["set"], "title": title, "snippet": _compact(plain if len(plain) > 80 else each["text"], MAX_PASSAGE)})
+    return results
+
+
 def format_lines(sources: list[dict[str, Any]]) -> list[str]:
     """What the user sees beneath the answer, with path/line and date for each source."""
     lines: list[str] = []
@@ -368,6 +392,8 @@ def format_lines(sources: list[dict[str, Any]]) -> list[str]:
         if kind == "note":
             location = f"note {source.get('id')} ({source.get('scope') or 'user'})"
             lines.append(f"  {location} {date}: {snippet}".rstrip())
+        elif kind == "reference":
+            lines.append(f"  {source.get('set')}: {source.get('title')} [{source.get('id')}]: {snippet}")
         elif kind == "document":
             location = f"{source.get('path')}:{source.get('start_line')}-{source.get('end_line')}"
             lines.append(f"  {location} ({date}): {snippet}")
@@ -379,6 +405,15 @@ def format_lines(sources: list[dict[str, Any]]) -> list[str]:
 
 def prompt_block(sources: list[dict[str, Any]]) -> str:
     """Trusted instruction plus the gathered sources in one untrusted-data fence."""
+    said = [each for each in sources if each.get("kind") == "reference"]
+    sources = [each for each in sources if each.get("kind") != "reference"]
+    if said:
+        block = fence_untrusted("reference", "\n\n".join(f"[{each['id']}] {each['set']}: {each['title']}\n{each['snippet']}" for each in said), max_chars=2400)
+        own = prompt_block(sources)
+        return (f"{own}\n\n" if own else "") + (
+            f"Sakura looked this up in the manuals and libraries kept on this computer:\n{block}\n"
+            "Sakura: When a passage answers the question, answer from it and name it in a few words, such as \"the medical library says\". What you add from memory, call that. "
+            "When none answers it, do not mention them." + (" If somebody is hurt or in danger now, begin with calling for help." if any(each["set"] == "medicine" for each in said) else ""))
     if not sources:
         return ""
     lines: list[str] = []
