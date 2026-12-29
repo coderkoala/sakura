@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips.
 - New: `sakura chat`, the conversation in pi's interface, with every tool that Sakura has. `q` approves, `w` denies, `e` says what to do instead. Looking at this computer needs no yes. When pi or the model cannot start, the built-in conversation opens.
 - The keys `q`, `w` and `e` work in the built-in conversation too. `y` and `n` still do.
 - New: `sakura reference`, manuals and programming documentation that are kept on this computer and searched without internet or a model.

@@ -52,6 +52,23 @@ sakura receipt esewa.png                  # amount, day and shop; --yes makes it
 
 Text in pictures is recognised by `tesseract` on this computer.
 
+## Making pictures
+
+Sakura draws new pictures from words, on this computer and without internet. It is a separate install of 6.6 GB, and it needs a graphics chip with Vulkan and 8 GB of free memory.
+
+```bash
+bash scripts/install-paint.sh             # once; run it again when the connection broke off
+sakura paint "a red fox in a snowy forest at dusk, storybook illustration" --shape wide
+sakura paint "a shop sign that says 'SAKURA TEA', evening light, photo" --size large --name sign
+```
+
+Or say it: "Make me a picture of a lighthouse in a storm". She asks first. Pictures land in `Pictures/Sakura`, nothing is written over, and `sakura undo` puts the last one in the trash.
+
+- On a laptop with two graphics chips she draws on the one that shares the main memory, so the language model goes on answering. Measured on a Radeon 780M: 27 seconds for `small` (512), 49 for a wide `medium`, 94 for `large` (1024).
+- With only one graphics card, a picture needs 5.5 GB free on it. When the language model holds the card, she says so and draws nothing.
+- `--json` shows the number of a picture. The same number with slightly other words gives a similar picture. The same person or figure in many pictures is not possible yet.
+- She does not know what you or your friends look like. The words you gave are written into the file, so look at that before you pass a picture on.
+
 ## People in photos
 
 This finds out who is in which photo, on this computer only. It is a separate install of about 270 MB, and it looks at

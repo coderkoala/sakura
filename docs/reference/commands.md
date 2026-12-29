@@ -102,6 +102,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`never`](#sakura-never) | what Sakura may never open, index, send or show: a path or words; without: the list |
 | [`nudges`](#sakura-nudges) | reminders before a trip: papers, packing, check-in, when to leave; --yes sets them |
 | [`pages`](#sakura-pages) | keep the text of a web page, to read it later without a connection |
+| [`paint`](#sakura-paint) | draw a new picture from words, on this computer, into Pictures/Sakura |
 | [`palette`](#sakura-palette) | one window over all that is kept here and all commands |
 | [`paper`](#sakura-paper) | a question to a contract or policy, answered with the passages: sakura paper lease.pdf 'how much notice' |
 | [`permissions`](#sakura-permissions) | show policy/approval rules |
@@ -2379,6 +2380,18 @@ Keep only the passages with some words, as highlights: sakura pages clip ADDRESS
 | --- | --- |
 | `ADDRESS` |  |
 | `WORDS ...` |  |
+
+## `sakura paint`
+
+Draw a new picture from words, on this computer, into Pictures/Sakura.
+
+| Argument | Meaning |
+| --- | --- |
+| `WORDS` | what is to be seen, and the style: "a tea house on a green hill, watercolour" |
+| `--shape square\|wide\|tall` |  |
+| `--size small\|medium\|large` |  |
+| `--name NAME` | a short name for the file |
+| `--number NUMBER` | the number of an earlier picture, to draw nearly the same one with other words (--json shows it) |
 
 ## `sakura palette`
 

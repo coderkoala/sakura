@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 260 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 261 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -18,7 +18,7 @@ is `external` can be allowed beforehand in a few cases: see [Privacy and safety]
 
 An argument with `*` is needed.
 
-[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [camera](#camera) · [captures](#captures) · [chance](#chance) · [code](#code) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reference](#reference) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
+[backup](#backup) · [battery](#battery) · [brief](#brief) · [calc](#calc) · [calendar](#calendar) · [camera](#camera) · [captures](#captures) · [chance](#chance) · [code](#code) · [commitments](#commitments) · [contacts](#contacts) · [disk](#disk) · [docs](#docs) · [drafts](#drafts) · [files](#files) · [focus](#focus) · [git](#git) · [goals](#goals) · [history](#history) · [keys](#keys) · [ledger](#ledger) · [log](#log) · [lookup](#lookup) · [mail](#mail) · [media](#media) · [memory](#memory) · [money](#money) · [nepal](#nepal) · [network](#network) · [numbers](#numbers) · [pa](#pa) · [packages](#packages) · [pdf](#pdf) · [persona](#persona) · [pictures](#pictures) · [plan](#plan) · [player](#player) · [ports](#ports) · [power](#power) · [privacy](#privacy) · [programs](#programs) · [project](#project) · [radio](#radio) · [records](#records) · [reference](#reference) · [reminder](#reminder) · [renewals](#renewals) · [repos](#repos) · [review](#review) · [routine](#routine) · [screen](#screen) · [service](#service) · [shell](#shell) · [sound](#sound) · [spending](#spending) · [system](#system) · [temperature](#temperature) · [tidy](#tidy) · [time](#time) · [todo](#todo) · [tools](#tools) · [trash](#trash) · [trust](#trust) · [undo](#undo) · [voice](#voice) · [waiting](#waiting) · [watchers](#watchers) · [wellbeing](#wellbeing) · [windows](#windows)
 
 ## backup
 
@@ -331,6 +331,12 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `persona.list` | List installed local personas/skills and what each is for. |  | read | no |
 | `persona.show` | Show the instructions of one installed local persona/skill (read-only). | `name`\* | read | no |
+
+## pictures
+
+| Capability | What it does | Arguments | Risk | Asks |
+| --- | --- | --- | --- | --- |
+| `pictures.make` | Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. It cannot change a picture that is there, and it does not know what the user or their friends look like. | `words`\*, `shape`, `size`, `name`, `number` | modify | model |
 
 ## plan
 

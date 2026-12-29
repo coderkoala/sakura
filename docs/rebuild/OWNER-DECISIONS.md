@@ -63,4 +63,5 @@ conversation. This file records them; code and tests that follow them are in the
 
 - **`sakura chat`:** "build the harness for core sakura interactive as a pi fork as well", sharing nothing with `sakura code`, with all tools. "approve, deny, and steer should be q w e." "It needs fallback. Local lookups can be done without approval."
 - **Without internet:** "Improve the way the AI can reach more info, esp for documentations, all local. Think if the internet went down". First answer: `sakura reference` and `code.try`.
-- **Pictures:** the owner asked for image generation and training LoRAs for consistency. Next.
+- **Pictures:** the owner asked for image generation and training LoRAs for consistency. Pictures: `pictures.make` (`paint.py`). LoRAs: not yet tried.
+- **Voice calibration:** a session with real voices, the owner's or anybody's, comes later and when the owner says so. The tests with synthetic voices prove nothing about real ones; nothing more is built on them.

@@ -1,4 +1,4 @@
-"""`sakura scan`, `sakura receipt` and `sakura media`."""
+"""`sakura scan`, `sakura receipt`, `sakura media` and `sakura paint`."""
 
 import sys
 from datetime import datetime, timezone
@@ -11,6 +11,7 @@ from .cli_common import _add_json, _emit_json
 from .contacts import city_today
 from .filing import FilingError
 from .checkups import _human_bytes
+from .paint import SHAPES, SIZES
 from .pictures import media, receipt, scan
 from .records import RecordError
 from .shelving import FROM
@@ -38,6 +39,14 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("source", nargs="?", default="Downloads", choices=FROM)
     _add_json(sp)
     sp.set_defaults(func=lambda app, args: _run(app, args, "media.shelve", {"source": args.source}))
+    sp = sub.add_parser("paint", help="draw a new picture from words, on this computer, into Pictures/Sakura")
+    sp.add_argument("words", help="what is to be seen, and the style: \"a tea house on a green hill, watercolour\"")
+    sp.add_argument("--shape", choices=tuple(SHAPES), default="square")
+    sp.add_argument("--size", choices=tuple(SIZES), default="medium")
+    sp.add_argument("--name", help="a short name for the file")
+    sp.add_argument("--number", type=int, help="the number of an earlier picture, to draw nearly the same one with other words (--json shows it)")
+    _add_json(sp)
+    sp.set_defaults(func=lambda app, args: _run(app, args, "pictures.make", {name: getattr(args, name) for name in ("words", "shape", "size", "name", "number")}))
 
 
 def _cmd_scan(app: SakuraApp, args: Any) -> int:

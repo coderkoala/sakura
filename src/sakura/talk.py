@@ -598,7 +598,7 @@ def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, An
 
 
 LETTERS = ("drafts.write", "drafts.change")
-NEW_FILES = {"files.write", "files.copy", "files.to_pdf", "files.pack", "media.convert"}  # these made one new file, and taking them back only puts that in the trash
+NEW_FILES = {"files.write", "pictures.make", "files.copy", "files.to_pdf", "files.pack", "media.convert"}  # these made one new file, and taking them back only puts that in the trash
 KEEP_IT = re.compile(r"(?:yes |okay |ok |good |great |perfect |now |please )*(?:save|keep) (?:it|that|this)(?: please| now| like that| like this)?")  # a yes to a question about keeping a text
 # Said twice past the question, it is about something else: "I have a headache".
 ELSEWHERE = re.compile(r"(?!.*\b(?:think|guess|agree|said|say|mean|know|sure|suppose|believe|want|like|would|yes|no)\b)(?:i|i'm|i've|my|we|we're|he|she|they|there's|the)\b(?: \S+){2,}")
@@ -613,7 +613,7 @@ WORKED_OUT = {
     "reminder.set": {"when", "alarm", "every", "between"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
-    "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"}, "todo.board_add": {"what", "more"},
+    "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"}, "pictures.make": {"words", "shape", "size"}, "todo.board_add": {"what", "more"},
 }
 
 

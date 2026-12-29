@@ -79,7 +79,7 @@ At first, nothing does. This is the whole list:
 | `sakura mail newsletters --leave` | after your yes, each time | the request to be taken off that list |
 | [MCP servers](guide/web-and-programs.md#tools-from-other-programs-mcp-servers) | after `sakura mcp trust` | whatever that program does. Sakura cannot see it |
 | [Cloud model](models.md#a-cloud-model) | when you name it in the question | the question |
-| Setup scripts (`browser setup`, `code setup`, `chat setup`, `install-faces.sh`, `install-nepali.sh`, `install-voice.sh`) | when you run them | downloads |
+| Setup scripts (`browser setup`, `code setup`, `chat setup`, `install-faces.sh`, `install-nepali.sh`, `install-paint.sh`, `install-voice.sh`) | when you run them | downloads |
 
 The microphone is off until you run `sakura talk`, `sakura voice record` or `sakura listen on`. [Speech](guide/talking.md) becomes text on this computer, in a program
 without a network. The sound is not kept, and what is said without Sakura's name is dropped.

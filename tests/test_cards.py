@@ -43,6 +43,7 @@ ASKED = {
     "sound.output": {"name": "speakers"},
     "files.copy": {"path": "~/Documents/a.txt", "folder": "~/Downloads"},
     "files.to_pdf": {"path": "~/Documents/a.txt"},
+    "pictures.make": {"words": "a tea house on a green hill, watercolour"},
     "files.print": {"path": "~/Documents/a.txt"},
     "files.stop_printing": {},
     "files.move": {"path": "~/Documents/a.txt", "folder": "~/Documents/old"},
@@ -235,7 +236,7 @@ class CardTests(LibraryCase):
         for tool, args in ASKED.items():
             if tool.startswith("pdf.") and not shutil.which("pdfunite") or tool == "files.to_pdf" and not (shutil.which("soffice") and shutil.which("bwrap")):
                 continue
-            with self.subTest(tool):
+            with self.subTest(tool), mock.patch("sakura.paint.missing", return_value=""):
                 self.cards(tool, json.loads(json.dumps(args).replace("~", str(self.home)).replace("UID", self.uid)))
 
     def test_files_are_named_in_their_order(self):
