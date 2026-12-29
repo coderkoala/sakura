@@ -336,7 +336,40 @@ def _names_a_day(what: str) -> bool:
 _REPEAT_END = re.compile(r",? (?:for (?:the next |another )?(?P<count>[\w-]+) (?P<unit>times|days?|weeks?|months?)|(?P<times>[\w-]+) times|(?:until|till) (?:next )?(?P<day>(?:mon|tues|wednes|thurs|fri|satur|sun)day))(?=$|,? to )", re.I)
 
 
+_ABOUT = re.compile(r"^(?P<lead>(?:please )?(?:(?:can|could) you )?remind me )(?P<when>(?:(?!to\b)[^ ]+ ){0,6}?)(?:about|(?<=remind me )of) (?!(?:it|that|this|them|those|these|him|her|how|what|when|why|who|where)\b)", re.I)
+_AGAIN_LATER = re.compile(r"(?:please )?(?:(?:remind|tell) me (?:again |about (?:it|that) (?:again )?|of (?:it|that) (?:again )?)|snooze (?:(?:it|that|the reminder) )?)(?P<when>(?:in|for|at|tomorrow|tonight) ?.*)", re.I)
+_REMINDER_WHEN = re.compile(r"(?:when|what time|what day) (?:is|are) (?:the |my )(?P<what>.+?) reminder(?: set)?(?: for)?|when (?:do|will|are) you (?:going to )?remind(?:ing)? me (?:about|of|to) (?P<what2>.+)", re.I)
+_REMIND_NO_MORE = re.compile(r"(?:please )?(?:stop reminding me|(?:don't|do not) remind me(?: any ?more)?|no longer remind me) (?:to|about|of) (?P<what>.+?)(?: any ?more| again)?", re.I)
+
+
+def again_later(text: str) -> str | None:
+    """When, in "remind me again in an hour" and "snooze that for ten minutes"."""
+    if not (match := _AGAIN_LATER.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I))):
+        return None
+    return re.sub(r"^for ", "in ", match["when"].lower())
+
+
+def reminder_when(text: str) -> str | None:
+    """Which reminder, in "when is the gas bill reminder"."""
+    match = _REMINDER_WHEN.fullmatch(re.sub(r"[?.!]*$", "", re.sub(r"^(when|what time)'s\b", r"\1 is", text.strip().replace("’", "'"), flags=re.I)))
+    return (match["what"] or match["what2"]) if match else None
+
+
+def remind_no_more(text: str) -> str | None:
+    match = _REMIND_NO_MORE.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip().replace("’", "'"), flags=re.I))
+    return match["what"] if match and not re.fullmatch(r"(?:it|that|this|anything|everything|them)", match["what"], re.I) else None
+
+
 def reminder(text: str) -> dict[str, Any] | None:
+    """The same for "remind me about the gas bill on Friday", which has no verb."""
+    if (match := _ABOUT.match(text.strip())) is None:
+        return _with_an_end(text)
+    found = _with_an_end(f"{match['lead']}{match['when']}to zzz {text.strip()[match.end():]}")
+    what = re.sub(r"^zzz (?:the |my )?", "", found["message"], flags=re.I) if found else ""
+    return {**found, "message": what[:1].upper() + what[1:]} if found and what else None
+
+
+def _with_an_end(text: str) -> dict[str, Any] | None:
     """One reminder, also one that repeats and has an end: "every day at eight for two weeks"."""
     plain = re.sub(r"(?:,? please)?[.!?]*$", "", text.strip(), flags=re.I)
     if not re.search(r"\bevery\b", plain, re.I) or not re.search(r"\b(?:for|until|till|times)\b", plain, re.I):
@@ -615,6 +648,7 @@ def moves(text: str, now: datetime) -> tuple[str, date | None, tuple[int, int, s
     """What, the new day, and the new hour, minute and "am", "pm" or nothing, in "move lunch with Asha to Friday at one"."""
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)
     said = re.sub(r"(?<=\d)(?=[ap]m\b)", " ", said, flags=re.I)
+    said = nth_day(re.sub(rf"\bto (?=the {_ORDINAL}(?: at .+)?$)", "on ", said, flags=re.I), now.date())
     match = _MOVES.fullmatch(said)
     what = (match["what"] or match["what2"]) if match else ""
     if not what or _NOT_ONE.search(what) or len(what.split()) > 9:

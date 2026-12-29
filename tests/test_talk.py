@@ -1957,6 +1957,49 @@ class ApprovalTests(TalkCase):
         self.assertEqual(talking.answer("What's half of 750?"), "Half of 750 is 375.")
         self.assertEqual(talking.session.asked, [])
 
+    def test_one_reminder_by_its_name(self):
+        talking = self.talk("Yes.", session=Session())
+        coming = lambda: [str(each["payload"]["message"]) for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder"]  # noqa: E731
+        self.assertRegex(talking.answer("Remind me about the gas bill on the fifth."), r"^I will remind you on \w+ 5 \w+ at 9 AM: Gas bill\.$|^I will remind you (?:today|tomorrow) at 9 AM: Gas bill\.$")
+        self.assertRegex(talking.answer("When is the gas bill reminder?"), r"^Gas bill: .* at 9 AM\.$")
+        self.assertRegex(talking.answer("Change the gas reminder to the sixth."), "^I will remind you .* at 9 AM instead: Gas bill")
+        talking.answer("Remind me to stretch every hour.")
+        self.assertRegex(talking.answer("When is the stretch reminder?"), "^Stretch: .*, and it repeats")
+        self.assertRegex(talking.answer("Stop reminding me to stretch."), "^Cancelled: Stretch")
+        self.assertEqual(coming(), ["Gas bill"])
+        self.assertEqual(talking.session.asked, [])
+
+    def test_a_reminder_that_just_came(self):
+        talking = self.talk(session=Session())
+        talking.answer("Remind me again in an hour.")
+        self.assertEqual(len(talking.session.asked), 1)  # nothing came yet, so nobody knows what is meant
+        job = self.app.jobs.submit_reminder("Call the bank", due_at="+5m")
+        now = datetime.now(timezone.utc)
+        self.app.db.conn.execute("UPDATE jobs SET state = 'succeeded', finished_at = ? WHERE id = ?", ((now - timedelta(hours=3)).isoformat(), job["id"]))
+        talking.answer("Snooze that for ten minutes.")
+        self.assertEqual(len(talking.session.asked), 2)  # that was this morning
+        self.app.db.conn.execute("UPDATE jobs SET finished_at = ? WHERE id = ?", ((now - timedelta(minutes=2)).isoformat(), job["id"]))
+        self.assertRegex(talking.answer("Snooze that for ten minutes."), "^I will remind you .*: Call the bank\\.$")
+        self.assertEqual(len(talking.session.asked), 2)
+
+    def test_habits_and_a_mail_address(self):
+        talking = self.talk("Yes.", session=Session())
+        self.assertEqual(talking.answer("I meditated today."), "Noted: meditation, today.")
+        self.assertEqual(talking.answer("How often did I meditate this week?"), "Meditation: on 1 day this week.")
+        talking.answer("Hari's email is hari at example dot org.")
+        self.assertEqual([each["emails"] for each in self.app.contacts.list()], [["hari@example.org"]])
+        self.assertEqual(talking.session.asked, [])
+
+    def test_reminders_that_only_sound_alike(self):
+        now = datetime(2026, 12, 30, 12)
+        for text, message in (("remind me to ask about the rent on friday", "Ask about the rent"), ("remind me about lunch at one pm", "Lunch"), ("Remind me to think of a plan tomorrow", "Think of a plan"), ("remind me about it at five", None)):
+            with self.subTest(text):
+                self.assertEqual((said.reminder(said.next_hour(text, now)) or {}).get("message"), message)
+        self.assertIsNone(said.remind_no_more("Don't remind me about that"))
+        self.assertIsNone(told.habit("I exercised my right"))
+        self.assertIsNone(told.mail("Hari's email is broken"))
+        self.assertEqual(said.moves("Move lunch to the sixth at one", now), ("lunch", date(2027, 1, 6), (1, 0, "")))
+
     def test_off_a_list_by_a_part_of_its_name(self):
         for each in ("Balloons and decorations", "Party hats", "Paper plates", "Paper cups"):
             talk.board(self.app, "Party", add=[each])

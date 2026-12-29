@@ -1606,6 +1606,14 @@ class Talk:
             return self._now("time.every", args, "")
         if (what := said.no_longer(text)) and has("time.not_every") and each_day.known(what):
             return self._now("time.not_every", {"what": what}, f"I no longer show you {each_day.known(what)[0]} by myself.")  # type: ignore[index]
+        if (when := said.again_later(text)) and has("reminder.set") and (what := self._just_rang()):
+            plain = f"Remind me {when} to {what}"
+            if args := said.reminder(plain) or said.reminder(said.next_hour(plain, datetime.now())):
+                return self._remind({**args, "message": what})
+        if (what := said.reminder_when(text)) and (one := self._the_one(f"{what} reminder")):
+            return f"{one['title']}: {_told(one['at'].astimezone(timezone.utc).isoformat())}{', and it repeats' if one['repeats'] else ''}."
+        if (what := said.remind_no_more(text)) and has("reminder.cancel") and (one := self._the_one(f"{what} reminder")):
+            return self._call_off(one)
         if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
         if (later := said.unseen(text)) and has("reminder.set"):
@@ -1724,6 +1732,8 @@ class Talk:
             text = f"{whose}'s number is {match[1]}"
         if (found := told.phone(text)) and has("contacts.edit") and (done := self._about(found[0], "phone", found[1], f"number is {found[1]}")):
             return done
+        if (found := told.mail(text)) and has("contacts.edit") and (done := self._about(found[0], "email", found[1], f"mail address is {found[1]}")):
+            return done
         if (born := told.birthday(text, city_today())) and has("contacts.edit") and (done := self._about(born[0], "birthday", f"{born[1]:%m-%d}", f"birthday is {born[1]:%-d %B}")):
             return done
         if (bill := told.bill(text, city_today())) and has("records.add"):
@@ -1746,6 +1756,10 @@ class Talk:
             return self._last_dose(what, medicines.get(what.lower()))
         if (did := told.counted(text)) and has("records.log"):
             return self._counted(*did)
+        if (what := told.habit(text)) and has("records.log") and not ((kept := self._measure(what)) and kept["kind"] == "measure"):
+            return self._went(what)
+        if (often_ := told.how_often(text)) and (kept := self._measure(often_[0])):
+            return self._how_often(kept, often_[1])
         if (what := told.went(text)) and has("records.log"):
             return self._went(what)
         if (name := told.own_name(text)) and name == own_name(self.app):
@@ -1866,6 +1880,11 @@ class Talk:
             return f"How far was it? Say, for example: {told.EXAMPLE[what]}."
         return self._now("records.log", {"what": str(kept["id"]) if kept else what, **({} if kept else {"kind": "habit"})}, f"Noted: {what.lower()}, today.")
 
+    def _how_often(self, kept: dict[str, Any], when: str) -> str:
+        first, last = asked.window(when, date.today())
+        days = {each["on_date"] for each in self.app.records.log_of(kept["id"]) if first.isoformat() <= each["on_date"] <= last.isoformat()}
+        return f"{kept['title']}: on {len(days)} day{'' if len(days) == 1 else 's'} {when}."
+
     def _sum(self, what: str, kept: dict[str, Any] | None) -> str:
         today = [each for each in self.app.records.log_of(kept["id"]) if each["on_date"] == city_today().isoformat() and each["value"]] if kept else []
         names = {each["note"] for each in today}
@@ -1962,6 +1981,14 @@ class Talk:
                 return f"The alarm rings {every}{_told(made[0]['due_at'])}{last}. Leave the computer on and awake."
             done = f"I will remind you {every}{_told(made[0]['due_at'])}{last}: {args['message']}." if made else "The reminder is set."
         return done
+
+    def _just_rang(self) -> str:
+        """The message of the last reminder that came within the hour: that is what "again" and "snooze that" are about."""
+        since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        rang = [(str(each.get("finished_at") or each["updated_at"]), str(each["payload"]["message"])) for each in self.app.jobs.list("succeeded", limit=100)
+                if each["kind"] == "reminder" and not str(each["payload"]["message"]).startswith("The timer for ")]
+        when, what = max(rang, default=("", ""))
+        return what if when >= since else ""
 
     def _the_one(self, what: str) -> dict[str, Any] | None:
         """The one coming event or reminder that these words fit. Of an event that repeats nobody knows whether one time or all are meant."""

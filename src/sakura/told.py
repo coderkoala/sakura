@@ -113,6 +113,37 @@ def units(count: float, unit: str) -> str:
 
 MY_NAME = "The user's name is "  # how the note begins that keeps it
 _IS_MY_NAME = re.compile(r"(?:(?:hi|hello|hey|by the way|and),? )*(?:my (?:full )?name is|my name's) (?P<name>[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,3})[.!]?", re.S)
+_HABIT = re.compile(r"i(?:'ve| have)? (?:just |already )?(?P<did>meditated|exercised|worked out|stretched|journaled|did (?:my |some )?(?:yoga|exercises?|meditation|stretching|a workout|my workout))(?: today| this morning| this evening| tonight| just now| again)*")
+_HABITS = {"meditated": "Meditation", "exercised": "Exercise", "worked out": "Workout", "stretched": "Stretching", "journaled": "Journal"}
+_HOW_OFTEN = re.compile(r"how (?:often|many times) (?:did i|have i) (?P<do>[a-z]+(?: (?:out|yoga|my exercises))?) (?P<when>this week|this month|last week)")
+_DO = {"meditate": "Meditation", "meditated": "Meditation", "exercise": "Exercise", "exercised": "Exercise", "work out": "Workout", "worked out": "Workout", "stretch": "Stretching", "stretched": "Stretching", "journal": "Journal", "do yoga": "Yoga", "done yoga": "Yoga",
+       "run": "Run", "walk": "Walk", "walked": "Walk", "swim": "Swim", "swum": "Swim"}
+_MAIL = re.compile(rf"(?:please )?(?:save |note |add )?{_POSSESSIVE} (?:new )?(?:e-?mail|mail)(?: address)?(?:,? is|:|,)? (?P<mail>[^ @]+@[^ @]+\.[a-z]{{2,10}}|[a-z0-9][a-z0-9 ]*? at [a-z0-9-]+(?: dot [a-z0-9]+){{1,3}})")
+
+
+def habit(text: str) -> str | None:
+    """What was done, as the title of a habit: "I meditated today"."""
+    if not (match := _HABIT.fullmatch(_plain(text))):
+        return None
+    done = re.sub(r"^did (?:my |some |a )?", "", match["did"])
+    return _HABITS.get(done) or {"exercises": "Exercise", "exercise": "Exercise"}.get(done, done.capitalize())
+
+
+def how_often(text: str) -> tuple[str, str] | None:
+    """Of which habit it is asked, and for when."""
+    match = _HOW_OFTEN.fullmatch(_plain(text).rstrip("?"))
+    return (name, match["when"]) if match and (name := _DO.get(match["do"])) else None
+
+
+def mail(text: str) -> tuple[str, str] | None:
+    """Whose mail address, and the address, also when it is spoken: "hari at example dot org"."""
+    match = _MAIL.fullmatch(_plain(text))
+    if not match or (name := _name(match)) is None:
+        return None
+    address = match["mail"] if "@" in match["mail"] else re.sub(r" ", "", match["mail"].replace(" dot ", ".").replace(" at ", "@", 1))
+    return (name, address) if re.fullmatch(r"[a-z0-9][\w.+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)+", address) else None
+
+
 _WENT = re.compile(r"i(?:'ve| have)? (?:just )?(?:went|been|gone) for an? (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| this evening| just now)?")
 
 

@@ -156,7 +156,7 @@ def sunset(text: str, today: date) -> str | None:
     return f"The sun {'rises' if rises else 'sets'} at about {up if rises else down:%-H:%M} in {town}{' tomorrow' if tomorrow else ' today'}."
 
 
-def _window(when: str, today: date) -> tuple[date, date]:
+def window(when: str, today: date) -> tuple[date, date]:
     monday, first = today - timedelta(days=today.weekday()), today.replace(day=1)
     before = first - timedelta(days=1)
     return {"today": (today, today), "yesterday": (today - timedelta(days=1),) * 2, "this week": (monday, today), "last week": (monday - timedelta(days=7), monday - timedelta(days=1)),
@@ -169,7 +169,7 @@ def spent(text: str, rows: Iterable[dict[str, Any]], today: date) -> str | None:
     if not match or not match["what"] and match["when"] in (None, "today", "this week", "this month"):  # those have their answer already
         return None
     when = match["when"] or "this month"
-    first, last = _window(when, today)
+    first, last = window(when, today)
     asked = set((match["what"] or "").split()) - {"the", "my", "a", "an", "our"}
     sums: dict[str, float] = {}
     for each in rows:
