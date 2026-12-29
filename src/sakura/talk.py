@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from collections import deque
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -83,6 +84,7 @@ LIMITS = (
 SLOWLY = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:(?:say|repeat|read) (?:that|it)(?: again)?(?: a (?:bit|little))?|once more|again)(?: but)?(?: a (?:bit|little))? (?:slower|more slowly|slowly)(?: please)?")
 WORN_OUT = re.compile(r"i(?:'m| am)(?: feeling)?(?: (?:so|very|really|a bit|a little|quite|just|pretty|too))* (?P<how>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight| right now| now)?|i feel(?: (?:so|very|really|a bit|a little|quite))* (?P<how2>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight)?")
 SAD = re.compile(r"i(?:'m| am| feel| am feeling|'m feeling)(?: (?:so|very|really|a bit|a little|quite|just|pretty|kind of))* (?:sad|down|low|lonely|unhappy|miserable)(?: today| tonight| right now| now)?")
+THAT_TIMER = re.compile(r"(?:please )?(?:cancel|stop|turn off|delete|end) the (?:(?P<name>.+?) (?:one|timer)|timer for the (?P<name2>.+?))(?: please)?")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
 WHO = re.compile(r"who are you|what are you|what is your name|what's your name|are you there|how are you(?: doing)?(?: today)?")
 MORNING = re.compile(r"good morning")
@@ -729,6 +731,7 @@ class Talk:
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
         self._own = ""  # the owner's name as it was heard last, while it may still have to be spelled
+        self._answers: deque[str] = deque(maxlen=6)  # what she said last, for "the second one"
         self._awaited: tuple[str, datetime] | None = None  # what "before that" means
         self._number_of = ""  # whose number she has just asked for
         self._unanswered: tuple[str, dict[str, Any], str] | None = None  # what she asked, when a question came instead of a yes
@@ -1032,6 +1035,10 @@ class Talk:
                 self._agreed = str(payload.get("capability_id") or "") if said else self._agreed
                 self._wanted = "" if said else self._wanted  # from here on it is being done: a change after that is a request of its own
                 return said
+            if BYE.fullmatch(words(asked or heard)):
+                self.ears.say(["I leave that, then."])
+                self._next = "Goodbye."
+                return False
             again = self._read_again = bool(WHAT.fullmatch(words(asked or heard)) or READS_IT.fullmatch(words(asked or heard)))
             if not asked and self._all_mine and TELLS.match(words(heard)):
                 later = True
@@ -1229,6 +1236,7 @@ class Talk:
             self.tell("sakura", f"Something went wrong in Sakura itself: {type(exc).__name__}: {exc}")
         if done is not None:
             self._changes, self._wanted = False, ""
+            self._answers.append(done)
             self.tell("sakura", done)
             self.say(done)
             return done
@@ -1259,6 +1267,7 @@ class Talk:
         if note:
             said, aloud = f"{note} {truth.without_claims(said)}".strip(), truth.without_claims(aloud)
         self.tell("sakura", said)
+        self._answers.append(said)
         if self._next is None and result.status != "cancelled":
             if result.status == "succeeded":
                 self._say_rest(aloud, note)
@@ -1703,7 +1712,10 @@ class Talk:
 
     def _with_a_file(self, text: str) -> str | None:
         """A file that its name makes plain. She says which one she found, and asks, but nobody waits for a model."""
-        meant = filed.wanted(text, Path.home(), self._last_file)
+        before = self._last_file
+        if (chosen := filed.nth(text, list(self._answers), Path.home())) is not None:
+            text, before = chosen
+        meant = filed.wanted(text, Path.home(), before)
         if meant is None or not self.app.registry.has(meant.tool):
             return None
         capability, ctx = self.app.registry.get(meant.tool), self.app.executor.context()
@@ -1911,6 +1923,9 @@ class Talk:
         """"Add five minutes" and "stop the timer", when just one is running."""
         if (done := self._timer_waits(text)) is not None:
             return done
+        if (match := THAT_TIMER.fullmatch(words(text))) and (name := match["name"] or match["name2"]) in self._timers() and self.app.registry.has("reminder.cancel"):
+            row = next(each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and each["payload"].get("message") == f"The timer for the {name} is over")
+            return self._now("reminder.cancel", {"what": str(row["id"])}, f"The timer for the {name} is off.")
         more, off = more_time(text), TIMER_OFF.fullmatch(words(text)) is not None
         if more is None and not off:
             return None
@@ -2286,6 +2301,8 @@ class Talk:
             if self._next is None:
                 return
             text = self._next or self._go_ahead()
+        if text:
+            self._leaving = self._all_mine  # said goodbye, also at a question
 
     def _take_up(self) -> None:
         """After the question that came between: what she had asked before, once. Not when it was done meanwhile."""

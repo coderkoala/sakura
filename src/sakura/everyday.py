@@ -45,7 +45,8 @@ SLEPT = re.compile(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |mu
 PACKING = re.compile(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
 BUY = re.compile(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
 NEXT = re.compile(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
-RAIN = re.compile(r"(?:will it|is it going to|does it look like) rain(?: here)?(?: today| tonight| this (?:morning|afternoon|evening|week)| later)?|do i need (?:an umbrella|a raincoat|a jacket)(?: today| tomorrow)?")
+RAIN = re.compile(r"(?:will it|is it going to|does it look like) rain(?: here)?(?: today| tonight| this (?:morning|afternoon|evening|week)| later)?|(?:do i need|should i (?:take|wear|bring)|will i need) (?:an umbrella|a raincoat|a jacket|a coat)(?: today| tomorrow| with me)?")
+DOWNLOADED = re.compile(r"what (?:did i|have i) (?:last )?download(?:ed)?(?: last| most recently)?|what (?:is|was) (?:my|the) (?:last|latest|newest) download")
 SINCE = re.compile(r"how (?:many days|long)(?: is it)?(?: left)? (?:until|till|to|before) (?P<day>christmas(?: day)?|(?:the )?new year(?:'s day)?)")
 
 
@@ -240,6 +241,15 @@ def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
 
 
 CHANGED = re.compile(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:work on|change|edit)(?: (?P<when2>today|yesterday|this week))?")
+
+
+def _downloaded(output: dict[str, Any]) -> str | None:
+    names = [each["name"] for each in output["items"]]
+    if not names:
+        return None
+    at = datetime.fromisoformat(output["items"][0]["at"]).astimezone()
+    more = f" Before that: {' and '.join(names[1:3])}." if len(names) > 1 else ""
+    return f"The last was {names[0]}, {_day_of(at).replace('Today', 'today')} at {at:%H:%M}.{more}"
 
 
 def _changed(when: str, today: date) -> Callable[[dict[str, Any]], str | None]:
@@ -563,6 +573,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.list", {"kind": "owed"}, _debts(bool(match["mine"])))
     if match := THERE.fullmatch(plain):
         return _there(match)
+    if DOWNLOADED.fullmatch(plain):
+        return Everyday("files.recent", {}, _downloaded)
     if match := CHANGED.fullmatch(plain):
         when = match["when"] or match["when2"] or "today"
         return Everyday("files.recent", {"folder": "all", "days": {"today": 1, "yesterday": 2}.get(when, 7)}, _changed(when, today))

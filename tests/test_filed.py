@@ -55,6 +55,14 @@ class FiledTests(unittest.TestCase):
         self.assertEqual(self.meant("Copy it to my downloads.", last)[1]["folder"], "Downloads")
         self.assertIsNone(self.meant("How big is it?", self.home / "gone.txt"))
 
+    def test_one_of_those_that_were_just_named(self):
+        answer = "3 files, the newest first: holiday (1).jpg, holiday.jpg, report draft.txt."
+        for text, says, name in (("Open the last one.", "Open it.", "report draft.txt"), ("How big is the second one?", "How big is it?", "holiday.jpg"), ("Copy the first file to my documents.", "Copy it to my documents.", "holiday (1).jpg")):
+            said, path = filed.nth(text, [answer, "holiday.jpg is 3 kilobytes."], self.home)
+            self.assertEqual((said, path.name), (says, name))
+        for text, before in (("Open the fifth one.", answer), ("Open the last one.", "Friday at 10.30 or Monday."), ("Open Firefox.", answer), ("Open the first one.", "budget.txt")):
+            self.assertIsNone(filed.nth(text, [before], self.home), text)
+
     def test_spoken(self):
         app = make_app(self.home)
         self.addCleanup(app.close)

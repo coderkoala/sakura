@@ -843,7 +843,7 @@ def doing_capabilities() -> list[Capability]:
         look("files.recent", "The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: \"the pdf I downloaded yesterday\". Names and times only.",
              {"folder": ArgSpec("str", "which one, or all, else Downloads", choices=(*PLACES, EVERYWHERE)), "ending": ArgSpec("str", "only this kind, such as pdf", pattern=r"\.?[A-Za-z0-9]{1,8}"),
               "words": ArgSpec("str", "only names with these words", max_length=100), "days": ArgSpec("int", "not older than this, else 30", min_value=1, max_value=3660)},
-             "read names of files", _recent, lambda ctx, args, output: [f"- {each['name']} ({_local(each['at'])}): {each['path']}" for each in output["items"]] or [f"Nothing like that is in {output['folder']}."],
+             "read names of files", _recent, lambda ctx, args, output: [f"- {each['name']}, {_local(each['at'])}, in {Path(each['path']).parent.name}" for each in output["items"]] or [f"Nothing like that is in {output['folder']}."],
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),
         make("reminder.set", "Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For \"remind me to ...\", not the calendar.",
              {"message": ArgSpec("str", "what to be reminded of, in the owner's words and in the language of this request", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),

@@ -288,6 +288,20 @@ class PastTheQuestionTests(TalkCase):
         for answer in ("I think so.", "I said ten.", "I would like that."):
             self.assertFalse(talk.TELLS.match(talk.words(answer)), answer)
 
+    def test_goodbye_at_an_open_question(self):
+        talking = self.talk("Goodbye.", session=Session())
+        talking._all_mine = True
+        with mock.patch.object(talk, "by_voice", return_value=(True, [])):
+            self.assertFalse(talking.approve({"capability_id": "reminder.set", "preview": {"effect": "remind you", "mutates": True}, "args": {}}))
+        self.assertEqual((talking._next, self.mouth.spoken[-1]), ("Goodbye.", "I leave that, then."))
+
+    def test_one_timer_of_two_is_ended_by_its_name(self):
+        talking = self.talk(session=Session())
+        talking.answer("Set a timer for the washing, forty minutes.")
+        talking.answer("Set a timer for the rice, twelve minutes.")
+        self.assertEqual(talking.answer("Cancel the washing one."), "The timer for the washing is off.")
+        self.assertEqual((talking._timers(), talking.session.asked), (["rice"], []))
+
     def test_files_that_were_changed(self):
         now = datetime.now().astimezone()
         rows = [{"name": name, "path": name, "at": (now - timedelta(days=days)).isoformat()} for name, days in (("a.txt", 0), ("b.txt", 0), ("c.txt", 1))]

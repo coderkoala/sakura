@@ -19,6 +19,8 @@
 - Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
 - "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
 - A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
+- After an answer with files, "open the last one", "how big is the second one" and "copy the first one to my documents" need no model. "What did I download last?" names the file and its time once, not the name twice.
+- "Cancel the washing one" ends that timer, and "goodbye" ends the conversation also while "Shall I?" is open.
 - "I need to call the plumber, the dentist and my sister" makes three tasks at once, and "I called the dentist" ticks one off.
 - "Which of my files did I change today?" is looked up at once in Downloads, Desktop, Documents and Pictures (the model took 42 seconds and did not know). "I called the dentist" while "Shall I?" is open is kept, and she says that it comes next.
 - "How long until my flight on the ninth of January at six in the morning?" is worked out at once (it took the model 33 seconds), and "remind me three hours before that" knows what is meant.

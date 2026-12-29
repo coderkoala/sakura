@@ -114,3 +114,33 @@ def wanted(text: str, home: Path, last: Path | None = None) -> Wanted | None:
 def _place(said: str, home: Path) -> Path | None:
     plain = re.sub(r"^(?:the|my|our) | folder$", "", " ".join(said.lower().split()))
     return place if plain in PLACES and (place := home / PLACES[plain]).is_dir() else None
+
+
+_NTH = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "4th": 3, "fifth": 4, "5th": 4, "last": -1}
+_THE_NTH = re.compile(rf"\bthe (?P<nth>{'|'.join(_NTH)}) (?:one|file)\b", re.I)
+
+
+def nth(text: str, answers: list[str], home: Path) -> tuple[str, Path] | None:
+    """ "Open the second one" after an answer that names several files: the sentence with "it", and the file. The names are taken in the order in which they were told.
+    An answer about one file in between does not count: "the first one" is still the first of the list."""
+    if not (match := _THE_NTH.search(text)):
+        return None
+    files: list[Path] | None = None
+    for answer in reversed(answers):
+        if not re.search(r"\.\w{2,5}\b", answer):
+            if "?" not in answer and not re.search(r"\b(?:left it|won't)\b", answer):
+                return None  # about something else since
+            continue
+        files = _all(home) if files is None else files
+        at: dict[str, tuple[int, list[Path]]] = {}
+        for each in files:
+            if each.name in answer and each.is_file():
+                at.setdefault(each.name, (answer.index(each.name), []))[1].append(each)
+        names = sorted((name for name in at if not any(name != other and name in other and at[other][0] <= at[name][0] < at[other][0] + len(other) for other in at)), key=lambda name: at[name][0])
+        if len(names) < 2:
+            continue
+        place = _NTH[match["nth"].lower()]
+        if place >= len(names) or len(same := at[names[place]][1]) != 1:
+            return None  # there is no such one, or two files have this name
+        return f"{text[:match.start()]}it{text[match.end():]}", same[0]
+    return None
