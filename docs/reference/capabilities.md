@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 251 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 253 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -522,6 +522,7 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `time.convert` | Convert a clock time or date-time from one time zone to another (default: this computer's zone). | `when`\*, `from_zone`\*, `to_zone` | read | no |
+| `time.each_day` | What is looked up and shown by itself every day, as time.every has set it up, and when. |  | read | no |
 | `time.every` | Look something up and show it by itself every day or on some days: "every morning at eight tell me the weather and my appointments". Not for a sentence to be reminded of. | `wants`\*, `at`\*, `days`\* | modify | model |
 | `time.later` | Do one of these later and not now: "lock the screen in five minutes", "stop the music in half an hour". | `what`\*, `when`\* | modify | model |
 | `time.not_every` | Stop something that is shown by itself every day, which time.every has set up. | `what` | modify | model |
@@ -573,6 +574,7 @@ An argument with `*` is needed.
 | `voice.actions` | Show deterministic action suggestions (tasks with deadlines and explicit capture lines) from recent local voice/phone transcripts. | `days`, `on`, `source`, `limit` | read | no |
 | `voice.keep` | Keep what the owner just dictated as a voice memo: its words, not the sound. | `text`\*, `seconds` | modify | model |
 | `voice.memos` | Show recent explicit local voice/phone memo transcripts and their action suggestion counts. | `days`, `on`, `source`, `limit` | read | no |
+| `voice.set` | Change how Sakura herself speaks: speed (slow, normal, fast), voice (bella, nicole, sarah, sky, emma, isabella), or reminders read out loud (on, off). | `setting`\*, `value`\* | modify | model |
 
 ## waiting
 

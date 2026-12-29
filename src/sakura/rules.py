@@ -502,7 +502,7 @@ def _tick(app: Any, now: datetime | None) -> int:
         _set(app.db, "rules.state", state)
     from .steady import on_trial, would
 
-    trying = on_trial(app, now)
+    trying, aloud = on_trial(app, now), []
     for rule, each in todo:
         if trying:
             would(app.db, now, rule.name, rule.do, each[1])
@@ -514,6 +514,10 @@ def _tick(app: Any, now: datetime | None) -> int:
             did, why = "failed", str(exc)
         write_log(app.db, now, rule.name, each[1], did, why)
         acted += did != "failed"
+        if did == "told" and rule.when == "time" and rule.do == "run":
+            aloud.append(int(app.db.conn.execute("SELECT max(id) FROM notifications").fetchone()[0]))
+    if app.config.voice_reminders == "on":
+        app.jobs.read_apart(aloud)
     return acted
 
 

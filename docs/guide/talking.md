@@ -110,6 +110,9 @@ sakura listen set name jarvis             # what you call it
 sakura say "Dinner is ready"              # read any text out
 ```
 
+By voice: "speak slower", "speak normally", "use another voice", "use Emma's voice", "read my reminders out loud", "stop reading my reminders out loud". With reminders on, what
+Sakura shows every day ("every morning at eight tell me my tasks") is read out too, except while the screen is locked. `reply` is only changed here, because a spoken yes counts with it.
+
 Long answers are cut after a few sentences, and tables, links and folders are left for the screen. A reminder that looks private is announced without its words.
 
 ## What a spoken yes can do

@@ -660,6 +660,19 @@ class ConversationTests(TalkCase):
             self.talk("Why is the sky blue?", session=session).converse(once=True)
         self.assertEqual(order, ["awake", "asked"])
 
+    def test_a_lookup_does_not_wait_for_a_sleeping_model(self):
+        for text in ("What is due this week?", "What do you show me every morning?", "What do I have tomorrow?"):
+            order, session, awake = [], Session(), threading.Event()
+            ask = session.ask
+            session.ask = lambda *args, **more: order.append("asked") or ask(*args, **more)  # noqa: B023
+            with mock.patch.object(talk.Talk, "_provider", return_value=mock.Mock(is_asleep=lambda: True)), mock.patch.object(self.app.planner, "preload", return_value=lambda: awake.wait(5) and order.append("awake")):  # noqa: B023
+                talking = self.talk(text, session=session)
+                talking.converse(once=True)
+                awake.set()
+                if talking._waking:
+                    talking._waking.join(5)
+            self.assertEqual(order[0], "asked", text)
+
     def test_a_no_after_something_done_at_once_takes_it_back(self):
         session = Session()
         talking = self.talk("Remind me to send the invoice tomorrow at noon.", "No.", "No.", "Goodbye.", session=session)

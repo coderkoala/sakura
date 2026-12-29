@@ -1004,20 +1004,25 @@ class JobManager:
 
     def _ask_apart(self, job_id: str, env: dict[str, str], rings: bool = False) -> bool:
         """A pop-up with buttons waits for an answer, and what the worker started ends with the worker. So it gets a unit of its own."""
-        runner = shutil.which("systemd-run", path=env.get("PATH"))
         if self.repo_root is None:
             return False
         ask = [str(self.repo_root / "bin" / "sakura"), "remind", "--ask", job_id]
+        return self._apart(ask, env) or rings and self._ring_here(ask, env)
+
+    def read_apart(self, notes: list[int]) -> bool:
+        """Read notifications out, one after the other. Only their numbers are on the command line, where others can see it."""
+        return bool(notes) and self.repo_root is not None and self._apart([str(self.repo_root / "bin" / "sakura"), "remind", "--read", ",".join(map(str, notes))], dict(os.environ))
+
+    def _apart(self, ask: list[str], env: dict[str, str]) -> bool:
+        runner = shutil.which("systemd-run", path=env.get("PATH"))
         if env.get("SAKURA_SYSTEMD_RUN") != "1" or not runner:
-            return rings and self._ring_here(ask, env)
+            return False
         kept = [f"--setenv={name}={env[name]}" for name in ("SAKURA_HOME", "SAKURA_DB", "SAKURA_CONFIG") if env.get(name)]
         argv = [runner, "--user", "--collect", "--quiet", "--property=RuntimeMaxSec=12h", *kept, *ask]
         try:
-            if run_process(argv, timeout_s=5.0, env=env).returncode == 0:
-                return True
+            return run_process(argv, timeout_s=5.0, env=env).returncode == 0
         except Exception:
-            pass
-        return rings and self._ring_here(ask, env)
+            return False
 
     @staticmethod
     def _ring_here(ask: list[str], env: dict[str, str]) -> bool:

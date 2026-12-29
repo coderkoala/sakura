@@ -324,7 +324,7 @@ def _search_project_files(roots: list[Path], terms: list[str], limit: int) -> li
 def is_example(path: str | Path) -> bool:
     """A test is full of made-up people, dates and papers. They must not be told as facts about the owner."""
     path = Path(path)
-    return bool({"tests", "test", "fixtures", "__tests__", "testdata"} & {part.lower() for part in path.parts[-6:-1]}) or bool(re.match(r"(?i)(?:test_.*|.*[._]test\.\w+|.*\.spec\.\w+|conftest\.py)$", path.name))
+    return bool({"tests", "test", "fixtures", "__tests__", "testdata", "bench-results", "benchmarks", "evals"} & {part.lower() for part in path.parts[-6:-1]}) or bool(re.match(r"(?i)(?:test_.*|.*heldout.*|.*[._]test\.\w+|.*\.spec\.\w+|conftest\.py)$", path.name))
 
 
 def gather(

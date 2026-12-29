@@ -19,7 +19,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, each_day, filed, keys, music, said, stopwatch, truth
+from . import alarm, each_day, filed, keys, music, own_voice, said, stopwatch, truth
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
@@ -29,7 +29,7 @@ from .everyday import bones, closest, finished, task
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
-from .instant import answer_now, find_match
+from .instant import answer_now, find_match, is_looked_up
 from .phonebox import _boards, board, board_of, list_meant
 from .plans import PLAN_ID
 from .proc import CancelToken
@@ -68,7 +68,7 @@ UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
 ONLY_THAT = re.compile(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
 EVERY_TIME = re.compile(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
-DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every", "voice.set"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -883,7 +883,8 @@ class Talk:
             with suppress(Exception):  # the question itself reports what is wrong
                 self._loads = self.app.planner.preload(True)
             self._wake()
-            while self._waking is not None and self._waking.is_alive() and not token.is_cancelled():
+            waits = self._waking is not None and self._waking.is_alive() and not is_looked_up(self.app, text)
+            while waits and self._waking is not None and self._waking.is_alive() and not token.is_cancelled():
                 self._waking.join(0.05)
         result = self.session.ask(text, cancel_token=token)
         if result.status != "model_unavailable" or not (result.model_start or {}).get("ok"):
@@ -1049,9 +1050,22 @@ class Talk:
         """Do one thing that was said. What Sakura answered."""
         before, rules = self._newest_reminder(), len(self.app.rules.rules)
         said = self._answer(text)
+        self._tuned()
         if not self._offered and self._next is None and (self._newest_reminder() > before or len(self.app.rules.rules) > rules) and (why := timer_is_off(self.app)):
             self._offer_to_wake(why)
         return said
+
+    def _tuned(self) -> None:
+        """Her voice as it is set now: what she says next is already spoken with it."""
+        from .config import ConfigError
+        from .ears import SPEED
+        from .rules import load_rules
+
+        if "undo.last" in self._did:
+            with suppress(ConfigError, OSError):
+                own_voice.refresh(self.app)
+            self.app.rules = load_rules(self.app.paths.rules_path)
+        self.ears.voice, self.ears.speed = self.app.config.voice_voice, SPEED[self.app.config.voice_speed]
 
     def _newest_reminder(self) -> int:
         return self.app.db.conn.execute("SELECT coalesce(max(rowid), 0) FROM jobs WHERE kind = 'reminder'").fetchone()[0]
@@ -1258,6 +1272,10 @@ class Talk:
             return song.answer
         if letters := said.spelling(text):
             return letters
+        if (args := own_voice.wanted(text, self.app.config)) and has("voice.set"):
+            if getattr(self.app.config, f"voice_{args['setting']}") == args["value"]:  # no change, so "undo that" still means the one before
+                return own_voice.answer(None, args, {**args, "same": True})
+            return self._now("voice.set", args, "")
         if (args := said.each_day(text)) and has("time.every") and all(each_day.known(each) for each in args["wants"]):
             return self._now("time.every", args, "")
         if (what := said.no_longer(text)) and has("time.not_every") and each_day.known(what):
@@ -1894,7 +1912,7 @@ class Talk:
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None
-        if result.ok and wanted == "time.every":
+        if result.ok and wanted in ("time.every", "voice.set"):
             return spoken(self.app.registry.get(wanted).answer_fn(self.app.executor.context(), args, result.output))
         if result.ok and wanted == "power.stay":
             return "The computer stays on."

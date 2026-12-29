@@ -128,15 +128,32 @@ def _drop(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"dropped": sorted(fits), "names": names, "_undo": [{"kind": "file_restore", "path": path, "content": before}], "_undo_summary": f"stop showing {names} by itself"}
 
 
+def _set_up(ctx: Any, args: dict[str, Any], output: dict[str, Any]) -> str:
+    heard = "" if ctx is None or ctx.app.config.voice_reminders == "on" else 'It comes on the screen. To hear it too, say: read my reminders out loud.'
+    return " ".join(filter(None, (f"I show you {output['when']}: {_told(output['names'])}.", output["note"], heard)))
+
+
+def _list(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    by_time: dict[str, list[str]] = {}
+    for called, when in _mine(ctx).values():
+        by_time.setdefault(when, []).append(called)
+    return {"items": [{"when": when, "names": names} for when, names in by_time.items()], "aloud": ctx.app.config.voice_reminders == "on"}
+
+
 def each_day_capabilities() -> list[Capability]:
     shared: dict[str, Any] = {"risk": frozenset({"modify"}), "permission": "change your rules", "idempotency": "not safe to repeat", "timeout_s": 15.0, "on_shelf": True, "rollback": "?undo"}
     return [
+        Capability(
+            id="time.each_day", description="What is looked up and shown by itself every day, as time.every has set it up, and when.", args={}, risk=frozenset({"read"}), permission="read your rules", idempotency="safe to repeat", rollback="nothing to undo",
+            timeout_s=10.0, on_shelf=True, preview_fn=lambda args, ctx: {"mutates": False, "effect": "read what is shown every day"}, run_fn=_list, verify_fn=lambda ctx, args, output: VerificationResult(isinstance(output.get("items"), list), "read"),
+            answer_fn=lambda ctx, args, output: [f"{each['when'][0].upper()}{each['when'][1:]}: {_told(each['names'])}." for each in output["items"]] or ["Nothing is shown by itself. To have it, say: every morning at eight tell me my tasks."],
+            examples=tuple((f"what do you {does} me {often}", {}) for does in ("show", "tell") for often in ("every morning", "every day", "every evening", "every week")), phrases=("shown every day", "show me every")),
         Capability(
             id="time.every", description="Look something up and show it by itself every day or on some days: \"every morning at eight tell me the weather and my appointments\". Not for a sentence to be reminded of.",
             args={"wants": ArgSpec("list[str]", "what to look up: weather, my day, tasks, what is due, news, mail, exchange rates, or shopping list", required=True, max_items=6),
                   "at": ArgSpec("str", "the time as 08:00", required=True, pattern=r"(?:[01]\d|2[0-3]):[0-5]\d"), "days": ArgSpec("str", "day, weekday, weekend, or names such as mon thu", required=True, max_length=80)},
             preview_fn=_effect, run_fn=_keep, verify_fn=lambda ctx, args, output: VerificationResult(set(output["rules"]) <= set(load_rules(ctx.app.paths.rules_path).rules), "the rules are in the file"),
-            answer_fn=lambda ctx, args, output: f"I show you {output['when']}: {_told(output['names'])}. {output['note']}".strip(), phrases=("every morning", "every evening", "every day at", "each morning", "daily at"), **shared),
+            answer_fn=_set_up, phrases=("every morning", "every evening", "every day at", "each morning", "daily at"), **shared),
         Capability(
             id="time.not_every", description="Stop something that is shown by itself every day, which time.every has set up.", args={"what": ArgSpec("str", "which, such as weather; else all of it", max_length=100)},
             preview_fn=lambda args, ctx: {"mutates": True, "effect": f"stop showing by itself: {'; '.join(f'{called} {when}' for called, when in _which(ctx, args).values())}"}, run_fn=_drop,

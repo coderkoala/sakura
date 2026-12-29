@@ -432,6 +432,13 @@ def _part_meant(text: str) -> str:
     return parts.pop() if len(parts) == 1 else ""
 
 
+def is_looked_up(app: Any, text: str) -> bool:
+    """Whether `answer_now` is likely to have the answer, so that nobody waits for a model that is still loading. Nothing is run."""
+    text = foreign_money(text)
+    asked = meant(text, city_today())
+    return asked is not None and app.registry.has(asked.capability) or find_match(text, app.registry.list(), require_ready=True) is not None
+
+
 def answer_now(app: Any, text: str) -> InstantAnswer | None:
     """Match, run through the executor, and format a short answer. None means: let the model have the question."""
     started = time.monotonic()

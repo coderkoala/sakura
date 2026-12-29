@@ -16,6 +16,7 @@ from .jobs import JobError, parse_duration_seconds
 from .privacy import redact_secrets
 from .rules import TEMPLATE, check
 from .selfhealth import timer_is_off
+from .talk import locked, pieces, portion, spoken
 
 
 def add_parser(sub: Any) -> None:
@@ -31,6 +32,7 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("--phone", action="store_true", help="on the phone too: sakura phone")
     sp.add_argument("--done", metavar="ID", help="it is done, stop asking again")
     sp.add_argument("--ask", metavar="ID", help="show one with its buttons; for the worker")
+    sp.add_argument("--read", metavar="NUMBERS", help="read notifications out; for the worker")
     sp.add_argument("--drop", metavar="ID", help="cancel one")
     _add_json(sp)
     sp.set_defaults(func=_cmd_remind)
@@ -101,12 +103,31 @@ def _aloud(config: Any, message: str) -> None:
         read_out(config, "Something private is due. It is on the screen." if off_limits(message) or redact_secrets(message)[1] else f"Reminder: {message}")
 
 
+def _read_notes(app: SakuraApp, numbers: str) -> None:
+    """What was looked up for this hour, as speech. It is about the owner's day, so not while the screen is locked."""
+    if app.config.voice_reminders != "on" or locked():
+        return
+    wanted = [int(each) for each in numbers.split(",") if each.isdecimal()]
+    there = {each["id"]: each for each in app.jobs.notifications(500)}
+    parts: list[str] = []
+    for each in (there[number] for number in wanted if number in there):
+        now, later = portion(pieces(spoken(each["body"])))
+        about = each["title"].removeprefix("Sakura: ").replace("-", " ").strip().capitalize()  # the name of the rule: "Your tasks"
+        parts += ["Something private is on the screen."] if off_limits(each["line"]) else [f"{about}:", *now, *(["The rest is on the screen."] if later else [])]
+    if parts:
+        with contextlib.suppress(Exception):
+            read_out(app.config, " ".join(parts))
+
+
 def _cmd_remind(app: SakuraApp, args: Any) -> int:
     try:
         if args.drop:
             job = _which_reminder(app, args.drop)
             app.jobs.cancel(job["id"])
             print(f"Cancelled: {job['payload']['message']}, {_at(job)}.")
+            return 0
+        if args.read:
+            _read_notes(app, args.read)
             return 0
         if args.ask:
             job = app.jobs.get(args.ask)

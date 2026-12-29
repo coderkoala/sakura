@@ -2550,6 +2550,7 @@ Remind me: sakura remind "call home" at 18:00, in 20m, tomorrow 9:30; without wo
 | `--phone` | on the phone too: sakura phone |
 | `--done ID` | it is done, stop asking again |
 | `--ask ID` | show one with its buttons; for the worker |
+| `--read NUMBERS` | read notifications out; for the worker |
 | `--drop ID` | cancel one |
 
 ## `sakura remote`

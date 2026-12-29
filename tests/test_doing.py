@@ -428,6 +428,7 @@ class DoingTests(unittest.TestCase):
         found = gather("when is my passport renewal due, what did we decide in the project notes?", cwd=self.tmp / "project")
         self.assertEqual([Path(each["path"]).name for each in found], ["notes.md"])
         self.assertTrue(is_example("/x/tests/brief.md") and not is_example("/x/src/contest.py"))
+        self.assertTrue(is_example("/x/docs/bench-results/a.json") and is_example("/x/questions/calc-heldout.json") and not is_example("/x/Documents/plan.md"))
 
     def test_the_first_entry_begins_the_record(self):
         for value in ("71", "70.5"):

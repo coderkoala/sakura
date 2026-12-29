@@ -11,6 +11,9 @@
 - "Put the ingredients on my shopping list" takes every line of the recipe. "Move my meeting with Ram an hour later" and "next Tuesday", where it is plain, need no model.
 - A file whose name is plain is found without the model: "copy the household spreadsheet to my downloads", "convert the budget file to PDF", "how big is it". She names the file and asks.
 - "Every morning at eight tell me the weather and my appointments" is set up at once, and "stop telling me the weather every morning" ends it (`time.every`, `time.not_every`). A rule that shows a single sentence no longer shows each letter on a line of its own.
+- "Speak slower", "use another voice" and "read my reminders out loud" work by voice (`voice.set`), at once and with "undo that". What is shown every day is then read out too, one after the other, but not while the screen is locked.
+- "What do you show me every morning?" is looked up (`time.each_day`) and no longer guessed from the conversation.
+- After a pause, a question that needs no language model ("what is due this week?") no longer waits up to 20 seconds for the model to load.
 - A reminder "on the first" comes on the first of the coming month. "Call Ram on January 5th at 4 pm", "Friday at 5 pm" and "next week at 5 pm" were set for today, with the day in the title.
 - "Read it to me", while Sakura waits for a yes, reads it once more. A "yes" after "say go on, and I read it" reads on. "Who is it to?" is answered without a pause.
 - Ctrl-C always stops the waiting for piped text. It could be lost in one unlucky moment.
