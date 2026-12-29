@@ -401,6 +401,23 @@ def _reminder(text: str) -> dict[str, Any] | None:
     return None
 
 
+_HAPPENS = r"(?:when|whenever|as soon as|once|before|if)"
+_UNSEEN = re.compile(rf"(?P<how>{_HAPPENS}) (?P<it>.+?),? to (?P<what>.+)|to (?P<what2>.+?) (?P<how2>{_HAPPENS}) (?P<it2>(?:i|we)(?:'m| am| are| get| leave| arrive| come| go| reach|'re)\b.*)", re.I)
+_YOURS = {"i": "you", "i'm": "you are", "my": "your", "me": "you", "am": "are", "we": "you", "we're": "you are", "our": "your", "myself": "yourself"}
+
+
+def unseen(text: str) -> tuple[str, str] | None:
+    """What to be reminded of, and the moment for it that nobody here can see coming: "when I leave the house"."""
+    match = REMIND.fullmatch(re.sub(r"(?:,? please)?[.!?]*$", "", text.strip().replace("’", "'"), flags=re.I))
+    if not match or not (found := _UNSEEN.fullmatch(match["rest"])):
+        return None
+    how, moment = (found["how"] or found["how2"]).lower(), found["it"] or found["it2"]
+    if how in ("once", "before") and not re.match(r"(?:i|we|he|she|they|it)\b", moment, re.I) or re.match(r"(?:the |my |our )?(?:next )?(?:meeting|appointment|event|call|class|lunch|dinner)\b", moment, re.I):
+        return None  # "once a week", "before the meeting": the calendar knows these
+    said = " ".join(_YOURS.get(each.lower(), each) for each in moment.split())
+    return found["what"] or found["what2"], f"{'when' if how in ('whenever', 'as soon as', 'once', 'before') else how} {said}"
+
+
 _BARE_HOUR = re.compile(r"\bat (?P<h>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?P<m>:[0-5]\d| thirty| fifteen| forty[ -]five)?(?: o'?clock)?(?=,? to |(?: please)?[.!]*$)", re.I)
 
 

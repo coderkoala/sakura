@@ -559,7 +559,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `todo.board` | What is on a shared list, such as Shopping. | `name`\* | read | no |
 | `todo.board_add` | Put things on a shared list, such as Shopping. For things to buy, not a task. All that a dish or a trip needs in one call. | `what`\*, `more`, `name`\* | modify | model |
-| `todo.board_done` | Tick something off a shared list, such as Shopping, once it is bought or taken care of. | `what`\*, `name` | modify | model |
+| `todo.board_done` | Tick something off a shared list, such as Shopping, once it is bought or taken care of, or take it off because it is not wanted. | `what`\*, `name` | modify | model |
 | `todo.next` | Tasks that can be done now, by the time at hand and the place. | `minutes`, `context` | read | no |
 | `todo.plan` | Put due tasks into the free time of today or tomorrow, and say whether they fit. | `day` | read | no |
 | `todo.stale` | Tasks, habits, lists and goals without a sign of life, to keep or drop. |  | read | no |

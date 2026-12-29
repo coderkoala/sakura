@@ -335,6 +335,7 @@ AMENDS = re.compile(
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
 # A no with something after it that was not understood, such as "no, it can" for "no, at ten". "No, thanks" is only a no.
 NOT_THIS = re.compile(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
+_REWORDED = re.compile(r"(?:(?:now|please|and|but|no|okay|ok|can you|could you) )*(?:(?:make|write|put|translate|say|change|rewrite|turn|do|try|shorten|give|add|leave) (?:me )?(?:it|that|this|them)\b|(?:a (?:bit|little) )?(?:shorter|longer|again|more|less|simpler|nicer|friendlier)\b|in (?:nepali|english)\b)")
 GO_ON = "The rest is on the screen. Say go on, and I read it."
 STILL_MORE = "Shall I go on?"
 # While she waits for a yes: all of it once more, and not "yes, or no?".
@@ -1575,6 +1576,18 @@ class Talk:
             return self._now("time.not_every", {"what": what}, f"I no longer show you {each_day.known(what)[0]} by myself.")  # type: ignore[index]
         if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
+        if (later := said.unseen(text)) and has("reminder.set"):
+            what, moment = later
+            told_ = " ".join({"my": "your", "me": "you", "i": "you"}.get(each.lower(), each) for each in what.split())
+            heard = self._heard(f"I cannot tell {moment.replace('if ', 'whether ', 1) if moment.startswith('if ') else moment}. At what time shall I remind you to {told_}?")
+            if heard is None or answer_of(heard) is False:
+                return "All right, no reminder."
+            at = re.sub(r"[.!?]+$", "", tidy(heard)).strip()
+            for each in (at, f"at {at}"):
+                plain = f"Remind me {each[:1].lower()}{each[1:]} to {what}"
+                if args := said.reminder(plain) or said.reminder(said.next_hour(plain, datetime.now())):
+                    return self._remind(args)
+            return f"I heard no time in that, so nothing is set. Say, for example: remind me at five to {what}."
         several = said.events(text, datetime.now()) if has("calendar.add_event") and self.app.calendar is not None else None
         if several and all(named := [self._with_whom(each) for each in several]):
             several = [each for each in named if each]
@@ -1634,7 +1647,7 @@ class Talk:
         if (found := said.off_a_list(text)) and found[0].lower() in TO_DO_LIST and has("records.close") and not any(board_of(self.app, each) for each in TO_DO_LIST) and (task_ := self._task(found[1], coming=False)):
             ticked = re.match(r"(?:please )?(?:tick|cross)\b", words(text)) is not None  # that is done, and the rest is only gone
             return self._now("records.log" if ticked else "records.close", {"what": str(task_["id"])}, f"{'Done' if ticked else 'Off your to do list'}: {task_['title'][:1].lower()}{task_['title'][1:]}.")
-        if (found := said.off_a_list(text)) and has("todo.board_done") and (where := self._list_with(*found)):
+        if (found := said.off_a_list(text)) and has("todo.board_done") and (where := self._list_with(*found) or (self._list_with(*found, loosely=True) if re.search(r"\b(?:off|from)\b", text, re.I) else None)):
             name, thing = where
             return self._now("todo.board_done", {"what": thing, "name": name}, f"{thing[:1].upper()}{thing[1:]}: off your {name} list.")
         if (things := said.got(text)) and has("todo.board_done") and all(places := [self._list_with("", each) for each in things]):
@@ -1849,12 +1862,13 @@ class Talk:
         told = capability.answer_fn(ctx, args, output) if capability.answer_fn else "Done."
         return spoken(" ".join(told) if isinstance(told, list) else str(told))
 
-    def _list_with(self, name: str, thing: str) -> tuple[str, str] | None:
-        """The one list on which this is still open, and the thing as it is written there."""
+    def _list_with(self, name: str, thing: str, loosely: bool = False) -> tuple[str, str] | None:
+        """The one list on which this is still open, and the thing as it is written there. `loosely`: "the balloons" are "Balloons and decorations" too."""
+        meant = {each.rstrip("s") for each in words(thing).split()}
         found = []
         for each in filter(None, [list_meant(self.app, name)] if name else sorted(_boards(self.app).glob("*.txt"))):
             if not each.is_symlink():
-                found += [(each.stem, one) for one in board(self.app, each.stem)["open"] if one.lower() == thing.lower()]
+                found += [(each.stem, one) for one in board(self.app, each.stem)["open"] if one.lower() == thing.lower() or loosely and meant <= {word.rstrip("s") for word in words(one).split()}]
         return found[0] if len(found) == 1 else None
 
     def _as_known(self, name: str) -> str:
@@ -2331,7 +2345,13 @@ class Talk:
         if (given := self._given()) is None:
             return None  # nothing to keep, or it told of something that was done
         question, text = given
-        name = name or " ".join(_ASKED_FOR.sub("", f"{words(question)} ", count=1).split()[:7]) or "note"
+        if _REWORDED.match(words(question)):  # "make it shorter" is no name: the question before it is
+            asked = [each["content"] for each in self.session.history.get_messages(self.session.conversation_id) if each["role"] == "user"]
+            question = next((each for each in reversed(asked[-12:]) if not _REWORDED.match(words(each)) and not KEEPS.fullmatch(words(each))), "")
+        called_ = _ASKED_FOR.sub("", f"{words(question)} ", count=1).split()[:7]
+        while called_ and called_[-1] in ("on", "at", "in", "to", "of", "for", "with", "and", "or", "from", "by", "the", "a", "an", "my", "our", "that", "i"):
+            called_.pop()  # cut in the middle of a sentence
+        name = name or " ".join(called_) or "note"
         folder = Path.home() / "Documents"
         path = next(each for number in range(1, 100) if not (each := folder / f"{name}{f' {number}' if number > 1 else ''}.txt").exists())
         answer = self._now("files.write", {"path": str(path), "text": text + "\n"}, "")

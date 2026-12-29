@@ -1800,6 +1800,43 @@ class ApprovalTests(TalkCase):
         for text in ("Take a note that the key is under the mat.", "Show my voice memos.", "Record the song."):
             self.assertIsNone(talk.MEMO.fullmatch(talk.words(text)), text)
 
+    def test_a_text_that_was_reworded_keeps_its_name(self):
+        """An invitation was saved as "it shorter"."""
+        (self.tmp / "Documents").mkdir(parents=True, exist_ok=True)
+        at_home = mock.patch.dict(os.environ, {"HOME": str(self.tmp), "XDG_DATA_HOME": str(self.tmp / "data")})
+        at_home.start()
+        self.addCleanup(at_home.stop)
+        talking = self.talk()
+        history, of = talking.session.history, talking.session.conversation_id
+        for asked, answer in (("Write an invitation to the party of my daughter on Sunday.", "Dear parents, you are all invited to the party on Sunday."), ("Make it shorter", "Dear parents, come to the party on Sunday."), ("And now in Nepali", "Dear parents, the party is on Sunday, please come.")):
+            history.append(of, "user", asked)
+            history.append(of, "assistant", answer, {})
+        self.assertEqual(talking._at_once("Save it as a file."), "It is saved as invitation to the party of my daughter in Documents.")
+        self.assertIn("please come", (self.tmp / "Documents/invitation to the party of my daughter.txt").read_text())
+
+    def test_a_moment_that_nobody_here_can_see(self):
+        """"Remind me when I leave the house to take the umbrella" was answered with the weather."""
+        for text, found in (("Remind me when I leave the house to take the umbrella.", ("take the umbrella", "when you leave the house")), ("Remind me to call mum when I'm home", ("call mum", "when you are home")), ("Remind me if it rains to close my window", ("close my window", "if it rains")),
+                            ("Remind me to ask Ram when he is coming", None), ("Remind me once a week to call mum", None), ("Remind me before the meeting to print the plan", None), ("Remind me before I leave to lock the door", ("lock the door", "when you leave")), ("Remind me at five pm to take the umbrella", None), ("Remind me to buy milk tomorrow at 5 pm", None), ("When do I leave the house?", None)):
+            with self.subTest(text):
+                self.assertEqual(said.unseen(text), found)
+        talking = self.talk("Tomorrow at eight am.")
+        self.assertRegex(talking._at_once("Remind me when I leave the house to take the umbrella."), r"^I will remind you tomorrow at 8 AM: Take the umbrella\.")
+        self.assertEqual(self.mouth.spoken[0], "I cannot tell when you leave the house. At what time shall I remind you to take the umbrella?")
+        self.assertEqual(self.talk("No.")._at_once("Remind me to close my window if I leave."), "All right, no reminder.")
+        self.assertIn("nothing is set", self.talk("The blue one.")._at_once("Remind me when I leave to take my keys."))
+        for text, feed in (("Do I need an umbrella?", "weather"), ("Should I take my umbrella?", "weather"), ("I lost my umbrella", None), ("Remind me to take the umbrella", None), ("Add an umbrella to my shopping list", None)):
+            self.assertEqual(feed_for(text), feed, text)
+
+    def test_off_a_list_by_a_part_of_its_name(self):
+        for each in ("Balloons and decorations", "Party hats", "Paper plates", "Paper cups"):
+            talk.board(self.app, "Party", add=[each])
+        talking = self.talk()
+        self.assertEqual(talking._at_once("Take the balloons off again."), "Balloons and decorations: off your Party list.")
+        self.assertIsNone(talking._list_with("", "paper", loosely=True), "which of the two?")
+        self.assertIsNone(talking._list_with("", "hats"), "and what was bought is only what is called so")
+        self.assertNotIn("off your", str(talking._at_once("Delete the hats.")), "without a word of a list it may be anything")
+
     def test_the_answer_that_was_given_is_saved_word_for_word(self):
         (self.tmp / "Documents").mkdir(parents=True, exist_ok=True)
         at_home = mock.patch.dict(os.environ, {"HOME": str(self.tmp), "XDG_DATA_HOME": str(self.tmp / "data")})

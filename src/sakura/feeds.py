@@ -127,13 +127,15 @@ def _set(db: Any, key: str, value: Any) -> None:
 
 
 _ASKS = {
-    "weather": r"\b(?:weather|forecast|umbrella|will it (?:rain|snow)|going to (?:rain|snow)|how (?:hot|cold|warm) (?:is|will))\b|मौसम|पानी पर्छ",
+    "weather": r"\b(?:weather|forecast|(?:need|take|bring|carry|pack) (?:an|my|the) umbrella|will it (?:rain|snow)|going to (?:rain|snow)|how (?:hot|cold|warm) (?:is|will))\b|मौसम|पानी पर्छ",
     "air": r"\b(?:air quality|aqi|smog|air pollution)\b", "rates": r"\b(?:exchange rates?|(?:dollar|euro|usd|eur|inr) (?:rate|price))\b",
 }
 
 
 def feed_for(question: str) -> str | None:
     """The feed that answers it. A place that no feed knows gets none."""
+    if re.match(r"(?:please |can you |could you )*(?:remind|add|put|buy|note|write|save|tell \w+ that)\b", question.strip(), re.I) and not re.search(r"\b(?:weather|forecast)\b", question, re.I):
+        return None  # "remind me to take the umbrella" asks nothing
     found = next((name for name, words in _ASKS.items() if re.search(words, question, re.I)), None)
     if found == "weather" and any(re.search(rf"\b{town}\b", question, re.I) for town in TOWNS if town != "Kathmandu"):
         return "towns"
