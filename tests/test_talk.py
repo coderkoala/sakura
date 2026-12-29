@@ -281,6 +281,28 @@ class Writing(Session):
         return PlanResult(self.status, answer=self.answer or self.text)
 
 
+class SlowlyTests(TalkCase):
+    def test_said_again_slowly_only_this_once(self):
+        talking = self.talk(session=Session())
+        speeds, say = [], self.mouth.say
+        self.mouth.speed = 1.0
+        self.mouth.say = lambda pieces, **more: speeds.append(self.mouth.speed) or say(pieces, **more)
+        talking.answer("How do you say good morning, how are you in Nepali?")
+        said = talking.answer("Say it slower.")
+        self.assertIn("शुभ प्रभात, तपाईंलाई कस्तो छ?", said)
+        self.assertEqual((speeds[-1], self.mouth.speed, self.app.config.voice_speed), (0.75, 1.0, "normal"))
+        self.assertEqual(self.mouth.spoken[-1], self.mouth.spoken[-2])
+
+    def test_somebody_is_tired(self):
+        talking = self.talk("Two.", session=Session())
+        self.assertEqual(talking.answer("I'm feeling tired today."), "Noted: 2 of five for today.")
+        self.assertTrue(self.mouth.spoken[0].startswith("I am sorry to hear that."))
+        self.assertEqual(talking.answer("I'm so tired."), "I am sorry to hear that. Be easy on yourself today.")
+        self.assertEqual(self.talk("No.", session=Session()).answer("What can you not do?"), talk.LIMITS)
+        self.assertEqual(self.talk(session=Session()).answer("I feel a bit sad today."), "I am sorry to hear that. Do you want to tell me about it?")
+        self.assertFalse(talk.WORN_OUT.fullmatch("i'm tired of living"))
+
+
 class AheadTests(TalkCase):
     """She begins with a long answer while the model still writes it."""
 

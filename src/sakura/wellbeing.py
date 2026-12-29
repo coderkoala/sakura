@@ -512,7 +512,7 @@ def _note_values(args: dict[str, Any], ctx: CapabilityContext) -> tuple[dict[str
     if new.get("sleep_hours", 0) > 24:
         raise CapabilityError("a night has no more than 24 hours")
     if old is None and "mood" not in new:
-        raise CapabilityError("ask first how they feel today, from 1 (bad) to 5 (very good), and note both together")
+        raise CapabilityError("nothing is noted. Answer what they said first, kindly and like a person. Only then may you offer to note today from 1 (bad) to 5 (very good)")
     if not new:
         raise CapabilityError("say what to note")
     return old, new

@@ -1,11 +1,11 @@
 """Facts that somebody tells in passing, read without a model: a telephone number, a birthday, a bill and that it is paid."""
 
 import re
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 
 from .records import RecordError, parse_day
-from .said import _on_date, _plain, number
+from .said import _on_date, _plain, moves, number
 
 _WHO = r"(?P<who>(?!(?:my|his|her|their|our|your|the|its|today|tomorrow|what|that|this|it|there|here|who|when|where)\b)[^\W\d_][\w-]*(?: [^\W\d_][\w-]*){0,2})"
 _POSSESSIVE = rf"(?:(?P<her>her|his|their)|(?:my )?{_WHO}(?:'s|s'))"
@@ -220,3 +220,101 @@ def took(text: str, kept: set[str]) -> tuple[str, float] | None:
 def last_dose(text: str, kept: set[str]) -> str | None:
     match = _DOSE.fullmatch(_plain(text).rstrip("?"))
     return _medicine(match["what"], kept) if match else None
+
+
+_UNTIL = re.compile(r"how (?:long|much time|many (?:hours|days))(?: is it| do i have| is there| are there| is| are)?(?: left)? (?:until|till|to|before) (?P<rest>.+)", re.I)
+_OF_MINE = re.compile(r"(?:my|the|our) (?P<what>[a-z][\w' -]{1,40}?)(?: is)? (?P<when>(?:on|at|today|tomorrow|this|next) .+)", re.I)
+_BEFORE_THAT = re.compile(r"(?:please )?remind me (?P<n>an?|half an|[\w-]+) (?P<unit>minute|hour|day)s? (?:before(?: (?:that|it|then))?|earlier)", re.I)
+
+
+def until(text: str, now: datetime) -> tuple[str, datetime, bool] | None:
+    """What somebody waits for ("" when it has no name), when that is, and whether an hour was said: "how long until my flight on the ninth of January at six in the morning"."""
+    if not (match := _UNTIL.fullmatch(re.sub(r"[?.! ]+$", "", text.strip()))):
+        return None
+    what, found = "", moves(f"move lunch to {match['rest']}", now)
+    if found is None and (mine := _OF_MINE.fullmatch(match["rest"])):
+        what, found = mine["what"], moves(f"move lunch to {mine['when']}", now)
+    if found is None or found[1] is None and found[2] is None:
+        return None
+    _it, day, at = found
+    if at is None:
+        return (what, datetime.combine(day, time()), False) if what and day else None  # a bare day is answered elsewhere
+    hour, minute, half = at
+    if not half and day is not None:
+        return None  # six in the morning or in the evening?
+    for ahead in range(2):
+        for late in (half == "pm",) if half else (False, True):
+            when = datetime.combine((day or now.date()) + timedelta(days=ahead), time(hour % 12 + 12 * late, minute))
+            if when > now:
+                return what, when, True
+        if day is not None:
+            return None
+    return None
+
+
+def span(left: timedelta) -> str:
+    """ "10 days and 14 hours", "2 hours and 10 minutes"."""
+    minutes = max(1, round(left.total_seconds() / 60))
+    days, hours, minutes = minutes // 1440, minutes % 1440 // 60, minutes % 60
+    parts = [f"{count} {unit}{'' if count == 1 else 's'}" for count, unit in ((days, "day"), (hours, "hour"), (0 if days else minutes, "minute")) if count]
+    return " and ".join(parts)
+
+
+def before_that(text: str) -> timedelta | None:
+    """ "Remind me three hours before that"."""
+    if not (match := _BEFORE_THAT.fullmatch(re.sub(r"[.! ]+$", "", text.strip()))):
+        return None
+    said = match["n"].lower()
+    count = 0.5 if said == "half an" else 1 if said in ("a", "an") else number(said)
+    return timedelta(**{f"{match['unit'].lower()}s": float(count)}) if count else None
+
+
+_PAID_NOW = re.compile(r"i(?:'ve| have)?(?: just)? paid (?:the |my |our )(?P<what>[a-z][a-z' -]{1,30}?)(?: today)?,? (?:(?:it was|that was|of|for) )?(?:rs\.? ?|npr )?(?P<n>\d[\d,]*)(?P<unit> (?:rupees|rs|npr))?(?: today)?", re.I)
+
+
+def paid_now(text: str) -> tuple[str, str] | None:
+    """What was paid and how much: "I paid the electricity bill today, 2300 rupees"."""
+    match = _PAID_NOW.fullmatch(re.sub(r"[.! ]+$", "", text.strip()).replace("’", "'"))
+    if not match or not match["unit"] and len(match["n"].replace(",", "")) < 3:
+        return None
+    return match["what"], match["n"].replace(",", "")
+
+
+_MOST = re.compile(r"what (?:did i spend|have i spent|do i spend)(?: the)? most(?: money)? on(?: (?P<when>today|this week|this month))?|what was my (?:biggest|largest) expense(?: (?P<when2>today|this week|this month))?", re.I)
+
+
+def most(text: str, rows: list[dict], today: date) -> str | None:
+    """What the most money went to, each currency by itself."""
+    if not (match := _MOST.fullmatch(re.sub(r"[?.! ]+$", "", text.strip()))):
+        return None
+    when = (match["when"] or match["when2"] or "this month").lower()
+    first = today if when == "today" else today - timedelta(days=today.weekday()) if when == "this week" else today.replace(day=1)
+    sums: dict[str, dict[str, float]] = {}
+    for each in rows:
+        if first.isoformat() <= str(each["spent_on"]) <= today.isoformat():
+            of = sums.setdefault(each["currency"], {})
+            name = str(each["note"] or "").strip().lower() or "something without a name"
+            of[name] = of.get(name, 0) + float(each["amount"])
+    if not sums:
+        return f"No spending is written down for {when}."
+    told = []
+    for currency, of in sorted(sums.items(), key=lambda one: one[0] != "NPR"):
+        money = "rupees" if currency == "NPR" else currency
+        ranked = sorted(of.items(), key=lambda one: -one[1])
+        told.append(f"{ranked[0][0][:1].upper()}{ranked[0][0][1:]}: {ranked[0][1]:,g} {money} {when}." + (f" Then {ranked[1][0]}, {ranked[1][1]:,g}." if len(ranked) > 1 else ""))
+    return " ".join(told)
+
+
+_IN_OTHER = (re.compile(r"how many (?P<to>[a-z]+)(?: are| is)?(?: there)? in (?P<n>an?|half an?|[\w. -]+?) (?P<of>[a-z]+)", re.I), re.compile(r"how many (?P<to>[a-z]+) (?:is|are|does) (?P<n>[\w. -]+?) (?P<of>[a-z]+)(?: make)?", re.I),
+             re.compile(r"how (?:tall|long|far|heavy|much|big|hot|warm|cold) (?:is|are) (?P<n>[\w. -]+?) (?P<of>[a-z]+) in (?P<to>[a-z]+)", re.I))
+
+
+def measures(text: str) -> str | None:
+    """ "How many grams are in three ounces" as "3 ounces in grams", which the calculator knows."""
+    plain = re.sub(r"[?.! ]+$", "", text.strip())
+    for each in _IN_OTHER:
+        if match := each.fullmatch(plain):
+            said = match["n"].lower()
+            count = 1 if said in ("a", "an") else 0.5 if said.startswith("half a") else number(said)
+            return f"{count:g} {match['of']} in {match['to']}".lower() if count else None
+    return None

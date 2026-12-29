@@ -3,7 +3,7 @@
 import json
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -180,6 +180,48 @@ class KeptTests(Spoken):
         self.assertIn("It is 2 days late", self.talking.answer("When do I have to water the plants?"))
         self.assertIn("5 days ago", self.talking.answer("When did I last water the plants?"))
         self.assertEqual((len(kept), self.session.asked), (2, []))
+
+    def test_how_long_until_something(self):
+        now = datetime(2026, 12, 29, 15, 0)
+        for text, what, when, timed in (
+            ("How long until my flight on the 9th of January at 6 in the morning?", "flight", datetime(2027, 1, 9, 6), True), ("How long until 6?", "", datetime(2026, 12, 29, 18), True),
+            ("How much time is left until 2 pm?", "", datetime(2026, 12, 30, 14), True), ("How many days until my exam on the 9th of January?", "exam", datetime(2027, 1, 9), False),
+            ("How long until the 9th of January at 6 pm?", "", datetime(2027, 1, 9, 18), True),
+        ):
+            with self.subTest(text):
+                self.assertEqual(told.until(text, now), (what, when, timed))
+        for text in ("How long until my flight on the 9th of January at 6?", "How long until the rice is done?", "How long until my next meeting?", "How long until Dashain?", "How long to boil an egg?"):
+            self.assertIsNone(told.until(text, now), text)
+        self.assertEqual([told.span(timedelta(minutes=each)) for each in (1, 60, 130, 1440, 15240)], ["1 minute", "1 hour", "2 hours and 10 minutes", "1 day", "10 days and 14 hours"])
+
+    def test_a_reminder_before_what_was_just_asked_about(self):
+        day = datetime.now() + timedelta(days=20)
+        said = f"the {day.day}{'th' if 10 < day.day < 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(day.day % 10, 'th')} of {day:%B}"
+        self.assertRegex(self.talking.answer(f"How long until my flight on {said} at 6 in the morning?"), r"^(19|20) days.* until .* at 06:00\.$")
+        self.assertIn(f"at 3 AM: Flight, {day:%A} at 06:00.", self.talking.answer("Remind me three hours before that."))
+        self.assertEqual(self.session.asked, [])
+        self.talking.answer("Remind me an hour before that.")  # what was asked about is no longer the last thing
+        self.assertEqual(len(self.session.asked), 1)
+
+    def test_measures_with_a_number_in_words(self):
+        for text, says in (("How many grams are in three ounces?", "3 ounces is 85.05 grams."), ("How many kilometers are in five miles?", "5 miles is 8.047 kilometers."), ("How long is six feet in centimeters?", "6 feet is 182.9 centimeters.")):
+            self.assertEqual(self.talking.answer(text), says)
+        self.assertEqual(self.session.asked, [])
+        self.assertIsNone(told.measures("How many people live in Nepal?"))
+
+    def test_a_sum_that_was_half_heard_is_not_noted(self):
+        for text in ("I paid the electricity bill today,<unk>300 rupees.", "I spent<unk>300 rupees on lunch."):
+            self.talking.answer(talk.tidy(text))
+        self.assertEqual((len(self.session.asked), self.app.captures.export_expenses()), (2, []))
+        self.assertEqual([talk.tidy(each) for each in ("Say it's lower.", "How long? Until 6 pm.", "Sakura<unk>45 plus 3")], ["Say it slower.", "How long until 6 pm.", "Sakura 45 plus 3"])
+
+    def test_what_the_most_money_went_to(self):
+        self.assertEqual(self.talking.answer("What did I spend the most on this month?"), "No spending is written down for this month.")
+        self.assertEqual(self.talking.answer("I paid the electricity bill today, 2300 rupees."), "Noted: 2300 rupees for electricity bill.")
+        self.talking.answer("I spent 400 rupees on lunch.")
+        self.assertEqual(self.talking.answer("What did I spend the most on this month?"), "Electricity bill: 2,300 rupees this month. Then lunch, 400.")
+        self.assertIsNone(told.paid_now("I paid the rent for March and April, 2300 rupees each"))
+        self.assertEqual(self.session.asked, [])
 
     def test_a_medicine_is_noted_with_its_time(self):
         self.assertIn("does not mean that you took none", self.talking.answer("When did I last take a paracetamol?"))

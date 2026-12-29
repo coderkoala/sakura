@@ -19,6 +19,10 @@
 - Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
 - "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
 - A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
+- "How long until my flight on the ninth of January at six in the morning?" is worked out at once (it took the model 33 seconds), and "remind me three hours before that" knows what is meant.
+- When a part of a sum was not heard ("2,300" as "300"), nothing is noted without asking. "How many grams are in three ounces?" is worked out at once.
+- "Say it slower" repeats the last answer slowly instead of changing the setting. "What did I spend the most on this month?", "I paid the electricity bill today, 2300 rupees" and "read me my whole day tomorrow" need no model.
+- Who says "I'm tired" or "I feel sad" gets a kind answer, not a demand for a number. "What can you not do?" is answered with what is true, not with what the model believes.
 - "Remember that the spare key is with Hari" is asked about at once, without the model. One lost connection to a model that runs is tried again and not told as "not running".
 - While "Shall I?" is open, "give me a recipe", "tell Asha …" and "move it to Wednesday" are understood as requests. Before, they were lost.
 - "I took a paracetamol" is noted with its time, and "when did I last take a paracetamol?" says when and how many today. What was taken once is no longer due every day; a medicine that was added as such still is.

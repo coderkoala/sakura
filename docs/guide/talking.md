@@ -124,6 +124,8 @@ sakura listen set name jarvis             # what you call it
 sakura say "Dinner is ready"              # read any text out
 ```
 
+"Say it slower" repeats the last answer slowly, once; the setting stays as it is.
+
 By voice: "speak slower", "speak normally", "use another voice", "use Emma's voice", "read my reminders out loud", "stop reading my reminders out loud". With reminders on, what
 Sakura shows every day ("every morning at eight tell me my tasks") is read out too, except while the screen is locked. `reply` is only changed here, because a spoken yes counts with it.
 

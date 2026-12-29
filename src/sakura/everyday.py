@@ -32,6 +32,7 @@ PLANS = re.compile(
     rf"|(?:what does|how does) (?P<g>{DAYS})(?: look)?(?: like)?"
     rf"|what is my (?:day|schedule|agenda|plan)(?: (?:like|looking like))?(?: for)?(?: (?P<h>{DAYS}))?"
     r"|(?:what|how) does my day look(?: like)?(?: today)?"
+    rf"|(?:read|tell|give|show)(?: me)? my (?:whole |full |entire )?(?:day|schedule|agenda|calendar|appointments)(?: for)?(?: (?P<i>{DAYS}))?"
 )
 BIRTHDAY = re.compile(r"when is (?P<who>.+?)(?:'s|s') birthday|when does (?P<who2>.+?) have (?:a |his |her |their )?birthday")
 NUMBER = re.compile(r"what is (?P<who>.+?)(?:'s|s'|s)? (?:(?:phone|mobile|cell|telephone) )?number|(?:do you have|give me|tell me) (?P<who2>.+?)(?:'s|s') (?:(?:phone|mobile|cell|telephone) )?number")

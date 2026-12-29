@@ -74,6 +74,15 @@ NOTHING = re.compile(r"(?:no|nope|nah|no thanks|no thank you|nothing|never ?mind
 OFFERS = re.compile(r"(?i)\b(?:want me to|shall i|should i|would you like|do you want) [^?.!]*\?\s*$")
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
+CANNOT = re.compile(r"what (?:can(?:not|'t) you|can you not|are you not able to|are you unable to) do|what are your limits")
+LIMITS = (
+    "I do not send mail: I write it, and you press send. I do not pay, and I do not buy anything. "
+    "I hear spoken English only, though I can say things in Nepali. For things from the internet you decide what I may look up. "
+    "And whatever deletes or changes something important waits for your yes."
+)
+SLOWLY = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:(?:say|repeat|read) (?:that|it)(?: again)?(?: a (?:bit|little))?|once more|again)(?: but)?(?: a (?:bit|little))? (?:slower|more slowly|slowly)(?: please)?")
+WORN_OUT = re.compile(r"i(?:'m| am)(?: feeling)?(?: (?:so|very|really|a bit|a little|quite|just|pretty|too))* (?P<how>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight| right now| now)?|i feel(?: (?:so|very|really|a bit|a little|quite))* (?P<how2>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight)?")
+SAD = re.compile(r"i(?:'m| am| feel| am feeling|'m feeling)(?: (?:so|very|really|a bit|a little|quite|just|pretty|kind of))* (?:sad|down|low|lonely|unhappy|miserable)(?: today| tonight| right now| now)?")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
 WHO = re.compile(r"who are you|what are you|what is your name|what's your name|are you there|how are you(?: doing)?(?: today)?")
 MORNING = re.compile(r"good morning")
@@ -106,6 +115,9 @@ def words(text: str) -> str:
 # Slips of the recogniser that can only mean one thing. Whatever could mean two is left for the model, which asks.
 SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
     (r"\bto morrow\b", "tomorrow"),
+    (r"^say it's (?:slower|lower)(?=[.!]?$)", "Say it slower"),
+    (r"^how long\? until\b", "How long until"),
+    (r"<unk>(?=\d[\d,.]* ?(?:rupees|rs|npr)\b)", " … "),  # a part of a sum was not heard, and "300" may have been 2,300: nothing is noted without asking
     (r"(?:, ?|(?<= )|^)(?:let'?s say|let us say|shall we say|you know), ?", " "),  # "for, let's say, ten minutes"; not "let's say ten"
     (r"^((?:please |so |ok(?:ay)?,? )?(?:can|could|would|will) you)(?:,| (?:um+|uh+)\b,?)+", r"\1"),
     (r"^(?:it|is|it's) spent (?=\d|[a-z]+ (?:hundred|thousand|rupees)\b)", "I spent "),
@@ -716,6 +728,7 @@ class Talk:
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
         self._own = ""  # the owner's name as it was heard last, while it may still have to be spelled
+        self._awaited: tuple[str, datetime] | None = None  # what "before that" means
         self._number_of = ""  # whose number she has just asked for
         self._unanswered: tuple[str, dict[str, Any], str] | None = None  # what she asked, when a question came instead of a yes
         self._again = False  # while she asks it for the second time
@@ -1186,6 +1199,14 @@ class Talk:
             if self.aloud:
                 self.ears.say(self._last)
             return " ".join(self._last)
+        if SLOWLY.fullmatch(plain) and self._last:  # this once: her speed stays as it is set
+            if self.aloud:
+                was, self.ears.speed = getattr(self.ears, "speed", 1.0), 0.75
+                try:
+                    self.ears.say(self._last)
+                finally:
+                    self.ears.speed = was
+            return " ".join(self._last)
         if self._rest and (MORE.fullmatch(plain) or self._last[-1:] in ([GO_ON], [STILL_MORE]) and (YES.fullmatch(plain) or "read" in plain.split() and READS_IT.fullmatch(plain))):
             now, self._rest = portion(self._rest, 120)  # who says go on wants to hear it, and not two sentences
             now = [*now, STILL_MORE] if self._rest else now
@@ -1369,6 +1390,7 @@ class Talk:
     def _plainly(self, text: str) -> str | None:
         """A reminder, an expense or things for a list, said in plain words. It is done, she says what she understood, and "undo that" takes it back."""
         has = self.app.registry.has
+        awaited, self._awaited = self._awaited, None
         if alarm.STOP.fullmatch(words(text)):
             if alarm.stop(self.app):
                 return "It is off."
@@ -1397,6 +1419,32 @@ class Talk:
             return self._now(stopwatch.ID, {"do": do}, "")
         if ABOUT.fullmatch(words(text)):
             return ABILITIES
+        if CANNOT.fullmatch(words(text)):
+            return LIMITS
+        if WORN_OUT.fullmatch(words(text)) and has("wellbeing.add"):
+            return self._worn_out()
+        if (asked := told.measures(text)) and (made := answer_now(self.app, asked)):
+            return re.sub(r"\d+\.\d+", lambda each: f"{float(each[0]):.4g}" if float(each[0]) < 1000 else f"{float(each[0]):,.0f}", made.answer)
+        if SAD.fullmatch(words(text)):  # nobody who says this wants to give a number
+            return "I am sorry to hear that. Do you want to tell me about it?"
+        if waits := told.until(text, datetime.now()):
+            what, when, timed = waits
+            self._awaited = (what, when) if timed else None
+            near = f"{when:%A %-d %B}{_year(when.astimezone())}"
+            if not timed:
+                days = (when.date() - date.today()).days
+                return f"{days} day{'' if days == 1 else 's'}, until {near}." if days else "That is today."
+            return f"{told.span(when - datetime.now())}, until {near if when.date() != date.today() else 'today'} at {when:%H:%M}."
+        if awaited and (ahead := told.before_that(text)) and has("reminder.set"):
+            what, when = awaited
+            if (at := when - ahead) <= datetime.now():
+                return f"That would be {at:%H:%M} on {at:%A}, and it is past already."
+            name = f"{what[:1].upper()}{what[1:]}" if what else "What you wait for"
+            return self._remind({"message": f"{name}, {when:%A} at {when:%H:%M}", "when": f"{at:%Y-%m-%d %H:%M}"})
+        if self.app.captures is not None and (most := told.most(text, self.app.captures.export_expenses(), date.today())):
+            return most
+        if (paid := told.paid_now(text)) and has("money.spent") and not any(set(paid[0].lower().split()) - {"bill"} <= set(words(each["title"]).split()) for each in self.app.records.list("bill")):
+            return self._now("money.spent", {"amount": paid[1], "what": paid[0]}, f"Noted: {paid[1]} rupees for {paid[0]}.")
         if THANKS.fullmatch(words(text)):
             return "You're welcome."
         if WHO.fullmatch(words(text)):
@@ -1996,6 +2044,20 @@ class Talk:
         if said is None or told.spelled(heard or ""):
             self._next, said = tidy(heard or ""), False
         return bool(said)
+
+    def _worn_out(self) -> str:
+        """Somebody is tired. That is answered first; a number for the diary may follow, and need not."""
+        kind = "I am sorry to hear that. Be easy on yourself today."
+        if self.app.db.conn.execute("SELECT 1 FROM wellbeing_checkins WHERE date = ?", (city_today().isoformat(),)).fetchone():
+            return kind
+        heard = self._heard(f"{kind} If you like, I note how today is. From one to five?")
+        if heard is None or answer_of(heard) is False:
+            return "All right."
+        if (mood := said.one_to_five(heard)) is None:
+            if answer_of(heard) is None:
+                self._next = tidy(heard)
+            return "All right."
+        return self._now("wellbeing.add", {"mood": mood}, f"Noted: {mood} of five for today.") or "That did not work."
 
     def _slept(self, hours: float) -> str | None:
         """A day begins with how somebody feels, so that is asked for once, and never guessed."""

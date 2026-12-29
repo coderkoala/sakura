@@ -56,6 +56,20 @@ def asked(text: str) -> tuple[str, str, str] | None:
     if not (match := _ASKED.fullmatch(plain)):
         return None
     what = match["what"] or match["what2"]
+    return _known(what) or _in_two(what)
+
+
+def _in_two(what: str) -> tuple[str, str, str] | None:
+    """ "Good morning, how are you": two phrases, when both are here."""
+    said = what.split()
+    for at in range(1, len(said)):
+        first, second = " ".join(said[:at]), " ".join(said[at:]).removeprefix("and ")
+        if (one := _known(first)) and (two := _known(second)):
+            return f"{first}, {second}", f"{one[1]}, {two[1]}", f"{one[2]}, {two[2]}"
+    return None
+
+
+def _known(what: str) -> tuple[str, str, str] | None:
     if where := re.fullmatch(r"where(?:'s| is) (?:the |a |the nearest )?(?P<place>[a-z ]+)", what):
         if place := PLACES.get(where["place"]):
             return what, f"{place[0]} कहाँ छ?", f"{place[1]} kaha chha?"
