@@ -215,6 +215,20 @@ def for_the_voice(text: str) -> str:
     return re.sub(r"\b(" + "|".join(SAID_AS) + r")\b", lambda each: SAID_AS[each[0].lower()], text, flags=re.I)
 
 
+def by_language(pieces: list[str]) -> list[tuple[str, str]]:
+    """Each piece with the voice that can say it. "Thank you is धन्यवाद." is said by two; a Nepali sentence with an English name in it by one."""
+    out: list[tuple[str, str]] = []
+    for piece in pieces:
+        latin = len(re.findall(r"[A-Za-z]+", piece))
+        if not is_nepali(piece) or latin <= len(re.findall(r"[\u0900-\u097f]+", piece)) and latin < 4:
+            out.append(("ne" if is_nepali(piece) else "en", piece))
+            continue
+        for run in re.findall(r"[\u0900-\u097f][\u0900-\u097f\s,।?!]*|[^\u0900-\u097f]+", piece):
+            if re.search(r"\w", run):
+                out.append(("ne" if is_nepali(run) else "en", run.strip()))
+    return out
+
+
 class Ears:
     """The program for speech, the microphone and the loudspeaker. What is heard comes from `next`."""
 
@@ -429,8 +443,9 @@ class Ears:
         self._done.clear()
         feeding = threading.Thread(target=self._feed_player, args=(sounds,), daemon=True)
         feeding.start()
-        language = "ne" if is_nepali(self.saying) and (home() / "voice-ne").is_dir() else "en"
-        self.order(do="say", number=number, pieces=[for_the_voice(each) for each in pieces] if language == "en" else pieces, language=language, voice=self.voice, speed=self.speed)
+        parts = by_language(pieces) if (home() / "voice-ne").is_dir() else [("en", each) for each in pieces]
+        self.order(do="say", number=number, pieces=[for_the_voice(text) if language == "en" else text for language, text in parts], languages=[language for language, _text in parts],
+                   voice=self.voice, speed=self.speed)
         if not wait:
             threading.Thread(target=self._finish, args=(number, feeding, sounds), daemon=True).start()
             return True

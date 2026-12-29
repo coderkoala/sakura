@@ -19,6 +19,9 @@
 - Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
 - "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
 - A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
+- "How do you say thank you in Nepali?" is answered from a list of common phrases, and the Nepali voice says it, also in the middle of an English answer. Before, the model made some of them up.
+- "Why is there no sound?" looks at the volume, the outputs and what plays (`sound.why`), and "play the sound through the headphones" changes the output (`sound.output`).
+- "I drank two glasses of water", "I ran 5 km", "how much water did I drink today?": counted at once.
 - The work timer by voice: "start a 25 minute focus session", "I'm starting to work on the report", "how long is left?", "I'm done working" (`focus.start`, `focus.stop`).
 - Two small things in one sentence are done at once: "add milk to my shopping list and remind me to buy it at six". "Undo that" takes back both.
 - A reminder "on the first" comes on the first of the coming month. "Call Ram on January 5th at 4 pm", "Friday at 5 pm" and "next week at 5 pm" were set for today, with the day in the title.

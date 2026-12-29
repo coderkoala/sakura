@@ -4,7 +4,7 @@ import re
 from datetime import date
 
 from .records import RecordError, parse_day
-from .said import _on_date, _plain
+from .said import _on_date, _plain, number
 
 _WHO = r"(?P<who>(?!(?:my|his|her|their|our|your|the|its|today|tomorrow|what|that|this|it|there|here|who|when|where)\b)[^\W\d_][\w-]*(?: [^\W\d_][\w-]*){0,2})"
 _POSSESSIVE = rf"(?:(?P<her>her|his|their)|(?:my )?{_WHO}(?:'s|s'))"
@@ -67,3 +67,38 @@ def bill(text: str, today: date) -> tuple[str, float | None, date] | None:
 def paid(text: str) -> str | None:
     match = _PAID.fullmatch(_plain(text))
     return match["what"] if match else None
+
+
+_COUNT = r"(?P<n>\d{1,3}(?:\.\d)?|an?|another|one|two|three|four|five|six|seven|eight|nine|ten)"
+_DRANK = re.compile(rf"i(?:'ve| have)? (?:just |already )?(?:drank|drunk|had) {_COUNT} (?:more )?(?P<unit>glass|cup|bottle)(?:es|s)? of (?P<what>water|coffee|tea|juice|milk)(?: today| just now| now| already)?")
+_MOVED = (re.compile(rf"i(?:'ve| have)? (?:just )?(?P<did>ran|run|walked|swam|swum|cycled|biked) {_COUNT} ?(?:km|kms|kilomet(?:er|re)s?)(?: today| this morning| just now)?"),
+          re.compile(rf"i (?:just )?went for an? {_COUNT} ?-?(?:km|kms|kilomet(?:er|re)s?) (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| just now)?"))
+_HOW_MUCH = re.compile(r"how (?:much|many (?:glasses|cups|bottles) of) (?P<what>water|coffee|tea|juice|milk) (?:did i (?:drink|have)|have i (?:drunk|had|drank))(?: so far)?(?: today)?(?: so far)?")
+_HOW_FAR = re.compile(r"how (?:far|much|many (?:km|kilomet(?:er|re)s)) (?:did i|have i) (?P<did>run|walk|walked|swim|swum|cycle|cycled)(?: so far)?(?: today)?")
+_WAY = {"ran": "Run", "run": "Run", "walked": "Walk", "walk": "Walk", "swam": "Swim", "swum": "Swim", "swim": "Swim"}
+
+
+def counted(text: str) -> tuple[str, float, str] | None:
+    """What, how much, and in what: "I drank two glasses of water", "I ran five kilometres"."""
+    plain = _plain(text)
+    if match := _DRANK.fullmatch(plain):
+        what, unit = match["what"].capitalize(), match["unit"]
+    elif match := next(filter(None, (says.fullmatch(plain) for says in _MOVED)), None):
+        what, unit = _WAY.get(match["did"], "Cycling"), "kilometre"
+    else:
+        return None
+    count = float(match["n"]) if match["n"][0].isdigit() else 1.0 if match["n"] in ("a", "an", "another") else float(number(match["n"]) or 0)
+    return (what, count, unit) if count else None
+
+
+def how_much(text: str) -> str | None:
+    """Of what the sum of today is asked."""
+    plain = _plain(text).rstrip("?")
+    if match := _HOW_MUCH.fullmatch(plain):
+        return match["what"].capitalize()
+    match = _HOW_FAR.fullmatch(plain)
+    return _WAY.get(match["did"], "Cycling") if match else None
+
+
+def units(count: float, unit: str) -> str:
+    return f"{count:g} {unit}{'' if count == 1 else 'es' if unit == 'glass' else 's'}"

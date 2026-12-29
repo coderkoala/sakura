@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from sakura import knowledge, said, told
+from sakura import ears, knowledge, phrases, said, talk, told
 from test_working import Spoken
 
 TODAY = date(2026, 12, 29)
@@ -41,6 +41,36 @@ class ToldTests(unittest.TestCase):
         for text in ("Remind me every month on the 5th to pay the rent.", "Remind me on the 5th of every month to pay the rent", "Remind me to pay the rent every month on the 5th"):
             found = said.reminder(text)
             self.assertEqual((found["message"], found["every"], found["when"][8:16]), ("Pay the rent", "month", "05T09:00"), text)
+
+
+class PhrasesTests(unittest.TestCase):
+    def test_what_is_asked(self):
+        for text, wanted in (("How do you say thank you in Nepali?", "धन्यवाद"), ("What's the Nepali word for water?", "पानी"), ("How do I say where is the hospital in Nepali?", "अस्पताल कहाँ छ?"), ("Say good morning in Nepali", "शुभ प्रभात")):
+            self.assertEqual(phrases.asked(text)[1], wanted, text)
+        for text in ("How do you say I am an engineer in Nepali?", "How do you say thank you in French?", "Where is the hospital?"):
+            self.assertIsNone(phrases.asked(text), text)
+
+    def test_two_voices_share_one_answer(self):
+        said_ = talk.pieces(talk.spoken(phrases.answer(phrases.asked("How do you say thank you in Nepali?"))))
+        self.assertEqual(ears.by_language(said_), [("en", "“Thank you” in Nepali:"), ("ne", "धन्यवाद")])
+        self.assertEqual(ears.by_language(["तपाईंको काम Sakura मा छ।", "All right."]), [("ne", "तपाईंको काम Sakura मा छ।"), ("en", "All right.")])
+
+
+class SoundTests(Spoken):
+    def why(self, volume, status):
+        with mock.patch("sakura.kit.run", side_effect=lambda ctx, program, *args: status if args[0] == "status" else volume):
+            tool = self.app.registry.get("sound.why")
+            ctx = self.app.executor.context()
+            return tool.answer_fn(ctx, {}, tool.run(ctx, {}))
+
+    def test_why_nothing_is_heard(self):
+        status = "Audio\n ├─ Sinks:\n │  *   40. Living Room HDMI [vol: 0.40]\n │      41. Analog Stereo [vol: 0.40 MUTED]\n │  \n ├─ Sources:\n └─ Streams:\n       80. Firefox   \n            78. output_FR > X:playback_FR\t[active]\n\nVideo\n"
+        self.assertIn("unmute", self.why("Volume: 0.40 [MUTED]", status))
+        self.assertIn("only at 2%", self.why("Volume: 0.02", status))
+        told_ = self.why("Volume: 0.40", status)
+        for each in ("Firefox is playing", "out of Living Room HDMI", "play the sound through Analog Stereo"):
+            self.assertIn(each, told_)
+        self.assertIn("plugged in", self.why("Volume: 0.40", "Audio\n ├─ Sinks:\n │  \n ├─ Sources:\n"))
 
 
 class KeptTests(Spoken):
@@ -77,6 +107,19 @@ class KeptTests(Spoken):
         self.assertEqual(self.session.asked, [])
         self.talking.answer("I paid the water bill.")
         self.assertEqual(self.session.asked, ["I paid the water bill."])
+
+    def test_what_is_counted(self):
+        self.assertEqual(self.talking.answer("I drank two glasses of water."), "Noted: 2 glasses of water. 2 glasses today.")
+        self.assertIn("3 glasses today", self.talking.answer("I had another glass of water."))
+        self.assertEqual(self.talking.answer("How much water did I drink today?"), "3 glasses today.")
+        self.assertIn("Undone", self.undone())
+        self.assertIn("5 kilometres today", self.talking.answer("I ran 5 km."))
+        self.assertEqual((self.session.asked, len(self.app.records.list("measure"))), ([], 2))
+
+    def undone(self):
+        self.talking.ears.said.clear()
+        self.talking.ears.said.append("Yes.")
+        return self.talking.answer("Undo that.")
 
     def test_a_list_in_one_go(self):
         self.assertTrue(self.do("todo.board_add", what="flour", more=["eggs", "milk"], name="Shopping").ok)

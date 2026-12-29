@@ -20,7 +20,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, each_day, filed, keys, music, own_voice, said, stopwatch, told, truth, working
+from . import alarm, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
@@ -429,6 +429,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
         text = re.sub(r"(?: ?\[ *\d+\])+", "", text)
         text = _shorter(text)
         text = re.sub(r"\b([Tt])he (?:user|owner)(?:'s|’s)(?=\s)", lambda each: "Your" if each[1] == "T" else "your", text)  # a note, as it was kept
+        text = re.sub(r"([\u0900-\u097f][?।!]?) ?\([a-z][a-zā-ỹ' ?-]*\)", r"\1", text)  # how it is read: the Nepali voice says it right
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
     text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?\b", _moment, text)
     text = re.sub(r"\b((\w+day) \d{1,2} \w+(?: \d{4})?) \(\2\)", r"\1", text)  # the day is in the date already
@@ -1420,6 +1421,12 @@ class Talk:
             due = [each for each in self.app.records.list("bill") if not each["closed_at"] and set(what.split()) <= set(each["title"].lower().split())]
             if len(due) == 1:
                 return self._now("records.log", {"what": str(due[0]["id"])}, f"Noted: {due[0]['title'][:1].lower()}{due[0]['title'][1:]}, paid.")
+        if (did := told.counted(text)) and has("records.log"):
+            return self._counted(*did)
+        if (what := told.how_much(text)) and (kept := self._measure(what)):
+            return self._sum(what, kept)
+        if phrase := phrases.asked(text):
+            return phrases.answer(phrase)
         if (hours := said.slept(text)) and has("wellbeing.add"):
             return self._slept(hours)
         if (kilos := said.weigh(text)) and has("records.log"):
@@ -1449,6 +1456,21 @@ class Talk:
             both = f"{', '.join(things[:-1]) + ' and ' if things[1:] else ''}{things[-1]}"
             return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
         return self._with_a_file(text)
+
+    def _measure(self, what: str) -> dict[str, Any] | None:
+        return next((each for kind in ("measure", "habit") for each in self.app.records.list(kind) if each["title"].lower() == what.lower() and not each["closed_at"]), None)
+
+    def _counted(self, what: str, count: float, unit: str) -> str | None:
+        kept = self._measure(what)
+        done = self._now("records.log", {"what": str(kept["id"]) if kept else what, "value": f"{count:g}", "note": unit, **({} if kept else {"kind": "measure"})}, "")
+        return done if done != "" else f"Noted: {told.units(count, unit)}{' of ' + what.lower() if unit != 'kilometre' else ''}. {self._sum(what, self._measure(what))}"
+
+    def _sum(self, what: str, kept: dict[str, Any] | None) -> str:
+        today = [each for each in self.app.records.log_of(kept["id"]) if each["on_date"] == city_today().isoformat() and each["value"]] if kept else []
+        names = {each["note"] for each in today}
+        if len(names) > 1 or not today:
+            return f"Several kinds of {what.lower()} are noted today." if today else f"No {what.lower()} is noted for today."
+        return f"{told.units(sum(each['value'] for each in today), names.pop() or 'time')} today."
 
     def _about(self, who: str, field: str, value: str, says: str) -> str | None:
         """Something about a person. Whose name is new is asked for: a recogniser spells a strange name as it likes."""

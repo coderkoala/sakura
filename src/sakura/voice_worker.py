@@ -25,6 +25,7 @@ PATIENCE = 8000  # samples: so long a bad filter is still used, to end a word
 TAIL = 0.3  # seconds that are kept of the quieter speech after a sentence
 LONGEST = 30.0
 KOKORO = {"bella": 1, "nicole": 2, "sarah": 3, "sky": 4, "emma": 7, "isabella": 8}  # the female voices
+SPOKEN = 24_000  # samples a second of the English voice
 NEPALI = 16  # of 18, all female
 
 
@@ -320,14 +321,20 @@ def main() -> None:
             if order["number"] != current[0]:
                 continue
             try:
-                engine = voice(order["language"])
-                for piece in order["pieces"]:
+                for language, piece in zip(order["languages"], order["pieces"]):
+                    engine = voice(language)
                     if order["number"] != current[0]:
                         break
-                    made = engine.generate(piece, sid=KOKORO.get(order["voice"], 1) if order["language"] == "en" else NEPALI, speed=float(order["speed"]))
+                    if not piece:  # only to load the voice
+                        continue
+                    made = engine.generate(piece, sid=KOKORO.get(order["voice"], 1) if language == "en" else NEPALI, speed=float(order["speed"]))
                     if order["number"] == current[0] and len(made.samples):
-                        sound = (numpy.clip(numpy.asarray(made.samples), -1, 1) * 32767).astype("<i2").tobytes()
-                        send(b"S", struct.pack("<II", order["number"], made.sample_rate) + sound)
+                        samples_, rate = numpy.asarray(made.samples), made.sample_rate
+                        if rate != SPOKEN and "en" in order["languages"]:  # one player plays both voices
+                            samples_ = numpy.interp(numpy.arange(int(len(samples_) * SPOKEN / rate)) * rate / SPOKEN, numpy.arange(len(samples_)), samples_)
+                            rate = SPOKEN
+                        sound = (numpy.clip(samples_, -1, 1) * 32767).astype("<i2").tobytes()
+                        send(b"S", struct.pack("<II", order["number"], rate) + sound)
             except Exception as exc:  # the text is on the screen in any case
                 tell(event="trouble", about=str(exc)[:200])
             tell(event="said", number=order["number"])
@@ -369,7 +376,7 @@ def main() -> None:
             elif order["do"] == "names":
                 names[0] = "/".join(order["names"])
             elif order["do"] == "warm":
-                orders.put({"number": current[0], "language": "en", "pieces": [], "voice": "", "speed": 1})
+                orders.put({"number": current[0], "languages": ["en"], "pieces": [""], "voice": "", "speed": 1})
             continue
         if detector is None:
             continue

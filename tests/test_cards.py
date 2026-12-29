@@ -40,6 +40,7 @@ ASKED = {
     "voice.set": {"setting": "speed", "value": "slow"},
     "focus.start": {"what": "The report", "minutes": 25},
     "focus.stop": {},
+    "sound.output": {"name": "speakers"},
     "files.copy": {"path": "~/Documents/a.txt", "folder": "~/Downloads"},
     "files.to_pdf": {"path": "~/Documents/a.txt"},
     "files.print": {"path": "~/Documents/a.txt"},
@@ -144,7 +145,7 @@ class CardTests(LibraryCase):
         patch = mock.patch.dict(os.environ, here)
         patch.start()
         self.addCleanup(patch.stop)
-        self.programs.update(wpctl=lambda *_: "Volume: 0.40", busctl=self.busctl, nmcli=lambda *_: "enabled", qdbus6=self.qdbus6, journalctl=lambda *_: "\n".join(self.log),
+        self.programs.update(wpctl=lambda *asked: "Audio\n ├─ Sinks:\n │  *   40. Living Room HDMI [vol: 0.40]\n │      41. Analog speakers [vol: 0.40]\n │  \n ├─ Sources:\n" if "status" in str(asked) else "Volume: 0.40", busctl=self.busctl, nmcli=lambda *_: "enabled", qdbus6=self.qdbus6, journalctl=lambda *_: "\n".join(self.log),
                              bluetoothctl=lambda *said: "Powered: yes" if said[0] == "show" else "Device AA:BB:CC:DD:EE:FF Test Buds" if said[-1] == "Paired" else "")
         self.programs.update(powerprofilesctl=lambda *said: "balanced" if said[0] == "get" else "  performance:\n* balanced:\n  power-saver:", spectacle=lambda *_: "", ffmpeg=lambda *_: "", mkdir=lambda *_: "", gio=lambda *_: "", **{"kscreen-doctor": lambda *_: '{"outputs": [{"name": "eDP-1", "enabled": true, "connected": true, "scale": 1.25, "priority": 1}]}', "plasma-apply-colorscheme": lambda *_: " * BreezeLight (current color scheme)"})
         self.log = []

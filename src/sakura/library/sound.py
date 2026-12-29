@@ -1,4 +1,6 @@
-"""How loud this computer plays."""
+"""How loud this computer plays, out of what, and why nothing is heard."""
+
+import re
 
 from sakura import kit
 
@@ -26,7 +28,6 @@ def in_words(facts: dict) -> str:
         "volume level",
         "is it muted",
         "is the sound muted",
-        "why is there no sound",
         "what is the current volume",
         "is the sound on",
         "is the volume muted",
@@ -146,3 +147,100 @@ def _(ctx, direction):
 @step.check
 def _(ctx, output, direction):
     return now(ctx)["percent"] == aim(output["was"], direction), f"the sound is at {in_words(now(ctx))}"
+
+
+def outputs(ctx) -> list[dict]:
+    """What sound can come out of: speakers, headphones, a screen."""
+    block = re.search(r"Sinks:\n(.*?)\n [├└]─", kit.run(ctx, "wpctl", "status"), re.S)
+    return [{"id": int(each[2]), "name": each[3].strip(), "used": bool(each[1])} for each in re.finditer(r"^[ │]*(\*)? +(\d+)\. (.+?) +\[vol:.*$", block[1] if block else "", re.M)]
+
+
+def playing(ctx) -> list[str]:
+    """Programs from which sound comes right now."""
+    block = re.search(r"^Audio\n.*?Streams:.*?\n(.*?)(?:\n\n|\nVideo|\Z)", kit.run(ctx, "wpctl", "status"), re.S | re.M)
+    out, name = [], ""
+    for line in (block[1] if block else "").splitlines():
+        if ">" not in line and (match := re.fullmatch(r" +\d+\. (.+?) *", line)):
+            name = match[1]
+        elif "[active]" in line and name and name not in out:
+            out.append(name)
+    return out
+
+
+@kit.capability(
+    "sound.why",
+    "Why nothing is heard from this computer: muted, too quiet, another output, or nothing plays",
+    says=["why is there no sound", "why can I not hear anything", "why can't I hear anything", "I can't hear anything", "there is no sound", "I have no sound", "the sound is not working", "the sound does not work", "why is the sound not working"],
+    words={"hear": "sound", "audio": "sound"},
+    needs=NEEDS,
+)
+def why(ctx):
+    return {**now(ctx), "outputs": outputs(ctx), "playing": playing(ctx)}
+
+
+@why.check
+def _(ctx, output):
+    again = {**now(ctx), "outputs": outputs(ctx)}  # what plays may have ended meanwhile
+    return again == {key: output.get(key) for key in again}, f"the sound is at {in_words(again)}, with {len(again['outputs'])} outputs"
+
+
+@why.answer
+def _(ctx, output):
+    used = next((each["name"] for each in output["outputs"] if each["used"]), "")
+    others = [each["name"] for each in output["outputs"] if not each["used"] and each["name"]]
+    if not output["outputs"]:
+        return "This computer finds nothing that sound could come out of. Is a loudspeaker or headphones plugged in?"
+    if output["muted"]:
+        return "The sound is muted. To hear something, say: unmute."
+    if output["percent"] < 10:
+        return f"The volume is only at {output['percent']}%. Say: set the volume to 40."
+    plays = f"{output['playing'][0]} is playing" if output["playing"] else "Nothing is playing right now"
+    where = f" It would come out of {used}." if used else ""
+    more = f" There is also {', '.join(others)}. To change it, say: play the sound through {others[0]}." if others else " That is the only output, so look at its cable and its own volume knob."
+    return f"The sound is on, at {output['percent']}%. {plays}.{where}{more}"
+
+
+def _output(ctx, name: str) -> dict:
+    """The one output that a few words mean. "Headphones" is also a headset."""
+    there, said = outputs(ctx), set(re.findall(r"[a-z0-9]+", name.lower())) - {"the", "my", "sound", "output"}
+    alike = {"headphones": "headset", "headphone": "headset", "speakers": "analog", "speaker": "analog", "tv": "hdmi", "screen": "hdmi", "monitor": "hdmi", "television": "hdmi"}
+    for words in (said, {alike.get(each, each) for each in said}):
+        fits = [each for each in there if words and words <= set(re.findall(r"[a-z0-9]+", each["name"].lower()))]
+        if len(fits) == 1:
+            return fits[0]
+    raise kit.Fail(f"{name} is not one of the outputs. There is: {', '.join(each['name'] for each in there) or 'none'}")
+
+
+@kit.capability(
+    "sound.output",
+    "Choose what the sound comes out of: speakers, headphones, a screen",
+    says=[
+        ("play the sound through the headphones", {"name": "headphones"}), ("switch the sound to the speakers", {"name": "speakers"}),
+        ("play the sound through HDMI", {"name": "hdmi"}), ("switch the sound to the headset", {"name": "headset"}),
+    ],
+    args={"name": kit.text("words of its name, such as headphones or HDMI", 80)},
+    risk="modify",
+    undo="Choose the other output again. The approval card says which it was",
+    needs=NEEDS,
+)
+def output(ctx, name):
+    chosen = _output(ctx, name)
+    kit.run(ctx, "wpctl", "set-default", chosen["id"])
+    return {"name": chosen["name"]}
+
+
+@output.preview
+def _(ctx, name):
+    used = next((each["name"] for each in outputs(ctx) if each["used"]), "nothing")
+    return f"play sound through {_output(ctx, name)['name']}. Now it is {used}"
+
+
+@output.check
+def _(ctx, output, name):
+    used = next((each["name"] for each in outputs(ctx) if each["used"]), "nothing")
+    return used == output["name"], f"sound comes out of {used}"
+
+
+@output.answer
+def _(ctx, output, name):
+    return f"The sound comes out of {output['name']} now."

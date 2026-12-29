@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 255 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 257 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -479,9 +479,11 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `sound.mute` | Mute the sound, or turn it on again | `muted`\* | modify | model |
+| `sound.output` | Choose what the sound comes out of: speakers, headphones, a screen | `name`\* | modify | model |
 | `sound.set_volume` | Set how loud this computer plays | `percent`\* | modify | model |
 | `sound.step` | Turn the sound a little louder or quieter | `direction`\* | modify | model |
 | `sound.volume` | Show how loud this computer plays and whether it is muted |  | read | no |
+| `sound.why` | Why nothing is heard from this computer: muted, too quiet, another output, or nothing plays |  | read | no |
 
 ## spending
 
