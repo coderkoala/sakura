@@ -243,6 +243,10 @@ def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
 CHANGED = re.compile(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:work on|change|edit)(?: (?P<when2>today|yesterday|this week))?")
 
 
+WORK = re.compile(r"how (?:many hours|much|long)(?: time)? (?:did i work|have i worked|did i spend working)(?: (?P<when>today|this week|in the last seven days|in the last week))")
+ON_SCREEN = re.compile(r"what is (?:open )?on my screen(?: right now| now)?|what do i have open|what is open(?: right now| now)?")
+
+
 def _downloaded(output: dict[str, Any]) -> str | None:
     names = [each["name"] for each in output["items"]]
     if not names:
@@ -573,6 +577,10 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.list", {"kind": "owed"}, _debts(bool(match["mine"])))
     if match := THERE.fullmatch(plain):
         return _there(match)
+    if match := WORK.fullmatch(plain):
+        return Everyday("focus.spent", {"days": 1 if match["when"] == "today" else 7})
+    if ON_SCREEN.fullmatch(plain):
+        return Everyday("windows.list", {})
     if DOWNLOADED.fullmatch(plain):
         return Everyday("files.recent", {}, _downloaded)
     if match := CHANGED.fullmatch(plain):

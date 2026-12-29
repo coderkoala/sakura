@@ -341,6 +341,16 @@ READS_IT = re.compile(r"(?:please |can you |could you )?read (?:it|that|this)(?:
 WHAT = re.compile(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| it)?|once more|again|what was that|what did you say|come again)(?: please)?")
 
 
+# What somebody can or cannot do, said while a plan waits for a yes: "I only have time in the afternoon". A yes after it would be to the wrong plan.
+CONSTRAINT = re.compile(
+    r"(?:but |well |hmm |oh |sorry )*(?:i (?:only|just) (?:have|want|need|work|meant)\b.*|(?:i|we) (?:(?:can't|cannot|can not)(?! make it)|won't be|am not|are not|am busy|don't have (?:time|that)|do not have time|have to be|need to be|would rather|prefer|have no time|already have)\b.*"
+    r"|(?:i'd|we'd) rather\b.*|(?:i'm|we're) (?:not (?!sure)|busy|only|away|at work|asleep)\b.*|(?:that's|that is|it's|it is|this is)? ?(?:way |a bit |much |far )?too (?:early|late|long|short|soon|much|many|expensive|loud|quiet)\b.*"
+    r"|not (?:so|that|too) (?:early|late|long|short|soon|much|many|loud)\b.*|(?:the |in the )?(?:mornings?|afternoons?|evenings?) (?:is|are|would be|works?|suits?)\b.*)")
+# Without the words of the question: they would be looked up, too.
+NOT_DECLINED = "(What you proposed before this has no answer from me: I neither declined it nor agreed, and nothing of it is done. You will be asked to propose it again, so leave it out here.)"
+TOO_LOUD = re.compile(r"(?:that is|that's|it's|it is|this is|you're|you are|the (?:music|sound|video|volume) is)(?: way| a bit| much| far)? too (?P<how>loud|quiet|silent|low)(?: now)?")
+
+
 def amends(text: str) -> bool:
     """Whether somebody who was asked for a yes said how it should be instead."""
     said = words(text)
@@ -936,6 +946,8 @@ class Talk:
         if self._changes and self._wanted:  # the model only sees that somebody said no or broke off, and would forget the rest of it
             text = f"{text}\n(This changes or adds to my last request, which is not done: “{self._wanted}”. Do all of it together, with this change.)"
         self._changes, self._wanted = False, text if len(text) < 1500 else ""
+        if self._unanswered and not is_looked_up(self.app, text):  # the model sees a refusal, and told the owner that they had declined
+            text = f"{text}\n{NOT_DECLINED}"
         if self.aloud:  # asleep, it gets its fixed prompt back from a file: that is much faster than when the question itself wakes it
             with suppress(Exception):  # the question itself reports what is wrong
                 self._loads = self.app.planner.preload(True)
@@ -1027,6 +1039,11 @@ class Talk:
                 return False
             if amends(asked or heard):
                 self._next, self._changes = tidy(asked or heard), True
+                return False
+            if (asked or self._all_mine) and CONSTRAINT.fullmatch(words(asked or heard)) and not re.search(r"\b(?:hear|understand|remember|see|believe) (?:you|that|it)\b", heard):
+                self._next, self._changes = tidy(asked or heard), True
+                if self._again or len(self._wanted.split()) < 4:  # "yes" or a question in between is not what this changes
+                    self._wanted = about
                 return False
             if NOT_THIS.fullmatch(words(asked or heard)):
                 self._instead()
@@ -1311,6 +1328,8 @@ class Talk:
         if self._steps > 1:
             self._batch = (self._steps, self._last_change())
         self._steps = 1
+        if loud := TOO_LOUD.fullmatch(words(text)):
+            text = f"turn the volume {'down' if loud['how'] == 'loud' else 'up'}"
         rupees, instead = in_rupees(text)
         if instead and "$" not in rupees and (said.expense(rupees) or said.expenses(rupees) or said.lent(rupees)):
             done = self._plainly(rupees)
@@ -1443,6 +1462,16 @@ class Talk:
                     return answer if index == 0 else f"Only the first {index} of {len(errands)} are noted. {answer or 'The next one needs a yes on the screen.'}"
             self._steps = len(errands)
             return f"On your to do list, {len(errands)} things: {', '.join(each[:1].lower() + each[1:] for each in errands)}."
+        if (worked := told.worked(text)) and has("records.log"):
+            what, minutes = worked
+            kept = lambda: next((each for each in self.app.records.list("time") if each["title"].lower() == what.lower()), None)  # noqa: E731
+            if new := kept() is None:
+                if (answer := self._now("records.add", {"kind": "time", "title": what}, "")) != "":
+                    return answer
+            if (item := kept()) is None:
+                return None
+            self._steps = 2 if new else 1
+            return self._now("records.log", {"what": str(item["id"]), "value": str(minutes)}, f"Noted: {told.span(timedelta(minutes=minutes))} for {what[:1].lower()}{what[1:]}, today.")
         if SAD.fullmatch(words(text)):  # nobody who says this wants to give a number
             return "I am sorry to hear that. Do you want to tell me about it?"
         if waits := told.until(text, datetime.now()):

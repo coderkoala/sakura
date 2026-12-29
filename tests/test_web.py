@@ -609,7 +609,7 @@ class AnswerTests(WebCase):
     def test_questions_about_a_changing_world(self):
         for question in ("who is the prime minister of nepal", "latest python version", "price of gold", "weather tomorrow", "who won"):
             self.assertTrue(may_be_outdated(question), question)
-        for question in ("how do I exit vim", "what is a monad", "why is the sky blue"):
+        for question in ("who won the world cup in 2018", "how do I exit vim", "what is a monad", "why is the sky blue"):
             self.assertFalse(may_be_outdated(question), question)
 
 

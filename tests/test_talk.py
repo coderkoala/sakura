@@ -30,12 +30,14 @@ from sakura.phonebox import board_of
 from sakura.config import ConfigError, config_from_dict
 from sakura.conversations import MemoryConversationStore
 from sakura.context import system_prompt
+from sakura.feeds import feed_for
 from sakura.gateway import Gateway
 from sakura.hotkey import approval_text
 from sakura.instant import answer_now
 from sakura.jobs import next_time
 from sakura.planner import PlanResult
 from sakura.proc import CancelToken
+from sakura.web import may_be_outdated
 
 
 class CalledTests(unittest.TestCase):
@@ -287,6 +289,28 @@ class PastTheQuestionTests(TalkCase):
             self.assertTrue(talk.TELLS.match(talk.words(told_)), told_)
         for answer in ("I think so.", "I said ten.", "I would like that."):
             self.assertFalse(talk.TELLS.match(talk.words(answer)), answer)
+
+    def test_what_somebody_cannot_do_changes_the_plan(self):
+        """She asked "Yes, or no?", and the yes after it was to the plan for the morning."""
+        payload = {"capability_id": "plan.run", "preview": {"effect": "add calendar event 'Report': tomorrow at 09:00", "mutates": True}, "args": {}}
+        for text in ("I only have time in the afternoon.", "That's too early.", "I can't in the morning.", "The afternoon would be better."):
+            talking = self.talk(text, "Yes.", session=Session())
+            talking._all_mine, talking._wanted = True, "Yes."
+            with mock.patch.object(talk, "by_voice", return_value=(True, [])):
+                self.assertIs(talking.approve(payload), False, text)
+            self.assertEqual((talking._next, talking._changes, "Report" in talking._wanted), (text, True, True))
+        for text in ("I think so.", "I'm not sure.", "I'm sure.", "Too right."):
+            self.assertFalse(talk.CONSTRAINT.fullmatch(talk.words(text)), text)
+
+    def test_an_open_question_was_not_declined(self):
+        talking = self.talk(session=Session())
+        talking._unanswered = ("reminder.set", {}, "Done: remind you: tea.")
+        talking.answer("What is the capital of France?")
+        self.assertIn(talk.NOT_DECLINED, talking.session.asked[0])
+        self.assertFalse(may_be_outdated(talk.NOT_DECLINED))
+        self.assertIsNone(feed_for(talk.NOT_DECLINED))
+        talking.answer("What do I have tomorrow?")  # this is looked up by its words
+        self.assertEqual(talking.session.asked[1], "What do I have tomorrow?")
 
     def test_goodbye_at_an_open_question(self):
         talking = self.talk("Goodbye.", session=Session())

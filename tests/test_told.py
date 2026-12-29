@@ -9,6 +9,7 @@ from unittest import mock
 
 from sakura import ears, everyday, knowledge, phrases, said, talk, told
 from sakura.contacts import city_today
+from sakura.instant import answer_now
 from sakura.library import sound
 from test_working import Spoken
 
@@ -225,6 +226,14 @@ class KeptTests(Spoken):
         self.assertEqual(self.session.asked, [])
         for text in ("I need to call the plumber and wait.", "I need to call Ram and Asha tomorrow.", "I need to call the plumber.", "I have to call Ram and tell him about it."):
             self.assertIsNone(told.errands(text), text)
+
+    def test_hours_that_were_worked(self):
+        self.assertEqual(self.talking.answer("Write down that the report took three hours."), "Noted: 3 hours for report, today.")
+        self.assertEqual(self.talking.answer("I worked an hour on the report."), "Noted: 1 hour for report, today.")
+        said = answer_now(self.app, "How many hours did I work this week?").answer
+        self.assertIn("Report: 4 h", said)
+        self.assertEqual([told.worked(each) for each in ("I spent 300 rupees on lunch", "I worked two hours on Monday and Tuesday", "The report took ages")], [None] * 3)
+        self.assertEqual((told.worked("I worked one and a half hours on the garden"), self.session.asked), (("Garden", 90), []))
 
     def test_what_the_most_money_went_to(self):
         self.assertEqual(self.talking.answer("What did I spend the most on this month?"), "No spending is written down for this month.")

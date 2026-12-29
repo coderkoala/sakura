@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Iterable
 from urllib.parse import urlencode, urlsplit
 
@@ -511,6 +511,8 @@ UNSURE = re.compile(
 
 def may_be_outdated(question: str, answer: str = "") -> bool:
     """Whether an answer given from memory needs a warning. The user is told so by Sakura, whatever the model says."""
+    if (years := re.findall(r"\b(?:19|20)\d\d\b", question)) and max(map(int, years)) <= date.today().year - 3 and re.search(r"\bwho won\b", question, re.I):
+        return bool(UNSURE.search(answer))  # who won in a year long gone does not change any more
     return bool(CHANGES.search(question) or UNSURE.search(answer))
 
 

@@ -333,3 +333,21 @@ def errands(text: str) -> list[str] | None:
         return None  # a day, a reason or another thing to do is in it
     verb = match["verb"].lower()
     return [f"{verb[:1].upper()}{verb[1:]} {part}" for part in each]
+
+
+_LONG = r"(?P<n>an?|half an|[\w.]+(?: and a half)?) (?P<unit>minute|hour)s?"
+_WORKED = (re.compile(rf"i (?:have |just )?(?:worked|spent) {_LONG} (?:working )?on (?:the |my )?(?P<what>[a-z][\w' -]{{1,40}}?)(?: today)?", re.I),
+           re.compile(rf"(?:please )?(?:write down|note(?: down)?|log)(?: that)? (?:the |my )?(?P<what>[a-z][\w' -]{{1,40}}?) took(?: me)? {_LONG}(?: today)?", re.I))
+
+
+def worked(text: str) -> tuple[str, int] | None:
+    """What was worked on and the minutes: "I worked three hours on the report"."""
+    plain = re.sub(r"[.! ]+$", "", text.strip())
+    if not (match := next((found for each in _WORKED if (found := each.fullmatch(plain))), None)) or re.search(r"\b(?:yesterday|every|and|on|for|last)\b", match["what"], re.I):
+        return None
+    said, more = match["n"].lower(), 0.0
+    if said.endswith(" and a half"):
+        said, more = said.removesuffix(" and a half"), 0.5
+    count = 0.5 if said == "half an" else 1 if said in ("a", "an") else number(said)
+    minutes = round((float(count) + more) * (60 if match["unit"].lower() == "hour" else 1)) if count else 0
+    return (match["what"][:1].upper() + match["what"][1:], minutes) if 1 <= minutes <= 960 else None
