@@ -737,7 +737,7 @@ class Executor:
         verification: VerificationResult | None = None
         error: str | None = None
         status = "failed"
-        watch = self.undo_store.watch() if mutating and self.undo_store is not None and capability_id != "undo.last" else None
+        watch = self.undo_store.watch() if mutating and self.undo_store is not None and capability_id not in ("undo.last", "focus.start", "focus.stop") else None  # the clock is no row, and half of it back is worse than nothing
         try:
             output = capability.run(run_ctx, normalized)
             if not isinstance(output, dict):

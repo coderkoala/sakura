@@ -14,6 +14,10 @@
 - "Speak slower", "use another voice" and "read my reminders out loud" work by voice (`voice.set`), at once and with "undo that". What is shown every day is then read out too, one after the other, but not while the screen is locked.
 - "What do you show me every morning?" is looked up (`time.each_day`) and no longer guessed from the conversation.
 - After a pause, a question that needs no language model ("what is due this week?") no longer waits up to 20 seconds for the model to load.
+- Names from your contacts are heard much better: "call Asha" was "call a shower". The recogniser favours them, on this computer only.
+- "Remind me at six to buy milk" without a.m. or p.m. is set at once, for the next six o'clock of a waking day. She says the time back.
+- The work timer by voice: "start a 25 minute focus session", "I'm starting to work on the report", "how long is left?", "I'm done working" (`focus.start`, `focus.stop`).
+- Two small things in one sentence are done at once: "add milk to my shopping list and remind me to buy it at six". "Undo that" takes back both.
 - A reminder "on the first" comes on the first of the coming month. "Call Ram on January 5th at 4 pm", "Friday at 5 pm" and "next week at 5 pm" were set for today, with the day in the title.
 - "Read it to me", while Sakura waits for a yes, reads it once more. A "yes" after "say go on, and I read it" reads on. "Who is it to?" is answered without a pause.
 - Ctrl-C always stops the waiting for piped text. It could be lost in one unlucky moment.

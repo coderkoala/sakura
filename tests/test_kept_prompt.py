@@ -119,7 +119,7 @@ class KeptPromptTests(unittest.TestCase):
             next = lambda self, timeout=None: {"event": "heard", "text": self.heard.pop(0), "began": 1.0}  # noqa: E731
             say = lambda self, *args, **more: True  # noqa: E731
             own_voice = over_music = lambda self, *args: False  # noqa: E731
-            hush = quiet_please = lambda self, *args, **more: None  # noqa: E731
+            hush = quiet_please = expect = lambda self, *args, **more: None  # noqa: E731
 
         talking = Talk(self.app, Mouth(), aloud=True, tell=lambda who, what: None, decide=lambda payload: False)
         talking.session.aloud = True

@@ -38,6 +38,8 @@ ASKED = {
     "time.every": {"wants": ["weather", "my tasks"], "at": "08:00", "days": "weekday"},
     "time.not_every": {"what": "tasks"},
     "voice.set": {"setting": "speed", "value": "slow"},
+    "focus.start": {"what": "The report", "minutes": 25},
+    "focus.stop": {},
     "files.copy": {"path": "~/Documents/a.txt", "folder": "~/Downloads"},
     "files.to_pdf": {"path": "~/Documents/a.txt"},
     "files.print": {"path": "~/Documents/a.txt"},

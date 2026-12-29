@@ -55,6 +55,8 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 - "Turn on do not disturb for 45 minutes", "Turn off do not disturb"
 - "How much time is left on the timer?", "What can you do?"
 - "Open Firefox", "Switch to the Firefox window", "Minimize this window" (windows need KDE Plasma)
+- "Start a 25 minute focus session", "I'm starting to work on the report", "how long is left?", "I'm done working". The minutes are noted
+- Two small things in one sentence: "add milk to my shopping list and remind me to buy it at six"
 - "Set a timer for ten minutes". It rings like a reminder, to the second
 
 This holds only for these plain words. "Pause the music at ten" goes to the model, which asks you before it does anything.

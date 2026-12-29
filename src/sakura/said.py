@@ -367,6 +367,26 @@ def reminder(text: str) -> dict[str, Any] | None:
     return None
 
 
+_BARE_HOUR = re.compile(r"\bat (?P<h>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?P<m>:[0-5]\d| thirty| fifteen| forty[ -]five)?(?: o'?clock)?(?=,? to |(?: please)?[.!]*$)", re.I)
+
+
+def next_hour(text: str, now: datetime) -> str:
+    """ "Remind me at six", said at ten in the morning, is six in the evening: the next six o'clock of a waking day. Unchanged when it is not plain."""
+    found = list(_BARE_HOUR.finditer(text))
+    if len(found) != 1 or re.search(rf"\b(?:{_DAY}|{_MONTH}|every|each|daily|tomorrow|tonight|today|morning|noon|afternoon|evening|night|week|month|weekend|[ap]\.?m)\b", text, re.I):
+        return text
+    match = found[0]
+    hour = int(match["h"]) if match["h"].isdigit() else number(match["h"]) or 0
+    part = (match["m"] or "").strip().lower().replace("-", " ")
+    minute = {"": 0, "thirty": 30, "fifteen": 15, "forty five": 45}.get(part, int(part[1:]) if part.startswith(":") else 0)
+    if not 1 <= hour <= 12:
+        return text
+    for each in (hour % 12, hour % 12 + 12):
+        if 7 <= each <= 22 and (each, minute) > (now.hour, now.minute + 1):
+            return f"{text[:match.start()]}at {hour}:{minute:02d} {'pm' if each >= 12 else 'am'}{text[match.end():]}"
+    return text
+
+
 WAKE = re.compile(r"(?:please )?(?:wake me(?: up)?|(?:set|make) (?:an|the|my) alarm(?: clock)?) (?P<when>.+?)(?: please)?", re.I)
 
 
@@ -832,6 +852,28 @@ SLEPT = re.compile(rf"i(?:'ve| have)? (?:only |just )?slept (?:for )?(?:only |ab
 WEIGH = re.compile(rf"(?:i(?: now)? weigh|my weight is)(?: now)? (?:about |exactly )?{AMOUNT} ?(?:kg|kgs|kilos?|kilograms?)(?: now| today| this morning)?")
 WEIGHED = re.compile(r"(?:what (?:was|is) my (?:last )?weight(?: last time| now)?|(?:how much|what) (?:do|did) i weigh(?: last time| now| last)?)")
 TOOK = re.compile(r"i(?:'ve| have)? (?:just |already )*(?:took|taken) (?:my |the )?(?P<what>[a-z][\w -]*?)(?: (?:already|now|just now|today|this morning|tonight|this evening))?")
+
+
+_COMMANDS = re.compile(r"\s*,? (?:and|then|and then|and also)(?: please)? (?=(?:add|put|remind|set|start|turn|switch|mute|unmute|play|pause|stop|open|lock|take|make|wake|i spent|skip)\b)", re.I)
+_ENDS_WITH_TIME = re.compile(r"\b(?:(?:at|by|until) [\w:]+(?: thirty| fifteen| [ap]\.?m| o'?clock)?|in (?:\w+ ){1,3}(?:minute|hour|day|week)s?|on \w+day|today|tonight|(?:tomorrow|\w+day)(?: morning| evening| afternoon| night)?)$", re.I)
+_GOES_ON = re.compile(r"(?:please )?(?:remind|tell|note|write|remember|wake|i need|i have|i must|i want|say|send|call|dictate|type)\b", re.I)
+
+
+def two_things(text: str) -> list[tuple[str, str]]:
+    """The ways to take a sentence for two requests: "Add milk to my shopping list and remind me to buy it at six". Whoever asks has to know both."""
+    said, out = text.strip().rstrip(".!"), []
+    for each in _COMMANDS.finditer(said):
+        first, second = said[: each.start()].strip(), said[each.end():].strip()
+        if _GOES_ON.match(first) or reminder(first) or event(first, datetime.now()):  # "remind me at six to lock the door and turn off the radio" is one thing
+            if not _ENDS_WITH_TIME.search(first):
+                continue
+        if re.search(r"\b(?:it|them|that|those)\b", second, re.I):
+            listed = for_a_list(first)
+            if not listed:
+                continue
+            second = re.sub(r"\b(?:it|them|that|those)\b", " and ".join(listed[1]), second, count=1, flags=re.I)
+        out.append((first, second))
+    return out
 
 
 def _plain(text: str) -> str:

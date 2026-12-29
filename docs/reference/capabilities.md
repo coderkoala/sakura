@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 253 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 255 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -157,6 +157,8 @@ An argument with `*` is needed.
 | `focus.loud` | End do not disturb: messages pop up again. |  | modify | model |
 | `focus.quiet` | Do not disturb: no message pops up for a while. | `minutes` | modify | model |
 | `focus.spent` | How long you worked on what, and whether your estimates hold. | `days` | read | no |
+| `focus.start` | Start the clock for a focus session or for work on something. With minutes it ends by itself, and Sakura keeps quiet until then. | `what`, `minutes` | modify | model |
+| `focus.stop` | End the running focus session or work, and note the minutes. | `drop`, `worked` | modify | model |
 
 ## git
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import subprocess
 import threading
 import time
@@ -19,7 +20,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, each_day, filed, keys, music, own_voice, said, stopwatch, truth
+from . import alarm, each_day, filed, keys, music, own_voice, said, stopwatch, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
@@ -68,7 +69,9 @@ UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
 ONLY_THAT = re.compile(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
 EVERY_TIME = re.compile(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
-DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every", "voice.set"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every", "voice.set", "focus.start", "focus.stop"}  # without a yes before, so that a "no" after it takes it back
+NOTHING = re.compile(r"(?:no|nope|nah|no thanks|no thank you|nothing|never ?mind|that'?s all|that is all|it'?s (?:fine|ok(?:ay)?|good))(?: sakura)?")
+OFFERS = re.compile(r"(?i)\b(?:want me to|shall i|should i|would you like|do you want) [^?.!]*\?\s*$")
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -644,6 +647,15 @@ def locked(run: Callable[..., Any] = subprocess.run) -> bool:
 _DAYS = re.compile(r"(?:\w+\. )*(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d{1,2} \w+[^\n]*:")
 
 
+def names_to_expect(people: list[str], most: int = 200) -> list[str]:
+    """The parts of people's names that the recogniser can be told of. It knows Latin letters only, and two letters are in every other word."""
+    parts = [part for name in people for part in re.findall(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", name)]
+    return list(dict.fromkeys(part[:1].upper() + part[1:] for part in parts if len(part) > 2 and part.isascii() and part.lower() not in NO_NAMES))[:most]
+
+
+NO_NAMES = frozenset({"dai", "didi", "bhai", "mum", "mom", "dad", "mama", "uncle", "aunt", "sir", "madam", "doctor", "the", "and", "office", "home", "work", "shop", "bank", "school", "hospital", "will", "mark", "may", "bill", "sue", "pat", "art", "gmbh", "ltd", "pvt", "inc"})
+
+
 class Talk:
     """One conversation. `ears` hears and speaks, `tell` shows (who, text), `decide` asks on the screen."""
 
@@ -1065,7 +1077,13 @@ class Talk:
             with suppress(ConfigError, OSError):
                 own_voice.refresh(self.app)
             self.app.rules = load_rules(self.app.paths.rules_path)
+        self._expects()
         self.ears.voice, self.ears.speed = self.app.config.voice_voice, SPEED[self.app.config.voice_speed]
+
+    def _expects(self) -> None:
+        """The names of the owner's contacts, for the ears."""
+        with suppress(OSError, sqlite3.Error):
+            self.ears.expect(names_to_expect([each["name"] for each in self.app.contacts.list()] if self.app.contacts else []))
 
     def _newest_reminder(self) -> int:
         return self.app.db.conn.execute("SELECT coalesce(max(rowid), 0) FROM jobs WHERE kind = 'reminder'").fetchone()[0]
@@ -1166,8 +1184,15 @@ class Talk:
         self._last_file, self._file = self._file, None
         if before and words(text) in ("and do that", "on do that", "un do that"):  # right after something was done
             text = "undo that"
+        if before == ["focus.start"] and UNDO.fullmatch(words(text)):
+            return self._remembered(text, self._now("focus.stop", {"drop": True}, "") or "That did not work.")
         if (done := self._undo_that(text, before)) is not None:
             return self._remembered(text, done)
+        if NOTHING.fullmatch(words(text)) and (last := self._last_said()) and ("?" not in last or OFFERS.search(last)):  # to "which of the two?" a no means something
+            self._did = before
+            return self._remembered(text, "All right.")
+        if (both := self._both(text)) is not None:
+            return self._remembered(text, both)
         if before in (["focus.quiet"], ["sound.mute"]) and (match := ON_OFF.fullmatch(words(text))) and (match["way"] == "off") == (before == ["focus.quiet"]):
             text = "turn off do not disturb" if before == ["focus.quiet"] else "unmute"
         if before and set(before) <= DONE_AT_ONCE and YES.fullmatch(words(text)):  # a model would take it for a yes to doing it once more
@@ -1204,6 +1229,34 @@ class Talk:
         self._timed = named_timer(text, was_timer) is not None
         done = self._like_a_key(text, was_timer)
         return None if done is None else self._remembered(text, done)
+
+    def _known(self, text: str) -> bool:
+        """Whether this is something small that is done without a model. Nothing is done here."""
+        if working.meant(words(text)) or level(text) or named_timer(text) or said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now())) or said.event(text, datetime.now()) or said.expense(text):
+            return True
+        if found := said.for_a_list(text):
+            return found[0].lower() == "shopping" or board_of(self.app, found[0]) is not None
+        simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
+        return find_match(re.sub(r"^please | please$|[.!]+$", "", tidy(A_LITTLE.sub("", text)).lower()), simple, require_ready=False) is not None
+
+    def _both(self, text: str) -> str | None:
+        """Two small things in one sentence, when each of them is known: "Turn the volume up and set a timer for ten minutes"."""
+        for parts in said.two_things(text):
+            if not all(map(self._known, parts)):
+                continue
+            answers, since = [], self._last_change()
+            for part in parts:
+                self._steps = 1
+                answer = self._plainly(part) or self._like_a_key(part)
+                if answer is None:
+                    if not answers:
+                        return None
+                    answer = f"But this is not done: {part}. Please say that once more."
+                answers.append(answer)
+            made = self.app.db.conn.execute("SELECT count(*) FROM undo_records WHERE id > ?", (since,)).fetchone()[0]
+            self._steps = max(1, made)
+            return " ".join(answers)
+        return None
 
     def _like_a_key(self, text: str, was_timer: bool = False) -> str | None:
         """A timer, the sound, a window, a program: small things that run as soon as they are said."""
@@ -1244,6 +1297,10 @@ class Talk:
         if LEFT.fullmatch(words(text)):
             left = self._time_left()
             return None if left == "No timer is running." and "timer" not in words(text) else left
+        if (work := working.meant(words(text))) and has(work[0]):
+            return self._now(*work, "")
+        if (so_far := working.running(self.app, words(text))) is not None:
+            return so_far
         if STILL.fullmatch(words(text)) and (name := next((each for each in self._timers() if re.search(rf"\b{re.escape(each)}\b", words(text))), "")):
             return self._time_left(name)
         if (match := KEEPS.fullmatch(words(text))) and has("files.write"):
@@ -1280,7 +1337,7 @@ class Talk:
             return self._now("time.every", args, "")
         if (what := said.no_longer(text)) and has("time.not_every") and each_day.known(what):
             return self._now("time.not_every", {"what": what}, f"I no longer show you {each_day.known(what)[0]} by myself.")  # type: ignore[index]
-        if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
+        if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
         if (args := said.event(text, datetime.now()) or said.repeating(text, datetime.now()) or said.blocks(text, datetime.now())) and has("calendar.add_event") and self.app.calendar is not None:
             return self._enter(args)
@@ -1650,7 +1707,7 @@ class Talk:
         if not rows and (kept := self._paused()):
             return f"The timer is paused, with {stopwatch.lasted(kept['seconds'])} left."
         if not rows:
-            return "No timer is running."
+            return (None if name else working.left(self.app)) or "No timer is running."
         seconds = max(0, (datetime.fromisoformat(rows[0][0]) - datetime.now(timezone.utc)).total_seconds())
         left = f"{round(seconds / 60)} minutes" if seconds >= 90 else "about a minute" if seconds >= 45 else "less than a minute"
         return f"{left[:1].upper()}{left[1:]} left {'for the ' + name if name else 'on the timer'}{' that ends first' if rows[1:] else ''}."
@@ -1794,6 +1851,12 @@ class Talk:
             return f"I found no music: {exc}." if music.ANY.fullmatch(what) else None  # a film, a game: the model looks further
         return self._now("player.play", args, "It plays.")
 
+    def _last_said(self) -> str:
+        """What she answered last, whatever it was."""
+        history = getattr(self.session, "history", None)
+        rows = [] if history is None else [each for each in history.get_messages(self.session.conversation_id) if each["role"] == "assistant"]
+        return str(rows[-1]["content"]).strip() if rows else ""
+
     def _given(self) -> tuple[str, str] | None:
         """The question and the whole text of the last answer, also when it was saved or put back meanwhile."""
         if (history := getattr(self.session, "history", None)) is None:
@@ -1912,7 +1975,7 @@ class Talk:
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None
-        if result.ok and wanted in ("time.every", "voice.set"):
+        if result.ok and wanted in ("time.every", "voice.set", "focus.start", "focus.stop"):
             return spoken(self.app.registry.get(wanted).answer_fn(self.app.executor.context(), args, result.output))
         if result.ok and wanted == "power.stay":
             return "The computer stays on."
@@ -1964,6 +2027,7 @@ class Talk:
     def converse(self, *, once: bool = False, patience: float = 120.0) -> None:
         """Everything that is said is for Sakura, until a goodbye or a long silence."""
         self._all_mine = self.ears.attentive = True
+        self._expects()
         while (heard := self.hear(patience)) is not None:
             text = called(heard, self.name or "sakura")
             text = heard if text is None else text
@@ -1989,6 +2053,7 @@ class Talk:
 
     def wait_to_be_called(self) -> None:
         """Hands free. Only what follows the name is for Sakura; the rest is dropped here and shown or kept nowhere."""
+        self._expects()
         while True:
             heard = self.hear(3600, anybody=True)
             text = self._called(heard) if heard else None

@@ -191,6 +191,9 @@ class Mouth:
         self.said, self.spoken, self.saying, self.on_event, self.rung = deque(said), [], "", None, 0
         self.during, self.hears_only_others, self.attentive, self.quieter, self.were_for_her, self.music = {}, False, False, 0, [], False
 
+    def expect(self, names):
+        self.expected = names
+
     def quiet_please(self, seconds=8.0):
         self.quieter += 1
 

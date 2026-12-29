@@ -222,6 +222,7 @@ class Ears:
         if argv is None and (problem := missing()):
             raise EarsError(problem)
         self.voice, self.speed, self._sound = voice, SPEED[speed], sound
+        self._expected: list[str] = []
         self.events: queue.Queue[dict[str, Any]] = queue.Queue()
         self.on_event: Callable[[dict[str, Any]], bool] | None = None  # sees an event first, also while Sakura thinks or speaks; true keeps it
         self.sent = 0.0  # seconds of sound given to the program: its clock
@@ -265,6 +266,12 @@ class Ears:
 
     def order(self, **what: Any) -> None:
         self._send(b"J", json.dumps(what).encode())
+
+    def expect(self, names: list[str]) -> None:
+        """Names that are likely to be said. They stay in this process and its helper."""
+        if names != self._expected:
+            self._expected = names
+            self.order(do="names", names=names)
 
     def _dealt_with(self, event: dict[str, Any]) -> bool:
         """An error here must not end the listening: nobody would notice that she hears nothing any more."""

@@ -275,11 +275,17 @@ def main() -> None:
         send(b"J", json.dumps(facts).encode())
 
     recognizer = detector = None
+    favours: dict[str, Any] = {}
+    names = [""]  # joined with "/", as the recogniser wants them
     if sys.argv[3] == "both":
         ears = home / "ears"
+        # Names from the contacts are favoured: "call Asha" was "call a shower". Measured with ten names, 11 voices and 72 other sentences: 60 of 80 names instead of 38,
+        # under noise 48 instead of 25, and none that nobody said. From a score of 3 on she began to hear names in noise, and at 7 in other words.
+        if (ears / "bpe.vocab").is_file():
+            favours = {"decoding_method": "modified_beam_search", "hotwords_score": 2.0, "modeling_unit": "bpe", "bpe_vocab": str(ears / "bpe.vocab")}
         recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
             encoder=str(ears / "encoder.int8.onnx"), decoder=str(ears / "decoder.int8.onnx"), joiner=str(ears / "joiner.int8.onnx"),
-            tokens=str(ears / "tokens.txt"), num_threads=threads, model_type="nemo_transducer",
+            tokens=str(ears / "tokens.txt"), num_threads=threads, model_type="nemo_transducer", **favours,
         )
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(home / "silero_vad.onnx")
@@ -333,7 +339,7 @@ def main() -> None:
     near, began, step = Near(), 0.0, WINDOW / RATE
 
     def write_down(sound: object, ended: float) -> None:
-        stream = recognizer.create_stream()
+        stream = recognizer.create_stream(hotwords=names[0]) if names[0] and favours else recognizer.create_stream()
         stream.accept_waveform(RATE, numpy.concatenate([sound, numpy.zeros(RATE // 4, dtype=numpy.float32)]))
         recognizer.decode_stream(stream)
         tell(event="heard", text=stream.result.text.strip(), began=round(began, 2), ended=round(ended, 2), level=round(near.top, 1))
@@ -360,6 +366,8 @@ def main() -> None:
                 current[0] = -1
             elif order["do"] == "pause":
                 near.pause = float(order["seconds"])
+            elif order["do"] == "names":
+                names[0] = "/".join(order["names"])
             elif order["do"] == "warm":
                 orders.put({"number": current[0], "language": "en", "pieces": [], "voice": "", "speed": 1})
             continue
