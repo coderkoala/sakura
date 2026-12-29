@@ -1922,6 +1922,26 @@ class ApprovalTests(TalkCase):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")
         self.assertEqual(talk.in_a_row("Hello.\n- tea\n- sugar"), "Hello.\n- tea\n- sugar")
 
+    def test_a_question_in_between_does_not_lose_the_request(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        payload = self.talk("x").session.approval_payload(self.app.approvals.get(waiting.approval_id))
+        for between, comes_back in (("What time is it?", True), ("Set a timer for ten minutes.", False)):
+            talking, taken = self.talk(between), []
+            talking._all_mine = True
+            talking.session.take_up = lambda wanted, args, token, taken=taken, talking=talking: taken.append((wanted, args["message"], talking._again)) or mock.Mock(status="succeeded", answer="Noted.")
+            self.assertIs(talking.approve(payload), False)
+            self.assertEqual((talking._next, talking._unanswered is not None), (between, comes_back))
+            if comes_back:
+                self.assertEqual(self.mouth.spoken[-1], "We'll come back to that.")
+                talking._next = None
+                talking._take_up()
+                self.assertEqual((taken, talking._unanswered, talking._again), ([("reminder.set", "tea", True)], None, False))
+
+    def test_a_fault_in_an_instant_answer_does_not_end_the_conversation(self):
+        talking = self.talk("x")
+        with mock.patch.object(talking, "_at_once", side_effect=TypeError("boom")):
+            self.assertIn("Something went wrong", talking._answer("What is due today?"))
+
     def test_cancel_the_dentist_is_no_answer_about_a_reminder_for_it(self):
         day = date.today() + timedelta(days=3)
         self.app.executor.execute("calendar.add_event", {"summary": "Dentist", "start": f"{day}T16:00", "end": f"{day}T17:00"}, actor="user", source="deterministic", ctx=self.app.executor.context())

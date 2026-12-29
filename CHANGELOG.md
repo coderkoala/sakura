@@ -19,6 +19,8 @@
 - Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
 - "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
 - A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
+- Who asks a question instead of answering "Shall I?" gets the answer, and then she comes back to what she had asked, once. A fault in an instant answer no longer ends the conversation.
+- With the first chore she offers to tell you every morning what is due.
 - Chores: "water the plants every three days", "I watered the plants", "when do I have to water them again?" are kept and answered at once. "By March" is before March begins.
 - A name that was heard wrong is spelled: "no, it's spelled K-I-R-A-N", "her name is spelled S-U-N-I-T-A". Letters are heard right where a name is not.
 - "How many days until Dashain?" and "when is Holi?" are answered from the calendar at once, not from the model's memory. "Read my last note" too.

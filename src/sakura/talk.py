@@ -344,6 +344,7 @@ MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:t
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
+QUESTION = re.compile(r"(?:and |but |so )?(?:what|when|where|who|whose|which|why|how|is|are|was|were|do|does|did|am|have i|has)\b")
 ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
 
 
@@ -716,6 +717,8 @@ class Talk:
         self._steps = 1  # how many changes the last thing that was said made
         self._own = ""  # the owner's name as it was heard last, while it may still have to be spelled
         self._number_of = ""  # whose number she has just asked for
+        self._unanswered: tuple[str, dict[str, Any]] | None = None  # what she asked, when a question came instead of a yes
+        self._again = False  # while she asks it for the second time
         self._held: tuple[str, str, str] | None = None  # what was told about somebody whose name was not right yet
         self._spoken_of = ""  # whose number or birthday was told last: "her"
         self._batch = (1, 0)  # the last request that made several, and the last of them
@@ -970,7 +973,7 @@ class Talk:
                 self._at_screen = False
         again = False
         for attempt in self._tries():
-            question = f"{about.rstrip('.')}. Shall I?" if attempt == 0 or again else "Yes, or no?"
+            question = f"{'Still open: ' if self._again else ''}{about.rstrip('.')}. Shall I?" if attempt == 0 or again else "Yes, or no?"
             token, self._token = self._token, None  # now a "no" is an answer and not a stop
             try:
                 self._asking, self._early = True, False
@@ -1014,7 +1017,11 @@ class Talk:
                 self._after.append(tidy(heard))  # "I read twenty pages today": no answer, and not lost
             other = asked or (heard if self._all_mine and (REQUESTS.match(words(heard)) or IT.fullmatch(words(heard))) else "")
             if other and not again and (len(other.split()) > 2 or IT.fullmatch(words(other))) and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
-                self.ears.say(["I leave that, then."])
+                if QUESTION.match(words(other)) and not self._again and hasattr(self.session, "take_up"):  # only a question in between: what was asked is not off the table
+                    self.ears.say(["We'll come back to that."])
+                    self._unanswered = (str(payload.get("capability_id") or ""), dict(payload.get("args") or {}))
+                else:
+                    self.ears.say(["I leave that, then."])
                 self._next = tidy(other)
                 return False
             if attempt and not again and not asked and self._all_mine and ELSEWHERE.fullmatch(words(heard)) and not TELLS.match(words(heard)):
@@ -1184,7 +1191,14 @@ class Talk:
         self._ahead, self._not_ahead = None, True
         self._agreed = ""
         self._before, self._turn = self._turn, self._last_change()
-        if (done := self._at_once(text)) is not None:
+        try:
+            done = self._at_once(text)
+        except (EOFError, EarsError):
+            raise
+        except Exception as exc:  # as below: a fault in one answer must not end the conversation
+            done = "Something went wrong inside me, and I stopped there. The reason is on the screen. You can go on."
+            self.tell("sakura", f"Something went wrong in Sakura itself: {type(exc).__name__}: {exc}")
+        if done is not None:
             self._changes, self._wanted = False, ""
             self.tell("sakura", done)
             self.say(done)
@@ -1465,8 +1479,9 @@ class Talk:
             return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
         if (again := told.chore(text)) and has("records.add") and not self._chore(again[0]):
             count, unit = again[1][:-1], {"d": "day", "w": "week", "m": "month", "y": "year"}[again[1][-1]]
-            return self._now("records.add", {"kind": "routine", "title": again[0], "every": again[1]},
+            done = self._now("records.add", {"kind": "routine", "title": again[0], "every": again[1]},
                              f"Noted: {again[0][:1].lower()}{again[0][1:]}, every {f'{count} {unit}s' if count != '1' else unit}. When it is done, tell me, and I count from there.")
+            return self._offer_due(done) if done and done.startswith("Noted") else done
         if (ask := told.about_chore(text)) and (kept := self._chore(ask[1]) or self._chore(finished(f"I {ask[1]}", [each["title"] for each in self.app.records.list("routine")]) or "?")):
             return self._chore_told(kept, ask[0])
         if has("records.log") and (due := self.app.records.list("routine")) and (title := finished(text, [each["title"] for each in due if not each["closed_at"]])) and (kept := self._chore(title)):
@@ -1549,6 +1564,14 @@ class Talk:
         kept = [each for each in self.app.records.list("routine") if not each["closed_at"]]
         title = told.the_chore(what, [each["title"] for each in kept])
         return next((each for each in kept if each["title"] == title), None)
+
+    def _offer_due(self, done: str) -> str:
+        """A chore is of no use when nobody says that it is due. She offers it with the first one, and never again."""
+        if not self.app.registry.has("time.every") or len(self.app.records.list("routine")) != 1 or any(rule.run == "records.due" for rule in self.app.rules.rules.values() if rule.do == "run"):
+            return done
+        if not self._really(f"{done} Shall I tell you every morning at eight what is due?"):
+            return "All right." if self._next else "All right. You can always ask: what is due this week?"
+        return self._now("time.every", {"wants": ["what is due"], "days": "day", "at": "08:00"}, "") or "That did not work."
 
     def _chore_told(self, kept: dict[str, Any], which: str) -> str:
         named = kept["last"]["on_date"] if which == "last" and kept["last"] else kept["next_due"] if which == "next" else None
@@ -2163,9 +2186,33 @@ class Talk:
             self.answer(text)
             if self._next is None and self._after:
                 self._next = self._after.pop(0)
+            if self._next is None and self._unanswered:
+                self._take_up()
             if self._next is None:
                 return
             text = self._next or self._go_ahead()
+
+    def _take_up(self) -> None:
+        """After the question that came between: what she had asked before, once. Not when it was done meanwhile."""
+        (wanted, args), self._unanswered = self._unanswered, None  # type: ignore[misc]
+        if self._agreed == wanted or wanted in self._did:
+            return
+        self._again, self._token = True, CancelToken()
+        try:
+            result = self.session.take_up(wanted, args, self._token)
+        except (EOFError, EarsError):
+            raise
+        except Exception as exc:
+            self.tell("sakura", f"That did not work: {type(exc).__name__}: {exc}")
+            return
+        finally:
+            self._again, self._token = False, None
+        said = result.answer or result.error or ""
+        if result.status == "denied":
+            said = "" if self._next else "Okay, I won't do that."
+        if said:
+            self.tell("sakura", said)
+            self.say(said)
 
     def _go_ahead(self) -> str:
         """Called without a question: now it comes."""

@@ -163,7 +163,10 @@ class KeptTests(Spoken):
         self.assertEqual(len(self.session.asked), 1)
 
     def test_a_chore_comes_back(self):
-        self.assertIn("every 3 days", self.talking.answer("Water the plants every three days."))
+        self.talking.ears.said.clear()
+        self.talking.ears.said.append("Yes.")
+        self.assertIn("every day at 08:00: what is due", self.talking.answer("Water the plants every three days."))
+        self.assertIn("every month", self.talking.answer("Clean the filter once a month."))  # offered once
         self.assertIn("Nothing is noted", self.talking.answer("When did I last water the plants?"))
         done = self.talking.answer("I watered the plants.")
         next_ = city_today() + timedelta(days=3)
@@ -176,7 +179,7 @@ class KeptTests(Spoken):
         self.app.db.conn.commit()
         self.assertIn("It is 2 days late", self.talking.answer("When do I have to water the plants?"))
         self.assertIn("5 days ago", self.talking.answer("When did I last water the plants?"))
-        self.assertEqual((len(kept), self.session.asked), (1, []))
+        self.assertEqual((len(kept), self.session.asked), (2, []))
 
     def test_what_is_no_chore(self):
         for text in ("Water the plants every Monday.", "Feed the cat every day.", "Check my mail every ten minutes.", "Remind me to water the plants every three days."):

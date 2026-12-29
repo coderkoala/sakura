@@ -315,9 +315,16 @@ class HotkeySession:
         self.history.append(self.conversation_id, "assistant", said, {"tools": [record["capability_id"]]})
         return said
 
-    def _run_capability(self, capability_id: str, args: dict[str, Any], lookups: Any, token: CancelToken, done: str = "") -> PlanResult:
+    def take_up(self, capability_id: str, args: dict[str, Any], token: CancelToken) -> PlanResult:
+        """What the model had proposed, asked about once more: it still needs its own yes."""
+        result = self._run_capability(capability_id, args, None, token, source="model")
+        self.history.append(self.conversation_id, "assistant", f"(Asked about {capability_id} once more.) {result.answer or result.error or ''}".strip(), {"tools": [capability_id]})
+        return result
+
+    def _run_capability(self, capability_id: str, args: dict[str, Any], lookups: Any, token: CancelToken, done: str = "", *, source: str = "deterministic") -> PlanResult:
+        actor = "model" if source == "model" else "user"
         context = self.app.executor.context(token, lookups, ask_user=self.ask_user)
-        result = self.app.executor.execute(capability_id, args, actor="user", source="deterministic", ctx=context)
+        result = self.app.executor.execute(capability_id, args, actor=actor, source=source, ctx=context)
         while result.status == "approval_required" and result.approval_id:
             record = self.app.approvals.get(result.approval_id)
             payload = self.approval_payload(record)
@@ -333,7 +340,7 @@ class HotkeySession:
                 return PlanResult("denied", error="approval declined by user")
             self.app.approvals.approve(record["id"], record["args_digest"], confirm=decision if isinstance(decision, str) else "")
             result = self.app.executor.execute(
-                capability_id, args, actor="user", source="deterministic", ctx=context,
+                capability_id, args, actor=actor, source=source, ctx=context,
                 approval_id=record["id"], ask_user=self.ask_user,
             )
         return self._execution_as_result(result, done)

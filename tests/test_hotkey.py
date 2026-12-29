@@ -17,6 +17,7 @@ from sakura.capabilities import Capability
 from sakura.cli import build_parser
 from sakura.egress import FakeModel
 from sakura.evals import EvalEnv, REMOTE
+from sakura.proc import CancelToken
 from sakura.verify import VerificationResult
 
 
@@ -73,6 +74,14 @@ class HotkeyCoreTests(unittest.TestCase):
             self.assertEqual(([each["content"] for each in app.memory.list("user")], model.requests), (kept, []))
         session.ask("My name is Kiran Shresta.")  # it takes the place of the old one
         self.assertEqual([each["content"] for each in app.memory.list("user")], ["The user's name is Kiran Shresta."])
+
+    def test_what_is_taken_up_again_needs_a_yes_of_its_own(self):
+        for agrees in (False, True):
+            app, _model = self.app([{"content": "x"}])
+            asked = []
+            session = hotkey.HotkeySession(app, approval_callback=lambda payload, asked=asked, agrees=agrees: asked.append(payload) or agrees)
+            result = session.take_up("reminder.set", {"message": "tea", "when": "+2h"}, CancelToken())
+            self.assertEqual((len(asked), result.status, len(app.jobs.list("scheduled"))), (1, "succeeded" if agrees else "denied", int(agrees)))
 
     def test_the_model_knows_what_was_answered_without_it_but_not_the_words_of_others(self):
         app, model = self.app([{"content": "Which one?"}])
