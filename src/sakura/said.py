@@ -423,6 +423,11 @@ _BARE_HOUR = re.compile(r"\bat (?P<h>\d{1,2}|one|two|three|four|five|six|seven|e
 
 def next_hour(text: str, now: datetime) -> str:
     """ "Remind me at six", said at ten in the morning, is six in the evening: the next six o'clock of a waking day. Unchanged when it is not plain."""
+    if (dated := re.search(rf"\b(?:tomorrow|(?:on )?{_DAY})(?P<at> at (?P<h>\d{{1,2}}|one|two|three|four|five|eight|nine|ten|eleven|twelve))(?: o'?clock)?(?=,? to |(?: please)?[.!]*$)", text, re.I)) and \
+            not re.search(r"\b(?:every|each|daily|tonight|today|morning|noon|afternoon|evening|night|[ap]\.?m)\b", text, re.I):
+        hour = int(dated["h"]) if dated["h"].isdigit() else number(dated["h"]) or 0
+        if hour in (8, 9, 10, 11, 12, 1, 2, 3, 4, 5):  # six and seven are both a morning and an evening
+            return f"{text[:dated.start('at')]} at {hour} {'am' if 8 <= hour <= 11 else 'pm'}{text[dated.end():]}"
     found = list(_BARE_HOUR.finditer(text))
     if len(found) != 1 or re.search(rf"\b(?:{_DAY}|{_MONTH}|every|each|daily|tomorrow|tonight|today|morning|noon|afternoon|evening|night|week|month|weekend|[ap]\.?m)\b", text, re.I):
         return text

@@ -6,6 +6,9 @@
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.
 - When somebody may be in danger ("my son is choking", "she's not breathing", "somebody drank bleach"), Sakura says at once to call an ambulance and what to do until it comes, to the end and without the language model. The number is told where it is known: Nepal 102, most of Europe 112, and some more.
 - "Remind me when I leave the house to take the umbrella": Sakura says that she cannot tell when that is, and asks for a time. It was answered with the weather.
+- Who stumbles or corrects themselves is understood at once: "set a timer for ten, no, fifteen minutes", "delete the, the reminder", "on Friday, no wait, Saturday". These went to the language model and took five seconds.
+- "Put dentist on Monday at three pm and remind me an hour before" is done at once, both of it. So is "and remind me an hour before" right after an event was entered or moved. That took up to 17 seconds.
+- "Can you tell me what I have tomorrow", "is there anything on Sunday" and "remind me tomorrow at ten" need no model. "What time is it in London right now" knows London.
 - "Undo that" after several files were moved or renamed puts all of them back, by voice. The answer to a move says where the files are now.
 - "I slept badly, only five hours" is noted at once, like "I slept five hours".
 - "Take the balloons off" finds "Balloons and decorations" on the list. A text that was reworded ("make it shorter") is saved under the name of what it is.

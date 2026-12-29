@@ -224,7 +224,7 @@ def last_dose(text: str, kept: set[str]) -> str | None:
 
 _UNTIL = re.compile(r"how (?:long|much time|many (?:hours|days))(?: is it| do i have| is there| are there| is| are)?(?: left)? (?:until|till|to|before) (?P<rest>.+)", re.I)
 _OF_MINE = re.compile(r"(?:my|the|our) (?P<what>[a-z][\w' -]{1,40}?)(?: is)? (?P<when>(?:on|at|today|tomorrow|this|next) .+)", re.I)
-_BEFORE_THAT = re.compile(r"(?:please )?remind me (?P<n>an?|half an|[\w-]+) (?P<unit>minute|hour|day)s? (?:before(?: (?:that|it|then))?|earlier)", re.I)
+_BEFORE_THAT = re.compile(r"(?:and )?(?:also )?(?:please )?remind me (?P<n>an?|half an|[\w-]+) (?P<unit>minute|hour|day)s? (?:before(?: (?:that|it|then))?|earlier)", re.I)
 
 
 def until(text: str, now: datetime) -> tuple[str, datetime, bool] | None:

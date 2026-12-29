@@ -547,7 +547,9 @@ def meant(text: str, today: date) -> Everyday | None:
 
     plain = " ".join(re.sub(r"[^\w' -]+", " ", text.lower().replace("’", "'")).split())
     plain = " ".join(CONTRACTIONS.get(each, each) for each in plain.split())
-    plain = re.sub(r"^(?:please|and|so|okay|ok|well|(?:can|could) you (?:please )?(?:tell me )?) |(?: please| again| then)$", "", plain)
+    plain = re.sub(r"^(?:please|and|so|okay|ok|well|(?:can|could) you(?: please)?(?: tell me)?) |(?: please| again| then)$", "", plain)
+    plain = re.sub(r"^(?:tell|show) me (?=what (?:i have|do i have|is on|is there)\b)", "", plain)
+    plain = re.sub(r"^(?:what i have|(?:is there|do i have|have i got) (?:anything|something)(?: planned)?|anything)(?= (?:on|today|tomorrow|tonight|this|next)\b)", "what do i have", plain)
     now = datetime.now()
     if (free := _free(text, now if now.date() == today else datetime.combine(today, time()))) is not None:
         return free

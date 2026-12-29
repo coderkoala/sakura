@@ -899,6 +899,7 @@ def _resolve_timezone(name: str | None) -> str | None:
     """`Asia/Kathmandu`, `kathmandu` or `new york`. None means this computer's own zone."""
     if not name:
         return None
+    name = re.sub(r"[ _](?:right now|just now|now|at the moment|today|currently)$", "", str(name).strip(), flags=re.I)  # "in London right now"
     if str(name).strip().lower() in ("here", "local", "my time", "my timezone"):
         return None
     wanted = name.strip().replace(" ", "_").lower()

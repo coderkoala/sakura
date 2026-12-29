@@ -170,6 +170,28 @@ def in_rupees(text: str) -> tuple[str, str]:
     return ROUND.sub(plain, text), said
 
 
+_SMALL = r"(?:i|i'm|i've|is|are|was|do|does|did|can|could|would|will|what|what's|when|where|who|how|the|a|an|my|to|in|on|at|for|put|add|set|remind me|we|it|it's|there|that|this|of|with)"
+AGAIN_AND_AGAIN = re.compile(rf"\b({_SMALL}(?: [a-z']+){{0,3}}?)(?:,? \1\b)+", re.I)  # "I need to, I need to", "the the". Not "had had", nor the digits of a telephone number
+DOUBLED = re.compile(r"(?:that|it|is|do|on)", re.I)  # "the one that that shop sells", "what it is is"
+_COUNT = r"(?:\d[\d:]*|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine|fifteen|thirty|forty|forty[ -]five))?)"
+_UNIT = r"(?: ?[ap]\.?m\b\.?| o'?clock| minutes?| hours?| days?)"
+_NO = r",? (?:(?:oh |uh )?no,?(?: wait,?| sorry,?| make (?:that|it)| i mean,?)?|sorry,?(?: i mean,?)?|i mean,?|make that|or rather) "
+CORRECTED = re.compile(rf"\b(?P<old>{_COUNT})(?P<unit>{_UNIT})?{_NO}(?P<new>{_COUNT})(?P<unit2>{_UNIT})?(?![\w:])(?! (?:hundred|thousand|lakh))", re.I)
+OTHER_DAY = re.compile(rf"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day{_NO}(?=(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b)", re.I)
+LEAD = re.compile(r"^(?:(?:hey|well|so|okay|ok|right|alright|now|yeah),? )+(?=(?:what|when|where|who|how|is|are|do|did|can|could|remind|put|add|set|wake|delete|cancel|turn|note|show|tell|i need|i spent|i paid)\b)", re.I)
+
+
+def as_meant(text: str) -> str:
+    """What somebody says who stumbles or corrects themselves: "set a timer for ten, no, fifteen minutes"."""
+    text = LEAD.sub("", text)
+    text = AGAIN_AND_AGAIN.sub(lambda each: each[0] if DOUBLED.fullmatch(each[1]) and "," not in each[0] else each[1], text)
+    text = CORRECTED.sub(lambda each: f"{each['new']}{each['unit2'] or each['unit'] or ''}", text)
+    text = OTHER_DAY.sub("", text)
+    text = re.sub(r"\b(at|for|about|in) (?:like|around like) (?=\d|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|half)\b)", r"\1 ", text, flags=re.I)
+    text = re.sub(r"\b(can you|could you|would you) (?:like|just|maybe),? ", r"\1 ", text, flags=re.I)
+    return re.sub(rf"\b({_COUNT})[ -]ish\b", r"\1", text, flags=re.I)
+
+
 def tidy(text: str) -> str:
     """What the recogniser wrote, as somebody would have typed it."""
     text = text.replace("’", "'")
@@ -183,7 +205,7 @@ def tidy(text: str) -> str:
     if not AMOUNTS.search(text):
         text = DOTTED.sub(lambda each: f"{each[1] or each[3]}:{each[2] or each[4]}", text)
     text = re.sub(r"(?<=[^\W\d_])(?=[$€£]\d)", " ", text)  # "What's$200"
-    return " ".join(FILLERS.sub("", text.replace("<unk>", " ")).split())
+    return as_meant(" ".join(FILLERS.sub("", text.replace("<unk>", " ")).split()))
 
 
 def _is_name(word: str, name: str, greeted: bool) -> bool:
@@ -1413,7 +1435,7 @@ class Talk:
     def _both(self, text: str) -> str | None:
         """Two small things in one sentence, when each of them is known: "Turn the volume up and set a timer for ten minutes"."""
         for parts in said.two_things(text):
-            if not all(map(self._known, parts)):
+            if not self._known(parts[0]) or not (self._known(parts[1]) or said.event(parts[0], datetime.now()) and told.before_that(parts[1])):
                 continue
             answers, since = [], self._last_change()
             for part in parts:
@@ -2013,6 +2035,7 @@ class Talk:
         if done != "":
             return done
         self._placed = {"kind": "calendar", "title": one["title"], "at": begin}
+        self._awaited = (one["title"], begin.replace(tzinfo=None))
         return f"{one['title']} is now {self._day_words(begin).split()[0] + ', ' if (begin.date() - datetime.now().date()).days in (0, 1) else 'on '}{begin:%A %-d %B}{_year(begin)}, {begin:%-H:%M} to {end:%-H:%M}.{there}"
 
     def _at_that_time(self, begin: datetime, end: datetime, but: str = "") -> str:
@@ -2068,6 +2091,7 @@ class Talk:
             days = [each.capitalize() for each in args["repeats"].split(",")]
             return f"{args['summary']} is in the calendar every {' and '.join([', '.join(days[:-1]), days[-1]] if days[1:] else days)}, first {day or f'on {begin:%A %-d %B}{_year(begin)}'}, {begin:%-H:%M} to {end:%-H:%M}."
         self._placed = {"kind": "calendar", "title": args["summary"], "at": begin}
+        self._awaited = (args["summary"], begin.replace(tzinfo=None))  # "and remind me an hour before"
         over = f" At that time there is also {' and '.join(each['summary'] for each in there[:2])}." if there else ""
         return f"{args['summary']} is in the calendar: {day + ', ' if day else ''}{begin:%A %-d %B}{'' if begin.year == datetime.now().year else f' {begin.year}'}, {begin:%-H:%M} to {end:%-H:%M}.{over}"
 

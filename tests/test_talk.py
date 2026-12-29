@@ -24,6 +24,7 @@ from unittest import mock
 from support import make_app
 
 from sakura import alarm, desk, ears, everyday, music, rules_cli, said, stopwatch, talk, talk_cli
+from sakura.builtins import _resolve_timezone
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
 from sakura.phonebox import board_of
@@ -1857,6 +1858,47 @@ class ApprovalTests(TalkCase):
         for text, hours in (("I slept badly, only five hours", 5), ("I slept really well last night, eight hours", 8), ("I slept well for about six hours", 6), ("I slept seven hours", 7), ("I slept badly", None)):
             with self.subTest(text):
                 self.assertEqual(said.slept(text), hours)
+
+    def test_who_stumbles_or_corrects_themselves(self):
+        for heard, meant in (("Set a timer for ten, no, fifteen minutes.", "Set a timer for fifteen minutes."), ("timer for fifteen minutes, no wait, twenty", "timer for twenty minutes"), ("wake me up at six thirty no make that seven", "wake me up at seven"),
+                             ("Wake me up at six pm no seven", "Wake me up at seven pm"), ("um can you uh put dinner with asha on friday no wait saturday at seven", "can you put dinner with asha on saturday at seven"), ("Remind me at 5:30, sorry, 6:30 to eat", "Remind me at 6:30 to eat"),
+                             ("i need to i need to buy a charger", "i need to buy a charger"), ("Is there, is there anything on Sunday?", "Is there anything on Sunday?"), ("delete the uh the reminder", "delete the reminder"), ("remind me tomorrow at like ten ish", "remind me tomorrow at ten"),
+                             ("hey so what time is it in uh in london", "what time is it in london"), ("can you like tell me the time", "can you tell me the time")):
+            with self.subTest(heard):
+                self.assertEqual(talk.tidy(heard), meant)
+        for text in ("No, at ten", "At ten no one came", "His number is 98 41 41 41 23", "nine eight four one one four", "The one that that shop sells", "What it is is a mess", "I had had enough", "Is it Friday? No.", "I want two no more",
+                     "Call Ram, no, call Sita", "So long and thanks", "again and again and again", "i spent four hundred no four fifty on lunch", "bye bye", "Hey Sakura, what time is it"):
+            with self.subTest(text):
+                self.assertEqual(talk.tidy(text), text)
+
+    def test_said_a_little_differently(self):
+        today = date(2026, 12, 30)
+        for text, day in (("can you tell me what i have tomorrow", "2026-12-31"), ("tell me what i have tomorrow", "2026-12-31"), ("is there anything on sunday", "2027-01-03"), ("could you please show me what's on Friday", "2027-01-01"), ("show me what's on friday", "2027-01-01")):
+            with self.subTest(text):
+                found = everyday.meant(text, today)
+                self.assertEqual((found and found.args.get("from_day")), day)
+        for text in ("is there anything on the shopping list", "anything on tv tonight", "do i have anything on my chest"):
+            self.assertIsNone(everyday.meant(text, today), text)
+        now = datetime(2026, 12, 30, 12)
+        for text, when in (("remind me to call the bank tomorrow at ten", "tomorrow at 10 am"), ("Remind me tomorrow at three to eat", "tomorrow at 3 pm"), ("remind me on friday at nine to pay rent", "on friday at 9 am"), ("remind me tomorrow at six to run", None), ("remind me at ten to pack for tomorrow", None),
+                           ("remind me every friday at ten to pay", None)):
+            with self.subTest(text):
+                self.assertEqual((said.reminder(said.next_hour(text, now)) or {}).get("when"), when)
+        self.assertEqual(_resolve_timezone("london right now"), "Europe/London")
+
+    def test_an_event_and_a_reminder_before_it(self):
+        monday = date.today() + timedelta(days=(7 - date.today().weekday()) or 7)
+        due = lambda: sorted(datetime.fromisoformat(each["due_at"]).astimezone().replace(tzinfo=None) for each in self.app.jobs.list("scheduled") if each["kind"] == "reminder")  # noqa: E731
+        talking = self.talk(session=Session())
+        said_ = talking.answer(f"Put dentist on {monday:%B} {monday.day} at three pm and remind me an hour before.")
+        self.assertRegex(said_, r"^Dentist is in the calendar: .*15:00 to 16:00\. I will remind you .* at 2 PM: Dentist, Monday at 15:00\.$")
+        self.assertEqual(due(), [datetime(monday.year, monday.month, monday.day, 14)])
+        talking.answer("Undo that.")
+        self.assertEqual((due(), talking.session.asked), ([], []))
+        talking.answer("Put lunch with Asha on Monday at one pm.")
+        talking.answer("Actually make it two.")
+        self.assertRegex(talking.answer("And remind me half an hour before."), "I will remind you .* at 1:30 PM: Lunch with Asha")
+        self.assertEqual(talking.session.asked, [])
 
     def test_off_a_list_by_a_part_of_its_name(self):
         for each in ("Balloons and decorations", "Party hats", "Paper plates", "Paper cups"):
