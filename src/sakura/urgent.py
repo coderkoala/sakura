@@ -5,30 +5,31 @@ import re
 _HAS = r"\b(?:has|have|having|had|got|gets|has had) (?:just )?(?:a|an) (?:\w+ )?"
 _IS = r"\b(?:is|are|am|'s|'m|'re|was|started|someone|somebody|baby|child) (?:\w+ )?"
 _FELL = r"(?:passed out|fainted|collapsed)"
-# What it is, in the words of the library, how it is said, and the rule that every first-aid course teaches for it.
+# What it is, in the words of the library, how it is said, and what first aid teaches for it. Compared on 30 December 2026 with what these publish: American Heart Association
+# (choking and babies 2025, first aid and drowning 2024), NHS and gov.uk (poison, bleach, fainting), Mayo Clinic (electricity, bleeding), Red Cross (bleeding, seizure), WHO (snakebite), ASCIA (allergy).
 DANGERS = tuple((topic, re.compile(said, re.I), rule) for topic, said, rule in (
     ("choking", _IS + r"choking\b|\bchok(?:es|ed) on\b",
-     "Let them cough while they can. If they cannot: five firm blows between the shoulder blades, then five abdominal thrusts, in turn. For a baby under one year: five back blows, then five chest thrusts with two fingers, never the belly. If they go limp: CPR."),
+     "Let them cough while they can. If they cannot: five firm blows between the shoulder blades, then five abdominal thrusts, in turn. For a baby under one year: five back blows, then five chest thrusts with the heel of one hand, never the belly. If they go limp: CPR."),
     ("CPR", r"\b(?:do|give|perform|start) cpr\b|\b(?:not|stopped|isn't|barely|hardly) (?:\w+ )?breath(?:e|ing)\b|" + _HAS + r"cardiac arrest\b",
      "On their back on a hard floor. Push hard and fast in the middle of the chest, five to six centimetres deep, 100 to 120 times a minute, and let it rise each time. Who has learned it gives two breaths after every thirty. Do not stop until help comes. Send somebody for a defibrillator."),
     ("asphyxia", _IS + r"suffocating\b|\b(?:can't|cannot|can not) (?:\w+ )?breathe?\b",
-     "Sit upright, leaning forward a little, and loosen tight clothes. Use their inhaler, or their adrenaline pen for an allergy, if they have one. If they stop breathing: CPR."),
+     "Sit upright, leaning forward a little, and loosen tight clothes. For an allergy, their adrenaline pen first, if they have one, and then their inhaler. If they stop breathing: CPR."),
     ("drowning", _IS + r"drowning\b",
-     "Do not go into danger yourself: reach or throw something. Out of the water, if they do not breathe normally: five breaths first, then CPR, thirty pushes to two breaths. Keep them warm."),
+     "Do not go into danger yourself: reach or throw something. Out of the water, if they do not breathe normally: CPR that begins with breaths, two at least, then thirty pushes to two breaths. Who cannot give breaths only pushes. Keep them warm."),
     ("heart attack", _HAS + r"heart attack\b",
      "Let them sit down and rest, and loosen tight clothes. If they are awake and not allergic to it, one aspirin of 300 milligrams, chewed. They do not drive. If they stop breathing normally: CPR."),
     ("stroke", _HAS + r"stroke\b",
-     "Note the time when it began: the hospital needs it. Nothing to eat or drink, and no aspirin. If they are drowsy, lay them on their side."),
+     "Note the time when it began: the hospital needs it. Nothing to eat or drink, and no aspirin. They do not drive. If they are drowsy, lay them on their side."),
     ("seizure", _HAS + r"seizure\b|" + _IS + r"convulsing\b",
      "Do not hold them down, and put nothing into the mouth. Move hard things away, something soft under the head, and look at the clock. When it stops, turn them on their side. Longer than five minutes needs an ambulance in any case."),
     ("electrical injury", _HAS + r"electric shock\b|" + _IS + r"electrocuted\b",
-     "Do not touch them until the power is off at the switch or the fuse. Then see whether they breathe. If not: CPR. They need a doctor even if they feel well."),
+     "Do not touch them until the power is off at the switch or the fuse. If that cannot be done, push the cable away with dry wood or plastic, but stay far away from power lines. Then see whether they breathe. If not: CPR. They need a doctor even if they feel well."),
     ("poisoning", _IS + r"overdosing\b|\b(?:swallowed|drank|drunk|eaten|ate) (?:\w+ ){0,3}(?:poison|bleach|pills|tablets|battery|batteries|petrol|kerosene|pesticide|detergent)\b|\btook (?:too many|a lot of) (?:\w+ )?(?:pills|tablets)\b",
-     "Do not make them vomit. Take what is left out of the mouth and rinse it. Keep the package for the doctor, with how much and when. A swallowed battery needs the hospital at once. If they are drowsy, lay them on their side."),
+     "Do not make them vomit. Take what is left out of the mouth and rinse it. Nothing to eat or drink, unless a doctor or the poison centre says so. Keep the package for the doctor, with how much and when. A swallowed battery needs the hospital at once. If they are drowsy, lay them on their side."),
     ("snakebite", r"\b(?:got|was|been) (?:just )?(?:bitten|bit) by (?:a |an )?(?:\w+ )?snake\b|\bsnake (?:just )?bit (?:me|him|her|my|us|them)\b",
      "Keep them still, and the bitten limb still and not raised. Take off rings and tight things. Do not cut, suck, cool or tie it off. To a hospital with antivenom."),
     ("bleeding", r"\b(?:won't|doesn't|does not|will not|can't) stop bleeding\b|\bbleeding (?:badly|heavily|a lot|out|won't stop)\b",
-     "Press hard on it with a clean cloth, without lifting it to look, for ten minutes at least. If it soaks through, put more on top. If blood spurts from an arm or a leg and pressing does not stop it: a tight band above the wound, and note the time."),
+     "Press hard on it with a clean cloth, without lifting it to look, for ten minutes at least. If it soaks through, put more on top. If pressing does not stop it on an arm or a leg, and there is a real tourniquet: above the wound, tight, and note the time."),
     ("fainting", rf"\b(?:has|just|has just|\w+) {_FELL}\b",
      "Lay them flat and raise the legs. If they do not wake within a minute, see whether they breathe: on their side if they do, CPR if they do not."),
     ("unconsciousness", _IS + r"(?:unconscious|unresponsive)\b",
@@ -36,7 +37,7 @@ DANGERS = tuple((topic, re.compile(said, re.I), rule) for topic, said, rule in (
 ))
 # Whoever tells a story, or only wants to know, is not in danger.
 PAST = re.compile(r"\b(?:yesterday|last (?:night|week|month|year|\w+day)|years? ago|months? ago|weeks? ago|once|movie|film|book|story|novel|poem|history|remind me|course|training|class)\b", re.I)
-# The number for an ambulance, checked for these places only. Everywhere else none is named.
+# The number for an ambulance, looked up for these places on 30 December 2026. Everywhere else none is named.
 AMBULANCE = {"Asia/Kathmandu": "102", "Asia/Katmandu": "102", "Asia/Kolkata": "112", "Europe/London": "999", "Australia/Sydney": "triple zero", "Australia/Melbourne": "triple zero", "Pacific/Auckland": "111",
              **dict.fromkeys(("America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "America/Vancouver"), "911"),
              **dict.fromkeys(("Europe/Berlin", "Europe/Paris", "Europe/Madrid", "Europe/Rome", "Europe/Amsterdam", "Europe/Brussels", "Europe/Vienna", "Europe/Lisbon", "Europe/Dublin", "Europe/Copenhagen", "Europe/Stockholm",
@@ -60,4 +61,4 @@ def note(text: str) -> str:
 def call_first(zone: str) -> str:
     """By the time zone of this computer, the only thing it knows of where it is."""
     number = AMBULANCE.get(zone)
-    return f"If this is happening now, call an ambulance first{f': {number}' if number else ''}. Put the phone on loudspeaker."
+    return f"If this is happening now, call an ambulance first{f': {number}' if number else ''}. {'If nobody comes, take them to the nearest hospital. ' if number == '102' else ''}Put the phone on loudspeaker."

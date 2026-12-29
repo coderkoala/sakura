@@ -33,6 +33,7 @@ class UrgentTests(TalkCase):
 
     def test_a_number_only_where_it_is_known(self):
         self.assertIn(": 102.", call_first("Asia/Kathmandu"))
+        self.assertIn("nearest hospital", call_first("Asia/Kathmandu"))
         self.assertIn(": 112.", call_first("Europe/Berlin"))
         self.assertNotRegex(call_first("Asia/Tokyo"), r"\d")
 
