@@ -68,7 +68,7 @@ def _dated(named: str, today: date) -> date | None:
     return None
 
 
-TASK = re.compile(rf"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<what>.+?) (?:by|until) (?P<day>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the end of (?:the |this )?(?:week|month|year|{_MONTH})|{DATED})", re.I)
+TASK = re.compile(rf"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<what>.+?) (?:by|until) (?P<day>today|tomorrow|(?:the (?:start|beginning) of )?(?:{_MONTH})(?= *$)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the end of (?:the |this )?(?:week|month|year|{_MONTH})|{DATED})", re.I)
 
 
 def task(text: str, today: date) -> tuple[str, date] | None:
@@ -80,6 +80,9 @@ def task(text: str, today: date) -> tuple[str, date] | None:
     if match is None or MORE_TO_DO.search(text) or len(match["what"].split()) > 12:
         return None
     named = match["day"].lower()
+    if (alone := named.removeprefix("the ").removeprefix("start of ").removeprefix("beginning of ")) in _NAMES:  # before it begins: too early does no harm, too late does
+        month = _NAMES.index(alone) + 1
+        return match["what"][:1].upper() + match["what"][1:], date(today.year + (month <= today.month), month, 1)
     if end := re.fullmatch(r"the end of (?:the |this )?(\w+)", named):
         if end[1] == "week":
             day = today + timedelta(days=6 - today.weekday())
@@ -245,7 +248,7 @@ UNTIL = re.compile(rf"how (?:many days|long)(?: is it| are there)?(?: left)? (?:
 FEAST = re.compile(r"how (?:many days|many weeks|long|far)(?: is it| are there)?(?: left)?(?: is| away is)? (?:until|till|to|before|away is) (?P<name>[a-z ]+?)(?: (?:this|next) year)?|when (?:is|does) (?P<name2>[a-z ]+?)(?: (?:start|begin|this year|next year))?")
 # How an English recogniser writes them. Only in a question about the days until something.
 HEARD = {"dashing": "dashain", "dashane": "dashain", "dash ain": "dashain", "the shine": "dashain", "dashine": "dashain", "teha": "tihar", "tiha": "tihar", "tea har": "tihar", "holy": "holi", "holly": "holi",
-         "tage": "teej", "tiege": "teej", "teach": "teej", "teach festival": "teej", "ch have": "chhath", "ch hath": "chhath", "ch hat": "chhath", "ch hearth": "chhath", "chat": "chhath", "the wali": "diwali"}
+         "tage": "teej", "tiege": "teej", "teach": "teej", "teach festival": "teej", "ch have": "chhath", "ch hath": "chhath", "ch hat": "chhath", "ch hearth": "chhath", "chat": "chhath", "the wali": "diwali", "lassar": "losar", "loss r": "losar", "loss are": "losar", "larsa": "losar", "lassa": "losar", "last hour": "losar", "ch has": "chhath", "ch": "chhath"}
 
 
 def feast(said: str) -> str | None:

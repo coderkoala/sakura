@@ -128,19 +128,24 @@ def went(text: str) -> str | None:
     return _WAY.get(match["did"], "Cycling") if match else None
 
 
-_SPELLED = re.compile(r"(?:(?:no|sorry|actually|wait) )*(?:(?:(?P<whose>my|her|his|their|the) (?:(?:first|last|full) ?)?name(?:'s| is)?|it(?:'s| is)?|that(?:'s| is)?|this is) )?(?:spelled|spelt|written)(?: like this| as| with)? (?P<letters>[a-z](?:[ -]+[a-z]){1,17})")
+_SPELLED = re.compile(r"(?:(?:no|sorry|actually|wait) )*(?:(?:(?P<whose>my|her|his|their|the) (?:(?:first|last|full) ?)?name(?:'s| is)?|it(?:'s| is)?|that(?:'s| is)?|this is) )?(?:spelled|spelt|written)(?P<as> as)?(?: like this| with)? (?P<letters>[a-z](?:[ -]+[a-z]{1,2}){1,17})")
 _CONTACT = re.compile(rf"(?:please )?(?:(?:add|make|create|save|begin) (?:an? )?(?:new )?contact(?: (?:named|called|for|with the name))? {_WHO}|(?:add|save) (?P<who2>[^\W\d_]\S*(?: [^\W\d_]\S*)?) (?:to|in|as) (?:my |a )?(?:new )?contacts?)", re.I)
 
 
 def spelled(text: str) -> tuple[str, str] | None:
     """Whose name, when that was said, and the name: "her name is spelled S-U-N-I-T-A". Letters are heard right where a name is not."""
     match = _SPELLED.fullmatch(" ".join(re.sub(r"[,.!:;]+", " ", _plain(text)).split()))
-    return (match["whose"] or "", re.sub(r"[ -]", "", match["letters"]).capitalize()) if match else None
+    if match is None or len(match["letters"].split("-")) == 1 and " " not in match["letters"] or len(re.findall(r"\b[a-z]\b", match["letters"])) < 2:
+        return None
+    letters = re.sub(r"[ -]", "", match["letters"]).capitalize()
+    return match["whose"] or "", f"s{letters}" if match["as"] else letters  # "spelled S-U-N" is heard as "spelled as U-N": see `put_right`
 
 
 def put_right(name: str, letters: str) -> str | None:
     """The part of the name that was meant is written as it was spelled. None when no part is anything like it."""
     parts = name.split()
+    if letters.startswith("s"):  # it is not known whether there was an S: the name tells
+        letters = letters.capitalize() if any(each[:1] in "Ss" for each in parts) else letters[1:]
     alike = [SequenceMatcher(None, each.lower(), letters.lower()).ratio() for each in parts]
     if not alike or max(alike) < 0.4:
         return None
@@ -152,3 +157,40 @@ def new_contact(text: str) -> str | None:
     match = _CONTACT.fullmatch(" ".join(text.split()).rstrip(".! "))
     name = (match["who"] or match["who2"]) if match else ""
     return name if name and name[0].isupper() and " and " not in name else None
+
+
+_CHORES = "water|clean|change|wash|feed|call|visit|check|charge|replace|vacuum|mow|sweep|mop|dust|empty|refill|cut|trim|descale|defrost|service|test|bathe|bath|groom|back up|take out|wipe|oil|rotate|iron"
+_EVERY = re.compile(rf"(?:please )?(?:i (?:have|need|want|should|must) (?:to )?|note (?:that i )?)?(?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?) (?:every|once (?:a|every)) (?:(?P<n>other|second|{_COUNT[4:-1]}) )?(?P<unit>day|week|month|year)s?")
+_LAST_DONE = re.compile(rf"when did i last (?P<what>(?:{_CHORES}) [\w' -]{{2,50}})|when was the last time (?:that )?i (?P<past>[a-z]+ (?:out |up )?[\w' -]{{2,50}})")
+_NEXT_DUE = re.compile(rf"when (?:do i (?:have|need) to|should i|must i|do i) (?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?)(?: again| next| the next time)?")
+
+
+def chore(text: str) -> tuple[str, str] | None:
+    """What comes back every so often: "water the plants every three days". What is for every day is a habit and no chore."""
+    match = _EVERY.fullmatch(_plain(text))
+    if match is None:
+        return None
+    n = match["n"] or "1"
+    count = 2 if n in ("other", "second") else int(n) if n.isdigit() else number(n) or 0
+    every = f"{count}{match['unit'][0]}"
+    return (match["what"][:1].upper() + match["what"][1:], every) if count and every != "1d" else None
+
+
+def about_chore(text: str) -> tuple[str, str] | None:
+    """("last" or "next", what): "when did I last water the plants?", "when do I have to water them again?"."""
+    plain = _plain(text).rstrip("?")
+    if match := _LAST_DONE.fullmatch(plain):
+        return "last", match["what"] or match["past"]
+    match = _NEXT_DUE.fullmatch(plain)
+    return ("next", match["what"]) if match else None
+
+
+def the_chore(what: str, titles: list[str]) -> str | None:
+    """Which of the chores is meant. "Water them" is the one with that verb, when there is one only."""
+    small = {"my", "the", "a", "an", "our", "again", "next"}
+    said = [each for each in what.lower().split() if each not in small]
+    if said[1:] in (["them"], ["it"]):
+        fits = [each for each in titles if each.lower().split()[0] == said[0]]
+    else:
+        fits = [each for each in titles if set(each.lower().split()) - small == set(said)]
+    return fits[0] if len(fits) == 1 else None

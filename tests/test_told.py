@@ -3,11 +3,12 @@
 import json
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
 from sakura import ears, everyday, knowledge, phrases, said, talk, told
+from sakura.contacts import city_today
 from sakura.library import sound
 from test_working import Spoken
 
@@ -161,7 +162,36 @@ class KeptTests(Spoken):
         self.assertEqual({each["name"] for each in self.app.contacts.list()}, {"Suneeta", "Bikash"})
         self.assertEqual(len(self.session.asked), 1)
 
+    def test_a_chore_comes_back(self):
+        self.assertIn("every 3 days", self.talking.answer("Water the plants every three days."))
+        self.assertIn("Nothing is noted", self.talking.answer("When did I last water the plants?"))
+        done = self.talking.answer("I watered the plants.")
+        next_ = city_today() + timedelta(days=3)
+        self.assertEqual(done, f"Noted: water the plants, done today. Next on {next_:%A} {next_.day} {next_:%B}.")
+        self.assertIn(f"{next_:%A}", self.talking.answer("When do I have to water them again?"))
+        for text in ("When did I last water the plants?", "When was the last time I watered the plants?"):
+            self.assertEqual(self.talking.answer(text), "The last time was today.")
+        kept = self.app.records.list("routine")
+        self.app.db.conn.execute("UPDATE record_log SET on_date = ?", ((city_today() - timedelta(days=5)).isoformat(),))
+        self.app.db.conn.commit()
+        self.assertIn("It is 2 days late", self.talking.answer("When do I have to water the plants?"))
+        self.assertIn("5 days ago", self.talking.answer("When did I last water the plants?"))
+        self.assertEqual((len(kept), self.session.asked), (1, []))
+
+    def test_what_is_no_chore(self):
+        for text in ("Water the plants every Monday.", "Feed the cat every day.", "Check my mail every ten minutes.", "Remind me to water the plants every three days."):
+            self.assertIsNone(told.chore(text), text)
+        self.assertEqual(told.chore("I have to change the bed sheets every other week."), ("Change the bed sheets", "2w"))
+        self.assertIsNone(told.the_chore("clean them", ["Clean the filter", "Clean the oven"]))
+        self.assertIsNone(told.about_chore("When do I have to leave?"))
+
+    def test_a_month_is_a_day_before_it_begins(self):
+        for text, day in (("I need to renew my passport by March.", date(2027, 3, 1)), ("I have to pay the tax by the end of March.", date(2027, 3, 31)), ("I need to call Asha by March 5th.", date(2027, 3, 5))):
+            self.assertEqual(everyday.task(text, date(2026, 12, 29))[1], day)
+
     def test_what_is_no_spelling(self):
+        self.assertEqual(told.put_right("Suneeta", told.spelled("Her name is spelled as U-N-I-TA.")[1]), "Sunita")  # the S was heard as "as"
+        self.assertEqual(told.put_right("Kuran", told.spelled("It's spelled as K-I-R-A-N.")[1]), "Kiran")
         for text in ("How do you spell receive?", "It's written in the book.", "My name is Kiran.", "It is spelled wrong.", "Add milk to my shopping list."):
             self.assertIsNone(told.spelled(text), text)
             self.assertIsNone(told.new_contact(text), text)

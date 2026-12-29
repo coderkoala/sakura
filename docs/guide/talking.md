@@ -60,6 +60,7 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 - "Asha's number is 984 123 4567", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill"
 - "How do you say where is the hospital in Nepali?": the Nepali voice says it
 - "My name is Kiran": she keeps it after a yes, and signs letters with it
+- "Water the plants every three days", "I watered the plants", "when do I have to water them again?"
 - "No, it's spelled K-I-R-A-N", "her name is spelled S-U-N-I-T-A": for a name that was heard wrong
 - "How many days until Dashain?", "read my last note"
 - "Search the web for momo recipes": the results open in your browser

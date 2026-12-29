@@ -1463,6 +1463,15 @@ class Talk:
         if has("records.log") and (open_ := [each for each in self.app.records.list("task") if not each["closed_at"]]) and (title := finished(text, [each["title"] for each in open_])):
             [item] = [each for each in open_ if each["title"] == title]
             return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
+        if (again := told.chore(text)) and has("records.add") and not self._chore(again[0]):
+            count, unit = again[1][:-1], {"d": "day", "w": "week", "m": "month", "y": "year"}[again[1][-1]]
+            return self._now("records.add", {"kind": "routine", "title": again[0], "every": again[1]},
+                             f"Noted: {again[0][:1].lower()}{again[0][1:]}, every {f'{count} {unit}s' if count != '1' else unit}. When it is done, tell me, and I count from there.")
+        if (ask := told.about_chore(text)) and (kept := self._chore(ask[1]) or self._chore(finished(f"I {ask[1]}", [each["title"] for each in self.app.records.list("routine")]) or "?")):
+            return self._chore_told(kept, ask[0])
+        if has("records.log") and (due := self.app.records.list("routine")) and (title := finished(text, [each["title"] for each in due if not each["closed_at"]])) and (kept := self._chore(title)):
+            done = self._now("records.log", {"what": str(kept["id"])}, "")
+            return done if done != "" else f"Noted: {title[:1].lower()}{title[1:]}, done today. {self._chore_told(self._chore(title) or kept, 'next')}"
         if (found := told.spelled(text)) and has("contacts.edit") and (done := self._put_right(found[1])):
             return done
         if (name := told.new_contact(text)) and has("contacts.edit") and self.app.contacts is not None:
@@ -1535,6 +1544,22 @@ class Talk:
         kept = self._measure(what)
         done = self._now("records.log", {"what": str(kept["id"]) if kept else what, "value": f"{count:g}", "note": unit, **({} if kept else {"kind": "measure"})}, "")
         return done if done != "" else f"Noted: {told.units(count, unit)}{' of ' + what.lower() if unit != 'kilometre' else ''}. {self._sum(what, self._measure(what))}"
+
+    def _chore(self, what: str) -> dict[str, Any] | None:
+        kept = [each for each in self.app.records.list("routine") if not each["closed_at"]]
+        title = told.the_chore(what, [each["title"] for each in kept])
+        return next((each for each in kept if each["title"] == title), None)
+
+    def _chore_told(self, kept: dict[str, Any], which: str) -> str:
+        named = kept["last"]["on_date"] if which == "last" and kept["last"] else kept["next_due"] if which == "next" else None
+        if not named:
+            return "Nothing is noted for that yet. When you have done it, just say so."
+        day = date.fromisoformat(named)
+        away = (day - city_today()).days
+        if which == "next" and away < 0:
+            return f"It is {-away} day{'' if away == -1 else 's'} late: it was due on {day:%A %-d %B}."
+        when = {-1: "yesterday", 0: "today", 1: "tomorrow"}.get(away, f"on {day:%A %-d %B}")
+        return f"{'The last time was' if which == 'last' else 'Next'} {when}{f', {-away} days ago' if away < -1 else ''}."
 
     def _went(self, what: str) -> str | None:
         kept = self._measure(what)
