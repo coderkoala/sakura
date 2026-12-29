@@ -71,6 +71,8 @@ class HotkeyCoreTests(unittest.TestCase):
             result = session.ask("My name is Kiran Shrestha.")
             self.assertEqual(result.answer if agrees else result.status, "Nice to meet you, Kiran. I'll remember your name." if agrees else "denied")
             self.assertEqual(([each["content"] for each in app.memory.list("user")], model.requests), (kept, []))
+        session.ask("My name is Kiran Shresta.")  # it takes the place of the old one
+        self.assertEqual([each["content"] for each in app.memory.list("user")], ["The user's name is Kiran Shresta."])
 
     def test_the_model_knows_what_was_answered_without_it_but_not_the_words_of_others(self):
         app, model = self.app([{"content": "Which one?"}])

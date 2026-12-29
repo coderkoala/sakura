@@ -11,7 +11,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable
 
-from . import sites
+from . import nepal, sites
 from .said import WEEK
 
 DAYS = r"today|tonight|this (?:morning|afternoon|evening)|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:on |at )?(?:the|this) weekend|(?:for |in )?(?:this|next|the) week"
@@ -240,6 +240,38 @@ ALARM = re.compile(r"(?:when|what time) (?:is|does) (?:my|the)(?: next)? alarm(?
 FESTIVAL = re.compile(r"(?:when|what) is the next (?:public )?(?:holiday|festival)|what (?:holiday|festival) is next")
 BS = re.compile(r"what is (?:the|today's) (?:date (?:today )?in nepali|nepali date(?: today)?|date in (?:bikram sambat|bs))|what (?:nepali )?(?:date|day) is (?:it|today) in (?:nepali|bikram sambat|bs)|what is today in (?:nepali|bikram sambat|bs)")
 UNTIL = re.compile(rf"how (?:many days|long)(?: is it| are there)?(?: left)? (?:until|till|to|before) (?P<day>{DATED})")
+
+
+FEAST = re.compile(r"how (?:many days|many weeks|long|far)(?: is it| are there)?(?: left)?(?: is| away is)? (?:until|till|to|before|away is) (?P<name>[a-z ]+?)(?: (?:this|next) year)?|when (?:is|does) (?P<name2>[a-z ]+?)(?: (?:start|begin|this year|next year))?")
+# How an English recogniser writes them. Only in a question about the days until something.
+HEARD = {"dashing": "dashain", "dashane": "dashain", "dash ain": "dashain", "the shine": "dashain", "dashine": "dashain", "teha": "tihar", "tiha": "tihar", "tea har": "tihar", "holy": "holi", "holly": "holi",
+         "tage": "teej", "tiege": "teej", "teach": "teej", "teach festival": "teej", "ch have": "chhath", "ch hath": "chhath", "ch hat": "chhath", "ch hearth": "chhath", "chat": "chhath", "the wali": "diwali"}
+
+
+def feast(said: str) -> str | None:
+    """The name under which the calendar has a festival."""
+    said = re.sub(r"^the | (?:festival|puja|holiday)$", "", said.strip())
+    said = HEARD.get(said, said)
+    names = {each.lower() for festival in nepal.FESTIVALS for each in festival.aliases} - {"tika", "new year", "christmas", "christmas day"}
+    if said in names:
+        return said
+    return next((each for each in names if len(said) > 4 and said[0] == each[0] and SequenceMatcher(None, said, each).ratio() >= 0.8), None)
+
+
+def _feast(name: str) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        each = next(iter(output["events"]), None)
+        if each is None:
+            return None
+        left = {0: "today", 1: "tomorrow"}.get(each["days_until"], f"in {each['days_until']} days")
+        called = "" if name in each["name"].lower().split(" (")[0] else f" ({each['name'].split(' (')[0]})"  # the other name is for the screen
+        called += " in the hills" if "(Hills)" in each["name"] else ""  # a day later in the Terai
+        return f"{name.title()}{called} is {left}, on {date.fromisoformat(each['date']):%A %-d %B %Y}." + (" That date is not final yet." if each["provisional"] else "")
+
+    return say
+
+
+LAST_NOTE = re.compile(r"(?:read|show|tell)(?: me)? (?:my|the) (?:last|latest|newest|most recent) note|what (?:was|is) (?:my|the) (?:last|latest|newest|most recent) note")
 
 
 def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
@@ -520,6 +552,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("nepal.calendar", {}, _festival)
     if BS.fullmatch(plain):
         return Everyday("nepal.date", {}, lambda output: f"{output['weekday']}, {output['bs_formatted']} ({output['bs_nepali']}).")
+    if (match := FEAST.fullmatch(plain)) and (name := feast(match["name"] or match["name2"])):
+        return Everyday("nepal.calendar", {"query": name}, _feast(name))
     if (match := UNTIL.fullmatch(plain)) and (day := _dated(match["day"], today)):
         return Everyday("numbers.days", {"end": day.isoformat()}, lambda output: f"{output['days']} day{'' if output['days'] == 1 else 's'}, until {day:%A %-d %B}." if output.get("supported") else None)
     if BILLS.fullmatch(plain):
@@ -530,6 +564,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _page)
     if REMINDERS.fullmatch(plain):
         return Everyday("reminder.list", {})
+    if LAST_NOTE.fullmatch(plain):
+        return Everyday("memory.saved", {}, lambda output: f"Your last note: {output['notes'][0]['content']}" if output["notes"] else None)
     if BUY.fullmatch(plain):
         return Everyday("todo.board", {"name": "shopping"})
     if TASKS.fullmatch(plain):

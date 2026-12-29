@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from sakura import ears, knowledge, phrases, said, talk, told
+from sakura import ears, everyday, knowledge, phrases, said, talk, told
 from sakura.library import sound
 from test_working import Spoken
 
@@ -55,6 +55,17 @@ class PhrasesTests(unittest.TestCase):
         said_ = talk.pieces(talk.spoken(phrases.answer(phrases.asked("How do you say thank you in Nepali?"))))
         self.assertEqual(ears.by_language(said_), [("en", "“Thank you” in Nepali:"), ("ne", "धन्यवाद")])
         self.assertEqual(ears.by_language(["तपाईंको काम Sakura मा छ।", "All right."]), [("ne", "तपाईंको काम Sakura मा छ।"), ("en", "All right.")])
+
+
+class FestivalTests(unittest.TestCase):
+    def test_how_long_until_a_festival(self):
+        today = date(2026, 12, 29)
+        for text, name in (("How many days until Dashain?", "dashain"), ("How many days until dashing?", "dashain"), ("When is holy?", "holi"), ("How long until CH hath?", "chhath"), ("When is Tihar this year?", "tihar")):
+            found = everyday.meant(text, today)
+            self.assertEqual((found.capability, found.args), ("nepal.calendar", {"query": name}), text)
+        for text in ("When is the dentist?", "When is my meeting?", "How long until lunch?", "When is Tika's birthday?"):
+            found = everyday.meant(text, today)
+            self.assertFalse(found and found.capability == "nepal.calendar", text)
 
 
 class SoundTests(Spoken):
@@ -132,6 +143,31 @@ class KeptTests(Spoken):
         self.assertEqual(self.talking.answer("What's my name?"), "Your name is Kiran Shrestha.")
         self.assertEqual(self.talking.answer("My name is Kiran Shrestha."), "I know, Kiran.")
         self.assertEqual(self.session.asked, [])
+
+    def test_a_name_is_spelled(self):
+        self.app.memory.add("user", f"{told.MY_NAME}Kiran Srestha.")
+        self.talking.answer("My name is spelled S-H-R-E-S-T-H-A.")
+        self.assertEqual(self.session.asked, ["My name is Kiran Shrestha."])
+        self.assertIn("What is the number?", self.talking.answer("Add a contact named Suneeta."))
+        self.assertTrue(self.talking.answer("It's spelled S-U-N-I-T-A.").startswith("Sunita."))
+        self.talking.ears.said.clear()
+        self.talking.ears.said.append("Yes.")
+        self.assertEqual(self.talking.answer("The number is 984 123 4567."), "Noted: Sunita's number is 9841234567.")
+        self.assertEqual(self.talking.answer("Her name is spelled S-U-N-E-E-T-A."), "Sunita is Suneeta now.")
+        self.talking.answer("The number is 980 555 1234.")  # nobody was asked for: not Suneeta's
+        self.assertEqual(self.session.asked.pop(), "The number is 980 555 1234.")
+        self.talking.ears.said.extend(["No, it's spelled B-I-K-A-S-H.", "Yes."])
+        self.assertEqual(self.talking.answer("Bikas's number is 980 111 2233."), "Noted: Bikash's number is 9801112233.")
+        self.assertEqual({each["name"] for each in self.app.contacts.list()}, {"Suneeta", "Bikash"})
+        self.assertEqual(len(self.session.asked), 1)
+
+    def test_what_is_no_spelling(self):
+        for text in ("How do you spell receive?", "It's written in the book.", "My name is Kiran.", "It is spelled wrong.", "Add milk to my shopping list."):
+            self.assertIsNone(told.spelled(text), text)
+            self.assertIsNone(told.new_contact(text), text)
+        self.assertIsNone(told.put_right("Asha", "Bikram"))
+        self.assertFalse(talk.HANGS.search(talk.words("It's spelled S-U-N-I-T-A.")))  # no half sentence
+        self.assertTrue(talk.HANGS.search(talk.words("Remind me to buy a")))
 
     def test_the_gaps_of_a_letter_are_not_read_out(self):
         letter = "[Your Name]\n[Your Address], [City]\n\nDear [Landlord's Name],\n\nThe heating is broken since [date].\n\nYours sincerely,\n[Your Name]"

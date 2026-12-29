@@ -46,7 +46,7 @@ NO = re.compile(r"(?:no|nope|nah|don'?t|do not|stop|cancel|never ?mind|wait|wron
 AGAIN = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:say (?:that|it) again|repeat(?: that| it)?|what did you say|pardon|come again)(?: please)?")
 MORE = re.compile(r"(?:please )?(?:go on|carry on|read on|continue|the rest|read (?:me )?the rest|tell me more|and the rest)(?: please)?")
 ASKED = re.compile(r"(?:and |so )?(?:who|whom|what|where|which|whose)\b.*\?$", re.IGNORECASE)  # "Who is it to?" is finished, although it ends like half a sentence
-HANGS = re.compile(r"\b(?:to|the|a|an|and|or|my|of|because)$")
+HANGS = re.compile(r"(?<!\b[b-z][ -])\b(?:to|the|a|an|and|or|my|of|because)$")  # but not "S-U-N-I-T-A"
 FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
 SAID_EARLY = 2.5  # after a yes that came too soon, nobody should sit in silence
@@ -425,6 +425,7 @@ def _moment(match: re.Match[str]) -> str:
 
 def _shorter(text: str) -> str:
     """Without what only the eye wants: brackets, folders, decimals of large numbers."""
+    text = re.sub(r" ?\[(?:note|entry|event|task|mail) \d+\]", "", text)
     text = re.sub(r"(?m)^(?:- )?file: (/.+)$", lambda each: _placed(each[1]), text)  # where it is, is the answer
     text = re.sub(r" ?\((\d+)\)(?=\.\w{1,5}\b)", r" \1", text)  # holiday (1).jpg is not holiday.jpg
     text = re.sub(r" ?\([^()]*\)", "", text)
@@ -440,6 +441,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     if not whole:
         text = re.sub(r"(?: ?\[ *\d+\])+", "", text)
         text = _shorter(without_gaps(text))
+        text = re.sub(r"(?m)^Contact #?\d+(?:[.:] *|$\n?)|^Last spoke: not recorded$\n?", "", text)
         text = re.sub(r"\b([Tt])he (?:user|owner)(?:'s|’s)(?=\s)", lambda each: "Your" if each[1] == "T" else "your", text)  # a note, as it was kept
         text = re.sub(r"([\u0900-\u097f][?।!]?) ?\([a-z][a-zā-ỹ' ?-]*\)", r"\1", text)  # how it is read: the Nepali voice says it right
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
@@ -712,6 +714,9 @@ class Talk:
         self._entries: set[str] = set()  # what is in the calendar, while a question about something else is open
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
+        self._own = ""  # the owner's name as it was heard last, while it may still have to be spelled
+        self._number_of = ""  # whose number she has just asked for
+        self._held: tuple[str, str, str] | None = None  # what was told about somebody whose name was not right yet
         self._spoken_of = ""  # whose number or birthday was told last: "her"
         self._batch = (1, 0)  # the last request that made several, and the last of them
         self._next: str | None = None  # asked while Sakura was still speaking
@@ -1130,7 +1135,39 @@ class Talk:
         if self.aloud:
             self.ears.say([done if len(done.split()) < 30 else "That did not work. The reason is on the screen."])
 
+    def _spelled(self, text: str) -> str:
+        """ "No, it's spelled K-I-R-A-N": the owner's name is said again as it is right. Of somebody else see `_put_right`."""
+        if not (found := told.spelled(text)):
+            self._own = told.own_name(text) or ("" if not self._changes else self._own)
+            return text
+        whose, letters = found
+        old = self._own or (own_name(self.app) if whose == "my" else "")
+        if whose not in ("", "my", "the") or not old and whose != "my":
+            return text
+        name = told.put_right(old, letters) if old else letters
+        if name is None:
+            return text
+        self._changes, self._own = False, name
+        return f"My name is {name}."
+
+    def _put_right(self, letters: str) -> str | None:
+        """The name of who was spoken of, letter by letter."""
+        old, known = self._spoken_of, [each["name"] for each in self.app.contacts.list()] if self.app.contacts else []
+        if not old or (name := told.put_right(old, letters)) is None:
+            return None
+        self._spoken_of = name
+        if self._held:
+            held, self._held = self._held, None
+            return self._about(name, *held)
+        if name in known:
+            return f"{name}: that is how I have it."
+        if old not in known:
+            self._number_of = name
+            return f"{name}. What is the number? Say, for example: the number is 984 123 4567."
+        return self._now("contacts.edit", {"who": old, "field": "name", "value": name}, f"{old} is {name} now.")
+
     def _answer(self, text: str) -> str:
+        text = self._spelled(text)
         plain = words(text)
         if AGAIN.fullmatch(plain) and self._last:
             if self.aloud:
@@ -1426,6 +1463,15 @@ class Talk:
         if has("records.log") and (open_ := [each for each in self.app.records.list("task") if not each["closed_at"]]) and (title := finished(text, [each["title"] for each in open_])):
             [item] = [each for each in open_ if each["title"] == title]
             return self._now("records.log", {"what": str(item["id"])}, f"Done: {title[:1].lower()}{title[1:]}.")
+        if (found := told.spelled(text)) and has("contacts.edit") and (done := self._put_right(found[1])):
+            return done
+        if (name := told.new_contact(text)) and has("contacts.edit") and self.app.contacts is not None:
+            self._spoken_of, self._held, self._number_of = name, None, name
+            known = name in [each["name"] for each in self.app.contacts.list()]
+            return f"{name} is in your contacts already." if known else f"{name}. What is the number? Say, for example: the number is 984 123 4567. If I have the name wrong, spell it."
+        whose, self._number_of = self._number_of, ""
+        if whose and (match := re.fullmatch(r"(?:(?:the|it'?s|it is|that'?s) )?(?:(?:the )?number(?:'s| is)? )?((?:\+|plus )?\d[\d ,-]{5,22}\d)[.!]?", text, re.I)):
+            text = f"{whose}'s number is {match[1]}"
         if (found := told.phone(text)) and has("contacts.edit") and (done := self._about(found[0], "phone", found[1], f"number is {found[1]}")):
             return done
         if (born := told.birthday(text, city_today())) and has("contacts.edit") and (done := self._about(born[0], "birthday", f"{born[1]:%m-%d}", f"birthday is {born[1]:%-d %B}")):
@@ -1516,7 +1562,12 @@ class Talk:
         elif name not in known:
             name = closest(name, known) or name
         if name not in known and not self._really(f"{name} is not in your contacts yet. A new contact, and the {says}. Shall I?"):
+            self._spoken_of, self._held = name, (field, value, says)
+            if self._next and (again := told.spelled(self._next)):
+                self._next = None
+                return self._put_right(again[1]) or "I left it as it is."
             return "I left it as it is."
+        self._held = None
         done = self._now("contacts.edit", {"who": name, "field": field, "value": value}, f"Noted: {name}'s {says}.")
         self._spoken_of = name
         return done
@@ -1870,8 +1921,8 @@ class Talk:
         """Only a plain yes is one. Anything else is no, and what was said instead is the next request."""
         heard = self._heard(question)
         said = answer_of(heard) if heard is not None else False
-        if said is None:
-            self._next = tidy(heard or "")
+        if said is None or told.spelled(heard or ""):
+            self._next, said = tidy(heard or ""), False
         return bool(said)
 
     def _slept(self, hours: float) -> str | None:

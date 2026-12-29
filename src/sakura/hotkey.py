@@ -233,7 +233,10 @@ class HotkeySession:
             self.history.append(self.conversation_id, "assistant", result.answer or result.error or "It was not saved.", {"tools": ["memory.save"]})
             return result
         if (name := told.own_name(text)) and self.app.registry.has("memory.save"):  # a model took half a minute to come to the same question
-            result = self._run_capability("memory.save", {"content": f"{told.MY_NAME}{name}."}, None, token, f"Nice to meet you, {name.split()[0]}. I'll remember your name.")
+            note = f"{told.MY_NAME}{name}."
+            old = [each["id"] for each in self.app.memory.list("user", include_sensitive=False) if each["content"].startswith(told.MY_NAME)] if self.app.memory else []
+            wanted = ("memory.change", {"what": str(old[-1]), "text": note}) if old and self.app.registry.has("memory.change") else ("memory.save", {"content": note})
+            result = self._run_capability(*wanted, None, token, f"Nice to meet you, {name.split()[0]}. I'll remember your name." if not old else f"Your name is {name}. I'll remember it that way.")
             self.history.append(self.conversation_id, "user", text)
             self.history.append(self.conversation_id, "assistant", result.answer or result.error or "It was not saved.", {"tools": ["memory.save"]})
             return result

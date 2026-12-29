@@ -2,6 +2,7 @@
 
 import re
 from datetime import date
+from difflib import SequenceMatcher
 
 from .records import RecordError, parse_day
 from .said import _on_date, _plain, number
@@ -125,3 +126,29 @@ def went(text: str) -> str | None:
     """What was done, when no distance was said."""
     match = _WENT.fullmatch(_plain(text))
     return _WAY.get(match["did"], "Cycling") if match else None
+
+
+_SPELLED = re.compile(r"(?:(?:no|sorry|actually|wait) )*(?:(?:(?P<whose>my|her|his|their|the) (?:(?:first|last|full) ?)?name(?:'s| is)?|it(?:'s| is)?|that(?:'s| is)?|this is) )?(?:spelled|spelt|written)(?: like this| as| with)? (?P<letters>[a-z](?:[ -]+[a-z]){1,17})")
+_CONTACT = re.compile(rf"(?:please )?(?:(?:add|make|create|save|begin) (?:an? )?(?:new )?contact(?: (?:named|called|for|with the name))? {_WHO}|(?:add|save) (?P<who2>[^\W\d_]\S*(?: [^\W\d_]\S*)?) (?:to|in|as) (?:my |a )?(?:new )?contacts?)", re.I)
+
+
+def spelled(text: str) -> tuple[str, str] | None:
+    """Whose name, when that was said, and the name: "her name is spelled S-U-N-I-T-A". Letters are heard right where a name is not."""
+    match = _SPELLED.fullmatch(" ".join(re.sub(r"[,.!:;]+", " ", _plain(text)).split()))
+    return (match["whose"] or "", re.sub(r"[ -]", "", match["letters"]).capitalize()) if match else None
+
+
+def put_right(name: str, letters: str) -> str | None:
+    """The part of the name that was meant is written as it was spelled. None when no part is anything like it."""
+    parts = name.split()
+    alike = [SequenceMatcher(None, each.lower(), letters.lower()).ratio() for each in parts]
+    if not alike or max(alike) < 0.4:
+        return None
+    parts[alike.index(max(alike))] = letters
+    return " ".join(parts)
+
+
+def new_contact(text: str) -> str | None:
+    match = _CONTACT.fullmatch(" ".join(text.split()).rstrip(".! "))
+    name = (match["who"] or match["who2"]) if match else ""
+    return name if name and name[0].isupper() and " and " not in name else None

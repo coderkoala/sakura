@@ -19,6 +19,8 @@
 - Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
 - "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
 - A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
+- A name that was heard wrong is spelled: "no, it's spelled K-I-R-A-N", "her name is spelled S-U-N-I-T-A". Letters are heard right where a name is not.
+- "How many days until Dashain?" and "when is Holi?" are answered from the calendar at once, not from the model's memory. "Read my last note" too.
 - "My name is Kiran" is kept after one yes, without waiting for the model, and "search the web for …" opens the results in the browser when Sakura may not search herself.
 - "Cancel the dentist" cancels the dentist, also while she asks about a reminder for it. "I went for a run" is noted at once. The gaps of a letter, such as "[Your address]", are not read out.
 - "How do you say thank you in Nepali?" is answered from a list of common phrases, and the Nepali voice says it, also in the middle of an English answer. Before, the model made some of them up.
