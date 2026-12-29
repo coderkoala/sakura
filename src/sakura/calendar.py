@@ -525,6 +525,10 @@ class CalendarStore:
         except OSError as exc:
             raise CalendarError(f"could not read calendar {self.path}: {exc}") from exc
 
+    def as_it_is(self) -> str | None:
+        """With its line ends, for undo: what is put back has to be the same byte for byte, else a second undo finds a changed file."""
+        return self.path.read_bytes().decode("utf-8") if self.raw_text() is not None else None
+
     def calendar_hash(self) -> str:
         text = self.raw_text()
         return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
@@ -1072,7 +1076,7 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
 
 def _add_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     store = _store(ctx)
-    previous = store.raw_text()
+    previous = store.as_it_is()
     try:
         event = store.add_event(
             args["summary"],
@@ -1141,7 +1145,7 @@ def _edit_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     changes = _edit_changes(args)
     if not any(key in changes for key in ("summary", "description", "location", "start", "end")):
         raise CapabilityError("no changes given for the calendar event")
-    previous = store.raw_text()
+    previous = store.as_it_is()
     try:
         event = store.edit_event(args["uid"], **changes)
     except CalendarError as exc:
@@ -1184,7 +1188,7 @@ def _delete_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, A
 
 def _delete_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     store = _store(ctx)
-    previous = store.raw_text()
+    previous = store.as_it_is()
     try:
         removed = store.delete_event(args["uid"])
     except CalendarError as exc:

@@ -130,7 +130,7 @@ def _move_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
 
 def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old, start, end = _moved(ctx, args)
-    before = ctx.calendar.raw_text()
+    before = ctx.calendar.as_it_is()
     if "#" in old["uid"] and args.get("all"):
         event = _shown(ctx.calendar.from_now_on(old["uid"], start.isoformat(), end.isoformat()))
     elif "#" in old["uid"]:  # only this time of one that repeats
@@ -157,7 +157,7 @@ def _which_times(old: dict[str, Any], args: dict[str, Any]) -> str:
 
 
 def _cancel(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    old, before = _event(ctx, args["what"]), ctx.calendar.raw_text()
+    old, before = _event(ctx, args["what"]), ctx.calendar.as_it_is()
     if "#" in old["uid"] and not args.get("all"):
         ctx.calendar.skip(old["uid"])
     else:

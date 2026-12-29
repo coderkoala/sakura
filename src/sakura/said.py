@@ -536,6 +536,27 @@ def cancels(text: str) -> str | None:
     return what if what and not _NOT_ONE.search(what) and len(what.split()) <= 9 else None
 
 
+_SEVERAL = re.compile(rf"(?:please )?(?:(?:put|add|enter|schedule|plan)(?: in)?|i(?:'ve got| have got| have|'ve)) (?P<rest>.+)", re.I)
+_THAT_DAY = re.compile(rf",? (?P<day>(?:on )?(?:today|tomorrow|(?:this |coming )?{_DAY}))$", re.I)
+
+
+def events(text: str, now: datetime) -> list[dict[str, str]] | None:
+    """Two or more appointments of one day: "put the report at nine, the gym at twelve and groceries at five in my calendar tomorrow". None unless every one of them is plain."""
+    plain = re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I)
+    if text.rstrip().endswith("?") or not (match := _SEVERAL.fullmatch(plain)):
+        return None
+    puts, rest = not plain.lower().startswith(("i ", "i'")), match["rest"]
+    in_calendar = _IN_CALENDAR.search(rest) is not None
+    rest = _IN_CALENDAR.sub("", rest)
+    if not (day := _THAT_DAY.search(rest)) or puts and not in_calendar:
+        return None
+    each = [part.strip() for part in re.split(r",(?: and)? | and (?=[^,]*? at )", rest[:day.start()]) if part.strip()]
+    if not 2 <= len(each) <= 8 or not all(re.fullmatch(r".+ (?:at|from) .+", part, re.I) for part in each):
+        return None
+    made = [event(f"put {part} in my calendar {day['day']}", now) for part in each]
+    return made if all(made) else None  # type: ignore[return-value]
+
+
 def moves(text: str, now: datetime) -> tuple[str, date | None, tuple[int, int, str] | None] | None:
     """What, the new day, and the new hour, minute and "am", "pm" or nothing, in "move lunch with Asha to Friday at one"."""
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)

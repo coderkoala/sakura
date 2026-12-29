@@ -351,3 +351,17 @@ def worked(text: str) -> tuple[str, int] | None:
     count = 0.5 if said == "half an" else 1 if said in ("a", "an") else number(said)
     minutes = round((float(count) + more) * (60 if match["unit"].lower() == "hour" else 1)) if count else 0
     return (match["what"][:1].upper() + match["what"][1:], minutes) if 1 <= minutes <= 960 else None
+
+
+_TRIP = re.compile(r"(?:[Ii](?:'m| am| will be|'ll be)|[Ww]e(?:'re| are| will be|'ll be)) (?:going|travell?ing|flying|driving|off) to (?P<where>[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,2}) from (?:the )?(?P<a>.+?) (?:to|until|till) (?:the )?(?P<b>.+)")
+_OF = re.compile(r"(?P<d>[\w -]+?)(?:st|nd|rd|th)?(?: of)? (?P<m>january|february|march|april|may|june|july|august|september|october|november|december)", re.I)
+
+
+def trip(text: str, today: date) -> tuple[str, date, date] | None:
+    """ "I'm going to Pokhara from the fifth to the ninth of January": where, the first and the last day."""
+    if not (match := _TRIP.fullmatch(re.sub(r"[.! ]+$", "", text.strip()).replace("’", "'"))):
+        return None
+    last = match["b"]
+    first = match["a"] if _OF.fullmatch(match["a"]) else f"{match['a']} of {month['m']}" if (month := _OF.fullmatch(last)) else match["a"]
+    a, b = (day_told(each if re.search(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\btomorrow\b", each, re.I) else f"the {each}", today) for each in (first, last))
+    return (match["where"], a, b) if a and b and today <= a <= b and (b - a).days <= 120 else None

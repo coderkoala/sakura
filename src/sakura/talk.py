@@ -351,6 +351,11 @@ NOT_DECLINED = "(What you proposed before this has no answer from me: I neither 
 TOO_LOUD = re.compile(r"(?:that is|that's|it's|it is|this is|you're|you are|the (?:music|sound|video|volume) is)(?: way| a bit| much| far)? too (?P<how>loud|quiet|silent|low)(?: now)?")
 
 
+def said_events(text: str) -> bool:
+    now = datetime.now()
+    return said.event(text, now) is not None or said.events(text, now) is not None
+
+
 def amends(text: str) -> bool:
     """Whether somebody who was asked for a yes said how it should be instead."""
     said = words(text)
@@ -363,7 +368,7 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell \w+ |give me|email |mail |message |pick a|flip a|roll a|recommend |suggest |explain |calculate |summari[sz]e |log |order |book |look up |look for |change (?:the|my) |buy |check (?:my|the|if|whether) |i need an? |print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |remember (?:that|to|my|the|where|when) |every (?:day|morning|evening|week\w*|\w+day) |stop (?:telling|showing) me |stop the )")
+REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell \w+ |invite |give me|email |mail |message |pick a|flip a|roll a|recommend |suggest |explain |calculate |summari[sz]e |log |order |book |look up |look for |change (?:the|my) |buy |check (?:my|the|if|whether) |i need an? |print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |remember (?:that|to|my|the|where|when) |every (?:day|morning|evening|week\w*|\w+day) |stop (?:telling|showing) me |stop the )")
 IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?|(?:please )?(?:undo|take back) (?:it|that)(?: please)?")  # short, and still a request of its own
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
@@ -1057,6 +1062,11 @@ class Talk:
                 self._next = "Goodbye."
                 return False
             again = self._read_again = bool(WHAT.fullmatch(words(asked or heard)) or READS_IT.fullmatch(words(asked or heard)))
+            plan = tidy(asked or heard)
+            if self._all_mine and not again and len(plan.split()) > 3 and (said_events(plan) or told.trip(plan, city_today()) is not None):  # an appointment told meanwhile
+                later = True
+                self._after.append(plan)
+                continue
             if not asked and self._all_mine and TELLS.match(words(heard)):
                 later = True
                 self._after.append(tidy(heard))  # "I read twenty pages today": no answer, and not lost
@@ -1512,6 +1522,17 @@ class Talk:
             return self._now("time.not_every", {"what": what}, f"I no longer show you {each_day.known(what)[0]} by myself.")  # type: ignore[index]
         if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
+        if (several := said.events(text, datetime.now())) and has("calendar.add_event") and self.app.calendar is not None:
+            for index, args in enumerate(several):
+                if (answer := self._now("calendar.add_event", dict(args), "")) != "":
+                    self._steps = max(1, index)
+                    return answer if index == 0 else f"Only the first {index} of {len(several)} are in the calendar. {answer or 'The next one needs a yes on the screen.'}"
+            self._steps = len(several)
+            day = datetime.fromisoformat(several[0]["start"])
+            return f"In the calendar for {day:%A %-d %B}{_year(day.astimezone())}: " + ", ".join(f"{each['summary']} at {each['start'][11:16]}" for each in several) + "."
+        if (trip := told.trip(text, city_today())) and has("records.add"):
+            where, first, last = trip
+            return self._now("records.add", {"kind": "trip", "title": where, "fields": json.dumps({"from": first.isoformat(), "until": last.isoformat()})}, f"Noted: your trip to {where}, {first:%A %-d %B} to {last:%A %-d %B}{_year(datetime(last.year, last.month, last.day).astimezone())}.")
         if (args := said.event(text, datetime.now()) or said.repeating(text, datetime.now()) or said.blocks(text, datetime.now())) and has("calendar.add_event") and self.app.calendar is not None:
             return self._enter(args)
         if (what := said.alarm_off(text) or said.cancels(text)) and (one := self._the_one(what)):
@@ -2077,7 +2098,7 @@ class Talk:
             answer = self._now("undo.last", {}, "")
             if answer != "":
                 return answer
-            back.append(re.sub(r"(?<= )#\d+ (?=\w)", "", record["summary"]))
+            back.append(re.sub(r"(?<= )#\d+ (?=\w)| \([\w.-]+@sakura\.local\)", "", record["summary"]))
         self._steps = 1
         if len(back) > 3:
             return f"Undone, all {len(back)}: from {spoken(back[-1], whole=True)} to {spoken(back[0], whole=True)}"

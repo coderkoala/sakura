@@ -392,7 +392,7 @@ def import_capabilities() -> list[Capability]:
             got, path = found(ctx, args)
             more = {}
             if ending == "ics":
-                more = {"_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": ctx.calendar.raw_text()}]}
+                more = {"_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": ctx.calendar.as_it_is()}]}
             made = put(ctx, got)
             return {"file": str(path), "added": len(made), "known": got["known"], "ids": made, **more, "_undo_summary": f"import {len(made)} {thing} from {path.name}"}
 

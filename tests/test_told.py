@@ -235,6 +235,25 @@ class KeptTests(Spoken):
         self.assertEqual([told.worked(each) for each in ("I spent 300 rupees on lunch", "I worked two hours on Monday and Tuesday", "The report took ages")], [None] * 3)
         self.assertEqual((told.worked("I worked one and a half hours on the garden"), self.session.asked), (("Garden", 90), []))
 
+    def test_a_trip_with_its_days(self):
+        today = date(2026, 12, 29)
+        for text in ("I'm going to Pokhara from the fifth to the ninth of January.", "I am going to Pokhara from the 5th to the 9th of January", "We're flying to Pokhara from 5 January to 9 January."):
+            self.assertEqual(told.trip(text, today), ("Pokhara", date(2027, 1, 5), date(2027, 1, 9)), text)
+        for text in ("I'm going to Pokhara from the ninth to the fifth of January.", "I'm going to bed from ten to six", "I'm going to Pokhara soon."):
+            self.assertIsNone(told.trip(text, today), text)
+
+    def test_several_appointments_in_one_sentence(self):
+        now = datetime(2026, 12, 29, 15, 0)
+        made = said.events("Put the report at nine, the gym at twelve and groceries at five in my calendar tomorrow.", now)
+        self.assertEqual([(each["summary"], each["start"]) for each in made], [("Report", "2026-12-30T09:00"), ("Gym", "2026-12-30T12:00"), ("Groceries", "2026-12-30T17:00")])
+        made = said.events("I have the dentist at ten and lunch with Asha at one on Friday.", now)
+        self.assertEqual([(each["summary"], each["start"]) for each in made], [("Dentist", "2027-01-01T10:00"), ("Lunch with Asha", "2027-01-01T13:00")])
+        for text in ("Put milk and rice on my list tomorrow.", "I have a cat at home and a dog at work today.", "I have the dentist at ten on Friday.", "Do I have the dentist at ten and lunch at one on Friday?"):
+            self.assertIsNone(said.events(text, now), text)
+        self.assertIn("Dentist at 10:00, Lunch with Asha at 13:00.", self.talking.answer("I have the dentist at ten and lunch with Asha at one tomorrow."))
+        self.assertEqual(self.talking.answer("Undo that."), "Undone: add calendar event 'Dentist'; add calendar event 'Lunch with Asha'.")
+        self.assertEqual((self.app.calendar.list_events(from_date=date.today().isoformat(), to_date=(date.today() + timedelta(days=3)).isoformat()), self.session.asked), ([], []))
+
     def test_what_the_most_money_went_to(self):
         self.assertEqual(self.talking.answer("What did I spend the most on this month?"), "No spending is written down for this month.")
         self.assertEqual(self.talking.answer("I paid the electricity bill today, 2300 rupees."), "Noted: 2300 rupees for electricity bill.")

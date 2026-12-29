@@ -283,7 +283,7 @@ def apply_action(action: dict[str, Any], env: dict[str, str], conn: Any = None) 
         if target.exists():
             if not target.is_file():
                 raise UndoError(f"cannot restore {target}: it is not a file")
-            previous = target.read_text(encoding="utf-8")
+            previous = target.read_bytes().decode("utf-8")  # with its line ends: a second undo compares every byte
         if content is None:
             if target.exists():
                 target.unlink()

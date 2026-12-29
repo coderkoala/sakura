@@ -249,7 +249,7 @@ def _new_text(args: dict[str, Any], ctx: CapabilityContext) -> Path:
 
 def _new_text_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     path = _new_text(args, ctx)
-    before = path.read_text(encoding="utf-8") if path.exists() else None
+    before = path.read_bytes().decode("utf-8") if path.exists() else None
     try:
         with path.open("x" if before is None else "w", encoding="utf-8") as file:  # "x" fails when the name was taken meanwhile
             file.write(args["text"].rstrip("\n") + "\n")
