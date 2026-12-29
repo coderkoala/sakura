@@ -369,7 +369,7 @@ class LimitTests(WebCase):  # rule 10
         started = time.process_time()
         first = lookups.read(NEWS, "", 1, CancelToken(), by_model=True)
         second = lookups.read("1", "", 2, CancelToken(), by_model=True)
-        self.assertLess(time.process_time() - started, 2)
+        self.assertLess(time.process_time() - started, 6)  # one second here, two on a busy runner; growing with the square it would be minutes
         self.assertLess(webpage.estimate_tokens(first["text"]), 1900)
         self.assertNotEqual(first["text"], second["text"])
         self.assertTrue(lookups.check(second).passed)
