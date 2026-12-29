@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A reminder "on the first" comes on the first of the coming month. "Call Ram on January 5th at 4 pm", "Friday at 5 pm" and "next week at 5 pm" were set for today, with the day in the title.
+- "Read it to me", while Sakura waits for a yes, reads it once more. A "yes" after "say go on, and I read it" reads on. "Who is it to?" is answered without a pause.
 - Ctrl-C always stops the waiting for piped text. It could be lost in one unlucky moment.
 - "Am I free tomorrow afternoon", "am I free on Friday at three" and "when am I free on Thursday" are answered at once, for exactly that time.
 - "Flip a coin", "roll two dice" and "pick a number between one and ten" are really drawn. The model used to make one up.

@@ -1528,6 +1528,34 @@ class ApprovalTests(TalkCase):
         self.app.memory.add("user", "The spare key is with Asha.")
         self.assertEqual(answer_now(self.app, "Read me my notes.").answer, "- The spare key is with Asha.\n- The plumber comes on Fridays.")
 
+    def test_read_it_to_me_is_no_answer_and_loses_nothing(self):
+        args = {"to": "Ram", "subject": "Rent", "body": "The rent comes on Friday."}
+        self.assertIs(self.decide("drafts.write", args, "Read it to me.", "Yes."), True)
+        asked = [each for each in self.mouth.spoken if "The rent comes on Friday" in each]
+        self.assertEqual(len(asked), 2, self.mouth.spoken)
+        self.assertIs(self.decide("drafts.write", {**args, "subject": "Other"}, "Read it to me.", "Who is it to?", "What was that?", "Yes."), True)
+        self.assertIs(self.decide("drafts.write", {**args, "subject": "Third"}, *["Read it to me."] * 9), False)
+
+    def test_yes_reads_on(self):
+        talking = self.talk()
+        talking.say(" ".join(f"This is sentence number {each} of a long text." for each in range(30)))
+        self.assertTrue(self.mouth.spoken[-1].endswith(talk.GO_ON))
+        self.assertIn("This is sentence number", talking.answer("Yes."))
+        self.assertIn("This is sentence number", talking.answer("Go on."))
+        talking.say(" ".join(f"This is sentence number {each} of a long text." for each in range(120)))
+        heard = [talking.answer("Yes.") for _each in range(3)]
+        self.assertTrue(all(each.endswith(talk.STILL_MORE) for each in heard[:1]), heard)
+        while talking._rest:
+            last = talking.answer("Yes.")
+        self.assertIn("sentence number 119 ", last)
+        self.assertNotIn(talk.STILL_MORE, last)
+        talking.say(" ".join(f"This is sentence number {each} of a long text." for each in range(30)))
+        self.assertIn("This is sentence number", talking.answer("Read it to me."))
+
+    def test_a_finished_question_does_not_wait_for_more(self):
+        self.assertEqual(self.talk("Who is it to?", "Something else.").hear(5), "Who is it to?")
+        self.assertEqual(self.talk("Remind me to", "call Ram at 5 pm.").hear(5), "Remind me to call Ram at 5 pm.")
+
     def test_silence_cancels_nothing(self):
         talking = self.talk(None)
         talking._at_once("Remind me to call the bank tomorrow at ten am.")

@@ -78,6 +78,28 @@ class ReadingTests(unittest.TestCase):
         for text in ("Yes.", "Save it after all.", "Note the wifi password.", "Okay, go ahead."):
             self.assertEqual(said.refused_already(text, note, [note]), "", text)
 
+    def test_a_day_never_lands_in_the_title(self):
+        """"Call Ram on January 5th at 4 pm" was set for today at four."""
+        for text in ("January 5th at 4 pm", "Friday at 5 pm", "next week at 5 pm", "in two weeks at 5 pm", "in three days at 5 pm", "the fifth at 5 pm", "next month at 5 pm", "on Dashain at 5 pm",
+                     "Tuesday week at 5 pm", "on New Year's Day at 5 pm", "a week from now at 5 pm", "tomorrow week at 5 pm", "on the first of every month", "on the fifth at seven"):
+            self.assertIsNone(said.reminder(said.in_figures(f"Remind me to call Ram {text}")), text)
+        for text, what in (("Remind me to bring the Friday report at 5 pm", "Bring the Friday report"), ("Remind me at 5 pm to call Ram on Friday", "Call Ram on Friday"), ("Remind me to watch the first half at 5 pm", "Watch the first half"),
+                           ("Remind me tomorrow at 9 am to book a table for Friday", "Book a table for Friday"), ("Remind me to plan the week at 5 pm", "Plan the week")):
+            self.assertEqual(said.reminder(text)["message"], what, text)
+
+    def test_a_day_of_the_month(self):
+        today = date(2026, 12, 29)
+        for text, wanted in (("on the first.", "on 1 January."), ("on the 31st at 5 pm", "on 31 December at 5 pm"), ("on the twenty ninth", "on 29 December"), ("on the thirtieth", "on 30 December"), ("on the first floor", None),
+                             ("on the first of every month", None), ("on the second of March", None), ("on the first try", None), ("on the thirty second", None)):
+            self.assertEqual(said.nth_day(text, today), wanted or text, text)
+        self.assertEqual(said.nth_day("on the 31st", date(2027, 2, 3)), "on 31 March")
+        first = date.today().replace(day=1)
+        first = first if first >= date.today() else (first + timedelta(days=32)).replace(day=1)
+        if first > date.today():
+            self.assertEqual(said.reminder("Remind me to pay the rent on the first."), {"message": "Pay the rent", "when": f"{first} 09:00"})
+        self.assertIn("1 January here is Friday 2027-01-01", said.the_day_meant("Remind me about the rent on the first.", today))
+        self.assertEqual(said.the_day_meant("I paid the rent on the first.", today), "")
+
     def test_an_appointment_in_plain_words(self):
         now = datetime(2026, 12, 29, 2, 0)
         for text, title, start, end in (

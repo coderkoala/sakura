@@ -162,6 +162,46 @@ HALVES = re.compile(rf"\b(?P<lead>in|for|another|add|of) (?:(?P<n>{_COUNT}) hour
 RUN_UP = re.compile(r"(?<=alarm for )(1[0-2]|[1-9])([0-5]\d)(?= tomorrow| in the | ?[ap]\.?m|[.!]?$)", re.I)
 
 
+_THE_NTH = re.compile(r"\bon the (?P<d>(?:\d{1,2}(?:st|nd|rd|th)|(?:(?:twenty|thirty)[ -])?(?:" + "|".join(ORDINALS) + r")|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))(?=(?: (?:at|to|from|in the (?:morning|afternoon|evening))\b|,? please\b|[.?!,]|$))", re.I)
+
+
+def nth_day(text: str, today: date) -> str:
+    """"On the first" as "on 1 January", the coming one. A model took it for tomorrow. "On the first floor" and "on the first of every month" stay."""
+    if re.search(r"\b(?:every|each|last|monthly|month|floor|page|line)\b", text, re.I):
+        return text
+
+    def coming(match: re.Match[str]) -> str:
+        count = _ordinal(match["d"])
+        for ahead in range(12):  # the 31st is not in every month
+            month = today.month - 1 + ahead
+            with suppress(ValueError):
+                if (day := date(today.year + month // 12, month % 12 + 1, count)) >= today:
+                    return f"on {day.day} {_MONTHS_SAID[day.month - 1].capitalize()}"
+        return match[0]
+
+    return _THE_NTH.sub(coming, text)
+
+
+def _on_date(when: str, today: date) -> str | None:
+    """"On 1 January at nine am" in a form that the jobs read. Without a time it comes at nine."""
+    match = re.fullmatch(rf"on (?:{_DAY},? )?(?:the )?(?:(?P<d>{_ORDINAL})(?: of)? (?P<m>{_MONTH})|(?P<m2>{_MONTH}) (?:the )?(?P<d2>{_ORDINAL}))(?: (?P<at>(?:at|in the) .+))?", when.strip(), re.I)
+    if not match or not (count := _ordinal(match["d"] or match["d2"])):
+        return None
+    month = _MONTHS_SAID.index((match["m"] or match["m2"]).lower()) + 1
+    try:
+        day = date(today.year, month, count)
+        day = day if day >= today else date(today.year + 1, month, count)
+    except ValueError:
+        return None
+    if not match["at"]:
+        return f"{day} 09:00" if day > today else None
+    said = _when(f"tomorrow {match['at']}")
+    if not said or not re.search(r"\d|noon", said):
+        return None
+    at = datetime.fromisoformat(parse_when(said)).astimezone()
+    return f"{day} {at:%H:%M}" if datetime(day.year, day.month, day.day, at.hour, at.minute) > datetime.now() else None
+
+
 def in_figures(text: str) -> str:
     """"Half past seven" as 7:30 and "an hour and a half" as 90 minutes, for all that reads a time here."""
     def past(match: re.Match[str]) -> str:
@@ -242,13 +282,28 @@ def _day_hours(match: re.Match[str]) -> str | None:
     return f"{begin:02d}:{first[1]:02d}-{end:02d}:{last[1]:02d}" if (begin, first[1]) < (end, last[1]) and end < 24 else None
 
 
+def _names_a_day(what: str) -> bool:
+    """Whether a title ends with a day: "call Ram next week", with "at 5 pm" behind it, was set for today."""
+    return bool(re.search(rf"\b(?:{_DAY}(?: week| next| after next)?|today|tomorrow|tonight|(?:next|this|coming|following) (?:week|month|year|weekend)|(?:tomorrow|today) week"
+                          rf"|in (?:an? |the )?(?:[\w-]+ ){{0,3}}(?:days?|weeks?|months?|years?|fortnight)|(?:[\w-]+) (?:days?|weeks?|months?|years?) (?:from (?:now|today|tomorrow)|later|after)"
+                          rf"|(?:the )?{_ORDINAL}(?: (?:of )?(?:{_MONTH}))?|(?:{_MONTH}) (?:the )?{_ORDINAL}|(?:in|next|this) (?:{_MONTH})|(?:christmas|new year|birthday)(?:'?s)?(?: (?:day|eve))?)$", what.strip(" ,."), re.I)
+                or re.search(r"\bon (?:the )?[A-Z][\w']+(?: [A-Z]?[\w']+){0,2}$", what.strip(" ,.")))
+
+
 def reminder(text: str) -> dict[str, Any] | None:
     """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
     said = re.sub(r"(?: please)?[.!?]*$", "", _in_two_days(text).strip(), flags=re.I)
     said = re.sub(r"\b([ap])\.m\b", r"\1m", said, flags=re.I)
+    said = nth_day(said, date.today())
     if MORE_TO_DO.search(said) or not (match := REMIND.fullmatch(said)):
         return None
     rest = match["rest"]
+    on = rf"on (?:{_DAY},? )?(?:the )?(?:{_ORDINAL}(?: of)? (?:{_MONTH})|(?:{_MONTH}) (?:the )?{_ORDINAL})\b"
+    if dated := re.fullmatch(rf"to (?P<a>.+?),? (?P<w>{on}.*)|(?P<w2>{on}.*?),? to (?P<b>.+)", rest, re.I):
+        if at := _on_date(dated["w"] or dated["w2"], date.today()):
+            what = (dated["a"] or dated["b"]).strip(" ,.")
+            return {"message": what[:1].upper() + what[1:], "when": at}
+        return None  # the model gets the right day with it. "Call Ram on January 5th" was once set for today
     if rest.lower().startswith("to ") and (turned := _by_day(rest)) is not None:
         if not turned:
             return None  # else it would come at nine, with the right time in its title
@@ -272,6 +327,8 @@ def reminder(text: str) -> dict[str, Any] | None:
             what = what.strip(" ,.")
             return {"message": what[:1].upper() + what[1:], "when": again[0], "every": again[1]}
         if what.strip() and re.match(r"(?:in|at|on|every|tomorrow|tonight|this|next|today)\b", when, re.I) and (moment := _when(when)):
+            if rest.lower().startswith("to ") and _names_a_day(what):
+                return None
             what = what.strip(" ,.")
             return {"message": what[:1].upper() + what[1:], "when": moment}
     return None
@@ -336,7 +393,7 @@ def _pm(hour: int, title: str) -> bool | None:
 def event(text: str, now: datetime) -> dict[str, str] | None:
     """"Put lunch with Asha in my calendar on Friday at one" and "Dentist on 21 January at 10:30"."""
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)
-    said = re.sub(r"(?<=\d)(?=[ap]m\b)", " ", said, flags=re.I)
+    said = nth_day(re.sub(r"(?<=\d)(?=[ap]m\b)", " ", said, flags=re.I), now.date())
     plain = _IN_CALENDAR.sub("", said)
     puts = _PUTS.fullmatch(plain)
     if MORE_TO_DO.search(said) or re.search(r"\b(?:every|each|daily|weekly|monthly|yearly|weekdays|weekends?)\b", said, re.I) or text.rstrip().endswith("?"):
@@ -773,8 +830,17 @@ def year_that_is_over(text: str, args: dict[str, Any], today: date) -> str:
     return ""
 
 
+def _named_day(day: int, month: str, today: date) -> str:
+    at = _MONTHS_SAID.index(month.lower()) + 1
+    found = date(today.year + ((at, day) < (today.month, today.day)), at, day)
+    return f"{WEEK[found.weekday()]} {found}"
+
+
 def the_day_meant(text: str, today: date) -> str:
     """The date of a weekday that was said, for the model: it thinks for half a minute about "next Friday", and then not the same in each step. Empty when no day to come is meant."""
+    if (dated := nth_day(text, today)) != text and not IT_WAS.search(text):
+        said = " and ".join(f"{day} {month} here is {_named_day(int(day), month, today)}" for day, month in re.findall(rf"\bon (\d{{1,2}}) ({_MONTH})\b", dated, re.I))
+        return f"Sakura: the user means a day of the month: {said}, the coming one. Use this date in every step and say it."
     named = {each.capitalize() for each in re.findall(r"\b(" + "|".join(WEEK) + r")\b(?!'s)", text, re.I)}
     if len(named) == 1 and (gone := _day_gone(text, today)):
         return f"Sakura: the {WEEK[gone.weekday()]} the user speaks of is over: it was {gone}, {gone.day} {_MONTHS[gone.month - 1].capitalize()}. Use this date."

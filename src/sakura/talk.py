@@ -42,6 +42,7 @@ YES = re.compile(r"(?:oh )?(?:yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do 
 NO = re.compile(r"(?:no|nope|nah|don'?t|do not|stop|cancel|never ?mind|wait|wrong|not now|hold on)\b.*")
 AGAIN = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:say (?:that|it) again|repeat(?: that| it)?|what did you say|pardon|come again)(?: please)?")
 MORE = re.compile(r"(?:please )?(?:go on|carry on|read on|continue|the rest|read (?:me )?the rest|tell me more|and the rest)(?: please)?")
+ASKED = re.compile(r"(?:and |so )?(?:who|whom|what|where|which|whose)\b.*\?$", re.IGNORECASE)  # "Who is it to?" is finished, although it ends like half a sentence
 HANGS = re.compile(r"\b(?:to|the|a|an|and|or|my|of|because)$")
 FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
@@ -306,6 +307,10 @@ AMENDS = re.compile(
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
 # A no with something after it that was not understood, such as "no, it can" for "no, at ten". "No, thanks" is only a no.
 NOT_THIS = re.compile(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
+GO_ON = "The rest is on the screen. Say go on, and I read it."
+STILL_MORE = "Shall I go on?"
+# While she waits for a yes: all of it once more, and not "yes, or no?".
+READS_IT = re.compile(r"(?:please |can you |could you )?read (?:it|that|this)(?: out)?(?: (?:aloud|loud|out loud))?(?: to me)?(?: again| once more)?(?: please)?|what (?:does it say|is in it|is the text|will it say)|who is (?:it|that) (?:to|for)|when is (?:it|that)(?: for)?")
 WHAT = re.compile(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| it)?|once more|again|what was that|what did you say|come again)(?: please)?")
 
 
@@ -636,6 +641,7 @@ class Talk:
         self._loads: Callable[[], None] | None = None  # what wakes the model. Made in the thread of the conversation: the database can be used in no other
         self._told_to_wait = False
         self._did: list[str] = []
+        self._read_again = False
         self._placed: dict[str, Any] | None = None  # what was entered or moved just now, for "no, at four"
         self._reminded: dict[str, Any] | None = None  # the reminder or alarm that was set last without the model
         self._timed = False  # the last thing that was said set a timer
@@ -747,7 +753,7 @@ class Talk:
         else:
             now, self._rest = portion(pieces(spoken(text)), most)
         if self._rest:
-            now = [*now, "The rest is on the screen. Say go on, and I read it."]
+            now = [*now, GO_ON]
         self._last = now
         return self.ears.say(now) if self.aloud else True
 
@@ -860,7 +866,7 @@ class Talk:
                 self._agreed = str(payload.get("capability_id") or "") if said else self._agreed
                 self._wanted = "" if said else self._wanted  # from here on it is being done: a change after that is a request of its own
                 return said
-            again = bool(WHAT.fullmatch(words(asked or heard)))
+            again = self._read_again = bool(WHAT.fullmatch(words(asked or heard)) or READS_IT.fullmatch(words(asked or heard)))
             if not asked and self._all_mine and TELLS.match(words(heard)):
                 self._after.append(tidy(heard))  # "I read twenty pages today": no answer, and not lost
             other = asked or (heard if self._all_mine and (REQUESTS.match(words(heard)) or IT.fullmatch(words(heard))) else "")
@@ -872,9 +878,14 @@ class Talk:
 
     def _tries(self) -> Iterator[int]:
         """The question and one more time. Music that is to stop meanwhile stops, and then she asks from the beginning."""
-        self._music_off = False
-        for attempt in range(2):
+        self._music_off = self._read_again = False
+        attempt = read = 0
+        while attempt < 2:
             yield attempt
+            if self._read_again and read < 4:  # who wants to hear it once more has not used up a try
+                self._read_again, read = False, read + 1
+                continue
+            attempt += 1
             while self._music_off:
                 self._music_off, did = False, self._did
                 self._now("player.control", {"action": "pause"}, "")
@@ -920,7 +931,7 @@ class Talk:
                 until = self.clock() + timeout if not text and not parts else self.clock()
                 if text:
                     parts.append(text)
-                    if HANGS.search(words(text)) and len(parts) < 4:  # "Remind me to …" and a breath
+                    if HANGS.search(words(text)) and not ASKED.fullmatch(text) and len(parts) < 4:  # "Remind me to …" and a breath
                         parts[-1] = text.rstrip(".,?!… ")
                         until = self.clock() + 2.5
 
@@ -964,8 +975,9 @@ class Talk:
             if self.aloud:
                 self.ears.say(self._last)
             return " ".join(self._last)
-        if MORE.fullmatch(plain) and self._rest:
-            now, self._rest = portion(self._rest)
+        if self._rest and (MORE.fullmatch(plain) or self._last[-1:] in ([GO_ON], [STILL_MORE]) and (YES.fullmatch(plain) or "read" in plain.split() and READS_IT.fullmatch(plain))):
+            now, self._rest = portion(self._rest, 120)  # who says go on wants to hear it, and not two sentences
+            now = [*now, STILL_MORE] if self._rest else now
             self._last = now
             if self.aloud:
                 self.ears.say(now)
