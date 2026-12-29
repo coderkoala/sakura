@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS names_slug ON names (slug);
 CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5 (title, heading, body, tokenize = 'porter unicode61');
 """
 # Words of a question that say nothing about what to look for.
-EMPTY = frozenset("a an and are can do does for from get how i in into is it my of on or that the there this to use using what when where which why with you your me show tell about make".split())
+EMPTY = frozenset("a an and are can do does for from get how i in into is it my of on or that the there this to use using what when where which why with you your me show tell about make someone somebody anyone person happens".split())
 
 
 BADGE = re.compile(r"<details class=\"baseline-indicator.*?</details>", re.S)  # since when browsers have it, above every page of MDN
@@ -316,14 +316,15 @@ class Reference:
         if named or only:
             return (self.books.search(telling, named, limit) if telling else []) if named else self._passages(query, only, limit)
         found = self._passages(query, "", limit)
-        if not shelves or not telling:
+        about_a_set = any(slug != MAN for word in telling for slug in self._which(self._slugs(), word))  # "python read a file"
+        if not shelves or not telling or about_a_set:
             return found
 
         def says(each: dict[str, Any]) -> int:
             text = f"{each['set']} {each['title']} {each['heading']} {each['text']}".lower()
-            return sum(1 for word in telling if re.search(rf"\b{_stem(word)}", text))
+            return each.get("covers", sum(1 for word in telling if re.search(rf"\b{_stem(word)}", text))) + bool(each.get("named"))
 
-        # Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
+        # What is called so counts more. Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
         return sorted([*found, *self.books.search(telling, shelves, 3)], key=says, reverse=True)[:limit]
 
     def _passages(self, query: str, only: str = "", limit: int = 6) -> list[dict[str, Any]]:
@@ -344,7 +345,7 @@ class Reference:
         pages: dict[tuple[str, str], int] = {}
         columns = "p.id, p.slug, p.page, p.part, t.title, t.heading, t.body"
         with closing(self._open()) as db:
-            def take(rows: Iterable[sqlite3.Row], most: int = 2, whole: bool = False) -> None:
+            def take(rows: Iterable[sqlite3.Row], most: int = 2, whole: bool = False, named: bool = False) -> None:
                 for row in rows:
                     page = (row["slug"], row["page"])
                     if len(found) >= limit or row["id"] in found or pages.get(page, 0) >= most:
@@ -354,7 +355,7 @@ class Reference:
                     if whole and len(text) < 400:  # the place that is called so says little by itself: a signature, a heading
                         text = "\n".join([text, *(more for (more,) in db.execute(
                             "SELECT t.body FROM passages p JOIN texts t ON t.rowid = p.id WHERE p.slug = ? AND p.page = ? AND p.part > ? ORDER BY p.part LIMIT 2", (*page, row["part"])))]).strip()
-                    found[row["id"]] = {"id": row["id"], "set": row["slug"], "page": row["page"], "title": row["title"], "heading": row["heading"], "text": text}
+                    found[row["id"]] = {"id": row["id"], "set": row["slug"], "page": row["page"], "title": row["title"], "heading": row["heading"], "text": text, "named": named}
 
             def fits(wanted: list[str], joined: str, where: str, values: Iterable[Any], count: int) -> list[sqlite3.Row]:
                 match = joined.join(f'"{word}"' for word in wanted)
@@ -369,10 +370,10 @@ class Reference:
                     here = (hit["slug"], hit["page"])
                     if not rest:
                         take(db.execute(f"SELECT {columns} FROM passages p JOIN texts t ON t.rowid = p.id WHERE p.slug = ? AND p.page = ? AND (? = '' OR instr(p.anchors, ' ' || ? || ' ')) ORDER BY p.part LIMIT 1",
-                                        (*here, hit["anchor"], hit["anchor"])), whole=True)
+                                        (*here, hit["anchor"], hit["anchor"])), whole=True, named=True)
                     elif hit["slug"] == MAN:  # "tar extract to a folder": the place on the page of tar that says so
                         best = fits(rest, " AND ", "p.slug = ? AND p.page = ?", here, 2) if len(rest) > 1 else []
-                        take(best or (fits(rest, " OR ", "p.slug = ? AND p.page = ?", here, 1) if name.lower() == words[0] else []))
+                        take(best or (fits(rest, " OR ", "p.slug = ? AND p.page = ?", here, 1) if name.lower() == words[0] else []), named=True)
             for joined in (" AND ", " OR "):
                 if len(found) < limit:
                     take(fits(telling, joined, f"p.slug IN ({marks})", within, limit * 6))

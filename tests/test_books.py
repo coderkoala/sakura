@@ -120,6 +120,19 @@ class LookTests(Here):
         self.assertEqual((first["title"], first["heading"]), ("Myocardial infarction", "Symptoms"))
         self.assertIn("blood stops", self.reference.search("what is a heart attack?")[0]["text"])
 
+    def test_the_rarer_name_is_what_it_is_about(self):
+        side = "<h1>Side effect</h1><p>Effects that were not meant.</p>"
+        pill = "<h1>Ibuprofen</h1><p>A pill.</p><h2>History</h2><p>Its side effects were studied in 1961, side effects and more side effects.</p><h2>Adverse effects</h2><p>Nausea and heartburn.</p>"
+        filler = tuple((f"Pill_{number}", f"<h1>Pill {number}</h1><p>It has side effects.</p>") for number in range(5))
+        self.fill(pages=(("Side_effect", side), ("Ibuprofen", pill), *filler), leads=(("Side_effects", "Side effects", 0),))
+        first = self.reference.search("side effects of ibuprofen")[0]
+        self.assertEqual((first["title"], first["heading"]), ("Ibuprofen", "Adverse effects"))
+
+    def test_a_manual_that_only_has_the_words_comes_after(self):
+        self.fill()
+        self.reference._keep("man", "Manual pages", "", 1, "", [("osirrox(1)", "osirrox(1)", [("Description", [], "Media which were treated with -blank to burn a DVD: treat, burn, burn")])], [("osirrox", "osirrox(1)", "")])
+        self.assertEqual(self.reference.search("how do I treat a burn")[0]["heading"], "Management")
+
     def test_reading_on(self):
         self.fill()
         first = self.reference.search("burn")[0]
@@ -158,6 +171,13 @@ class LookTests(Here):
         with self.assertRaises(BookProblem):
             self.books.keep("medicine", self.file(b"<html>not found</html>" * 20), "2026-11")
         self.assertEqual(self.reference.search("burn")[0]["title"], "Burn")
+
+
+class RuleTests(unittest.TestCase):
+    def test_help_comes_first(self):
+        from sakura.chat import RULES
+
+        self.assertIn("the first line says to call for help", RULES)
 
 
 class NetTests(Here):

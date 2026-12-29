@@ -81,19 +81,35 @@ def _stem(word: str) -> str:
     return re.escape(word[: max(5, len(word) - 2)] if len(word) > 5 else word)
 
 
-def _best(parts: Passages, terms: list[str], intro: bool) -> int:
-    """The passage that says most about these words. An article that is called so begins with what it is."""
-    looks = [(re.compile(rf"\b{_stem(term)}"), re.compile(rf"\b{re.escape(term)}\b")) for term in terms]
+# What people ask, and what the heading above the answer is called.
+HEADINGS = (
+    (re.compile(r"treat\w*|cure\w*|heal\w*|help|remed\w+"), re.compile(r"\b(?:treatments?|management|first aid|therapy|care)\b")),
+    (re.compile(r"symptoms?|signs?|recogni[sz]e"), re.compile(r"\b(?:symptoms?|signs|presentation)\b")),
+    (re.compile(r"side|effects?"), re.compile(r"\b(?:adverse|side) effects\b")),
+    (re.compile(r"dos(?:e|es|age)|much"), re.compile(r"\b(?:dos(?:e|es|age|ing)|overdose)\b")),
+    (re.compile(r"causes?|caused"), re.compile(r"\bcauses?\b")),
+    (re.compile(r"prevent\w*|avoid\w*"), re.compile(r"\bprevention\b")),
+)
+ASIDE = re.compile(r"\b(?:history|etymology|culture|research|society|other animals|terminology)\b")
 
-    def worth(number: int) -> float:
-        heading, _anchors, text = parts[number]
-        inside, above, total = text.lower(), heading.lower(), 0.0
-        for like, same in looks:
-            count, over = len(like.findall(inside)), bool(like.search(above))
-            total += 10 * bool(count or over) + 4 * over + 3 * bool(same.search(inside) or same.search(above)) + min(count, 4) * 0.5
-        return total - number * 0.02
 
-    return 0 if intro or not terms else max(range(len(parts)), key=worth)
+def _best(parts: Passages, terms: list[str], intro: bool) -> tuple[int, set[str]]:
+    """The passage that says most about these words, and which of them it speaks of. An article that is called so begins with what it is."""
+    if intro or not terms:
+        return 0, set()
+    looks = [(term, re.compile(rf"\b{_stem(term)}"), re.compile(rf"\b{re.escape(term)}\b"), [title for asked, title in HEADINGS if asked.fullmatch(term)]) for term in terms]
+    best, most, covered = 0, -99.0, set()
+    for number, (heading, _anchors, text) in enumerate(parts):
+        inside, above, total, about = text.lower(), heading.lower(), 0.0, set()
+        for term, like, same, titles in looks:
+            count, over = len(like.findall(inside)), bool(like.search(above) or any(title.search(above) for title in titles))
+            if count or over:
+                about.add(term)
+            total += 10 * bool(count or over) + 8 * over + 3 * bool(same.search(inside) or same.search(above)) + min(count, 4) * 0.5
+        total -= number * 0.02 + 8 * bool(ASIDE.search(above) and not any(term in above for term in terms))
+        if total > most:
+            best, most, covered = number, total, about
+    return best, covered
 
 
 class Books:
@@ -226,7 +242,7 @@ class Books:
         for slug in within:
             with closing(self._index(slug)) as db, Zim(self.folder / f"{slug}.zim") as book:
                 number = db.execute("SELECT number FROM about").fetchone()[0]
-                named, rest = self._named(db, words)
+                named = self._named(db, words)
                 docs = dict.fromkeys(named)
                 for joined in (" AND ", " OR "):
                     if len(docs) < limit:
@@ -237,21 +253,33 @@ class Books:
                     parts = _article(book.blob(about["cluster"], about["blob"]))
                     if not parts:
                         continue
-                    part = min(_best(parts, rest if doc in named else words, doc in named and not rest), PARTS - 1)
+                    name = named.get(doc, ())
+                    rest = [word for word in words if word not in name]
+                    part, covered = _best(parts[:PARTS], rest, bool(name) and not rest)
                     heading, _anchors, text = parts[part]
-                    found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "named": doc in named})
+                    found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(covered) + len(name), "named": bool(name)})
         return found
 
     @staticmethod
-    def _named(db: sqlite3.Connection, words: list[str]) -> tuple[list[int], list[str]]:
-        """The article that the question names, by its longest name there, and the other words of the question."""
+    def _named(db: sqlite3.Connection, words: list[str]) -> dict[int, tuple[str, ...]]:
+        """The two articles at most that the question names, and the words that do so. The rarer name first: of "side effects of ibuprofen", ibuprofen."""
+        found, left = [], list(range(len(words)))
         for size in range(min(len(words), 6), 0, -1):
             for at in range(len(words) - size + 1):
+                here = list(range(at, at + size))
+                if not set(here) <= set(left):
+                    continue
+                name = words[at : at + size]
                 for between in (" ", "-"):
-                    name = between.join(words[at : at + size])
-                    if len(name) > 2 and (row := db.execute("SELECT doc FROM names WHERE name = ? ORDER BY doc LIMIT 1", (name,)).fetchone()):
-                        return [row[0]], words[:at] + words[at + size :]
-        return [], words
+                    if len(between.join(name)) > 2 and (row := db.execute("SELECT doc FROM names WHERE name = ? ORDER BY doc LIMIT 1", (between.join(name),)).fetchone()):
+                        left = [each for each in left if each not in here]
+                        often = db.execute("SELECT count(*) FROM texts WHERE texts MATCH ?", (" AND ".join(f'"{word}"' for word in name),)).fetchone()[0]
+                        found.append((often, row[0], tuple(name)))
+                        break
+        named: dict[int, tuple[str, ...]] = {}
+        for _often, doc, name in sorted(found)[:2]:
+            named.setdefault(doc, name)
+        return named
 
     def page(self, number: int, chars: int) -> dict[str, Any] | None:
         """The passage with this number and what follows it in its article."""
