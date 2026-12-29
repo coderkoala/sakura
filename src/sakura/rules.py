@@ -437,7 +437,8 @@ def _act(app: Any, rule: Rule, found: Found, now: datetime, asleep: bool) -> tup
         result = app.executor.execute(rule.run, args, actor="user", source="job")
         if result.status != "succeeded":
             return "failed", result.error or result.status
-        say = "\n".join(app.registry.get(rule.run).answer_fn(app.executor.context(), result.args, result.output)) or say
+        told = app.registry.get(rule.run).answer_fn(app.executor.context(), result.args, result.output)
+        say = (told if isinstance(told, str) else "\n".join(told)) or say
     shown = app.jobs.announce(title, say, held=asleep and not rule.through, through=rule.through)
     if shown and rule.phone and (problem := tell_phone(app.db, say)):
         return "told", f"not on the phone: {problem}"

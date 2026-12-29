@@ -19,7 +19,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, keys, music, said, stopwatch, truth
+from . import alarm, each_day, filed, keys, music, said, stopwatch, truth
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import often
@@ -68,7 +68,7 @@ UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|
 WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
 ONLY_THAT = re.compile(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
 EVERY_TIME = re.compile(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
-DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add"}  # without a yes before, so that a "no" after it takes it back
+DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every"}  # without a yes before, so that a "no" after it takes it back
 LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
 ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
 THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
@@ -335,7 +335,7 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell me|print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |stop the )")
+REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell me|print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |remember (?:that|to|my|the|where|when) |every (?:day|morning|evening|week\w*|\w+day) |stop (?:telling|showing) me |stop the )")
 IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?|(?:please )?(?:undo|take back) (?:it|that)(?: please)?")  # short, and still a request of its own
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
@@ -369,6 +369,11 @@ SILENT = 20.0  # somebody thinks before the next sentence
 CANCELS = re.compile(r"(?:please )?(?:cancel|delete|stop) (?:the|my|all(?: the| my)?) (?P<what>.+?)(?: please)?")
 THIS_ONE = {"it", "that", "this", "thing", "whole", "request", "action", "question", "plan", "change", "last"}
 CALLED = {"reminder": {"alarm", "alarms", "timer", "timers", "reminder", "reminders"}, "calendar": {"meeting", "event", "appointment", "entry"}, "drafts": {"mail", "email", "draft", "letter", "message"}}
+
+
+def ends_a_habit(text: str) -> bool:
+    """ "Stop telling me the weather every morning" is more than a no."""
+    return said.no_longer(text) is not None
 
 
 def cancels_another(text: str, payload: dict[str, Any], about: str) -> bool:
@@ -420,6 +425,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     if not whole:
         text = re.sub(r"(?: ?\[ *\d+\])+", "", text)
         text = _shorter(text)
+        text = re.sub(r"\b([Tt])he (?:user|owner)(?:'s|’s)(?=\s)", lambda each: "Your" if each[1] == "T" else "your", text)  # a note, as it was kept
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
     text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?\b", _moment, text)
     text = re.sub(r"\b((\w+day) \d{1,2} \w+(?: \d{4})?) \(\2\)", r"\1", text)  # the day is in the date already
@@ -460,7 +466,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"\b(\d+) min\b", lambda each: f"{each[1]} minute{'' if each[1] == '1' else 's'}", text)
     text = re.sub(r"(\d) ?°C\b", r"\1 degrees", text)
     text = re.sub(r"(\d) ?%", r"\1 percent", text)
-    text = re.sub(r"(\d) ?([KMGT])i?B\b", lambda each: f"{each[1]} {({'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
+    text = re.sub(r"(\d) ?([kKMGT])i?B\b", lambda each: f"{each[1]} {({'k': 'kilo', 'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
     text = re.sub(r"([!?])\.(?=\s|$)", r"\1", text)
     return " ".join(re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF←→]", " ", text).split())
 
@@ -553,7 +559,7 @@ WORKED_OUT = {
     "reminder.set": {"when", "alarm", "every", "between"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
-    "files.pack": {"path", "more"}, "files.write": {"again"},
+    "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"},
 }
 
 
@@ -674,6 +680,8 @@ class Talk:
         self._did: list[str] = []
         self._read_again = False
         self._placed: dict[str, Any] | None = None  # what was entered or moved just now, for "no, at four"
+        self._file: Path | None = None  # what was copied, made or opened just now, for "how big is it"
+        self._last_file: Path | None = None
         self._reminded: dict[str, Any] | None = None  # the reminder or alarm that was set last without the model
         self._timed = False  # the last thing that was said set a timer
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
@@ -948,7 +956,7 @@ class Talk:
             if self._music_off or MUSIC_OFF.fullmatch(words(asked or heard)):
                 self._music_off = True
                 continue
-            if (asked or self._all_mine) and cancels_another(asked or heard, payload, about):
+            if (asked or self._all_mine) and (cancels_another(asked or heard, payload, about) or ends_a_habit(asked or heard)):
                 self.ears.say(["I leave that, then."])
                 self._next = tidy(asked or heard)
                 return False
@@ -1039,9 +1047,9 @@ class Talk:
 
     def answer(self, text: str) -> str:
         """Do one thing that was said. What Sakura answered."""
-        before = self._newest_reminder()
+        before, rules = self._newest_reminder(), len(self.app.rules.rules)
         said = self._answer(text)
-        if not self._offered and self._next is None and self._newest_reminder() > before and (why := timer_is_off(self.app)):
+        if not self._offered and self._next is None and (self._newest_reminder() > before or len(self.app.rules.rules) > rules) and (why := timer_is_off(self.app)):
             self._offer_to_wake(why)
         return said
 
@@ -1141,6 +1149,7 @@ class Talk:
         text = said.in_figures(text)
         before, self._did = self._did, []
         was_timer, self._timed = self._timed, False
+        self._last_file, self._file = self._file, None
         if before and words(text) in ("and do that", "on do that", "un do that"):  # right after something was done
             text = "undo that"
         if (done := self._undo_that(text, before)) is not None:
@@ -1249,6 +1258,10 @@ class Talk:
             return song.answer
         if letters := said.spelling(text):
             return letters
+        if (args := said.each_day(text)) and has("time.every") and all(each_day.known(each) for each in args["wants"]):
+            return self._now("time.every", args, "")
+        if (what := said.no_longer(text)) and has("time.not_every") and each_day.known(what):
+            return self._now("time.not_every", {"what": what}, f"I no longer show you {each_day.known(what)[0]} by myself.")  # type: ignore[index]
         if (args := said.alarm(text) or said.reminder(text)) and has("reminder.set"):
             return self._remind(args)
         if (args := said.event(text, datetime.now()) or said.repeating(text, datetime.now()) or said.blocks(text, datetime.now())) and has("calendar.add_event") and self.app.calendar is not None:
@@ -1345,7 +1358,36 @@ class Talk:
             self._steps = len(things)
             both = f"{', '.join(things[:-1]) + ' and ' if things[1:] else ''}{things[-1]}"
             return f"{both[:1].upper()}{both[1:]} {'are' if things[1:] else 'is'} on your {name} list."
-        return None
+        return self._with_a_file(text)
+
+    def _with_a_file(self, text: str) -> str | None:
+        """A file that its name makes plain. She says which one she found, and asks, but nobody waits for a model."""
+        meant = filed.wanted(text, Path.home(), self._last_file)
+        if meant is None or not self.app.registry.has(meant.tool):
+            return None
+        capability, ctx = self.app.registry.get(meant.tool), self.app.executor.context()
+        try:
+            args = capability.prepare(meant.args, str(Path.home()))
+            shown = capability.preview(args, ctx)
+        except (CapabilityError, ValueError):
+            return None  # the model says what stands in the way, and what else could be done
+        for name in ("path", "folder"):  # "Household.xlsx in Documents", and not the whole path
+            if args.get(name):
+                shown = {**shown, "effect": str(shown.get("effect") or "").replace(args[name], _placed(args[name]))}
+        changes = capability.changes
+        if changes and not self._really(f"{approval_words({'capability_id': meant.tool, 'preview': shown, 'args': {}}).rstrip('.')}. Shall I?"):
+            return "I left it as it is."
+        self._did.append(meant.tool)
+        result = self.app.executor.execute(meant.tool, args, actor="user", source="deterministic", ctx=ctx)
+        if result.status == "approval_required":
+            return None
+        if not result.ok:
+            return result.error or "That did not work."
+        output = result.output or {}
+        made = output.get("to") or output.get("file") or output.get("path") or args["path"]
+        self._file = Path(str(made))
+        told = capability.answer_fn(ctx, args, output) if capability.answer_fn else "Done."
+        return spoken(" ".join(told) if isinstance(told, list) else str(told))
 
     def _list_with(self, name: str, thing: str) -> tuple[str, str] | None:
         """The one list on which this is still open, and the thing as it is written there."""
@@ -1852,6 +1894,8 @@ class Talk:
         result = self.app.executor.execute(wanted, args, actor="user", source="deterministic", ctx=self.app.executor.context())
         if result.status == "approval_required":  # a rule of the owner's asks here too
             return None
+        if result.ok and wanted == "time.every":
+            return spoken(self.app.registry.get(wanted).answer_fn(self.app.executor.context(), args, result.output))
         if result.ok and wanted == "power.stay":
             return "The computer stays on."
         if result.ok and wanted == "player.control" and args.get("action") in ("next", "previous") and (title := result.output["now"]["title"]):

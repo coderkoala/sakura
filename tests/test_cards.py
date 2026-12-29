@@ -35,6 +35,8 @@ ASKED = {
     "drafts.write": {"to": "asha@example.com", "subject": "Lunch", "body": "Are you free?\nI am."},
     "files.open": {"path": "~/Documents/a.txt"},
     "files.pack": {"path": "~/Documents"},
+    "time.every": {"wants": ["weather", "my tasks"], "at": "08:00", "days": "weekday"},
+    "time.not_every": {"what": "tasks"},
     "files.copy": {"path": "~/Documents/a.txt", "folder": "~/Downloads"},
     "files.to_pdf": {"path": "~/Documents/a.txt"},
     "files.print": {"path": "~/Documents/a.txt"},
@@ -183,6 +185,7 @@ class CardTests(LibraryCase):
         app.records.add("repo", "Atlas", fields={"path": str(repo)})
         app.records.add("bill", "Internet", fields={"amount": 1500}, due="+3d")
         app.records.add("habit", "Run")
+        app.executor.execute("time.every", {"wants": ["tasks"], "at": "08:00", "days": "day"}, actor="user", source="deterministic")
         app.records.log("Run")
         app.contacts.add("Asha Rai", emails=["old@example.com"])
         app.drafts.add(body="Hello", to=["asha@example.com"], subject="Hello")

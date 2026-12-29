@@ -136,6 +136,29 @@ def _again(text: str) -> tuple[str, str] | None:
     return (first, {"day": "day", "weekday": "weekday", "workday": "weekday"}.get(part, "week")) if first else None
 
 
+_SHOWS = r"(?:tell|show|read|give)(?: me)?(?: out)?(?: about)?"
+_EACH_DAY = (re.compile(rf"(?P<often>every .+?),? (?:please )?{_SHOWS} (?P<what>.+)", re.I), re.compile(rf"(?:please )?{_SHOWS} (?P<what>.+?),? (?P<often>every .+)", re.I))
+_NO_LONGER = re.compile(r"(?:please )?(?:stop|don't|do not|no longer) (?:telling|showing|reading|giving|tell|show|read|give)(?: me)? (?P<what>.+?) (?:every .+|each .+|by yourself|any ?more)", re.I)
+
+
+def each_day(text: str) -> dict[str, Any] | None:
+    """What is to be looked up and shown again and again: "every morning at eight tell me the weather and my appointments"."""
+    plain = re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I)
+    for says in _EACH_DAY:
+        if (match := says.fullmatch(plain)) and (found := _again(match["often"])) and (clock := re.search(r"(\d{1,2})(?::(\d{2}))? ([ap])m$", found[0])):
+            first, often = found
+            days = first.split()[0] if often == "week" else often if often in ("day", "weekday") or re.fullmatch(r"\w{3}(?:,\w{3})*", often) else ""
+            wants = [re.sub(r"^(?:and|about) ", "", each.strip(), flags=re.I) for each in re.split(r",\s*|\s+and\s+", match["what"]) if each.strip()]
+            return {"wants": wants, "at": f"{int(clock[1]) % 12 + (12 if clock[3] == 'p' else 0):02d}:{clock[2] or '00'}", "days": days.replace(",", " ")} if days and 1 <= len(wants) <= 6 else None
+    return None
+
+
+def no_longer(text: str) -> str | None:
+    """What is not to be shown every day any more."""
+    match = _NO_LONGER.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip().replace("’", "'"), flags=re.I))
+    return match["what"] if match else None
+
+
 NOTE = re.compile(r"(?:please |can you |could you )?(?:(?:take|make|save|write down|write) (?:me )?a (?:quick )?note(?: that| saying(?: that)?|[:,])|note(?: down)?(?: that|:)) ?(?P<what>\S.{4,})", re.I | re.S)
 # These have a better place than a note: money, debts and what should ring.
 _NO_NOTE = re.compile(r"\b(?:spent|paid|owes?|owed|lent|borrowed|remind)\b", re.I)

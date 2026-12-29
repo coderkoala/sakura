@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 249 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 251 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -522,7 +522,9 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `time.convert` | Convert a clock time or date-time from one time zone to another (default: this computer's zone). | `when`\*, `from_zone`\*, `to_zone` | read | no |
+| `time.every` | Look something up and show it by itself every day or on some days: "every morning at eight tell me the weather and my appointments". Not for a sentence to be reminded of. | `wants`\*, `at`\*, `days`\* | modify | model |
 | `time.later` | Do one of these later and not now: "lock the screen in five minutes", "stop the music in half an hour". | `what`\*, `when`\* | modify | model |
+| `time.not_every` | Stop something that is shown by itself every day, which time.every has set up. | `what` | modify | model |
 | `time.not_later` | Drop what time.later has planned. | `what` | modify | model |
 | `time.now` | Tell the current date and time here or in another time zone. | `timezone` | read | no |
 | `time.stopwatch` | A stopwatch: start it, read it, or stop it and hear how long it ran. | `do`\* | modify | model |

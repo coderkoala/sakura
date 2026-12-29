@@ -1377,6 +1377,15 @@ class ApprovalTests(TalkCase):
         self.assertIn("Take care. Shall I?", self.mouth.spoken[0])
         self.assertIs(self.decide("reminder.set", {"message": "tea", "when": "+2h"}, "Save it.", None), False)
 
+    def test_remember_is_a_request_of_its_own(self):
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        for text in ("Remember that my key is under the mat.", "Every morning at eight tell me the weather.", "Stop telling me the weather every morning."):
+            talking = self.talk(text)
+            talking._all_mine = True
+            self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+            self.assertEqual(talking._next, text)
+        self.assertEqual(talk.spoken("Household.xlsx: 5.7 kB"), "Household.xlsx: 5.7 kilobytes.")
+
     def test_what_is_told_past_a_question_is_not_lost(self):
         waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
         for said, following in ((["I'm bored.", "I have a headache."], "I have a headache."), (["Hm.", "I think so."], None), (["Hm.", "I would like that very much."], None)):

@@ -109,7 +109,7 @@ your words
                                runs ──► is checked ──► is written to the audit log
 ```
 
-A *capability* is one thing Sakura can do, with typed arguments, such as `files.search` or `sound.set_volume`. There are 249
+A *capability* is one thing Sakura can do, with typed arguments, such as `files.search` or `sound.set_volume`. There are 251
 of them out of the box ([list](docs/reference/capabilities.md)). A model can only choose among these. The one that runs a free shell
 command, `shell.run`, needs your approval of the exact command, every time.
 

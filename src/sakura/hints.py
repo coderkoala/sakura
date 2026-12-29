@@ -3,6 +3,7 @@
 import re
 import tomllib
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, Callable
 
 from .capabilities import CapabilityError
@@ -51,13 +52,17 @@ def _toml(value: Any) -> str:
     return f'"{text}"'
 
 
-def every(app: Any, days: str, at: str, wants: list[str]) -> dict[str, Any]:
-    """Rules for things that Sakura can look up. What is no question it can answer becomes a plain reminder."""
+def every(app: Any, days: str, at: str, wants: list[Any]) -> dict[str, Any]:
+    """Rules for things that Sakura can look up. What is no question it can answer becomes a plain reminder. A want can also be (name, tool, args)."""
     if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", at):
         raise RecordError("say the time as 17:00")
     names, chosen, rows, blocks = set(app.rules.rules), _days(days), [], []
-    for want in filter(None, (" ".join(each.split()) for each in wants)):
-        match = find_match(want, app.registry.list(), require_ready=True)
+    for each_want in wants:
+        known = each_want if isinstance(each_want, tuple) else None
+        want = known[0] if known else " ".join(each_want.split())
+        if not want:
+            continue
+        match = SimpleNamespace(capability=app.registry.get(known[1]), args=known[2]) if known else find_match(want, app.registry.list(), require_ready=True)
         stem = re.sub(r"[^a-z0-9]+", "-", want.lower()).strip("-")
         stem = stem if re.match(r"[a-z]", stem) else f"routine-{stem}"
         stem = stem[:20].strip("-")
