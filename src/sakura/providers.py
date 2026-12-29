@@ -110,6 +110,9 @@ class ModelProvider:
         """True when the server has unloaded the model and the next request must wait for it."""
         return False
 
+    def is_busy(self) -> bool:
+        return False
+
     def stream_complete(
         self,
         request: ChatRequest,
@@ -576,6 +579,14 @@ class LlamaCppProvider(OpenAICompatibleProvider):
         try:
             root = self.config.base_url.removesuffix("/v1")
             return _http_json("GET", f"{root}/props", timeout_s=timeout_s).get("is_sleeping") is True
+        except ProviderError:
+            return False
+
+    def is_busy(self) -> bool:
+        """True when every slot of the server writes for somebody else: a request of ours waits until one is free."""
+        try:
+            slots = _http_get_list(f"{self._root()}/slots", timeout_s=0.5)
+            return bool(slots) and all(each.get("is_processing") is True for each in slots)
         except ProviderError:
             return False
 

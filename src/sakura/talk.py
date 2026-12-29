@@ -27,7 +27,7 @@ from .away import planned, planned_acts
 from .doing import often
 from .contacts import city_today
 from .focus import State
-from .everyday import bones, closest, finished, task
+from .everyday import REMINDERS, bones, closest, finished, task
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
@@ -41,7 +41,7 @@ from .terminal import clean
 
 GREETINGS = {"hey", "hi", "hei", "hello", "ok", "okay", "he", "a", "yo", "key", "say"}
 STOP = re.compile(r"(?:please )?(?:stop(?: it| that| now| there| talking| speaking| please)?|stopping|stopped|(?:be |keep )?quiet|shut up|enough|that'?s enough|hush|silence|cancel(?: that| it)?|never ?mind)")
-BYE = re.compile(r"(?:ok(?:ay)? )?(?:good ?bye|bye(?: bye)?|that'?s all|that is all|that will be all|stop listening|go to sleep)(?: thanks?| thank you| for now)?")
+BYE = re.compile(r"(?:ok(?:ay)? )?(?:good ?bye|bye(?: bye)?|that'?s all|that is all|that will be all|stop listening|go to sleep|good ?night(?: sakura)?)(?: thanks?| thank you| for now)?")
 YES = re.compile(r"(?:oh )?(?:yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do it|confirm|confirmed|please do|that'?s right)(?: (?:yes|please|sure|ok|okay|go ahead|do it|do that|that'?s right|correct|go for it|thank you|thanks))*")
 NO = re.compile(r"(?:no|nope|nah|don'?t|do not|stop|cancel|never ?mind|wait|wrong|not now|hold on)\b.*")
 AGAIN = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:say (?:that|it) again|repeat(?: that| it)?|what did you say|pardon|come again)(?: please)?")
@@ -354,6 +354,11 @@ TOO_LOUD = re.compile(r"(?:that is|that's|it's|it is|this is|you're|you are|the 
 def said_events(text: str) -> bool:
     now = datetime.now()
     return said.event(text, now) is not None or said.events(text, now) is not None
+
+
+OFF_THE_LIST = re.compile(r"(?:please )?(?:delete|cancel|remove|clear|turn off|switch off|drop) (?:(?:all of (?:them|those)|them all|all of it|everything)|(?P<named>all (?:of )?(?:my |the )?(?:reminders|alarms))|the (?P<nth>first|second|third|fourth|last)(?: one| alarm| reminder)?)(?: please)?")
+WHICH_REMINDERS = re.compile(r"(?:what|which) (?:reminders|alarms) (?:do i have|are set|are on|have i set)(?: now)?|(?:show|list|read)(?: me)? my (?:reminders|alarms)")
+HE_OWES = re.compile(r"(?:how much|what) does (?:he|she)(?: still)? owe me(?: now| still)?|does (?:he|she) still owe me(?: anything| money| something)?")
 
 
 def amends(text: str) -> bool:
@@ -747,6 +752,10 @@ class Talk:
         self._steps = 1  # how many changes the last thing that was said made
         self._own = ""  # the owner's name as it was heard last, while it may still have to be spelled
         self._answers: deque[str] = deque(maxlen=6)  # what she said last, for "the second one"
+        self._busy = False  # whether the model writes for somebody else
+        self._topic = ""  # what the note is about that was made just now
+        self._debtor = ""  # who owes, for "how much does he still owe me"
+        self._listed = False  # whether the reminders were just read out
         self._awaited: tuple[str, datetime] | None = None  # what "before that" means
         self._number_of = ""  # whose number she has just asked for
         self._unanswered: tuple[str, dict[str, Any], str] | None = None  # what she asked, when a question came instead of a yes
@@ -762,6 +771,7 @@ class Talk:
         self._after: list[str] = []  # said while Sakura was thinking or asking, about something else: each waits its turn
         self._music_off = False  # said while a question for a yes was open: it is no answer to that
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
+        self._good_night = False
         self._offered = False  # to switch on what makes reminders come
         self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
         self._dealt = -1.0  # when the last speech began that was dealt with beside the conversation
@@ -960,6 +970,9 @@ class Talk:
             waits = self._waking is not None and self._waking.is_alive() and not is_looked_up(self.app, text)
             while waits and self._waking is not None and self._waking.is_alive() and not token.is_cancelled():
                 self._waking.join(0.05)
+        self._busy = False
+        with suppress(Exception):  # looked at before our own request goes there
+            self._busy = not is_looked_up(self.app, text) and self._provider().is_busy() is True
         result = self.session.ask(text, cancel_token=token)
         if result.status == "model_unavailable" and not (result.model_start or {}).get("ok") and not self._shown and not token.is_cancelled():
             healthy = False
@@ -984,7 +997,7 @@ class Talk:
     def _one_moment(self, token: CancelToken) -> None:
         """Silence would sound like nobody heard."""
         if self.aloud and self._token is token and not self.ears.saying and not self._told_to_wait:
-            self.ears.say(["One moment."], wait=False)
+            self.ears.say(["The language model is busy with something else on this computer. I answer as soon as it is free." if self._busy else "One moment."], wait=False)
 
     # approvals
 
@@ -1058,6 +1071,7 @@ class Talk:
                 self._wanted = "" if said else self._wanted  # from here on it is being done: a change after that is a request of its own
                 return said
             if BYE.fullmatch(words(asked or heard)):
+                self._good_night = "night" in words(heard)
                 self.ears.say(["I leave that, then."])
                 self._next = "Goodbye."
                 return False
@@ -1192,7 +1206,8 @@ class Talk:
         else:
             done = "Then it will not come. To switch it on later, type: sakura jobs on."
             if heard and answer_of(heard) is None and len(heard.split()) > 2:
-                self._next = tidy(heard)
+                self._next, self._offered = tidy(heard), False  # neither yes nor no: asked again with the next reminder
+                done = "It would not come yet. I ask you again."
         self.tell("sakura", done)
         if self.aloud:
             self.ears.say([done if len(done.split()) < 30 else "That did not work. The reason is on the screen."])
@@ -1431,6 +1446,8 @@ class Talk:
         """A reminder, an expense or things for a list, said in plain words. It is done, she says what she understood, and "undo that" takes it back."""
         has = self.app.registry.has
         awaited, self._awaited = self._awaited, None
+        topic, self._topic = self._topic, ""
+        listed, self._listed = self._listed, REMINDERS.fullmatch(words(text)) is not None or WHICH_REMINDERS.fullmatch(words(text)) is not None
         if alarm.STOP.fullmatch(words(text)):
             if alarm.stop(self.app):
                 return "It is off."
@@ -1482,6 +1499,27 @@ class Talk:
                 return None
             self._steps = 2 if new else 1
             return self._now("records.log", {"what": str(item["id"]), "value": str(minutes)}, f"Noted: {told.span(timedelta(minutes=minutes))} for {what[:1].lower()}{what[1:]}, today.")
+        if (about := told.note_about(text)) and has("memory.save"):
+            heard = self._heard(f"What shall I write about {next((each for each in ('the ', 'my ') if f' {each}{about.lower()}' in text.lower()), '').replace('my ', 'your ')}{about[0].lower()}{about[1:]}?")
+            if heard is None or answer_of(heard) is False:
+                return "All right, no note."
+            return self._write_about(about, tidy(heard))
+        if topic and (more := told.adds_to_note(text)) and has("memory.save"):
+            return self._write_about(topic, more)
+        if (about := told.reads_note(text)) and self.app.memory and (kept := [each["content"].partition(": ")[2] for each in self.app.memory.list("user", include_sensitive=False) if each["content"].lower().startswith(f"{about.lower()}: ")]):
+            return f"{about}: {' '.join(kept)}"
+        if (match := OFF_THE_LIST.fullmatch(words(text))) and (listed or match["named"]) and has("reminder.cancel"):
+            rows = sorted(self._coming({"reminder", "alarm"}), key=lambda each: each["at"])
+            if match["nth"] and listed:
+                at = {"first": 0, "second": 1, "third": 2, "fourth": 3, "last": -1}[match["nth"]]
+                if at < len(rows) and rows:
+                    return self._call_off(rows[at])
+            elif not match["nth"] and not rows:
+                return "No reminder is set."
+            elif not match["nth"] and len(rows) <= 5:
+                return self._call_off(rows[0]) if len(rows) == 1 else self._call_all_off(rows)
+        if self._debtor and HE_OWES.fullmatch(words(text)) and (owed := answer_now(self.app, f"how much does {self._debtor} owe me")):
+            return owed.answer
         if SAD.fullmatch(words(text)):  # nobody who says this wants to give a number
             return "I am sorry to hear that. Do you want to tell me about it?"
         if waits := told.until(text, datetime.now()):
@@ -1560,6 +1598,7 @@ class Talk:
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
         if (args := said.lent(text)) and has("records.add"):
             name = self._as_known(args["title"])
+            self._debtor = name if args["fields"]["direction"] == "to me" else ""
             args = {**args, "title": name, "fields": {**args["fields"], "who": name}}
             done = f"{args['title']} owes you {args['fields']['amount']}" if args["fields"]["direction"] == "to me" else f"you owe {args['title']} {args['fields']['amount']}"
             return self._now("records.add", {**args, "fields": json.dumps(args["fields"])}, f"Noted: {done} rupees.")
@@ -1567,6 +1606,7 @@ class Talk:
             back = (*back[:2], back[2] or item["open_amount"])  # "Bikash paid me back": all of it
             left = item["open_amount"] - back[2]
             mine = item["fields"]["direction"] == "to me"
+            self._debtor = str(item["fields"].get("who") or item["title"]) if mine else ""
             return self._now("records.log", {"what": str(item["id"]), "value": str(back[2])}, f"Noted: {back[2]} rupees {'back from' if mine else 'paid back to'} {item['title']}. {f'{left:g} are still open.' if left else 'All of it is settled.'}")
         if (several := said.expenses(text)) and has("money.spent"):
             for index, each in enumerate(several):
@@ -1948,6 +1988,29 @@ class Talk:
         there = [each["summary"] for each in self.app.calendar.list_events(from_date=begin.date().isoformat(), to_date=end.date().isoformat())
                  if each["uid"] != but and datetime.fromisoformat(each["start"]) < end and datetime.fromisoformat(each["end"]) > begin]
         return f" At that time there is also {' and '.join(there[:2])}." if there else ""
+
+    def _write_about(self, topic: str, what: str) -> str:
+        """A note on something, after its own yes like every note. What comes next may be added to it."""
+        content = f"{topic}: {what[:1].upper()}{what[1:].rstrip('.!')}."
+        before, self._token = self._token, CancelToken()
+        try:
+            result = self.session.take_up("memory.save", {"content": content}, self._token, f"Noted: {content}")
+        finally:
+            self._token = before
+        self._topic = topic
+        return result.answer if result.status == "succeeded" else "I did not note it."
+
+    def _call_all_off(self, rows: list[dict[str, Any]]) -> str:
+        """Each of them is named in the question."""
+        named = [f"{'the alarm' if each['title'] == 'Alarm' else each['title']}, {'with all its times' if each['repeats'] else _told(each['at'].astimezone(timezone.utc).isoformat())}" for each in rows]
+        if not self._really(f"Cancel all {len(rows)}: {'; '.join(named)}. Shall I?"):
+            return "I left them as they are."
+        for index, each in enumerate(rows):
+            if (answer := self._now("reminder.cancel", {"what": each["id"]}, "")) != "":
+                self._steps = max(1, index)
+                return f"Only {index} of {len(rows)} are cancelled. {answer or 'The next one needs a yes on the screen.'}"
+        self._steps = len(rows)
+        return f"Cancelled, all {len(rows)}."
 
     def _with_whom(self, args: dict[str, str]) -> dict[str, str] | None:
         """The appointment with the name of somebody she knows, when it was heard a little differently."""
@@ -2424,9 +2487,10 @@ class Talk:
             if not BYE.fullmatch(words(text)) and not STOP.fullmatch(words(text)):
                 self.answer_all(text)
             if self._leaving or BYE.fullmatch(words(text)):
-                self.tell("sakura", "Bye.")
+                bye = "Good night." if re.search(r"good ?night", words(text)) or self._good_night else "Bye."
+                self.tell("sakura", bye)
                 if self.aloud:
-                    self.ears.say(["Bye."])
+                    self.ears.say([bye])
                 return
             if once:
                 return

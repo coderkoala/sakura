@@ -19,6 +19,9 @@
 - Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
 - "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
 - A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
+- "Start a new note about the garden" asks what to write, and "add that the gate is broken" goes with it. Before, the first sentence for the note was lost. "Read me the garden note" reads all of it.
+- After the reminders were read, "delete all of them" and "turn off the first one" are asked about at once. "How much does he still owe me?" knows who was meant. "Good night" ends the conversation.
+- While the language model works for another program, Sakura says so instead of "One moment" and minutes of silence. An offer to switch on what wakes her is no longer dropped because something else was said.
 - Names in several appointments and towns in a trip are put right when they were heard a little differently: "a shah" is Asha from your contacts, "Pakara" is Pokhara. "Read me the latest news" looks at the news feed.
 - "Put the report at nine, the gym at twelve and groceries at five in my calendar tomorrow" makes all three at once (it was one of them, after 11 seconds), and one "undo that" takes them back. "I'm going to Pokhara from the fifth to the ninth of January" is kept as a trip at once.
 - Fixed: after one change in the calendar was taken back, the one before it could not be. The file came back with other line ends and looked changed.

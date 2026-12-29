@@ -369,3 +369,24 @@ def trip(text: str, today: date) -> tuple[str, date, date] | None:
     a, b = (day_told(each if re.search(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\btomorrow\b", each, re.I) else f"the {each}", today) for each in (first, last))
     where = closest(match["where"], list(TOWNS), least=0.75) or match["where"]  # "Pakara" is Pokhara
     return (where, a, b) if a and b and today <= a <= b and (b - a).days <= 120 else None
+
+
+_NOTE_ABOUT = re.compile(r"(?:please )?(?:start|make|open|begin|create|write|take) (?:a |another )?(?:new )?note (?:about|on|for|called) (?:the |my )?(?P<what>[a-z][\w' -]{1,40})", re.I)
+_ADDS = re.compile(r"(?:and |also |please )*(?:add|write|note)(?: down)?(?: also)?(?: to (?:it|that|the note))? that (?P<what>\S.{3,300})", re.I)
+_READS_NOTE = re.compile(r"(?:read|show|tell)(?: me)? (?:my|the) (?P<what>[a-z][\w' -]{1,40}?) notes?|what (?:do|did) (?:my notes|i note(?: down)?) (?:say )?about (?:the |my )?(?P<what2>[a-z][\w' -]{1,40})", re.I)
+
+
+def note_about(text: str) -> str | None:
+    match = _NOTE_ABOUT.fullmatch(re.sub(r"[.! ]+$", "", text.strip()))
+    return match["what"][:1].upper() + match["what"][1:] if match else None
+
+
+def adds_to_note(text: str) -> str | None:
+    match = _ADDS.fullmatch(re.sub(r"[.! ]+$", "", text.strip()))
+    return match["what"] if match else None
+
+
+def reads_note(text: str) -> str | None:
+    match = _READS_NOTE.fullmatch(re.sub(r"[?.! ]+$", "", text.strip()))
+    what = (match["what"] or match["what2"]) if match else ""
+    return what[:1].upper() + what[1:] if what and what.lower() not in ("last", "latest", "newest", "first") else None

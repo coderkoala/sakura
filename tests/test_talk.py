@@ -290,6 +290,54 @@ class PastTheQuestionTests(TalkCase):
         for answer in ("I think so.", "I said ten.", "I would like that."):
             self.assertFalse(talk.TELLS.match(talk.words(answer)), answer)
 
+    def test_a_note_on_something_grows_by_speaking(self):
+        """The first sentence for the note was taken for no answer, and was lost."""
+        talking = self.talk("The roses need water twice a week.", "Yes.", "Yes.")
+        talking._all_mine = True
+        self.assertEqual(talking.answer("Start a new note about the garden."), "Noted: Garden: The roses need water twice a week.")
+        self.assertEqual(self.mouth.spoken[0], "What shall I write about the garden?")
+        self.assertEqual(talking.answer("Add that the gate is broken."), "Noted: Garden: The gate is broken.")
+        for text in ("Read me the garden note.", "What do my notes say about the garden?"):
+            self.assertEqual(talking.answer(text), "Garden: The roses need water twice a week. The gate is broken.")
+        self.assertEqual(self.talk("No.", session=Session()).answer("Make a note about the car."), "All right, no note.")
+
+    def test_all_of_the_reminders_that_were_just_read(self):
+        talking = self.talk("Yes.", "Yes.", "No.", session=Session())
+        for text in ("Remind me to call Sita tomorrow at 10 am.", "Set an alarm for seven am tomorrow.", "Remind me to eat tomorrow at 1 pm."):
+            talking.answer(text)
+        talking.answer("What reminders do I have?")
+        self.assertIn("Cancelled: Alarm", talking.answer("Turn off the first one."))
+        talking.answer("What reminders do I have?")
+        asked = len(self.mouth.spoken)
+        self.assertEqual(talking.answer("Delete all of them."), "Cancelled, all 2.")
+        self.assertRegex(self.mouth.spoken[asked], r"^Cancel all 2: Call Sita, .*; Eat, .*\. Shall I\?$")
+        self.assertEqual(talking._coming({"reminder", "alarm"}), [])
+        before = len(talking.session.asked)
+        talking.answer("Delete all of them.")  # of what?
+        self.assertEqual(len(talking.session.asked), before + 1)
+        self.assertEqual(talking.answer("Cancel all my reminders."), "No reminder is set.")
+
+    def test_what_he_still_owes(self):
+        talking = self.talk(session=Session())
+        talking.answer("I lent Bikash 500 rupees.")
+        self.assertEqual(talking.answer("How much does he still owe me?"), "Bikash owes you 500 rupees.")
+        talking.answer("He paid me back 200.")
+        self.assertEqual((talking.answer("What does he owe me now?"), talking.session.asked), ("Bikash owes you 300 rupees.", []))
+
+    def test_a_model_that_works_for_somebody_else(self):
+        """Two minutes of silence after "One moment", while another program had the model."""
+        for busy, says in ((True, "The language model is busy"), (False, "One moment.")):
+            talking = self.talk(session=Session())
+            talking._provider = lambda busy=busy: SimpleNamespace(is_busy=lambda: busy, is_asleep=lambda: False)
+            talking._ask("Tell me a story.", CancelToken())
+            talking._token = token = CancelToken()
+            talking._one_moment(token)
+            self.assertTrue(self.mouth.spoken[-1].startswith(says))
+
+    def test_good_night(self):
+        self.talk("Good night.", session=Session()).converse()
+        self.assertEqual(self.mouth.spoken, ["Good night."])
+
     def test_what_somebody_cannot_do_changes_the_plan(self):
         """She asked "Yes, or no?", and the yes after it was to the plan for the morning."""
         payload = {"capability_id": "plan.run", "preview": {"effect": "add calendar event 'Report': tomorrow at 09:00", "mutates": True}, "args": {}}
