@@ -7,6 +7,8 @@
 - "Pause the timer" and "resume the timer". A task moves to another day, or off the to do list, as soon as it is said.
 - "Save it" is a yes to a letter. What you tell her past an open question is not lost. No "[Your name]" at the end of a mail.
 - Converting a picture, sound or film to a new file takes a spoken yes, and undo takes it back. Writing over a file still needs the screen.
+- New: `files.copy`, `files.to_pdf` (LibreOffice, sealed off from the network) and `files.size`. These went through the shell before.
+- "Put the ingredients on my shopping list" takes every line of the recipe. "Move my meeting with Ram an hour later" and "next Tuesday", where it is plain, need no model.
 - A reminder "on the first" comes on the first of the coming month. "Call Ram on January 5th at 4 pm", "Friday at 5 pm" and "next week at 5 pm" were set for today, with the day in the title.
 - "Read it to me", while Sakura waits for a yes, reads it once more. A "yes" after "say go on, and I read it" reads on. "Who is it to?" is answered without a pause.
 - Ctrl-C always stops the waiting for piped text. It could be lost in one unlucky moment.

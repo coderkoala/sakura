@@ -250,6 +250,9 @@ def named_timer(text: str, again: bool = False) -> tuple[int, str] | None:
     plain, name = re.sub(r" please$| for me(?: please)?$", "", words(text)), ""
     if again or "timer" in plain:
         plain = ANOTHER.sub("set a timer", plain)
+    if match := re.fullmatch(r"(?P<lead>(?:please )?(?:set |start |make )?(?:a |the )?timer for )(?:the |my )?(?P<name>[a-z][\w'-]*(?: [a-z][\w'-]*)?),? (?:for |of )?(?P<long>(?:[\w-]+ ){1,3}(?:minute|hour)s?)", plain):
+        if said.number(match["name"]) is None and timer(f"timer for {match['long']}") and said.number(match["name"].split()[0]) is None:
+            return timer(f"timer for {match['long']}"), re.sub(r" (?:for|of)$", "", match["name"])  # type: ignore[return-value]
     if match := NAMED.fullmatch(plain):
         plain, name = f"{match['lead']}{match['rest']}", match["name"]
     elif match := FOR_WHAT.fullmatch(plain):
@@ -350,7 +353,8 @@ def answer_of(text: str) -> bool | None:
 
 
 KEEPS = re.compile(r"(?:please )?(?:save|keep|store|put|write) (?:that|it|this|the (?:list|text|recipe|answer|plan|message|letter|poem)) (?:down )?(?:as|in|into|to) (?:a |an? new |the )?(?:text )?(?:file|document)(?: (?:called|named) (?P<name>[\w' -]{1,60}?))?(?: please)?")
-ALL_ON_LIST = re.compile(r"(?:please )?(?:put|add|write) (?:that|them|those|these|it|all(?: of (?:it|that|them|those))?|everything)(?: all)? (?:on|to|onto) (?:my |the )?(?P<name>[\w' -]{2,40}?)(?: list)(?: please)?")
+ALL_ON_LIST = re.compile(r"(?:please )?(?:put|add|write) (?:that|them|those|these|it|all(?: of (?:it|that|them|those))?|everything|(?:all )?the (?:ingredients|items|things))(?: all)? (?:on|to|onto) (?:my |the )?(?P<name>[\w' -]{2,40}?)(?: list)(?: please)?")
+NEEDED = re.compile(r"\b(?:needs?|recipe|ingredients?|cook|bake|buy|pack|bring|take with me)\b", re.I)  # a sentence is taken apart only when it was asked what to get
 _ITEM = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)]|\[ \])\s+(?:\[ \]\s+)?(?P<thing>\S.*?)\s*$", re.M)
 _ASKED_FOR = re.compile(r"^(?:please |can you |could you |hey |ok(?:ay)? )*(?:write|make|give|draft|tell|create|show|list|suggest)?(?: me| us)?(?: (?:a|an|the|some))?(?: (?:short|quick|simple|little|nice|good))* ")
 MEMO = re.compile(r"(?:please )?(?:(?:record|take|make|start|leave)(?: down)? (?:a |an |of |of a |another |the )?(?:new )?(?:voice |audio |spoken )?(?:memo|voice note|voice message)|take (?:a |this )?note(?: for me)?|(?:let me|i want to) record (?:something|a memo|a voice memo))(?: please| now)?")
@@ -534,6 +538,7 @@ def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, An
 
 
 LETTERS = ("drafts.write", "drafts.change")
+NEW_FILES = {"files.write", "files.copy", "files.to_pdf", "files.pack", "media.convert"}  # these made one new file, and taking them back only puts that in the trash
 KEEP_IT = re.compile(r"(?:yes |okay |ok |good |great |perfect |now |please )*(?:save|keep) (?:it|that|this)(?: please| now| like that| like this)?")  # a yes to a question about keeping a text
 # Said twice past the question, it is about something else: "I have a headache".
 ELSEWHERE = re.compile(r"(?!.*\b(?:think|guess|agree|said|say|mean|know|sure|suppose|believe|want|like|would|yes|no)\b)(?:i|i'm|i've|my|we|we're|he|she|they|there's|the)\b(?: \S+){2,}")
@@ -673,6 +678,7 @@ class Talk:
         self._timed = False  # the last thing that was said set a timer
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
+        self._batch = (1, 0)  # the last request that made several, and the last of them
         self._next: str | None = None  # asked while Sakura was still speaking
         self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
         self._agreed = ""  # what the last yes was for
@@ -1144,6 +1150,8 @@ class Talk:
         if before and set(before) <= DONE_AT_ONCE and YES.fullmatch(words(text)):  # a model would take it for a yes to doing it once more
             self._did, self._turn = before, self._before  # "undo that" still means it
             return self._remembered(text, "It is done already.")
+        if self._steps > 1:
+            self._batch = (self._steps, self._last_change())
         self._steps = 1
         rupees, instead = in_rupees(text)
         if instead and "$" not in rupees and (said.expense(rupees) or said.expenses(rupees) or said.lent(rupees)):
@@ -1163,6 +1171,8 @@ class Talk:
         if placed and len(before) == 1 and before[0] in ("calendar.add_event", "calendar.move", "reminder.move") and (other := said.corrects(text, datetime.now())):
             if (one := self._still(placed)) and (done := self._shift(one, *other)) is not None:
                 return self._remembered(text, done)
+        if placed and (pushed := said.pushed(text)) and pushed[0].lower() in ("it", "that") and (one := self._still(placed)) and (done := self._push(one, pushed[1])) is not None:
+            return self._remembered(text, done)
         if placed and (more := said.longer(text)) and more[0].lower() in ("it", "that") and (one := self._still(placed)) and (done := self._stretch(one, more[1])) is not None:
             return self._remembered(text, done)
         if (changed := self._timer_changed(text)) is not None:
@@ -1246,6 +1256,8 @@ class Talk:
         if (what := said.alarm_off(text) or said.cancels(text)) and (one := self._the_one(what)):
             return self._call_off(one)
         if (at := said.alarm_to(text, datetime.now())) and (one := self._the_one("the alarm")) and (done := self._shift(one, *at)) is not None:
+            return done
+        if (pushed := said.pushed(text)) and (one := self._the_one(pushed[0])) and (done := self._push(one, pushed[1])) is not None:
             return done
         if (more := said.longer(text)) and (one := self._the_one(more[0])) and (done := self._stretch(one, more[1])) is not None:
             return done
@@ -1450,6 +1462,10 @@ class Talk:
         self._placed = {"kind": "calendar", "title": one["title"], "at": one["at"]}
         return f"{one['title']} is now from {one['at']:%-H:%M} to {end:%-H:%M}, {_told(one['at'].astimezone(timezone.utc).isoformat()).partition(' at ')[0]}.{there}"
 
+    def _push(self, one: dict[str, Any], minutes: int) -> str | None:
+        to = one["at"] + timedelta(minutes=minutes)
+        return self._shift(one, to.date(), (to.hour % 12 or 12, to.minute, "pm" if to.hour >= 12 else "am"))
+
     def _shift(self, one: dict[str, Any], day: date | None, time: tuple[int, int, str] | None) -> str | None:
         old = one["at"]
         if one["repeats"]:
@@ -1620,14 +1636,16 @@ class Talk:
         if not UNDO.fullmatch(words(text)) and not (WRONG.fullmatch(words(text)) and before and set(before) <= DONE_AT_ONCE):
             return None
         store, back = self.app.undo, []
+        if self._steps == 1 and self._batch[0] > 1 and self._batch[1] == self._last_change() and (last := store.latest_active()) and last["id"] == self._batch[1]:
+            self._steps = self._batch[0]  # something was only asked meanwhile, and the eight things still belong together
         if store.newest_without():
             return "The last change cannot be taken back."  # and an older one is not what "that" means
         for _step in range(self._steps):
             record = store.latest_active()
-            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash", *(["trash"] if before == ["files.write"] else [])} or \
+            if record is None or store.newest_without() or {each["kind"] for each in record["actions"]} - {"row", "file_restore", "restore_trash", *(["trash"] if before == ["files.write"] or record["capability_id"] in NEW_FILES and len(record["actions"]) == 1 else [])} or \
                     datetime.now(timezone.utc) - datetime.fromisoformat(record["created_at"]) > JUST_NOW:
                 break
-            if not back and record["id"] <= self._before and not self._means_that(record["summary"]):
+            if not back and record["id"] <= self._before and not self._means_that(record["summary"] + (f", and the {self._steps - 1} before it" if self._steps > 1 else "")):
                 return "I left it as it is."
             answer = self._now("undo.last", {}, "")
             if answer != "":
@@ -1734,12 +1752,13 @@ class Talk:
         """Every line of the list that was just given."""
         if (given := self._given()) is None:
             return None
-        things = [each["thing"] for each in _ITEM.finditer(given[1])]
+        listed = [(re.match(r"\s*\d", each[0]) is not None, each["thing"]) for each in _ITEM.finditer(given[1])]
+        things = [thing for step, thing in listed if not step] or [thing for _step, thing in listed]  # a recipe has its steps with numbers
         if not things:  # spoken answers have no signs before the lines
             lines = [each.strip() for each in given[1].splitlines() if each.strip() and not re.search(r":[*_]*$", each.strip())]  # "Vegetables:" is no thing
             things = [each for each in lines if len(each.split()) <= 8 and each[-1] not in ".!?:"]
             things = things if len(things) >= len(lines) - 2 else []  # with a sentence before and one behind
-        things = [re.sub(r"[*_`]+", "", each)[:200] for each in things]
+        things = [re.sub(r"[*_`]+", "", each)[:200] for each in things or (said.in_a_sentence(given[1]) if NEEDED.search(given[0]) else [])]
         if not 2 <= len(things) <= 40:
             return None
         name = name[:1].upper() + name[1:]

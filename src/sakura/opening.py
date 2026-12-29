@@ -333,6 +333,11 @@ def has_a_tool(command: str, cwd: str) -> str:
                         calls.append(f"files.rename {json.dumps({'path': str(source), 'name': target.name}, ensure_ascii=False)}")
                     else:
                         return ""
+            elif words[0] == "cp" and flags <= {"-n", "-v", "-i", "-r", "-R", "-a", "-p", "-nv"} and len(names) == 2 and names[0].exists() and (names[1].is_dir() or names[1].parent.is_dir() and not names[1].exists()):
+                args = {"path": str(names[0]), "folder": str(names[1] if names[1].is_dir() else names[1].parent), **({} if names[1].is_dir() or names[1].name == names[0].name else {"name": names[1].name})}
+                calls.append(f"files.copy {json.dumps(args, ensure_ascii=False)}")
+            elif words[0] == "du" and flags <= {"-h", "-s", "-sh", "-b", "-sb"} and len(names) == 1 or words[0] == "stat" and not flags and len(names) == 1:
+                calls.append(f"files.size {json.dumps({'path': str(names[0])}, ensure_ascii=False)}")
             elif words[0] in ("lp", "lpr") and not flags and len(names) == 1:
                 calls.append(f"files.print {json.dumps({'path': str(_printable({'path': str(names[0])}))}, ensure_ascii=False)}")
             else:

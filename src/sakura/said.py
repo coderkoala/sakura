@@ -265,7 +265,17 @@ def another_time(text: str, args: dict[str, Any]) -> dict[str, Any] | None:
 
 def _in_two_days(text: str) -> str:
     """"The day after tomorrow" by its name."""
-    return re.sub(r"\b(?:on )?(?:the )?day after tomorrow\b", f"on {WEEK[(datetime.now().weekday() + 2) % 7]}", text, flags=re.I)
+    text = re.sub(r"\b(?:on )?(?:the )?day after tomorrow\b", f"on {WEEK[(datetime.now().weekday() + 2) % 7]}", text, flags=re.I)
+    return re.sub(rf"\b(?<!every )(?:on )?next ({'|'.join(WEEK)})\b(?! week)", _next_named, text, flags=re.I)
+
+
+def _next_named(match: re.Match[str]) -> str:
+    """ "Next Tuesday" is plain on a Tuesday and after it. On a Monday it may be tomorrow or in eight days, and then the model asks."""
+    today, wanted = datetime.now(), [each.lower() for each in WEEK].index(match[1].lower())
+    if wanted > today.weekday():
+        return match[0]
+    day = today + timedelta(days=(wanted - today.weekday()) % 7 or 7)
+    return f"on {_MONTHS_SAID[day.month - 1].capitalize()} {day.day}"
 
 
 _HOURS = re.compile(rf",? (?:between|from) (?P<a>{_HOUR})(?: (?P<ha>[ap]m))? (?:and|to|until|till) (?P<b>{_HOUR})(?: (?P<hb>[ap]m))?\b", re.I)
@@ -556,6 +566,21 @@ def longer(text: str) -> tuple[str, int] | None:
     return what, -minutes if (match["way"] or "").lower() == "shorter" else minutes
 
 
+_FIGURE = rf"half an|an?|\d{{1,3}}|(?:{'|'.join([*TENS, *ONES])})(?:[ -](?:{'|'.join(ONES)}))?"
+_PUSHED = re.compile(rf"(?:please )?(?P<do>move|push|shift|postpone|delay|bring|put|make) (?P<what>.+?)(?: (?P<back>back|forward|earlier))?(?: by)? (?P<n>{_FIGURE}) (?P<u>hour|minute)s?(?: (?P<way>later|earlier|back|forward))?", re.I)
+
+
+def pushed(text: str) -> tuple[str, int] | None:
+    """What, and by how many minutes: "move my meeting with Ram an hour later". "Forward" may be either, so it is none."""
+    match = _PUSHED.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I))
+    if not match or not (minutes := _minutes(match["n"], match["u"])):
+        return None
+    way, what = (match["way"] or match["back"] or ("later" if match["do"].lower() in ("postpone", "delay") else "")).lower(), match["what"]
+    if way not in ("later", "back", "earlier") or what.lower() not in ("it", "that") and (_NOT_ONE.search(what) or len(what.split()) > 9):
+        return None
+    return what, -minutes if way == "earlier" else minutes
+
+
 def blocks(text: str, now: datetime) -> dict[str, str] | None:
     """"Book an hour for the gym tomorrow at six pm"."""
     match = _BLOCKS.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I))
@@ -754,6 +779,18 @@ def a_new_list(text: str) -> tuple[str, list[str]] | None:
     return for_a_list(f"add {match['what']} to my {match['name']} list")
 
 
+def in_a_sentence(text: str) -> list[str]:
+    """The things of "Two eggs, one cup milk and a pinch of salt." or "You need flour, sugar, eggs and milk.": the first sentence that is a list."""
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+|\s+[—–]\s+", text):
+        body = re.sub(r"^.*?(?:\b(?:needs?|use|takes?|gather|ingredients(?: are)?)\b:?|:)\s+", "", sentence.strip(), count=1, flags=re.I).rstrip(".!")
+        parts = [each.strip() for each in re.split(r",\s*(?:and\s+)?", re.sub(r"\s+(?:if|for|to taste)\b[^,]*$", "", body)) if each.strip()]
+        if len(parts) >= 3 and (last := re.fullmatch(r"(.+?)\s+and\s+(?!a (?:half|quarter)\b)(.+)", parts[-1])):
+            parts[-1:] = [last[1], last[2]]
+        if len(parts) >= 4 and all(len(each.split()) <= 7 and not re.match(r"(?:then|until|stir|mix|whisk|add|fry|bake|cook|heat|pour|serve|boil|rinse|i|you|it|that|so|but|or|if|when|which)\b", each, re.I) for each in parts):
+            return parts
+    return []
+
+
 def for_a_list(text: str) -> tuple[str, list[str]] | None:
     """The list and what goes on it: "Add milk, eggs and bread to my shopping list"."""
     said = re.sub(r"[.!]*$", "", text.strip())
@@ -761,7 +798,7 @@ def for_a_list(text: str) -> tuple[str, list[str]] | None:
         return None
     things = [each.strip(" .") for each in re.split(r",\s*(?:and )?|\s+and\s+", match["what"])]
     things = [re.sub(r"^(?:some|a|an) ", "", each, flags=re.I) for each in things if each]
-    if any(re.match(r"(?:what|that|this|those|these|it|them|everything|all|the rest|the others?|whatever|anything|something|more)\b", each, re.I) for each in things):
+    if any(re.match(r"(?:what|that|this|those|these|it|them|everything|all|(?:the )?(?:ingredients|items|things)|the rest|the others?|whatever|anything|something|more)\b", each, re.I) for each in things):
         return None  # that points at something, and the model knows at what
     return (match["name"].strip(), things) if things and len(things) <= 12 and all(len(each.split()) <= 8 for each in things) else None
 

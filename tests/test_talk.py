@@ -1313,6 +1313,58 @@ class ApprovalTests(TalkCase):
             self.assertIs(self.decide(*wanted, plain), False)
             self.assertEqual(len(self.mouth.spoken), 1, plain)
 
+    def test_a_timer_for_something_with_a_comma(self):
+        for text, wanted in (("Set a timer for the pancakes, three minutes.", (3, "pancakes")), ("Set a timer for the rice for ten minutes", (10, "rice")), ("Set a timer for twenty five minutes", (25, ""))):
+            self.assertEqual(talk.named_timer(text), wanted)
+
+    def test_the_ingredients_are_not_one_thing(self):
+        from sakura import said
+        prose = "Sure. Two eggs, one and a half cups flour, one cup milk, a pinch of salt and a teaspoon baking powder. Whisk the eggs and milk, stir in the rest, then fry spoonfuls in a pan, and serve."
+        self.assertEqual(said.in_a_sentence(prose), ["Two eggs", "one and a half cups flour", "one cup milk", "a pinch of salt", "a teaspoon baking powder"])
+        self.assertEqual(said.in_a_sentence("For a cake you need all-purpose flour, cocoa powder, sugar, eggs, and milk. That's it."), ["all-purpose flour", "cocoa powder", "sugar", "eggs", "milk"])
+        self.assertEqual(said.in_a_sentence("You need tomatoes, onion, garlic, and a splash of cream or milk if you like it smooth.")[-1], "a splash of cream or milk")
+        for other in ("Rinse the dal, boil it, add salt, then serve it.", "Canberra. It is a city, and quiet.", "I like it, you like it, he likes it, and we go."):
+            self.assertEqual(said.in_a_sentence(other), [], other)
+        self.assertIsNone(said.for_a_list("Put the ingredients on my shopping list."))
+        self.assertTrue(talk.ALL_ON_LIST.fullmatch("put the ingredients on my shopping list"))
+
+    def test_several_things_go_back_together_also_later(self):
+        talking = self.talk("Yes.", session=Session())
+        talking.answer("Add milk, eggs and bread to my shopping list.")
+        talking.answer("How are you?")
+        self.assertIn("Undone", talking.answer("Undo that."))
+        self.assertIn("and the 2 before it", " ".join(self.mouth.spoken))
+        self.assertIsNone(self.app.undo.latest_active())
+
+    def test_a_new_copy_goes_back_by_voice(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"HOME": folder}):
+            (Path(folder) / "a.txt").write_text("a")
+            talking = self.talk("Yes.", session=Session())
+            talking.answer("How are you?")
+            made = self.app.executor.execute("files.copy", {"path": str(Path(folder) / "a.txt")}, actor="user", source="deterministic", ctx=self.app.executor.context())
+            self.assertTrue(made.ok, made.error)
+            self.assertIn("Undone", talking.answer("Undo that."))
+            self.assertFalse(Path(made.output["to"]).exists())
+            self.assertEqual(self.on_screen, [])
+
+    def test_an_event_goes_an_hour_later(self):
+        from sakura import said
+        for text, wanted in (("Move my meeting with Ram an hour later.", ("my meeting with Ram", 60)), ("Push it back by thirty minutes", ("it", 30)), ("Make it half an hour earlier", ("it", -30)),
+                             ("Postpone the gym by two hours", ("the gym", 120)), ("Move lunch forward an hour", None), ("Move every meeting an hour later", None)):
+            self.assertEqual(said.pushed(text), wanted, text)
+        session = Session()
+        talking = self.talk(session=session)
+        talking.answer("Add a meeting with Ram tomorrow at 2 pm for half an hour.")
+        self.assertIn("15:00 to 15:30", talking.answer("Move my meeting with Ram an hour later."))
+        self.assertIn("14:30 to 15:00", talking.answer("Make it half an hour earlier."))
+        self.assertEqual(session.asked, [])
+
+    def test_next_tuesday_where_it_is_plain(self):
+        from sakura import said
+        for ahead, plain in ((0, True), (-1 if datetime.now().weekday() else 0, True), (1 if datetime.now().weekday() < 6 else 0, datetime.now().weekday() == 6)):
+            name = said.WEEK[(datetime.now().weekday() + ahead) % 7]
+            self.assertEqual(said._in_two_days(f"call next {name} at ten") != f"call next {name} at ten", plain, name)
+
     def test_an_offer_is_no_claim(self):
         from sakura.truth import claims_it
         self.assertFalse(claims_it("Bored is fixable. Shall I put a little something on your calendar?"))

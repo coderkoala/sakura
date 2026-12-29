@@ -35,6 +35,8 @@ ASKED = {
     "drafts.write": {"to": "asha@example.com", "subject": "Lunch", "body": "Are you free?\nI am."},
     "files.open": {"path": "~/Documents/a.txt"},
     "files.pack": {"path": "~/Documents"},
+    "files.copy": {"path": "~/Documents/a.txt", "folder": "~/Downloads"},
+    "files.to_pdf": {"path": "~/Documents/a.txt"},
     "files.print": {"path": "~/Documents/a.txt"},
     "files.stop_printing": {},
     "files.move": {"path": "~/Documents/a.txt", "folder": "~/Documents/old"},

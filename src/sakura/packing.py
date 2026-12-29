@@ -9,6 +9,7 @@ import re
 import shutil
 import stat
 import tarfile
+import tempfile
 import time
 import zipfile
 from collections import defaultdict
@@ -17,6 +18,8 @@ from typing import Any, Callable
 
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, check_sensitive_path, is_sensitive_path
 from .doing import _recent
+from .opening import _movable
+from .proc import run_process
 from .instant_caps import SKIP_DIRS
 from .undo import UndoError, move_to_trash
 from .verify import VerificationResult
@@ -339,6 +342,139 @@ def _cleared(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any
     return VerificationResult(good, "one of each is there, the others are in the trash" if good else "the files are not as they should be")
 
 
+# a copy, a PDF, and how big something is
+
+
+def _to_copy(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, Path, list[tuple[Path, Path]]]:
+    source = _path(ctx, args["path"])
+    files = _files_of(source)
+    folder = _path(ctx, args["folder"]) if args.get("folder") else source.parent
+    name = " ".join(str(args.get("name") or "").split()) or (source.name if folder != source.parent else f"{source.stem if source.is_file() else source.name} copy{source.suffix if source.is_file() else ''}")
+    if "/" in name or name.startswith("."):
+        raise CapabilityError("the name of the copy is a plain name, and the folder goes into folder")
+    if source.is_file() and not Path(name).suffix:
+        name += source.suffix
+    target = folder / name
+    for each in (source, target):
+        _movable(each)
+    if folder.exists() and not folder.is_dir():
+        raise CapabilityError(f"{folder.name} is a file and no folder")
+    if not folder.exists() and not folder.parent.is_dir():
+        raise CapabilityError(f"there is no folder {folder.parent}")
+    if source.is_dir() and folder.resolve().is_relative_to(source.resolve()):
+        raise CapabilityError("a folder cannot be copied into itself")
+    if target.exists() or target.is_symlink():
+        raise CapabilityError(f"there is a {name} in {folder.name} already, and nothing is overwritten")
+    whole = sum(each.stat().st_size for each, _inside in files)
+    if len(files) > MOST_FILES or whole > MOST_BYTES:
+        raise CapabilityError(f"that is more than {MOST_FILES} files or {size(MOST_BYTES)}")
+    if whole > shutil.disk_usage(folder if folder.is_dir() else folder.parent).free * 0.9:
+        raise CapabilityError(f"there is no room for {size(whole)} more")
+    return source, target, files
+
+
+def _copy_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    source, target, files = _to_copy(ctx, args)
+    named = "" if target.name == source.name else f" as {target.name}"
+    return {"mutates": True, "effect": f"copy {source.name} in {_folder(source)}{f', {len(files)} files,' if source.is_dir() else ''} to {'' if target.parent.is_dir() else 'the new folder '}{_folder(target)}{named}"}
+
+
+def _copy(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    source, target, files = _to_copy(ctx, args)
+    made = not target.parent.is_dir()
+    part = target.with_name(f".{target.name}.part")
+    try:
+        target.parent.mkdir(exist_ok=True)
+        if source.is_file():
+            with part.open("xb") as out, source.open("rb") as inside:
+                shutil.copyfileobj(inside, out)
+            shutil.copystat(source, part)
+            os.link(part, target)  # fails when the name was taken meanwhile
+        else:
+            part.mkdir()
+            for each, inside in files:
+                to = part / inside.relative_to(source.name)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(each, to, follow_symlinks=False)
+            part.rename(target)
+    except OSError as exc:
+        if made and target.parent.is_dir() and not any(each != part for each in target.parent.iterdir()):
+            shutil.rmtree(part, ignore_errors=True) if part.is_dir() else part.unlink(missing_ok=True)
+            target.parent.rmdir()
+        raise CapabilityError(f"it could not be copied: {exc.strerror or exc}") from exc
+    finally:
+        shutil.rmtree(part, ignore_errors=True) if part.is_dir() else part.unlink(missing_ok=True)
+    return {"from": str(source), "to": str(target), "files": len(files), "bytes": sum(each.stat().st_size for each, _inside in files), "_undo": [{"kind": "trash", "path": str(target)}], "_undo_summary": f"copy {source.name} to {target.parent.name}"}
+
+
+def _copied(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    target = Path(output["to"])
+    there = [target] if target.is_file() else [each for each in target.rglob("*") if each.is_file()]
+    good = len(there) == output["files"] and sum(each.stat().st_size for each in there) == output["bytes"] and Path(output["from"]).exists()
+    return VerificationResult(good, "the copy is as big as what was copied" if good else "the copy is not whole")
+
+
+PAPERS = (".docx", ".doc", ".odt", ".rtf", ".txt", ".xlsx", ".xls", ".ods", ".csv", ".pptx", ".ppt", ".odp", ".png", ".jpg", ".jpeg")
+
+
+def _to_print(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, Path]:
+    source = _path(ctx, args["path"])
+    target = source.with_suffix(".pdf")
+    for each in (source, target):
+        _movable(each)
+    if source.is_symlink() or not source.is_file():
+        raise CapabilityError(f"there is no such file: {source}")
+    if source.suffix.lower() == ".pdf":
+        raise CapabilityError(f"{source.name} is a PDF already")
+    if source.suffix.lower() not in PAPERS:
+        raise CapabilityError(f"only these become a PDF: {', '.join(PAPERS)}")
+    if target.exists() or target.is_symlink():
+        raise CapabilityError(f"{target.name} is there already, and nothing is overwritten")
+    for program, package in (("soffice", "libreoffice"), ("bwrap", "bubblewrap")):
+        if not shutil.which(program, path=ctx.env.get("PATH")):
+            raise CapabilityError(f"this needs {program}, which is not installed (package {package})")
+    return source, target
+
+
+def _pdf(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    """LibreOffice, sealed: it sees this one file and no network, because a document may name pictures from anywhere."""
+    source, target = _to_print(ctx, args)
+    with tempfile.TemporaryDirectory(prefix="sakura-pdf-") as made:
+        argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr"]
+        for name in ("/lib", "/lib64", "/bin"):
+            argv += ["--symlink", os.readlink(name), name] if Path(name).is_symlink() else ["--ro-bind-try", name, name]
+        for name in ("/etc/libreoffice", "/etc/fonts", "/opt/libreoffice"):
+            argv += ["--ro-bind-try", name, name]
+        argv += ["--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "LANG", "C.UTF-8", "--ro-bind", str(source), f"/in/paper{source.suffix.lower()}", "--bind", made, "/out",
+                 "soffice", "--headless", "--norestore", "-env:UserInstallation=file:///tmp/profile", "--convert-to", "pdf", "--outdir", "/out", f"/in/paper{source.suffix.lower()}"]
+        done = run_process(argv, timeout_s=180.0, env=ctx.env, cancel_token=ctx.cancel_token)
+        paper = Path(made) / "paper.pdf"
+        if done.cancelled or done.timed_out or not paper.is_file() or not paper.read_bytes().startswith(b"%PDF"):
+            raise CapabilityError("it was stopped" if done.cancelled else "it took too long" if done.timed_out else f"LibreOffice made no PDF of it: {(done.stderr or done.stdout or 'it said nothing').strip().splitlines()[-1][:200]}")
+        try:
+            with target.open("xb") as out:
+                out.write(paper.read_bytes())
+        except OSError as exc:
+            raise CapabilityError(f"{target.name} could not be written: {exc.strerror}") from exc
+    return {"file": str(target), "bytes": target.stat().st_size, "_undo": [{"kind": "trash", "path": str(target)}], "_undo_summary": f"make {target.name}"}
+
+
+def _named(ctx: CapabilityContext, text: str) -> Path:
+    """ "My documents folder" is ~/Documents."""
+    path = _path(ctx, text)
+    plain = re.sub(r"^(?:the|my) | (?:folder|directory)$", "", " ".join(Path(text).name.lower().split()))
+    return path if path.exists() else next((each for each in sorted(Path.home().iterdir()) if each.name.lower() == plain and each.is_dir()), path)
+
+
+def _how_big(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    source = _named(ctx, args["path"])
+    if not source.exists():
+        raise CapabilityError(f"there is no such file or folder: {source}. Look for it with files.search")
+    check_sensitive_path(source)
+    files = [source] if source.is_file() else [each for each in source.rglob("*") if each.is_file() and not each.is_symlink()]
+    return {"path": str(source), "files": len(files), "folder": source.is_dir(), "bytes": sum(each.stat().st_size for each in files)}
+
+
 def packing_capabilities() -> list[Capability]:
     def make(name: str, says: str, args: dict[str, ArgSpec], effect: Callable[..., dict[str, Any]], run: Any, verify: Any, answer: Any, undo: str, phrases: tuple[str, ...], examples: Any = (), looks: bool = False) -> Capability:
         def binding(given: dict[str, Any], ctx: CapabilityContext) -> str:
@@ -347,7 +483,7 @@ def packing_capabilities() -> list[Capability]:
             except (CapabilityError, OSError):
                 return "none"
 
-        return Capability(id=name, description=says, args=args, risk=frozenset({"read" if looks else "modify"}), path_args=("more",) if "more" in args else (), permission="read files" if looks else "write files in one folder", idempotency="read-only; safe to retry" if looks else "look first whether it is still needed",
+        return Capability(id=name, description=says, args=args, risk=frozenset({"read" if looks else "modify"}), path_args=("more",) if "more" in args else ("path", "folder") if "folder" in args else (), permission="read files" if looks else "write files in one folder", idempotency="read-only; safe to retry" if looks else "look first whether it is still needed",
                           rollback=undo, preview_fn=effect, run_fn=run, verify_fn=verify, answer_fn=answer, timeout_s=300.0, on_shelf=True, phrases=phrases, examples=examples, **({} if looks else {"binding_fn": binding}))
 
     return [
@@ -355,6 +491,16 @@ def packing_capabilities() -> list[Capability]:
              lambda ctx, args, output: f"Unpacked: {output['files']} file{'s' if output['files'] != 1 else ''} in the folder {Path(output['folder']).name}.", "sakura undo", ("unzip", "extract", "unpack", "zip file", "archive")),
         make("files.pack", "Make a zip file from files or folders.", {"path": ArgSpec("str", "the file or folder", required=True, max_length=4096), "more": ArgSpec("list[str]", "other files or folders that go into the same zip", max_items=50)}, _pack_effect, _pack, _packed,
              lambda ctx, args, output: f"{Path(output['file']).name} is there, {size(output['bytes'])}.", "sakura undo", ("zip the folder", "compress", "make a zip", "archive")),
+        make("files.copy", "Copy a file or folder of the owner into another folder, or beside itself under another name. Nothing is overwritten.",
+             {"path": ArgSpec("str", "the file or folder", required=True, max_length=4096), "folder": ArgSpec("str", "the folder that the copy goes into, such as ~/Downloads; left out, it stays beside the first", max_length=4096), "name": ArgSpec("str", "another name for the copy", max_length=255)},
+             _copy_effect, _copy, _copied, lambda ctx, args, output: f"{Path(output['to']).name} is in {Path(output['to']).parent.name} now, and the first one stays.", "sakura undo", ("copy the file", "copy it to", "make a copy", "a copy of", "duplicate the file")),
+        make("files.to_pdf", "Make a PDF from a Word document, a spreadsheet, slides, a text or a picture. It lands beside the file.", {"path": ArgSpec("str", "the file", required=True, max_length=4096)},
+             lambda args, ctx: (lambda pair: {"mutates": True, "effect": f"make {pair[1].name} in {_folder(pair[1])} from {pair[0].name}"})(_to_print(ctx, args)), _pdf,
+             lambda ctx, args, output: VerificationResult(Path(output["file"]).read_bytes()[:4] == b"%PDF", "looked into the file"),
+             lambda ctx, args, output: f"{Path(output['file']).name} is there, {size(output['bytes'])}.", "sakura undo", ("to pdf", "as a pdf", "into a pdf", "convert to pdf", "make a pdf", "save as pdf")),
+        make("files.size", "How big a file or a folder is.", {"path": ArgSpec("str", "the file or folder", required=True, max_length=4096)}, lambda args, ctx: {"mutates": False, "effect": "look how big it is"}, _how_big,
+             lambda ctx, args, output: VerificationResult(_how_big(ctx, args)["bytes"] == output["bytes"], "looked again"),
+             lambda ctx, args, output: f"{Path(output['path']).name}: {size(output['bytes'])}{' in ' + str(output['files']) + ' files' if output['folder'] else ''}.", "none needed (read-only)", ("how big is", "how large is", "size of the file", "size of the folder"), looks=True),
         make("files.duplicates", "Files that are there more than once, by their content, and the room that they take.", {"path": ArgSpec("str", "the folder, else Downloads", max_length=4096)},
              lambda args, ctx: {"mutates": False, "effect": "compare the files in a folder"}, _twice, _twice_checked, _twice_said, "none needed (read-only)", ("duplicate files", "duplicates", "the same file twice"),
              (("do I have duplicate files", {}), ("find duplicate files", {}), ("show duplicate files", {}), ("do I have duplicate files in downloads", {})), looks=True),

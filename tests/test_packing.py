@@ -26,8 +26,61 @@ class PackingTests(unittest.TestCase):
         self.app = make_app(self.home)
         self.addCleanup(self.app.close)
 
-    def do(self, name, **args):
+    def do(self, name, /, **args):
         return self.app.executor.execute(name, args, actor="user", source="deterministic", ctx=self.app.executor.context())
+
+    def test_a_copy(self):
+        paper = self.downloads / "report.txt"
+        paper.write_text("eight percent")
+        self.assertEqual(self.do("files.copy", path="Downloads/report.txt", folder="Documents").status, "succeeded")
+        self.assertEqual((self.home / "Documents/report.txt").read_text(), "eight percent")
+        self.assertIn("nothing is overwritten", self.do("files.copy", path="Downloads/report.txt", folder="Documents").error)
+        self.assertEqual(self.do("files.copy", path="Downloads/report.txt").output["to"], str(self.downloads / "report copy.txt"))
+        self.assertEqual(self.do("files.copy", path="Downloads/report.txt", name="new").output["to"], str(self.downloads / "new.txt"))
+        self.assertTrue(self.do("undo.last").ok)
+        self.assertEqual(((self.downloads / "new.txt").exists(), paper.exists()), (False, True))
+
+    def test_a_folder_is_copied_whole(self):
+        (self.downloads / "trip/photos").mkdir(parents=True)
+        (self.downloads / "trip/photos/a.jpg").write_bytes(b"a")
+        (self.downloads / "trip/plan.txt").write_text("go")
+        (self.downloads / "trip/link").symlink_to("/etc/hostname")
+        done = self.do("files.copy", path="Downloads/trip", folder="Documents")
+        self.assertEqual((done.status, done.output["files"]), ("succeeded", 2), done.error)
+        self.assertEqual(sorted(each.name for each in (self.home / "Documents/trip").rglob("*")), ["a.jpg", "photos", "plan.txt"])
+        self.assertIn("into itself", self.do("files.copy", path="Downloads/trip", folder="Downloads/trip/photos").error)
+        for folder in (".config/autostart", "/tmp", ".ssh"):
+            self.assertFalse(self.do("files.copy", path="Downloads/trip", folder=folder).ok, folder)
+        self.assertEqual(self.do("files.size", path="Downloads/trip").output["bytes"], 3)
+        big = self.do("files.size", path="my downloads folder")
+        self.assertEqual((big.error, (big.output or {}).get("path")), (None, str(self.downloads)))
+
+    def test_a_pdf_of_a_document(self):
+        (self.downloads / "budget.xlsx").write_bytes(b"sheet")
+        programs = self.home / "programs"
+        programs.mkdir()
+        (programs / "soffice").write_text("#!/bin/sh\n")
+        (programs / "bwrap").write_text('#!/bin/sh\necho "$@" > "$0.said"\nwhile [ "$1" != "--bind" ]; do shift; done\nprintf "%%PDF-1.7" > "$2/paper.pdf"\n')
+        for each in programs.iterdir():
+            each.chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{programs}:{os.environ['PATH']}"}):
+            done = self.do("files.to_pdf", path="Downloads/budget.xlsx")
+            self.assertEqual(done.status, "succeeded", done.error)
+            self.assertIn("there already", self.do("files.to_pdf", path="Downloads/budget.xlsx").error)
+            (self.downloads / "page.html").write_text("<img src=https://example.org>")
+            self.assertIn("only these", self.do("files.to_pdf", path="Downloads/page.html").error)
+        self.assertIn("--unshare-all", (programs / "bwrap.said").read_text(), "no network, and no other file")
+        self.assertTrue((self.downloads / "budget.pdf").read_bytes().startswith(b"%PDF"))
+        self.assertTrue(self.do("undo.last").ok)
+        self.assertFalse((self.downloads / "budget.pdf").exists())
+
+    def test_a_shell_command_that_copies_has_a_tool(self):
+        from sakura.opening import has_a_tool
+        (self.downloads / "a.txt").write_text("a")
+        self.assertIn("files.copy", has_a_tool("cp a.txt b.txt", str(self.downloads)))
+        self.assertIn("files.size", has_a_tool("du -sh a.txt", str(self.downloads)))
+        (self.downloads / "b.txt").write_text("b")
+        self.assertEqual(has_a_tool("cp a.txt b.txt", str(self.downloads)), "", "that would write over it")
 
     def zip(self, name, rows, mode=0o644):
         with zipfile.ZipFile(self.downloads / name, "w") as archive:
