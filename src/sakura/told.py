@@ -318,3 +318,18 @@ def measures(text: str) -> str | None:
             count = 1 if said in ("a", "an") else 0.5 if said.startswith("half a") else number(said)
             return f"{count:g} {match['of']} in {match['to']}".lower() if count else None
     return None
+
+
+_ERRANDS = re.compile(r"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<verb>call|phone|ring|text|email|write to|visit|pay|thank) (?P<whom>[^\d?:;]+)", re.I)
+
+
+def errands(text: str) -> list[str] | None:
+    """Several of a kind, each a task of its own: "I need to call the plumber, the dentist and my sister"."""
+    if not (match := _ERRANDS.fullmatch(re.sub(r"[.! ]+$", "", text.strip()))) or "," not in match["whom"] and " and " not in match["whom"]:
+        return None
+    each = [part.strip() for part in re.split(r",(?: and)? | and ", match["whom"]) if part.strip()]
+    ends = re.compile(r"\b(?:to|about|because|before|after|by|at|on|if|when|then|today|tomorrow|tonight|next|this|that|it|them|him|her|for|so|but|or|again|back)\b", re.I)
+    if not 2 <= len(each) <= 6 or any(ends.search(part) or len(part.split()) > 3 or not re.match(r"(?:the|my|our|[A-Z])", part) for part in each):
+        return None  # a day, a reason or another thing to do is in it
+    verb = match["verb"].lower()
+    return [f"{verb[:1].upper()}{verb[1:]} {part}" for part in each]

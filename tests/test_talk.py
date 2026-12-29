@@ -281,6 +281,22 @@ class Writing(Session):
         return PlanResult(self.status, answer=self.answer or self.text)
 
 
+class PastTheQuestionTests(TalkCase):
+    def test_what_was_done_is_told_past_an_open_question(self):
+        for told_ in ("I called the dentist.", "I sent the letter.", "I just met Ram."):
+            self.assertTrue(talk.TELLS.match(talk.words(told_)), told_)
+        for answer in ("I think so.", "I said ten.", "I would like that."):
+            self.assertFalse(talk.TELLS.match(talk.words(answer)), answer)
+
+    def test_files_that_were_changed(self):
+        now = datetime.now().astimezone()
+        rows = [{"name": name, "path": name, "at": (now - timedelta(days=days)).isoformat()} for name, days in (("a.txt", 0), ("b.txt", 0), ("c.txt", 1))]
+        for text, says in (("which of my files did I change today", "2 files, the newest first: a.txt, b.txt."), ("what files did i edit yesterday", f"One file: c.txt, at {now:%H:%M}.")):
+            found = everyday.meant(text, now.date())
+            self.assertEqual((found.capability, found.args["folder"], found.say({"items": rows})), ("files.recent", "all", says))
+        self.assertIn("No file in", found.say({"items": []}))
+
+
 class SlowlyTests(TalkCase):
     def test_said_again_slowly_only_this_once(self):
         talking = self.talk(session=Session())
@@ -2049,7 +2065,7 @@ class ApprovalTests(TalkCase):
         talking = self.talk("I read twenty pages of Sapiens today.", "Yes.")
         talking._all_mine = True
         self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), True)
-        self.assertEqual((self.mouth.spoken[-1], talking._after), ("Yes, or no?", ["I read twenty pages of Sapiens today."]))
+        self.assertEqual((self.mouth.spoken[-1], talking._after), ("I come to that next. But first: shall I? Yes, or no?", ["I read twenty pages of Sapiens today."]))
         for more in ("I must not forget the keys.", "I can't make it to yoga next week."):
             waiting = self.request("reminder.set", {"message": more, "when": "+2h"})
             talking = self.talk(more, "Yes.")

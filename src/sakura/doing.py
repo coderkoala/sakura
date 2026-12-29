@@ -427,7 +427,13 @@ def _dropped(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any
 PLACES = ("Downloads", "Desktop", "Documents", "Pictures")
 
 
+EVERYWHERE = "all"
+
+
 def _recent(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("folder") == EVERYWHERE:
+        items = [each for place in PLACES for each in _recent(ctx, {**args, "folder": place})["items"]]
+        return {"folder": "your folders", "items": sorted(items, key=lambda each: each["at"], reverse=True)[:10]}
     root = Path.home() / args.get("folder", "Downloads")
     ending, words = "." + args.get("ending", "").lower().lstrip("."), args.get("words", "").casefold().split()
     since, found, seen = time.time() - 86400 * args.get("days", 30), [], 0
@@ -835,7 +841,7 @@ def doing_capabilities() -> list[Capability]:
              lambda ctx, args, output: [f"- {_local(each['at'])}: {each['message']}{', every ' + each['every'] if each.get('every') else ''}" for each in output["items"]] or ["No reminder is set."],
              (("what reminders do I have", {}), ("show my reminders", {}), ("which reminders are set", {}), ("list my reminders", {}), ("what have you planned", {})), ("reminders", "reminder", "what is planned", "planned")),
         look("files.recent", "The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: \"the pdf I downloaded yesterday\". Names and times only.",
-             {"folder": ArgSpec("str", "which one, else Downloads", choices=PLACES), "ending": ArgSpec("str", "only this kind, such as pdf", pattern=r"\.?[A-Za-z0-9]{1,8}"),
+             {"folder": ArgSpec("str", "which one, or all, else Downloads", choices=(*PLACES, EVERYWHERE)), "ending": ArgSpec("str", "only this kind, such as pdf", pattern=r"\.?[A-Za-z0-9]{1,8}"),
               "words": ArgSpec("str", "only names with these words", max_length=100), "days": ArgSpec("int", "not older than this, else 30", min_value=1, max_value=3660)},
              "read names of files", _recent, lambda ctx, args, output: [f"- {each['name']} ({_local(each['at'])}): {each['path']}" for each in output["items"]] or [f"Nothing like that is in {output['folder']}."],
              (("what did I download last", {}), ("show my latest downloads", {}), ("what did I download today", {"days": 1})), ("downloaded", "download", "newest file", "latest file", "recent files", "screenshot")),

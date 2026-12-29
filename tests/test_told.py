@@ -210,10 +210,21 @@ class KeptTests(Spoken):
         self.assertIsNone(told.measures("How many people live in Nepal?"))
 
     def test_a_sum_that_was_half_heard_is_not_noted(self):
-        for text in ("I paid the electricity bill today,<unk>300 rupees.", "I spent<unk>300 rupees on lunch."):
+        for text in ("I paid the electricity bill today,<unk>300 rupees.", "I spent<unk>300 rupees on lunch.", "I paid the electricity bill today,<unk>300."):
             self.talking.answer(talk.tidy(text))
-        self.assertEqual((len(self.session.asked), self.app.captures.export_expenses()), (2, []))
+        self.assertEqual((len(self.session.asked), self.app.captures.export_expenses()), (3, []))
         self.assertEqual([talk.tidy(each) for each in ("Say it's lower.", "How long? Until 6 pm.", "Sakura<unk>45 plus 3")], ["Say it slower.", "How long until 6 pm.", "Sakura 45 plus 3"])
+
+    def test_several_errands_are_tasks_of_their_own(self):
+        self.assertEqual(self.talking.answer("I need to call the plumber, the dentist and my sister."), "On your to do list, 3 things: call the plumber, call the dentist, call my sister.")
+        self.assertIn("dentist", self.talking.answer("I called the dentist."))
+        self.assertEqual([each["title"] for each in self.app.records.list("task") if not each["closed_at"]], ["Call the plumber", "Call my sister"])
+        self.talking.answer("I have to email Ram and Asha.")
+        self.talking.answer("Undo that.")
+        self.assertEqual(len([each for each in self.app.records.list("task") if not each["closed_at"]]), 2)  # both are taken back
+        self.assertEqual(self.session.asked, [])
+        for text in ("I need to call the plumber and wait.", "I need to call Ram and Asha tomorrow.", "I need to call the plumber.", "I have to call Ram and tell him about it."):
+            self.assertIsNone(told.errands(text), text)
 
     def test_what_the_most_money_went_to(self):
         self.assertEqual(self.talking.answer("What did I spend the most on this month?"), "No spending is written down for this month.")

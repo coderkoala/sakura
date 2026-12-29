@@ -337,6 +337,8 @@ class DoingTests(unittest.TestCase):
         self.assertEqual([each["name"] for each in self.ask("files.recent", ending=".pdf", words="old", days=60).output["items"]], ["old.pdf"])
         self.assertNotIn("id_rsa", str(self.ask("files.recent").output))
         self.assertEqual(self.ask("files.recent", folder="Pictures").output["items"], [])
+        self.assertIn("new.PDF", [each["name"] for each in self.ask("files.recent", folder="all").output["items"]])
+        self.assertNotIn("id_rsa", str(self.ask("files.recent", folder="all").output))
         self.assertNotEqual(self.ask("files.recent", folder="../.ssh").status, "succeeded")
 
     def test_times_as_people_say_them(self):

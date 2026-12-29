@@ -117,7 +117,6 @@ SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
     (r"\bto morrow\b", "tomorrow"),
     (r"^say it's (?:slower|lower)(?=[.!]?$)", "Say it slower"),
     (r"^how long\? until\b", "How long until"),
-    (r"<unk>(?=\d[\d,.]* ?(?:rupees|rs|npr)\b)", " … "),  # a part of a sum was not heard, and "300" may have been 2,300: nothing is noted without asking
     (r"(?:, ?|(?<= )|^)(?:let'?s say|let us say|shall we say|you know), ?", " "),  # "for, let's say, ten minutes"; not "let's say ten"
     (r"^((?:please |so |ok(?:ay)?,? )?(?:can|could|would|will) you)(?:,| (?:um+|uh+)\b,?)+", r"\1"),
     (r"^(?:it|is|it's) spent (?=\d|[a-z]+ (?:hundred|thousand|rupees)\b)", "I spent "),
@@ -171,6 +170,8 @@ def in_rupees(text: str) -> tuple[str, str]:
 def tidy(text: str) -> str:
     """What the recogniser wrote, as somebody would have typed it."""
     text = text.replace("’", "'")
+    if re.search(r"\b(?:paid|pay|spent|costs?|lent|borrowed|owes?|bought|bill)\b", text, re.I):
+        text = re.sub(r"<unk>(?=\d)", " … ", text)  # a part of a sum was not heard, and "300" may have been 2,300: nothing is noted without asking
     text = re.sub(r"^" + FILLERS.pattern, "", text, flags=re.I)
     for slip, right in SLIPS:
         text = slip.sub(right, text)
@@ -354,7 +355,7 @@ REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does 
 IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?|(?:please )?(?:undo|take back) (?:it|that)(?: please)?")  # short, and still a request of its own
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
-TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
+TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:called|texted|emailed|met|visited|cleaned|watered|washed|cooked|booked|ordered|sold|renewed|fixed|sent|returned|picked up)\b(?: \S+)+|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
 QUESTION = re.compile(r"(?:and |but |so )?(?:what|when|where|who|whose|which|why|how|is|are|was|were|do|does|did|am|have i|has)\b")
 ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i(?! need an?\b)|that|it)\b")  # somebody who begins like this speaks about the question
@@ -990,9 +991,9 @@ class Talk:
                 return False if self.withdrawn.is_set() else decision
             finally:
                 self._at_screen = False
-        again = False
+        again = later = False
         for attempt in self._tries():
-            question = f"{'Still open: ' if self._again else ''}{about.rstrip('.')}. Shall I?" if attempt == 0 or again else "Yes, or no?"
+            question = f"{'Still open: ' if self._again else ''}{about.rstrip('.')}. Shall I?" if attempt == 0 or again else "I come to that next. But first: shall I? Yes, or no?" if later else "Yes, or no?"
             token, self._token = self._token, None  # now a "no" is an answer and not a stop
             try:
                 self._asking, self._early = True, False
@@ -1033,9 +1034,10 @@ class Talk:
                 return said
             again = self._read_again = bool(WHAT.fullmatch(words(asked or heard)) or READS_IT.fullmatch(words(asked or heard)))
             if not asked and self._all_mine and TELLS.match(words(heard)):
+                later = True
                 self._after.append(tidy(heard))  # "I read twenty pages today": no answer, and not lost
             other = asked or (heard if self._all_mine and (REQUESTS.match(words(heard)) or IT.fullmatch(words(heard))) else "")
-            if other and not again and (len(other.split()) > 2 or IT.fullmatch(words(other))) and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
+            if other and not again and (len(other.split()) > 2 or IT.fullmatch(words(other)) or re.fullmatch(r"(?:what|who|where|when|how)(?:'s| is) (?!(?:that|this|it|he|she|wrong|up)\b)\w+", words(other))) and not ANSWERS.match(words(other)):  # something else, with her name or in a conversation: that is no yes, and it is not lost
                 if QUESTION.match(words(other)) and not self._again and hasattr(self.session, "take_up"):  # only a question in between: what was asked is not off the table
                     self.ears.say(["We'll come back to that."])
                     self._unanswered = (str(payload.get("capability_id") or ""), dict(payload.get("args") or {}), f"Done: {about.rstrip('.')}.")
@@ -1425,6 +1427,13 @@ class Talk:
             return self._worn_out()
         if (asked := told.measures(text)) and (made := answer_now(self.app, asked)):
             return re.sub(r"\d+\.\d+", lambda each: f"{float(each[0]):.4g}" if float(each[0]) < 1000 else f"{float(each[0]):,.0f}", made.answer)
+        if (errands := told.errands(text)) and has("records.add"):
+            for index, each in enumerate(errands):
+                if (answer := self._now("records.add", {"kind": "task", "title": each}, "")) != "":
+                    self._steps = max(1, index)
+                    return answer if index == 0 else f"Only the first {index} of {len(errands)} are noted. {answer or 'The next one needs a yes on the screen.'}"
+            self._steps = len(errands)
+            return f"On your to do list, {len(errands)} things: {', '.join(each[:1].lower() + each[1:] for each in errands)}."
         if SAD.fullmatch(words(text)):  # nobody who says this wants to give a number
             return "I am sorry to hear that. Do you want to tell me about it?"
         if waits := told.until(text, datetime.now()):

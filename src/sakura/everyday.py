@@ -40,7 +40,7 @@ BILLS = re.compile(r"(?:what|which) bills (?:are due|do i have(?: to pay)?|do i 
 DUE = re.compile(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| payment)? due|when do i (?:have|need) to pay (?:the |my |our )?(?P<what2>[\w' -]{2,40}?)(?: bill)?")
 REMINDERS = re.compile(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
 LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?")
-TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)|what (?:do i|have i)(?: still)? (?:have |need |got )to do(?: still)?|what do i still need to do")
+TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|what (?:should|do|can) i do (?:first|next)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)|what (?:do i|have i)(?: still)? (?:have |need |got )to do(?: still)?|what do i still need to do")
 SLEPT = re.compile(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much )?(?:do|did|have) i (?:been )?(?:sleep|sleeping|slept)(?: lately| recently| this week| these days)?)(?: lately| recently| this week| these days)?")
 PACKING = re.compile(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
 BUY = re.compile(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
@@ -110,7 +110,7 @@ def finished(text: str, titles: list[str]) -> str | None:
     match = re.fullmatch(r"(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |now |finally )*(?P<verb>[a-z]+) (?P<what>[^?]+)", " ".join(re.sub(r"[,.!]", " ", text.lower().replace("’", "'")).split()))
     if match is None or re.search(r"\b(?:not|never|half|almost|nearly|started|and|but|if|when)\b", text.lower()):
         return None
-    small = {"my", "the", "a", "an", "our", "with", "now", "already", "today", "of", "to", "for"}
+    small = {"my", "the", "a", "an", "our", "with", "now", "already", "today", "of", "to", "for", "too"}
     said = set(match["what"].split()) - small
     fits = []
     for title in titles:
@@ -236,6 +236,23 @@ def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
         if not sums:
             return "No debt of yours is written down." if mine else "Nobody owes you anything, as far as it is written down."
         return "\n".join(f"You owe {name} {left:,g} rupees." if mine else f"{name} owes you {left:,g} rupees." for name, left in sums.items())
+    return say
+
+
+CHANGED = re.compile(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:work on|change|edit)(?: (?P<when2>today|yesterday|this week))?")
+
+
+def _changed(when: str, today: date) -> Callable[[dict[str, Any]], str | None]:
+    first, last = {"today": (today, today), "yesterday": (today - timedelta(days=1),) * 2}.get(when, (today - timedelta(days=6), today))
+
+    def say(output: dict[str, Any]) -> str | None:
+        rows = [(datetime.fromisoformat(each["at"]).astimezone(), each) for each in output["items"]]
+        rows = [(at, each) for at, each in rows if first <= at.date() <= last]
+        if not rows:
+            return f"No file in Downloads, Desktop, Documents or Pictures was changed {when}."
+        if len(rows) == 1:
+            return f"One file: {rows[0][1]['name']}, at {rows[0][0]:%H:%M}."
+        return f"{len(rows)}{' or more' if len(output['items']) == 10 else ''} files, the newest first: " + ", ".join(each["name"] for _at, each in rows[:5]) + (f", and {len(rows) - 5} more." if len(rows) > 5 else ".")
     return say
 
 
@@ -546,6 +563,9 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.list", {"kind": "owed"}, _debts(bool(match["mine"])))
     if match := THERE.fullmatch(plain):
         return _there(match)
+    if match := CHANGED.fullmatch(plain):
+        when = match["when"] or match["when2"] or "today"
+        return Everyday("files.recent", {"folder": "all", "days": {"today": 1, "yesterday": 2}.get(when, 7)}, _changed(when, today))
     if match := SPENDING.fullmatch(plain):
         when = match["when"] or match["when2"] or "today"
         if when == "this month":
