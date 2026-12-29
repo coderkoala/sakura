@@ -315,7 +315,7 @@ _AND = re.compile(r"(?:oh |yes |yeah |okay |ok )*and (?!(?:yes|yeah|no|so|then|t
 _ALSO = re.compile(r"(?:oh |okay |ok )*and (?:also |then )?(?:remind me|put|add|set|invite|tell|write|send|call) .*\b(?:it|that|him|her|them|before|after|then|there)\b.*")  # "and remind me an hour before it"
 _INSTEAD = re.compile(r"(?:oh |no |sorry |wait )*(?:actually|i mean|i meant|no wait|correction)(?: \S+){3,}")  # "actually her birthday is the sixth"
 AMENDS = re.compile(
-    r"(?:at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|also|plus|(?:take|leave) (?:out .+|.+ (?:off|out)(?: again)?)$|remove|drop|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|(?:it|that) (?:was|got|has been|will be)\b(?=.*(?:\d|\bmoved|\bchanged|\binstead|\bcancell?ed|day\b|\btomorrow|\bhundred|\bthousand))|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
+    r"(?:(?:move|push|shift|bring|put) (?:it|that|this) (?:to|by|forward|back|on)|at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|also|plus|(?:take|leave) (?:out .+|.+ (?:off|out)(?: again)?)$|remove|drop|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|(?:it|that) (?:was|got|has been|will be)\b(?=.*(?:\d|\bmoved|\bchanged|\binstead|\bcancell?ed|day\b|\btomorrow|\bhundred|\bthousand))|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
 # A no with something after it that was not understood, such as "no, it can" for "no, at ten". "No, thanks" is only a no.
 NOT_THIS = re.compile(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
@@ -338,14 +338,14 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell me|print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |remember (?:that|to|my|the|where|when) |every (?:day|morning|evening|week\w*|\w+day) |stop (?:telling|showing) me |stop the )")
+REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell \w+ |give me|email |mail |message |pick a|flip a|roll a|recommend |suggest |explain |calculate |summari[sz]e |log |order |book |look up |look for |change (?:the|my) |buy |check (?:my|the|if|whether) |i need an? |print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |remember (?:that|to|my|the|where|when) |every (?:day|morning|evening|week\w*|\w+day) |stop (?:telling|showing) me |stop the )")
 IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?|(?:please )?(?:undo|take back) (?:it|that)(?: please)?")  # short, and still a request of its own
 MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
 TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
 NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
 QUESTION = re.compile(r"(?:and |but |so )?(?:what|when|where|who|whose|which|why|how|is|are|was|were|do|does|did|am|have i|has)\b")
-ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i|that|it)\b")  # somebody who begins like this speaks about the question
+ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i(?! need an?\b)|that|it)\b")  # somebody who begins like this speaks about the question
 
 
 def answer_of(text: str) -> bool | None:
@@ -927,6 +927,12 @@ class Talk:
             while waits and self._waking is not None and self._waking.is_alive() and not token.is_cancelled():
                 self._waking.join(0.05)
         result = self.session.ask(text, cancel_token=token)
+        if result.status == "model_unavailable" and not (result.model_start or {}).get("ok") and not self._shown and not token.is_cancelled():
+            healthy = False
+            with suppress(Exception):
+                healthy = bool(self._provider().health().ok)
+            if healthy:  # it runs: one connection was lost, and that is no reason to say that it does not
+                return self.session.ask(text, cancel_token=token)
         if result.status != "model_unavailable" or not (result.model_start or {}).get("ok"):
             return result
         self._told_to_wait = True
@@ -1510,6 +1516,14 @@ class Talk:
             due = [each for each in self.app.records.list("bill") if not each["closed_at"] and set(what.split()) <= set(each["title"].lower().split())]
             if len(due) == 1:
                 return self._now("records.log", {"what": str(due[0]["id"])}, f"Noted: {due[0]['title'][:1].lower()}{due[0]['title'][1:]}, paid.")
+        medicines = {each["title"].lower(): each for each in self.app.records.list("medicine") if not each["closed_at"]}
+        if (dose := told.took(text, set(medicines))) and has("records.log"):
+            what, count = dose
+            kept = medicines.get(what.lower())
+            done = self._now("records.log", {"what": str(kept["id"]) if kept else what, **({"value": f"{count:g}"} if count != 1 else {}), **({} if kept else {"kind": "medicine"})}, "")
+            return done if done != "" else f"Noted: {kept['title'] if kept else what.lower()}{f', {count:g} of them' if count != 1 else ''}, taken at {datetime.now():%-H:%M}."
+        if (what := told.last_dose(text, set(medicines))) is not None:
+            return self._last_dose(what, medicines.get(what.lower()))
         if (did := told.counted(text)) and has("records.log"):
             return self._counted(*did)
         if (what := told.went(text)) and has("records.log"):
@@ -1583,6 +1597,16 @@ class Talk:
             return f"It is {-away} day{'' if away == -1 else 's'} late: it was due on {day:%A %-d %B}."
         when = {-1: "yesterday", 0: "today", 1: "tomorrow"}.get(away, f"on {day:%A %-d %B}")
         return f"{'The last time was' if which == 'last' else 'Next'} {when}{f', {-away} days ago' if away < -1 else ''}."
+
+    def _last_dose(self, what: str, kept: dict[str, Any] | None) -> str:
+        entries = self.app.records.log_of(kept["id"]) if kept else []
+        if not entries:
+            return f"No {what.lower()} is noted here. That does not mean that you took none."
+        last = max(entries, key=lambda each: (each["on_date"], each["created_at"]))
+        noted, day = datetime.fromisoformat(last["created_at"]).astimezone(), date.fromisoformat(last["on_date"])
+        when = {0: "Today", -1: "Yesterday"}.get((day - city_today()).days, f"On {day:%A %-d %B}")
+        today = sum(each["value"] or 1 for each in entries if each["on_date"] == city_today().isoformat())
+        return f"{when}{f' at {noted:%-H:%M}' if noted.date() == day else ''}: {what.lower()}." + (f" That makes {today:g} today." if today > 1 else "")
 
     def _went(self, what: str) -> str | None:
         kept = self._measure(what)

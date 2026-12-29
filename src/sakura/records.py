@@ -577,7 +577,7 @@ class RecordStore:
         cursor = self.db.conn.execute(
             "INSERT INTO records(kind, title, fields_json, due_on, every, closed_at, created_at, updated_at) VALUES(?,?,?,?,?,NULL,?,?)",
             (known.id, title, json.dumps(values, ensure_ascii=False, sort_keys=True), first.isoformat() if first else None,
-             parse_every(every or known.every) if (every or known.every) else "", now, now))
+             "" if every == "never" else parse_every(every or known.every) if (every or known.every) else "", now, now))
         self.db.conn.commit()
         return self.get(int(cursor.lastrowid), day)
 
@@ -1036,7 +1036,8 @@ def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         if (new.id if new else found["kind"]) == "reading":
             args = _pages(args, found)
     if new:
-        made = _guard(lambda: _store(ctx).add(new.id, args["what"]))
+        # One paracetamol is no treatment: without a rhythm that was said, nobody is told tomorrow to take it again.
+        made = _guard(lambda: _store(ctx).add(new.id, args["what"], **({"every": "never"} if new.id == "medicine" else {})))
         try:
             return {"item": _guard(lambda: _store(ctx).log(made["id"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
         except CapabilityError:

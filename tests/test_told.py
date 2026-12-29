@@ -181,6 +181,20 @@ class KeptTests(Spoken):
         self.assertIn("5 days ago", self.talking.answer("When did I last water the plants?"))
         self.assertEqual((len(kept), self.session.asked), (2, []))
 
+    def test_a_medicine_is_noted_with_its_time(self):
+        self.assertIn("does not mean that you took none", self.talking.answer("When did I last take a paracetamol?"))
+        self.assertRegex(self.talking.answer("I took a paracetamol."), r"^Noted: paracetamol, taken at \d+:\d\d\.$")
+        self.assertRegex(self.talking.answer("I took two paracetamol tablets."), r"^Noted: Paracetamol, 2 of them, taken at ")
+        self.assertRegex(self.talking.answer("When did I last take paracetamol?"), r"^Today at \d+:\d\d: paracetamol\. That makes 3 today\.$")
+        [kept] = self.app.records.list("medicine")
+        self.assertEqual((kept["every"], kept["next_due"]), ("", None))  # nobody is told tomorrow to take it again
+        self.app.records.add("medicine", "Amlodipine")
+        self.assertRegex(self.talking.answer("I took my amlodipine."), "^Noted: Amlodipine, taken at ")
+        self.assertIsNotNone(next(each for each in self.app.records.list("medicine") if each["title"] == "Amlodipine")["next_due"])  # this one is daily
+        for text in ("I took a photo.", "I took the bus.", "I took two days off."):
+            self.assertIsNone(told.took(text, {"amlodipine"}), text)
+        self.assertEqual(self.session.asked, [])
+
     def test_what_is_no_chore(self):
         for text in ("Water the plants every Monday.", "Feed the cat every day.", "Check my mail every ten minutes.", "Remind me to water the plants every three days."):
             self.assertIsNone(told.chore(text), text)

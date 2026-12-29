@@ -632,6 +632,13 @@ class ConversationTests(TalkCase):
         self.assertIn("I am starting it", self.mouth.spoken[0])
         self.assertEqual(self.mouth.spoken[1], "Two.")
 
+    def test_one_lost_connection_to_a_healthy_model_is_not_told(self):
+        session, provider = self.model_that_starts(False, health=(True,))
+        talking = self.talk("What is one and one?", "Goodbye.", session=session)
+        with mock.patch.object(talking, "_provider", return_value=provider):
+            talking.converse()
+        self.assertEqual((len(session.asked), self.mouth.spoken[0]), (2, "Two."))
+
     def test_a_model_that_cannot_start_is_said_in_plain_words(self):
         session, provider = self.model_that_starts(False)
         talking = self.talk("What is one and one?", "Goodbye.", session=session)
@@ -1262,7 +1269,8 @@ class OwnDayTests(TalkCase):
     def test_a_medicine_that_is_known(self):
         self.app.records.add("medicine", "Vitamins")
         talking, answer, session = self.answers(first="I took my vitamins.")
-        self.assertEqual((answer, session.asked), ("Noted: Vitamins, taken.", []))
+        self.assertRegex(answer, r"^Noted: Vitamins, taken at \d+:\d\d\.$")
+        self.assertEqual(session.asked, [])
         self.assertEqual(talking.answer("Undo that."), "Undone: log that Vitamins was taken.")
         _talking, _answer, session = self.answers(first="I took the bus.")
         self.assertEqual(len(session.asked), 1)
@@ -1938,6 +1946,16 @@ class ApprovalTests(TalkCase):
                 self.assertRegex(self.mouth.spoken[-1], r"^Done: remind you .*tea")
                 self.assertEqual((taken, talking._unanswered, talking._again), ([("reminder.set", "tea", True)], None, False))
 
+    def test_a_request_is_no_answer(self):
+        """They were lost: she only said "Yes, or no?"."""
+        waiting = self.request("reminder.set", {"message": "tea", "when": "+2h"})
+        payload = self.talk("x").session.approval_payload(self.app.approvals.get(waiting.approval_id))
+        for text, changes in (("Give me a recipe for lentil soup.", False), ("Tell Asha I'll be late.", False), ("Move it to Wednesday.", True), ("Recommend a good book.", False), ("I need a list for the trip.", False)):
+            talking = self.talk(text)
+            talking._all_mine = True
+            self.assertIs(talking.approve(payload), False)
+            self.assertEqual((talking._next, talking._changes), (text, changes))
+
     def test_a_fault_in_an_instant_answer_does_not_end_the_conversation(self):
         talking = self.talk("x")
         with mock.patch.object(talking, "_at_once", side_effect=TypeError("boom")):
@@ -2132,6 +2150,12 @@ class EarsTests(unittest.TestCase):
         self.assertTrue(talk.REQUESTS.match("where did i park"))
         for said in ("where", "the weather is nice", "yes please"):
             self.assertFalse(talk.REQUESTS.match(said) and len(said.split()) > 2 and not talk.ANSWERS.match(said), said)
+
+    def test_remember_is_a_note_when_it_belongs_nowhere_else(self):
+        for text, wanted in (("Remember that the spare key is with Hari.", "The spare key is with Hari."), ("Please remember that my shoe size is 42.", "My shoe size is 42."), ("Remember to call Asha.", None),
+                             ("Remember that I have a meeting on Friday.", None), ("Remember that Asha's birthday is May 3.", None), ("Remember that I lent Ram 500.", None), ("Remember that she likes tea.", None),
+                             ("Remember that my password is momo.", None), ("Remember that Asha's number is 9841234567.", None), ("Do you remember that film?", None)):
+            self.assertEqual(said.note(text), wanted, text)
 
     def test_a_note_is_a_note(self):
         for text, wanted in (("Take a note that the plumber comes on Fridays.", "The plumber comes on Fridays."), ("Note: the gate code changed", "The gate code changed."), ("Make a note, the drill is at Hari's please", "The drill is at Hari's."),

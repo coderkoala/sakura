@@ -274,6 +274,7 @@ def _feast(name: str) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
+WHO_HAS = re.compile(r"who has (?:the|my|our) (?P<what>[\w' -]{2,40})")
 LAST_NOTE = re.compile(r"(?:read|show|tell)(?: me)? (?:my|the) (?:last|latest|newest|most recent) note|what (?:was|is) (?:my|the) (?:last|latest|newest|most recent) note")
 
 
@@ -567,6 +568,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _page)
     if REMINDERS.fullmatch(plain):
         return Everyday("reminder.list", {})
+    if match := WHO_HAS.fullmatch(plain):
+        return Everyday("lookup.find", {"query": match["what"]}, lambda output: next((f"{each['text']}" for each in output["results"] if each["kind"] in ("note", "memory", "record")), None))
     if LAST_NOTE.fullmatch(plain):
         return Everyday("memory.saved", {}, lambda output: f"Your last note: {output['notes'][0]['content']}" if output["notes"] else None)
     if BUY.fullmatch(plain):

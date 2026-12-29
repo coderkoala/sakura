@@ -166,9 +166,17 @@ NOTE = re.compile(r"(?:please |can you |could you )?(?:(?:take|make|save|write d
 _NO_NOTE = re.compile(r"\b(?:spent|paid|owes?|owed|lent|borrowed|remind)\b", re.I)
 
 
+# "Remember that the spare key is with Hari." What has a day, a time or a number in it may belong into the calendar, a list or the contacts: that is for the model.
+KEEP = re.compile(r"(?:please |can you |could you )?(?:remember|keep in mind|don't forget)(?: that|:) ?(?P<what>\S.{4,300})", re.I)
+_ELSEWHERE = re.compile(r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|today|tonight|tomorrow|yesterday|every|weekly|daily|monthly|o'?clock|[ap]m|noon|january|february|march|april|june|july|august|september|october|november|december|"
+                        r"birthday|phone|bill|due|meeting|appointment|have to|need to|must|should|password|pin|code|it|this|these|those|he|she|they|him|them)\b|\d:\d\d|\d{7,}", re.I)
+
+
 def note(text: str) -> str | None:
     """What is to be noted in "take a note that the plumber comes on Fridays". A model makes a weekly reminder of that."""
     match = NOTE.fullmatch(text.strip())
+    if match is None and (match := KEEP.fullmatch(text.strip())) and _ELSEWHERE.search(match["what"]):
+        return None
     if match is None or _NO_NOTE.search(match["what"]) or text.rstrip().endswith("?"):
         return None
     what = re.sub(r"(?:,? please)?[.!]*$", "", match["what"].strip(), flags=re.I)

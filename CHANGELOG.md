@@ -19,6 +19,9 @@
 - Told in passing, kept at once: "Asha's number is 984 123 4567", "her birthday is on March 12th", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill". A name that is new is asked for first.
 - "Remind me every month on the 5th to pay the rent" is set at once, for nine in the morning unless you say when.
 - A list for a dish gets all of its things in one go, and nothing is ticked off a list on which it is not. Sakura's own practice questions are no longer taken for your files.
+- "Remember that the spare key is with Hari" is asked about at once, without the model. One lost connection to a model that runs is tried again and not told as "not running".
+- While "Shall I?" is open, "give me a recipe", "tell Asha …" and "move it to Wednesday" are understood as requests. Before, they were lost.
+- "I took a paracetamol" is noted with its time, and "when did I last take a paracetamol?" says when and how many today. What was taken once is no longer due every day; a medicine that was added as such still is.
 - Who asks a question instead of answering "Shall I?" gets the answer, and then she comes back to what she had asked, once. A fault in an instant answer no longer ends the conversation.
 - With the first chore she offers to tell you every morning what is due.
 - Chores: "water the plants every three days", "I watered the plants", "when do I have to water them again?" are kept and answered at once. "By March" is before March begins.

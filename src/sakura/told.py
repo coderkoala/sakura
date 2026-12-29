@@ -194,3 +194,29 @@ def the_chore(what: str, titles: list[str]) -> str | None:
     else:
         fits = [each for each in titles if set(each.lower().split()) - small == set(said)]
     return fits[0] if len(fits) == 1 else None
+
+
+_MEDICINES = r"paracetamol|ibuprofen|aspirin|cetirizine|antibiotics?|omeprazole|pantoprazole|metformin|loratadine|naproxen|cetamol|flexon|vitamin [a-z]\d*|vitamins?|painkillers?|cough syrup|antacids?"
+_TOOK = re.compile(rf"i(?:'ve| have)? (?:just |already )?(?:took|taken|had) (?:(?P<n>{_COUNT[4:-1]}) |my |the |some )?(?:more )?(?P<what>[a-z][\w -]*?)(?: (?:tablet|pill|capsule)s?)?(?: (?:today|now|just now|this morning))?")
+_DOSE = re.compile(rf"when did i (?:last )?(?:take|have) (?:(?:an?|my|the|some) )?(?P<what>[a-z][\w -]*?)(?: (?:tablet|pill)s?)?(?: last)?")
+
+
+def _medicine(what: str, kept: set[str]) -> str | None:
+    for name in (what, what.removesuffix("s")):
+        if name in kept or re.fullmatch(_MEDICINES, name):
+            return name[:1].upper() + name[1:]
+    return None
+
+
+def took(text: str, kept: set[str]) -> tuple[str, float] | None:
+    """A medicine that is known, or on record here, and how many: "I took two paracetamols"."""
+    match = _TOOK.fullmatch(_plain(text))
+    if match is None or (what := _medicine(match["what"], kept)) is None:
+        return None
+    n = match["n"] or "1"
+    return what, float(n) if n[0].isdigit() else 1.0 if n in ("a", "an", "another") else float(number(n) or 1)
+
+
+def last_dose(text: str, kept: set[str]) -> str | None:
+    match = _DOSE.fullmatch(_plain(text).rstrip("?"))
+    return _medicine(match["what"], kept) if match else None
