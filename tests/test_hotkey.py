@@ -64,6 +64,14 @@ class HotkeyCoreTests(unittest.TestCase):
         self.assertIn("It is", "".join(chunks))
         self.assertEqual(model.requests, [])
 
+    def test_the_owners_name_is_asked_about_without_the_model(self):
+        for agrees, kept in ((False, []), (True, ["The user's name is Kiran Shrestha."])):
+            app, model = self.app([{"content": "should not be called"}])
+            session = hotkey.HotkeySession(app, approval_callback=lambda payload, agrees=agrees: agrees)
+            result = session.ask("My name is Kiran Shrestha.")
+            self.assertEqual(result.answer if agrees else result.status, "Nice to meet you, Kiran. I'll remember your name." if agrees else "denied")
+            self.assertEqual(([each["content"] for each in app.memory.list("user")], model.requests), (kept, []))
+
     def test_the_model_knows_what_was_answered_without_it_but_not_the_words_of_others(self):
         app, model = self.app([{"content": "Which one?"}])
         session = hotkey.HotkeySession(app)

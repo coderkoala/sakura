@@ -59,6 +59,8 @@ A few things run as soon as you say them, like a key on the keyboard. Each is ha
 - "I drank two glasses of water", "I ran 5 km", then "how much water did I drink today?"
 - "Asha's number is 984 123 4567", "the electricity bill of 2300 rupees is due on January 10th", "I paid the electricity bill"
 - "How do you say where is the hospital in Nepali?": the Nepali voice says it
+- "My name is Kiran": she keeps it after a yes, and signs letters with it
+- "Search the web for momo recipes": the results open in your browser
 - "Why is there no sound?", "play the sound through the headphones"
 - Two small things in one sentence: "add milk to my shopping list and remind me to buy it at six"
 - "Set a timer for ten minutes". It rings like a reminder, to the second

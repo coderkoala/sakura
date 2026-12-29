@@ -1922,6 +1922,16 @@ class ApprovalTests(TalkCase):
         self.assertEqual(talk.in_a_row("Shopping:\n- tea\n- sugar"), "Shopping: tea and sugar.")
         self.assertEqual(talk.in_a_row("Hello.\n- tea\n- sugar"), "Hello.\n- tea\n- sugar")
 
+    def test_cancel_the_dentist_is_no_answer_about_a_reminder_for_it(self):
+        day = date.today() + timedelta(days=3)
+        self.app.executor.execute("calendar.add_event", {"summary": "Dentist", "start": f"{day}T16:00", "end": f"{day}T17:00"}, actor="user", source="deterministic", ctx=self.app.executor.context())
+        waiting = self.request("reminder.set", {"message": "Dentist at 16:00", "when": "+2h"})
+        for text, wanted in (("Cancel the dentist.", "Cancel the dentist."), ("Cancel the reminder.", "")):
+            talking = self.talk(text)
+            talking._all_mine = True
+            self.assertIs(talking.approve(talking.session.approval_payload(self.app.approvals.get(waiting.approval_id))), False)
+            self.assertEqual(talking._next or "", wanted)
+
     def test_cancel_the_alarm_is_no_answer_when_the_alarm_would_go_on(self):
         """She said "Okay, I won't do that" about moving it, and it rang."""
         moves, sets, meets = ({"capability_id": each} for each in ("reminder.move", "reminder.set", "calendar.add_event"))

@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import sites
 from .contacts import city_today
-from .everyday import closest, meant
+from .everyday import Everyday, closest, meant
 from .said import foreign_money
 from .capabilities import ArgSpec, Capability, CapabilityError
 
@@ -408,6 +409,8 @@ def _on_lists(app: Any) -> list[str]:
 def _everyday(app: Any, text: str, started: float) -> InstantAnswer | None:
     """A question of every day. None when it is none, or when nothing was found that it could be about."""
     asked = meant(text, city_today())
+    if asked is None and not (app.web and app.web.enabled) and (site := sites.on_the_web(text)):
+        asked = Everyday("programs.site", site)
     if asked is None or not app.registry.has(asked.capability):
         return None
     ctx, capability = app.executor.context(), app.registry.get(asked.capability)

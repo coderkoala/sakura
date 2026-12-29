@@ -96,3 +96,15 @@ def asked(text: str) -> dict[str, Any] | None:
             continue
         return {"site": SITES[key][0], "search": search}
     return None
+
+
+_WEB = re.compile(r"(?:(?:do a |make a )?(?:web|internet|online) search for|(?:search|look|browse)(?: on)? (?:the (?:web|internet|net)|online) for|(?:search for|search|look for|look up|find|find me) (?P<first>.+) (?:on the (?:web|internet|net)|online)) ?(?P<search>.*)", re.I)
+
+
+def on_the_web(text: str) -> dict[str, Any] | None:
+    """ "Search the web for cheap flights to Delhi", when Sakura may not search herself: the results open in the browser."""
+    match = _WEB.fullmatch(_POLITE.sub("", " ".join(text.replace("’", "'").split())))
+    if match is None or bool(match["first"]) == bool(match["search"]):
+        return None
+    search = (match["first"] or match["search"]).strip(" ,\"“”")
+    return None if not search or len(search) > 150 or _MORE.search(search) else {"site": "DuckDuckGo", "search": search}

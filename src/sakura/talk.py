@@ -379,6 +379,18 @@ def ends_a_habit(text: str) -> bool:
     return said.no_longer(text) is not None
 
 
+def own_name(app: Any) -> str:
+    """The owner's name, when they told it."""
+    notes = [each["content"] for each in app.memory.list("user", include_sensitive=False) if each["content"].startswith(told.MY_NAME)] if app.memory else []
+    return notes[-1].removeprefix(told.MY_NAME).rstrip(". ") if notes else ""
+
+
+def without_gaps(text: str) -> str:
+    """ "[Your address]" on a line of its own is for the eye. In a sentence it is said without its brackets: "Dear landlord"."""
+    text = re.sub(r"(?m)^[ \t]*(?:\[[A-Za-z][A-Za-z ,'’/-]{1,60}\][ \t,.]*)+$\n?", "", text)
+    return re.sub(r"\[(?:the |insert |recipient(?:'s|’s)? )?([A-Za-z][A-Za-z ,'’/-]{1,60}?)(?:(?:'s|’s)? name)?\](?!\()", lambda each: each[1].lower(), text, flags=re.I)
+
+
 def cancels_another(text: str, payload: dict[str, Any], about: str) -> bool:
     """Whether "cancel the alarm" is no answer but a request: what is asked about is something else, or only a change of an alarm that is there and would go on."""
     match = CANCELS.fullmatch(words(text))
@@ -427,7 +439,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"!?\[([^\]]+)\]\([^)]+\)", r"\1", text)
     if not whole:
         text = re.sub(r"(?: ?\[ *\d+\])+", "", text)
-        text = _shorter(text)
+        text = _shorter(without_gaps(text))
         text = re.sub(r"\b([Tt])he (?:user|owner)(?:'s|’s)(?=\s)", lambda each: "Your" if each[1] == "T" else "your", text)  # a note, as it was kept
         text = re.sub(r"([\u0900-\u097f][?।!]?) ?\([a-z][a-zā-ỹ' ?-]*\)", r"\1", text)  # how it is read: the Nepali voice says it right
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
@@ -697,6 +709,7 @@ class Talk:
         self._last_file: Path | None = None
         self._reminded: dict[str, Any] | None = None  # the reminder or alarm that was set last without the model
         self._timed = False  # the last thing that was said set a timer
+        self._entries: set[str] = set()  # what is in the calendar, while a question about something else is open
         self._asked_about: tuple[dict[str, Any], str] = ({}, "")  # what the open question is about
         self._steps = 1  # how many changes the last thing that was said made
         self._spoken_of = ""  # whose number or birthday was told last: "her"
@@ -776,7 +789,7 @@ class Talk:
             else:
                 self._after.append(tidy(event["text"]))
         elif self._asking and len(plain.split()) <= 3 and plain not in saying and answer_of(plain) is False and not amends(plain):
-            if (asked is not None or self._all_mine) and cancels_another(plain, *self._asked_about):
+            if (asked is not None or self._all_mine) and (cancels_another(plain, *self._asked_about) or self._names_an_entry(plain)):
                 self._next = tidy(asked or event["text"])
             self._stop()  # a no counts at any time
         elif self._asking and answer_of(plain):
@@ -785,6 +798,11 @@ class Talk:
             self._next, self._changes = tidy(event["text"]), self._asking and amends(text)  # in a conversation nobody has to be called to be interrupted
             self._stop()
         return True  # anything else is Sakura's own voice, or talk in the room
+
+    def _names_an_entry(self, plain: str) -> bool:
+        """ "Cancel the dentist", while she asks about a reminder for it: the dentist is what goes. Taking that out is asked about again."""
+        match = CANCELS.fullmatch(plain)
+        return bool(match and match["what"] in self._entries)
 
     def _far(self, event: dict[str, Any]) -> bool:
         """Whether this is a television, or somebody at the other end of the room: much quieter than who speaks with her. Her name counts from anywhere."""
@@ -930,6 +948,7 @@ class Talk:
         enough, values = by_voice(self.app, payload)
         about = approval_words(payload, values)
         self._asked_about = (payload, about)
+        self._entries = set() if str(payload.get("capability_id") or "").startswith("calendar.") else {words(each["title"]) for each in self._coming({"calendar"})}
         enough = self.aloud and enough and len(about.split()) <= (MOST_OF_A_LETTER if _with_a_letter(payload) else MOST_TO_APPROVE)
         self.tell("asks", approval_text(payload))
         if not enough:
@@ -971,7 +990,7 @@ class Talk:
             if self._music_off or MUSIC_OFF.fullmatch(words(asked or heard)):
                 self._music_off = True
                 continue
-            if (asked or self._all_mine) and (cancels_another(asked or heard, payload, about) or ends_a_habit(asked or heard)):
+            if (asked or self._all_mine) and (cancels_another(asked or heard, payload, about) or self._names_an_entry(words(asked or heard)) or ends_a_habit(asked or heard)):
                 self.ears.say(["I leave that, then."])
                 self._next = tidy(asked or heard)
                 return False
@@ -1423,6 +1442,12 @@ class Talk:
                 return self._now("records.log", {"what": str(due[0]["id"])}, f"Noted: {due[0]['title'][:1].lower()}{due[0]['title'][1:]}, paid.")
         if (did := told.counted(text)) and has("records.log"):
             return self._counted(*did)
+        if (what := told.went(text)) and has("records.log"):
+            return self._went(what)
+        if (name := told.own_name(text)) and name == own_name(self.app):
+            return f"I know, {name.split()[0]}."
+        if told.asks_own_name(text) and (name := own_name(self.app)):
+            return f"Your name is {name}."
         if (what := told.how_much(text)) and (kept := self._measure(what)):
             return self._sum(what, kept)
         if phrase := phrases.asked(text):
@@ -1464,6 +1489,12 @@ class Talk:
         kept = self._measure(what)
         done = self._now("records.log", {"what": str(kept["id"]) if kept else what, "value": f"{count:g}", "note": unit, **({} if kept else {"kind": "measure"})}, "")
         return done if done != "" else f"Noted: {told.units(count, unit)}{' of ' + what.lower() if unit != 'kilometre' else ''}. {self._sum(what, self._measure(what))}"
+
+    def _went(self, what: str) -> str | None:
+        kept = self._measure(what)
+        if kept and kept["kind"] == "measure":  # an entry there needs its number
+            return f"How far was it? Say, for example: {told.EXAMPLE[what]}."
+        return self._now("records.log", {"what": str(kept["id"]) if kept else what, **({} if kept else {"kind": "habit"})}, f"Noted: {what.lower()}, today.")
 
     def _sum(self, what: str, kept: dict[str, Any] | None) -> str:
         today = [each for each in self.app.records.log_of(kept["id"]) if each["on_date"] == city_today().isoformat() and each["value"]] if kept else []

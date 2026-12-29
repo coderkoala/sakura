@@ -112,9 +112,31 @@ class KeptTests(Spoken):
         self.assertEqual(self.talking.answer("I drank two glasses of water."), "Noted: 2 glasses of water. 2 glasses today.")
         self.assertIn("3 glasses today", self.talking.answer("I had another glass of water."))
         self.assertEqual(self.talking.answer("How much water did I drink today?"), "3 glasses today.")
+        self.assertEqual(told.how_much("How much water did I drink to day?"), "Water")
         self.assertIn("Undone", self.undone())
         self.assertIn("5 kilometres today", self.talking.answer("I ran 5 km."))
         self.assertEqual((self.session.asked, len(self.app.records.list("measure"))), ([], 2))
+
+    def test_an_activity_without_a_number(self):
+        self.assertEqual(self.talking.answer("I went for a run today."), "Noted: run, today.")
+        self.assertIn("5 kilometres today", self.talking.answer("I ran 5 km."))
+        self.talking.answer("I walked 3 km.")
+        self.assertIn("How far was it?", self.talking.answer("I went for a walk."))
+        self.assertEqual(self.session.asked, [])
+
+    def test_her_owners_name(self):
+        self.assertIsNone(told.own_name("My name is mud."))
+        self.assertIsNone(told.own_name("My name is on the list."))
+        self.assertEqual(told.own_name("My name is Kiran Shrestha."), "Kiran Shrestha")
+        self.app.memory.add("user", f"{told.MY_NAME}Kiran Shrestha.")
+        self.assertEqual(self.talking.answer("What's my name?"), "Your name is Kiran Shrestha.")
+        self.assertEqual(self.talking.answer("My name is Kiran Shrestha."), "I know, Kiran.")
+        self.assertEqual(self.session.asked, [])
+
+    def test_the_gaps_of_a_letter_are_not_read_out(self):
+        letter = "[Your Name]\n[Your Address], [City]\n\nDear [Landlord's Name],\n\nThe heating is broken since [date].\n\nYours sincerely,\n[Your Name]"
+        self.assertEqual(" ".join(talk.spoken(letter).split()), "Dear landlord, The heating is broken since date. Yours sincerely,")
+        self.assertIn("[Your Name]", talk.spoken(letter, whole=True))  # what a yes is about is said as it is
 
     def undone(self):
         self.talking.ears.said.clear()

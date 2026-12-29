@@ -75,6 +75,7 @@ _MOVED = (re.compile(rf"i(?:'ve| have)? (?:just )?(?P<did>ran|run|walked|swam|sw
           re.compile(rf"i (?:just )?went for an? {_COUNT} ?-?(?:km|kms|kilomet(?:er|re)s?) (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| just now)?"))
 _HOW_MUCH = re.compile(r"how (?:much|many (?:glasses|cups|bottles) of) (?P<what>water|coffee|tea|juice|milk) (?:did i (?:drink|have)|have i (?:drunk|had|drank))(?: so far)?(?: today)?(?: so far)?")
 _HOW_FAR = re.compile(r"how (?:far|much|many (?:km|kilomet(?:er|re)s)) (?:did i|have i) (?P<did>run|walk|walked|swim|swum|cycle|cycled)(?: so far)?(?: today)?")
+EXAMPLE = {"Run": "I ran five kilometres", "Walk": "I walked three kilometres", "Swim": "I swam one kilometre", "Cycling": "I cycled ten kilometres"}
 _WAY = {"ran": "Run", "run": "Run", "walked": "Walk", "walk": "Walk", "swam": "Swim", "swum": "Swim", "swim": "Swim"}
 
 
@@ -93,7 +94,7 @@ def counted(text: str) -> tuple[str, float, str] | None:
 
 def how_much(text: str) -> str | None:
     """Of what the sum of today is asked."""
-    plain = _plain(text).rstrip("?")
+    plain = re.sub(r"\bto day\b", "today", _plain(text).rstrip("?"))  # as it is heard now and then
     if match := _HOW_MUCH.fullmatch(plain):
         return match["what"].capitalize()
     match = _HOW_FAR.fullmatch(plain)
@@ -102,3 +103,25 @@ def how_much(text: str) -> str | None:
 
 def units(count: float, unit: str) -> str:
     return f"{count:g} {unit}{'' if count == 1 else 'es' if unit == 'glass' else 's'}"
+
+
+MY_NAME = "The user's name is "  # how the note begins that keeps it
+_IS_MY_NAME = re.compile(r"(?:(?:hi|hello|hey|by the way|and),? )*(?:my (?:full )?name is|my name's) (?P<name>[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,3})[.!]?", re.S)
+_WENT = re.compile(r"i(?:'ve| have)? (?:just )?(?:went|been|gone) for an? (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| this evening| just now)?")
+
+
+def own_name(text: str) -> str | None:
+    """ "My name is Kiran Shrestha." Only what is written like a name: "my name is mud" is none."""
+    text = " ".join(text.split())
+    match = _IS_MY_NAME.fullmatch(text[:1].lower() + text[1:])
+    return match["name"] if match else None
+
+
+def asks_own_name(text: str) -> bool:
+    return bool(re.fullmatch(r"(?:what(?:'s| is) my name|do you (?:know|remember) my name|who am i)", _plain(text).rstrip("?")))
+
+
+def went(text: str) -> str | None:
+    """What was done, when no distance was said."""
+    match = _WENT.fullmatch(_plain(text))
+    return _WAY.get(match["did"], "Cycling") if match else None

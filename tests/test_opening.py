@@ -80,6 +80,18 @@ class OpeningTests(unittest.TestCase):
             self.assertNotIn(plan.status, ("approval_required", "succeeded"))
             start.assert_not_called()
 
+    def test_the_web_is_searched_in_the_browser(self):
+        for text, wanted in (("Search the web for cheap flights to Delhi.", "cheap flights to Delhi"), ("look online for a red bicycle", "a red bicycle"), ("Search for momo recipes online", "momo recipes"),
+                             ("Search the web for it", None), ("Search the web for cats and mute the sound", None), ("Search my notes for cats", None), ("Search the web", None)):
+            with self.subTest(text):
+                self.assertEqual((sites.on_the_web(text) or {}).get("search"), wanted)
+        with mock.patch("sakura.opening._start") as start:
+            self.assertIn("DuckDuckGo, with a search for momo recipes", answer_now(self.app, "Search the web for momo recipes.").answer)
+            start.reset_mock()
+            with mock.patch.object(type(self.app.web), "enabled", new_callable=mock.PropertyMock, return_value=True):
+                answer_now(self.app, "Search the web for momo recipes.")  # then she reads the pages herself
+            start.assert_not_called()
+
     @unittest.skipUnless(shutil.which("gio"), "gio is not installed")
     def test_it_stays_open(self):
         script, mark = self.tmp / "run.sh", self.tmp / "mark"

@@ -22,7 +22,7 @@ from .capabilities import CapabilityError
 from .context import local_times
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
-from . import said as said_plainly
+from . import said as said_plainly, told
 from .instant import answer_now
 from .mcp import field_prompt, parse_field_answer, question_lines
 from .planner import PlanResult
@@ -229,6 +229,11 @@ class HotkeySession:
             return PlanResult("succeeded", answer=instant.answer)
         if (content := said_plainly.note(text)) and self.app.registry.has("memory.save"):
             result = self._run_capability("memory.save", {"content": content}, None, token, f"Noted: {content}")
+            self.history.append(self.conversation_id, "user", text)
+            self.history.append(self.conversation_id, "assistant", result.answer or result.error or "It was not saved.", {"tools": ["memory.save"]})
+            return result
+        if (name := told.own_name(text)) and self.app.registry.has("memory.save"):  # a model took half a minute to come to the same question
+            result = self._run_capability("memory.save", {"content": f"{told.MY_NAME}{name}."}, None, token, f"Nice to meet you, {name.split()[0]}. I'll remember your name.")
             self.history.append(self.conversation_id, "user", text)
             self.history.append(self.conversation_id, "assistant", result.answer or result.error or "It was not saved.", {"tools": ["memory.save"]})
             return result
