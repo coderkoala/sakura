@@ -428,7 +428,7 @@ An argument with `*` is needed.
 | `reminder.cancel` | Cancel a reminder that is set, or skip one time of it. | `all`, `only`, `what`\* | modify | model |
 | `reminder.list` | Which reminders and alarms are set, what is planned with time.later, and when each comes. |  | read | no |
 | `reminder.move` | Move a reminder that is set to another time or other days: "not on Friday" is every mon,tue,wed,thu. | `only`, `what`\*, `when`, `every`, `between` | modify | model |
-| `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every`, `between`, `alarm` | modify | model |
+| `reminder.set` | Remind the owner of something at a time: a message pops up then. Also every day, week, month or year, such as a medicine at eight. For "remind me to ...", not the calendar. | `message`\*, `when`\*, `every`, `between`, `until`, `alarm` | modify | model |
 
 ## renewals
 

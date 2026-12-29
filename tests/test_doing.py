@@ -13,11 +13,13 @@ from support import make_app
 from sakura import doing
 from sakura.contacts import city_today
 from sakura.context import local_times
+from sakura.doing import last_time_of
 from sakura.dues import last_time
 from sakura.jobs import JobError, next_month, next_time, parse_when
 from sakura.knowledge import gather, is_example
 from sakura.phonebox import board, open_folder
-from sakura.records import parse_day
+from sakura.records import RecordError, parse_day
+from sakura.said import reminder
 
 
 class WeekdayTests(unittest.TestCase):
@@ -469,3 +471,57 @@ class DoingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EndTests(unittest.TestCase):
+    """Reminders that repeat for a while: "every eight hours for five days"."""
+
+    setUp, ask, do, coming = DoingTests.setUp, DoingTests.ask, DoingTests.do, DoingTests.coming
+
+    def last(self, **args):
+        due = (datetime.now().astimezone() + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0).isoformat()
+        end = last_time_of({"when": due, **args})
+        return round((datetime.fromisoformat(end[1]) - datetime.fromisoformat(due)).total_seconds() / 3600)
+
+    def test_the_last_time(self):
+        self.assertEqual(self.last(every="8 hours", until="5 days"), 14 * 8)  # fifteen times
+        self.assertEqual(self.last(every="hour", until="10 times"), 9)
+        self.assertEqual(self.last(every="day", until="1 time"), 0)
+        self.assertIsNone(last_time_of({"when": "+1h", "every": "hour"}))
+        for args in ({"until": "5 days"}, {"every": "day", "until": "0 days"}, {"every": "day", "until": "2020-01-01"}):
+            with self.subTest(args), self.assertRaises((JobError, RecordError)):
+                last_time_of({"when": "+1d", **args})
+
+    def test_the_question_tells_the_last_time_and_after_it_nothing_comes(self):
+        asked = self.ask("reminder.set", message="Take pill", when="+1h", every="8 hours", until="2 times")
+        self.assertIn("for the last time on", str(asked.preview))
+        made = self.do("reminder.set", message="Take pill", when="+1h", every="8 hours", until="2 times")
+        jobs = self.app.jobs
+        for state in ("scheduled", "succeeded"):
+            due = datetime.fromisoformat(jobs.get(made["id"])["due_at"])
+            with mock.patch("sakura.jobs.datetime", mock.Mock(wraps=datetime, now=lambda zone=None, due=due: (due + timedelta(seconds=5)).astimezone(zone))):
+                jobs.run_pending()
+            self.assertEqual(jobs.get(made["id"])["state"], state)
+
+    def test_its_last_time_can_be_moved_alone(self):
+        made = self.do("reminder.set", message="Take pill", when="tomorrow 9am", every="day", until="1 time")
+        moved = self.do("reminder.move", what="pill", only="next", when="10am")
+        self.assertNotIn("then", moved)
+        self.assertEqual([each["id"] for each in self.coming()], [moved["id"]])
+        self.assertEqual(self.app.jobs.get(made["id"])["state"], "cancelled")
+
+    def test_an_end_stays_with_another_time(self):
+        self.do("reminder.set", message="Take pill", when="tomorrow 9am", every="day", until="5 days")
+        until = self.coming()[0]["payload"]["until"]
+        self.do("reminder.move", what="pill", when="10am")
+        self.assertEqual(self.coming()[0]["payload"]["until"], until)
+        shown = self.app.registry.get("reminder.list").answer_fn(None, {}, self.ask("reminder.list").output)
+        self.assertIn(f"every day, until {city_today() + timedelta(days=5):%A %-d %B}", str(shown))
+
+    def test_as_it_is_said(self):
+        for text, every, until in (("Remind me to take my pill every eight hours for five days", "8 hours", "5 days"), ("Remind me every day at 8 am to stretch for two weeks", "day", "2 weeks"), ("Remind me every two hours until friday to drink water", "2 hours", "friday")):
+            with self.subTest(text):
+                found = reminder(text)
+                self.assertEqual((found["every"], found["until"]), (every, until))
+        self.assertIsNone(reminder("Remind me to call Ram every day at 9 am until January 5th"))
+        self.assertNotIn("until", reminder("Remind me every Friday at 5 pm to look for jobs"))

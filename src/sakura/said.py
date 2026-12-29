@@ -333,7 +333,31 @@ def _names_a_day(what: str) -> bool:
                 or re.search(r"\bon (?:the )?[A-Z][\w']+(?: [A-Z]?[\w']+){0,2}$", what.strip(" ,.")))
 
 
+_REPEAT_END = re.compile(r",? (?:for (?:the next |another )?(?P<count>[\w-]+) (?P<unit>times|days?|weeks?|months?)|(?P<times>[\w-]+) times|(?:until|till) (?:next )?(?P<day>(?:mon|tues|wednes|thurs|fri|satur|sun)day))(?=$|,? to )", re.I)
+
+
 def reminder(text: str) -> dict[str, Any] | None:
+    """One reminder, also one that repeats and has an end: "every day at eight for two weeks"."""
+    plain = re.sub(r"(?:,? please)?[.!?]*$", "", text.strip(), flags=re.I)
+    if not re.search(r"\bevery\b", plain, re.I) or not re.search(r"\b(?:for|until|till|times)\b", plain, re.I):
+        return _reminder(text)
+    ends = list(_REPEAT_END.finditer(plain))
+    if not ends:
+        return None if re.search(r"\b(?:until|till)\b|\bfor \w+ (?:day|week|month|year)s?\b", plain, re.I) else _reminder(text)
+    end = ends[-1]
+    if end["day"]:
+        until = end["day"].lower()
+    else:
+        said = (end["count"] or end["times"]).lower()
+        count = int(said) if said.isdigit() else 1 if said in ("a", "an", "one") else number(said)
+        if not count:
+            return None
+        until = f"{count} {'times' if end['times'] else end['unit'].lower()}"
+    found = _reminder(plain[: end.start()] + plain[end.end() :])
+    return {**found, "until": until} if found and found.get("every") else None
+
+
+def _reminder(text: str) -> dict[str, Any] | None:
     """"Remind me in twenty minutes to call Ram" and "Remind me to call Ram tomorrow at 5 pm"."""
     said = re.sub(r"(?: please)?[.!?]*$", "", _in_two_days(text).strip(), flags=re.I)
     said = re.sub(r"\b([ap])\.m\b", r"\1m", said, flags=re.I)

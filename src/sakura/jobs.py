@@ -231,6 +231,11 @@ def next_time(due: datetime, interval: int, payload: dict[str, Any]) -> datetime
             return due
 
 
+def is_over(due: datetime, payload: dict[str, Any]) -> bool:
+    """Whether something that repeats has come to its end before this time (`until` in the payload)."""
+    return bool(payload.get("until")) and due >= datetime.fromisoformat(payload["until"])
+
+
 def is_weekend(moment: datetime) -> bool:
     return moment.astimezone().weekday() > 4
 
@@ -533,8 +538,9 @@ class JobManager:
         months: int = 1,
         skip: list[str] | None = None,
         between: list[str] | None = None,
+        until: str | None = None,
     ) -> dict[str, Any]:
-        """`between`: ["09:00", "17:00"], one that comes many times a day only comes in these hours. `skip`: times of one that repeats which are left out. `month_day`: one that repeats comes once in so many `months`, on that day. `workdays`: one that comes every day leaves out Saturday and Sunday. `days`: one that comes every day comes on these weekdays only, Monday is 0. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
+        """`until`: one that repeats no longer comes from this time on. `between`: ["09:00", "17:00"], one that comes many times a day only comes in these hours. `skip`: times of one that repeats which are left out. `month_day`: one that repeats comes once in so many `months`, on that day. `workdays`: one that comes every day leaves out Saturday and Sunday. `days`: one that comes every day comes on these weekdays only, Monday is 0. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
         if nag_seconds is not None and nag_seconds < 60:
             raise JobError("ask again after at least a minute")
         if not isinstance(message, str) or not message.strip():
@@ -543,7 +549,7 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"days": sorted(set(days))} if days else {}), **({"month_day": month_day, "months": months} if month_day else {}), **({"between": list(between)} if between else {}), **({"skip": later} if (later := [each for each in skip or () if each > (due_at or "")]) else {})},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"days": sorted(set(days))} if days else {}), **({"month_day": month_day, "months": months} if month_day else {}), **({"between": list(between)} if between else {}), **({"until": until} if until else {}), **({"skip": later} if (later := [each for each in skip or () if each > (due_at or "")]) else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
@@ -1091,7 +1097,10 @@ class JobManager:
             payload = json.loads(row["payload_json"])
             while next_due <= now_dt or day_off(next_due, payload):
                 next_due = next_time(next_due, interval, payload)
-            next_state = "paused" if pause_requested else "scheduled"
+            if is_over(next_due, payload):
+                next_due = None  # that was the last time
+            else:
+                next_state = "paused" if pause_requested else "scheduled"
         self.db.conn.execute(
             """UPDATE jobs SET state=?, finished_at=?, updated_at=?, exit_code=?, result_json=?,
                    error=?, verification_json=?, cancel_requested=?, pause_requested=0, pid=NULL WHERE id=?""",

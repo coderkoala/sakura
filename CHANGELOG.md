@@ -4,6 +4,7 @@
 
 - New: whole libraries for the time without internet, in the same search as the manuals: Wikipedia, medicine, travel, repair, cooking (`sakura reference add travel`). "Do I have to tip in Berlin?" is answered from there, with its source. When somebody is hurt, the answer begins with calling for help. In a spoken or typed conversation Sakura looks there by herself before the model answers, and says so.
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.
+- A reminder that repeats can have an end: "remind me to take my medicine every eight hours for five days", "ten times", "until Friday". The question tells the last time.
 - New: `sakura chat`, the conversation in pi's interface, with every tool that Sakura has. `q` approves, `w` denies, `e` says what to do instead. Looking at this computer needs no yes. When pi or the model cannot start, the built-in conversation opens.
 - The keys `q`, `w` and `e` work in the built-in conversation too. `y` and `n` still do.
 - New: `sakura reference`, manuals and programming documentation that are kept on this computer and searched without internet or a model.

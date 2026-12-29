@@ -359,8 +359,9 @@ def gather(
     return sources[:MAX_SOURCES]
 
 
-ASKS = re.compile(r"\s*(?:what|how|which|who|when|where|why|is|are|do|does|did|can|could|should|may|must|tell me|explain|symptoms|side effects|first aid)\b", re.I)
+ASKS = re.compile(r"\s*(?:what|how|which|who|when|where|why|is|are|do|does|did|can|could|should|may|must|tell me|explain|plan|suggest|recommend|symptoms|side effects|first aid)\b", re.I)
 WHAT_IS = re.compile(r"\s*(?:what(?:'s| is| are)|explain|tell me about) (?:an? |the )?[\w-]+(?: mean)?\s*[?.!]?\s*", re.I)
+TRIP = re.compile(r"\b(?:trip|visit|holiday|vacation|journey|weekend|itinerary|days?)\b.*?\b(?:to|in|for) (?P<place>(?!(?:the|a|my)\b)[^\W\d_][\w' -]+?)(?: (?:in|with|for|next|on)\b.*)?[?.!]?\s*$", re.I)
 OWN = re.compile(r"\b(?:my|mine|our|ours|we|today|tomorrow|yesterday|tonight|this week|you|your)\b", re.I)
 
 
@@ -368,6 +369,10 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
     """What the manuals and libraries on this computer say about a question of general knowledge. A small model rarely thinks of looking there itself."""
     if reference is None or not (ASKS.match(question) or question.rstrip().endswith("?")) or OWN.search(question) or len(question) > 200:
         return []
+    if trip := TRIP.search(question):
+        question = f"see {trip['place']}"  # what a guide says about a place stands there
+    elif re.match(r"\s*plan\b", question, re.I):
+        return []  # a day, or a meeting
     try:
         # "When is the dentist" is about the calendar of the user, and "who is Ram" about their people. "What is a migraine" is not.
         found = reference.sure(question, alone=bool(WHAT_IS.fullmatch(question)))

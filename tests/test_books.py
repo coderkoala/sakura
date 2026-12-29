@@ -202,6 +202,11 @@ class BeforeTheAnswerTests(Here):
         self.assertIn("begin with calling for help", block)
         self.assertIn("medicine: Burn, Management", knowledge.format_lines(found)[0])
 
+    def test_a_place_to_travel_to(self):
+        for text, place in (("Plan a three day trip to Lisbon", "Lisbon"), ("Plan a weekend in Pokhara with Asha", "Pokhara"), ("Plan my trip", None), ("Plan a meeting for Friday", None)):
+            with self.subTest(text):
+                self.assertEqual((found := knowledge.TRIP.search(text)) and found["place"], place)
+
     def test_a_broken_library_is_no_obstacle(self):
         self.fill()
         (self.books.folder / "medicine.db").write_bytes(b"broken")

@@ -24,7 +24,7 @@ from typing import Any, Callable, Iterator
 from . import alarm, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
-from .doing import often
+from .doing import last_time_of, often
 from .contacts import city_today
 from .focus import State
 from .everyday import REMINDERS, bones, closest, finished, task
@@ -610,7 +610,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm", "every", "between"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "reminder.set": {"when", "alarm", "every", "between", "until"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
     "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"}, "pictures.make": {"words", "shape", "size", "like"}, "todo.board_add": {"what", "more"},
@@ -1862,9 +1862,10 @@ class Talk:
             made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
             hours = f" between {' and '.join(args['between'].split('-'))}" if args.get("between") else ""
             every = f"every {often(args['every'])}{hours}, first " if args.get("every") else ""
+            last = f", for the last time {_told(end[1])}" if made and (end := last_time_of({**args, "when": made[0]["due_at"]})) else ""
             if made and args.get("alarm"):
-                return f"The alarm rings {every}{_told(made[0]['due_at'])}. Leave the computer on and awake."
-            done = f"I will remind you {every}{_told(made[0]['due_at'])}: {args['message']}." if made else "The reminder is set."
+                return f"The alarm rings {every}{_told(made[0]['due_at'])}{last}. Leave the computer on and awake."
+            done = f"I will remind you {every}{_told(made[0]['due_at'])}{last}: {args['message']}." if made else "The reminder is set."
         return done
 
     def _the_one(self, what: str) -> dict[str, Any] | None:

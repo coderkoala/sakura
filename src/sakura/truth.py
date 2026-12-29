@@ -10,7 +10,7 @@ NOTHING = "Nothing was changed just now."
 NOT_RUN = {"invalid_arguments", "denied", "approval_required", "not_found", "blocked"}
 _DONE = r"(?:added|set|booked|saved|noted|logged|scheduled|cancell?ed|deleted|removed|moved|sent|written|drafted|created|updated|changed|turned|switched|paid|ticked|recorded|copied|renamed|started|stopped|put|gone)"
 CLAIM = re.compile(rf"(?<!shall )(?<!should )(?<!can )(?<!could )(?<!may )(?<!did )\bI(?:'ve| have)?(?: just| now| also)* {_DONE}\b|(?:^|[.!?]\s+)(?:All )?(?:done|{_DONE})\b|\b(?:is|are|'s|'re)(?: now| all)* (?:{_DONE}|(?:on|off|in) (?:your|the) [\w ]{{0,20}}(?:list|calendar|outbox))\b", re.I)
-ASKS = re.compile(r"(?:hey |so |and |ok(?:ay)? )*(?:what|when|who|whose|where|which|why|how|did|do|does|is|are|was|were|have|has|had|am|tell me|show|read|list)\b", re.I)
+ASKS = re.compile(r"(?:hey |so |and |ok(?:ay)? )*(?:what|when|who|whose|where|which|why|how|did|do|does|is|are|was|were|have|has|had|am|tell me|show|read|list|teach|explain|translate|describe|suggest|recommend)\b", re.I)
 # A text that was asked for tells of all sorts of things: "written in clouds" in a poem is no claim. With a word for keeping it somewhere, it may be one.
 TEXT = re.compile(r"(?:hey |so |and |ok(?:ay)? |please |can you |could you )*(?:write|make|give|tell|draft|compose|think of|come up with)(?: me| us)? .*\b(?:poem|story|joke|message|letter|text|speech|song|lyrics|recipe|list|plan|checklist|rhyme|limerick|haiku|toast|names?|ideas?|summary|essay)\b", re.I | re.S)
 KEEPS = re.compile(r"\b(?:sav(?:e|ing)|keep|file|document|note|remind\w*|calendar|mail|e-?mail|send|outbox|draft|task|add|put|my (?:\w+ )?list)\b", re.I)

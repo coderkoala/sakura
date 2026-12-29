@@ -77,6 +77,7 @@ This holds only for these plain words. "Pause the music at ten" goes to the mode
 - "Wake me up at six", "Set an alarm for 7 pm". While it rings: "Stop", "Turn it off", "Five more minutes" or "Snooze", without her name and on a locked screen too
 - "I spent four hundred and fifty rupees on lunch"
 - "Add milk, eggs and bread to my shopping list"
+- "Remind me to take my medicine every eight hours for five days", or "until Friday". She says when it comes for the last time
 - "Undo that", within ten minutes, for a reminder, expense, contact, note, list or event
 
 Sakura says what it understood. If it is not sure, for example about "at seven", the model takes over and asks for a yes.
