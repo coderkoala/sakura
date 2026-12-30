@@ -24,11 +24,22 @@ class Library:
     def look(self, question: str) -> list[str]:
         """Passages that speak of it, each with where it is from. Empty when nothing does."""
         if sure := self.from_reference(question, self.reference):
-            return [f"[{each['set']}: {each['title']}]\n{each['snippet']}" for each in sure]
+            return [*(f"[{each['set']}: {each['title']}]\n{each['snippet']}" for each in sure), *self.beginning(sure[0])]
         if not re.search(r"\w{3}", question):
             return []
         found = [each for each in self.reference.search(question, "", PASSAGES) if each.get("named")]
         return [f"[{each['set']}: {each['title']}]\n{each['text'][:1200]}" for each in found]
+
+    def beginning(self, one: dict[str, Any]) -> list[str]:
+        """How the article of a passage begins. The best passage about "how old is the universe" may be one on hadrons, and the first lines of the article say it."""
+        first = one["id"] - one["id"] % 1000  # the passages of an article are numbered from here
+        if one["id"] == first:
+            return []
+        try:
+            page = self.reference.page(first, 1500)
+        except Exception:  # not every library numbers them like this
+            return []
+        return [f"[{page['set']}: {page['title']}]\n{page['text'][:1500]}"] if page["set"] == one["set"] and str(one["title"]).startswith(str(page["title"])) else []
 
 
 class Web:

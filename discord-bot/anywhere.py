@@ -85,7 +85,7 @@ class SettingsPanel(discord.ui.View):
 
     def show(self) -> None:
         self.clear_items()
-        for name, label in (("web", "Internet"), ("reminders", "Reminders of the computer"), ("nag", "Ask again")):
+        for name, label in (("web", "Internet"), ("reminders", "Reminders of the computer"), ("nag", "Ask again"), ("knock", "Tell me who calls")):
             on = self.bot.places.kept[name]
             button: Any = discord.ui.Button(label=f"{label}: {'on' if on else 'off'}", style=discord.ButtonStyle.success if on else discord.ButtonStyle.secondary)
             button.callback = functools.partial(self.switch, name)
@@ -402,6 +402,7 @@ class Anywhere:
         if self.bot.allowlist.allows(interaction.user.id):
             return True
         await interaction.response.send_message("I only play with my person and the people they trust. 😌", ephemeral=True)
+        await self.bot.knocked(interaction.user, interaction.guild or interaction.guild_id, interaction.channel_id)
         return False
 
     async def may_ask(self, interaction: discord.Interaction) -> bool:
@@ -433,7 +434,9 @@ class Anywhere:
             await interaction.response.send_message(f"{said}\n{petal}".strip(), ephemeral=True)
             return
         await interaction.response.edit_message(content=f"{self.bot.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.bot.can(place), allowed_mentions=discord.AllowedMentions.none())
-        if petal := self.bot.petal(interaction.user.id):
+        if halves := self.bot.halves(place, interaction.user.id):  # for two, so everybody sees it
+            await interaction.followup.send(halves, allowed_mentions=discord.AllowedMentions.none())
+        elif petal := self.bot.petal(interaction.user.id):
             await interaction.followup.send(petal, ephemeral=True)
 
     async def quick(self, rules: str, text: str, think: int = THINKS_IN_GAMES) -> tuple[str, bool]:
@@ -576,6 +579,7 @@ class Anywhere:
         bot, mine = self.bot, self.is_owner(interaction)
         if not bot.allowlist.allows(interaction.user.id):
             await interaction.response.send_message("I only talk to my person and the people they trust. 😌", ephemeral=True)
+            await bot.knocked(interaction.user, interaction.guild or interaction.guild_id, interaction.channel_id)
             return
         if not await self.may_ask(interaction):
             return
@@ -589,6 +593,8 @@ class Anywhere:
             bot.saw_talk((interaction.guild_id, interaction.channel_id), interaction.user, text, answer)
             asked = " ".join(text.split())
             answer = f"> {asked[:300]}{'…' if len(asked) > 300 else ''}\n{answer}" if not aloud else answer
+            if not mine and not aloud and bot.knocks.welcome(interaction.user.id):
+                answer = f"{bot.welcome(interaction.user)}\n\n{answer}"
         await self.deliver(interaction, answer, hidden=hidden, aloud=aloud, gif=gif)
 
     async def or_excuse(self, talking: Any) -> tuple[str, str]:

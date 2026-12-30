@@ -26,3 +26,5 @@ questions.json.new
 *.json.broken
 day.json
 day.json.new
+knocks.json
+knocks.json.new

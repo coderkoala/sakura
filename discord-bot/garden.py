@@ -24,6 +24,7 @@ GUESTS = {  # who moves in, where they sit (row, column), and what she says abou
     "🐸": (4, 0, "A frog moved in. There is no pond. We do not mention it."), "🦔": (3, 6, "A hedgehog moved in. Hugs by appointment."),
 }
 DRAWN = {"🐦": "a small bird", "🦉": "an owl", "🦋": "a butterfly", "🐝": "a bee", "🐈": "a cat", "🐌": "a snail", "🐸": "a frog", "🦔": "a hedgehog"}
+LANTERNS = ((3, 1), (3, 5), (1, 0), (1, 6))  # where the lanterns hang that two people earn together
 LEAVES_OWNER = ("It leaned towards you. So did I.", "It grew a little, just to impress you. I know the feeling.", "Perfect amount. You may water me next. (Please do not.)", "It whispered your name. Or that was me.")
 LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. You may come back tomorrow, under supervision.", "It said thank you. I am only translating.", "Not bad. {owner} still has the best watering can, but not bad.")
 
@@ -31,7 +32,7 @@ LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. Yo
 def sound(place: str, tree: dict[str, Any]) -> bool:
     if tree.get("since") or tree.get("water", 0) >= FULL:
         date.fromisoformat(tree["since"])
-    return int(place) > 0 and tree.get("water", 0) >= 0 and isinstance(tree.get("guests", []), list) and all(int(who) and many > 0 for who, many in tree.get("by", {}).items()) and isinstance(tree.get("last", {}), dict)
+    return int(place) > 0 and tree.get("water", 0) >= 0 and isinstance(tree.get("guests", []), list) and all(int(who) and many > 0 for who, many in tree.get("by", {}).items()) and isinstance(tree.get("last", {}), dict) and int(tree.get("lanterns", 0)) >= 0
 
 
 class Trees:
@@ -42,7 +43,7 @@ class Trees:
         self.kept: dict[str, dict[str, Any]] = read_games(path, sound)
 
     def at(self, place: int) -> dict[str, Any]:
-        return {"water": 0, "last": {}, "by": {}, "guests": [], "bloomed": 0, "since": "", "name": "", **self.kept.get(str(place), {})}
+        return {"water": 0, "last": {}, "by": {}, "guests": [], "bloomed": 0, "since": "", "name": "", "lanterns": 0, **self.kept.get(str(place), {})}
 
     def keep(self, place: int, tree: dict[str, Any]) -> None:
         new = {**self.kept, str(place): tree}
@@ -60,7 +61,7 @@ class Trees:
         if tree["water"] >= FULL:
             if today < date.fromisoformat(tree["since"]) + BLOOMS:
                 return {"done": False, "why": "It is in full bloom. Now you only have to look at it. 🌸"}
-            tree |= {"water": 0, "by": {}, "guests": [], "since": ""}  # the petals fell, and a new stone lies in the ground
+            tree |= {"water": 0, "by": {}, "guests": [], "since": "", "lanterns": 0}  # the petals fell, and a new stone lies in the ground
         tree["last"], tree["by"] = {**tree["last"], me: today.isoformat()}, {**tree["by"], me: tree["by"].get(me, 0) + 1}
         tree["water"] += 1
         left = [each for each in GUESTS if each not in tree["guests"]]
@@ -71,6 +72,18 @@ class Trees:
         self.keep(place, tree)
         return {"done": True, "guest": guest, "bloomed": bloomed, "by": [int(each) for each in tree["by"]]}
 
+    def today(self, place: int, today: date) -> list[int]:
+        """Who has watered it today."""
+        return [int(who) for who, day in self.at(place)["last"].items() if day == today.isoformat()]
+
+    def lantern(self, place: int) -> bool:
+        """Hangs one more in it, when there is a tree and room."""
+        tree = self.at(place)
+        if not tree["water"] or tree["lanterns"] >= len(LANTERNS):
+            return False
+        self.keep(place, {**tree, "lanterns": tree["lanterns"] + 1})
+        return True
+
     def blooms(self, place: int) -> bool:
         return self.at(place)["water"] >= FULL
 
@@ -78,6 +91,7 @@ class Trees:
         """The words for a picture of the tree in bloom. Nobody wrote any of them but this program."""
         there = [DRAWN[each] for each in self.at(place)["guests"] if each in DRAWN] if guests else []
         with_them = f" In it and around it: {', '.join(there)}." if there else ""
+        with_them += " Small round paper lanterns glow in its branches." if guests and self.at(place)["lanterns"] else ""
         return f"A single old cherry tree in full bloom on a small green hill, pink petals drifting down at dusk.{with_them} Empty landscape, soft light, watercolour."
 
     def show(self, place: int, hour: int) -> str:
@@ -90,6 +104,8 @@ class Trees:
         for guest in tree["guests"]:
             if guest in GUESTS:
                 grid[GUESTS[guest][0]][GUESTS[guest][1]] = guest
+        for row, column in LANTERNS[: tree["lanterns"]]:
+            grid[row][column] = "🏮"
         ground = ["🟩"] * 7 if tree["water"] else ["🟫", "🟫", "🟫", "🌰", "🟫", "🟫", "🟫"]
         best = sorted(tree["by"].items(), key=lambda each: -each[1])[:5]
         lines = [f"**{tree['name'] or 'Our cherry tree'}**: {what}.", *("".join(row) for row in (*grid, ground)), f"💧 {min(tree['water'], FULL)} of {FULL}" + (f", bloomed {tree['bloomed']} times" if tree["bloomed"] > 1 else "")]

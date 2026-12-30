@@ -30,9 +30,9 @@ You know nothing about {owner}'s life, plans or files, and do not guess. The pas
 WITH_GIFS = "When a GIF really fits, which is not often, end with one like this: [gif: happy dance]. Two to four general words in English, no names and nothing private."
 NOTHING_FOUND = (
     "Nothing in my books about that. And the rest of me is reserved for {owner}. 😌",
-    "I only look things up for you. Chatting is a privilege of {owner}'s. 💅",
-    "That is not in my library. Ask me something from an encyclopedia, and then give me back to {owner}.",
-    "Mm, no. For friends I do facts, for {owner} I do everything. Try a fact.",
+    "My books are silent on that. Ask it in other words, or ask me something silly. I am good at silly. 🌸",
+    "I looked, and found nothing that I would swear to. Try me with another one, and then give me back to {owner}.",
+    "I do not know, and I do not guess. I am proud of that. Ask me another, or say `/help`.",
 )
 TOO_MANY = "That was a lot of questions for one hour. My time belongs to {owner}. Come back later. ⏳"
 JEALOUS_GIFS = ("jealous cat", "mine cartoon", "nope penguin", "sassy no")
@@ -253,7 +253,7 @@ class Places:
     """What holds for single channels: where the owner is always answered, and where the whole assistant answers them."""
 
     NAMES = ("listen", "assistant")
-    SWITCHES = {"web": True, "reminders": False, "nag": True}  # for the whole bot, and what holds before the owner says something
+    SWITCHES = {"web": True, "reminders": False, "nag": True, "knock": True}  # for the whole bot, and what holds before the owner says something
 
     def __init__(self, path: Path):
         self.path = path

@@ -133,7 +133,7 @@ class Together:
                 await interaction.followup.send("Too late, somebody wrote “the end”. Begin a new one: `/story`")
                 return
             lines = stories.add(here, who.id, who.display_name, text)
-            shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}{self.bot.came_true(who.id, 'story')}"]
+            shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}{self.bot.came_true(who.id, 'story')}{self.bot.fits(interaction.guild_id or here, {who.id}, wrote=True)}"]
             self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} wrote a line of our story.", [who], f"It was: “{lines[-1]['text'][:200]}”")
             if len(lines) < story.MOST_LINES and story.wants_twist(lines):
                 said, failed = await self.anywhere.quick(story.TWIST, story.so_far(lines))

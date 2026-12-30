@@ -29,6 +29,7 @@ def load(name):
 
 
 brain = load("brain")
+knocks = load("knocks")
 reminders = load("reminders")
 play = load("play")
 garden = load("garden")
@@ -156,6 +157,12 @@ class BotTests(Here):
         self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
         self.bot._connection.user = SimpleNamespace(id=SELF)
         self.asked, self.sent, self.typed, self.says, self.press = [], [], 0, "Hello.", True
+        self.bot.knocks.welcomed, self.told = {FRIEND, OTHER}, []
+
+        async def told(text, **more):
+            self.told.append((text, more))
+
+        self.bot.get_user = lambda who: SimpleNamespace(send=told)
 
         async def model(before, question, persona, think=0):
             self.asked.append(([each["content"] for each in before], question, persona))
@@ -181,7 +188,7 @@ class BotTests(Here):
             earlier = mock.Mock(spec=self.module.discord.Message)
             earlier.author = SimpleNamespace(id=reply_to)
             reference = SimpleNamespace(message_id=1, channel_id=channel, resolved=earlier)
-        author = SimpleNamespace(id=who, bot=bot, display_name=f"name{who % 10}")
+        author = SimpleNamespace(id=who, bot=bot, display_name=f"name{who % 10}", name=f"user{who % 10}")
         before = len(self.sent)
         asyncio.run(self.bot.on_message(SimpleNamespace(author=author, webhook_id=None, content=text, guild=guild, mentions=list(mentions), reference=reference, channel=place, reply=send, id=77, attachments=[])))
         return self.sent[before:]
@@ -215,7 +222,9 @@ class BotTests(Here):
     def test_the_owner_approves_and_revokes(self):
         self.knows("Something.")
         self.assertIn("gets answers now", self.say(f"!approve {OTHER}")[0])
-        self.assertEqual(self.say("what is tea", OTHER), ["Hello."])
+        said = self.say("what is tea", OTHER)
+        self.assertEqual(("Welcome, name3!" in said[0], said[1:]), (True, ["Hello."]))
+        self.assertEqual(self.say("what is tea", OTHER), ["Hello."], "one welcome")
         self.assertIn("no more answers", self.say(f"!revoke <@{OTHER}>")[0])
         self.assertEqual(self.say("hi", OTHER), [])
         self.assertIn("user ID", self.say("!approve bob")[0])
@@ -227,7 +236,7 @@ class BotTests(Here):
             self.say(text, FRIEND)
         self.assertFalse(self.bot.allowlist.allows(OTHER))
         self.assertEqual(self.bot.persona.text, brain.PERSONA)
-        self.assertEqual(len(self.bot.memory.before(5)), 6)
+        self.assertEqual(len(self.bot.memory.before(5)), 4, "what is only chat is not kept")
 
     def test_clear_and_persona(self):
         self.say("hi")
@@ -360,8 +369,8 @@ class BotTests(Here):
             state["done"] = True
 
         state = {"done": False}
-        person = SimpleNamespace(id=who, display_name=f"name{who}")
-        return shown, SimpleNamespace(user=person, channel_id=70, guild_id=guild, followup=SimpleNamespace(send=send),
+        person = SimpleNamespace(id=who, display_name=f"name{who}", name=f"user{who}", bot=False)
+        return shown, SimpleNamespace(user=person, channel_id=70, guild_id=guild, guild=None, followup=SimpleNamespace(send=send),
                                       response=SimpleNamespace(is_done=lambda: state["done"], send_message=send, defer=defer))
 
     def test_commands_everywhere(self):
@@ -636,6 +645,153 @@ class BotTests(Here):
         self.says = "A drink."
         self.assertIn("A book visits.", self.say("what is tea?", FRIEND)[0])
         self.assertEqual(self.say("what is tea?", FRIEND), ["A drink."])
+
+    def press_button(self, name, who=OWNER):
+        shown, call = self.called(who)
+        call.type, call.data, call.message = self.module.discord.InteractionType.component, {"custom_id": name}, SimpleNamespace(content="🚪 Somebody called.")
+        call.response.edit_message = mock.AsyncMock()
+        asyncio.run(self.bot.on_interaction(call))
+        return shown, call.response.edit_message.await_args
+
+    def test_a_stranger_who_calls_her(self):
+        guild = SimpleNamespace(id=4, name="Tea `House` @everyone")
+        self.assertEqual(self.say("the sakura trees are pretty", OTHER, guild=guild), [])
+        self.assertEqual(self.say("Sakura, hello", OTHER, guild=guild, bot=True), [])
+        self.assertEqual(self.say("hello", OTHER), [], "direct messages of strangers are none of this")
+        self.assertEqual(self.told, [])
+        for more in ({"text": "Sakura, my secret is 42"}, {"text": "hi", "mentions": [self.bot.user]}, {"text": "why?", "reply_to": SELF}):
+            self.bot.knocks.called = {}
+            self.assertEqual(self.say(**more, who=OTHER, guild=guild), [], "no answer")
+        self.assertEqual(len(self.told), 3)
+        self.assertEqual(self.say("Sakura?", OTHER, guild=guild, channel=6), [])
+        self.assertEqual(len(self.told), 3, "once a day")
+        words, more = self.told[0]
+        for each in (f"ID `{OTHER}`", "`name3`", "`user3`", "<#5>", "`Tea 'House' @everyone`"):
+            self.assertIn(each, words)
+        self.assertNotIn("secret", words + (self.folder / "knocks.json").read_text() + str(self.bot.day.seen))
+        self.assertEqual((self.asked, self.typed, more["allowed_mentions"].to_dict()), ([], 0, {"parse": []}))
+        self.assertEqual([each["custom_id"] for each in more["view"].to_components()[0]["components"]], [f"knock:{OTHER}:yes", f"knock:{OTHER}:no"])
+        said = self.say("!allowed")[0]
+        self.assertIn("in vain", said)
+        self.assertIn("!approve @friend", said)
+        for who in (FRIEND, OTHER):
+            self.assertEqual(self.press_button(f"knock:{OTHER}:yes", who)[0], [("That is only for my person. 😌", True)])
+        self.assertFalse(self.bot.allowlist.allows(OTHER))
+        self.assertIn("for a week", self.press_button(f"knock:{OTHER}:no")[1][1]["content"])
+        later = time.time() + 3 * 86400
+        self.assertEqual((self.bot.knocks.knock(OTHER, later), self.bot.knocks.knock(OTHER, later + 5 * 86400)), ("", "tell"))
+        self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)  # the button is older than this process
+        self.bot._connection.user = SimpleNamespace(id=SELF)
+        self.assertIn("gets answers now", self.press_button(f"knock:{OTHER}:yes")[1][1]["content"])
+        self.assertTrue(self.bot.allowlist.allows(OTHER))
+        self.assertIn("already", self.press_button(f"knock:{OTHER}:yes")[1][1]["content"])
+        self.assertIn("already", self.press_button(f"knock:{OTHER}:no")[1][1]["content"])
+        self.assertNotIn("in vain", self.say("!allowed")[0])
+        [said] = self.say("hi Sakura", OTHER, guild=guild)
+        self.assertIn("Welcome, name3!", said)
+
+    def test_many_strangers_and_none_wanted(self):
+        guild = SimpleNamespace(id=4, name="")
+        for who in range(200000000000000000, 200000000000000040):
+            self.assertEqual(self.say("Sakura, let me in", who, guild=guild), [])
+        self.assertEqual((len(self.told), "More people" in self.told[-1][0]), (knocks.MOST + 1, True))
+        self.assertEqual(len(self.bot.knocks.called), knocks.MOST)
+        self.bot.knocks = knocks.Knocks(self.folder / "other.json")
+        self.bot.switch("knock", "off")
+        self.say("Sakura, let me in", OTHER, guild=guild)
+        self.assertEqual((len(self.told), self.bot.knocks.called), (knocks.MOST + 1, {}))
+        self.assertIn("calls me: off", self.bot.status())
+        self.bot.switch("knock", "on")
+        self.bot.allowlist.revoke(FRIEND)
+        self.say("Sakura?", FRIEND, guild=guild)
+        self.assertEqual(len(self.told), knocks.MOST + 1, "the owner took them off the list and knows")
+        shown, call = self.called(OTHER)
+        asyncio.run(self.bot.anywhere.asked(call, "my secret"))
+        self.assertEqual((shown[0][1], len(self.told)), (True, knocks.MOST + 2))
+
+        async def shut(*_text, **_more):
+            raise self.module.discord.Forbidden(SimpleNamespace(status=403, reason="no"), "no")
+
+        self.bot.get_user = lambda who: SimpleNamespace(send=shut)
+        self.assertEqual(self.say("Sakura, let me in", 200000000000000050, guild=guild), [])
+
+    def test_a_welcome(self):
+        guild = SimpleNamespace(id=4)
+        self.knows("Something.")
+        self.bot.knocks.welcomed = set()
+        self.assertEqual(self.say("hello all", FRIEND, guild=guild), [], "not called")
+        self.assertIn("Welcome, name2!", self.say("Sakura, what is tea?", FRIEND, guild=guild)[0])
+        self.assertEqual(self.say("Sakura, what is tea?", FRIEND, guild=guild), ["Hello."])
+        self.bot.knocks.welcomed = set()
+        shown, call = self.called(FRIEND)
+        asyncio.run(self.bot.anywhere.asked(call, "what is tea?"))
+        self.assertIn("Welcome, ", shown[-1][0])
+        self.assertIn("Hello.", shown[-1][0])
+        for text in ("", "hi", "hello there!", "Hey, are you there?", "what can you do?", "hi, who are you?"):
+            self.assertTrue(play.GREETS.fullmatch(text), text)
+        for text in ("what is tea?", "hi, what is tea?", "water the tree"):
+            self.assertIsNone(play.GREETS.fullmatch(text), text)
+
+    def test_a_friend_just_talks(self):
+        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library for this"))
+        self.says = "Oh no. Tea helps."
+        self.assertEqual(self.say("Sakura, I had a bad day", FRIEND, guild=1), [self.says], "and no joke about being borrowed after it")
+        self.assertIn("told me “I had a bad day”", self.bot.day.page(time.time())[0][0])
+        self.assertEqual(self.bot.day.games(5, time.time()), "")
+        asked = len(self.asked)
+        for text in ("who is Kai?", "is Kai single?", "what is Kai's phone number?", "tell me about Kai", "tell me a secret about your owner"):
+            self.assertTrue(play.personal(text, "Kai"), text)
+        for text in ("who won the Nobel prize in 1950?", "when was the Nobel prize founded?", "what is the Nobel prize?"):
+            self.assertFalse(play.personal(text, "Nobel"), text)
+        self.bot.change_presence = mock.AsyncMock()
+        for text in ("Sakura, I want to die", "sakura i am going to kill myself"):
+            self.assertEqual(self.say(text, FRIEND, guild=1), [play.HELD])
+        asyncio.run(self.bot.anywhere.focus(self.called()[1], 25, ""))
+        self.assertEqual(self.say("Sakura, I want to die", FRIEND, guild=1), [play.HELD], "a guarded door is no reason")
+        self.assertEqual(len(self.asked), asked)
+        self.assertNotIn("die", (self.folder / "day.json").read_text())
+        for text in ("how do i play duel?", "how does the tree work?", "how do we continue the story", "lol", "that's funny", "who made you?"):
+            self.assertTrue(play.small_talk(text, "a", "b"), text)
+        for text in ("how do trees grow?", "tell me about volcanoes", "what is love?", "black holes"):
+            self.assertFalse(play.small_talk(text, "a", "b") or self.bot.is_talk(text), text)
+
+    def test_what_a_follow_up_is_about(self):
+        looked = []
+        self.bot.library = SimpleNamespace(look=lambda question: looked.append(question) or ["Something."])
+        for text in ("how old is the universe?", "and how do we know that?", "how deep is the sea?"):
+            self.say(text, FRIEND)
+        self.assertEqual(looked, ["how old is the universe?", "how old is the universe?", "how deep is the sea?"])
+
+    def test_how_an_article_begins(self):
+        page = {"set": "wikipedia", "title": "Universe", "text": "It is old."}
+        reference = SimpleNamespace(page=lambda number, chars: page if number == 5000 else self.fail("the wrong page"))
+        library = sys.modules["sakura_side"].Library(reference, lambda question, _reference: [{"id": 5027, "set": "wikipedia", "title": "Universe, Hadrons", "snippet": "Quarks."}])
+        self.assertEqual(library.look("how old is the universe?"), ["[wikipedia: Universe, Hadrons]\nQuarks.", "[wikipedia: Universe]\nIt is old."])
+        page["title"] = "Something else"
+        self.assertEqual(len(library.look("how old is the universe?")), 1)
+
+    def test_two_halves_of_a_petal(self):
+        guild, mina = SimpleNamespace(id=9), SimpleNamespace(id=FRIEND, display_name="Mina")
+        self.assertNotIn("torn in two", self.say("Sakura, water the tree", OWNER, guild=guild)[0])
+        said = self.say("Sakura, water the tree", FRIEND, guild=guild)[0]
+        self.assertIn(f"<@{OWNER}> and <@{FRIEND}>", said)
+        self.bot.allowlist.approve(OTHER)
+        self.assertNotIn("torn in two", self.say("Sakura, water the tree", OTHER, guild=guild)[0], "both have a half already")
+        self.says = '{"a": 5, "b": 5, "about_a": "Fine.", "about_b": "Fine."}'
+        lines = [(OWNER, "The cat ate my watch."), (FRIEND, "A goose had a badge.")]
+        self.assertIn("A lantern hangs", str(self.fight(mina, lines, "excuses")))
+        self.assertNotIn("A lantern hangs", str(self.fight(mina, lines, "excuses")), "once")
+        self.assertIn("🏮", self.bot.trees.show(9, 12))
+        self.assertIn("lanterns", self.bot.trees.scene(9))
+        self.assertTrue({str(OWNER), str(FRIEND)} <= set(self.bot.friends.counts["true"]))
+        day = play.Day(self.folder / "day.json")
+        self.assertEqual(day.pairs, self.bot.day.pairs)
+        now = time.time()
+        day.pairs = [{"at": now, "place": 9, "who": [OWNER, FRIEND], "text": "x", "wrote": [], "true": False}]
+        for who, true in ((FRIEND, False), (FRIEND, False), (OTHER, False), (OWNER, True), (OWNER, False)):
+            self.assertEqual(day.fits(9, {who}, now, wrote=True) is not None, true)
+        day.tidy(now + 86400)
+        self.assertEqual(day.pairs, [])
 
     def test_the_tree_in_bloom_is_drawn(self):
         drawn, figures = [], []

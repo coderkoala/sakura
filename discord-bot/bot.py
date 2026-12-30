@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 import capsule
 import daily
 import garden
+import knocks
 import play
 import reminders
 import sakura_side
@@ -52,6 +53,7 @@ ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|wa
 SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b", re.I)  # nothing that a search engine should hear
 LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|explain|teach|remind) (?:to )?(?:me|us)\b|^do you know\b|^what do you know\b|\bfor me\b", re.I)
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
+FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
 HELP = """**Talk.** Here in direct messages just write. In a server say my name, tag me or reply; anywhere else `/sakura`. `/private` has your calendar and notes, and only you see it. "vm" in a message: I answer with my voice
@@ -80,6 +82,7 @@ class Bot(discord.Client):
         self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day(folder / "day.json")
         self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
         self.questions = daily.Questions(folder / "questions.json")
+        self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
@@ -136,7 +139,8 @@ class Bot(discord.Client):
         await super().close()
 
     async def on_ready(self) -> None:
-        log.info("Logged in as %s. %d people besides you get an answer.", self.user, len(self.allowlist.everybody()))
+        many = len(self.allowlist.everybody())
+        log.info("Logged in as %s. Besides you, %s an answer.%s", self.user, "nobody gets" if not many else "1 person gets" if many == 1 else f"{many} people get", "" if many else " Let somebody in with `!approve @friend`.")
         if self.focus is not None:  # she was restarted while guarding the door
             await self.show_guard()
 
@@ -150,8 +154,12 @@ class Bot(discord.Client):
         return self.day.door[2] if self.day.door else ""
 
     async def on_message(self, message: discord.Message) -> None:
-        if message.author.bot or message.webhook_id is not None or not self.allowlist.allows(message.author.id):
-            return  # no answer, no reaction and no line in the log
+        if message.author.bot or message.webhook_id is not None:
+            return
+        if not self.allowlist.allows(message.author.id):  # no answer and no reaction, but the owner hears of it
+            if message.guild is not None and self.is_called(message):
+                await self.knocked(message.author, message.guild, message.channel.id)
+            return
         try:
             if await self.anywhere.together.replied(message):
                 return
@@ -168,8 +176,12 @@ class Bot(discord.Client):
             elif not await self.is_for_me(message):
                 return
             elif self.focus is not None:
-                await message.reply(self.door(), mention_author=False)
+                await message.reply(play.HELD if play.HEAVY.search(message.content) else self.door(), mention_author=False)
                 return
+            if message.author.id != self.settings.owner and self.knocks.welcome(message.author.id):
+                await message.reply(self.welcome(message.author), mention_author=False)
+                if play.GREETS.fullmatch(self.without_me(message.content)):
+                    return
             if await self.about_the_tree(message):
                 return
             await self.converse(message)
@@ -189,6 +201,59 @@ class Bot(discord.Client):
             except discord.HTTPException:
                 return False
         return isinstance(earlier, discord.Message) and earlier.author.id == self.user.id
+
+    # who is not on the list
+
+    def is_called(self, message: discord.Message) -> bool:
+        """Whether a stranger clearly means her: a tag, a reply to her, or her name at the beginning or the end. Discord is not asked for anything here, so a flood costs nothing."""
+        earlier = message.reference.resolved if message.reference is not None else None
+        return self.user in message.mentions or bool(CALLS.search(message.content)) or isinstance(earlier, discord.Message) and earlier.author.id == self.user.id
+
+    async def knocked(self, who: Any, guild: Any, channel: int | None) -> None:
+        """Tells the owner who called her in vain, once a day for each person. Nothing of what they wrote goes anywhere."""
+        if guild is None or not self.places.kept["knock"] or who.bot or who.id in self.allowlist.revoked:
+            return
+        try:
+            if not (what := self.knocks.knock(who.id, time.time())):
+                return
+            log.info("Somebody who is not on the list called me.")
+            if what == "many":
+                words, view = "🚪 More people that I do not know are calling me. I say no more about them until tomorrow. `!allowed` shows who called first, `!approve @friend` lets somebody in, and `/settings` switches these messages off.", None
+            else:
+                known = getattr(guild, "name", None)
+                where = f"in <#{channel}>" + (f" on {knocks.plain(known)}" if known else "")
+                words, view = f"🚪 {knocks.plain(who.display_name)} (<@{who.id}>, account {knocks.plain(who.name)}, ID `{who.id}`) called me {where}. They are not on my list, so I said nothing. Shall I answer them from now on?", self.let_them(who.id)
+            await self.to_owner(words, **({"view": view} if view else {}), allowed_mentions=discord.AllowedMentions.none(), silent=self.focus is not None)
+        except (discord.HTTPException, OSError) as exc:
+            log.warning("I could not tell you that somebody called me: %s. `!allowed` shows who.", exc)
+
+    @staticmethod
+    def let_them(who: int) -> discord.ui.View:
+        """The person is in the names of the buttons, so they mean the same one after a restart."""
+        view = discord.ui.View(timeout=None)
+        for what, label, style in (("yes", "Let them in", discord.ButtonStyle.success), ("no", "Not now", discord.ButtonStyle.secondary)):
+            view.add_item(discord.ui.Button(label=label, custom_id=f"knock:{who}:{what}", style=style))
+        view.stop()
+        return view
+
+    async def answer_knock(self, interaction: discord.Interaction, who: int, yes: bool) -> None:
+        if not await self.anywhere.only_owner(interaction):
+            return
+        try:
+            if yes:
+                said = f"{self.let_in('approve', str(who))} They know nothing of it yet: tell them to say my name again, and I welcome them."
+            elif self.allowlist.allows(who):
+                said = "They are on my list already. `!revoke` takes them off it."
+            else:
+                self.knocks.not_now(who, time.time())
+                said = f"Then I stay silent, and do not mention them for a week. If you change your mind: `!approve {who}`"
+        except OSError as exc:
+            await interaction.response.send_message(f"Nothing has changed: it could not be written down ({exc.strerror}).", ephemeral=True)
+            return
+        await interaction.response.edit_message(content=f"{interaction.message.content}\n{said}"[:2000], view=None, allowed_mentions=discord.AllowedMentions.none())
+
+    def welcome(self, who: Any) -> str:
+        return play.WELCOME.format(who=who.display_name, owner=self.settings.owner_name)
 
     def without_me(self, text: str) -> str:
         for mention in (f"<@{self.user.id}>", f"<@!{self.user.id}>"):
@@ -264,6 +329,8 @@ class Bot(discord.Client):
 
     def saw_talk(self, where: tuple[Any, Any], who: Any, question: str, answer: str) -> None:
         """What somebody said to her, and truthfully what came of it."""
+        if play.HEAVY.search(question):
+            return  # nobody finds this in a diary or in a title
         name, asked = who.display_name, " ".join(question.split())
         asked = f"“{asked[:120]}{'…' if len(asked) > 120 else ''}”"
         if who.id == self.settings.owner:
@@ -272,8 +339,10 @@ class Bot(discord.Client):
             what = f"{name} was polite to me."
         elif answer in [each.format(owner=self.settings.owner_name) for each in NOTHING_FOUND]:
             what = f"{name} asked me {asked} There was nothing about it in my books."
-        elif play.ODD.search(question):
+        elif play.ODD.search(question) or play.personal(question, self.settings.owner_name):
             what = f"{name} asked me {asked} I gave my opinion."
+        elif self.is_talk(question):
+            what = f"{name} told me {asked}"
         else:
             what = f"{name} asked me {asked} I looked it up."
         self.saw(where, what, [who])
@@ -306,6 +375,21 @@ class Bot(discord.Client):
         self.friends.count("true", who)
         return f"\n-# The petal said: “{said}” {random.choice(play.FULFILLED)}"
 
+    def halves(self, place: int, who: int) -> str:
+        """Two people who water the tree on the same day can get one petal together. It comes true when they do something together."""
+        others = [each for each in self.trees.today(place, datetime.now().date()) if self.allowlist.allows(each)]
+        if not (found := self.day.halves(who, others, place, time.time())):
+            return ""
+        return f"🌸 One petal, torn in two. <@{found[0]}> and <@{who}>, your halves fit: *{found[1]}*\n-# It only works together: fight a `/duel` with each other, or each write a line of our `/story`, before this time tomorrow. I will be watching. Jealously."
+
+    def fits(self, place: int, people: set[int], wrote: bool = False) -> str:
+        if not (one := self.day.fits(place, people, time.time(), wrote)):
+            return ""
+        for each in one["who"]:
+            self.friends.count("true", each)
+        hung = " A lantern hangs in our tree for you two. 🏮" if self.trees.lantern(place) else ""
+        return f"\n-# The two halves said: “{one['text']}” {random.choice(play.FULFILLED)}{hung}"
+
     def can(self, place: int) -> discord.ui.View:
         """The watering can: a button that `on_interaction` knows, so it works after a restart."""
         view = together.button("Water it", "💧", "tree:water")
@@ -319,7 +403,9 @@ class Bot(discord.Client):
             return False
         place = message.guild.id if message.guild is not None else message.channel.id
         done, said = self.water(place, message.author, (message.guild, message.channel.id)) if asked["water"] else (False, "")
-        if (done or asked["water"] and self.trees.blooms(place)) and (petal := self.petal(message.author.id)):
+        if done and (halves := self.halves(place, message.author.id)):
+            said += f"\n{halves}"
+        elif (done or asked["water"] and self.trees.blooms(place)) and (petal := self.petal(message.author.id)):
             said += f"\n{petal}"
         await message.channel.send(f"{self.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.can(place))
         return True
@@ -341,7 +427,10 @@ class Bot(discord.Client):
                 return self.let_in(name, rest)
             if name == "allowed":
                 people = self.allowlist.everybody()
-                return "\n".join(["Besides you:", *(f"- <@{each}> `{each}`" for each in people)]) if people else "Only you."
+                called = [each for each in self.knocks.lately(time.time()) if not self.allowlist.allows(each) and each not in self.allowlist.revoked]
+                return "\n".join([*(["Besides you:", *(f"- <@{each}> `{each}`" for each in people)] if people else ["Only you. To everybody else I am silent."]),
+                                  *(["Called me in vain since yesterday:", *(f"- <@{each}> `{each}`" for each in called)] if called else []),
+                                  "To let somebody in: `!approve @friend` in a server where I am, or `!approve` with their user ID. `!revoke` takes them off again."])
             if name == "clear":
                 return self.forget(rest, conversation)
             if name in ("quiet", "listen"):
@@ -378,7 +467,11 @@ class Bot(discord.Client):
         if who == self.settings.owner:
             return "That is you. You always get an answer."
         if name == "approve":
-            return f"`{who}` gets answers now." if self.allowlist.approve(who) else f"`{who}` got answers already."
+            if self.allowlist.allows(who):
+                return f"`{who}` got answers already."
+            self.knocks.let_in(who)
+            self.allowlist.approve(who)
+            return f"`{who}` gets answers now."
         return f"`{who}` gets no more answers." if self.allowlist.revoke(who) else f"`{who}` got no answers anyway."
 
     def forget(self, rest: str, conversation: int) -> str:
@@ -412,7 +505,8 @@ class Bot(discord.Client):
         if self.assistant is not None and name == "web":
             self.assistant.web = rest == "on"
         return {"web": ("I may look things up on the internet now. I only read there.", "I stay offline and use what is on this computer."),
-                "reminders": ("Your reminders come here too now.", "Your reminders stay on your computer.")}[name][rest == "off"]
+                "reminders": ("Your reminders come here too now.", "Your reminders stay on your computer."),
+                "knock": ("I tell you when somebody calls me who is not on my list.", "I keep it to myself when strangers call me.")}[name][rest == "off"]
 
     def mornings(self, rest: str) -> str:
         at = clock(rest)
@@ -440,7 +534,7 @@ class Bot(discord.Client):
         return "\n".join([
             f"Sakura: {'connected' if self.assistant else 'not found, plain conversation only'}", f"Model: `{self.settings.model}` at {self.settings.base_url}",
             f"Internet: {'on, reading only' if kept['web'] else 'off'}. GIFs: {'on' if self.settings.giphy_key else 'off, no key'}",
-            f"Reminders of the computer: {'on' if kept['reminders'] else 'off'}. Good morning: {kept['morning'] or 'off'}. Mood: {kept['mood']}. Asking again when you ignore a reminder: {'on' if kept['nag'] else 'off'}", f"Friends: {len(self.allowlist.everybody())}, up to {self.settings.per_hour} questions an hour each",
+            f"Reminders of the computer: {'on' if kept['reminders'] else 'off'}. Good morning: {kept['morning'] or 'off'}. Mood: {kept['mood']}. Asking again when you ignore a reminder: {'on' if kept['nag'] else 'off'}", (f"Friends: {many}, up to {self.settings.per_hour} questions an hour each" if (many := len(self.allowlist.everybody())) else "Friends: nobody yet, so I answer only you. `!approve @friend` lets somebody in") + f". Telling you when somebody else calls me: {'on' if kept['knock'] else 'off'}",
             *([f"Damaged files that I put aside: {', '.join(BROKEN)}"] if BROKEN else [])])
 
     def speak_like(self, rest: str) -> str:
@@ -575,6 +669,9 @@ class Bot(discord.Client):
         if interaction.type is discord.InteractionType.component and what:
             games = self.anywhere.together
             await {"story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction), "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "tree": lambda: games.tree_picture(interaction)}[what]()
+            return
+        if interaction.type is discord.InteractionType.component and (knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", str((interaction.data or {}).get("custom_id") or ""))):
+            await self.answer_knock(interaction, int(knock[1]), knock[2] == "yes")
             return
         match = re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is not discord.InteractionType.component or match is None:
@@ -758,7 +855,11 @@ class Bot(discord.Client):
         titled = self.friends.styled(message.author.id, who)
         if not mine and (said := play.small_talk(question, titled if random.random() < 0.5 else who, owner)):
             return said, ""
-        if not mine and play.ODD.search(question) and not play.OURS.search(question):
+        if not mine and play.HEAVY.search(question):
+            return play.HELD, ""
+        if not mine and play.personal(question, owner) and not play.ASKS_GAMES.search(question):
+            return random.choice(play.GUARDED).format(owner=owner), ""
+        if not mine and self.is_talk(question) and not play.OURS.search(question):
             if said := await self.banter(question):
                 return said, ""
         before = self.memory.before(conversation)
@@ -807,6 +908,11 @@ class Bot(discord.Client):
             return ""
         return f"[my own memory of this channel: {RECORD}]\n{seen or '- Nothing that I remember.'}\n{titles}".strip()
 
+    @staticmethod
+    def is_talk(question: str) -> bool:
+        """What friends say that no library answers: an odd question, or no question at all."""
+        return bool(play.ODD.search(question)) or not ASKS.search(question) and not LEADS_IN.search(question) and bool(play.CHATS.search(question))
+
     async def banter(self, question: str) -> str:
         """An opinion on "bear or shark?" instead of a refusal. The model gets the question and nothing else, and no memory. Empty: this is one for the library."""
         owner = self.settings.owner_name
@@ -815,7 +921,7 @@ class Bot(discord.Client):
         if play.COMPARES.search(question) or play.TOUCHY.search(question):
             return random.choice(play.DODGES)
         said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}", THINKS_IN_BANTER), owner)
-        return f"{said} {random.choice(play.BORROWED).format(owner=owner)}" if said and random.random() < 0.25 else said
+        return f"{said} {random.choice(play.BORROWED).format(owner=owner)}" if said and play.ODD.search(question) and random.random() < 0.25 else said
 
     async def nothing(self) -> tuple[str, str]:
         gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if random.random() < 0.3 else ""
@@ -826,8 +932,9 @@ class Bot(discord.Client):
             return []
         found: list[str] = []
         try:
-            found = await asyncio.to_thread(self.library.look, question)
             earlier = next((each["content"] for each in reversed(before) if each["role"] == "user"), "")
+            if not (earlier and FOLLOWS.search(question)):
+                found = await asyncio.to_thread(self.library.look, question)
             if not found and earlier and POINTS_BACK.search(question):  # "and when was she born?"
                 found = await asyncio.to_thread(self.library.look, re.sub(r"^[^:\n]{1,40}: ", "", earlier))
         except Exception as exc:  # a broken library is no reason to say nothing at all
