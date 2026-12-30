@@ -29,6 +29,7 @@ def load(name):
 
 brain = load("brain")
 reminders = load("reminders")
+play = load("play")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
@@ -360,7 +361,8 @@ class BotTests(Here):
 
     def test_commands_everywhere(self):
         anywhere, friend = self.bot.anywhere, SimpleNamespace(id=FRIEND)
-        self.assertEqual({each.name for each in anywhere.tree.get_commands()}, {"sakura", "private", "kiss", "gesture", "draw", "tease", "catchup", "settings", "remind", "reminders",
+        self.assertEqual({each.name for each in anywhere.tree.get_commands()}, {"sakura", "private", "kiss", "gesture", "draw", "tease", "catchup", "settings", "remind", "reminders", "quiz", "poll", "decide", "roll", "ask8", "countdown", "focus",
+                                                                              "mood", "friend", "birthday", "scores", "note", "today",
                                                                               "Ask Sakura about it", "Translate", "Draft a reply", "Save to my notes", "Remind me about it", "Flying kiss"})
         for each in anywhere.tree.get_commands():
             made = each.to_dict(anywhere.tree)
@@ -387,7 +389,8 @@ class BotTests(Here):
         self.assertIn(f"<@{FRIEND}>", shown[0][0])
         for who in (FRIEND, OTHER):
             for run in (lambda call: anywhere.in_private(call, "x"), lambda call: anywhere.gesture(call, "flying kiss", friend), lambda call: anywhere.draw(call, "a hill", "square"),
-                        lambda call: anywhere.tease(call, friend, "roast"), lambda call: anywhere.catchup(call, 20), lambda call: anywhere.read(call, SimpleNamespace(content="x"), "")):
+                        lambda call: anywhere.friend(call, friend, "is late", False), lambda call: anywhere.birthday(call, friend, "5 march"), lambda call: anywhere.focus(call, 25, ""),
+                        lambda call: anywhere.quiz(call, "", 10), lambda call: anywhere.decide(call, "a or b"), lambda call: anywhere.tease(call, friend, "roast"), lambda call: anywhere.catchup(call, 20), lambda call: anywhere.read(call, SimpleNamespace(content="x"), "")):
                 shown, call = self.called(who)
                 asyncio.run(run(call))
                 self.assertEqual(shown, [("That is only for my person. 😌", True)])
@@ -421,6 +424,78 @@ class BotTests(Here):
             asyncio.run(self.bot.on_interaction(press))
             self.assertEqual(len(self.bot.pings.set), expected)
         self.assertIn("When?", self.say("remind me to buy milk")[0])
+
+    def test_she_asks_again_once_when_ignored(self):
+        from datetime import timedelta
+
+        now = datetime.now()
+        self.bot.to_owner = mock.AsyncMock()
+        for text, more in (("stretch", 2), ("drink", 1)):  # the second one is answered
+            self.bot.to_owner.reset_mock()
+            self.bot.pings.add(now.timestamp() - 1, text, 0, [OWNER])
+            asyncio.run(self.bot.ring(now))
+            if text == "drink":
+                self.assertEqual(self.say("done!"), ["Good. I am proud of you. 💗"])
+            for minutes in (9, 11, 30):
+                asyncio.run(self.bot.ring(now + timedelta(minutes=minutes)))
+            self.assertEqual(self.bot.to_owner.await_count, more, text)
+        self.assertEqual(self.say("done"), ["Hello."], "nothing waits any more")
+
+    def test_what_she_knows_about_friends_is_for_teasing(self):
+        friend, anywhere = SimpleNamespace(id=FRIEND, display_name="Mina"), self.bot.anywhere
+        asyncio.run(anywhere.friend(self.called()[1], friend, "always late", False))
+        asyncio.run(anywhere.tease(self.called()[1], friend, "roast"))
+        self.assertIn("always late", self.asked[-1][1])
+        for number in ("", " That was number 2."):
+            shown, call = self.called()
+            asyncio.run(anywhere.gesture(call, "flying kiss", friend))
+            self.assertIn(f"counting them.{number}\n", shown[0][0])
+        asyncio.run(anywhere.friend(self.called()[1], friend, "", True))
+        self.assertEqual(self.bot.friends.about(FRIEND), [])
+
+    def test_a_birthday_comes_every_year(self):
+        shown, call = self.called()
+        asyncio.run(self.bot.anywhere.birthday(call, SimpleNamespace(id=FRIEND, display_name="Mina"), "5 march"))
+        [one] = self.bot.pings.coming()
+        first = datetime.fromtimestamp(one["at"])
+        self.assertEqual((first.month, first.day, first.hour, shown[0][1]), (3, 5, 9, True))
+        self.bot.to_owner = mock.AsyncMock()
+        asyncio.run(self.bot.ring(first))
+        [again] = self.bot.pings.coming()
+        self.assertEqual(datetime.fromtimestamp(again["at"]).year, first.year + 1)
+        self.assertNotIn("view", self.bot.to_owner.await_args[1])
+
+    def test_a_quiz(self):
+        self.knows("Tea is a drink.")
+        self.says = '{"question": "What is tea?", "right": "a drink", "wrong": ["a car", "a hat", "a town"], "why": "It is drunk."}'
+        shown, call = self.called()
+        edited = []
+
+        async def send(text, view=None, wait=False):
+            async def edit(content, **_more):
+                edited.append(content)
+
+            right = view.asked["right"]
+            for who, number in ((OWNER, right), (FRIEND, (right + 1) % 4), (FRIEND, right)):
+                await view.children[number].callback(SimpleNamespace(user=SimpleNamespace(id=who), response=SimpleNamespace(send_message=mock.AsyncMock())))
+            return SimpleNamespace(edit=edit)
+
+        call.followup.send = send
+        with mock.patch.object(self.module.asyncio, "sleep", mock.AsyncMock()):
+            asyncio.run(self.bot.anywhere.quiz(call, "tea", 10))
+        self.assertIn(f"Right: <@{OWNER}> 🎉", edited[0], "the first tap counts")
+        self.assertEqual(self.bot.friends.best("quiz"), [(OWNER, 1)])
+
+    def test_guarding_the_door_and_moods(self):
+        self.bot.change_presence = mock.AsyncMock()
+        self.knows("Something.")
+        asyncio.run(self.bot.anywhere.focus(self.called()[1], 25, "the report"))
+        self.assertIn("guarding the door", self.say("why?", FRIEND)[0])
+        self.assertEqual(self.say("why?"), ["Hello."])
+        self.bot.feel("pirate")
+        self.say("why?")
+        self.assertIn("pirate", self.asked[-1][2])
+        self.assertIn("pirate", self.bot.voice["instructions"])
 
     def test_catching_up(self):
         def line(text):
@@ -515,6 +590,15 @@ class SmallThingsTests(Here):
         for text, rest in (("vm: what now?", "what now?"), ("what now? vm", "what now?"), ("tell me a joke as a voice message", "tell me a joke"), ("voice please", ""), ("send it as a vm", "")):
             self.assertEqual(voice.wanted(text), (True, rest), text)
         self.assertEqual(voice.wanted("what now?"), (False, "what now?"))
+
+    def test_dice_options_and_quiz_answers(self):
+        for text in ("d6", "2d20+3", "", "3W6"):
+            self.assertIn("🎲", play.roll(text), text)
+        for text in ("5", "0d6", "d1", "99d6", "hello"):
+            self.assertEqual(play.roll(text), "", text)
+        self.assertEqual(play.choices("tea, coffee or water?"), ["tea", "coffee", "water"])
+        self.assertIsNone(play.quiz_in('{"question": "x", "right": "a", "wrong": ["a", "b", "c"]}'))
+        self.assertIsNone(play.quiz_in("no idea"))
 
     def test_times_of_reminders(self):
         now = datetime(2026, 12, 30, 20, 52)

@@ -45,7 +45,7 @@ The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER
 - **Just write.** In direct messages you have all of Sakura: "What do I have on Friday?", "Take milk on my shopping list", "Draw a lighthouse in a storm" (the picture comes here too).
 - **She asks before she changes something.** Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back, such as deleting for good, she only does after a yes at your computer.
 - **In servers** she answers when you say "Sakura", tag her or reply to her, and keeps out of the rest. `!listen` makes her answer everything you write in a channel. Your calendar and notes stay out of it, because everybody there could read them; `!assistant on` changes that for one channel.
-- **Reminders.** "Remind me in 10 minutes to stretch", "tomorrow at 9", "every monday at 9", or `/remind`: she pings you where you asked for it, with buttons for done, 10 minutes, an hour and tomorrow. "Sakura, remind @friend at 8 to join" pings them. `/reminders` shows them and takes them away. They are apart from the reminders of your computer; for one of those say "remind me on my computer", or use `/private`.
+- **Reminders.** "Remind me in 10 minutes to stretch", "tomorrow at 9", "every monday at 9", or `/remind`: she pings you where you asked for it, with buttons for done, 10 minutes, an hour and tomorrow. "Sakura, remind @friend at 8 to join" pings them. `/reminders` shows them and takes them away. If you ignore one, she asks once more after ten minutes; write "done", or switch it off in `/settings`. They are apart from the reminders of your computer; for one of those say "remind me on my computer", or use `/private`.
 - **Voice.** Write "vm" or "voice" anywhere in a message, and the answer is a voice message in her own voice. "voice please" says the last answer again. Send her a voice message, and she listens and answers with one.
 - **Flying kiss.** `flying kiss @friend` tags them with a GIF. Teach her more: `!teach hug https://klipy.com/gifs/...`, then `hug @friend`.
 - **GIFs.** "Send me a GIF of a happy cat", or `!gif happy cat`.
@@ -74,6 +74,13 @@ Added to your account, she comes with you into every server, group and direct me
 | `/draw` a picture in your words, drawn on your computer | everybody |
 | `/tease` somebody: a compliment, a roast, or a little jealousy | everybody, and it tags the person |
 | `/kiss`, `/gesture` | everybody, and it tags the person |
+| `/quiz` a question from her library with four buttons; `/scores` keeps count | everybody here can tap |
+| `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown` | everybody |
+| `/birthday` somebody: she wishes them well every year at nine | everybody, on the day |
+| `/friend` teach her something about somebody, for `/tease` | only you |
+| `/focus` 25 minutes: she guards the door, tells friends that you are busy, and pings you at the end | only you |
+| `/mood` sweet, sassy, sleepy, dramatic, formal, pirate | only you |
+| `/note`, `/today` your inbox and your day | only you |
 | `/catchup` what was said here lately, where she is a member | only you |
 | `/remind`, `/reminders` | only you; the ping comes there if she is a member, or else as a direct message |
 | `/settings` | only you |
@@ -84,7 +91,7 @@ A server can forbid such apps to answer in public; then only you see the answer.
 
 ## What friends get
 
-They say her name, tag her, reply to her, or write to her directly. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. To everything else she says no, with a wink. Each friend has 30 questions an hour (`FRIEND_QUESTIONS_PER_HOUR`).
+They say her name, tag her, reply to her, or write to her directly. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. To everything else she says no, with a wink. They can also use `/roll`, `/ask8`, `/countdown` and `/scores`. Each friend has 30 questions an hour (`FRIEND_QUESTIONS_PER_HOUR`).
 
 Nothing of yours is within their reach: for them the program that knows your calendar and notes is never called.
 
@@ -99,7 +106,7 @@ Whoever gets into your Discord account can ask Sakura what you can ask her. Use 
 
 ## Files
 
-`allowlist.json`, `persona.json`, `places.json`, `reminders.json` and `gestures.json` keep what you said with commands. Git ignores them, and `.env`. Conversations are in memory only and end with a restart.
+`allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json` and `gestures.json` keep what you said with commands. Git ignores them, and `.env`. Conversations are in memory only and end with a restart.
 
 ## When something is wrong
 

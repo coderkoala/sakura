@@ -21,6 +21,7 @@ import aiohttp
 import discord
 from dotenv import load_dotenv
 
+import play
 import reminders
 import sakura_side
 import voice
@@ -38,6 +39,7 @@ MOST_SOUND = 20_000_000  # bytes of a voice message
 CALLED = re.compile(r"\bsakura\b", re.I)
 CALLS = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?sakura\b[\s,:!.–-]*|[\s,]*\bsakura\s*(?=[?.!]*\s*$)", re.I)
 MY_REMINDERS = re.compile(r"(?:(?:what|which|show|list)\b.{0,20} )?(?:my )?reminders(?: (?:do i have|are (?:set|there)))?[?.!]*", re.I)
+FINISHED = re.compile(r"(?:i )?(?:did it|did that|done|finished|already did)(?:,? sakura)?[.!]*", re.I)
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
@@ -56,7 +58,7 @@ In servers I answer when you say my name, tag me or reply to me. `!listen` in th
 `!web on` or `off`: whether I may look things up on the internet (I only read)
 `!reminders on` or `off`: the reminders of your computer also come here, as a direct message
 `!morning 07:30` or `off`: what your day holds, every morning as a direct message
-`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, and right-click a message
+`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, `/quiz`, `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown`, `/focus`, `/mood`, `/friend`, `/birthday`, `/scores`, `/note`, `/today`, and right-click a message
 `!teach <name> <link>` a gesture such as `!teach hug https://...`, then "hug @friend"; `!teach hug off`, `!gestures`
 `!gif <words>` a GIF. "vm" or "voice" in a message: I answer with my voice"""
 log = logging.getLogger("bot")
@@ -73,6 +75,8 @@ class Bot(discord.Client):
         self.persona = Persona(folder / "persona.json")
         self.places = Places(folder / "places.json")
         self.gestures = Gestures(folder / "gestures.json")
+        self.friends = play.Friends(folder / "friends.json")
+        self.focus: tuple[float, str] | None = None  # until when, and on what
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
@@ -89,7 +93,14 @@ class Bot(discord.Client):
         self.find_voice()
 
     def find_voice(self) -> None:
-        self.voice["instructions"] = f"{self.persona.text}\n{TO_OWNER.format(owner=self.settings.owner_name)}"
+        self.voice["instructions"] = f"{self.character()}\n{TO_OWNER.format(owner=self.settings.owner_name)}"
+
+    def character(self) -> str:
+        return f"{self.persona.text}\n{play.MOODS.get(self.places.kept['mood'], '')}".strip()
+
+    def feel(self, mood: str) -> None:
+        self.places.change("mood", mood)
+        self.find_voice()
 
     def connect_sakura(self) -> None:
         try:
@@ -131,9 +142,15 @@ class Bot(discord.Client):
                     return
                 if not self.places.has("listen", message.channel.id) and not await self.is_for_me(message):
                     return
+                if FINISHED.fullmatch(self.without_me(message.content)) and self.pings.seen():
+                    await message.reply("Good. I am proud of you. 💗", mention_author=False)
+                    return
                 if await self.remind(message):
                     return
             elif not await self.is_for_me(message):
+                return
+            elif self.focus is not None:
+                await message.reply(f"{self.settings.owner_name} is busy until <t:{int(self.focus[0])}:t>, and I am guarding the door. 😤 Ask me again then.", mention_author=False)
                 return
             await self.converse(message)
         except discord.HTTPException as exc:
@@ -199,6 +216,9 @@ class Bot(discord.Client):
     def gesture_words(self, name: str, url: str, people: list) -> str:
         owner = self.settings.owner_name
         words = f"{' '.join(f'<@{each.id}>' for each in people)} 💋 A {name} from {owner}. I am only the messenger, and I am counting them." if people else f"💋 A {name}, just for you, {owner}."
+        for each in people:
+            if (many := self.friends.count("kiss", each.id)) > 1 and len(people) == 1:
+                words += f" That was number {many}."
         return f"{words}\n{url}"
 
     # what the owner can say
@@ -297,7 +317,7 @@ class Bot(discord.Client):
         return "\n".join([
             f"Sakura: {'connected' if self.assistant else 'not found, plain conversation only'}", f"Model: `{self.settings.model}` at {self.settings.base_url}",
             f"Internet: {'on, reading only' if kept['web'] else 'off'}. GIFs: {'on' if self.settings.giphy_key else 'off, no key'}",
-            f"Reminders here: {'on' if kept['reminders'] else 'off'}. Good morning: {kept['morning'] or 'off'}", f"Friends: {len(self.allowlist.everybody())}, up to {self.settings.per_hour} questions an hour each"])
+            f"Reminders of the computer: {'on' if kept['reminders'] else 'off'}. Good morning: {kept['morning'] or 'off'}. Mood: {kept['mood']}. Asking again when you ignore a reminder: {'on' if kept['nag'] else 'off'}", f"Friends: {len(self.allowlist.everybody())}, up to {self.settings.per_hour} questions an hour each"])
 
     def speak_like(self, rest: str) -> str:
         if not rest:
@@ -348,20 +368,35 @@ class Bot(discord.Client):
                 await asyncio.sleep(30)
             await asyncio.sleep(RINGS_EVERY)
 
+    async def guard(self, until: float, what: str) -> None:
+        """The owner works: friends hear so when they call her, and it shows beside her name."""
+        self.focus = (until, what)
+        await self.change_presence(status=discord.Status.dnd, activity=discord.CustomActivity(f"Guarding the door of {self.settings.owner_name}"[:120]))
+
     async def ring(self, now: datetime) -> None:
+        if self.focus is not None and self.focus[0] <= now.timestamp():
+            self.focus = None
+            await self.change_presence(activity=discord.CustomActivity("Taken. 😌"))
+        for one in self.pings.ignored(now.timestamp()):
+            if self.places.kept["nag"]:
+                await self.ping(one, random.choice(play.NAGS).format(who=f"<@{self.settings.owner}>", words=one["words"]))
         for one in self.pings.due(now.timestamp()):
             late = now.timestamp() - one["at"] > 300
             who = " ".join(f"<@{each}>" for each in one["people"])
             text = f"⏰ {who} {one['words']}" + (f"\n(This was for <t:{int(one['at'])}:f>. I was away.)" if late else "")
-            more: dict[str, Any] = {"view": self.snooze(one["id"]), "allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(each) for each in one["people"]])}
-            place = self.get_channel(one["channel"]) if one["channel"] else None
-            try:
-                if place is None:
-                    raise LookupError
-                await place.send(text, **more)
-            except (LookupError, discord.Forbidden, discord.NotFound):  # she is no member there, or no longer
-                await self.to_owner(text, **more)
-            self.pings.done(one, now)
+            party = "yearly" in (one["every"] or {})
+            await self.ping(one, random.choice(play.BIRTHDAYS).format(who=who) if party else text, buttons=not party)
+            self.pings.done(one, now, nag=one["people"] == [self.settings.owner] and not party)
+
+    async def ping(self, one: dict[str, Any], text: str, buttons: bool = True) -> None:
+        more: dict[str, Any] = {"allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(each) for each in one["people"]]), **({"view": self.snooze(one["id"])} if buttons else {})}
+        place = self.get_channel(one["channel"]) if one["channel"] else None
+        try:
+            if place is None:
+                raise LookupError
+            await place.send(text, **more)
+        except (LookupError, discord.Forbidden, discord.NotFound):  # she is no member there, or no longer
+            await self.to_owner(text, **more)
 
     @staticmethod
     def snooze(which: str) -> discord.ui.View:
@@ -380,6 +415,7 @@ class Bot(discord.Client):
         if interaction.user.id != self.settings.owner and interaction.user.id not in (old or {}).get("people", ()):
             await interaction.response.send_message("That one is not yours. 😌", ephemeral=True)
             return
+        self.pings.seen(match[1])
         said = "✅"
         if match[2] != "done":
             at = (datetime.now() + timedelta(minutes=int(match[2]))).timestamp()
@@ -566,7 +602,7 @@ class Bot(discord.Client):
             rules += f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}"
         if self.settings.giphy_key:
             rules += f"\n{WITH_GIFS}"
-        answer = await self.ask_model(before, said, f"{self.persona.text}\n\n{days(datetime.now())} {rules}")
+        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(datetime.now())} {rules}")
         return "" if not mine and re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) else answer
 
     async def nothing(self) -> tuple[str, str]:

@@ -14,6 +14,7 @@ PARTS = {"morning": 9, "noon": 12, "afternoon": 15, "evening": 19, "tonight": 20
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 SMALL = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15,
          "twenty": 20, "thirty": 30, "forty": 40, "forty-five": 45}
+NAG_AFTER = timedelta(minutes=10)
 MOST, SHORTEST_EVERY = 100, 300  # reminders; seconds between two of a kind
 _DAY = "|".join((*WEEK, *(each[:3] for each in WEEK), "tues", "thurs"))
 _LONG = r"(?P<n{0}>\d+(?:\.\d+)?|[a-z]+(?:-five)?) ?(?P<u{0}>seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w)"
@@ -139,6 +140,13 @@ def rhythm(text: str) -> dict[str, Any] | None:
 def after(every: dict[str, Any], now: datetime) -> datetime:
     if "seconds" in every:
         return now + timedelta(seconds=every["seconds"])
+    if "yearly" in every:
+        month, day = every["yearly"]
+        for year in (now.year, now.year + 1):
+            leap = (month, day) != (2, 29) or year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+            made = now.replace(year=year, month=month, day=day if leap else 28, hour=9, minute=0, second=0, microsecond=0)
+            if made > now:
+                return made
     made = now.replace(hour=every["hour"], minute=every["minute"], second=0, microsecond=0)
     while made <= now or made.weekday() not in every["days"]:
         made += timedelta(days=1)
@@ -149,6 +157,8 @@ def told(every: dict[str, Any]) -> str:
     if "seconds" in every:
         hours, minutes = divmod(every["seconds"] // 60, 60)
         return "every " + " ".join(f"{count} {name}{'s' if count > 1 else ''}" for count, name in ((hours, "hour"), (minutes, "minute")) if count)
+    if "yearly" in every:
+        return "every year"
     days = every["days"]
     which = {7: "day", 5: "weekday" if days == [0, 1, 2, 3, 4] else ""}.get(len(days)) or " and ".join(WEEK[each].title() for each in days)
     return f"every {which} at {every['hour']:02}:{every['minute']:02}"
@@ -202,15 +212,32 @@ class Reminders:
     def due(self, now: float) -> list[dict[str, Any]]:
         return sorted((each for each in self.set.values() if each["at"] <= now), key=lambda each: each["at"])
 
-    def done(self, one: dict[str, Any], now: datetime) -> None:
+    def done(self, one: dict[str, Any], now: datetime, nag: bool = False) -> None:
         """It rang: a repeated one gets its next time."""
         self.rang.pop(one["id"], None)
-        self.rang[one["id"]] = dict(one)
+        self.rang[one["id"]] = {**one, "nag": (now + NAG_AFTER).timestamp() if nag else 0}
         if one["every"]:
             self.set[one["id"]]["at"] = after(one["every"], now).timestamp()
         else:
             self.set.pop(one["id"], None)
         self.keep()
+
+    def ignored(self, now: float) -> list[dict[str, Any]]:
+        """What rang a while ago and nobody pressed a button. Each comes up once."""
+        found = [each for each in self.rang.values() if 0 < each.get("nag", 0) <= now]
+        for each in found:
+            each["nag"] = 0
+        if found:
+            self.keep()
+        return found
+
+    def seen(self, which: str = "") -> bool:
+        """The owner reacted: to one, or to the last one that still waits."""
+        found = [each for each in self.rang.values() if each.get("nag") and which in ("", each["id"])]
+        if found:
+            found[-1]["nag"] = 0
+            self.keep()
+        return bool(found)
 
     def later(self, which: str, at: float) -> dict[str, Any] | None:
         """Once more, for one that rang."""

@@ -216,13 +216,14 @@ class Places:
     """What holds for single channels: where the owner is always answered, and where the whole assistant answers them."""
 
     NAMES = ("listen", "assistant")
-    SWITCHES = {"web": True, "reminders": False}  # for the whole bot, and what holds before the owner says something
+    SWITCHES = {"web": True, "reminders": False, "nag": True}  # for the whole bot, and what holds before the owner says something
 
     def __init__(self, path: Path):
         self.path = path
         kept = read_json(path)
         self.kept: dict[str, Any] = {name: {found for each in kept.get(name) or () if (found := user_id(str(each)))} for name in self.NAMES}
         self.kept |= {name: kept[name] if isinstance(kept.get(name), bool) else usual for name, usual in self.SWITCHES.items()}
+        self.kept["mood"] = str(kept.get("mood") or "usual")
         self.kept["morning"] = found[0] if (found := clock(str(kept.get("morning") or ""))) else ""
 
     def has(self, name: str, channel: int) -> bool:
