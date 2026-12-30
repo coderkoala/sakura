@@ -136,7 +136,7 @@ ASIDE = re.compile(r"\b(?:law|legal|epidemiology|history|etymology|culture|resea
 
 CAUSE = re.compile(r"\b(?:because|due to|caus(?:e|es|ed|ing)|results? (?:of|from|in)|therefore|since|so that|in order to|by means of|(?:occurs?|happens?) (?:when|as)|works? by|produced? by|made (?:by|from)|reasons?|responsible for|leads? to|thus|hence|stimulat\w+|provides?|trains?)\b", re.I)
 # What people wonder about, and the article that explains it under another name.
-EXPLAINED = ((("sky", "blue"), "Rayleigh scattering"), (("sunset", "red"), "Rayleigh scattering"), (("sea", "salt"), "Seawater"), (("ocean", "salt"), "Seawater"), (("volcano", "erupt"), "Magma"), (("magnet",), "Magnetism"),
+EXPLAINED = ((("sky", "blue"), "Rayleigh scattering"), (("sunset", "red"), "Rayleigh scattering"), (("sea", "salt"), "Seawater"), (("ocean", "salt"), "Seawater"), (("volcano", "erupt"), "Stratovolcano#The processes that trigger the final eruption"), (("magnet",), "Magnetism"),
              (("moon", "shape"), "Lunar phase"), (("vaccine",), "Vaccine"), (("continent", "move"), "Plate tectonics"), (("hair", "grey"), "Greying of hair"), (("hair", "gray"), "Greying of hair"),
              (("chil", "hot"), "Capsaicin"), (("chil", "burn"), "Capsaicin"))
 
@@ -322,6 +322,7 @@ class Books:
                     words = [*words, "treat"]
                 named = self._named(db, words)
                 title = next((title for asked_for, title in EXPLAINED if len(asked_for) >= min(2, len(words)) and all(any(word.startswith(each) for word in words) for each in asked_for)), "") if why else ""
+                title, _, words_there = title.partition("#")
                 known = db.execute("SELECT doc FROM names WHERE name = ? ORDER BY doc LIMIT 1", (title,)).fetchone() if title else None
                 docs = dict.fromkeys([known[0], *named] if known else named)
                 for joined in (" AND ", " OR "):
@@ -337,6 +338,11 @@ class Books:
                     name = named.get(doc, ())
                     rest = [word for word in words if word not in name]
                     by_name = known is not None and doc == known[0]
+                    if by_name and words_there and (at := next((at for at, each in enumerate(parts[:PARTS]) if words_there in each[2]), None)) is not None:
+                        # The first words of the article do not say it, these do.
+                        told = "\n".join([parts[at][2][parts[at][2].index(words_there):], *(each[2] for each in parts[at + 1 : at + 3] if each[0] == parts[at][0])])
+                        found.append({"id": number * FIRST + doc * PARTS + at, "set": slug, "page": about["title"], "title": about["title"], "heading": parts[at][0], "text": told, "covers": len(words), "explains": 2, "named": True, "called": False})
+                        continue
                     several = 2 if name and any(HEADINGS[0][0].fullmatch(word) for word in rest) else 1  # what to do at once stands in the introduction of one article and below a heading of another
                     for part, covered in _best(parts[:PARTS], (rest or words) if why else rest, by_name or bool(name) and not rest and not why, why)[:several]:
                         heading, _anchors, text = parts[part]

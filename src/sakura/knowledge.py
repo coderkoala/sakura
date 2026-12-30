@@ -398,6 +398,7 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
         return []
     if WONDERS.match(question):  # the first words of an article on planes do not say why they fly
         found = [each for each in found if each.get("explains", True)]
+        found = [each for each in found if each.get("explains") == 2] or found  # the article that is known to explain it needs no second one
     return [_passage(each) for each in found]
 
 
@@ -439,7 +440,7 @@ def prompt_block(sources: list[dict[str, Any]], roomy: bool = False) -> str:
             f"Sakura looked this up in the manuals and libraries kept on this computer:\n{block}\n"
             "Sakura: When a passage answers the question, answer from it and name it in a few words, such as \"the medical library says\". What you add from memory, call that. "
             "When none answers it, do not mention them."
-            + (" Of a repair guide keep the order, the tools and the warnings, and say that it goes on when it does." if any(each["set"] == "repair" for each in said) else "") + (" If somebody is hurt or in danger now, begin with calling for help." if any(each["set"] == "medicine" for each in said) else ""))
+            + (" Of a repair guide keep the order, the tools and the warnings, in at most fifteen short lines, and say that it goes on when it does." if any(each["set"] == "repair" for each in said) else "") + (" If somebody is hurt or in danger now, begin with calling for help." if any(each["set"] == "medicine" for each in said) else ""))
     if not sources:
         return ""
     lines: list[str] = []

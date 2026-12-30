@@ -132,7 +132,7 @@ An argument with `*` is needed.
 | `drafts.delete` | Delete a draft that waits in the outbox, for good. | `id`\* | irreversible, modify | always |
 | `drafts.open` | Open a draft in the owner's mail program, where the owner reads it and presses Send. Sakura itself sends no mail. | `id` | modify | model |
 | `drafts.queue` | List drafts waiting in the local outbox for review and approval. |  | read | no |
-| `drafts.write` | Write a mail to somebody as a draft for the owner's outbox. It is not sent. | `to`\*, `subject`\*, `body`\* | modify | model |
+| `drafts.write` | Write a mail to somebody as a draft for the owner's outbox. It is not sent. A landlord or a boss needs no name and no address: to="Landlord". The text has only what the owner told. | `to`\*, `subject`\*, `body`\* | modify | model |
 
 ## files
 

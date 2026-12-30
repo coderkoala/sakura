@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
+- Answers from a repair guide are shorter, and "how do volcanoes erupt" reads the passage that explains it.
 - "I lent my drill to Bikash", "Who has my drill?" and "I called my mother today" work: a relative needs no name.
 - "My zipper is stuck" finds the zipper guides, and a long introduction no longer hides the steps.
 - "Why do cats purr?", "Why is the sky blue?": Sakura looks for the passage that explains it. When the library only says what a cat is, she answers from memory and says so.

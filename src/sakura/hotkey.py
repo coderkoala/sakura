@@ -23,7 +23,7 @@ from .context import local_times
 from .conversations import ConversationStore, MemoryConversationStore
 from .executor import ExecutionResult
 from . import said as said_plainly, told
-from .instant import answer_now
+from .instant import COUNTED, answer_now
 from .mcp import field_prompt, parse_field_answer, question_lines
 from .planner import PlanResult
 from .plans import route_remote
@@ -223,9 +223,9 @@ class HotkeySession:
         if instant is not None:
             self.on_text(instant.answer + "\n" + instant.provenance)
             # So that "yes, turn it on" is understood. What a tool found may be somebody else's words: the model reads those only from the tool itself, marked as data.
-            said = f"(Answered by {instant.capability_id}. Call it again to see what it says.)" if instant.result.ok else instant.answer[:400]
+            said = f"(Answered by {instant.capability_id}. Call it again to see what it says.)" if instant.result.ok and instant.capability_id != COUNTED else instant.answer[:400]
             self.history.append(self.conversation_id, "user", text)
-            self.history.append(self.conversation_id, "assistant", said, {"tools": [instant.capability_id]})
+            self.history.append(self.conversation_id, "assistant", said, {"tools": [instant.capability_id] if instant.capability_id != COUNTED else []})
             return PlanResult("succeeded", answer=instant.answer)
         if (content := said_plainly.note(text)) and self.app.registry.has("memory.save"):
             result = self._run_capability("memory.save", {"content": content}, None, token, f"Noted: {content}")

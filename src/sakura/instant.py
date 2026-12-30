@@ -12,12 +12,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import sites
+from . import asked as counting, sites
 from .contacts import city_today
 from .everyday import Everyday, closest, meant
 from .said import foreign_money
 from .books import _stem
 from .capabilities import ArgSpec, Capability, CapabilityError
+from .executor import ExecutionResult
 
 # About fifty words that cannot change what is asked. "why", "how", "not", "can", "if" and "was" are not here.
 FILLER = frozenset(
@@ -381,6 +382,9 @@ def find_match(text: str, capabilities: Iterable[Capability], *, require_ready: 
     return candidates[0]
 
 
+COUNTED = "counted"
+
+
 @dataclass
 class InstantAnswer:
     capability_id: str
@@ -393,7 +397,7 @@ class InstantAnswer:
 
     @property
     def provenance(self) -> str:
-        return f"provenance: deterministic capability ({self.capability_id})"
+        return "provenance: counted here, without the model" if self.capability_id == COUNTED else f"provenance: deterministic capability ({self.capability_id})"
 
 
 def _on_lists(app: Any) -> list[str]:
@@ -511,7 +515,16 @@ def _introduced(app: Any, text: str, started: float) -> InstantAnswer | None:
 def answer_now(app: Any, text: str) -> InstantAnswer | None:
     """Match, run through the executor, and format a short answer. None means: let the model have the question."""
     started = time.monotonic()
-    return _matched(app, text, started) or _introduced(app, text, started)
+    return _matched(app, text, started) or _counted(text, started) or _introduced(app, text, started)
+
+
+def _counted(text: str, started: float) -> InstantAnswer | None:
+    """What is only counted, such as "5 feet 8 inches in centimetres". No tool is needed for it."""
+    today = city_today()
+    said = counting.settled(text) or counting.reckoned(text, today) or counting.sunset(text, today)
+    if not said:
+        return None
+    return InstantAnswer(COUNTED, {}, said, said.splitlines(), ExecutionResult("", COUNTED, "succeeded", "user", "deterministic", output={"answer": said}), text, int((time.monotonic() - started) * 1000))
 
 
 def _matched(app: Any, text: str, started: float) -> InstantAnswer | None:

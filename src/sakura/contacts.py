@@ -641,8 +641,18 @@ def _card_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any
     return {"mutates": False, "name": args["name"], "effect": "read one local contact card"}
 
 
+def _looked_up(ctx: CapabilityContext, name: str, today: date) -> dict[str, Any]:
+    found = _store(ctx).lookup(name, today=today)
+    if not found.get("found") and not found.get("ambiguous") and ROLE.search(name):  # else she asks who the landlord is, and writes nothing
+        found["to_write_to_them"] = f"no card is needed: call drafts.write now with to={name!r}, and the owner fills in the address"
+    return found
+
+
+ROLE = re.compile(r"\b(?:landlord|landlady|neighbou?r|boss|manager|teacher|professor|supervisor|doctor|dentist|bank|school|university|company|office|support)\b", re.I)
+
+
 def _card_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    return _store(ctx).lookup(args["name"], today=city_today())
+    return _looked_up(ctx, args["name"], city_today())
 
 
 def _card_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -650,7 +660,7 @@ def _card_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
         today = date.fromisoformat(output["as_of"])
     except (KeyError, TypeError, ValueError):
         return VerificationResult(False, "contact card missing its date", {})
-    fresh = _store(ctx).lookup(args["name"], today=today)
+    fresh = _looked_up(ctx, args["name"], today)
     if fresh != output:
         return VerificationResult(False, "contact card changed during the check", {})
     if output.get("found"):

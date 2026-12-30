@@ -39,6 +39,15 @@ class InstantCase(unittest.TestCase):
 
 
 class MatchingTests(InstantCase):
+    def test_what_is_only_counted_needs_no_model(self):
+        for text, wanted in (("Convert 5 feet 8 inches to centimetres", "5 feet 8 is 173 centimetres."), ("What is half of 750?", "Half of 750 is 375."), ("When is sunset?", "The sun sets")):
+            with self.subTest(text):
+                found = self.answer(text)
+                self.assertTrue(found.answer.startswith(wanted), found.answer)
+                self.assertTrue(found.result.ok)
+                self.assertIn("counted here", found.provenance)
+        self.assertIsNone(self.answer("Convert this file to a table"))
+
     def test_examples_reach_their_own_capability_with_the_right_arguments(self):
         cases = {
             "how much disk space is free": ("system.status", {}),

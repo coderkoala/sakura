@@ -411,6 +411,10 @@ class UndoTests(unittest.TestCase):
         for text in ("What happens when I say good night", "When I say something wrong stop me", "When I say good night it is late", "If I say so, it is true", "When I say that, stop me"):
             self.assertIsNone(said.own_phrase(text), text)
 
+    def test_a_letter_to_the_landlord_needs_no_card(self):
+        self.assertIn("drafts.write", self.ok("contacts.card", name="landlord")["to_write_to_them"])
+        self.assertNotIn("to_write_to_them", self.ok("contacts.card", name="Zorblax"))
+
     def test_who_has_my_things(self):
         self.ok("records.add", kind="item", title="Ladder", fields='{"note": "Lent to Bikash on 31 December"}')
         listed = self.ok("records.list", kind="item", words="ladder")
