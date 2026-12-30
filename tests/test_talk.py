@@ -1439,6 +1439,23 @@ class AtOnceTests(TalkCase):
         self.assertEqual((card["name"], session.asked), ("Hari Rai", []))
         self.assertIn("not in your contacts yet", " ".join(self.mouth.spoken))  # how the name was heard is said before it is kept
 
+    def test_the_weekday_is_said_once(self):
+        for text in ("I pay her on Sunday 2027-01-03.", "I pay her on Sunday, 2027-01-03."):
+            self.assertEqual(talk.spoken(text).count("Sunday"), 1, talk.spoken(text))
+
+    def test_a_debt_and_when_it_is_paid_back(self):
+        talking = self.talk(session=Session())
+        for text, who, direction, amount in (("Mina lent me 500 rupees and I have to give it back next Tuesday.", "Mina", "by me", 500), ("I lent Ram 700, he pays it back on Friday.", "Ram", "to me", 700),
+                                             ("I owe Hari 300 rupees, due tomorrow.", "Hari", "by me", 300), ("Asha owes me 400 for lunch and she will pay me back this Sunday.", "Asha", "to me", 400)):
+            self.assertIn("to be paid back by", talking.answer(text), text)
+            [item] = [each for each in self.app.records.list("owed") if each["title"] == who]
+            self.assertEqual((item["fields"]["direction"], item["fields"]["amount"]), (direction, amount), text)
+            self.assertGreater(item["due_on"], talk.city_today().isoformat(), text)
+        self.assertEqual(talking.answer("Sita lent me 200 rupees."), "Noted: you owe Sita 200 rupees.")
+        self.assertEqual(talking.session.asked, [])
+        for text in ("Mina lent me her umbrella", "He lent me 500", "I lent Ram a book and he gives it back on Friday"):
+            self.assertIsNone(said.lent(text), text)
+
     def test_a_call_is_on_the_card_too(self):
         contacts, today = self.app.contacts, talk.city_today()
         ram = contacts.add("Ram Thapa", cadence_weeks=2)["id"]

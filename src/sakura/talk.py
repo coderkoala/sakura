@@ -545,6 +545,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
         text = re.sub(r"([\u0900-\u097f][?।!]?) ?\([a-z][a-zā-ỹ' ?-]*\)", r"\1", text)  # how it is read: the Nepali voice says it right
     text = re.sub(r"https?://(?:www\.)?([^/\s)]+)\S*", r"\1", text)
     text = re.sub(r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?\b", _moment, text)
+    text = re.sub(r"\b((?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day),? \(?\1\b", r"\1", text)  # "on Sunday 2027-01-03" has it already
     text = re.sub(r"\b((\w+day) \d{1,2} \w+(?: \d{4})?) \(\2\)", r"\1", text)  # the day is in the date already
     text = re.sub(r" (?:->|→) ", " to ", text)
     if whole:
@@ -1753,7 +1754,8 @@ class Talk:
             self._debtor = name if args["fields"]["direction"] == "to me" else ""
             args = {**args, "title": name, "fields": {**args["fields"], "who": name}}
             done = f"{args['title']} owes you {args['fields']['amount']}" if args["fields"]["direction"] == "to me" else f"you owe {args['title']} {args['fields']['amount']}"
-            return self._now("records.add", {**args, "fields": json.dumps(args["fields"])}, f"Noted: {done} rupees.")
+            when = f", to be paid back by {parse_day(args['due'], city_today()):%A %-d %B}" if args.get("due") else ""
+            return self._now("records.add", {**args, "fields": json.dumps(args["fields"])}, f"Noted: {done} rupees{when}.")
         if (back := said.paid_back(text)) and has("records.log") and (item := self._debt(*back)):
             back = (*back[:2], back[2] or item["open_amount"])  # "Bikash paid me back": all of it
             left = item["open_amount"] - back[2]

@@ -190,7 +190,7 @@ def parse_day(value: Any, today: date) -> date:
     near = {"today": 0, "tomorrow": 1, "yesterday": -1}
     if text in near:
         return today + timedelta(days=near[text])
-    if match := re.fullmatch(r"(?:next |on )?(mon|tues|wednes|thurs|fri|satur|sun)day", text):  # the next one, never today
+    if match := re.fullmatch(r"(?:next |this |on )?(mon|tues|wednes|thurs|fri|satur|sun)day", text):  # the next one, never today
         return today + timedelta(days=(("mon", "tues", "wednes", "thurs", "fri", "satur", "sun").index(match[1]) - today.weekday() - 1) % 7 + 1)
     if match := re.fullmatch(r"(?:\+|in )\s*(.+)", text):
         return step(today, parse_every(match[1]))
@@ -924,7 +924,7 @@ def _plain_note(args: dict[str, Any]) -> dict[str, Any]:
 def _debt(title: str, fields: dict[str, Any]) -> dict[str, Any]:
     """Who and which way round, when the title says it plainly: "Hari owes me"."""
     fields = dict(fields)
-    if not fields.get("direction") and (match := re.match(r"(?P<who>[^\W\d_]+) owes me\b|I owe (?P<who2>[^\W\d_]+)\b", title.strip(), re.I)):
+    if not fields.get("direction") and (match := re.match(r"(?P<who>[^\W\d_]+) owes me\b|(?:I )?owe (?P<who2>[^\W\d_]+)\b", title.strip(), re.I)):
         fields["direction"] = "to me" if match["who"] else "by me"
         named = match["who"] or match["who2"]
         for other in ("from", "to", "person", "name"):
@@ -1139,8 +1139,8 @@ def record_capabilities() -> list[Capability]:
         Capability(
             id="records.add", description="Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones.",
             args={"kind": ArgSpec("str", "which kind", required=True, choices=tuple(KINDS)), "title": ArgSpec("str", "a short name", required=True, max_length=MAX_TITLE),
-                  "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}', max_length=MAX_TEXT, as_json=True),
-                  "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
+                  "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}; for owed {"who": "Ram", "direction": "by me" when the owner owes, else "to me", "amount": 300}', max_length=MAX_TEXT, as_json=True),
+                  "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d; for owed only a day that was said for paying back", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
                   "note": ArgSpec("text", "seldom: only what the owner said that no other field holds. Never the request again", max_length=MAX_TEXT)},
             normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **{**write, "answer_fn": lambda ctx, args, output: "Noted: " + _changed_answer(ctx, args, output)}),
         Capability(

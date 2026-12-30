@@ -24,6 +24,8 @@
 - "Remind me to stretch every hour until six" ends at six today. A time of day could not be the end.
 - "I called Ram today" is on the card of Ram too, so "when did I last speak to Ram?" and the reminders to get in touch know of it.
 - "Add Hari Rai to my contacts, his number is 984 123 4567" is understood at once.
+- "Mina lent me 500 rupees and I have to give it back next Tuesday" is noted at once, with the day. In other words it is right the first time more often: the model is told which way round a debt goes.
+- A weekday before a date is said once. It was "Sunday Sunday 3 January".
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

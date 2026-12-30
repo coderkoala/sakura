@@ -930,6 +930,8 @@ def expense(text: str) -> dict[str, Any] | None:
 
 
 LENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:lent (?P<who>[^\W\d_]+) (?P<n>.+?)|borrowed (?P<n2>.+?) from (?P<who2>[^\W\d_]+))(?P<day> today| yesterday)?", re.I)
+LENT_ME = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?P<who>[^\W\d_]+) (?:has |just )*(?:lent|loaned) me (?P<n>.+?)(?P<day> today| yesterday)?", re.I)
+_BACK_BY = re.compile(rf"(?:,? and|,|\.|;)? (?:(?:(?:i|he|she|they)(?:'ll|'ve)? )?(?:(?:have|has|need|needs|must|should|will|want|wants|got|promised)(?: to)? )?(?:give|gives|pay|pays|return|returns)(?: (?:it|that|them|him|her|me))*(?: back)?|due|to be paid back|back)(?: by| on| until)? (?P<day>tomorrow|(?:next |this )?{_DAY})", re.I)
 
 
 OWED = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?:i (?:still )?owe (?P<who2>[^\W\d_]+) (?P<n2>.+?)|(?P<who>[^\W\d_]+) (?:still )?owes me (?P<n>.+?))(?: (?:for|from) (?P<what>[^\d]+))?", re.I)
@@ -943,8 +945,14 @@ def debts(text: str) -> list[dict[str, Any]]:
 
 
 def lent(text: str) -> dict[str, Any] | None:
-    """"I lent Bikash 500 rupees yesterday", "I borrowed 2000 from Asha"."""
+    """"I lent Bikash 500 rupees yesterday", "I borrowed 2000 from Asha", "Mina lent me 500 and I have to give it back next Tuesday"."""
     plain = text.strip().rstrip(".!").replace("’", "'")
+    back = next((each for each in _BACK_BY.finditer(plain) if each.end() == len(plain)), None)
+    if back:
+        found = lent(plain[: back.start()])
+        return {**found, "due": re.sub(r"^this ", "", back["day"].lower())} if found and "due" not in found else None
+    if (mine := LENT_ME.fullmatch(plain)) and mine["who"].lower() not in (*NOBODY, "he", "she", "him", "her", "them", "my", "the"):
+        plain = f"I borrowed {mine['n']} from {mine['who']}{mine['day'] or ''}"
     if owed := OWED.fullmatch(plain):
         who = owed["who"] or owed["who2"]
         amount = number(re.sub(r"^(?:rs\.?|npr) ?| (?:nepali )?(?:rupees|rs|npr)$", "", owed["n"] or owed["n2"], flags=re.I))
