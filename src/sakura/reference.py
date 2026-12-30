@@ -327,7 +327,12 @@ class Reference:
             return each.get("covers", sum(1 for word in telling if re.search(rf"\b{_stem(word)}", text))) + bool(each.get("named"))
 
         # What is called so counts more. Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
-        return sorted([*found, *self.books.search(telling, shelves, 3, bool(TO_DO.search(query)))], key=says, reverse=True)[:limit]
+        # Then the article with that title: the quarter of Paris is also found under "Eiffel Tower", but it is not the one that is meant.
+        ordered = sorted([*found, *self.books.search(telling, shelves, 3, bool(TO_DO.search(query)))], key=lambda each: (says(each), each.get("called", True)), reverse=True)
+        once: dict[Any, dict[str, Any]] = {}
+        for each in ordered:  # two libraries can have the same article
+            once.setdefault((each["title"], each["heading"]) if "called" in each else each["id"], each)
+        return list(once.values())[:limit]
 
     def sure(self, question: str, limit: int = 2, alone: bool = False) -> list[dict[str, Any]]:
         """Passages that very likely answer this, or none: what the question names has an article or a manual page, and it speaks of most of the words."""

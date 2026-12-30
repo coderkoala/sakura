@@ -36,6 +36,9 @@
 - "Set an alarm for half past six" asks which: this evening, or tomorrow morning.
 - "Remind me at noon to eat", said in the afternoon, is for tomorrow. It was refused.
 - Understood without the model: "I spent 1200 on groceries yesterday", "I went to the gym today" and "when did I last go to the gym?", "remember that my shoe size is 42", "add 18 percent VAT to 2500", "what's the time difference to New York?", "set an alarm for seven in the morning every weekday".
+- An article that two libraries have is found once, and the article with the title you name comes before others that are also listed under that name.
+- "Who was Marie Curie?" and "what is inflation?" are answered from Wikipedia in less than a second and without the model, if you have the library `wikipedia` or `wikipedia-simple`. Your own contacts and notes come first.
+- Lists of links and captions of pictures that stand before the first sentence of an article are no longer taken for what the article says.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

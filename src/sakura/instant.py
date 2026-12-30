@@ -16,6 +16,7 @@ from . import sites
 from .contacts import city_today
 from .everyday import Everyday, closest, meant
 from .said import foreign_money
+from .books import _stem
 from .capabilities import ArgSpec, Capability, CapabilityError
 
 # About fifty words that cannot change what is asked. "why", "how", "not", "can", "if" and "was" are not here.
@@ -442,9 +443,78 @@ def is_looked_up(app: Any, text: str) -> bool:
     return asked is not None and app.registry.has(asked.capability) or find_match(text, app.registry.list(), require_ready=True) is not None
 
 
+_WHO_WAS = re.compile(r"who(?:'s| is| was) (?P<name>(?!the |a |an )[^\W\d_][\w.'-]*(?: [\w.'-]+){1,4})", re.I)
+_WHAT_IS = re.compile(r"what(?:'s| is| was| are| were) (?P<the>an? |the )?(?P<name>[^\W\d_][\w'-]*(?: [\w'-]+){0,4})", re.I)
+_POINTS_ELSEWHERE = frozenset("i me my mine we us our you your he him his she her it its they them their this that these those here there new next left wrong up on off going happening today tomorrow yesterday tonight now".split())
+ENCYCLOPEDIAS = ("wikipedia", "wikipedia-simple")
+
+
+def _years(match: re.Match[str]) -> str:
+    """Of the brackets behind a name only the years of a life: the rest is how it is written elsewhere, and nobody wants to hear that."""
+    if lived := re.search(r"(?<!\d)(\d{3,4})\s*[–-]\s*(?:[^()\d]*\d{0,2}[^()\d]*)(?<!\d)(\d{3,4})(?!\d)", match[0]):
+        return f", {lived[1]} to {lived[2]},"
+    return f", born in {born[1]}," if (born := re.search(r"\bborn\b[^()]*?(?<!\d)(\d{4})(?!\d)", match[0])) else ""
+
+
+def first_sentences(text: str, most: int = 55) -> str:
+    """What an article says first, as one would read it out: one sentence, or two when they are short."""
+    text = " ".join(line for line in text.removesuffix(" …").splitlines() if not line.lstrip().startswith("|"))
+    while (plain := re.sub(r"\s*\([^()]*\)", _years, text)) != text:
+        text = plain
+    text = re.sub(r"\s+([,.;:])", r"\1", re.sub(r",(?:\s*,)+", ",", re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]", "", text)))).strip()
+    out = ""
+    for each in re.findall(r".+?(?<!\b[A-Z])(?<!\b(?:Mr|Dr|St|vs|ca))[.!?](?= [A-Z\"“]|$)", text)[:2]:
+        if out and len(f"{out} {each}".split()) > most:
+            break
+        out = f"{out} {each.strip()}".strip()
+    return out
+
+
+def _introduced(app: Any, text: str, started: float) -> InstantAnswer | None:
+    """ "Who was Marie Curie?" and "what is photosynthesis?", from the encyclopedia on this computer. None when it could be about somebody or something of the user's own."""
+    plain = re.sub(r"[?.!\s]+$", "", text.strip()).replace("’", "'")
+    who = _WHO_WAS.fullmatch(plain)
+    match = who or _WHAT_IS.fullmatch(plain)
+    if not match or not app.registry.has("reference.search"):
+        return None
+    name = match["name"]
+    said = re.findall(r"\w+", name.lower())
+    kept = next((each for each in ENCYCLOPEDIAS if each in app.reference.books.slugs()), None)
+    if kept is None or _POINTS_ELSEWHERE & set(said):
+        return None
+    if not who and (match["the"] or "").lower().strip() == "the" and (len(said) < 2 or name == name.lower()):
+        return None  # "what is the plan" is about something that was spoken of
+    if app.reference.which(name) or not who and len(said) == 1 and any(each["title"].lower().startswith(f"{said[0]}(") for each in app.reference.search(name, "man", 2)):
+        return None  # a command, or something to program with
+    if app.contacts and any(set(said) & set(re.findall(r"\w+", each["name"].lower())) for each in app.contacts.list()):
+        return None
+    if app.memory and any(set(said) <= set(re.findall(r"\w+", str(each.get("text") or each.get("content") or "").lower())) for each in app.memory.search(name, limit=5)):
+        return None
+    result = app.executor.execute("reference.search", {"query": name, "set": kept, "limit": 1}, actor="user", source="deterministic", ctx=app.executor.context())
+    if not result.ok or not result.output["found"]:
+        return None
+    first = result.output["found"][0]
+    title = first["from"].partition(": ")[2]
+    begins = first["text"][:400]
+    called = set(said) == set(re.findall(r"\w+", re.sub(r"\([^()]*\)", "", title).lower()))
+    also = "," not in title and all(re.search(rf"\b{_stem(word)}", first["text"][:250].lower()) for word in said)  # "a virtual private network (VPN) is"
+    if not (called or also) or "," in title or re.search(r"\bmay (?:also )?refer to\b|\bcan refer to\b", first["text"]):
+        return None  # another article, or a list of what is called so
+    if who and not re.search(r"\([^()]*\d{3,4}", re.sub(r"\([^()\d]*\)", "", begins)):
+        return None  # no person
+    answer = first_sentences(first["text"])
+    if not re.search(r"\b(?:is|was|are|were)\b", answer):
+        return None
+    return InstantAnswer("reference.search", result.args, f"From Wikipedia: {answer}", [f"From Wikipedia: {answer}"], result, text, int((time.monotonic() - started) * 1000))
+
+
 def answer_now(app: Any, text: str) -> InstantAnswer | None:
     """Match, run through the executor, and format a short answer. None means: let the model have the question."""
     started = time.monotonic()
+    return _matched(app, text, started) or _introduced(app, text, started)
+
+
+def _matched(app: Any, text: str, started: float) -> InstantAnswer | None:
     text = foreign_money(text)
     if (plain := _everyday(app, text, started)) is not None:
         return plain

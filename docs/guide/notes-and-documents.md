@@ -108,6 +108,9 @@ sakura reference remove travel
 
 Ask in a conversation, typed or spoken: "How do I treat a burn?", "Do I have to tip in Berlin?" Sakura looks here first and says which part is from the library and which from memory.
 
+With `wikipedia` or `wikipedia-simple`, "Who was Marie Curie?" and "What is inflation?" are answered at once with the first sentences of the article, also when the
+language model is not running. Your own contacts and notes come first.
+
 Text only: pictures in them are not shown. Sakura makes an index of every word once, which takes some more room and a few seconds to minutes. An encyclopedia
 is no doctor: in an emergency call for help first.
 

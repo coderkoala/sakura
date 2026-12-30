@@ -41,6 +41,7 @@ MOST_BYTES = 20_000_000_000
 LEFT_OUT = frozenset(("references", "external links", "further reading", "notes", "see also", "sources", "bibliography", "citations"))
 NOISE = re.compile(r"<head[\s>].*?</head>|<sup[^>]*class=\"[^\"]*reference.*?</sup>|<(nav|button|figcaption)\b.*?</\1>|<div[^>]*class=\"[^\"]*\bhatnote\b.*?</div>", re.S)
 BOX = re.compile(r"<table[^>]*class=\"[^\"]*\binfobox\b")
+BESIDE = re.compile(r"<(table|div)\b[^>]*class=\"(?:[^\"]* )?(?:sidebar|navbox|vertical-navbox|ambox|thumb|shortdescription)[ \"][^>]*>")  # links to other articles, and what stands below pictures that are not there
 SCHEMA = """
 CREATE TABLE about (slug TEXT, number INTEGER, name TEXT, release TEXT, added_at TEXT);
 CREATE TABLE docs (id INTEGER PRIMARY KEY, title TEXT NOT NULL, cluster INTEGER NOT NULL, blob INTEGER NOT NULL);
@@ -54,17 +55,31 @@ class BookProblem(RuntimeError):
     pass
 
 
+def _end_of(html: str, start: int, tag: str) -> int:
+    """Where the element ends that begins here, or -1."""
+    depth = 0
+    for each in re.compile(rf"<(/?){tag}\b[^>]*>").finditer(html, start):
+        depth += -1 if each[1] else 1
+        if not depth:
+            return each.end()
+    return -1
+
+
+def _without_beside(html: str) -> str:
+    """Many an article has a list of fifty others before its first sentence."""
+    kept, at = [], 0
+    while box := BESIDE.search(html, at):
+        end = _end_of(html, box.start(), box[1])
+        kept.append(html[at : box.start() if end > 0 else box.end()])
+        at = end if end > 0 else box.end()
+    return "".join([*kept, html[at:]])
+
+
 def _box_last(html: str) -> str:
     """The box of facts beside an article stands before its first words. Here it comes after the introduction."""
     if not (box := BOX.search(html)):
         return html
-    depth, end = 0, -1
-    for each in re.finditer(r"<(/?)table\b[^>]*>", html[box.start() :]):
-        depth += -1 if each[1] else 1
-        if not depth:
-            end = box.start() + each.end()
-            break
-    if end < 0:
+    if (end := _end_of(html, box.start(), "table")) < 0:
         return html
     rest = html[: box.start()] + html[end:]
     after = next((each.start() for each in re.finditer(r"<h2\b", rest) if each.start() >= box.start()), len(rest))
@@ -74,7 +89,7 @@ def _box_last(html: str) -> str:
 def _article(html: bytes) -> Passages:
     from .reference import passages
 
-    return [each for each in passages(_box_last(NOISE.sub("", html.decode("utf-8", "replace")))) if each[0].lower() not in LEFT_OUT]
+    return [each for each in passages(_box_last(_without_beside(NOISE.sub("", html.decode("utf-8", "replace"))))) if each[0].lower() not in LEFT_OUT]
 
 
 def _read(path: str, clusters: list[tuple[int, list[tuple[int, int]]]]) -> list[tuple[int, str]]:
@@ -291,7 +306,8 @@ class Books:
                     several = 2 if name and any(HEADINGS[0][0].fullmatch(word) for word in rest) else 1  # what to do at once stands in the introduction of one article and below a heading of another
                     for part, covered in _best(parts[:PARTS], rest, bool(name) and not rest)[:several]:
                         heading, _anchors, text = parts[part]
-                        found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(covered) + len(name), "named": bool(name)})
+                        found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(covered) + len(name), "named": bool(name),
+                                      "called": bool(name) and set(name) <= set(re.findall(r"\w+", about["title"].lower()))})
         return found
 
     @staticmethod

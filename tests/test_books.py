@@ -13,9 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from sakura import books, knowledge, reference_cli, zim
+from sakura import books, instant, knowledge, reference_cli, zim
 from sakura.books import FIRST, BookProblem
-from sakura.reference import Reference, ReferenceProblem
+from sakura.capabilities import CapabilityRegistry
+from sakura.reference import Reference, ReferenceProblem, reference_capabilities
 from sakura.zim import Zim, ZimError
 
 BURN = """<html><body><h1>Burn</h1><p>A burn is an injury to skin caused by heat.<sup class="mw-ref reference"><a>[12]</a></sup></p><h2>Signs</h2><p>Blisters and pain.</p>
@@ -167,11 +168,84 @@ class LookTests(Here):
         self.assertEqual(self.reference.search("Pokhara"), [])
         self.assertEqual([each.name for each in sorted(self.books.folder.iterdir())], ["medicine.db", "medicine.zim"])
 
+    def test_the_same_article_of_two_libraries_comes_once(self):
+        self.fill()
+        self.fill("wikipedia")
+        found = [(each["title"], each["heading"]) for each in self.reference.search("symptoms of a heart attack")]
+        self.assertEqual(len(found), len(set(found)))
+        self.assertIn(("Myocardial infarction", "Symptoms"), found)
+
+    def test_the_article_with_that_title_comes_before_one_also_found_by_the_name(self):
+        self.fill("travel", pages=(("Paris_West", "<h1>Paris West</h1><p>The Eiffel Tower, built long ago, stands here.</p>"),), leads=(("Eiffel_Tower", "Eiffel Tower", 0),))
+        self.fill("wikipedia", pages=(("Eiffel_Tower", "<h1>Eiffel Tower</h1><p>It was built from 1887 to 1889.</p>"),), leads=())
+        self.assertEqual([each["set"] for each in self.reference.search("when was the Eiffel Tower built")], ["wikipedia", "travel"])
+
     def test_a_file_that_is_none_changes_nothing(self):
         self.fill()
         with self.assertRaises(BookProblem):
             self.books.keep("medicine", self.file(b"<html>not found</html>" * 20), "2026-11")
         self.assertEqual(self.reference.search("burn")[0]["title"], "Burn")
+
+
+CURIE = """<html><body><h1>Marie Curie</h1><p></p><div class="stack"><table class="infobox vcard"><tr><td>Born</td><td>Maria</td></tr></table>
+<table class="sidebar nomobile" role="navigation"><tr><td>Part of a series<table><tr><td>Physics</td></tr></table><ul><li>Other people</li></ul></td></tr></table></div>
+<div class="thumb tmulti floatright"><div class="thumbinner"><div>In her laboratory</div></div></div>
+<p>Maria Curie (<i>née</i> Skłodowska (Polish: [skwɔ]); 7 November 1867 – 4 July 1934), better known as Marie Curie, was a physicist. She won two prizes. She lived in Paris.</p><h2>Life</h2><p>Born in Warsaw.</p></body></html>"""
+PLANT = "<html><body><h1>Photosynthesis</h1><p>Photosynthesis is how plants use light.</p></body></html>"
+NETWORK = "<html><body><h1>Virtual private network</h1><p>A virtual private network (VPN) is a network over another one.</p></body></html>"
+SEVERAL = "<html><body><h1>Mercury</h1><p>Mercury is a name that may refer to:</p></body></html>"
+KNOWN = (("Marie_Curie", CURIE), ("Photosynthesis", PLANT), ("Virtual_private_network", NETWORK), ("Mercury", SEVERAL), ("Plan", "<html><body><h1>Plan</h1><p>A plan is a list of steps.</p></body></html>"))
+
+
+class IntroducedTests(Here):
+    """ "Who was Marie Curie?" needs no model when the encyclopedia is here."""
+
+    def setUp(self):
+        super().setUp()
+        self.fill("wikipedia", pages=KNOWN, leads=(("VPN", "VPN", 2),))
+        registry = CapabilityRegistry()
+        for each in reference_capabilities(self.reference):
+            registry.register(each)
+        self.app = SimpleNamespace(reference=self.reference, registry=registry, contacts=SimpleNamespace(list=lambda: self.people), memory=SimpleNamespace(search=lambda query, limit: self.notes),
+                                   executor=SimpleNamespace(context=lambda: None, execute=self.run_it))
+        self.people, self.notes = [], []
+
+    def run_it(self, name, args, **_more):
+        return SimpleNamespace(ok=True, args=args, output=self.app.registry.get(name).run_fn(None, args))
+
+    def said(self, text):
+        found = instant._introduced(self.app, text, 0.0)
+        return found.answer if found else None
+
+    def test_what_an_article_says_first(self):
+        self.assertEqual(self.said("Who was Marie Curie?"), "From Wikipedia: Maria Curie, 1867 to 1934, better known as Marie Curie, was a physicist. She won two prizes.")
+        self.assertEqual(self.said("what's photosynthesis"), "From Wikipedia: Photosynthesis is how plants use light.")
+        self.assertEqual(self.said("What is a VPN?"), "From Wikipedia: A virtual private network is a network over another one.")
+
+    def test_what_may_be_about_something_else(self):
+        for text in ("What is the plan?", "What is Mercury?", "Who is Curie?", "What is my photosynthesis?", "What is new?", "Who is the Marie Curie?", "Who was Photosynthesis Plant?", "What is Marie doing?", "How is Marie Curie?"):
+            with self.subTest(text):
+                self.assertIsNone(self.said(text))
+
+    def test_the_users_own_people_and_notes_come_first(self):
+        self.people = [{"name": "Marie Thapa"}]
+        self.assertIsNone(self.said("Who was Marie Curie?"))
+        self.people, self.notes = [], [{"content": "Marie Curie is what we call the cat"}]
+        self.assertIsNone(self.said("Who was Marie Curie?"))
+
+    def test_without_the_encyclopedia(self):
+        self.reference.remove("wikipedia")
+        self.assertIsNone(self.said("Who was Marie Curie?"))
+
+    def test_boxes_beside_an_article_are_left_out(self):
+        parts = books._article(CURIE.encode())
+        self.assertTrue(parts[0][2].startswith("Maria Curie"), parts[0])
+        joined = " ".join(text for _heading, _anchors, text in parts)
+        self.assertIn("Born", joined)
+        self.assertNotIn("series", joined)
+        self.assertNotIn("Other people", joined)
+        self.assertNotIn("laboratory", joined)
+        self.assertEqual(books._without_beside('<p>a</p><div class="thumb">never closed'), '<p>a</p><div class="thumb">never closed')
 
 
 class BeforeTheAnswerTests(Here):
