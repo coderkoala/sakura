@@ -29,6 +29,14 @@ ACTIONS = {
 }
 
 
+_TERMINALS, _BROWSERS, _FILES = ("konsole", "yakuake", "kitty", "alacritty", "gnometerminal", "xterm", "wezterm", "foot", "ghostty"), ("firefox", "googlechrome", "chromium", "chromiumbrowser", "bravebrowser", "vivaldi", "librewolf", "microsoftedge"), ("dolphin", "nautilus", "thunar", "nemo")
+KNOWN_AS = {  # how people call a program, when no window has that name
+    "terminal": _TERMINALS, "console": _TERMINALS, "commandline": _TERMINALS, "browser": _BROWSERS, "webbrowser": _BROWSERS, "internet": _BROWSERS, "chrome": ("googlechrome", "chromium"), "filemanager": _FILES, "files": _FILES, "explorer": _FILES,
+    "vscode": ("code", "codeoss", "vscodium"), "visualstudiocode": ("code", "codeoss", "vscodium"), "editor": ("kate", "code", "kwrite", "gedit", "sublimetext"), "mail": ("thunderbird", "kmail"), "email": ("thunderbird", "kmail"), "calculator": ("kcalc", "gnomecalculator"), "settings": ("systemsettings",),
+    "word": ("libreofficewriter",), "excel": ("libreofficecalc",), "spreadsheet": ("libreofficecalc",),
+}
+
+
 def plain(name: str) -> str:
     """org.kde.konsole is konsole, and firefox_firefox (from a snap) is firefox."""
     name = name.rpartition(".")[2]
@@ -74,7 +82,7 @@ def pick(found: list[dict], program: str) -> dict:
     def bare(name: str) -> str:
         return re.sub(r"[\s_-]", "", name.casefold())  # "Google Chrome" is google-chrome
 
-    fits = [each for each in found if bare(program) and bare(program) in bare(each["program"])]
+    fits = [each for each in found if bare(program) and bare(program) in bare(each["program"])] or [each for each in found if bare(each["program"]) in KNOWN_AS.get(bare(program), ())]
     if not fits:
         raise kit.Fail(f"no window of {program} is open. Open: {', '.join(sorted({each['program'] for each in found})) or 'none'}")
     return sorted(fits, key=lambda each: (not each["front"], each["minimized"]))[0]
@@ -171,6 +179,11 @@ def _(ctx, program):
 def _(ctx, output, program):
     gone = so(look(ctx), output["id"], "close")
     return gone, f"the window of {output['program']} is {'closed' if gone else 'still open; it may ask whether to save'}"
+
+
+@close.answer
+def _(ctx, output, program):
+    return f"{output['program'].capitalize()} is closed."
 
 
 def window_capabilities() -> list[Capability]:

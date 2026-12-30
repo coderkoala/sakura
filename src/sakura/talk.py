@@ -21,7 +21,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import alarm, asked, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
+from . import alarm, asked, atdesk, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .doing import last_time_of, often
@@ -1469,6 +1469,8 @@ class Talk:
             wanted, args = set_to
             done = f"{'Volume' if wanted == 'sound.set_volume' else 'Brightness'} {args['percent']} percent."  # thirty is easily heard as twenty
         else:
+            if (at_desk := self._at_desk(text)) is not None:
+                return at_desk
             text = A_LITTLE.sub("", text)
             simple = [self.app.registry.get(each) for each in AT_ONCE if self.app.registry.has(each)]
             if (opened := self._open(text)) is not None or (opened := self._play(text)) is not None:
@@ -2369,6 +2371,34 @@ class Talk:
             return None
         up = bool(match["up"] or match["up2"] or match["up3"])
         return "screen.set_brightness", {"percent": max(5, min(100, now[0] + (15 if up else -15)))}
+
+    def _at_desk(self, text: str) -> str | None:
+        """A window by the name of its program, and the computer itself. What closes something is asked for first, with its name. Without such a window it was perhaps about a door."""
+        if (off := atdesk.off(text, datetime.now())) and self.app.registry.has("power.off"):
+            return self._with_a_yes("power.off", {"how": off[0], "minutes": off[1]})
+        if not (wanted := atdesk.window(text)) or not self.app.registry.has("windows.arrange"):
+            return None
+        action, program = wanted
+        tool, args = ("windows.close", {}) if action == "close" else ("windows.arrange", {"action": action})
+        args = {**args, **({"program": program} if program else {})}
+        try:
+            says = str(self.app.registry.get(tool).preview(args, self.app.executor.context()).get("effect", ""))
+        except (CapabilityError, ValueError, OSError) as exc:
+            return self._open(f"open {program}") if action == "show" and "no window of" in str(exc) and re.match(r"(?:please )?(?:switch|bring up)", text, re.I) else None
+        found = says.rpartition(" of ")[2]
+        if action == "close":
+            return self._with_a_yes(tool, {"program": found}, {"program": found})  # the one that the question names, also when another window is in front by then
+        return self._now(tool, args, f"{found[:1].upper()}{found[1:]} is {({'show': 'in front', 'minimize': 'out of the way', 'maximize': 'as large as it goes', 'restore': 'smaller again'})[action]}.")
+
+    def _with_a_yes(self, wanted: str, args: dict[str, Any], output: dict[str, Any] | None = None) -> str:
+        """Through the same approval as a request of the model's: read out, and done only after a yes to exactly that."""
+        done = self.app.registry.get(wanted).answer_fn(self.app.executor.context(), args, output or {})  # what is said when it was done
+        before, self._token = self._token, CancelToken()
+        try:
+            result = self.session.take_up(wanted, args, self._token, spoken(done))
+        finally:
+            self._token = before
+        return result.answer if result.status == "succeeded" else "I left it as it is." if result.status == "denied" else result.error or "That did not work."
 
     def _open(self, text: str) -> str | None:
         """ "Open Firefox", when exactly that is a program in the menu. Files, pages and everything else are for the model."""

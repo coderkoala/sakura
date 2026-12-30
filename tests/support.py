@@ -2,9 +2,10 @@
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
-from sakura import keys, kit, planner
+from sakura import keys, kit, opening, planner
 from sakura.app import SakuraApp
 from sakura.config import Config, config_from_dict, default_config
 from sakura.jobs import WORKER_HEARTBEAT_KEY, JobManager
@@ -100,6 +101,15 @@ def _not_for_real(argv, **more):
 
 
 kit.run_process = _not_for_real
+
+
+def _no_program(ctx, words, name):
+    if not any(str(each).startswith(tempfile.gettempdir()) for each in words):  # a program that a test made itself may start
+        raise AssertionError(f"a test wants to open {name} on this computer")  # one once did
+    return _start(ctx, words, name)
+
+
+_start, opening._start = opening._start, _no_program
 
 
 def _no_keys(*args, **more):

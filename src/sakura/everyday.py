@@ -245,7 +245,7 @@ CHANGED = re.compile(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|ha
 
 WORK = re.compile(r"how (?:many hours|much|long)(?: time)? (?:did i work|have i worked|did i spend working)(?: (?P<when>today|this week|in the last seven days|in the last week))")
 NEWS = re.compile(r"(?:read|tell|give|show)(?: me)? (?:the |today's )*(?:latest |newest )?(?P<world>world |international )?(?:news|headlines)(?: from nepal| of nepal| today|(?P<world2> from the world| of the world))?|what (?:is|are) (?:in )?the (?:latest )?(?:news|headlines)(?: today)?")
-ON_SCREEN = re.compile(r"what is (?:open )?on my screen(?: right now| now)?|what do i have open|what is open(?: right now| now)?")
+ON_SCREEN = re.compile(r"(?:which|what) (?:apps|programs|applications|windows) (?:are|do i have) (?:open|running)(?: right now| now)?|what is (?:open )?on my screen(?: right now| now)?|what do i have open|what is open(?: right now| now)?")
 
 
 def _downloaded(output: dict[str, Any]) -> str | None:

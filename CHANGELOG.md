@@ -6,6 +6,8 @@
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.
 - When somebody may be in danger ("my son is choking", "she's not breathing", "somebody drank bleach"), Sakura says at once to call an ambulance and what to do until it comes, to the end and without the language model. The number is told where it is known: Nepal 102, most of Europe 112, and some more.
 - "Remind me when I leave the house to take the umbrella": Sakura says that she cannot tell when that is, and asks for a time. It was answered with the weather.
+- Windows by the name of their program, at once: "switch to the terminal", "minimize Firefox", "bring back the file manager", "make this full screen". Before, it had to be "the Firefox window", and "terminal" was no program. "Close Firefox" and "shut down the computer at eleven" ask first, on the screen as before.
+- "Which apps are open" needs no model.
 - "What time is it in India", "in Boston", "in Pokhara" and "in Germany" are answered. Before, only the names of zones were known, and the answer was "unknown time zone". A country with several times asks for a city.
 - Fixed: "what day is it in Tokyo" and "what time is it in the US" gave the time here.
 - "What time is it in ten minutes" is worked out.
