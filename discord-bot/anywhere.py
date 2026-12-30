@@ -21,6 +21,7 @@ from discord import app_commands
 
 import duel
 import petals
+import nudges
 import play
 import reminders
 import together
@@ -543,7 +544,7 @@ class Anywhere:
             return
         every = {"yearly": [*found]}
         here = interaction.channel_id if interaction.guild_id and self.bot.get_channel(interaction.channel_id) is not None else 0
-        for old in [each for each in self.bot.pings.coming() if "yearly" in (each["every"] or {}) and each["people"] == [who.id]]:
+        for old in [each for each in self.bot.pings.coming() if "yearly" in (each["every"] or {}) and "hour" not in each["every"] and each["people"] == [who.id]]:
             self.bot.pings.drop(old["id"])
         made = self.bot.pings.add(reminders.after(every, now).timestamp(), f"Birthday of {who.display_name}", here, [who.id], every)
         await interaction.response.send_message(f"🎂 {who.display_name}: <t:{int(made['at'])}:D>, every year, {'here' if here else 'as a message to you, because I am no member here'}.", ephemeral=True)
@@ -568,6 +569,8 @@ class Anywhere:
                 files.append(discord.File(io.BytesIO((await asyncio.to_thread(voice.message, answer))[0]), "sakura.ogg"))
             except Exception as exc:
                 log.warning("No voice: %s", exc)
+                if problem := voice.excuse(exc, self.is_owner(interaction)):
+                    answer += f"\n-# {problem}"
         parts = pieces(answer) if answer else []
         if len(parts) > ANSWERS:  # more messages than Discord takes
             files.append(discord.File(io.BytesIO(answer.encode()), "answer.md"))
@@ -724,6 +727,7 @@ class Anywhere:
             return
         at, every = found
         try:
+            what = what if who is not None and who.id != interaction.user.id else nudges.yours(what)
             self.bot.pings.add(at.timestamp(), what, here, [who.id if who is not None else interaction.user.id], every)
         except ValueError as exc:
             await interaction.response.send_message(str(exc), ephemeral=True)

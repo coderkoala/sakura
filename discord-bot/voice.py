@@ -10,6 +10,7 @@ import subprocess
 import threading
 
 LONGEST = 1800  # characters; about two minutes
+TABLE = re.compile(r"(?m)^[ \t]*\|.+\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t:|-]*)?(?:\n[ \t]*\|.*)*|^.+\|.+\n[ \t]*:?-+:?[ \t]*\|[ \t:|-]*(?:\n.*\|.*)*")
 SECONDS = 180
 _NAMES = r"(?:vm|voice(?: ?(?:message|msg|note|memo|mail|reply))?)"
 _ASKS = re.compile(rf"\b{_NAMES}s?\b|\b(?:say|read) (?:it|that|this)(?: out)?(?: loud| aloud)?\b|\bout loud\b", re.I)
@@ -25,6 +26,40 @@ def wanted(text: str) -> tuple[bool, str]:
     if re.fullmatch(rf"\s*(?:please )?(?:(?:send|give|say|read)(?: me| it| that| this| out| loud| aloud)*)?(?: as| in)?(?: an?)? ?(?:{_NAMES})?(?: please)?[\s.!?]*", rest, re.I):
         return True, ""
     return True, rest.strip()
+
+
+class NotInstalled(RuntimeError):
+    pass
+
+
+class NothingToSay(RuntimeError):
+    pass
+
+
+def excuse(exc: Exception, mine: bool) -> str:
+    """What stands under an answer that was to be heard, and was not. Nothing when there were no words in it."""
+    if isinstance(exc, NothingToSay):
+        return ""
+    return "My voice is not installed on this computer, so I write. Once, in Sakura's folder: `bash scripts/install-voice.sh`" if mine and isinstance(exc, NotInstalled) else "My voice does not work right now, so I write."
+
+
+def is_all_heard(text: str) -> bool:
+    """Whether nothing is lost when it is only heard: no code, table or address in it, and not too long."""
+    return len(text) <= LONGEST and "```" not in text and "http" not in text and not TABLE.search(text)
+
+
+def readable(text: str) -> str:
+    """Without pictures, and with a word in the place of a table or of code, also where the code never ends."""
+    text = TABLE.sub("There is a table in the text.", re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]", "", text))
+    return re.sub(r"```.*?(?:```|\Z)", "\nThere is code in the text.\n", text, flags=re.S)
+
+
+def shortened(text: str) -> str:
+    """As much as fits, up to the end of a sentence."""
+    if len(text) <= LONGEST + 200:  # numbers become longer when they are read out
+        return text
+    cut = max(text.rfind(mark, 0, LONGEST) for mark in (". ", "! ", "? ", "। "))
+    return f"{text[: cut + 1] if cut > LONGEST // 2 else text[: LONGEST].rpartition(' ')[0] + '.'} The rest is in the text."
 
 
 def _exactly(stream, size: int) -> bytes:
@@ -43,12 +78,12 @@ def sound_of(text: str) -> tuple[bytes, int]:
     from sakura.talk import spoken
 
     if not (home() / "voice-en" / "model.onnx").is_file():
-        raise RuntimeError("Sakura's voice is not installed: bash scripts/install-voice.sh")
+        raise NotInstalled("Sakura's voice is not installed: bash scripts/install-voice.sh")
     config = load_config(RuntimePaths.from_env().config_file, missing_ok=True)
-    pieces = [each for each in re.split(r"(?<=[.!?…])\s+|\n+", spoken(re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text)[:LONGEST])) if re.search(r"\w", each)]
+    pieces = [each for each in re.split(r"(?<=[.!?…])\s+|\n+", shortened(spoken(readable(text)))) if re.search(r"\w", each)]
     parts = by_language(pieces) if (home() / "voice-ne").is_dir() else [("en", each) for each in pieces]
     if not parts:
-        raise RuntimeError("there is nothing to say")
+        raise NothingToSay("there is nothing to say")
     order = json.dumps({"do": "say", "number": 1, "pieces": [for_the_voice(each) if language == "en" else each for language, each in parts],
                         "languages": [language for language, _each in parts], "voice": config.voice_voice, "speed": SPEED[config.voice_speed]}).encode()
     worker = subprocess.Popen(worker_argv(only_speak=True), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

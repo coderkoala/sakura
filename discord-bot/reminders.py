@@ -1,5 +1,6 @@
 """Reminders that live on Discord: she pings you where you asked for it. They are apart from the reminders of your computer."""
 
+import calendar
 import re
 import secrets
 import time
@@ -15,13 +16,15 @@ MONTHS = ("january", "february", "march", "april", "may", "june", "july", "augus
 PARTS = {"morning": 9, "noon": 12, "afternoon": 15, "evening": 19, "tonight": 20, "night": 21, "midnight": 24}
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 SMALL = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15,
-         "twenty": 20, "thirty": 30, "forty": 40, "forty-five": 45}
+         "twenty": 20, "twenty-five": 25, "thirty": 30, "forty": 40, "forty-five": 45}
 NAG_AFTER = timedelta(minutes=10)
+STAYS_OPEN = 12 * 3600  # seconds that "done" can still mean it
 MOST, SHORTEST_EVERY = 100, 300  # reminders; seconds between two of a kind
 _DAY = "|".join((*WEEK, *(each[:3] for each in WEEK), "tues", "thurs"))
 _LONG = r"(?P<n{0}>\d+(?:\.\d+)?|[a-z]+(?:-five)?) ?(?P<u{0}>seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w)"
 _FOR = re.compile(rf"{_LONG.format(1)}(?:,? (?:and )?{_LONG.format(2)}| and a (?P<half>half))?")
-_CLOCK = re.compile(r"(?:at )?(?:(?P<half>half past|quarter past|quarter to) )?(?P<hour>\d{1,2}|[a-z]+)(?:[:.](?P<minute>[0-5]\d))? ?(?P<ap>am|pm|a\.m\.?|p\.m\.?)?(?: ?o'?clock)?")
+_MINUTES = r"half|(?:a )?quarter|(?:five|ten|twenty|twenty[- ]five|\d{1,2})(?: minutes?)?"
+_CLOCK = re.compile(rf"(?:at )?(?:(?P<away>{_MINUTES}) (?P<side>past|to) )?(?P<hour>\d{{1,2}}|[a-z]+)(?:[:.](?P<minute>[0-5]\d))? ?(?P<ap>am|pm|a\.m\.?|p\.m\.?)?(?: ?o'?clock)?")
 _ASKS = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?remind (?P<who>me|us|(?:<@!?\d+>(?:,? (?:and )?)?)+)\s*(?P<rest>.*)", re.I | re.S)
 
 
@@ -47,33 +50,66 @@ def length(text: str) -> float | None:
 
 def clock_in(text: str) -> tuple[int, int, bool] | None:
     """Hour, minute, and whether it is said which half of the day is meant."""
-    if text in PARTS:
-        return PARTS[text] % 24, 0, True
+    if text.removeprefix("at ") in PARTS:
+        return PARTS[text.removeprefix("at ")] % 24, 0, True
     if not (match := _CLOCK.fullmatch(text)):
         return None
     hour = number(match["hour"])
-    if hour is None or hour > 23 or not (match["minute"] or match["ap"] or match["half"] or text.startswith("at ") or text.endswith("clock")):
+    if hour is None or hour > 23 or not (match["minute"] or match["ap"] or match["away"] or text.startswith("at ") or text.endswith("clock")):
         return None
     hour, minute = int(hour), int(match["minute"] or 0)
-    if match["half"]:
-        minute = {"half past": 30, "quarter past": 15, "quarter to": -15}[match["half"]]
+    if match["away"]:
+        away = match["away"].removeprefix("a ").split(" min")[0].replace(" ", "-")
+        minute = int({"half": 30, "quarter": 15}.get(away) or number(away) or 0) * (1 if match["side"] == "past" else -1)
+        if abs(minute) > 30 or not text.startswith("at ") and away not in ("half", "quarter"):
+            return None
     if match["ap"]:
         if not 1 <= hour <= 12:
             return None
         hour = hour % 12 + (12 if match["ap"][0] == "p" else 0)
     if minute < 0:
-        hour, minute = (hour - 1) % 24, 45
+        hour, minute = (hour - 1) % 24, 60 + minute
     return hour, minute, bool(match["ap"]) or hour > 12 or hour == 0 or match["hour"].startswith("0")
+
+
+def daytime(text: str) -> tuple[int, int, bool, str] | None:
+    """ "at 8 in the evening", "evening at 8", "at noon": hour, minute, whether the half of the day is sure, and the part that was named."""
+    part = re.fullmatch(r"(?:(?:in the|this) )?(?:(morning|afternoon|evening|night|tonight) ?)?(.*?)(?: ?(?:in the )?(morning|afternoon|evening|tonight|at night))?", text)
+    named = ((part[1] or part[3] or "") if part else "").replace("at night", "night")
+    if part is None or not part[2]:
+        return (PARTS[named], 0, True, named) if named else None
+    if (at := clock_in(part[2])) is None:
+        return None
+    hour, minute, sure = at
+    if named and not sure:
+        hour, sure = hour % 12 + (12 if named != "morning" else 0), True
+        hour = hour % 24 if named not in ("night", "tonight") or hour % 12 > 4 else hour % 12  # "two at night"
+    return hour, minute, sure, named
 
 
 def moment(text: str, now: datetime) -> datetime | None:
     """When "in 10 minutes", "tomorrow at 9", "friday evening", "at 9" or "5 january at 10" is. `now` is local time."""
-    text = re.sub(r"^(?:on|this|next) (?=[a-z\d])", "", " ".join(text.lower().replace(",", " ").split()))
+    text = " ".join(text.lower().replace(",", " ").split())
+    if text.startswith("this evening") and now.hour >= 19:
+        text = text.replace("this evening", "tonight", 1)
+    text = re.sub(r"^(?:on|this|next) (?!in |at |week\b)(?=[a-z\d])", "", text)
+    for few, meant in ((r"\ba couple(?: of)? (?=[a-z])", "2 "), (r"\ba few (?=min)", "5 "), (r"\ba few (?=[a-z])", "3 ")):
+        text = re.sub(few, meant, text)
     if (seconds := length(re.sub(r"^(?:in|after) |^\+", "", text))) is not None and re.match(r"in |after |\+|\d", text):
         return now + timedelta(seconds=seconds) if 0 < seconds < 400 * 86400 else None
     day, rest = None, text
     if match := re.match(r"(today|tomorrow|the day after tomorrow|day after tomorrow)\b ?", text):
         day, rest = now.date() + timedelta(days={"today": 0, "tomorrow": 1}.get(match[1], 2)), text[match.end():]
+    elif (match := re.match(r"in (.+? (?:days?|weeks?)) (?=(?:at|in the) )", text)) and (seconds := length(match[1])):
+        day, rest = (now + timedelta(seconds=seconds)).date(), text[match.end():]
+    elif match := re.match(r"next week\b ?", text):
+        day, rest = now.date() + timedelta(days=7), text[match.end():]
+    elif match := re.match(r"(?:the )(\d{1,2})(?:st|nd|rd|th)\b(?! (?:of )?[a-z]{3,9}\b(?<!the)) ?", text):
+        day, rest = monthly(int(match[1]), now), text[match.end():]
+        if day == now.date() and (at := daytime(rest) if rest else (9, 0)) and at[:2] <= (now.hour, now.minute):  # that is over
+            day = monthly(int(match[1]), now, 1)
+    elif match := re.match(r"(?:at the |the )?weekend\b ?", text):
+        day, rest = now.date() + timedelta(days=(5 - now.weekday() - 1) % 7 + 1), text[match.end():]
     elif match := re.match(rf"({_DAY})\b ?", text):
         ahead = (next(at for at, each in enumerate(WEEK) if each.startswith(match[1][:3])) - now.weekday() - 1) % 7 + 1
         day, rest = now.date() + timedelta(days=ahead), text[match.end():]
@@ -93,15 +129,11 @@ def moment(text: str, now: datetime) -> datetime | None:
             day, rest = datetime(int(match[1]), int(match[2]), int(match[3])).date(), text[match.end():]
         except ValueError:
             return None
-    part = re.fullmatch(r"(?:(?:in the|this) )?(?:(morning|afternoon|evening|night|tonight) ?)?(.*?)(?: ?(?:in the )?(morning|afternoon|evening|tonight|at night))?", rest)
-    named = ((part[1] or part[3] or "") if part else "").replace("at night", "night")
-    at = clock_in(part[2]) if part and part[2] else (PARTS[named], 0, True) if named else (9, 0, True) if day else None
+    at = daytime(rest) if rest else (9, 0, True, "") if day else None
     if at is None:
         return None
-    hour, minute, sure = at
-    if named and part and part[2] and not sure:
-        hour, sure = hour % 12 + (12 if named != "morning" else 0), True
-    if named in ("tonight", "night") and not (part and part[2]) and day is None and now.hour >= 19:
+    hour, minute, sure, named = at
+    if text in ("tonight", "night") and now.hour >= 19:
         return now + timedelta(hours=1)
     if day is not None:
         hour += 12 if not sure and 1 <= hour <= 6 else 0  # "friday at 5" is not before dawn
@@ -127,61 +159,121 @@ def birthday(text: str) -> tuple[int, int] | None:
     return month, day
 
 
-def rhythm(text: str) -> dict[str, Any] | None:
-    """ "every day at 8", "every monday and thursday at 9", "every 2 hours"."""
-    text = " ".join(text.lower().replace(",", " ").split())
-    if text in ("hourly", "every hour"):
-        return {"seconds": 3600}
-    if (match := re.fullmatch(r"every (.+)", text)) and (seconds := length(match[1])) is not None:
-        return {"seconds": int(seconds)} if seconds >= SHORTEST_EVERY and match[1] not in ("day",) else None
-    match = re.fullmatch(rf"(?:(daily)|every (day|morning|evening|night|weekday|weekend|(?:(?:{_DAY})s?(?: and | )?)+)) ?(.*)", text)
-    if not match:
+def monthly(day: int, now: datetime, months: int = 0) -> Any:
+    """The next such day of a month, today included. In a short month it is the last one."""
+    if not 1 <= day <= 31:
         return None
-    which = match[1] or match[2]
-    at = clock_in(match[3]) if match[3] else (PARTS.get(which, 9), 0, True)
+    month = now.month - 1 + months
+    year, month = now.year + month // 12, month % 12 + 1
+    found = now.date().replace(year=year, month=month, day=min(day, calendar.monthrange(year, month)[1]))
+    return found if found >= now.date() else monthly(day, now, months + 1)
+
+
+_OFTEN = re.compile(rf"every (?:(other|second|2nd|third|3rd|\d+|[a-z]+) )??(days?|mornings?|afternoons?|evenings?|nights?|weekdays?|weekends?|weeks?|months?|years?|(?:(?:{_DAY})s?(?: and | )?)+)(?: (.*))?")
+
+
+def rhythm(text: str, now: datetime) -> dict[str, Any] | None:
+    """ "every day at 8", "every monday and thursday at 9", "every other tuesday", "every month on the 1st", "every 2 hours"."""
+    text = " ".join(text.lower().replace(",", " ").split())
+    for said, meant in ((r"^hourly$", "every hour"), (r"^daily\b", "every day"), (r"^weekly\b", "every week"), (r"^monthly\b", "every month"), (r"^(?:each|once an?) ", "every "), (r"^on (weekdays|weekends)\b", r"every \1"),
+                        (rf"^(?:on )?((?:{_DAY})s)\b(?<=days)", r"every \1"), (r"^on the (\d+\w\w) (?:of |day of )?(?:every|each) month\b", r"every month on the \1"), (r"^every (\d+(?:st|nd|rd|th)) (?:day )?of the month\b", r"every month on the \1")):
+        text = re.sub(said, meant, text)
+    if text == "every hour":
+        return {"seconds": 3600}
+    if (match := re.fullmatch(r"every (.+)", text)) and (seconds := length(match[1])) is not None and seconds % 86400:
+        return {"seconds": int(seconds)} if seconds >= SHORTEST_EVERY else None
+    if not (match := _OFTEN.fullmatch(text)):
+        return None
+    step = {None: 1, "other": 2, "second": 2, "2nd": 2, "third": 3, "3rd": 3}.get(match[1]) or number(match[1])
+    which, rest = match[2].rstrip("s"), match[3] or ""
+    if not step or step != int(step) or not 1 <= step <= 60:
+        return None
+    every: dict[str, Any] = {}
+    if which == "month":
+        day = re.match(r"(?:on )?the (\d{1,2})(?:st|nd|rd|th)?\b ?", rest)
+        every, rest = {"monthly": int(day[1]) if day else now.day}, rest[day.end():] if day else rest
+        if step > 1 or not 1 <= every["monthly"] <= 31:
+            return None
+    elif which == "year":
+        date = re.match(r"on ((?:the )?\d{1,2}(?:st|nd|rd|th)?(?: of)? [a-z]+|[a-z]+ \d{1,2}(?:st|nd|rd|th)?)\b ?", rest)
+        if step > 1 or not date or not (found := birthday(date[1])):
+            return None
+        every, rest = {"yearly": list(found)}, rest[date.end():]
+    elif which == "week":
+        day = re.match(rf"(?:on )?((?:(?:{_DAY})s?(?: and | |$))+)", rest)
+        every, rest = ({"days": in_week(day[1])}, rest[day.end():]) if day else ({"apart": int(step) * 7}, rest)
+    elif which in ("weekday", "weekend"):
+        if step > 1:
+            return None
+        every = {"days": [0, 1, 2, 3, 4] if which == "weekday" else [5, 6]}
+    elif which in ("day", "morning", "afternoon", "evening", "night"):
+        every = {"apart": int(step)} if step > 1 else {"days": list(range(7))}
+        rest = f"{which} {rest}".strip() if which != "day" else rest
+    else:
+        every = {"days": in_week(match[2])}
+    spaced = "apart" in every and not rest  # "every two weeks": from now on
+    at = daytime(rest) if rest else (now.hour, now.minute, True, "") if spaced else (9, 0, True, "")
     if at is None:
         return None
-    hour = at[0] + 12 if which in ("evening", "night") and not at[2] and at[0] < 12 else at[0]
-    if which == "weekday":
-        days = [0, 1, 2, 3, 4]
-    elif which == "weekend":
-        days = [5, 6]
-    elif which in ("day", "daily", "morning", "evening", "night"):
-        days = list(range(7))
-    else:
-        days = sorted({at for at, each in enumerate(WEEK) for word in re.findall(rf"(?:{_DAY})", which) if each.startswith(word[:3])})
-    return {"days": days, "hour": hour % 24, "minute": at[1]}
+    hour = at[0] + (12 if not at[2] and 1 <= at[0] <= 5 else 0)
+    every |= {"hour": hour % 24, "minute": at[1]}
+    if "apart" in every:
+        first = now + timedelta(days=every["apart"]) if spaced else after({"days": list(range(7)), "hour": every["hour"], "minute": every["minute"]}, now)
+        every["from"] = first.date().isoformat()
+    elif step > 1:
+        first = after(every, now)
+        every |= {"weeks": int(step), "from": (first - timedelta(days=first.weekday())).date().isoformat()}
+    return every
 
 
-def after(every: dict[str, Any], now: datetime) -> datetime:
+def in_week(text: str) -> list[int]:
+    return sorted({at for at, each in enumerate(WEEK) for word in re.findall(rf"(?:{_DAY})", text) if each.startswith(word[:3])})
+
+
+def after(every: dict[str, Any], now: datetime, last: float = 0) -> datetime:
+    """The next time. `last` is when it was due, so that "every 2 hours" does not slip."""
     if "seconds" in every:
-        return now + timedelta(seconds=every["seconds"])
+        late = max(0.0, now.timestamp() - last) if last else 0.0
+        return now + timedelta(seconds=every["seconds"] - late % every["seconds"])
+    hour, minute = every.get("hour", 9), every.get("minute", 0)
+    made = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if "yearly" in every:
         month, day = every["yearly"]
-        for year in (now.year, now.year + 1):
-            leap = (month, day) != (2, 29) or year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-            made = now.replace(year=year, month=month, day=day if leap else 28, hour=9, minute=0, second=0, microsecond=0)
-            if made > now:
-                return made
-    made = now.replace(hour=every["hour"], minute=every["minute"], second=0, microsecond=0)
-    while made <= now or made.weekday() not in every["days"]:
+        years = (made.replace(year=year, month=month, day=day if (month, day) != (2, 29) or calendar.isleap(year) else 28) for year in (now.year, now.year + 1))
+        return next(each for each in years if each > now)
+    if "monthly" in every:
+        found = datetime.combine(monthly(every["monthly"], now), made.time())
+        return found if found > now else datetime.combine(monthly(every["monthly"], now, 1), made.time())
+    begins = datetime.fromisoformat(every["from"]).date() if "from" in every else made.date()
+    while made <= now or made.date() < begins or ((made.date() - begins).days % every["apart"] if "apart" in every else made.weekday() not in every["days"] or (made.date() - begins).days // 7 % every.get("weeks", 1)):
         made += timedelta(days=1)
     return made
+
+
+def nth(number: int) -> str:
+    return f"{number}{'th' if number in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')}"
 
 
 def told(every: dict[str, Any]) -> str:
     if "seconds" in every:
         hours, minutes = divmod(every["seconds"] // 60, 60)
-        return "every " + " ".join(f"{count} {name}{'s' if count > 1 else ''}" for count, name in ((hours, "hour"), (minutes, "minute")) if count)
+        return "every hour" if every["seconds"] == 3600 else "every " + " ".join(f"{count} {name}{'s' if count > 1 else ''}" for count, name in ((hours, "hour"), (minutes, "minute")) if count)
+    at = f" at {every.get('hour', 9):02}:{every.get('minute', 0):02}"
     if "yearly" in every:
-        return "every year"
-    days = every["days"]
-    which = {7: "day", 5: "weekday" if days == [0, 1, 2, 3, 4] else ""}.get(len(days)) or " and ".join(WEEK[each].title() for each in days)
-    return f"every {which} at {every['hour']:02}:{every['minute']:02}"
+        return "every year" + (f" on {every['yearly'][1]} {MONTHS[every['yearly'][0] - 1].title()}{at}" if "hour" in every else "")
+    if "monthly" in every:
+        return f"on the {nth(every['monthly'])} of every month{at}"
+    if "apart" in every:
+        count, unit = (every["apart"] // 7, WEEK[datetime.fromisoformat(every["from"]).weekday()].title()) if every["apart"] % 7 == 0 else (every["apart"], "day")
+        return f"every {unit if count == 1 else f'other {unit}' if count == 2 else f'{count} days' if unit == 'day' else f'{count} weeks on {unit}'}{at}"
+    days, names = every["days"], [WEEK[each].title() for each in every["days"]]
+    which = "day" if len(days) == 7 else "weekday" if days == [0, 1, 2, 3, 4] else " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+    weeks = every.get("weeks", 1)
+    return f"every {'other ' if weeks == 2 else ''}{which}{at}{f', every {weeks} weeks' if weeks > 2 else ''}"
 
 
 def when(text: str, now: datetime) -> tuple[datetime, dict[str, Any] | None] | None:
-    if every := rhythm(text):
+    if every := rhythm(text, now):
         return after(every, now), every
     return (found, None) if (found := moment(text, now)) else None
 
@@ -196,12 +288,18 @@ def wish(text: str) -> tuple[list[int], str] | None:
 def understood(rest: str, now: datetime) -> tuple[datetime, dict[str, Any] | None, str] | None:
     """The moment and the words of "in 10 minutes to stretch" or "to call Mina tomorrow at 9". None when no time is found at one of the two ends."""
     words = rest.split()
-    for size in range(min(len(words), 9), 0, -1):
+    if split := re.fullmatch(rf"(at \S+(?: ?[ap]m)?) (.+?) (tomorrow|daily|every (?:other )?(?:day|weekday|{_DAY})|on (?:{_DAY}))", rest, re.I):  # "at 9 to call Mina tomorrow"
+        if found := when(f"{split[3]} {split[1]}", now):
+            return *found, plain(split[2])
+    for size in range(min(len(words), 13), 0, -1):
         for start, left in ((words[:size], words[size:]), (words[-size:], words[:-size])):
             if (found := when(" ".join(start), now)) and (left or size == len(words)):
-                what = re.sub(r"^(?:to|about|that|of)\b\s*", "", " ".join(left), flags=re.I).strip(" ,.")
-                return *found, what
+                return *found, plain(" ".join(left))
     return None
+
+
+def plain(what: str) -> str:
+    return re.sub(r"^(?:to|about|that|of)\b\s*", "", what, flags=re.I).strip(" ,.")
 
 
 class Reminders:
@@ -212,15 +310,17 @@ class Reminders:
         kept = read_json(path)
         self.set: dict[str, dict[str, Any]] = kept.get("set") or {}
         self.rang: dict[str, dict[str, Any]] = kept.get("rang") or {}
+        self.said: list[str] = kept.get("said") or []  # her last lines, so that she does not repeat herself
+        self.gone: list[dict[str, Any]] = kept.get("gone") or []  # what had a name, and is done
 
     def keep(self) -> None:
         self.rang = {which: one for which, one in list(self.rang.items())[-50:] if one["at"] > time.time() - KEPT}
-        write_json(self.path, {"set": self.set, "rang": self.rang})
+        write_json(self.path, {"set": self.set, "rang": self.rang, "said": self.said, "gone": self.gone[-20:]})
 
-    def add(self, at: float, words: str, channel: int, people: list[int], every: dict[str, Any] | None = None) -> dict[str, Any]:
+    def add(self, at: float, words: str, channel: int, people: list[int], every: dict[str, Any] | None = None, **more: Any) -> dict[str, Any]:
         if len(self.set) >= MOST:
             raise ValueError(f"I keep {MOST} reminders at most. Take some away first: /reminders")
-        made = {"id": secrets.token_hex(4), "at": at, "words": words[:500] or "You wanted to be reminded", "channel": channel, "people": people, "every": every}
+        made = {"id": secrets.token_hex(4), "at": at, "words": words[:500] or "You wanted to be reminded", "channel": channel, "people": people, "every": every, **more}
         self.set[made["id"]] = made
         self.keep()
         return made
@@ -231,9 +331,9 @@ class Reminders:
     def done(self, one: dict[str, Any], now: datetime, nag: bool = False) -> None:
         """It rang: a repeated one gets its next time."""
         self.rang.pop(one["id"], None)
-        self.rang[one["id"]] = {**one, "nag": (now + NAG_AFTER).timestamp() if nag else 0}
+        self.rang[one["id"]] = {**one, "nag": (now + NAG_AFTER).timestamp() if nag else 0, "open": now.timestamp() if nag else 0}
         if one["every"]:
-            self.set[one["id"]]["at"] = after(one["every"], now).timestamp()
+            self.set[one["id"]]["at"] = after(one["every"], now, one["at"]).timestamp()
         else:
             self.set.pop(one["id"], None)
         self.keep()
@@ -247,18 +347,37 @@ class Reminders:
             self.keep()
         return found
 
-    def seen(self, which: str = "") -> bool:
+    def waiting(self, now: float) -> list[dict[str, Any]]:
+        """What rang in the last hours, and the owner has not said that it is done."""
+        return sorted((each for each in self.rang.values() if now - each.get("open", 0) < STAYS_OPEN), key=lambda each: each["open"])
+
+    def seen(self, which: str = "", now: float = 0) -> dict[str, Any] | None:
         """The owner reacted: to one, or to the last one that still waits."""
-        found = [each for each in self.rang.values() if each.get("nag") and which in ("", each["id"])]
-        if found:
-            found[-1]["nag"] = 0
+        one = self.rang.get(which) if which else next(iter(self.waiting(now or time.time())[::-1]), None)
+        if one:
+            one |= {"nag": 0, "open": 0}
             self.keep()
-        return bool(found)
+        return one
 
     def later(self, which: str, at: float) -> dict[str, Any] | None:
-        """Once more, for one that rang."""
-        old = self.rang.get(which)
-        return self.add(at, old["words"], old["channel"], old["people"]) if old else None
+        """Once more, for one that rang. It remembers how often that was."""
+        if (old := self.rang.get(which)) is None:
+            return None
+        return self.add(at, old["words"], old["channel"], old["people"], put=old.get("put", 0) + 1, since=old.get("since", old["at"]), name=old.get("name", ""))
+
+    def named(self, one: dict[str, Any], name: str) -> None:
+        one["name"] = name
+        self.keep()
+
+    def let_go(self, one: dict[str, Any], now: float) -> dict[str, Any] | None:
+        """It is done. When it had a name, that is remembered."""
+        if not one.get("name"):
+            return None
+        gone = {"name": one["name"], "words": one["words"], "put": one["put"], "days": max(1, round((now - one["since"]) / 86400)), "at": now}
+        one["name"] = ""
+        self.gone.append(gone)
+        self.keep()
+        return gone
 
     def drop(self, which: str) -> dict[str, Any] | None:
         gone = self.set.pop(which, None)

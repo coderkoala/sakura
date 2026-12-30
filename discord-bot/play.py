@@ -22,7 +22,6 @@ MOODS = {
     "formal": "Today you are a perfect butler: formal, discreet, exquisitely polite.",
     "pirate": "Today you talk like a pirate captain who runs a very tidy ship.",
 }
-NAGS = ("You ignored me. I counted. ⏰ {who} {words}", "{who} hello? It is still there: {words}. So am I. 🥺", "{who} I do not say things twice. Except this: {words} 😤", "{who} fine, once more, because it is you: {words}")
 BIRTHDAYS = ("Happy birthday, {who}! 🎂 I have allowed everybody to be nice to you today.", "{who} is a year better today. 🎉 Cake is mandatory.", "Happy birthday, {who}! 🌸 I would sing, but I would not stop.")
 TOPICS = ("Volcano", "Octopus", "Moon", "Mount Everest", "Coffee", "Chess", "Roman Empire", "Penguin", "Black hole", "Tea", "Leonardo da Vinci", "Honey bee", "Titanic", "Dinosaur", "Kathmandu", "Marie Curie", "Great Wall of China",
           "Saffron", "Blue whale", "Cleopatra", "Piano", "Mars", "Amazon rainforest", "Samurai", "Chocolate", "Aurora", "Nikola Tesla", "Elephant", "Printing press", "Pluto", "Bamboo", "Vikings", "Ramen", "Albert Einstein")
