@@ -284,7 +284,7 @@ class BotTests(Here):
         self.bot.asked = brain.Turns(2)
         self.knows("Something.")
         self.assertEqual([self.say("why?", FRIEND)[0] for _ in range(2)], ["Hello."] * 2)
-        self.assertIn("a lot of questions", self.say("why?", FRIEND)[0])
+        self.assertIn("a lot for one hour", self.say("why?", FRIEND)[0])
         self.assertEqual(self.say("why?"), ["Hello."])
 
     def connected(self, ask):
@@ -423,7 +423,7 @@ class BotTests(Here):
                         lambda call: anywhere.quiz(call, "", 10), lambda call: anywhere.decide(call, "a or b"), lambda call: anywhere.tease(call, friend, "roast"), lambda call: anywhere.catchup(call, 20), lambda call: anywhere.read(call, SimpleNamespace(content="x"), "")):
                 shown, call = self.called(who)
                 asyncio.run(run(call))
-                self.assertEqual(shown, [("That is only for my person. 😌", True)])
+                self.assertEqual(shown, [("Only my person can do that. 😌", True)])
         asked = len(self.asked)
         shown, call = self.called(OTHER)
         asyncio.run(anywhere.asked(call, "hello"))
@@ -783,7 +783,7 @@ class BotTests(Here):
         self.assertIn("in vain", said)
         self.assertIn("!approve @friend", said)
         for who in (FRIEND, OTHER):
-            self.assertEqual(self.press_button(f"knock:{OTHER}:yes", who)[0], [("That is only for my person. 😌", True)])
+            self.assertEqual(self.press_button(f"knock:{OTHER}:yes", who)[0], [("Only my person can do that. 😌", True)])
         self.assertFalse(self.bot.allowlist.allows(OTHER))
         self.assertIn("for a week", self.press_button(f"knock:{OTHER}:no")[1][1]["content"])
         later = time.time() + 3 * 86400
@@ -1082,6 +1082,7 @@ class BotTests(Here):
             went.append((text, more["nonce"]))
 
         self.bot.get_channel = lambda _: None
+        self.bot.fetch_channel = mock.AsyncMock(side_effect=self.module.discord.NotFound(SimpleNamespace(status=404, reason=""), "gone"))
         self.bot.get_user = lambda _: SimpleNamespace(send=send)
         self.bot.pings.add(now.timestamp() - 1, "tea", 5, [OWNER])
         [one] = self.bot.pings.due(now.timestamp())
@@ -1097,6 +1098,72 @@ class BotTests(Here):
         [said] = library.look("my zipper is stuck")
         self.assertIn("Rub a candle on it.", said)
         self.assertIn("only comes near", said)
+
+    # what is only counted, and the last night of the year
+
+    def test_a_friend_who_only_wants_to_count(self):
+        sys.path.insert(0, str(BOT.parent / "src"))
+        self.addCleanup(sys.path.remove, str(BOT.parent / "src"))
+        try:
+            from sakura import asked
+        except ImportError:
+            self.skipTest("Sakura is not here")
+        self.bot.library = sys.modules["sakura_side"].Library(SimpleNamespace(search=lambda *_: []), lambda *_: [], asked)
+        for text, part in (("half of 750", "375"), ("what is 12*7?", "84"), ("what is 12 times 7", "84"), ("split 3400 between four people", "850 each"), ("5 feet 8 inches in centimetres", "173"), ("when is sunset?", "which town"), ("when is sunset in Pokhara?", "Pokhara")):
+            self.assertIn(part, self.say(text, FRIEND)[0], text)
+        self.assertEqual((self.asked, self.bot.asked.asked), ([], {}))
+        for text in ("what is love squared", "rock and roll", "is 24/7 a song?", "2026-2027", "x" * 4000):
+            self.assertEqual(self.bot.library.counted(text), "", text[:40])
+
+    def test_who_waits_in_the_queue_sees_that_she_types(self):
+        self.knows("Tea is a drink.")
+
+        async def both():
+            await self.bot.turns[5].acquire()
+            waiting = asyncio.create_task(self.later("what is tea?"))
+            await asyncio.sleep(0.01)
+            typed = self.typed
+            self.bot.turns[5].release()
+            await waiting
+            return typed
+
+        self.assertEqual(asyncio.run(both()), 1)
+
+    async def later(self, text):
+        @asynccontextmanager
+        async def typing():
+            self.typed += 1
+            yield
+
+        send = mock.AsyncMock()
+        author = SimpleNamespace(id=FRIEND, bot=False, display_name="Mina", name="mina")
+        await self.bot.on_message(SimpleNamespace(author=author, webhook_id=None, content=text, guild=None, mentions=[], reference=None, channel=SimpleNamespace(id=5, send=send, typing=typing), reply=send, id=77, attachments=[]))
+
+    def test_what_a_countdown_runs_to(self):
+        eve, spring = datetime(2026, 12, 31, 23, 50), datetime(2026, 4, 2, 9, 0)
+        for text in ("1 january", "2027", "january 1, 2027", "the year 2027", "31 december midnight", "midnight on 31 december", "new year's eve"):
+            self.assertEqual(year.counted(text, eve), "the new year", text)
+        for text in ("new year's eve", "2077", "1 march", "midnight", "1 january 2030"):
+            self.assertEqual(year.counted(text, spring), text)
+
+    def test_midnight_right_after_a_start(self):
+        """Discord had not told her of the server yet: the call went to the owner, and the channel heard nothing."""
+        sent = []
+
+        async def send(text, **more):
+            sent.append(text)
+
+        now = datetime(2027, 1, 1, 0, 1)
+        self.bot.pings.add(datetime(2027, 1, 1).timestamp(), "the new year", 5, [], count=True)
+        self.bot.get_channel = lambda _: None
+        self.bot.fetch_channel = mock.AsyncMock(return_value=SimpleNamespace(guild=SimpleNamespace(id=9), send=send))
+        with mock.patch.object(sys.modules["together"], "datetime", mock.Mock(wraps=datetime, now=lambda: now)):
+            for _ in range(2):
+                asyncio.run(self.bot.ring(now))
+        self.assertEqual((len(sent), self.told), (1, []))
+        self.assertIn("Midnight!", sent[0])
+        again = play.Day(self.folder / "day.json")
+        self.assertEqual(again.turned, {"9": ["first", now.timestamp()]}, "the page is not shown again after a restart")
 
     # the newspaper
 
@@ -1139,7 +1206,7 @@ class BotTests(Here):
         self.assertNotIn("Mi", self.newspaper().replace("Mild", ""))
         self.assertIn("Welcome back", self.newspaper("Sakura, put me back in the newspaper", FRIEND))
         self.assertIn("Mi\\*na", self.newspaper())
-        self.assertIn("newspaper of a server", self.say("the newspaper", FRIEND)[0])
+        self.assertIn("newspaper is for servers", self.say("the newspaper", FRIEND)[0])
 
     def test_a_line_for_the_newspaper(self):
         bot, together = self.bot, self.bot.anywhere.together
@@ -1166,7 +1233,7 @@ class BotTests(Here):
             [which] = bot.post.at(9)["printed"]
             shown, call = self.called(FRIEND)
             asyncio.run(together.strike(call, which))
-            self.assertIn("only for my person", shown[0][0])
+            self.assertIn("Only my person", shown[0][0])
             self.assertIn("Taken", hand_in(FRIEND, "Late line."))
             self.assertIn("Late line", sys.modules["together"].Desk(bot, 9).words())
             [late] = bot.post.at(9)["lines"]
@@ -1176,7 +1243,7 @@ class BotTests(Here):
             for each in (which, late):
                 asyncio.run(together.strike(call, each))
             self.assertNotIn("moon", self.newspaper())
-            self.assertIn("strict editor", hand_in(FRIEND, "Again!"))
+            self.assertIn("editor is strict", hand_in(FRIEND, "Again!"))
         self.assertEqual(post.Post(self.folder / "post.json").kept, bot.post.kept)
 
     def test_the_model_cannot_put_news_into_the_newspaper(self):
@@ -1260,7 +1327,7 @@ class BotTests(Here):
             self.assertTrue(twenty.BEGINS.fullmatch(text), text)
 
     def test_what_did_we_do(self):
-        self.assertIn("Nothing that I wrote down", self.say("Sakura, what did we do tonight?", guild=1)[0])
+        self.assertIn("My notes of the last day are empty", self.say("Sakura, what did we do tonight?", guild=1)[0])
         self.bot.saw((1, 5), "Mina and Bo fought a duel. Mina won.", [], "Mina wrote: “x”.")
         self.bot.saw((1, 6), "Something elsewhere.", [])
         self.bot.saw((1, 5), "Mina told me something, and I listened.", [])
@@ -1354,7 +1421,7 @@ class BotTests(Here):
         self.addCleanup(lambda: os.environ.pop("TZ") if before is None else os.environ.update(TZ=before))
         zone("UTC")
         with mock.patch.object(module, "datetime", Clock), mock.patch.object(self.module, "datetime", Clock):
-            self.assertIn("On 31 December", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
+            self.assertIn("on 31 December", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
             self.assertIn("too early", press("wish")[0][0])
             self.assertNotIn("year:", str(self.bot.can(9).to_components()))
             Clock.at = datetime(2026, 12, 31, 8)
@@ -1469,7 +1536,7 @@ class BotTests(Here):
         place = self.called()[1].guild_id
         self.assertIn("fallen", press(OWNER)[0][0])
         self.bot.trees.kept[str(place)] = {**self.bot.trees.at(place), "water": garden.FULL, "bloomed": 1, "since": datetime.now().date().isoformat(), "guests": ["🦉"], "name": "Angela Merkel"}
-        self.assertEqual(press(FRIEND), [("That is only for my person. 😌", True)])
+        self.assertEqual(press(FRIEND), [("Only my person can do that. 😌", True)])
         press(OWNER, False)
         self.assertEqual(drawn, [])
         self.assertEqual([hidden for _text, hidden in press(OWNER)], [True, True, None])
@@ -1501,7 +1568,7 @@ class BotTests(Here):
         self.assertEqual(len(self.bot.day.page(time.time())[0]), 2)
         shown, call = self.called(FRIEND)
         asyncio.run(anywhere.show_tree(call, "My tree"))
-        self.assertEqual(shown, [("That is only for my person. 😌", True)])
+        self.assertEqual(shown, [("Only my person can do that. 😌", True)])
         shown, call = self.called()
         asyncio.run(anywhere.show_tree(call, "Bholu"))
         self.assertIn("**Bholu**", shown[0][0])
@@ -1668,7 +1735,7 @@ class BotTests(Here):
         for more in ((True, False), (False, True)):
             shown, call = self.called(FRIEND)
             asyncio.run(together.story(call, "", *more))
-            self.assertEqual(shown, [("That is only for my person. 😌", True)])
+            self.assertEqual(shown, [("Only my person can do that. 😌", True)])
         shown, call = self.called(OTHER)
         asyncio.run(together.go_on(call, "me too"))
         self.assertTrue(shown[0][1], "a hidden refusal")
@@ -1708,7 +1775,7 @@ class BotTests(Here):
             return shown
 
         scene = "A steaming bowl of soup under a huge moon, on a wooden table."
-        self.assertEqual(press(FRIEND, True, scene), [("That is only for my person. 😌", True)])
+        self.assertEqual(press(FRIEND, True, scene), [("Only my person can do that. 😌", True)])
         shown = press(OWNER, False, scene)
         self.assertIn("steaming bowl", shown[0][0])
         self.assertEqual((shown[0][1], drawn), (True, []), "nothing is drawn without the owner's yes to the exact words")
@@ -1794,7 +1861,7 @@ class BotTests(Here):
         together, place, now = self.bot.anywhere.together, SimpleNamespace(send=mock.AsyncMock()), time.time()
         shown, call = self.called(FRIEND)
         asyncio.run(together.capsule(call, "in 30 days", "Hopes"))
-        self.assertEqual(shown, [("That is only for my person. 😌", True)])
+        self.assertEqual(shown, [("Only my person can do that. 😌", True)])
         shown, call = self.called()
         asyncio.run(together.capsule(call, "in 30 days", "Hopes"))
         self.assertIn("where I am a member", shown[0][0])

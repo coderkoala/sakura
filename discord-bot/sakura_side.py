@@ -26,14 +26,16 @@ def _like(word: str) -> str:
     return rf"\b(?:{re.escape(root)}{ends}\b{'|' + ALSO[word] if word in ALSO else ''})"
 
 
+SINGLE = re.compile(r"(?<=\d)\s*([*+x])\s*(?=\d)", re.I)  # 12*7
+ONE_SIGN = re.compile(r"\d (?:plus|minus|times|multiplied by|divided by|[*+x/-]) \d", re.I)
 PICTURES = Path.home() / "Pictures" / "Sakura"
 
 
 class Library:
     """Wikipedia, manuals and what else `sakura reference add` has fetched. Nothing of the owner's own is in there."""
 
-    def __init__(self, reference: Any, from_reference: Callable[[str, Any], list[dict[str, Any]]]):
-        self.reference, self.from_reference = reference, from_reference
+    def __init__(self, reference: Any, from_reference: Callable[[str, Any], list[dict[str, Any]]], counting: Any = None):
+        self.reference, self.from_reference, self.counting = reference, from_reference, counting
 
     def look(self, question: str) -> list[str]:
         """Passages that speak of it, each with where it is from. Empty when nothing does."""
@@ -52,6 +54,19 @@ class Library:
             said = [best, *(each for each in said[:1] if each.partition("\n")[0] != best.partition("\n")[0])]
         everything = "\n".join(said)
         return said if sum(not re.search(_like(word), everything, re.I) for word in asked) <= len(asked) // 3 else []  # cats, but no word of boxes: no need to ask the model
+
+    def counted(self, question: str) -> str:
+        """What only has to be counted: "half of 750", who owes whom, a sunset in a town that is named. No model, and nothing of the owner's."""
+        if self.counting is None or len(question) > 160:
+            return ""
+        today, single = datetime.now().date(), SINGLE.sub(r" \1 ", question.replace("×", "x"))
+        try:
+            said = self.counting.settled(question) or self.counting.reckoned(question, today) or (self.counting.reckoned(f"{single.strip(' ?=.!')} plus 0", today) if ONE_SIGN.search(single) else "")
+            sunset = "" if said else self.counting.sunset(question, today) or ""
+        except Exception:  # then the books have a look
+            return ""
+        town = re.search(r" in ([A-Z]\w+)", sunset)
+        return said or ("The sun has no single bedtime. In which town? For example: when is sunset in Pokhara?" if town and town[1].lower() not in question.lower() else sunset) or ""
 
     def guide(self, question: str) -> list[str]:
         """The repair guide whose title says all of it, with the beginning of its steps. The wrong guide would be worse than none."""
@@ -196,6 +211,7 @@ def connect(persona: dict[str, str], src: Path = SRC) -> tuple[Assistant, Librar
     """Raises ImportError when Sakura is not beside the bot."""
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
+    from sakura import asked
     from sakura.app import SakuraApp
     from sakura.config import load_config
     from sakura.knowledge import from_reference
@@ -205,4 +221,4 @@ def connect(persona: dict[str, str], src: Path = SRC) -> tuple[Assistant, Librar
     from sakura.web import Lookups, WebAccess
 
     access = WebAccess(load_config())
-    return Assistant(SakuraApp.create, persona), Library(Reference(RuntimePaths.from_env().data_dir / "reference.db"), from_reference), Web(lambda: Lookups(access), CancelToken)
+    return Assistant(SakuraApp.create, persona), Library(Reference(RuntimePaths.from_env().data_dir / "reference.db"), from_reference, asked), Web(lambda: Lookups(access), CancelToken)

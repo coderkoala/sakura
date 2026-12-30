@@ -36,7 +36,7 @@ NOTHING_FOUND = (
     "I looked, and found nothing that I would swear to. Try me with another one, and then give me back to {owner}.",
     "I do not know, and I do not guess. I am proud of that. Ask me another, or say `/help`.",
 )
-TOO_MANY = "That was a lot of questions for one hour. My time belongs to {owner}. Ask me again <t:{at}:R>. Games with buttons still work, and so do hello and thank you. ⏳"
+TOO_MANY = "That was a lot for one hour, and my time belongs to {owner}. Ask me again <t:{at}:R>. ⏳"
 JEALOUS_GIFS = ("jealous cat", "mine cartoon", "nope penguin", "sassy no")
 
 log = logging.getLogger("bot")

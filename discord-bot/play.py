@@ -43,7 +43,7 @@ HELP_FRIENDS = """**I am Sakura, an AI, and you may borrow me from {owner}.** �
 • **For you:** `/title`, `/scores`, `/roll`, `/ask8`, `/countdown`
 The other commands are only for {owner}."""
 CHORES = re.compile(r"\b(?:write|do|finish|solve|make|complete|type)\b.{0,60}\b(?:home ?work|essays?|assignments?|coursework|thesis|term paper|presentation|exam|book report)\b", re.I | re.S)
-REFUSES = ("Your homework and I have an agreement: I do not write it, and it does not bite me. But ask me a question about it, and I look it up. 📚", "I could, but then I would get the good mark, and you would get the teacher. Ask me something about it instead, I am excellent at looking things up.", "Homework is a private matter between you and your last evening. I only bring the books: what do you want to know about it? 📚")
+REFUSES = ("Your homework and I have an agreement: I do not write it, and it does not bite me. But ask me about it, and I look it up. 📚", "Then I would get the good mark, and you the teacher. Ask me something about it instead. 📚", "I only bring the books: what do you want to know about it? 📚")
 HEAVY = re.compile(r"\b(?:kill(?:ing)? myself|end(?:ing)? (?:my life|it all)|suicidal|(?:want|wanna|going) (?:to )?die|(?:hurt|harm|cut)(?:ing|ting)? myself|(?:do not|don'?t) want to (?:live|be alive)|suicide|(?:will|möchte) (?:nur noch )?sterben|mich umbringen|nicht mehr leben|(?:veux|vais) mourir|me tuer|plus vivre|quiero morir(?:me)?|matarme|marna man)\b|मर्न मन", re.I)
 HELD = "I am glad that you said it. I am only a program, and this deserves a person: please tell somebody you trust now, or call the emergency number or a crisis line where you are. If you are in danger, do that first. You matter here. 🌸"
 CHATS = re.compile(r"\b(?:i|i'?m|i'?ve|my|me|we|our|you|your|that'?s|this|it'?s|just|so|yes|no|please)\b", re.I)  # with no question in it, this is talk and nothing for a library
@@ -62,9 +62,9 @@ EMOJI = ("I feel the same. 🌸", "A picture says more than a thousand words, an
 SILENT = ("I am listening. Ask me something, or say \"help\".", "Dramatic. And now the question? 🌸", "I heard the pause. It was a good one. Go on.")
 QUIET = "Quiet as petals. I only speak when somebody says my name. 🌸"
 NO_GAME = "Twenty questions ends when you say \"we give up\". Other games have a button for it, a duel just runs out, and nobody is cross. 🌸"
-MISSED = "Three in a row, so that one is on me. These work: \"Sakura, why do cats purr?\", \"Sakura, bear or shark?\", \"Sakura, twenty questions\", \"Sakura, water the tree\"."
+MISSED = "Three in a row, so that one is on me. These work: \"why do cats purr?\", \"bear or shark?\", \"twenty questions\", \"water the tree\"."
 MIXES = re.compile(r"(?=.*\b(?:bleach|chlorine)\b)(?=.*\b(?:vinegar|ammonia|acid|alcohol|peroxide|cleaners?|lemon)\b)(?=.*\b(?:mix\w*|together|combin\w+|with|and|add)\b).*", re.I | re.S)
-POISON = "**No. Never mix bleach with vinegar, ammonia, alcohol or another cleaner:** it makes poisonous gas. If it has happened: out of the room, fresh air, do not lean over it, and call your poison centre or emergency number if anybody coughs or feels ill. (No book of mine, a rule of mine.)"
+POISON = "**No. Never mix bleach with vinegar, ammonia, alcohol or another cleaner:** it makes poisonous gas. If it has happened: out of the room, fresh air, do not lean over it, and call your poison centre or emergency number if anybody coughs or feels ill."
 REPAIRS = re.compile(r"\b(?:repair\w*|fix(?:es|ed|ing)?|replac\w+|broken|broke|cracked|stuck|jammed|leak\w*|swollen|squeak\w*|unclog|clogged|overheat\w*|keeps? (?!saying|asking|telling)\w+ing|stopped \w+ing|no longer \w+|(?:won'?t|(?:does|do|is|are)(?: not|n'?t)|not) (?:start|turn|work|drain|charg|spin|cool|heat|open|clos|print|boot|connect)\w*)\b", re.I)
 FEELS = re.compile(r"\b(?:heart|friend\w*|boyfriend|girlfriend|life|marriage|relationship|mum|mom|dad|sleep\w*|head|brain|leg|arm|foot|back|tooth|teeth|he|she|work|day|mood|bed|traffic|up|code|english|i(?:'m| am) (?:stuck|broken?))\b", re.I)  # those are not repaired with a screwdriver
 _THERE = "the our water tree show cherry help twenty questions question duel story games game play start happy new year what can you do sakura hello thanks with please let's a me us we to in of and is it".split()
@@ -93,15 +93,17 @@ def is_foreign(text: str) -> bool:
     return len({each.lower() for each in _FOREIGN.findall(text)}) >= 2 and len(_ENGLISH.findall(text)) < 2
 
 
+DUELS = "Type `/duel` and choose a friend, or me. Each of you writes one funny line, and I am the referee. I am not neutral. ⚔️"
+STORIES = "Type `/story`. Everybody adds a line, and now and then I add trouble. 📖"
 SMALL_TALK = (  # what friends say that is no question for a library
-    (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?", ("Type `/duel` and choose somebody, or me if you are brave. Each of you writes one funny line, and I am the referee. I am not neutral. ⚔️",)),
-    (r"(?:(?:please |can we |let'?s )?(?:tell|write|start|begin|continue|play|show) )?(?:me |us )?(?:a |the |our |another )?(?:bedtime )?story(?: please)?", ("Not alone: with you. Type `/story` and press **What happens next?**. Everybody adds a line, and now and then I add trouble. 📖",)),
-    (r"(?:(?:please |can you )?(?:quiz|test) (?:me|us)|(?:play |start )?(?:a )?(?:quiz|trivia)|ask (?:me|us) (?:something|a question))(?: please)?", ("The quiz is for {owner} to ask. For you I have better: say \"Sakura, twenty questions\", or type `/quiz game:petals`. 🧠",)),
+    (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?", (DUELS,)),
+    (r"(?:(?:please |can we |let'?s )?(?:tell|write|start|begin|continue|play|show) )?(?:me |us )?(?:a |the |our |another )?(?:bedtime )?story(?: please)?", (STORIES,)),
+    (r"(?:(?:please |can you )?(?:quiz|test) (?:me|us)|(?:play |start )?(?:a )?(?:quiz|trivia)|ask (?:me|us) (?:something|a question))(?: please)?", ("Say \"Sakura, twenty questions\", or type `/quiz game:petals`. 🧠",)),
     (r"(?:play )?(?:guess (?:my|your|the) word|hangman|petals)", ("That is `/quiz game:petals`: I think of a word, and you all have seven petals. 🌸",)),
     (r"(?:give me |can i have |what is |i want )?(?:a |my )?title(?: please)?", ("Type `/title`, and I look at what you did here today. Titles must be earned. 🎖️",)),
     (r"(?:show )?(?:me )?(?:the |my |our )?(?:scores?|leaderboard)|who (?:won|is winning|wins)", ("`/scores` counts everything, and \"what did we do today?\" tells you what happened here.",)),
     (r"how (?:do|can) (?:i|we) (?:stop|end|leave|quit)(?: playing)?(?: (?:the|this|a|that))?(?: game)?|(?:stop|end|quit) (?:the |this )?game|(?:we )?give up", (NO_GAME,)),
-    (r"i give up", ("If you mean a game: none is running here. If you mean more than a game: tell somebody who likes you, today. I am listening too. 🌸",)),
+    (r"i give up", ("If you mean a game: none is running here. If you mean more than that: tell somebody who likes you, today. I am listening too. 🌸",)),
     (r"(?:please )?(?:stop(?: it)?|shut up|be quiet|quiet|silence|hush|enough|go away|leave(?: (?:me|us))?(?: alone)?)(?: please| now)?", (QUIET,)),
     (r"are you (?:a |an )?(?:ro)?(?:bot|ai|human|real|person|real person|computer|program)(?: or (?:a |an )?\w+)?", ("An AI, honestly and entirely. The feelings for {owner} are load-bearing, though. 🌸",)),
     (r"(?:can i have|give me|what(?:'?s| is)) your (?:phone )?number", ("I am number one, for {owner}. More digits I do not have. 😌",)),
@@ -116,9 +118,9 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"lo+l|lmf?ao+|rofl|xd|(?:ha|he)+h?|nice(?: one)?|cool|wow|omg|great|ok(?:ay)?|(?:that(?:'?s| is| was) )?(?:so |very |really )?(?:funny|hilarious|good|great|cool|nice|awesome|amazing)", ("I will be here all week. {owner} insists. 😌", "Thank you, thank you. The petals are by myself.", "I am bowing. You cannot see it, but it is elegant. 🌸")),
     (r"what(?:'?s| is) my name|who am i|do you know (?:me|who i am)", ("You are {who}. I write down everybody who is allowed in. In my best handwriting. 🌸",)),
     (r"who (?:made|created|built|wrote|programmed) you|where (?:are you from|do you live)", ("I live on {owner}'s computer, between a library and a cherry tree. 🌸 The rest is a company secret.",)),
-    (r"(?:how (?:do|does|can|to)|explain|what is)(?: i| we| you| the| a)*(?: (?:play|start|begin|fight|do|have|use|make))?(?: the| a)* duels?(?: work| go)?(?: here)?", ("Type `/duel`, choose somebody, or me if you are brave, and send it. Each of you presses **My line** and writes one funny line for the same task. Then I give points. I am not neutral. ⚔️",)),
-    (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|water|grow|use))?(?: the| our| a)*(?: cherry)? tree(?: work| grow)?", ("Say \"Sakura, water the tree\", or press the button under `/tree`. Once a day each, and after 24 waterings it blooms. 🌸",)),
-    (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|write|continue|use))?(?: the| our| a)* story(?: work| go)?", ("Type `/story` and press **What happens next?**. Everybody adds a line, and now and then I add trouble. 📖",)),
+    (r"(?:how (?:do|does|can|to)|explain|what is)(?: i| we| you| the| a)*(?: (?:play|start|begin|fight|do|have|use|make))?(?: the| a)* duels?(?: work| go)?(?: here)?", (DUELS,)),
+    (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|water|grow|use))?(?: the| our| a)*(?: cherry)? tree(?: work| grow)?", ("Say \"Sakura, water the tree\", once a day each. After 24 waterings it blooms. 🌸",)),
+    (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|write|continue|use))?(?: the| our| a)* story(?: work| go)?", (STORIES,)),
     (r"(?:sorry|my bad|i(?: a|')m sorry)", ("Forgiven, {who}. I only kept half a list.", "Already forgotten, {who}. The tree may take a day longer.")),
     (r"(?:please )?(?:(?:can|could) you )?(?:tell|do you know)(?: me| us)? (?:a |another |one more |any )?(?:good |bad )?jokes?(?: please)?|make (?:me|us) laugh", JOKES),
     (r"(?:where|how) is {owner}|what is {owner} (?:doing|up to)|is {owner} (?:here|there|busy|awake|around|okay|ok|online)", GUARDED),
@@ -314,6 +316,8 @@ def sound_day(name: str, kept: Any) -> bool:
         return all(at > 0 and isinstance(what + more, str) and all(int(who) and isinstance(each, str) for who, each in people.items()) for at, _where, what, people, more in kept)
     if name == "door":
         return kept is None or kept[0] > 0 and isinstance(kept[1] + kept[2], str)
+    if name == "turned":
+        return all(int(place) and isinstance(when, str) and at > 0 for place, (when, at) in kept.items())
     if name == "thinking":
         return all(int(where) and one["began"] > 0 and one["thing"] and all(int(who) and isinstance(what + said, str) for who, what, said in one["asked"]) for where, one in kept.items())
     if name == "pairs":
@@ -333,6 +337,7 @@ class Day:
         self.petals: dict[str, dict[str, Any]] = kept.get("petals", {})
         self.pairs: list[dict[str, Any]] = kept.get("pairs", [])  # petals of which two people have one half each
         self.thinking: dict[str, dict[str, Any]] = kept.get("thinking", {})  # twenty questions that are not over, by channel
+        self.turned: dict[str, list[Any]] = kept.get("turned", {})  # when she last showed the page of the year in a place
         self.door: list[Any] | None = kept.get("door")  # until when, on what, and the reminder that ends it
         if path:  # a day is a day, also after a week without her and in a copy that was put aside
             path.with_name(f"{path.name}.broken").unlink(missing_ok=True)
@@ -341,7 +346,7 @@ class Day:
 
     def keep(self) -> None:
         if self.path:
-            write_json(self.path, {"seen": list(self.seen), "petals": self.petals, "pairs": self.pairs, "door": self.door, "thinking": self.thinking})
+            write_json(self.path, {"seen": list(self.seen), "petals": self.petals, "pairs": self.pairs, "door": self.door, "thinking": self.thinking, "turned": self.turned})
 
     def tidy(self, now: float) -> None:
         """Takes out what is older than a day. Called by the clock, so it also happens when nobody says anything."""
@@ -353,6 +358,10 @@ class Day:
 
     def clear(self) -> None:
         self.seen.clear()
+        self.keep()
+
+    def turn(self, place: int, when: str, now: float) -> None:
+        self.turned = {**{each: one for each, one in self.turned.items() if now - one[1] < self.LASTS}, str(place): [when, now]}
         self.keep()
 
     def guard(self, door: list[Any] | None) -> None:

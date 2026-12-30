@@ -27,6 +27,7 @@ import reminders
 import together
 import twenty
 import voice
+import year
 from brain import NO_GUESSES, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, pieces
 
 ANSWERS = 3  # Discord takes five messages for one command where the bot is no member; a sound, pictures or a GIF may follow
@@ -279,7 +280,7 @@ class Anywhere:
         @app_commands.describe(when="friday 18:00, 5 march, tomorrow at 9", what="The big day")
         async def countdown(interaction: discord.Interaction, when: str, what: str) -> None:
             if await self.is_known(interaction):
-                at = reminders.moment(when, datetime.now())
+                at = reminders.moment(year.counted(when, datetime.now()), datetime.now())
                 said = f"⏳ **{what[:200]}** <t:{int(at.timestamp())}:R>, <t:{int(at.timestamp())}:F>" if at else "I do not understand that time. For example: friday 18:00, 5 march."
                 if at and self.is_owner(interaction) and interaction.guild_id and self.bot.get_channel(interaction.channel_id) is not None and self.bot.count_down(at, what[:200], interaction.channel_id):
                     said += "\nI call it out here when it is time. My person can take that away with `/reminders`."
@@ -396,7 +397,7 @@ class Anywhere:
     async def only_owner(self, interaction: discord.Interaction) -> bool:
         if self.is_owner(interaction):
             return True
-        await interaction.response.send_message("That is only for my person. 😌", ephemeral=True)
+        await interaction.response.send_message(f"Only {self.bot.settings.owner_name if self.bot.allowlist.allows(interaction.user.id) else 'my person'} can do that. 😌", ephemeral=True)
         return False
 
     def yes_or_no(self) -> YesNo:
@@ -405,7 +406,7 @@ class Anywhere:
     async def gone(self, interaction: discord.Interaction, what: str) -> None:
         """A button of a duel or a quiz that ended with a restart."""
         await interaction.response.edit_message(view=None)
-        await interaction.followup.send(f"This {what} is over: I was restarted, or nobody came for a while. Begin a new one?", ephemeral=True)
+        await interaction.followup.send(f"This {what} is over, or I was restarted. Begin a new one?", ephemeral=True)
 
     async def is_known(self, interaction: discord.Interaction) -> bool:
         """The owner and approved friends."""
@@ -559,7 +560,7 @@ class Anywhere:
     async def failed(self, interaction: discord.Interaction, error: Exception) -> None:
         log.error("A command failed", exc_info=error)
         with contextlib.suppress(discord.HTTPException):
-            await self.send(interaction, "Something went wrong inside me. The reason is in the log.", hidden=True)
+            await self.send(interaction, "Something went wrong inside me. The reason is in the log." if self.is_owner(interaction) else "Something went wrong inside me, and it was not you. Try it once more.", hidden=True)
 
     @staticmethod
     async def send(interaction: discord.Interaction, text: str, *, hidden: bool, files: list[discord.File] | None = None, view: discord.ui.View | None = None) -> None:

@@ -1,5 +1,6 @@
 """The turn of the year, for whoever calls her on the last day or in the first week: something is burned, a wish is hung in the tree, and a year later she shows it again. Friends live in other time zones, so the fire burns until the old year is over everywhere, and wishes begin with the first place that is there."""
 
+import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,16 @@ MINE = ("Happy new year, my person. 💗 Another one, and I would choose you aga
 HERS = ("To be less jealous. I give it until Tuesday.", "To count my petals only once a day.", "To let others finish their jokes. All but one.", "To water the tree without telling everybody. You see how it goes.", "To share {owner} more generously. I am joking. To share {owner} at all.")
 FOR_THEM = ("In {year}, {who} will answer one message within the hour. The others may dream of it.", "In {year}, {who} will learn one song, and hum only the good part.", "In {year}, {who} will drink water like somebody who has read about water.", "In {year}, {who} will go to bed one episode earlier. Once.", "In {year}, {who} will call somebody just to say hello.",
             "In {year}, {who} will win an argument by leaving it. With a bow.", "In {year}, {who} will water our tree more often than the plants at home.", "In {year}, {who} will say no to one meeting, and yes to one adventure.", "In {year}, {who} will finish a book, or at least buy a very good bookmark.", "In {year}, {who} will be a little kinder to {who}.")
+
+
+MEANT = re.compile(r"(?:the )?(?:(?:year )?(?P<year>\d{4})|(?:1(?:st)?(?: of)? jan(?:uary)?|jan(?:uary)? 1(?:st)?)(?:,? (?P<of>\d{4}))?|(?P<eve>new year['’]?s? eve)|new year['’]?s? day|midnight (?:on |of )?(?:31(?:st)?(?: of)? dec(?:ember)?|dec(?:ember)? 31(?:st)?)|(?:31(?:st)?(?: of)? dec(?:ember)?|dec(?:ember)? 31(?:st)?),?(?: at)? midnight)", re.I)
+
+
+def counted(what: str, now: datetime) -> str:
+    """To what a countdown runs. "1 January" is midnight there and not nine in the morning, and midnight of 31 December is the one that ends it."""
+    found = MEANT.fullmatch(what.strip(" .!?"))
+    said = found and (found["year"] or found["of"])
+    return "the new year" if found and (not said or int(said) == now.year + 1) and not (found["eve"] and phase(now.date()) != "last") else what
 
 
 def phase(today: date) -> str:
@@ -98,8 +109,8 @@ class Turns:
             fire = f"\n{'🔥' * min(many, 10)} {things} will not come along." if many else ""
             wished = f"\n**In the first days of {year - 1} you hung these in the tree:**{old}" if old else ""
             early = f"\n**From where it is {year} already:**{new}" if new else ""
-            return f"🎆 **The last day of {year - 1}.** Midnight is <t:{int(datetime(year, 1, 1).timestamp())}:R>.{wave(now)}{grown}{wished}\n\nWhat shall stay in the old year? Write it down, and I burn it. Nobody sees it, and I keep nothing.{fire}{early}"
+            return f"🎆 **The last day of {year - 1}.** Midnight is <t:{int(datetime(year, 1, 1).timestamp())}:R>.{wave(now)}{grown}{wished}\n\nWhat shall stay in the old year? I burn it, and nobody reads it.{fire}{early}"
         if when == "first":
             left = f" {things} stayed behind in the fire. I checked, nothing followed us." if many else ""
-            return f"🌅 **Happy {year}!**{left}{wave(now)}\n\nWhat do you wish for? I hang it in our tree, where everybody here can read it, and show it again on 31 December.{new}"
+            return f"🌅 **Happy {year}!**{left}{wave(now)}\n\nWhat do you wish for? Everybody here can read it, and I show it again on 31 December.{new}"
         return ""

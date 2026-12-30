@@ -358,7 +358,7 @@ class Together:
         words, view = self.turn(place)
         can = year.can_burn if burns else year.can_wish
         if not words or what != "year:show" and not can(datetime.now()):
-            await interaction.response.send_message("That fire is out, and the old year with it. Say: Sakura, happy new year!" if burns and words else "Too late, or too early. The fire is on 31 December, the wishes are in the first week of January. 🎆", ephemeral=True)
+            await interaction.response.send_message("That fire is out, and the old year with it." if burns and words else "Too late, or too early. The fire is on 31 December, the wishes are in the first week of January. 🎆", ephemeral=True)
             return
         if what == "year:show":
             await interaction.response.send_message(words, view=view, allowed_mentions=NOBODY)
@@ -369,7 +369,7 @@ class Together:
                 return
             now, where = datetime.now(), (sent.guild_id, sent.channel_id)
             if not can(now):  # it ended while they were writing
-                await sent.response.send_message("The year was faster than you. Say: Sakura, happy new year!", ephemeral=True)
+                await sent.response.send_message("The year was faster than you.", ephemeral=True)
                 return
             if play.HEAVY.search(text):
                 await sent.response.send_message(play.HELD, ephemeral=True)
@@ -456,7 +456,7 @@ class Together:
             now = time.time()
             which, why = kept.hand_in(place, sent.user.id, sent.user.display_name, text, now)
             comes = int(max(kept.at(place)["at"] + post.WEEK, now if self.anywhere.is_owner(sent) else now + post.WAITS))
-            await sent.response.send_message(why or f"Taken! It can stand in an edition from <t:{comes}:D> on, with your name, unless my person strikes it. ✍️", ephemeral=True, allowed_mentions=NOBODY)
+            await sent.response.send_message(why or f"Taken! It can be printed from <t:{comes}:D> on, with your name, unless {self.bot.settings.owner_name} strikes it. ✍️", ephemeral=True, allowed_mentions=NOBODY)
             if which and not self.anywhere.is_owner(sent):
                 line, clean = kept.at(place)["lines"][which], discord.utils.escape_markdown
                 try:
@@ -529,13 +529,14 @@ class Together:
     async def open(self, now: float) -> None:
         """The capsules whose day has come. One that Discord does not take stays in the ground until the next look."""
         for one in self.bot.capsules.due(now):
-            place, allows = self.bot.get_channel(one["channel"]), self.bot.allowlist.allows
+            allows = self.bot.allowlist.allows
             rung = discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(int(each)) for each in one["letters"] if allows(int(each))])
             for number, piece in enumerate(pieces(capsule.opened(one))):
                 if number < one.get("sent", 0):
                     continue
                 try:
                     try:
+                        place = await self.bot.place(one["channel"])
                         if place is None:
                             raise LookupError
                         await place.send(piece, allowed_mentions=rung)
@@ -566,13 +567,13 @@ class Together:
         elif old and not new:
             said, hidden = f"🎖️ <@{whom.id}>, **{old['title']}**" + (f"\n{old['why']}" if old["channel"] == interaction.channel_id else ""), False
         elif not own and not mine:
-            said = "They must kneel themselves, or my person asks for it."
+            said = "They must ask for it themselves."
         elif not self.bot.allowlist.allows(whom.id):
             said = "I only give titles to people my person trusts."
         elif old and not mine and now - old["at"] < play.TITLE_LASTS:
             said = f"One title a week. You will be **{old['title']}** a little longer."
         elif not seen:
-            said = "A title must be earned, and I saw nothing in this channel in the last day. Ask me something here, water the tree, fight a duel."
+            said = "A title must be earned, and I saw nothing here in the last day. Water the tree or fight a duel."
         if said:
             await interaction.response.send_message(said, ephemeral=hidden, allowed_mentions=NOBODY)
             return

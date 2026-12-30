@@ -82,7 +82,7 @@ class Post:
         lines = self.at(place)["lines"]
         mine = next((each for each in lines.values() if each["who"] == who), None)
         if mine:
-            return "", f"Your line for the next edition is here already: “{mine['text']}”" if mine["text"] else "My person is a strict editor and struck your line. New edition, new luck. 🌸"
+            return "", f"Your line for the next edition is here already: “{mine['text']}”" if mine["text"] else "The editor is strict and struck your line. New edition, new luck. 🌸"
         if len(lines) >= MOST_LINES:
             return "", "The next edition is full. The one after it has a lot of white space."
         which = secrets.token_hex(4)
