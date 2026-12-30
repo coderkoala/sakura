@@ -17,6 +17,7 @@ import box
 import capsule
 import daily
 import garden
+import january
 import play
 import post
 import reminders
@@ -125,6 +126,7 @@ class Desk(discord.ui.View):
 class Together:
     def __init__(self, anywhere: Any):
         self.anywhere, self.bot = anywhere, anywhere.bot
+        self.offered: dict[str, tuple[int, int, str]] = {}  # promises that wait for a yes, and are written nowhere
         self.writing: defaultdict[int | None, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     # the story
@@ -345,11 +347,134 @@ class Together:
     def turn(self, place: int) -> tuple[str, discord.ui.View]:
         """The page of today with its buttons. Empty on most other days."""
         now, view = datetime.now(), discord.ui.View(timeout=None)
-        for can, label, emoji, name in ((year.can_burn(now), "Leave something behind", "🔥", "year:burn"), (year.can_wish(now), "Hang a wish", "🎐", "year:wish")):
+        for can, label, emoji, name in ((year.can_burn(now), "Leave something behind", "🔥", "year:burn"), (year.can_wish(now), "Hang a wish", "🎐", "year:wish"), (year.can_wish(now), "A small promise", "🤞", "year:promise"), (year.can_wish(now), "Our word of the year", "🗳️", "year:word")):
             if can:
                 view.add_item(discord.ui.Button(label=label, emoji=emoji, custom_id=name, style=discord.ButtonStyle.primary))
         view.stop()
-        return self.bot.years.show(place, now, self.bot.trees.at(place))[:2000], view
+        words = self.bot.years.show(place, now, self.bot.trees.at(place))
+        if words and (old := self.bot.january.at(place)["chosen"].get(str(year.new_one(now) - 1))):
+            words += f"\n📜 Our word for {year.new_one(now) - 1} was **{old['word']}**."
+        return words[:2000], view
+
+    # the promise and the word of the first week
+
+    def small_promise(self) -> tuple[str, Any]:
+        if not year.can_wish(datetime.now()):
+            return "Promises are for the first week of January. The rest of the year, good intentions are free. 🌸", None
+        return "A small promise for the new year? Only you see it. If you like, I ask you about it after a week, once. 🤞", button("A small promise", "🤞", "year:promise")
+
+    async def promise(self, interaction: discord.Interaction) -> None:
+        """Written down only after a yes to being asked. What stays unasked is not kept."""
+        if not await self.anywhere.is_known(interaction):
+            return
+        place = interaction.guild_id
+        if not year.can_wish(datetime.now()) or place is None or self.bot.get_channel(interaction.channel_id) is None:
+            await interaction.response.send_message(self.small_promise()[0] if place is not None and not year.can_wish(datetime.now()) else "That only works in a server where I am a member.", ephemeral=True)
+            return
+
+        async def put(sent: discord.Interaction, text: str) -> None:
+            said = " ".join(text.split())[: january.LONGEST]
+            if not said or not await self.anywhere.is_known(sent):
+                return
+            if play.HEAVY.search(text) or january.TENDER.search(text):
+                await sent.response.send_message(play.HELD if play.HEAVY.search(text) else january.GENTLE, ephemeral=True)
+                return
+            which = secrets.token_hex(4)
+            self.offered = dict([*self.offered.items(), (which, (place, sent.user.id, said))][-50:])
+            view = discord.ui.View(timeout=None)
+            for label, answer, style in (("Yes, ask me once", "yes", discord.ButtonStyle.success), ("No, do not ask", "no", discord.ButtonStyle.secondary)):
+                view.add_item(discord.ui.Button(label=label, custom_id=f"promise:{answer}:{which}", style=style))
+            view.stop()
+            await sent.response.send_message(f"🤞 “{discord.utils.escape_markdown(said)}”\nShall I ask you how it is going? Once: when you call me here after a week. I do not say aloud what it is.", view=view, ephemeral=True, allowed_mentions=NOBODY)
+
+        await interaction.response.send_modal(OneText("A small promise to yourself", "Small and kind. For example: call grandma on Sundays", put))
+
+    async def agreed(self, interaction: discord.Interaction, answer: str, which: str) -> None:
+        place, who, text = self.offered.pop(which, (0, 0, ""))
+        if who != interaction.user.id or not self.bot.allowlist.allows(who):
+            said = "I was restarted, and I had not kept it. Write it once more, if you like."
+        elif answer == "no":
+            said = "Then I have forgotten it already. It is yours. 🌸"
+        else:
+            at = self.bot.january.promise(place, who, text, time.time())
+            said = f"Good. After <t:{int(at)}:D> I ask once, and never again. Until then it lies in a file on the computer of {self.bot.settings.owner_name}. \"Sakura, forget my promise\" deletes it. 🌸"
+        await interaction.response.edit_message(content=said, view=None, allowed_mentions=NOBODY)
+
+    async def ask_kindly(self, message: discord.Message) -> None:
+        """Her one question about a promise, after she has answered something else. She never begins to speak because of it."""
+        kept, who, now, place = self.bot.january, message.author.id, time.time(), getattr(message.guild, "id", 0)
+        if not place or not kept.asks(place, who, now) or play.HEAVY.search(message.content) or self.bot.focus is not None or not await self.bot.is_for_me(message):
+            return
+        if not kept.asks(place, who, now):  # they wrote twice, and the other message was faster
+            return
+        view = discord.ui.View(timeout=None)
+        for label, answer in (("Well!", "well"), ("A little", "little"), ("We do not talk about it", "hush"), ("What was it?", "what")):
+            view.add_item(discord.ui.Button(label=label, custom_id=f"promise:{answer}:{who}", style=discord.ButtonStyle.secondary))
+        view.stop()
+        kept.asked(place, who, now)
+        try:
+            await self.bot.reply(message, january.ASKING.format(who=who), view=view, allowed_mentions=NOBODY)
+        except discord.HTTPException:
+            kept.asked(place, who, 0)  # it was not heard, so it does not count
+            raise
+
+    async def told(self, interaction: discord.Interaction, answer: str, who: int) -> None:
+        """What they say to it. Whatever it is, the promise is deleted then."""
+        kept, place = self.bot.january, interaction.guild_id or 0
+        if interaction.user.id != who:
+            await interaction.response.send_message("That is between the two of us. 😌", ephemeral=True)
+            return
+        one = kept.mine(place, who)
+        if answer == "what":
+            await interaction.response.send_message(f"“{discord.utils.escape_markdown(one['text'])}”" if one else "I have deleted it. If you do not remember it either, it is truly free.", ephemeral=True, allowed_mentions=NOBODY)
+            return
+        kept.done(place, who)
+        await interaction.response.edit_message(content=random.choice(january.ANSWERED[answer]), view=None, allowed_mentions=NOBODY)
+
+    async def word_page(self, place: int) -> tuple[str, Any]:
+        """The list in the first week, and afterwards the word. The first who asks then makes her count."""
+        kept, now, clean = self.bot.january, datetime.now(), discord.utils.escape_markdown
+        coming = year.new_one(now)
+        if year.can_wish(now):
+            lines = [f"• **{clean(each['word'])}** ({clean(each['name'])}){': ' + str(votes) + (' vote' if votes == 1 else ' votes') if votes else ''}" for votes, _who, each in kept.count(place)]
+            view = button("Give a word", "✍️", "word:give")
+            if lines:
+                view.add_item(discord.ui.Select(placeholder="Vote for one of the others", custom_id="word:vote", options=[discord.SelectOption(label=each["word"], value=who, description=f"from {each['name']}"[:100]) for _votes, who, each in kept.count(place)]))
+            return "\n".join([f"🗳️ **Our word for {coming}**\nEach of you gives one word, and has one vote for somebody else's. Open until 7 January.", *lines])[:2000], view
+        async with self.writing[-place]:
+            if word := kept.choose(place, now.year):
+                answer, _failed = await self.anywhere.quick(january.MOTTO, f"The word: {word}")
+                kept.motto(place, now.year, answer)
+        one = kept.at(place)["chosen"].get(str(now.year))
+        return (f"📜 Our word for {now.year}: **{clean(one['word'])}**\n*{clean(one['motto'])}*" if one else "We have no word for this year. In the first week of January we choose one together. 🌸"), None
+
+    async def word(self, interaction: discord.Interaction, what: str) -> None:
+        if not await self.anywhere.is_known(interaction):
+            return
+        kept, place = self.bot.january, interaction.guild_id
+        if place is None:
+            await interaction.response.send_message("That is a game for a server.", ephemeral=True)
+            return
+        if what == "year:word" or not year.can_wish(datetime.now()):
+            await interaction.response.defer(thinking=True)
+            words, view = await self.word_page(place)
+            await interaction.followup.send(words, allowed_mentions=NOBODY, **({"view": view} if view else {}))
+            return
+
+        async def put(sent: discord.Interaction, text: str) -> None:
+            if not await self.anywhere.is_known(sent):
+                return
+            why = "The first week is over, and the list is closed." if not year.can_wish(datetime.now()) else kept.vote(place, sent.user.id, text) if what == "word:vote" else kept.give(place, sent.user.id, sent.user.display_name, text)
+            if why:
+                await sent.response.send_message(why, ephemeral=True, allowed_mentions=NOBODY)
+                return
+            words, view = await self.word_page(place)
+            await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+
+        if what == "word:vote":
+            await put(interaction, str(((interaction.data or {}).get("values") or [""])[0]))
+        else:
+            await interaction.response.send_modal(OneText("Our word of the year", "One word. Everybody here sees it, with your name", put))
 
     async def new_year(self, interaction: discord.Interaction, what: str) -> None:
         if not await self.anywhere.is_known(interaction):
@@ -595,6 +720,6 @@ def named(custom_id: str) -> tuple[str, str]:
     """What a button of this file is for, and which one it means."""
     if match := re.fullmatch(r"(capsule|cover|strike):([0-9a-f]{8})", custom_id):
         return match[1], match[2]
-    if re.fullmatch(r"tree:(?:draw|water)|box:(?:look|try)|year:(?:show|burn|wish)|post:(?:line|desk)", custom_id):
+    if re.fullmatch(r"tree:(?:draw|water)|box:(?:look|try)|year:(?:show|burn|wish|promise|word)|word:(?:give|vote)|post:(?:line|desk)", custom_id):
         return custom_id, ""
     return {"story:add": "story", "daily:answer": "daily"}.get(custom_id, ""), ""

@@ -26,6 +26,7 @@ import box
 import capsule
 import daily
 import garden
+import january
 import knocks
 import nudges
 import play
@@ -108,6 +109,7 @@ class Bot(discord.Client):
         self.lost: list[str] = []  # reminders that Discord never took
         self.years = year.Turns(folder / "year.json")
         self.post = post.Post(folder / "post.json")
+        self.january = january.January(folder / "january.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
@@ -116,7 +118,7 @@ class Bot(discord.Client):
         self.pings, self.ringing = reminders.Reminders(folder / "reminders.json"), None
         self.waits: dict[str, float] = {}  # and when she tries them again
         self.refused: dict[str, int] = {}  # reminders that Discord did not take, and how often
-        self.due, self.clockwork = Due(), None
+        self.due, self.clockwork, self.telling = Due(), None, None
         self.last: dict[int, str] = {}  # what was said last in each channel, for "say it as a voice message"
         self.turns: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self.waiting: dict[int, asyncio.Future[bool]] = {}  # channels where something waits for the owner's yes
@@ -148,13 +150,17 @@ class Bot(discord.Client):
         self.http_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=self.settings.timeout_s))
         twenty.restore(self.anywhere)
         self.clockwork, self.ringing = asyncio.create_task(self.keep_time()), asyncio.create_task(self.keep_ringing())
+        self.telling = asyncio.create_task(self.tell_commands())
+
+    async def tell_commands(self) -> None:
+        """Beside the login and not before it: after some quick restarts Discord lets this wait for a long time, and until then she would be deaf and ring nothing."""
         try:
             log.info("%d commands for everywhere", len(await self.anywhere.tree.sync()))
-        except discord.HTTPException as exc:
-            log.warning("Discord did not take the commands: %s", exc)
+        except Exception as exc:
+            log.warning("Discord did not take the commands: %s: %s", type(exc).__name__, exc)
 
     async def close(self) -> None:
-        for each in (self.clockwork, self.ringing):
+        for each in (self.clockwork, self.ringing, self.telling):
             if each is not None:
                 each.cancel()
         for waits in self.waiting.values():
@@ -189,30 +195,8 @@ class Bot(discord.Client):
                 await self.knocked(message.author, message.guild, message.channel.id)
             return
         try:
-            if await self.anywhere.together.replied(message):
-                return
-            if message.author.id == self.settings.owner:
-                if await self.decided(message) or await self.command(message) or await self.gesture(message):
-                    return
-                if not self.places.has("listen", message.channel.id) and not await self.is_for_me(message):
-                    return
-                if FINISHED.fullmatch(self.without_me(message.content)) and (one := self.pings.seen()):
-                    await self.reply(message, self.praise(one, message.guild is None))
-                    return
-                if await self.remind(message):
-                    return
-            elif not await self.is_for_me(message):
-                return
-            elif self.focus is not None:
-                await self.reply(message, play.HELD if play.HEAVY.search(message.content) else self.door())
-                return
-            if message.author.id != self.settings.owner and self.knocks.welcome(message.author.id):
-                await self.reply(message, self.welcome(message.author))
-                if play.GREETS.fullmatch(self.without_me(message.content)):
-                    return
-            if await self.about_the_tree(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
-                return
-            await self.converse(message)
+            await self.hear(message)
+            await self.anywhere.together.ask_kindly(message)
         except discord.Forbidden as exc:
             log.warning("I may not write there: %s", exc)
             await self.not_allowed(message)
@@ -222,6 +206,33 @@ class Bot(discord.Client):
             log.exception("A message went wrong")
             with contextlib.suppress(discord.HTTPException):
                 await self.reply(message, "Something went wrong inside me, and it was not you. Try it once more.")
+
+    async def hear(self, message: discord.Message) -> None:
+        """What is meant for her, by somebody she knows."""
+        if await self.anywhere.together.replied(message):
+            return
+        if message.author.id == self.settings.owner:
+            if await self.decided(message) or await self.command(message) or await self.gesture(message):
+                return
+            if not self.places.has("listen", message.channel.id) and not await self.is_for_me(message):
+                return
+            if FINISHED.fullmatch(self.without_me(message.content)) and (one := self.pings.seen()):
+                await self.reply(message, self.praise(one, message.guild is None))
+                return
+            if await self.remind(message):
+                return
+        elif not await self.is_for_me(message):
+            return
+        elif self.focus is not None:
+            await self.reply(message, play.HELD if play.HEAVY.search(message.content) else self.door())
+            return
+        if message.author.id != self.settings.owner and self.knocks.welcome(message.author.id):
+            await self.reply(message, self.welcome(message.author))
+            if play.GREETS.fullmatch(self.without_me(message.content)):
+                return
+        if await self.about_the_tree(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
+            return
+        await self.converse(message)
 
     async def is_for_me(self, message: discord.Message) -> bool:
         if message.guild is None or self.user in message.mentions or CALLED.search(message.content):  # a reply that pings her counts as a mention
@@ -474,7 +485,9 @@ class Bot(discord.Client):
         leaves = post.LEAVE.fullmatch(said) and (who != self.settings.owner or re.search(r"paper|post", said, re.I))
         if leaves or post.BACK.fullmatch(said):
             (self.post.leave if leaves else self.post.back)(who)
-            await self.reply(message, "Done: you are in no newspaper of mine, and your lines are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
+            if leaves:
+                self.january.leave(who)
+            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise and your word for the year are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -505,7 +518,23 @@ class Bot(discord.Client):
                 words += "\nI call it out here when it is time. `/reminders` takes that away."
         else:
             return False
-        await self.reply(message, words)
+        may = RESOLUTION.search(said) and message.guild is not None and year.can_wish(now)
+        await self.reply(message, words, **({"view": self.anywhere.together.small_promise()[1]} if may else {}))
+        return True
+
+    async def about_the_year_ahead(self, message: discord.Message) -> bool:
+        """ "Sakura, the word of the year", "a small promise" and "forget my promise"."""
+        said, together = self.without_me(message.content), self.anywhere.together
+        if january.FORGET.fullmatch(said):
+            self.january.leave(message.author.id)
+            await self.reply(message, "Gone: your promise, your word and your vote. It was yours to take back. 🌸")
+        elif not (word := january.WORD_OF.fullmatch(said)) and not january.PROMISE.fullmatch(said):
+            return False
+        elif message.guild is None:
+            await self.reply(message, "Ask me that in a server. It is more fun together. 🌸")
+        else:
+            words, view = await together.word_page(message.guild.id) if word else together.small_promise()
+            await self.reply(message, words, allowed_mentions=discord.AllowedMentions.none(), **({"view": view} if view else {}))
         return True
 
     def count_down(self, at: datetime, what: str, channel: int) -> bool:
@@ -605,6 +634,7 @@ class Bot(discord.Client):
             self.knocks.let_in(who)
             self.allowlist.approve(who)
             return f"`{who}` gets answers now."
+        self.january.leave(who)
         return f"`{who}` gets no more answers." if self.allowlist.revoke(who) else f"`{who}` got no answers anyway."
 
     def forget(self, rest: str, conversation: int) -> str:
@@ -682,6 +712,11 @@ class Bot(discord.Client):
 
     async def keep_time(self) -> None:
         """Reminders that come due and the good morning, as direct messages to the owner."""
+        try:  # a first look before the login: what comes due while Discord takes its time is said afterwards
+            if self.assistant is not None and self.places.kept["reminders"]:
+                self.unsaid += self.due.look(await asyncio.get_running_loop().run_in_executor(self.assistant.thread, self.assistant.reminders), time.time())
+        except Exception as exc:
+            log.warning("The reminders could not be read yet: %s: %s", type(exc).__name__, exc)
         await self.wait_until_ready()
         while not self.is_closed():
             try:
@@ -769,6 +804,7 @@ class Bot(discord.Client):
 
     async def ring(self, now: datetime) -> None:
         self.day.tidy(now.timestamp())
+        self.january.tidy(now)
         if self.focus is not None and self.focus[0] <= now.timestamp():
             await self.open_door()
         due = self.pings.due(now.timestamp())
@@ -859,8 +895,14 @@ class Bot(discord.Client):
         what, which = together.named(pressed)
         if what:
             then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "box:look": lambda: games.box(interaction), "box:try": lambda: games.try_lock(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
-                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "strike": lambda: games.strike(interaction, which), "post:line": lambda: games.hand_in(interaction), "post:desk": lambda: games.desk(interaction)}
+                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "strike": lambda: games.strike(interaction, which), "year:promise": lambda: games.promise(interaction), **{each: lambda each=each: games.word(interaction, each) for each in ("year:word", "word:give", "word:vote")}, "post:line": lambda: games.hand_in(interaction), "post:desk": lambda: games.desk(interaction)}
             await then.get(what, lambda: games.new_year(interaction, what))()
+            return
+        if agreed := re.fullmatch(r"promise:(yes|no):([0-9a-f]{8})", pressed):
+            await games.agreed(interaction, agreed[1], agreed[2])
+            return
+        if told := re.fullmatch(r"promise:(well|little|hush|what):(\d{15,20})", pressed):
+            await games.told(interaction, told[1], int(told[2]))
             return
         if knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):
             await self.answer_knock(interaction, int(knock[1]), knock[2] == "yes")

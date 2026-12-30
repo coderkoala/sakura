@@ -38,6 +38,7 @@ nudges = load("nudges")
 things = load("things")
 garden = load("garden")
 post = load("post")
+january = load("january")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
@@ -1164,6 +1165,139 @@ class BotTests(Here):
         self.assertIn("Midnight!", sent[0])
         again = play.Day(self.folder / "day.json")
         self.assertEqual(again.turned, {"9": ["first", now.timestamp()]}, "the page is not shown again after a restart")
+
+    # the first week of the year, and a slow start
+
+    def january(self, moment):
+        """The clock of the bot stands at this moment."""
+        clock = mock.Mock(wraps=datetime, now=lambda: moment)
+        clock.fromtimestamp, clock.side_effect = datetime.fromtimestamp, datetime
+        for patch in (mock.patch.object(sys.modules["together"], "datetime", clock), mock.patch.object(self.module, "datetime", clock), mock.patch.object(time, "time", moment.timestamp)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def pressed(self, name, who=FRIEND, text=None, values=None):
+        """A button by its name, and what is written in its form. What was said, and the page."""
+        shown, call = self.called(who)
+        call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": name, "values": values or []}
+        call.response.send_modal, call.response.edit_message = mock.AsyncMock(), mock.AsyncMock()
+        views = []
+        real = call.response.send_message
+
+        async def send(said=None, **more):
+            views.append(more.get("view"))
+            await real(said, **{key: each for key, each in more.items() if key != "view"})
+
+        call.response.send_message = send
+
+        async def run():
+            await self.bot.on_interaction(call)
+            if call.response.send_modal.await_args:
+                await call.response.send_modal.await_args[0][0].then(call, text)
+
+        asyncio.run(run())
+        page = call.response.edit_message.await_args
+        return shown[-1][0] if shown else "", page[1]["content"] if page else "", [each.custom_id for each in views[-1].children] if views and views[-1] else []
+
+    def test_a_small_promise_is_asked_about_once(self):
+        guild, first = SimpleNamespace(id=9), datetime(2027, 1, 2, 12)
+        self.bot.get_channel = lambda _: SimpleNamespace(id=5)
+        self.january(first)
+        self.knows("Tea is a drink.")
+        self.assertIn("small promise", self.say("Sakura, a small promise", FRIEND, guild=guild)[0])
+        for text in ("lose 5 kilos", "save more money", "stop smoking"):
+            self.assertEqual(self.pressed("year:promise", text=text)[0], january.GENTLE)
+        self.assertEqual(self.pressed("year:promise", text="i want to die")[0], play.HELD)
+        _said, _page, [_yes, no] = self.pressed("year:promise", text="call grandma")
+        self.assertIn("forgotten", self.pressed(no)[1])
+        self.assertEqual(self.bot.january.kept, {}, "without a yes nothing is kept")
+        _said, _page, [yes, _no] = self.pressed("year:promise", text="call grandma")
+        self.assertIn("restarted", self.pressed(yes, OTHER)[1] if self.bot.allowlist.approve(OTHER) is None else "restarted")
+        _said, _page, [yes, _no] = self.pressed("year:promise", text="call grandma")
+        self.assertIn("I ask once", self.pressed(yes)[1])
+        self.assertEqual(len(self.say("Sakura, what is tea?", FRIEND, guild=guild)), 1, "not before a week is over")
+        self.january(first + timedelta(days=8))
+        self.assertEqual(len(self.say("what is tea?", FRIEND, guild=guild)), 0, "she was not called")
+        self.assertEqual(len(self.say("Sakura, what is tea?", FRIEND, guild=SimpleNamespace(id=8))), 1, "another server")
+        said = self.say("Sakura, what is tea?", FRIEND, guild=guild)
+        self.assertIn("How is it going", said[1])
+        self.assertNotIn("grandma", said[1])
+        self.assertEqual(len(self.say("Sakura, what is tea?", FRIEND, guild=guild)), 1, "once")
+        self.assertIn("between the two of us", self.pressed(f"promise:well:{FRIEND}", OWNER)[0])
+        self.assertIn("grandma", self.pressed(f"promise:what:{FRIEND}")[0])
+        self.assertIn(self.pressed(f"promise:hush:{FRIEND}")[1], january.ANSWERED["hush"])
+        self.assertEqual(self.bot.january.kept, {})
+
+    def test_the_word_of_the_year(self):
+        guild, asked = SimpleNamespace(id=9), []
+        self.january(datetime(2027, 1, 3, 12))
+        self.bot.allowlist.approve(OTHER)
+        self.assertIn("Our word for 2027", self.say("Sakura, the word of the year", FRIEND, guild=guild)[0])
+        self.assertIn("One word", self.pressed("word:give", text="two words")[0])
+        self.assertIn("**Tea**", self.pressed("word:give", text="Tea")[1])
+        self.assertIn("already", self.pressed("word:give", OTHER, text="tea")[0])
+        self.pressed("word:give", OTHER, text="Courage")
+        self.assertIn("one of the others", self.pressed("word:vote", values=[str(FRIEND)])[0])
+        self.assertIn("**Courage** (name", self.pressed("word:vote", values=[str(OTHER)])[1])
+
+        async def model(_before, question, _rules, _think=0):
+            asked.append(question)
+            return "Courage is tea for the knees."
+
+        self.bot.ask_model = model
+        self.january(datetime(2027, 1, 9, 12))
+        for _ in range(2):
+            [said] = self.say("Sakura, what is our word of the year?".replace("our ", "the "), FRIEND, guild=guild)
+            self.assertIn("**Courage**\n*Courage is tea for the knees.*", said)
+        self.assertEqual(asked, ["The word: Courage"], "counted once")
+        self.assertEqual((self.bot.january.at(9)["words"], self.bot.january.at(9)["votes"]), ({}, {}), "no names stay")
+        self.bot.january.tidy(datetime(2028, 1, 7))
+        self.assertTrue(self.bot.january.kept)
+        self.bot.january.tidy(datetime(2028, 1, 8))
+        self.assertEqual(self.bot.january.kept, {})
+
+    def test_what_january_keeps_goes_when_somebody_is_forgotten(self):
+        kept, now = self.bot.january, time.time()
+        self.bot.get_user = lambda _: SimpleNamespace(send=mock.AsyncMock())
+        shown, call = self.called(OWNER)
+        for forget in (lambda: self.say("Sakura, forget my promise", FRIEND, guild=SimpleNamespace(id=9)), lambda: self.say("forget me", FRIEND), lambda: self.say(f"!revoke {FRIEND}"),
+                       lambda: asyncio.run(self.bot.anywhere.friend(call, SimpleNamespace(id=FRIEND, display_name="Mina"), "", True))):
+            self.bot.allowlist.approve(FRIEND)
+            kept.promise(9, FRIEND, "call grandma", now)
+            kept.give(9, FRIEND, "Mina", "Tea")
+            kept.vote(9, OWNER, str(FRIEND))
+            forget()
+            self.assertEqual((kept.kept, january.January(self.folder / "january.json").kept), ({}, {}))
+        kept.promise(9, FRIEND, "call grandma", now)
+        kept.tidy(datetime.fromtimestamp(now + january.WEEK + january.KEPT + 1))
+        self.assertEqual(kept.kept, {}, "who does not come is not waited for for ever")
+
+    def test_a_reminder_that_falls_due_while_discord_takes_its_time(self):
+        now, bot, sent = time.time(), self.bot, []
+        bot.pings.add(now + 0.05, "tea", 0, [OWNER])
+        bot.assistant = SimpleNamespace(thread=None, reminders=lambda: [each for each in (("a", now + 0.05, "calendar tea"),) if time.time() < each[1]], close=lambda: None)
+        bot.places.change("reminders", True)
+
+        async def told(text, **more):
+            sent.append(text)
+
+        async def start():
+            bot.get_user = lambda _: SimpleNamespace(send=told)
+            ready, synced = asyncio.Event(), asyncio.Event()
+            bot.wait_until_ready = ready.wait
+            bot.anywhere.tree.sync = synced.wait  # Discord lets the commands wait for ever
+            await asyncio.wait_for(bot.setup_hook(), 1)
+            await asyncio.sleep(0.2)
+            self.assertEqual(sent, [], "nobody is there yet")
+            ready.set()
+            await asyncio.sleep(0.3)
+            for each in (bot.clockwork, bot.ringing, bot.telling):
+                each.cancel()
+            await bot.http_session.close()
+
+        with mock.patch.object(self.module, "RINGS_EVERY", 0.05), mock.patch.object(self.module, "LOOKS_EVERY", 0.05):
+            asyncio.run(start())
+        self.assertEqual((sum("calendar tea" in each for each in sent), len(sent)), (1, 2))
 
     # the newspaper
 
