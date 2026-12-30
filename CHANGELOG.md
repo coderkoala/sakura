@@ -39,7 +39,7 @@
 - An article that two libraries have is found once, and the article with the title you name comes before others that are also listed under that name.
 - "Who was Marie Curie?" and "what is inflation?" are answered from Wikipedia in less than a second and without the model, if you have the library `wikipedia` or `wikipedia-simple`. Your own contacts and notes come first.
 - Lists of links and captions of pictures that stand before the first sentence of an article are no longer taken for what the article says.
-- `discord-bot/`: a Discord bot that answers you and the people you approve with your local model. It has none of Sakura's tools.
+- `discord-bot/`: Sakura on Discord. You have all of her in direct messages, with a yes before changes, voice messages, pictures, reminders and gestures. People you approve only get answers from the libraries and the web. `setup_bot.py` sets it up.
 - "Draw Winnie the Pooh as the president of China" is drawn. It was taken for a question about who is president, and she wanted to search the web.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.

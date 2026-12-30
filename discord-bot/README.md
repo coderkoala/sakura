@@ -1,73 +1,86 @@
-# Discord bot
+# Sakura on Discord
 
-A bot that answers you and the friends you approve, with a language model on your own computer. Everybody else is ignored, in servers and in direct messages.
+A bot on your own computer. For you it is Sakura herself: warm, always answering, with your calendar, notes and tools. For friends you approve it is a reference desk that is playfully possessive about you. Everybody else is ignored, in servers and in direct messages.
 
-It stands apart from the rest of Sakura: it talks to the model server only. It has none of Sakura's tools, so nobody on Discord can reach your notes, calendar or files through it.
-The model runs on your computer, but what is written on Discord passes through Discord.
+## Set it up
 
-## 1. Make the bot at Discord
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application** and give it a name. Under **Bot**, choose **Reset Token** and copy the token. Whoever has it controls the bot, so never write it into a chat.
+2. In your own terminal:
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and choose **New Application**.
-2. Under **Bot**, choose **Reset Token** and copy the token. Whoever has it controls the bot.
-3. On the same page, under **Privileged Gateway Intents**, switch on **Message Content Intent**. Without it the bot does not start.
-4. To use it in a server: under **OAuth2**, **URL Generator**, tick `bot`, then **View Channels**, **Send Messages**, **Send Messages in Threads** and **Read Message History**. Open the address it shows and pick the server.
-   For direct messages, you and your friends must share a server with the bot.
-5. Your own user ID: in Discord's settings, **Advanced**, switch on **Developer Mode**. Then right-click your name and choose **Copy User ID**.
+   ```bash
+   python3 discord-bot/setup_bot.py
+   ```
 
-## 2. Set it up
+   It asks for the token without showing it. Then it installs the packages, finds your user ID, switches on the **Message Content Intent**, picks the model that is running, writes `.env`, and starts the bot as a service.
+3. Open the invitation that it prints and choose a server.
 
-It needs Python 3.11 or newer.
+Run it again at any time; what is there stays.
+
+<details>
+<summary>By hand</summary>
+
+In the portal, under **Bot**, **Privileged Gateway Intents**, switch on **Message Content Intent**. Then, with Python 3.11 or newer:
 
 ```bash
 cd discord-bot
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env
-chmod 600 .env
-```
-
-Fill in `.env`:
-
-| Name | What it is |
-| --- | --- |
-| `DISCORD_TOKEN` | the token from step 2 |
-| `OWNER_ID` | your user ID |
-| `ALLOWED_USER_IDS` | friends who get an answer, separated by commas; may stay empty |
-| `LLM_BASE_URL` | the model server, with `/v1` at the end: Sakura's own `http://127.0.0.1:8080/v1`, Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1` |
-| `LLM_MODEL` | the model's name; `curl http://127.0.0.1:8080/v1/models` shows it |
-
-The rest has standard values: `HISTORY_MESSAGES` (10), `LLM_MAX_TOKENS` (1500), `LLM_TIMEOUT_SECONDS` (300), `LLM_API_KEY` (none).
-
-## 3. Start it
-
-```bash
+cp .env.example .env && chmod 600 .env     # and fill it in
 .venv/bin/python bot.py
 ```
 
-It runs until you press Ctrl+C.
+Invite it under **OAuth2**, **URL Generator**: `bot`, with **View Channels**, **Send Messages**, **Send Messages in Threads**, **Embed Links**, **Attach Files**, **Read Message History** and **Send Voice Messages**. Your user ID: Discord settings, **Advanced**, **Developer Mode**, then right-click your name.
 
-## Talking to it
+</details>
 
-In a direct message, just write. In a server, mention it or reply to one of its messages. It shows that it is typing while the model works, and sends a long answer in several messages.
+The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER_IDS`, `LLM_BASE_URL` (Sakura's own server, Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1`), `LLM_MODEL`, `GIPHY_API_KEY` (free, for GIFs), and limits that are explained there. Sakura herself, in direct messages, uses the model of her own configuration.
 
-It remembers the last 10 messages (`HISTORY_MESSAGES`) of each direct message and each channel, until it is restarted. In a channel only what approved people say to it is remembered.
+## What you can do
 
-Only you can use these:
+- **Just write.** In direct messages you have all of Sakura: "What do I have on Friday?", "Remind me at six to call Mina", "Draw a lighthouse in a storm" (the picture comes here too).
+- **She asks before she changes something.** Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back, such as deleting for good, she only does after a yes at your computer.
+- **In servers** she answers everything you write, but without your calendar and notes, because everybody there could read them. `!assistant on` changes that for one channel, `!quiet` makes her wait until you speak to her.
+- **Voice.** Write "vm" or "voice" anywhere in a message, and the answer is a voice message in her own voice. "voice please" says the last answer again. Send her a voice message, and she listens and answers with one.
+- **Flying kiss.** `flying kiss @friend` tags them with a GIF. Teach her more: `!teach hug https://klipy.com/gifs/...`, then `hug @friend`.
+- **GIFs.** "Send me a GIF of a happy cat", or `!gif happy cat`.
 
-| Command | What it does |
+| Command, only for you | What it does |
 | --- | --- |
-| `!approve <user_id>` | answer this person from now on; a mention works too |
-| `!revoke <user_id>` | no longer answer them, also when they are in `.env` |
-| `!allowed` | who gets an answer |
-| `!clear` | forget the conversation here; `!clear all` forgets every one |
-| `!persona <system_prompt>` | how the assistant speaks for you; alone it shows the present text, `!persona reset` takes the standard one |
-| `!help` | this list |
+| `!approve <user_id>`, `!revoke <user_id>`, `!allowed` | who else gets an answer; a mention works too |
+| `!clear`, `!clear all` | forget the conversation here, or every one |
+| `!persona <system_prompt>`, `!persona reset` | how she speaks for you |
+| `!quiet`, `!listen` | in this channel: only when spoken to, or always |
+| `!assistant on`, `off` | the whole assistant in this channel too |
+| `!web on`, `off` | whether she may look things up on the internet |
+| `!reminders on`, `off` | your reminders also come as a direct message |
+| `!morning 07:30`, `off` | what your day holds, every morning |
+| `!teach <name> <link>`, `!gestures` | gestures for `<name> @friend` |
+| `!status`, `!help` | |
 
-`!approve` and `!revoke` are kept in `allowlist.json`, the persona in `persona.json`. Git ignores both, and `.env`.
+## What friends get
+
+They mention her, reply to her, or write to her directly. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. To everything else she says no, with a wink. Each friend has 30 questions an hour (`FRIEND_QUESTIONS_PER_HOUR`).
+
+Nothing of yours is within their reach: for them the program that knows your calendar and notes is never called.
+
+## What leaves your computer
+
+- What is written on Discord passes through Discord, also what Sakura tells you about your day.
+- With `!web on`, which is the standard, the words of a question go to your own search service (SearXNG) and from there to search engines. She only reads: no forms, no logins, no posts.
+- For GIFs, a few words go to GIPHY.
+- The model, the libraries, the voice and the recognition of speech run here.
+
+Whoever gets into your Discord account can ask Sakura what you can ask her. Use two-factor sign-in there.
+
+## Files
+
+`allowlist.json`, `persona.json`, `places.json` and `gestures.json` keep what you said with commands. Git ignores them, and `.env`. Conversations are in memory only and end with a restart.
 
 ## When something is wrong
 
-- **"The language model does not answer right now"**: the reason is in the terminal. Is the model server running, and is `LLM_MODEL` spelled as the server shows it?
-- **The answer was empty**: a model that thinks before it answers used up all its room. Raise `LLM_MAX_TOKENS`.
-- **No answer at all**: the person is not approved, or in a server the bot was neither mentioned nor replied to. The bot says nothing to people who are not approved.
-- **Slow**: the model answers one after the other. When Sakura uses the same server, they wait for each other.
+`journalctl --user -fu sakura-discord` shows what the bot says.
+
+- **"The language model does not answer right now"**: it waited 90 seconds for the model server. Is it running, and is `LLM_MODEL` spelled as the server shows it?
+- **A sound file instead of a voice message**: the server does not allow **Send Voice Messages**.
+- **No voice**: `bash scripts/install-voice.sh`.
+- **No answer to a friend**: they are not approved, or in a server neither mentioned nor replied to her.

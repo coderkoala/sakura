@@ -3,6 +3,7 @@
 import asyncio
 import importlib.util
 import json
+import os
 import stat
 import sys
 import tempfile
@@ -26,6 +27,7 @@ def load(name):
 
 
 brain = load("brain")
+sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
 
@@ -146,8 +148,8 @@ class BotTests(Here):
         self.bot._connection.user = SimpleNamespace(id=SELF)
         self.asked, self.sent, self.typed, self.says = [], [], 0, "Hello."
 
-        async def model(before, question):
-            self.asked.append(([each["content"] for each in before], question))
+        async def model(before, question, persona):
+            self.asked.append(([each["content"] for each in before], question, persona))
             if isinstance(self.says, Exception):
                 raise self.says
             return self.says
@@ -155,8 +157,9 @@ class BotTests(Here):
         self.bot.ask_model = model
 
     def say(self, text, who=OWNER, guild=None, mentions=(), reply_to=None, bot=False, channel=5):
-        async def send(answer, **_more):
-            self.sent.append(answer)
+        async def send(answer=None, **more):
+            self.sent.append(answer if answer is not None else more["file"].filename)
+            self.rung = more.get("allowed_mentions")
 
         @asynccontextmanager
         async def typing():
@@ -171,11 +174,12 @@ class BotTests(Here):
             reference = SimpleNamespace(message_id=1, channel_id=channel, resolved=earlier)
         author = SimpleNamespace(id=who, bot=bot, display_name=f"name{who % 10}")
         before = len(self.sent)
-        asyncio.run(self.bot.on_message(SimpleNamespace(author=author, webhook_id=None, content=text, guild=guild, mentions=list(mentions), reference=reference, channel=place, reply=send)))
+        asyncio.run(self.bot.on_message(SimpleNamespace(author=author, webhook_id=None, content=text, guild=guild, mentions=list(mentions), reference=reference, channel=place, reply=send, id=77, attachments=[])))
         return self.sent[before:]
 
     def test_only_the_owner_and_friends_get_an_answer(self):
         self.assertEqual(self.say("hi"), ["Hello."])
+        self.knows("Hi is a greeting.")
         self.assertEqual(self.say("hi", FRIEND, channel=6), ["Hello."])
         self.assertEqual(self.say("hi", OTHER), [])
         self.assertEqual(self.say("hi", OTHER, guild=1, mentions=[self.bot.user]), [])
@@ -183,13 +187,18 @@ class BotTests(Here):
         self.assertEqual((len(self.asked), self.typed), (2, 2))
 
     def test_in_a_server_only_when_spoken_to(self):
-        self.assertEqual(self.say("hi all", guild=1), [])
-        self.assertEqual(self.say("same here", guild=1, reply_to=FRIEND), [])
+        self.knows("Something.")
+        self.assertEqual(self.say("hi all", FRIEND, guild=1), [])
+        self.assertEqual(self.say("same here", FRIEND, guild=1, reply_to=FRIEND), [])
+        self.assertEqual(self.say("hi all", guild=1, channel=8), ["Hello."], "the owner need not call her")
+        self.say("!quiet", guild=1, channel=8)
+        self.assertEqual(self.say("hi all", guild=1, channel=8), [])
         self.assertEqual(self.say("and why?", guild=1, reply_to=SELF), ["Hello."])
         self.assertEqual(self.say(f"<@{SELF}> hi", FRIEND, guild=1, mentions=[self.bot.user]), ["Hello."])
-        self.assertEqual(self.asked[-1], (["name1: and why?", "Hello."], "name2: hi"))
+        self.assertEqual(self.asked[-1][:2], (["name1: and why?", "Hello."], "name2: hi"))
 
     def test_the_owner_approves_and_revokes(self):
+        self.knows("Something.")
         self.assertIn("gets answers now", self.say(f"!approve {OTHER}")[0])
         self.assertEqual(self.say("hi", OTHER), ["Hello."])
         self.assertIn("no more answers", self.say(f"!revoke <@{OTHER}>")[0])
@@ -198,6 +207,7 @@ class BotTests(Here):
         self.assertEqual(json.loads(self.file.read_text()), {"approved": [], "revoked": [str(OTHER)]})
 
     def test_a_friend_cannot_use_commands(self):
+        self.knows("Something.")
         for text in (f"!approve {OTHER}", "!persona You are mean", "!clear all"):
             self.say(text, FRIEND)
         self.assertFalse(self.bot.allowlist.allows(OTHER))
@@ -213,6 +223,113 @@ class BotTests(Here):
         self.assertEqual(self.bot.persona.text, "You speak for me.\nBe short.")
         self.assertIn("Be short.", self.say("!persona")[0])
 
+    def knows(self, *passages):
+        self.bot.library = SimpleNamespace(look=lambda question: list(passages))
+
+    def test_friends_only_hear_what_the_library_says(self):
+        for reply in ("NOTHING", "Nothing.", "**NOTHING**"):
+            self.knows("[wikipedia: Tea]\nTea is a drink.")
+            self.says = reply
+            self.assertIn(self.say("what is Kai doing on Friday?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
+        self.assertIn("Tea is a drink.", self.asked[-1][2])
+        self.assertEqual(self.bot.memory.before(5), [])
+        self.knows()
+        asked = len(self.asked)
+        self.say("hi there", FRIEND)
+        self.assertEqual(len(self.asked), asked, "without a passage the model is not even asked")
+
+    def test_friends_and_the_web(self):
+        self.knows()
+        looked = []
+        self.bot.web = SimpleNamespace(look=lambda question: looked.append(question) or ["[Page: https://a.example]\nNews."])
+        self.assertEqual(self.say("what is new in Python?", FRIEND), ["Hello."])
+        self.say("nice day", FRIEND)
+        self.say("!web off")
+        self.say("what is new in Rust?", FRIEND)
+        self.assertEqual(looked, ["what is new in Python?"])
+
+    def test_friends_have_a_limit(self):
+        self.bot.asked = brain.Turns(2)
+        self.knows("Something.")
+        self.assertEqual([self.say("why?", FRIEND)[0] for _ in range(2)], ["Hello."] * 2)
+        self.assertIn("a lot of questions", self.say("why?", FRIEND)[0])
+        self.assertEqual(self.say("why?"), ["Hello."])
+
+    def connected(self, ask):
+        from concurrent.futures import ThreadPoolExecutor
+
+        thread = ThreadPoolExecutor(1)
+        self.addCleanup(thread.shutdown)
+        self.bot.assistant = SimpleNamespace(thread=thread, ask=ask, forget=lambda which=None: None, web=True)
+
+    def test_the_whole_assistant_is_for_the_owner_in_direct_messages(self):
+        got = []
+
+        def ask(conversation, text, aloud, approve, refuse):
+            got.append(text)
+            return sys.modules["sakura_side"].Said("Nothing on Friday.")
+
+        self.connected(ask)
+        self.assertEqual(self.say("my Friday?"), ["Nothing on Friday."])
+        self.assertEqual(self.say("my Friday?", guild=1, channel=8), ["Hello."])
+        self.say("!assistant on", guild=1, channel=8)
+        self.assertEqual(self.say("my Friday?", guild=1, channel=8), ["Nothing on Friday."])
+        self.knows("Something.")
+        self.say("my Friday?", FRIEND, guild=1, channel=8, mentions=[self.bot.user])
+        self.say("my Friday?", FRIEND)
+        self.assertEqual(got, ["my Friday?"] * 2, "never for a friend")
+
+    def test_only_a_plain_yes_of_the_owner_counts(self):
+        async def run(*answers, guild=None):
+            place = SimpleNamespace(id=5, send=mock.AsyncMock())
+            asked = asyncio.ensure_future(self.bot.ask_owner(SimpleNamespace(channel=place, guild=guild), "Do it."))
+            await asyncio.sleep(0)
+            for text, who, called in answers:
+                await self.bot.on_message(SimpleNamespace(author=SimpleNamespace(id=who, bot=False, display_name="n"), webhook_id=None, content=text, guild=guild, id=1, attachments=[], channel=place,
+                                                          mentions=[self.bot.user] if called else [], reference=None, reply=mock.AsyncMock()))
+            await asyncio.sleep(0)
+            done = asked.done() and asked.result()
+            asked.cancel()
+            return done
+
+        self.bot.converse = mock.AsyncMock()
+        self.assertTrue(asyncio.run(run(("Yes!", OWNER, True))))
+        self.assertFalse(asyncio.run(run(("no", OWNER, True))))
+        self.assertFalse(asyncio.run(run(("yes", FRIEND, True), ("yes but later", OWNER, True))))
+        self.assertFalse(asyncio.run(run(("yes", OWNER, False), guild=1)), "said to somebody else in a server")
+        self.assertTrue(asyncio.run(run(("yes", OWNER, True), guild=1)))
+
+    def test_a_flying_kiss(self):
+        friend = SimpleNamespace(id=FRIEND)
+        [sent] = self.say(f"send a flying kiss to <@{FRIEND}>", guild=1, mentions=[friend])
+        self.assertIn(f"<@{FRIEND}>", sent)
+        self.assertIn("https://klipy.com/gifs/happy-valentines-37", sent)
+        self.assertEqual((self.rung.users, self.rung.everyone), ([friend], False))
+        self.say("!teach hug https://klipy.com/gifs/a-hug")
+        self.assertIn("a-hug", self.say(f"hug <@{FRIEND}>", mentions=[friend])[0])
+        self.say("!teach hug off")
+        self.assertEqual(self.say("hug"), ["Hello."])
+        self.assertIsNone(self.bot.gestures.meant("what does flying kiss mean"))
+        self.knows("Something.")
+        self.assertEqual(self.say(f"flying kiss <@{OTHER}>", FRIEND, mentions=[SimpleNamespace(id=OTHER)]), ["Hello."], "friends do not send them")
+
+    def test_an_answer_as_a_voice_message(self):
+        sent = []
+
+        async def request(route, form):
+            sent.append(json.loads(form[0]["value"]))
+
+        self.bot.http = SimpleNamespace(request=request)
+        with mock.patch.object(sys.modules["voice"], "message", lambda text: (b"OggS", 1.5, "AAAA")):
+            self.assertEqual(self.say("tell me a joke, vm"), [], "it was heard, so it is not written too")
+            self.assertEqual(self.asked[-1][1], "tell me a joke")
+            self.assertEqual((sent[0]["flags"], sent[0]["attachments"][0]["duration_secs"]), (8192, 1.5))
+            asked = len(self.asked)
+            self.say("voice please")
+            self.assertEqual((len(sent), len(self.asked)), (2, asked), "the last answer once more")
+        with mock.patch.object(sys.modules["voice"], "message", side_effect=RuntimeError("no voice")):
+            self.assertEqual(self.say("a joke, vm"), ["Hello."])
+
     def test_when_the_model_does_not_answer(self):
         self.says = self.module.ModelError("status 500: secret details")
         [answer] = self.say("hi")
@@ -222,6 +339,78 @@ class BotTests(Here):
     def test_a_long_answer_comes_in_several_messages(self):
         self.says = "word " * 1000
         self.assertEqual([len(each) <= 2000 for each in self.say("tell me")], [True] * 3)
+
+
+class SmallThingsTests(Here):
+    def test_the_card_keeps_every_argument(self):
+        from sakura.hotkey import approval_text
+
+        side = sys.modules["sakura_side"]
+        payload = {"capability_id": "note.add", "preview": {"effect": "save a note"}, "args": {"text": "tea", "tags": ["a"]}, "reasons": ["modify"], "args_digest": "abc"}
+        card = side.short(approval_text(payload))
+        for part in ("Save a note.", "Reasons: modify", '"text": "tea"', '"tags"'):
+            self.assertIn(part, card)
+        self.assertNotIn("Digest", card)
+
+    def test_a_picture_she_drew_comes_along(self):
+        side = sys.modules["sakura_side"]
+        asked = {"capability_id": "pictures.make", "args": {"words": "a hill"}, "preview": {}}
+
+        class Session:
+            def __init__(self, app):
+                pass
+
+            def ask(self, text):
+                if self.approval_callback(asked):
+                    (side.PICTURES / "hill.png").write_bytes(b"x")
+                return SimpleNamespace(answer="Drawn.", error="")
+
+        app = SimpleNamespace(web=SimpleNamespace(enabled=True), planner=SimpleNamespace())
+        with mock.patch.object(side, "PICTURES", self.folder), mock.patch("sakura.hotkey.HotkeySession", Session), mock.patch("sakura.talk.by_voice", lambda *_: (True, "")):
+            (self.folder / "old.png").write_bytes(b"x")
+            os.utime(self.folder / "old.png", (1, 1))
+            helper = side.Assistant(lambda: app, "")
+            self.addCleanup(helper.thread.shutdown)
+            self.assertEqual(helper.ask(1, "draw", False, lambda card: False, print).pictures, [])
+            self.assertEqual([each.name for each in helper.ask(1, "draw", False, lambda card: True, print).pictures], ["hill.png"])
+
+    def test_when_a_voice_is_wanted(self):
+        voice = sys.modules["voice"]
+        for text, rest in (("vm: what now?", "what now?"), ("what now? vm", "what now?"), ("tell me a joke as a voice message", "tell me a joke"), ("voice please", ""), ("send it as a vm", "")):
+            self.assertEqual(voice.wanted(text), (True, rest), text)
+        self.assertEqual(voice.wanted("what now?"), (False, "what now?"))
+
+    def test_reminders_come_once(self):
+        due = brain.Due()
+        self.assertEqual(due.look([("a", 90, "old"), ("b", 110, "tea")], 100), [])
+        self.assertEqual(due.look([("b", 110, "tea")], 105), [])
+        self.assertEqual(due.look([("b", 200, "tea")], 111), ["tea"])
+        self.assertEqual(due.look([("b", 200, "tea")], 120), [])
+
+    def test_gifs(self):
+        self.assertEqual(brain.take_gif("Yay! [gif: happy dance]"), ("Yay!", "happy dance"))
+        self.assertEqual([brain.wanted_gif(each) for each in ("send me a gif of a cat", "!gif cat", "what is a gif?")], ["a cat", "cat", ""])
+        listed = {"data": [{"url": "https://evil.example/x"}, {"url": "https://giphy.com/gifs/cat-1"}, {"url": None}]}
+        self.assertEqual(brain.gif_in(listed, lambda found: found[0]), "https://giphy.com/gifs/cat-1")
+        self.assertEqual(brain.gif_in({"data": "x"}, None), "")
+
+    def test_what_is_switched_is_kept(self):
+        path = self.folder / "places.json"
+        first = brain.Places(path)
+        self.assertEqual((first.kept["web"], first.kept["reminders"], first.kept["morning"]), (True, False, ""))
+        first.set("quiet", OTHER, True)
+        first.change("web", False)
+        first.change("morning", "07:30")
+        again = brain.Places(path)
+        self.assertEqual((again.has("quiet", OTHER), again.kept["web"], again.kept["morning"]), (True, False, "07:30"))
+
+    def test_setup_fills_the_template(self):
+        setup = load("setup_bot")
+        path = self.folder / ".env"
+        setup.write_env(path, {"DISCORD_TOKEN": "a=b", "OWNER_ID": "5"})
+        found = setup.read_env(path)
+        self.assertEqual((found["DISCORD_TOKEN"], found["OWNER_ID"], found["HISTORY_MESSAGES"]), ("a=b", "5", "10"))
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
 
 if __name__ == "__main__":

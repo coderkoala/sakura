@@ -6,3 +6,8 @@ persona.json.new
 .venv/
 venv/
 __pycache__/
+places.json
+places.json.new
+gestures.json
+gestures.json.new
+.env.new

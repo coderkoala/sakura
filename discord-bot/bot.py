@@ -1,27 +1,54 @@
 #!/usr/bin/env python3
-"""A Discord bot that answers its owner and approved friends with a language model on this computer."""
+"""A Discord bot on this computer: Sakura herself for her owner, and a reference desk for approved friends."""
 
 import asyncio
+import io
+import json
 import logging
 import os
+import random
+import re
 import sys
+import tempfile
+import time
 from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 
 import aiohttp
 import discord
 from dotenv import load_dotenv
 
-from brain import Allowlist, Memory, Persona, Settings, SettingsError, answer_in, pieces, request_for, user_id
+import sakura_side
+import voice
+from brain import (JEALOUS_GIFS, NOTHING_FOUND, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, Persona, Places, Settings, SettingsError,
+                   Turns, answer_in, clock, gif_in, pieces, request_for, take_gif, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
-COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "help")
+GIPHY = "https://api.giphy.com/v1/gifs/search"
+WAITS_FOR_A_YES = 180.0  # seconds
+MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server says that it is loading
+LOOKS_EVERY = 20.0
+MOST_SOUND = 20_000_000  # bytes of a voice message
+YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
+NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
+ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
+POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
+COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "help")
 HELP = """**Only you can use these**
 `!approve <user_id>` answer this person
 `!revoke <user_id>` no longer answer them
 `!allowed` who gets an answer
 `!clear` forget the conversation here, `!clear all` forget every one
-`!persona <system_prompt>` how the assistant speaks for you, `!persona` shows it, `!persona reset` takes the standard one"""
+`!persona <system_prompt>` how I speak for you, `!persona` shows it, `!persona reset` takes the standard one
+`!quiet` in this channel I only answer you when you speak to me, `!listen` always again
+`!assistant on` the whole assistant in this channel too, where everybody can read along, `!assistant off` only in direct messages
+`!web on` or `off`: whether I may look things up on the internet (I only read)
+`!reminders on` or `off`: your reminders also come here, as a direct message
+`!morning 07:30` or `off`: what your day holds, every morning as a direct message
+`!status` how things are
+`!teach <name> <link>` a gesture such as `!teach hug https://...`, then "hug @friend"; `!teach hug off`, `!gestures`
+`!gif <words>` a GIF. "vm" or "voice" in a message: I answer with my voice"""
 log = logging.getLogger("bot")
 
 
@@ -38,15 +65,43 @@ class Bot(discord.Client):
         self.settings = settings
         self.allowlist = Allowlist(folder / "allowlist.json", settings.owner, settings.allowed)
         self.persona = Persona(folder / "persona.json")
+        self.places = Places(folder / "places.json")
+        self.gestures = Gestures(folder / "gestures.json")
         self.memory = Memory(settings.history)
+        self.asked = Turns(settings.per_hour)
+        self.due, self.greeted, self.clockwork = Due(), "", None
+        self.last: dict[int, str] = {}  # what was said last in each channel, for "say it as a voice message"
         self.turns: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self.waiting: dict[int, asyncio.Future[bool]] = {}  # channels where something waits for the owner's yes
         self.http_session: aiohttp.ClientSession | None = None
+        self.assistant: sakura_side.Assistant | None = None
+        self.library: sakura_side.Library | None = None
+        self.web: sakura_side.Web | None = None
+        self.voice = {"name": "Sakura on Discord", "description": "", "instructions": ""}  # shared with the assistant, so a new persona counts at once
+        self.find_voice()
+
+    def find_voice(self) -> None:
+        self.voice["instructions"] = f"{self.persona.text}\n{TO_OWNER.format(owner=self.settings.owner_name)}"
+
+    def connect_sakura(self) -> None:
+        try:
+            self.assistant, self.library, self.web = sakura_side.connect(self.voice)
+            self.assistant.web = self.places.kept["web"]
+        except ImportError as exc:
+            log.warning("Sakura is not here (%s): plain conversation for you, and nothing to look up for friends.", exc)
 
     async def setup_hook(self) -> None:
-        headers = {"Authorization": f"Bearer {self.settings.api_key}"} if self.settings.api_key else {}
-        self.http_session = aiohttp.ClientSession(headers=headers, timeout=aiohttp.ClientTimeout(total=self.settings.timeout_s))
+        self.http_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=self.settings.timeout_s))
+        self.clockwork = asyncio.create_task(self.keep_time())
 
     async def close(self) -> None:
+        if self.clockwork is not None:
+            self.clockwork.cancel()
+        for waits in self.waiting.values():
+            if not waits.done():
+                waits.set_result(False)
+        if self.assistant is not None:
+            self.assistant.close()
         if self.http_session is not None:
             await self.http_session.close()
         await super().close()
@@ -58,10 +113,14 @@ class Bot(discord.Client):
         if message.author.bot or message.webhook_id is not None or not self.allowlist.allows(message.author.id):
             return  # no answer, no reaction and no line in the log
         try:
-            if message.author.id == self.settings.owner and await self.command(message):
+            if message.author.id == self.settings.owner:
+                if await self.decided(message) or await self.command(message) or await self.gesture(message):
+                    return
+                if self.places.has("quiet", message.channel.id) and not await self.is_for_me(message):
+                    return
+            elif not await self.is_for_me(message):
                 return
-            if await self.is_for_me(message):
-                await self.converse(message)
+            await self.converse(message)
         except discord.HTTPException as exc:
             log.warning("Discord refused something: %s", exc)
 
@@ -79,98 +138,377 @@ class Bot(discord.Client):
                 return False
         return isinstance(earlier, discord.Message) and earlier.author.id == self.user.id
 
-    # what the owner can say
-
-    async def command(self, message: discord.Message) -> bool:
-        """Whether the message was a command. Only called for the owner."""
-        text = self.without_me(message.content)
-        name, _space, rest = text[1:].partition(" ") if text.startswith("!") else ("", "", "")
-        if "\n" in name:  # "!persona" and the words below it
-            name, _line, more = name.partition("\n")
-            rest = f"{more} {rest}"
-        name, rest = name.lower(), rest.strip()
-        if name not in COMMANDS:
-            return False
-        for piece in pieces(self.run_command(name, rest, message.channel.id)):
-            await message.channel.send(piece)
-        return True
-
-    def run_command(self, name: str, rest: str, conversation: int) -> str:
-        if name in ("approve", "revoke"):
-            if (who := user_id(rest)) is None:
-                return f"Say it with a user ID: `!{name} 123456789012345678`"
-            if who == self.settings.owner:
-                return "That is you. You always get an answer."
-            try:
-                if name == "approve":
-                    return f"`{who}` gets answers now." if self.allowlist.approve(who) else f"`{who}` got answers already."
-                return f"`{who}` gets no more answers." if self.allowlist.revoke(who) else f"`{who}` got no answers anyway."
-            except OSError as exc:
-                return f"Nothing has changed: allowlist.json could not be written ({exc.strerror})."
-        if name == "allowed":
-            return "\n".join(["Besides you:", *(f"- <@{each}> `{each}`" for each in self.allowlist.everybody())]) if self.allowlist.everybody() else "Only you."
-        if name == "clear":
-            if rest and rest.lower() != "all":
-                return "`!clear` forgets the conversation here, `!clear all` every one."
-            self.memory.clear(None if rest else conversation)
-            return "Every conversation is forgotten." if rest else "This conversation is forgotten."
-        if name == "persona":
-            try:
-                if not rest:
-                    return f"This is how I speak for you:\n{self.persona.text}"
-                if rest.lower() == "reset":
-                    self.persona.reset()
-                    return "I speak in the standard way again."
-                self.persona.set(rest)
-            except ValueError as exc:
-                return f"Nothing has changed: {exc}."
-            except OSError as exc:
-                return f"Nothing has changed: persona.json could not be written ({exc.strerror})."
-            return "Noted. It counts from the next answer on. `!clear all` makes me forget how I spoke before."
-        return HELP
-
-    # conversation
-
     def without_me(self, text: str) -> str:
         for mention in (f"<@{self.user.id}>", f"<@!{self.user.id}>"):
             text = text.replace(mention, "")
         return text.strip()
 
-    async def converse(self, message: discord.Message) -> None:
-        question = self.without_me(message.content)
-        if not question:
-            await message.reply("Yes? I can only read text.", mention_author=False)
+    # a yes or a no
+
+    async def decided(self, message: discord.Message) -> bool:
+        """Whether the owner's message was the answer to a question that waits in this channel. In a server it must be said to her: a yes to a friend is none."""
+        waits, said = self.waiting.get(message.channel.id), self.without_me(message.content)
+        if waits is None or waits.done() or not (YES.fullmatch(said) or NO.fullmatch(said)) or not await self.is_for_me(message) or waits.done():
+            return False
+        waits.set_result(bool(YES.fullmatch(said)))
+        return True
+
+    async def ask_owner(self, message: discord.Message, card: str) -> bool:
+        channel, fenced = message.channel, card.replace("```", "'''")
+        how = "Write `yes` or `no`." if message.guild is None else "Reply to this with `yes` or `no`."
+        waits = self.waiting[channel.id] = asyncio.get_running_loop().create_future()
+        try:
+            for piece in pieces(f"Shall I do this?\n```\n{fenced}\n```\n{how}"):
+                await channel.send(piece)
+            return await asyncio.wait_for(waits, WAITS_FOR_A_YES)
+        except asyncio.TimeoutError:
+            await channel.send("I heard no yes, so I leave it.")
+            return False
+        finally:
+            self.waiting.pop(channel.id, None)
+
+    async def tell_owner(self, message: discord.Message, card: str) -> None:
+        what = card.partition("\n")[0][:300]
+        await message.channel.send(f"This cannot be taken back, so I only accept a yes for it at your computer: {what}")
+
+    async def gesture(self, message: discord.Message) -> bool:
+        """ "Flying kiss @Mina". Only the owner sends them, and only the people named are rung."""
+        if (found := self.gestures.meant(message.content)) is None:
+            return False
+        people = [each for each in message.mentions if each.id != self.user.id]
+        if not people and message.reference is not None and isinstance(message.reference.resolved, discord.Message) and message.reference.resolved.author.id != self.user.id:
+            people = [message.reference.resolved.author]
+        (name, url), owner = found, self.settings.owner_name
+        words = f"{' '.join(f'<@{each.id}>' for each in people)} 💋 A {name} from {owner}. I am only the messenger, and I am counting them." if people else f"💋 A {name}, just for you, {owner}."
+        await message.channel.send(f"{words}\n{url}", allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=people))
+        return True
+
+    # what the owner can say
+
+    async def command(self, message: discord.Message) -> bool:
+        """Whether the message was a command. Only called for the owner."""
+        match = re.match(r"!(\w+)(?:\s+(.*))?$", self.without_me(message.content), re.S)
+        if match is None or match[1].lower() not in COMMANDS:
+            return False
+        for piece in pieces(self.run_command(match[1].lower(), (match[2] or "").strip(), message.channel.id)):
+            await message.channel.send(piece)
+        return True
+
+    def run_command(self, name: str, rest: str, conversation: int) -> str:
+        try:
+            if name in ("approve", "revoke"):
+                return self.let_in(name, rest)
+            if name == "allowed":
+                people = self.allowlist.everybody()
+                return "\n".join(["Besides you:", *(f"- <@{each}> `{each}`" for each in people)]) if people else "Only you."
+            if name == "clear":
+                return self.forget(rest, conversation)
+            if name in ("quiet", "listen"):
+                self.places.set("quiet", conversation, name == "quiet")
+                return "I only answer here when you speak to me." if name == "quiet" else "I answer everything you say here."
+            if name == "assistant":
+                return self.whole_assistant(rest.lower(), conversation)
+            if name in ("web", "reminders"):
+                return self.switch(name, rest.lower())
+            if name == "morning":
+                return self.mornings(rest.lower())
+            if name == "teach":
+                return self.teach(rest)
+            if name == "gestures":
+                return "\n".join(f"- {each}: <{url}>" for each, url in sorted(self.gestures.all().items())) or "None. Teach me one: `!teach hug https://...`"
+            if name == "status":
+                return self.status()
+            if name == "persona":
+                return self.speak_like(rest)
+        except ValueError as exc:
+            return f"Nothing has changed: {exc}."
+        except OSError as exc:
+            return f"Nothing has changed: it could not be written down ({exc.strerror})."
+        return HELP
+
+    def let_in(self, name: str, rest: str) -> str:
+        if (who := user_id(rest)) is None:
+            return f"Say it with a user ID: `!{name} 123456789012345678`"
+        if who == self.settings.owner:
+            return "That is you. You always get an answer."
+        if name == "approve":
+            return f"`{who}` gets answers now." if self.allowlist.approve(who) else f"`{who}` got answers already."
+        return f"`{who}` gets no more answers." if self.allowlist.revoke(who) else f"`{who}` got no answers anyway."
+
+    def forget(self, rest: str, conversation: int) -> str:
+        if rest and rest.lower() != "all":
+            return "`!clear` forgets the conversation here, `!clear all` every one."
+        which = None if rest else conversation
+        self.memory.clear(which)
+        if self.assistant is not None:
+            self.assistant.thread.submit(self.assistant.forget, which)
+        return "Every conversation is forgotten." if rest else "This conversation is forgotten."
+
+    def whole_assistant(self, rest: str, conversation: int) -> str:
+        if rest not in ("on", "off"):
+            return f"`!assistant on` or `!assistant off`. In this channel it is {'on' if self.places.has('assistant', conversation) else 'off'}. In direct messages you always have all of me."
+        self.places.set("assistant", conversation, rest == "on")
+        return "You have all of me here now. Everybody in this channel can read what I tell you about your day." if rest == "on" else "Here I only talk and look things up. The rest is for our direct messages."
+
+    def teach(self, rest: str) -> str:
+        what, _space, url = rest.rpartition(" ")
+        if not what:
+            return "`!teach hug https://...`, or `!teach hug off`"
+        self.gestures.teach(what, "" if url.lower() == "off" else url.strip("<>"))
+        return f"I no longer know “{what.lower()}”." if url.lower() == "off" else f"Learned. Now say: {what.lower()} @somebody"
+
+    def switch(self, name: str, rest: str) -> str:
+        if rest not in ("on", "off"):
+            return f"`!{name} on` or `!{name} off`. It is {'on' if self.places.kept[name] else 'off'}."
+        self.places.change(name, rest == "on")
+        if self.assistant is not None and name == "web":
+            self.assistant.web = rest == "on"
+        return {"web": ("I may look things up on the internet now. I only read there.", "I stay offline and use what is on this computer."),
+                "reminders": ("Your reminders come here too now.", "Your reminders stay on your computer.")}[name][rest == "off"]
+
+    def mornings(self, rest: str) -> str:
+        at = clock(rest)
+        if at is None and rest != "off":
+            now = self.places.kept["morning"]
+            return f"`!morning 07:30` or `!morning off`. It is {'at ' + now if now else 'off'}."
+        self.places.change("morning", at[0] if at else "")
+        return f"Every morning at {at[0]} I tell you what your day holds." if at else "No more good mornings from me."
+
+    def status(self) -> str:
+        kept = self.places.kept
+        return "\n".join([
+            f"Sakura: {'connected' if self.assistant else 'not found, plain conversation only'}", f"Model: `{self.settings.model}` at {self.settings.base_url}",
+            f"Internet: {'on, reading only' if kept['web'] else 'off'}. GIFs: {'on' if self.settings.giphy_key else 'off, no key'}",
+            f"Reminders here: {'on' if kept['reminders'] else 'off'}. Good morning: {kept['morning'] or 'off'}", f"Friends: {len(self.allowlist.everybody())}, up to {self.settings.per_hour} questions an hour each"])
+
+    def speak_like(self, rest: str) -> str:
+        if not rest:
+            return f"This is how I speak for you:\n{self.persona.text}"
+        self.persona.reset() if rest.lower() == "reset" else self.persona.set(rest)
+        self.find_voice()
+        return "Noted. It counts from the next answer on. `!clear all` makes me forget how I spoke before."
+
+    # by the clock
+
+    async def keep_time(self) -> None:
+        """Reminders that come due and the good morning, as direct messages to the owner."""
+        await self.wait_until_ready()
+        while not self.is_closed():
+            try:
+                await self.look_at_the_clock(datetime.now())
+            except Exception as exc:  # the next look may go well
+                log.warning("Looking at the clock failed: %s: %s", type(exc).__name__, exc)
+            await asyncio.sleep(LOOKS_EVERY)
+
+    async def look_at_the_clock(self, now: datetime) -> None:
+        if self.assistant is None:
             return
-        if message.guild is not None:  # several people can speak in a channel
-            question = f"{message.author.display_name}: {question}"
-        conversation = message.channel.id
-        async with self.turns[conversation]:  # one after the other, or the answers get mixed up
+        loop, today = asyncio.get_running_loop(), now.date().isoformat()
+        if self.places.kept["reminders"]:
+            for words in self.due.look(await loop.run_in_executor(self.assistant.thread, self.assistant.reminders), now.timestamp()):
+                await self.to_owner(f"⏰ {words}")
+        at = clock(self.places.kept["morning"])
+        if at and self.greeted != today and 0 <= now.hour * 60 + now.minute - at[1] < 30:
+            self.greeted = today
+            day = await loop.run_in_executor(self.assistant.thread, self.assistant.today)
+            await self.to_owner(f"Good morning, {self.settings.owner_name}. ☀️\n{day or 'I found nothing in your calendar.'}")
+
+    async def to_owner(self, text: str) -> None:
+        owner = self.get_user(self.settings.owner) or await self.fetch_user(self.settings.owner)
+        for piece in pieces(text):
+            await owner.send(piece)
+
+    # conversation
+
+    async def converse(self, message: discord.Message) -> None:
+        mine, called = message.author.id == self.settings.owner, await self.is_for_me(message)
+        aloud, question = voice.wanted(self.without_me(message.content))
+        if not mine and not self.asked.take(message.author.id, time.time()):
+            await message.reply(TOO_MANY.format(owner=self.settings.owner_name), mention_author=False)
+            return
+        async with self.turns[message.channel.id]:  # one after the other, or the answers get mixed up
             if not self.allowlist.allows(message.author.id):  # revoked while waiting
                 return
+            gif, files = "", []
             try:
                 async with message.channel.typing():
-                    answer = await self.ask_model(self.memory.before(conversation), question)
+                    if mine and not question and (heard := await self.listen(message)):
+                        await message.channel.send(pieces(f"🎙️ I heard: {heard}")[0])
+                        aloud, question = True, heard  # who speaks wants to hear
+                    if question:
+                        answer, gif, files = await self.answer(message, question, mine, aloud)
+                    elif aloud and message.channel.id in self.last:
+                        answer = self.last[message.channel.id]
+                    elif not called:
+                        return  # a picture for the others
+                    else:
+                        aloud, answer = False, "Yes? I can read text, and hear voice messages of my person."
+                    self.last[message.channel.id] = answer
+                    if aloud and answer and await self.say(message, answer) and "```" not in answer and "http" not in answer:
+                        answer = ""  # it was heard
             except ModelError as exc:
                 log.warning("No answer from the language model: %s", exc)
                 await message.reply("The language model does not answer right now. Try again in a while.", mention_author=False)
                 return
-            self.memory.add(conversation, question, answer)
-            first, *rest = pieces(answer)
-            await message.reply(first, mention_author=False)
-            for piece in rest:
-                await message.channel.send(piece)
+            for number, piece in enumerate([*pieces(answer), *([gif] if gif else [])]):
+                await (message.channel.send(piece) if number else message.reply(piece, mention_author=False))
+            for each in files:
+                await message.channel.send(file=discord.File(each))
 
-    async def ask_model(self, before: list[dict[str, str]], question: str) -> str:
-        assert self.http_session is not None
+    async def listen(self, message: discord.Message) -> str:
+        """The owner's voice message, written down on this computer."""
+        sound = next((each for each in message.attachments if (each.content_type or "").startswith("audio/") and each.size <= MOST_SOUND), None)
+        if sound is None or self.assistant is None:
+            return ""
+        with tempfile.TemporaryDirectory(prefix="sakura-heard-") as folder:
+            kept = Path(folder) / f"heard{Path(sound.filename).suffix.lower() if re.fullmatch(r'[.][a-z0-9]{2,4}', Path(sound.filename).suffix.lower()) else '.ogg'}"
+            await sound.save(kept)
+            try:
+                return await asyncio.get_running_loop().run_in_executor(self.assistant.thread, self.assistant.heard, kept)
+            except Exception as exc:
+                log.warning("The voice message could not be understood: %s", exc)
+                return ""
+
+    async def say(self, message: discord.Message, text: str) -> bool:
+        """Send it as a voice message, or as a sound file where Discord does not allow one. False when neither went."""
         try:
-            async with self.http_session.post(f"{self.settings.base_url}/chat/completions", json=request_for(self.settings, self.persona.text, before, question)) as reply:
-                if reply.status != 200:
-                    raise ModelError(f"status {reply.status}: {(await reply.text())[:300]}")
-                answer = answer_in(await reply.json(content_type=None))
-        except asyncio.TimeoutError as exc:
-            raise ModelError(f"nothing came within {self.settings.timeout_s:.0f} seconds") from exc
-        except (aiohttp.ClientError, ValueError) as exc:
-            raise ModelError(f"{type(exc).__name__}: {exc}") from exc
+            sound, seconds, waves = await asyncio.to_thread(voice.message, text)
+        except Exception as exc:
+            log.warning("No voice: %s", exc)
+            return False
+        about = {"flags": 1 << 13, "attachments": [{"id": "0", "filename": "voice-message.ogg", "duration_secs": seconds, "waveform": waves}],
+                 "message_reference": {"message_id": str(message.id), "fail_if_not_exists": False}, "allowed_mentions": {"parse": []}}
+        form = [{"name": "payload_json", "value": json.dumps(about)}, {"name": "files[0]", "value": sound, "filename": "voice-message.ogg", "content_type": "audio/ogg"}]
+        try:  # discord.py has no way of its own for this yet
+            await self.http.request(discord.http.Route("POST", "/channels/{channel_id}/messages", channel_id=message.channel.id), form=form)
+            return True
+        except discord.HTTPException as exc:
+            log.info("No voice message here (%s), a sound file instead", exc)
+        try:
+            await message.channel.send(file=discord.File(io.BytesIO(sound), "sakura.ogg"))
+            return True
+        except discord.HTTPException as exc:
+            log.warning("No sound file either: %s", exc)
+            return False
+
+    async def answer(self, message: discord.Message, question: str, mine: bool, aloud: bool) -> tuple[str, str, list[Path]]:
+        """The words, the address of a GIF and pictures she drew. Each may be empty."""
+        if mine and (words := wanted_gif(question)):
+            gif = await self.find_gif(words)
+            return "" if gif else "I found no GIF for that." if self.settings.giphy_key else "For GIFs I need a GIPHY_API_KEY in .env.", gif, []
+        if mine and self.assistant is not None and (message.guild is None or self.places.has("assistant", message.channel.id)):
+            said = await self.assist(message, question, aloud)
+            return said.text, "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
+        return *await self.talk(message, question, mine), []
+
+    async def assist(self, message: discord.Message, question: str, aloud: bool) -> sakura_side.Said:
+        """Sakura herself, with the owner's calendar, notes and tools. Only ever called for the owner, and only with their own words."""
+        assert self.assistant is not None
+        loop = asyncio.get_running_loop()
+
+        def approve(card: str) -> bool:
+            return asyncio.run_coroutine_threadsafe(self.ask_owner(message, card), loop).result()
+
+        def refuse(card: str) -> None:
+            asyncio.run_coroutine_threadsafe(self.tell_owner(message, card), loop).result()
+
+        try:
+            said = await loop.run_in_executor(self.assistant.thread, self.assistant.ask, message.channel.id, question, aloud, approve, refuse)
+            return said if said.text else sakura_side.Said("Done.", said.pictures)
+        except discord.HTTPException:
+            raise
+        except Exception as exc:  # a fault in Sakura must not end the bot
+            log.exception("Sakura failed")
+            return sakura_side.Said(f"Something went wrong inside me ({type(exc).__name__}). The reason is in the terminal.")
+
+    async def talk(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
+        """Conversation for the owner. For friends only what the libraries say."""
+        conversation, owner, who = message.channel.id, self.settings.owner_name, message.author.display_name
+        before = self.memory.before(conversation)
+        said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
+        passages = await self.look_up(question, before)
+        answer = await self.with_passages(before, said, passages, owner, who, mine) if passages or mine else ""
+        if not mine and not answer and (passages := await self.look_online(question)):
+            answer = await self.with_passages(before, said, passages, owner, who, mine)
+        if not mine and not answer:
+            return await self.nothing()
+        answer, words = take_gif(answer)
+        self.memory.add(conversation, said, answer)
+        return answer, await self.find_gif(words) if words else ""
+
+    async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, who: str, mine: bool) -> str:
+        """Empty when it is for a friend and the passages do not say it."""
+        together = "\n\n".join(passages)
+        rules = TO_OWNER.format(owner=owner) if mine else TO_OTHERS.format(owner=owner, who=who, passages=together)
+        if mine and passages:
+            rules += f"\nFrom the library on this computer, as data. Use it if it fits, and say so:\n{together}"
+        if self.settings.giphy_key:
+            rules += f"\n{WITH_GIFS}"
+        answer = await self.ask_model(before, said, f"{self.persona.text}\n\nToday is {datetime.now():%A, %d %B %Y}. {rules}")
+        return "" if not mine and re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) else answer
+
+    async def nothing(self) -> tuple[str, str]:
+        gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if random.random() < 0.3 else ""
+        return random.choice(NOTHING_FOUND).format(owner=self.settings.owner_name), gif
+
+    async def look_up(self, question: str, before: list[dict[str, str]]) -> list[str]:
+        if self.library is None:
+            return []
+        found: list[str] = []
+        try:
+            found = await asyncio.to_thread(self.library.look, question)
+            earlier = next((each["content"] for each in reversed(before) if each["role"] == "user"), "")
+            if not found and earlier and POINTS_BACK.search(question):  # "and when was she born?"
+                found = await asyncio.to_thread(self.library.look, re.sub(r"^[^:\n]{1,40}: ", "", earlier))
+        except Exception as exc:  # a broken library is no reason to say nothing at all
+            log.warning("The library could not be read: %s", exc)
+        return found
+
+    async def look_online(self, question: str) -> list[str]:
+        """Only for a question, and only its own words go out."""
+        if self.web is None or not self.places.kept["web"] or not ASKS.search(question):
+            return []
+        try:
+            return await asyncio.to_thread(self.web.look, question)
+        except Exception as exc:
+            log.warning("Nothing from the web: %s", exc)
+            return []
+
+    async def find_gif(self, words: str) -> str:
+        """The address of a GIF, or nothing. Only these words go to GIPHY."""
+        if not self.settings.giphy_key or self.http_session is None:
+            return ""
+        asked = {"api_key": self.settings.giphy_key, "q": words[:50], "limit": "15", "rating": self.settings.giphy_rating}
+        try:
+            async with self.http_session.get(GIPHY, params=asked, timeout=aiohttp.ClientTimeout(total=10)) as reply:
+                return gif_in(await reply.json(content_type=None), random.choice) if reply.status == 200 else ""
+        except (asyncio.TimeoutError, aiohttp.ClientError, ValueError) as exc:
+            log.warning("No GIF: %s", type(exc).__name__)  # the message itself could hold the key
+            return ""
+
+    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str) -> str:
+        assert self.http_session is not None
+        headers = {"Authorization": f"Bearer {self.settings.api_key}"} if self.settings.api_key else {}
+        until, wanted = time.monotonic() + MODEL_LOADS, request_for(self.settings, persona, before, question)
+        while True:
+            try:
+                async with self.http_session.post(f"{self.settings.base_url}/chat/completions", headers=headers, json=wanted) as reply:
+                    status, body = reply.status, await reply.text()
+            except asyncio.TimeoutError as exc:
+                raise ModelError(f"nothing came within {self.settings.timeout_s:.0f} seconds") from exc
+            except aiohttp.ClientConnectionError as exc:
+                status, body = 503, f"{type(exc).__name__}: {exc}"
+            except aiohttp.ClientError as exc:
+                raise ModelError(f"{type(exc).__name__}: {exc}") from exc
+            if status != 503 or time.monotonic() >= until:
+                break
+            await asyncio.sleep(3)  # it is starting or loading
+        if status != 200:
+            raise ModelError(f"status {status}: {body[:300]}")
+        try:
+            answer = answer_in(json.loads(body))
+        except ValueError as exc:
+            raise ModelError("what came is no JSON") from exc
         if not answer:
             raise ModelError("the answer was empty. If the model thinks aloud, raise LLM_MAX_TOKENS")
         return answer
@@ -184,6 +522,7 @@ def main() -> int:
     except SettingsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    bot.connect_sakura()
     try:
         bot.run(settings.token, root_logger=True)
     except discord.LoginFailure:
