@@ -15,6 +15,7 @@ PASSAGES = 4
 NUMBERED = 1_000_000_000  # from here on a number is that of an article: its passages have the last three digits
 WHY = re.compile(r"\W*(?:why|how come|how (?:do|does|did|can)|what makes)\b", re.I)
 EMPTY = frozenset("a an the why how come what makes make made do does did can could is are was were be it its of in on to for from and or so when if we i you us me they them their our your my people always sometimes really get gets like work works have has need there that this not".split())
+WORKS = re.compile(r"how .* works?|.*\bprinciples?\b.*|fundamentals|.*\bmechanisms?\b.*|(?:theory of )?operation|modell?ing\b.*|blood flow", re.I)  # what a section is called that says how something works
 ALSO = {"cry": "tears?", "sing": "songs?", "leaves": "leaf", "planes": "air(?:planes?|craft)"}  # what an article calls it
 
 
@@ -54,9 +55,13 @@ class Library:
         best: tuple[int, str] = (1, "")
         for each in self.reference.search(question, "", 6):
             rest = [word for word in asked if not re.search(_like(word), each["title"], re.I)]
-            if not rest or not each.get("named") or each["id"] < NUMBERED or each["set"] == "travel":
+            if not each.get("named") or each["id"] < NUMBERED or each["set"] == "travel":
                 continue
-            for part in re.split(r"\n(?=## )", self.reference.page(each["id"] - each["id"] % 1000, 200_000)["text"]):
+            parts = re.split(r"\n(?=## )", self.reference.page(each["id"] - each["id"] % 1000, 200_000)["text"].strip())
+            if not rest:  # "how do magnets work": the beginning, and the section on that
+                works = next((part for part in parts[1:] if WORKS.fullmatch(part.partition("\n")[0].strip("# "))), "")
+                return f"[{each['set']}: {each['title']}]\n{parts[0][:900]}\n{works[:1100]}".strip()
+            for part in parts:
                 heading, places = part.partition("\n")[0].strip("# "), [[found.start() for found in re.finditer(_like(word), part, re.I)] for word in rest]
                 score = 100 * sum(map(bool, places)) + sum(min(len(each), 4) for each in places) + 3 * sum(bool(re.search(_like(word), heading, re.I)) for word in rest) if any(places) else 0
                 if score > max(best[0], 101):  # said more than once

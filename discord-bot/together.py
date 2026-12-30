@@ -12,6 +12,7 @@ from typing import Any
 
 import discord
 
+import box
 import capsule
 import daily
 import play
@@ -259,6 +260,43 @@ class Together:
             await message.channel.get_partial_message(reference.message_id).edit(content=self.bot.questions.show(message.channel.id)[:2000], allowed_mentions=NOBODY)
         return True
 
+    # the box under the tree
+
+    async def box(self, interaction: discord.Interaction) -> None:
+        if not await self.anywhere.is_known(interaction):
+            return
+        place, boxes = interaction.guild_id or interaction.channel_id, self.bot.boxes
+        if not boxes.there(place):
+            await interaction.response.send_message("It is open already. The next one comes in a few days, to people who water.", ephemeral=True)
+            return
+        await interaction.response.send_message(boxes.told(place, interaction.user.id, datetime.now().date()), view=button("Try the lock", "🔒", "box:try"), ephemeral=True)
+
+    async def try_lock(self, interaction: discord.Interaction) -> None:
+        if await self.anywhere.is_known(interaction):
+            await interaction.response.send_modal(OneText("Four signs, in their order", "fox, moon, bell, key", self.turn_lock))
+
+    async def turn_lock(self, interaction: discord.Interaction, text: str) -> None:
+        """Everybody sees what was tried and how many signs were right, so a wrong try helps too."""
+        if not await self.anywhere.is_known(interaction):
+            return
+        place, today, who, boxes, signs = interaction.guild_id or interaction.channel_id, datetime.now().date(), interaction.user, self.bot.boxes, box.read(text)
+        hidden = "It is open already." if not boxes.there(place) else f"Four different signs, for example: fox, moon, bell, key. There are {', '.join(box.SIGNS.values())}." if not signs else "The lid needs four hands. Somebody else has to look at the box first." if len(boxes.at(place)["known"]) < 2 else ""
+        if not hidden and (right := boxes.attempt(place, who.id, signs, today)) is None:
+            hidden = "One try a day for each of you. Give the others your best idea."
+        if hidden:
+            await interaction.response.send_message(hidden, ephemeral=True)
+            return
+        shown = f"<@{who.id}> tries {' '.join(signs)}"
+        if right < len(signs):
+            await interaction.response.send_message(f"🔒 {shown}: **{right}** at the right place. One try a day for each of you.", allowed_mentions=NOBODY)
+            return
+        find, helped = boxes.open(place, today)
+        helped = list(dict.fromkeys([who.id, *helped]))
+        for each in helped:
+            self.bot.friends.count("box", each)
+        self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} opened the box under our tree, with the help of the others. In it was {box.FINDS[find]}.", [who])
+        await interaction.response.send_message(f"📦 {shown}. **Click. It opens!**\nIn it: {find} {box.FINDS[find]}.\nTogether: {', '.join(f'<@{each}>' for each in helped)}. It stays under our tree. I saw all of it, and I am only a little jealous. 🌸", allowed_mentions=NOBODY)
+
     # the turn of the year
 
     def turn(self, place: int) -> tuple[str, discord.ui.View]:
@@ -422,6 +460,6 @@ def named(custom_id: str) -> tuple[str, str]:
     """What a button of this file is for, and which one it means."""
     if match := re.fullmatch(r"(capsule|cover):([0-9a-f]{8})", custom_id):
         return match[1], match[2]
-    if re.fullmatch(r"tree:(?:draw|water)|year:(?:show|burn|wish)", custom_id):
+    if re.fullmatch(r"tree:(?:draw|water)|box:(?:look|try)|year:(?:show|burn|wish)", custom_id):
         return custom_id, ""
     return {"story:add": "story", "daily:answer": "daily"}.get(custom_id, ""), ""

@@ -21,6 +21,7 @@ import aiohttp
 import discord
 from dotenv import load_dotenv
 
+import box
 import capsule
 import daily
 import garden
@@ -87,6 +88,7 @@ class Bot(discord.Client):
         self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day(folder / "day.json")
         self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
         self.questions = daily.Questions(folder / "questions.json")
+        self.boxes = box.Boxes(folder / "boxes.json")
         self.years = year.Turns(folder / "year.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere = Anywhere(self)
@@ -370,7 +372,15 @@ class Bot(discord.Client):
         if found.get("bloomed"):
             for each in found["by"]:
                 self.friends.count("petal", each)
-        return found["done"], garden.told(found, who.id == self.settings.owner, self.settings.owner_name)
+        said = garden.told(found, who.id == self.settings.owner, self.settings.owner_name)
+        if found["done"] and self.boxes.comes(place, self.trees.at(place)["water"], sum(self.allowlist.allows(each) for each in found["by"]), datetime.now().date()):
+            said += "\n📦 **Something stands under the tree.** A small box, with four signs on its lock. Each of you can find out two of them. Press **The box**."
+        return found["done"], said
+
+    def picture(self, place: int) -> str:
+        """The tree as it is now, and what you have found under it."""
+        found = "".join(self.boxes.at(place)["found"])
+        return self.trees.show(place, datetime.now().hour) + (f"\nFound under it: {found}" if found else "")
 
     def petal(self, who: int) -> str:
         """A small prophecy for whoever waters the tree, once a day. She notices when it comes true."""
@@ -403,6 +413,8 @@ class Bot(discord.Client):
         view = together.button("Water it", "💧", "tree:water")
         if self.trees.blooms(place):
             view.add_item(discord.ui.Button(label="Draw it", emoji="🎨", custom_id="tree:draw", style=discord.ButtonStyle.secondary))
+        if self.boxes.there(place):
+            view.add_item(discord.ui.Button(label="The box", emoji="📦", custom_id="box:look", style=discord.ButtonStyle.secondary))
         if year.phase(datetime.now().date()):
             view.add_item(discord.ui.Button(label="The turn of the year", emoji="🎆", custom_id="year:show", style=discord.ButtonStyle.secondary))
         return view
@@ -428,7 +440,7 @@ class Bot(discord.Client):
             said += f"\n{halves}"
         elif (done or asked["water"] and self.trees.blooms(place)) and (petal := self.petal(message.author.id)):
             said += f"\n{petal}"
-        await message.channel.send(f"{self.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.can(place))
+        await message.channel.send(f"{self.picture(place)}\n{said}"[:2000], view=self.can(place))
         return True
 
     # what the owner can say
@@ -689,7 +701,7 @@ class Bot(discord.Client):
             return
         what, which = together.named(pressed)
         if what:
-            then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
+            then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "box:look": lambda: games.box(interaction), "box:try": lambda: games.try_lock(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
                     "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which)}
             await then.get(what, lambda: games.new_year(interaction, what))()
             return
@@ -883,6 +895,8 @@ class Bot(discord.Client):
             return random.choice(play.REFUSES), ""
         if not mine and play.personal(question, owner) and not play.ASKS_GAMES.search(question):
             return random.choice(play.GUARDED).format(owner=owner), ""
+        if message.guild is not None and play.RECAP.fullmatch(question):
+            return self.recap(conversation), ""
         if not mine and self.is_talk(question) and not play.OURS.search(question):
             if said := await self.banter(question):
                 return said, ""
@@ -922,6 +936,12 @@ class Bot(discord.Client):
         else:  # what is always the same comes first: the model server reads it only once
             answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {LENT.format(owner=owner) if random.random() < 0.2 else ''}\n\n{together}", THINKS_FOR_FRIENDS)
         return "" if not mine and (re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
+
+    def recap(self, channel: int) -> str:
+        """ "What did we do tonight?": her own notes, word for word. The model needed ten seconds to say the same."""
+        done = [line.removeprefix("- ") for line in self.day.games(channel, time.time(), more=False).splitlines()]
+        lines = list(dict.fromkeys(done))[-8:]
+        return "\n".join(["From my notes of the last day:", *(f"• {each}" for each in lines)]) if lines else "Nothing that I wrote down here in the last day. We could change that: say \"water the tree\", or `/duel` somebody."
 
     def record(self, message: discord.Message, sure: bool) -> str:
         """What she saw of the games in this channel, and the titles she gave: the same for everybody, because all of it happened there."""

@@ -33,6 +33,7 @@ knocks = load("knocks")
 reminders = load("reminders")
 play = load("play")
 year = load("year")
+box = load("box")
 garden = load("garden")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
@@ -819,6 +820,66 @@ class BotTests(Here):
             for word in each:
                 self.assertRegex(word, r"^[a-z]{4,15}$")
 
+    def test_what_did_we_do(self):
+        self.assertIn("Nothing that I wrote down", self.say("Sakura, what did we do tonight?", guild=1)[0])
+        self.bot.saw((1, 5), "Mina and Bo fought a duel. Mina won.", [], "Mina wrote: “x”.")
+        self.bot.saw((1, 6), "Something elsewhere.", [])
+        self.bot.saw((1, 5), "Mina told me something, and I listened.", [])
+        for text in ("Sakura, what did we do tonight?", "sakura what happened here today", "Sakura what did I miss?", "Sakura, what have we done so far?"):
+            for who in (OWNER, FRIEND):
+                self.assertEqual(self.say(text, who, guild=1), ["From my notes of the last day:\n• Mina and Bo fought a duel. Mina won."], text)
+        self.assertEqual(self.asked, [], "no model for this")
+        for text in ("what happened in 1950?", "how was your day?"):
+            self.assertIsNone(play.RECAP.fullmatch(text), text)
+
+    def press_and_write(self, name, text="", who=FRIEND):
+        """Presses a button and fills in its form. What came back, each with whether it was hidden."""
+        shown, call = self.called(who)
+        call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": name}
+        call.response.send_modal = mock.AsyncMock()
+        after, sent = self.called(who)
+
+        async def run():
+            await self.bot.on_interaction(call)
+            if call.response.send_modal.await_args:
+                await call.response.send_modal.await_args[0][0].then(sent, text)
+
+        asyncio.run(run())
+        return shown + after
+
+    def test_the_box_under_the_tree(self):
+        guild = SimpleNamespace(id=9)
+        self.bot.trees.kept["9"] = {**self.bot.trees.at(9), "water": 3}
+        self.assertNotIn("📦", self.say("Sakura, water the tree", FRIEND, guild=guild)[0], "one gardener is not enough")
+        self.assertIn("📦", self.say("Sakura, water the tree", OWNER, guild=guild)[0])
+        self.assertIn("box:look", str(self.bot.can(9).to_components()))
+        signs = self.bot.boxes.at(9)["signs"]
+        right = ", ".join(box.SIGNS[each] for each in signs)
+        self.assertIn("trust", self.press_and_write("box:look", who=OTHER)[0][0])
+        [(said, hidden)] = self.press_and_write("box:look")
+        self.assertEqual((said.count("** sign is"), hidden), (1, True))
+        self.assertIn("One a day", self.press_and_write("box:look")[0][0])
+        self.assertIn("four hands", self.press_and_write("box:try", right)[0][0], "never alone")
+        self.press_and_write("box:look", who=OWNER)
+        self.assertEqual(len({each for known in self.bot.boxes.at(9)["known"].values() for each in known}), 2, "they know different ones")
+        self.assertIn("for example", self.press_and_write("box:try", "fox, fox, moon")[0][0])
+        wrong = " ".join([signs[1], signs[0], *signs[2:]])
+        [(said, hidden)] = self.press_and_write("box:try", wrong)
+        self.assertEqual(("**2** at the right place" in said, hidden), (True, None))
+        self.assertIn("One try a day", self.press_and_write("box:try", right)[0][0])
+        self.bot.boxes = box.Boxes(self.folder / "boxes.json")
+        [(said, hidden)] = self.press_and_write("box:try", right, OWNER)
+        self.assertIn("It opens!", said)
+        self.assertIn(f"<@{FRIEND}>", said)
+        self.assertEqual(self.bot.friends.counts["box"], {str(OWNER): 1, str(FRIEND): 1})
+        self.assertIn("open already", self.press_and_write("box:look")[0][0])
+        self.assertIn("open already", self.press_and_write("box:try", right)[0][0])
+        self.assertIn("Found under it: ", self.say("Sakura, show the tree", FRIEND, guild=guild)[0])
+        self.assertIn("opened the box", self.bot.recap(70))
+        self.bot.boxes.keep(9, signs=signs, known={str(OWNER): [0], "77": [1]})
+        self.press_and_write("box:try", right)
+        self.assertEqual(self.bot.friends.counts["box"][str(FRIEND)], 2, "who opens it is named, without having looked")
+
     def test_the_turn_of_the_year(self):
         module, guild = sys.modules["together"], SimpleNamespace(id=9)
 
@@ -900,6 +961,10 @@ class BotTests(Here):
         reference = SimpleNamespace(search=lambda question, only, limit: [here, {**here, "set": "travel"}, {**here, "id": 12}], page=lambda number, chars: {"text": article.strip()})
         library = sys.modules["sakura_side"].Library(reference, lambda question, _reference: [{"id": 3043584000, "set": "wikipedia", "title": "Cat", "snippet": "A cat."}])
         self.assertTrue(library.look("why do cats purr?")[0].startswith("[wikipedia: Cat, Communication]"))
+        article = "## Magnet\nIt attracts iron.\n## Shape\nRound ones work well.\n## Modelling magnets\nTiny currents in it add up."
+        here["title"] = "Magnet"
+        self.assertEqual(library.look("how do magnets work?")[0], "[wikipedia: Magnet]\n## Magnet\nIt attracts iron.\n## Modelling magnets\nTiny currents in it add up.")
+        here["title"], article = "Cat", ""
         self.assertEqual(library.look("why do cats like boxes?"), [], "no word of boxes, so the model is not asked")
         self.assertEqual(library.look("what is a cat?"), ["[wikipedia: Cat]\nA cat."])
 
@@ -1673,6 +1738,31 @@ class SmallThingsTests(Here):
 
     def test_the_week_is_written_out(self):
         self.assertIn("Today is Wednesday, 30 December 2026. Then come Thursday 31 December, Friday 1 January,", brain.days(datetime(2026, 12, 30)))
+
+    def test_a_box_over_several_days(self):
+        boxes, day = box.Boxes(self.folder / "boxes.json"), datetime(2027, 1, 5).date()
+        self.assertFalse(boxes.comes(9, 2, 2, day))
+        found = set()
+        for number in range(len(box.FINDS) + 1):
+            self.assertTrue(boxes.comes(9, 5, 2, day))
+            self.assertFalse(boxes.comes(9, 5, 2, day), "one at a time")
+            for each in range(3):
+                for who in (1, 2):
+                    boxes.look(9, who, day + timedelta(days=each))
+            known = boxes.at(9)["known"]
+            self.assertEqual((sorted(known["1"] + known["2"]), len(known["1"])), ([0, 1, 2, 3], 2), "two people know all of it after two days")
+            find, helped = boxes.open(9, day)
+            self.assertEqual((find in found, sorted(helped)), (number == len(box.FINDS), [1, 2]))
+            found.add(find)
+            self.assertFalse(boxes.comes(9, 5, 2, day + timedelta(days=3)))
+            day += timedelta(days=4)
+        self.assertEqual(len(boxes.at(9)["found"]), 1, "they begin again")
+        self.assertEqual(box.read("🗝️ 🦊🌙 ⭐"), ["🗝️", "🦊", "🌙", "⭐"])
+        self.assertEqual(box.read("Key fox MOON, star!"), ["🗝️", "🦊", "🌙", "⭐"])
+        for text in ("fox moon", "fox fox moon star", "fox moon star key bell", ""):
+            self.assertEqual(box.read(text), [], text)
+        (self.folder / "boxes.json").write_text('{"9": {"signs": ["x"]}}')
+        self.assertFalse(box.Boxes(self.folder / "boxes.json").there(9))
 
     def test_a_year_of_daily_use_stays_small(self):
         """Every file of the games after a year in which six people did everything, every fifth day to save time."""

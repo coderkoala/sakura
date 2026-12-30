@@ -303,7 +303,7 @@ class Anywhere:
         @tree.command(name="scores", description="Flying kisses, wins and petals")
         async def scores(interaction: discord.Interaction) -> None:
             if await self.is_known(interaction):
-                parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins"), ("duel", "⚔️ Duels won"), ("petal", "🌸 Petals of the tree"), ("true", "🔮 Prophecies that came true")) if (best := self.bot.friends.best(what))]
+                parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins"), ("duel", "⚔️ Duels won"), ("petal", "🌸 Petals of the tree"), ("box", "📦 Boxes opened"), ("true", "🔮 Prophecies that came true")) if (best := self.bot.friends.best(what))]
                 await interaction.response.send_message("\n\n".join(parts) or "Nothing to count yet.", allowed_mentions=discord.AllowedMentions.none())
 
         @tree.command(name="tree", description="The cherry tree that we grow here together. Water it once a day")
@@ -424,7 +424,7 @@ class Anywhere:
         place = interaction.guild_id or interaction.channel_id
         if name.strip():
             self.bot.trees.call(place, name)
-        await interaction.response.send_message(self.bot.trees.show(place, datetime.now().hour), view=self.bot.can(place), allowed_mentions=discord.AllowedMentions.none())
+        await interaction.response.send_message(self.bot.picture(place), view=self.bot.can(place), allowed_mentions=discord.AllowedMentions.none())
 
     async def water(self, interaction: discord.Interaction) -> None:
         """The button under a tree. It works after a restart too."""
@@ -436,7 +436,7 @@ class Anywhere:
             petal = self.bot.petal(interaction.user.id) if self.bot.trees.blooms(place) else ""
             await interaction.response.send_message(f"{said}\n{petal}".strip(), ephemeral=True)
             return
-        await interaction.response.edit_message(content=f"{self.bot.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.bot.can(place), allowed_mentions=discord.AllowedMentions.none())
+        await interaction.response.edit_message(content=f"{self.bot.picture(place)}\n{said}"[:2000], view=self.bot.can(place), allowed_mentions=discord.AllowedMentions.none())
         if halves := self.bot.halves(place, interaction.user.id):  # for two, so everybody sees it
             await interaction.followup.send(halves, allowed_mentions=discord.AllowedMentions.none())
         elif petal := self.bot.petal(interaction.user.id):
