@@ -206,6 +206,18 @@ class AnswerTests(InstantCase):
         lines = threads.ahead_lines(days)
         self.assertEqual((sum("take the pill" in each for each in lines), lines[-1].split(":")[0]), (1, "Every day"))
 
+    def test_what_is_on_top_of_each_other(self):
+        for text, args in (("Is there a conflict on Friday?", {"from_day": "2027-01-01"}), ("Does anything overlap tomorrow?", {"from_day": "2026-12-29"}),
+                           ("Do any of my appointments overlap this week?", {"from_day": "2026-12-28", "to_day": "2027-01-03"})):
+            found = meant(text, MONDAY)
+            self.assertEqual((found.capability, found.args), ("calendar.list", args), text)
+        say = meant("Is there a conflict on Friday?", MONDAY).say
+        row = lambda title, begin, end, day=1: {"title": title, "start": f"2027-01-0{day}T{begin}:00+05:45", "end": f"2027-01-0{day}T{end}:00+05:45"}
+        self.assertEqual(say({"items": [row("Lunch", "13:00", "14:00"), row("Dentist", "13:30", "14:30")]}), "Yes, on Friday 1 January: Lunch and Dentist overlap from 13:30 to 14:00.")
+        self.assertEqual(say({"items": [row("Lunch", "13:00", "14:00"), row("Dentist", "14:00", "14:30"), row("Birthday", "00:00", "23:59")]}), "No, nothing overlaps on Friday 1 January.")
+        self.assertIsNone(meant("Is there a conflict in the merge?", MONDAY))
+
+
 class BirthdayTests(InstantCase):
     def test_the_next_birthday_may_be_far_off(self):
         self.assertIn("No birthday is near, or none is kept", answer_now(self.app, "Whose birthday is next?").answer)

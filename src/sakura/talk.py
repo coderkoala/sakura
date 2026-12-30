@@ -26,8 +26,10 @@ from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .amend import its_reminders
 from .amounts import ways as _ways
-from .doing import last_time_of, often
+from .doing import _coming, _one_time, last_time_of, often
 from .contacts import city_today
+from .records import parse_day
+from .jobs import JobError
 from .focus import State
 from .everyday import REMINDERS, bones, closest, finished, task
 from .gateway_render import can_go_back, undoable
@@ -439,6 +441,10 @@ SILENT = 20.0  # somebody thinks before the next sentence
 
 JUST_DID = re.compile(r"(?:and |so |wait |hey )*(?:what (?:did you (?:just |last )(?:do|change|say you did)|did you (?:do|change) (?:just now|there|last)|have you just (?:done|changed)|was (?:the|your) last (?:thing you did|change))|which change was the last)")
 TAKES_BACK = re.compile(r"(?:no |oh |sorry |wait |please )*(?:cancel|delete|remove|scrap|drop|erase) (?:that|it)(?: one)?(?: again)?(?: please)?")
+_ON_DAY = r"(?:on |for )?(?P<{}>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?"
+NO_ALARM = re.compile(
+    rf"(?:please )?(?:(?:skip|cancel|drop|turn off|switch off) (?:my |the )?(?P<a>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?(?:'?s)? (?P<one>alarms?)"
+    rf"|(?:skip|cancel|turn off|switch off) (?:my |the |all )?(?P<one2>alarms?) {_ON_DAY.format('b')}|no alarms? {_ON_DAY.format('c')}|(?:don'?t|do not) wake me(?: up)? {_ON_DAY.format('d')})(?: please)?")
 WHICH_TIMERS = re.compile(r"(?:which|what|how many) timers (?:are (?:there|running|set|on|going|left)|do i have|have i set)(?: (?:now|right now|running|at the moment))*|(?:list|show(?: me)?|read(?: me)?|tell me) (?:all )?(?:my|the) timers|(?:is|are) (?:there )?any timers? (?:running|on|set|left)")
 NOTED_TODAY = re.compile(r"(?:what (?:did i note|have i noted)(?: down)? today|(?:what are |read(?: me)? |show(?: me)? )?(?:my |the )?notes (?:from|of) today)")
 VERSES = re.compile(r"\b(?:write|tell|give|make|recite|sing|read|compose|invent|another|say|want|hear)\b.*\b(?:poem|limerick|haiku|rhyme|verses?|lullaby)\b(?! (?:to|on|in) (?:the|my) )|\b(?:write|sing|compose|invent)\b.*\bsong\b", re.I)
@@ -1652,6 +1658,8 @@ class Talk:
                 return self._remind({**args, "message": what})
         if (what := said.reminder_when(text)) and (one := self._the_one(f"{what} reminder")):
             return f"{one['title']}: {_told(one['at'].astimezone(timezone.utc).isoformat())}{', and it repeats' if one['repeats'] else ''}."
+        if (match := NO_ALARM.fullmatch(words(text))) and has("reminder.cancel"):
+            return self._no_alarm(match["a"] or match["b"] or match["c"] or match["d"], "alarm" in (match["one"], match["one2"]))
         if (what := said.remind_no_more(text)) and has("reminder.cancel") and (one := self._the_one(f"{what} reminder")):
             return self._call_off(one)
         if (several_ := said.reminders(text, datetime.now())) is not None and has("reminder.set"):
@@ -2297,6 +2305,28 @@ class Talk:
         """What the running timers are for."""
         told = [str(each["payload"].get("message", "")) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder"]
         return [match[1] for each in told if (match := re.fullmatch(r"The timer for the (.+) is over", each))]
+
+    def _no_alarm(self, named: str, one: bool) -> str | None:
+        """The alarms of that day do not ring, and those that repeat come again. `one`: "the alarm", as if there were only one."""
+        ctx, day = self.app.executor.context(), parse_day(named, city_today())
+        near = f"{named}, {day:%A}" if named in ("today", "tomorrow") else f"on {day:%A %-d %B}"
+        found = []
+        for each in _coming(ctx):
+            if each.get("alarm"):
+                with suppress(JobError):  # it does not ring on that day
+                    at = datetime.fromisoformat(_one_time(ctx, {"only": day.isoformat()}, each) or each["at"]).astimezone()
+                    if at.date() == day:
+                        found.append((at, each))
+        if not found:
+            return f"No alarm is set for {named}." if named in ("today", "tomorrow") else f"No alarm is set {near}."
+        times = " and ".join(f"{at:%H:%M}" for at, _each in sorted(found, key=lambda pair: pair[0]))
+        if one and len(found) > 1:
+            return f"{len(found)} alarms ring {near}: {times}. For none of them, say: no alarm {named}."
+        for _at, each in found:
+            if (done := self._now("reminder.cancel", {"what": str(each["id"]), **({"only": day.isoformat()} if each.get("every") else {})}, "")) != "":
+                return done
+        rest = [datetime.fromisoformat(each["at"]).astimezone() for each in _coming(ctx) if each.get("alarm")]
+        return f"No alarm {near}: {times} {'are' if found[1:] else 'is'} off. " + (f"The next one rings on {rest[0]:%A %-d %B} at {rest[0]:%H:%M}." if rest else "No other alarm is set.")
 
     def _each_timer(self) -> str:
         """Every running timer with what is left on it."""

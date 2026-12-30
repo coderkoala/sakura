@@ -24,6 +24,7 @@ from unittest import mock
 from support import make_app
 
 from sakura import alarm, desk, ears, everyday, music, rules_cli, said, stopwatch, talk, talk_cli, told
+from sakura.contacts import city_today
 from sakura.builtins import _resolve_timezone
 from sakura.capabilities import CapabilityError
 from sakura.cli import build_parser
@@ -1271,6 +1272,40 @@ class AtOnceTests(TalkCase):
             talking.answer(text)
         self.assertEqual(talking.answer("Which timers are running?"), "3 timers: the pasta, 9 minutes left; the sauce, 20 minutes left; the one of 30 minutes, 30 minutes left.")
         self.assertEqual(talking.session.asked, [])
+
+    def test_no_alarm_on_one_day(self):
+        tomorrow = city_today() + timedelta(days=1)
+        for text in ("Skip tomorrow's alarm.", "No alarm tomorrow, please.", "Don't wake me tomorrow."):
+            with self.subTest(text):
+                for each in self.app.jobs.list("scheduled"):
+                    self.app.jobs.cancel(each["id"])
+                talking = self.talk(session=Session())
+                self.assertEqual(talking.answer(text), "No alarm is set for tomorrow.")
+                talking.answer("Remind me to water the plants tomorrow at nine.")
+                self.app.executor.execute("reminder.set", {"message": "Wake up", "when": f"{tomorrow} 06:00", "every": "day", "alarm": True}, actor="user", source="cli", ctx=self.app.executor.context())
+                after = tomorrow + timedelta(days=1)
+                self.assertEqual(talking.answer(text), f"No alarm tomorrow, {tomorrow:%A}: 06:00 is off. The next one rings on {after:%A %-d %B} at 06:00.")
+                self.assertEqual(sorted(each["payload"]["message"].lower() for each in self.app.jobs.list("scheduled")), ["wake up", "water the plants"])
+                self.assertEqual(talking.answer(text), "No alarm is set for tomorrow.")
+                self.assertEqual(talking.session.asked, [])
+
+    def test_no_alarm_is_said_in_many_ways(self):
+        for text, day in (("cancel the alarm for tomorrow", "tomorrow"), ("please don't wake me up on saturday", "saturday"), ("no alarms on friday please", "friday"), ("skip my tomorrow morning alarm", "tomorrow"), ("turn off the alarm for tomorrow morning", "tomorrow")):
+            match = talk.NO_ALARM.fullmatch(text)
+            self.assertIsNotNone(match, text)
+            self.assertEqual(match["a"] or match["b"] or match["c"] or match["d"], day)
+        for text in ("don't wake me", "cancel the alarm", "wake me tomorrow", "don't wake me tomorrow before eight", "set no alarm", "skip tomorrow's meeting"):
+            self.assertIsNone(talk.NO_ALARM.fullmatch(text), text)
+
+    def test_two_alarms_on_that_day(self):
+        tomorrow = city_today() + timedelta(days=1)
+        for at in ("06:00", "07:00"):
+            self.app.executor.execute("reminder.set", {"message": "Wake up", "when": f"{tomorrow} {at}", "alarm": True}, actor="user", source="cli", ctx=self.app.executor.context())
+        talking = self.talk(session=Session())
+        self.assertIn("2 alarms ring tomorrow", talking.answer("Skip tomorrow's alarm."))
+        self.assertEqual(len(self.app.jobs.list("scheduled")), 2)
+        self.assertEqual(talking.answer("No alarm tomorrow."), f"No alarm tomorrow, {tomorrow:%A}: 06:00 and 07:00 are off. No other alarm is set.")
+        self.assertEqual(self.app.jobs.list("scheduled"), [])
 
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):

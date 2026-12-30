@@ -474,6 +474,36 @@ def _hour(said: str, half: str | None, part: str) -> tuple[int, int] | None:
     return None if late is None else (at[0] % 12 + (12 if late else 0), at[1])
 
 
+_MEETINGS = r"(?:appointments|events|meetings|plans)"
+_ON_TOP = re.compile(
+    rf"(?:(?:is there|are there|do i have|have i got) (?:a |any )?(?:conflicts?|clash(?:es)?|overlaps?|overlapping {_MEETINGS})(?: in my calendar)?|does anything (?:overlap|clash|conflict)"
+    rf"|do (?:any of )?(?:my |the )?(?:any )?{_MEETINGS} (?:overlap|clash|conflict))(?: with each other)? (?:on |for )?(?P<day>{DAYS})")
+
+
+def _overlaps(text: str, today: date) -> Everyday | None:
+    """ "Is there a conflict on Friday", "do any of my appointments overlap this week"."""
+    if (match := _ON_TOP.fullmatch(" ".join(re.sub(r"[?!.,]+(?=\s|$)", "", text.lower().replace("’", "'")).split()))) is None:
+        return None
+    named = match["day"]
+    day, days = (_dated(named, today), 1) if re.fullmatch(DATED, named) else _days(named, today)
+    if day is None or re.search(r"\b(?:morning|afternoon|evening|night|tonight)$", named):
+        return None
+    last = day + timedelta(days=days - 1)
+    when = {0: "today", 1: "tomorrow"}.get((day - today).days, f"on {day:%A %-d %B}") if days == 1 else f"from {day:%A} to {last:%A %-d %B}"
+
+    def say(output: dict[str, Any]) -> str:
+        rows = sorted((datetime.fromisoformat(each["start"]).replace(tzinfo=None), datetime.fromisoformat(each["end"]).replace(tzinfo=None), each["title"]) for each in output["items"])
+        rows = [row for row in rows if row[1] - row[0] < timedelta(hours=23)]  # a birthday is on top of nothing
+        found = [(one, other) for at, one in enumerate(rows) for other in rows[at + 1:] if other[0] < one[1]]
+        if not found:
+            return f"No, nothing overlaps {when}."
+        said = [f"{one[2]} and {other[2]} overlap{'' if days == 1 else f' on {other[0]:%A}'} from {other[0]:%H:%M} to {min(one[1], other[1]):%H:%M}" for one, other in found]
+        more = f" And {len(said) - 3} more." if len(said) > 3 else ""
+        return f"Yes{f', {when}' if days == 1 else ''}: {'; '.join(said[:3])}.{more}"
+
+    return Everyday("calendar.list", {"from_day": day.isoformat(), **({"to_day": last.isoformat()} if days > 1 else {})}, say)
+
+
 def _free(text: str, now: datetime) -> Everyday | None:
     """ "Am I free tomorrow afternoon", "am I free on Friday at three" and "when am I free on Thursday"."""
     plain = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"[?!.,]+(?=\s|$)", "", text.lower().replace("’", "'")))
@@ -575,6 +605,8 @@ def meant(text: str, today: date) -> Everyday | None:
     plain = re.sub(r"^(?:tell|show) me (?=what (?:i have|do i have|is on|is there)\b)", "", plain)
     plain = re.sub(r"^(?:what i have|(?:is there|do i have|have i got) (?:anything|something)(?: planned)?|anything)(?= (?:on|today|tomorrow|tonight|this|next)\b)", "what do i have", plain)
     now = datetime.now()
+    if (on_top := _overlaps(text, today)) is not None:
+        return on_top
     if (free := _free(text, now if now.date() == today else datetime.combine(today, time()))) is not None:
         return free
     if (match := _TIME_AHEAD.fullmatch(plain)) and (count := 0.5 if match["n"] == "half an" else 1 if match["n"] in ("a", "an") else int(match["n"]) if match["n"].isdigit() else _number(match["n"])):
