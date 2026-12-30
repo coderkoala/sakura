@@ -1,0 +1,8 @@
+.env
+allowlist.json
+allowlist.json.new
+persona.json
+persona.json.new
+.venv/
+venv/
+__pycache__/

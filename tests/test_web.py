@@ -607,9 +607,10 @@ class AnswerTests(WebCase):
         self.assertEqual([source["url"] for source in app.planner.ask("who leads Ruritania?").sources], [WIKI])
 
     def test_questions_about_a_changing_world(self):
-        for question in ("who is the prime minister of nepal", "latest python version", "price of gold", "weather tomorrow", "who won"):
+        for question in ("who is the prime minister of nepal", "latest python version", "price of gold", "weather tomorrow", "who won", "who painted the portrait of the president of France", "tell me the latest news", "show me the price of a poster"):
             self.assertTrue(may_be_outdated(question), question)
-        for question in ("who won the world cup in 2018", "how do I exit vim", "what is a monad", "why is the sky blue"):
+        for question in ("who won the world cup in 2018", "how do I exit vim", "what is a monad", "why is the sky blue",
+                         "Draw Winnie the Pooh as the president of China, as a cartoon", "make me a poster of the current king", "write a satirical poem about the president of France", "a picture with the weather in it"):
             self.assertFalse(may_be_outdated(question), question)
 
 

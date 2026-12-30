@@ -509,8 +509,18 @@ UNSURE = re.compile(
 )
 
 
+# Something to be made, not something to be known: "draw the president of China as a bear".
+MAKES = re.compile(
+    r"\s*(?:(?:hey |ok )?sakura,? )?(?:please |(?:can|could|would) you (?:please )?|i (?:want|need|would like|'d like) (?:you to )?)?(?:"
+    r"(?:draw|paint|sketch|illustrate)\b|"
+    r"(?:(?:make|create|generate|design|do) (?:me |us )?)?(?:an?|another|some|the|one) (?:[\w-]+ ){0,4}?(?:pictures?|images?|photos?|drawings?|paintings?|posters?|cartoons?|caricatures?|comics?|illustrations?|logos?|wallpapers?|memes?) (?:of|with|where|showing|for|about|in|that)\b|"
+    r"(?:write|make up|invent|compose|tell) (?:me |us )?(?:an?|another|some) (?:[\w-]+ ){0,3}?(?:poems?|stor(?:y|ies)|songs?|jokes?|limericks?|satires?|sketch|parod(?:y|ies)|haikus?)\b)", re.I)
+
+
 def may_be_outdated(question: str, answer: str = "") -> bool:
     """Whether an answer given from memory needs a warning. The user is told so by Sakura, whatever the model says."""
+    if MAKES.match(question):
+        return False
     if (years := re.findall(r"\b(?:19|20)\d\d\b", question)) and max(map(int, years)) <= date.today().year - 3 and re.search(r"\bwho won\b", question, re.I):
         return bool(UNSURE.search(answer))  # who won in a year long gone does not change any more
     return bool(CHANGES.search(question) or UNSURE.search(answer))
