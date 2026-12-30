@@ -8,7 +8,7 @@ from typing import Any
 
 import discord
 
-from together import NOBODY, OneText
+from widgets import NOBODY, OneText, whisper
 
 MOST, GROWS_OLD = 7, 1800.0  # petals; seconds after which a forgotten word makes room for another
 WORDS = {
@@ -59,8 +59,7 @@ class Word(discord.ui.View):
         if not await self.bot.anywhere.is_known(interaction):
             return
         if self.over or said in self.tried or len(said) not in (1, len(self.word)):
-            await interaction.response.send_message("Too late, it is over." if self.over else "That was tried already. I am not taking a petal for it." if said in self.tried else f"One letter, or a word with {len(self.word)} letters.", ephemeral=True)
-            return
+            return await whisper(interaction, "Too late, it is over." if self.over else "That was tried already. I am not taking a petal for it." if said in self.tried else f"One letter, or a word with {len(self.word)} letters.")
         self.tried.append(said)
         who = f"<@{interaction.user.id}>"
         if self.solved():
@@ -90,8 +89,7 @@ async def begin(anywhere: Any, interaction: discord.Interaction) -> None:
         return
     old = anywhere.words.get(interaction.channel_id)
     if old is not None and not old.over and time.time() - old.began < GROWS_OLD:
-        await interaction.response.send_message("One word at a time. The one above still has petals.", ephemeral=True)
-        return
+        return await whisper(interaction, "One word at a time. The one above still has petals.")
     if old is not None:
         old.close()
     word = anywhere.words[interaction.channel_id] = Word(anywhere.bot)

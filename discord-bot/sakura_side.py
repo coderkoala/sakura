@@ -15,7 +15,6 @@ from typing import Any
 SRC = Path(__file__).resolve().parents[1] / "src"
 PASSAGES = 4
 NUMBERED = 1_000_000_000  # from here on a number is that of an article: its passages have the last three digits
-A_THING = re.compile(r"\W*what(?:'?s| is| are) an? \w+\W*$", re.I)
 WHY = re.compile(r"\W*(?:why|how come|how (?:do|does|did|can)|what makes)\b", re.I)
 EMPTY = frozenset("a an the why how come what makes make made do does did can could is are was were be it its of in on to for from and or so when if we i you us me they them their our your my people always sometimes really get gets like work works have has need there that this not".split())
 WORKS = re.compile(r"how .* works?|.*\bprinciples?\b.*|fundamentals|.*\bmechanisms?\b.*|(?:theory of )?operation|modell?ing\b.*|blood flow", re.I)  # what a section is called that says how something works
@@ -57,8 +56,6 @@ class Library:
         """Passages that speak of it, each with where it is from. Empty when nothing does."""
         why = WHY.match(question)
         found = self.from_reference(question, self.reference)
-        if found and found[0]["set"] == "travel" and A_THING.match(question):  # a penguin, and not the town of Penguin
-            found = [{**each, "snippet": each["text"][:1200]} for each in self.reference.search(question, "wikipedia", 1) if each.get("named")] or found
         if not found and re.search(r"\w{3}", question):
             found = [{**each, "snippet": each["text"][:1200]} for each in self.reference.search(question, "", PASSAGES) if each.get("named")]
         if found and found[0]["set"] == "repair" and len(found[0]["snippet"]) < 200:  # only the names of guides that come near, and a friend cannot open them

@@ -9,7 +9,7 @@ from typing import Any
 import discord
 
 import play
-from together import OneText
+from widgets import NOBODY, OneText, whisper
 
 SECONDS = 300.0  # an answer to a command can be changed for 15 minutes
 
@@ -31,7 +31,7 @@ class Duel(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id in self.wanted and self.bot.allowlist.allows(interaction.user.id):
             return True
-        await interaction.response.send_message("This is between those two. You may gasp from the side. 🍿", ephemeral=True)
+        await whisper(interaction, "This is between those two. You may gasp from the side. 🍿")
         return False
 
     @discord.ui.button(label="My line", emoji="✍️", style=discord.ButtonStyle.primary)
@@ -46,13 +46,12 @@ class Duel(discord.ui.View):
 
     async def put(self, interaction: discord.Interaction, line: str) -> None:
         if not self.bot.allowlist.allows(interaction.user.id) or self.is_finished():
-            await interaction.response.send_message("Too late, the swords are put away. ⚔️", ephemeral=True)
-            return
+            return await whisper(interaction, "Too late, the swords are put away. ⚔️")
         self.lines[interaction.user.id] = " ".join(line.split())[:200]
         everybody = self.wanted <= set(self.lines)
         if everybody:
             self.stop()
-        await interaction.response.send_message("Sealed. 🤐" if everybody else "Sealed. 🤐 Until the other line is in, you can still change yours.", ephemeral=True)
+        await whisper(interaction, "Sealed. 🤐" if everybody else "Sealed. 🤐 Until the other line is in, you can still change yours.")
 
 
 async def referee(anywhere: Any, duel: Duel) -> tuple[str, Any]:
@@ -95,8 +94,7 @@ async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, to
     refused = ("With yourself? I admire it, but no." if second.id == first.id else "They are not on my list, so I do not lend them a sword. My person can let them in." if second.id != herself and not bot.allowlist.allows(second.id)
                else "One duel at a time. I only have one whistle." if here in anywhere.duels else "")
     if refused:
-        await interaction.response.send_message(refused, ephemeral=True)
-        return
+        return await whisper(interaction, refused)
     duel = Duel(bot, first, second, " ".join(topic.split())[:150] or random.choice(play.DUELS))
     styled = bot.friends.styled
     head = f"⚔️ {styled(first.id, f'<@{first.id}>')} challenges {'me' if second.id == herself else styled(second.id, f'<@{second.id}>')}!\nThe task: **{duel.task}**"
@@ -109,11 +107,10 @@ async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, to
         await interaction.response.send_message(f"{head}\nOne line each, until <t:{ends}:t>. I am the referee. I am not neutral.", view=duel,
                                                 allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[] if second.id == herself else [second]))
         await duel.wait()
-        none = discord.AllowedMentions.none()
 
         async def becomes(words: str) -> None:
             with contextlib.suppress(discord.NotFound):  # somebody deleted the message; the duel goes on
-                await interaction.edit_original_response(content=f"{head}\n{words}", view=None, allowed_mentions=none)
+                await interaction.edit_original_response(content=f"{head}\n{words}", view=None, allowed_mentions=NOBODY)
 
         if duel.declined:
             await becomes("🕊️ Called off. Nobody lost, I wrote that down.")
@@ -125,7 +122,7 @@ async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, to
         await becomes("Both lines are in. The referee puts on her glasses. 👓")
         verdict, won = await referee(anywhere, duel)
         verdict += bot.fits(interaction.guild_id or here, {first.id, second.id})
-        await interaction.followup.send(verdict[:2000], allowed_mentions=none)
+        await interaction.followup.send(verdict[:2000], allowed_mentions=NOBODY)
         bot.saw((interaction.guild_id, interaction.channel_id), f"{first.display_name} and {'I' if second.id == herself else second.display_name} fought a duel about “{duel.task}”. I was the referee. " + ("Nobody won." if won is None else f"{'I' if won.id == herself else won.display_name} won."), [first, second],
                 " ".join(f"{'I' if each.id == herself else each.display_name} wrote: “{duel.lines[each.id]}”." for each in (first, second)))
     except asyncio.CancelledError:

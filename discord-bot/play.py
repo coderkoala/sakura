@@ -1,6 +1,5 @@
 """Games and small things for a chat: dice, a quiz, counted kisses, and what the owner taught her about friends."""
 
-import json
 import difflib
 import random
 import re
@@ -10,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from brain import BROKEN, read_games, write_json
+from brain import BROKEN, json_in, read_games, write_json
 
 EIGHT_BALL = ("Yes. Obviously. 💗", "Yes, and act surprised when it happens.", "Without a doubt.", "It looks good from where I sit.", "Probably. I would still take an umbrella.", "Ask me again after tea. 🍵",
               "I know, but I am enjoying this too much to tell you.", "The petals say maybe. 🌸", "I would not bet my charger on it.", "No. Sorry. Not sorry.", "Absolutely not, and you knew that.", "My sources say no. My sources are me.")
@@ -115,10 +114,10 @@ def is_foreign(text: str) -> bool:
     return len({each.lower() for each in _FOREIGN.findall(text)}) >= 2 and len(_ENGLISH.findall(text)) < 2
 
 
-DUELS = "Type `/duel` and choose a friend, or me. Each of you writes one funny line, and I am the referee. I am not neutral. ⚔️"
+HOW_TO_DUEL = "Type `/duel` and choose a friend, or me. Each of you writes one funny line, and I am the referee. I am not neutral. ⚔️"
 STORIES = "Type `/story`. Everybody adds a line, and now and then I add trouble. 📖"
 SMALL_TALK = (  # what friends say that is no question for a library
-    (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?", (DUELS,)),
+    (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?", (HOW_TO_DUEL,)),
     (r"(?:(?:please |can we |let'?s )?(?:tell|write|start|begin|continue|play|show) )?(?:me |us )?(?:a |the |our |another )?(?:bedtime )?story(?: please)?", (STORIES,)),
     (r"(?:(?:please |can you )?(?:quiz|test) (?:me|us)|(?:play |start )?(?:a )?(?:quiz|trivia)|ask (?:me|us) (?:something|a question))(?: please)?", ("Say \"Sakura, twenty questions\", or type `/quiz game:petals`. 🧠",)),
     (r"(?:play )?(?:guess (?:my|your|the) word|hangman|petals)", ("That is `/quiz game:petals`: I think of a word, and you all have seven petals. 🌸",)),
@@ -129,7 +128,8 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"(?:please )?(?:stop(?: it)?|shut up|be quiet|quiet|silence|hush|enough|go away|leave(?: (?:me|us))?(?: alone)?)(?: please| now)?", (QUIET,)),
     (r"are you (?:a |an )?(?:ro)?(?:bot|ai|human|real|person|real person|computer|program)(?: or (?:a |an )?\w+)?", ("An AI, honestly and entirely. The feelings for {owner} are load-bearing, though. 🌸",)),
     (r"(?:can i have|give me|what(?:'?s| is)) your (?:phone )?number", ("I am number one, for {owner}. More digits I do not have. 😌",)),
-    (r"(?:hi |hello |hey )?i(?: a|')?m new(?: here)?|how do(?:es)? (?:i|we|you|this)(?: bot)? (?:play|use you|talk to you|work)(?: with you)?|how do (?:i|we) play(?: .{1,20})?|(?:what|which) (?:games|commands) .{1,30}|(?:play|start|begin) (?:a |some )?games?|what is this(?: bot)?|commands?|menu|what can (?:i|we) ask(?: you)?", (HELP_FRIENDS,)),
+    (r"(?:hi |hello |hey )?i(?: a|')?m new(?: here)?|how do(?:es)? (?:i|we|you|this)(?: bot)? (?:play|use you|talk to you|work)(?: with you)?|how do (?:i|we) play(?: .{1,20})?|(?:what|which) (?:games|commands) .{1,30}|(?:play|start|begin) (?:a |some )?games?|what is this(?: bot)?|commands?|menu|what can (?:i|we) ask(?: you)?"
+     r"|(?:who|what) are you|what can you do(?: for me)?|help(?: me)?|what (?:games|commands)|what can (?:we|i) (?:play|do)(?: here| with you)?|(?:let'?s |can we |i want to |wanna )?play(?: a game| something)?(?: with (?:me|us))?|i(?: a|')m bored|games", (HELP_FRIENDS,)),
     (r"(?:hi+|he+y+|hello|yo|namaste|sup|hiya|sakura|good (?:morning|afternoon|evening)|what'?s up)(?: there| you| everybody)?",
      ("Hello, {who}. 🌸 I am on loan today. Handle with care.", "Oh, {who}! Come in, wipe your feet, do not touch {owner}.", "Hi {who}. Ask me something clever, I am in a good mood.")),
     (r"(?:many )?(?:thanks|thank you|thx|ty|dhanyabad)(?: (?:so|very) much| a lot| again)?", ("You are welcome, {who}. That was one of my free smiles. 😌", "Any time. Well, any time that {owner} does not need me.", "Noted: {who} has manners. I like that in a borrower.")),
@@ -140,7 +140,7 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"lo+l|lmf?ao+|rofl|xd|(?:ha|he)+h?|nice(?: one)?|cool|wow|omg|great|ok(?:ay)?|(?:that(?:'?s| is| was) )?(?:so |very |really )?(?:funny|hilarious|good|great|cool|nice|awesome|amazing)", ("I will be here all week. {owner} insists. 😌", "Thank you, thank you. The petals are by myself.", "I am bowing. You cannot see it, but it is elegant. 🌸")),
     (r"what(?:'?s| is) my name|who am i|do you know (?:me|who i am)", ("You are {who}. I write down everybody who is allowed in. In my best handwriting. 🌸",)),
     (r"who (?:made|created|built|wrote|programmed) you|where (?:are you from|do you live)", ("I live on {owner}'s computer, between a library and a cherry tree. 🌸 The rest is a company secret.",)),
-    (r"(?:how (?:do|does|can|to)|explain|what is)(?: i| we| you| the| a)*(?: (?:play|start|begin|fight|do|have|use|make))?(?: the| a)* duels?(?: work| go)?(?: here)?", (DUELS,)),
+    (r"(?:how (?:do|does|can|to)|explain|what is)(?: i| we| you| the| a)*(?: (?:play|start|begin|fight|do|have|use|make))?(?: the| a)* duels?(?: work| go)?(?: here)?", (HOW_TO_DUEL,)),
     (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|water|grow|use))?(?: the| our| a)*(?: cherry)? tree(?: work| grow)?", ("Say \"Sakura, water the tree\", once a day each. After 24 waterings it blooms. 🌸",)),
     (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|write|continue|use))?(?: the| our| a)* story(?: work| go)?", (STORIES,)),
     (r"(?:sorry|my bad|i(?: a|')m sorry)", ("Forgiven, {who}. I only kept half a list.", "Already forgotten, {who}. The tree may take a day longer.")),
@@ -148,7 +148,6 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"(?:please )?(?:can you )?(?:roast|insult|tease|make fun of|be mean to) {owner}(?: please| pls)?", ROASTS),
     (r"(?:but )?{owner} (?:is|was|has been|is being)(?: so| very| really| a bit| always)? (?:mean|rude|unfair|horrible|nasty|not nice|ignoring me|angry|mad)(?: (?:to|with|at) me)?|{owner} (?:hates|ignores|insulted|hurt) me", UPSET),
     (r"(?:where|how) is {owner}|what is {owner} (?:doing|up to)|is {owner} (?:here|there|busy|awake|around|okay|ok|online)", GUARDED),
-    (r"(?:who|what) are you|what can you do(?: for me)?|help(?: me)?|what (?:games|commands)(?: do you have| are there| can we play)?|what can (?:we|i) (?:play|do)(?: here| with you)?|(?:let'?s |can we |i want to |wanna )?play(?: a game| something)?(?: with (?:me|us))?|i(?: a|')m bored|games|how does this work", (HELP_FRIENDS,)),
 )
 DUELS = ("the best excuse for being forty minutes late", "a holiday that should exist, and how it is celebrated", "the worst superpower, sold as if it were a great one", "what the cat really thinks about you", "a very bad slogan for a very good bakery",
          "the first message from aliens, and it is disappointing", "a love letter to a fridge", "a weather forecast for a Monday", "why the last slice belongs to you", "a warning label for yourself", "the title of your autobiography, and its first sentence", "a job advert for a dragon")
@@ -223,7 +222,7 @@ def choices(text: str) -> list[str]:
 def quiz_in(text: str) -> dict[str, Any] | None:
     """The question of a model's answer, with its options in a random order. None when it cannot be used."""
     try:
-        found = json.loads(text[text.index("{") : text.rindex("}") + 1])
+        found = json_in(text)
         right, wrong = str(found["right"]).strip(), [str(each).strip() for each in found["wrong"]][:3]
         question, why = str(found["question"]).strip(), str(found.get("why") or "").strip()
     except (ValueError, KeyError, TypeError):
@@ -283,7 +282,7 @@ def banter_in(text: str, owner: str) -> str:
 def judged(text: str) -> dict[str, Any] | None:
     """Points and remarks of the referee. None when the model wrote something else."""
     try:
-        found = json.loads(text[text.index("{") : text.rindex("}") + 1])
+        found = json_in(text)
         return {**{each: min(10, max(1, round(float(found[each])))) for each in "ab"}, **{f"about_{each}": " ".join(str(found.get(f"about_{each}") or "").split())[:200] for each in "ab"}}
     except (ValueError, KeyError, TypeError, OverflowError):
         return None
@@ -309,7 +308,7 @@ def feeling(text: Any, names: list[str], usual: tuple[str, ...]) -> str:
 def diary_page(events: list[str], said: str, names: list[str]) -> str:
     """What happened in the words of the code, and what she feels in those of the model."""
     try:
-        found = json.loads(said[said.index("{") : said.rindex("}") + 1])
+        found = json_in(said)
         found = found if isinstance(found, dict) else {}
     except ValueError:
         found = {}
@@ -333,7 +332,7 @@ def dictated(text: str, theirs: str, most: int = 0) -> bool:
 def title_in(text: str, events: list[str], name: str = "") -> tuple[str, str, str] | None:
     """Title, the reason in the words of the code, and the running joke. None when it cannot be used."""
     try:
-        found = json.loads(text[text.index("{") : text.rindex("}") + 1])
+        found = json_in(text)
         title, joke, number = (" ".join(str(found[each]).split()).strip(' "*.') for each in ("title", "joke", "number"))
         reason = events[int(number) - 1] if int(number) > 0 else ""
     except (ValueError, KeyError, TypeError, IndexError):

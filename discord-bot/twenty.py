@@ -15,7 +15,7 @@ import discord
 from brain import ModelError, answer_in, request_for, thinks_for
 from play import pick
 from things import THINGS
-from together import NOBODY, OneText
+from widgets import NOBODY, OneText, whisper
 
 log = logging.getLogger("bot")
 MOST, GROWS_OLD, SHOWN = 20, 1800.0, 8  # questions; seconds after which a forgotten game makes room; lines on the page
@@ -102,8 +102,7 @@ class Twenty(discord.ui.View):
         if not await self.bot.anywhere.is_known(interaction):
             return
         if refused := self.refuses(interaction.user.id, text):
-            await interaction.response.send_message(refused, ephemeral=True)
-            return
+            return await whisper(interaction, refused)
         await interaction.response.defer()  # the model takes a second or two
         said = await self.answer(interaction, interaction.user, text)
         if said and not self.last:
@@ -238,8 +237,7 @@ async def begin(anywhere: Any, interaction: discord.Interaction) -> None:
     if not await anywhere.is_known(interaction) or not await anywhere.may_ask(interaction):
         return
     if (game := new(anywhere, interaction)) is None:
-        await interaction.response.send_message("I am thinking of something already. Ask: \"Sakura, is it alive?\"", ephemeral=True)
-        return
+        return await whisper(interaction, "I am thinking of something already. Ask: \"Sakura, is it alive?\"")
     await interaction.response.send_message(game.show(), view=game, allowed_mentions=NOBODY)
 
 

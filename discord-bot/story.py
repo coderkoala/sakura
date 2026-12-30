@@ -5,7 +5,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from brain import read_games, write_json
+from brain import Kept
 
 MOST_LINES = 40
 TWIST_AFTER = 2  # lines of people since her last one
@@ -26,12 +26,11 @@ MOST_DONE = 5
 LAST_WORDS = "And if nobody has turned off the light, it is still on. The end."
 
 
-class Stories:
+class Stories(Kept):
     """One story for each channel. It is written down, so it goes on after a restart."""
 
     def __init__(self, path: Path):
-        self.path = path
-        self.kept: dict[str, list[dict[str, Any]]] = read_games(path, lambda _name, lines: lines and all(isinstance(each["text"], str) and (_name.startswith("done-") or each["name"] and each["who"] >= 0) for each in lines))
+        super().__init__(path, lambda _name, lines: lines and all(isinstance(each["text"], str) and (_name.startswith("done-") or each["name"] and each["who"] >= 0) for each in lines))
 
     def at(self, channel: int) -> list[dict[str, Any]]:
         return list(self.kept.get(str(channel), ()))
@@ -40,8 +39,7 @@ class Stories:
         new = {**self.kept, str(channel): lines}
         if not lines:
             new.pop(str(channel))
-        write_json(self.path, new)
-        self.kept = new
+        self.write(new)
 
     def add(self, channel: int, who: int, name: str, text: str) -> list[dict[str, Any]]:
         lines = [*self.at(channel), {"who": who, "name": name[:40], "text": " ".join(text.split())[: 300 if who else 600]}]
@@ -54,8 +52,7 @@ class Stories:
         for old in [each for each in new if each.startswith("done-")][: 1 - MOST_DONE]:
             new.pop(old)
         new[f"done-{which}"] = [{"text": text}]
-        write_json(self.path, new)
-        self.kept = new
+        self.write(new)
         return which
 
     def done(self, which: str) -> str:

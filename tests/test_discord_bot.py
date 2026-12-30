@@ -1,6 +1,7 @@
 """The Discord bot: who gets an answer, what is remembered, and long answers. The part that knows Discord is tested when discord.py is there."""
 
 import asyncio
+import contextlib
 import importlib.util
 import json
 import os
@@ -26,6 +27,16 @@ def load(name):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def clock_is(clock):
+    """Another `datetime` in every part of the bot that asks for the time on Discord."""
+    parts = [sys.modules[name] for name in ("newyear", "newsroom", "together", "alarms", "talking", "bot")]
+    several = contextlib.ExitStack()
+    for part in parts:
+        if hasattr(part, "datetime"):
+            several.enter_context(mock.patch.object(part, "datetime", clock))
+    return several
 
 
 brain = load("brain")
@@ -156,12 +167,14 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
-        load("together")
+        for name in ("widgets", "newyear", "newsroom", "together"):
+            load(name)
         load("petals")
         load("twenty")
         load("duel")
         load("anywhere")
         self.cards = load("cards")
+        self.alarms, self.talking, self.orders = load("alarms"), load("talking"), load("orders")
         self.module = load("bot")
         self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
         self.bot._connection.user = SimpleNamespace(id=SELF)
@@ -257,7 +270,7 @@ class BotTests(Here):
         self.assertIn("Be short.", self.say("!persona")[0])
 
     def knows(self, *passages):
-        self.bot.library = SimpleNamespace(look=lambda question: list(passages))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: list(passages))
 
     def test_friends_only_hear_what_the_library_says(self):
         for reply in ("NOTHING", "Nothing.", "**NOTHING**", "SHORT NOTHING"):
@@ -764,7 +777,7 @@ class BotTests(Here):
         self.assertIn("pirate", self.bot.voice["instructions"])
 
     def test_a_friend_may_be_polite(self):
-        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no encyclopedia for this"))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no encyclopedia for this"))
         for text in ("hi Sakura", "Sakura", "thanks Sakura! 🌸", "Sakura good night", "how are you?", "do you like me?", "who are you?", "what can we play?", "I'm bored", "Sakura you are cute", "sorry!", "tell me a joke", "where is my person?"):
             [said] = self.say(text, FRIEND)
             self.assertNotIn(said, [each.format(owner="my person") for each in brain.NOTHING_FOUND], text)
@@ -795,7 +808,7 @@ class BotTests(Here):
             self.bot.pings.set.clear()
             for at, words in ((3, "bad"), (2, "good")):
                 self.bot.pings.add(now.timestamp() - at, words, 0, [OWNER])
-            for number in range(self.module.GIVES_UP + 2):
+            for number in range(self.alarms.GIVES_UP + 2):
                 try:
                     asyncio.run(self.bot.ring(now + timedelta(seconds=31 * number)))
                 except self.module.discord.HTTPException:
@@ -851,7 +864,7 @@ class BotTests(Here):
         self.assertNotIn("octopus", (self.folder / "day.json").read_text())
 
     def test_odd_questions_of_friends(self):
-        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library answers this"))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no library answers this"))
         self.says = "The bear. It has better hugs."
         for text in ("who would win, a bear or a shark?", "cats or dogs?", "Sakura, would you rather fly or swim?", "what if the moon was made of cheese?", "what is your favourite soup?"):
             self.assertIn(self.says, self.say(text, FRIEND)[0], text)
@@ -869,7 +882,7 @@ class BotTests(Here):
         for reply in ("BOOKS", "A shark has 300 teeth.", ""):
             looked, self.says = [], reply
             self.bot.missed.clear()
-            self.bot.library = SimpleNamespace(look=lambda question: looked.append(question) or [])
+            self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: looked.append(question) or [])
             self.assertIn(self.say("should I eat this mushroom?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
             self.assertEqual(len(looked), 1, "the library has the last word")
         for text in ("Is Pluto a planet or a dwarf planet?", "what is tea?", "when was Ada Lovelace born?", "who is best known for the theory of evolution?", "do you know who built the Eiffel Tower?"):
@@ -998,7 +1011,7 @@ class BotTests(Here):
             self.assertIsNone(play.GREETS.fullmatch(text), text)
 
     def test_a_friend_just_talks(self):
-        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library for this"))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no library for this"))
         self.says = "Oh no. Tea helps."
         self.assertEqual(self.say("Sakura, I had a bad day", FRIEND, guild=1), [self.says], "and no joke about being borrowed after it")
         self.assertEqual(self.bot.day.page(time.time())[0], ["name2 told me something, and I listened."])
@@ -1023,7 +1036,7 @@ class BotTests(Here):
 
     def test_what_a_follow_up_is_about(self):
         looked = []
-        self.bot.library = SimpleNamespace(look=lambda question: looked.append(question) or ["Something."])
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: looked.append(question) or ["Something."])
         for text in ("how old is the universe?", "and how do we know that?", "how deep is the sea?"):
             self.say(text, FRIEND)
         self.assertEqual(looked, ["how old is the universe?", "how old is the universe?", "how deep is the sea?"])
@@ -1088,7 +1101,7 @@ class BotTests(Here):
             def now(cls, tz=None):
                 return at + timedelta(seconds=2)
 
-        with mock.patch.object(self.bot, "get_channel", lambda _which: place), mock.patch.object(self.module, "datetime", Clock), mock.patch.object(sys.modules["together"], "datetime", Clock):
+        with mock.patch.object(self.bot, "get_channel", lambda _which: place), clock_is(Clock):
             asyncio.run(self.bot.ring(at + timedelta(seconds=2)))
             asyncio.run(self.bot.ring(at + timedelta(minutes=30)))
         place.send.assert_awaited_once()
@@ -1105,7 +1118,7 @@ class BotTests(Here):
     # a new friend, and a bad evening
 
     def test_a_new_friend_who_types_in_a_hurry(self):
-        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library answers this"))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no library answers this"))
         for text, part in (("Sakura halp", "/duel"), ("Sakura start a duel", "/duel"), ("Sakura quiz me", "twenty questions"), ("sakura how do i play", "/tree"), ("Sakura story", "/story"), ("sakura, stop", "Quiet"), ("Sakura who won", "/scores"),
                            ("Sakura i give up", "somebody who likes you"), ("Sakura, hola, ¿cómo estás?", "¡Hola, name2"), ("Sakura, wie geht es dir?", "Hallo, name2"), ("Sakura नमस्ते", "नमस्ते, name2"), ("Sakura watre teh tree", "cherry tree"), ("Sakura twenty qestions", "20 left")):
             [said] = self.say(text, FRIEND, guild=SimpleNamespace(id=9))
@@ -1138,7 +1151,7 @@ class BotTests(Here):
         self.assertEqual((play.MISSED in said[:2], said[2]), (False, play.MISSED))
 
     def test_a_repair_guide_for_a_friend(self):
-        self.bot.library = SimpleNamespace(guide=lambda question: ["[repair: Dishwasher Not Draining]\nCut the power first."], look=lambda question: self.fail("the guide is enough"))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", guide=lambda question: ["[repair: Dishwasher Not Draining]\nCut the power first."], look=lambda question: self.fail("the guide is enough"))
         self.says = "Cut the power first."
         self.assertEqual(self.say("my dishwasher is not draining", FRIEND), ["Cut the power first.\n-# iFixit guide: Dishwasher Not Draining"])
         self.assertIn(brain.REPAIR, self.asked[-1][2])
@@ -1147,7 +1160,7 @@ class BotTests(Here):
 
     def test_a_question_in_another_language(self):
         looked = []
-        self.bot.library = SimpleNamespace(look=lambda question: looked.append(question) or ["[wikipedia: Cat]\nCats purr."])
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: looked.append(question) or ["[wikipedia: Cat]\nCats purr."])
         self.says = "why do cats purr?"
         self.say("warum schnurren Katzen?", FRIEND)
         self.assertEqual(looked, ["why do cats purr?"])
@@ -1182,12 +1195,12 @@ class BotTests(Here):
         self.assertEqual((self.bot.anywhere.twenty, self.bot.day.thinking), ({}, {}))
 
     def test_a_form_from_before_a_restart(self):
-        together, (shown, call) = sys.modules["together"], self.called(FRIEND)
+        widgets, (shown, call) = sys.modules["widgets"], self.called(FRIEND)
         call.type = self.module.discord.InteractionType.modal_submit
         call.data = {"custom_id": "one:00000000:11111111", "components": [{"type": 1, "components": [{"value": "more tea"}]}]}
         asyncio.run(self.bot.on_interaction(call))
         self.assertIn("more tea", shown[0][0])
-        self.assertFalse(together.is_old(f"one:{together.BOOT}:11111111"))
+        self.assertFalse(widgets.is_old(f"one:{widgets.BOOT}:11111111"))
 
     def test_where_she_may_not_write(self):
         self.bot.converse = mock.AsyncMock(side_effect=lambda message: (_ for _ in ()).throw(self.module.discord.Forbidden(SimpleNamespace(status=403, reason=""), "no")))
@@ -1213,7 +1226,7 @@ class BotTests(Here):
             return "Tea."
 
         self.bot.ask_model = slow
-        with mock.patch.object(self.module, "SAYS_WAIT", 0.01):
+        with mock.patch.object(self.talking, "SAYS_WAIT", 0.01):
             said = self.say("what is tea?", FRIEND)
         self.assertEqual((len(said), "One moment" in said[0], said[1]), (2, True, "Tea."))
         with mock.patch.object(sys.modules["anywhere"], "GAMES_WAIT", 0.01):
@@ -1301,7 +1314,7 @@ class BotTests(Here):
         self.bot.pings.add(datetime(2027, 1, 1).timestamp(), "the new year", 5, [], count=True)
         self.bot.get_channel = lambda _: None
         self.bot.fetch_channel = mock.AsyncMock(return_value=SimpleNamespace(guild=SimpleNamespace(id=9), send=send))
-        with mock.patch.object(sys.modules["together"], "datetime", mock.Mock(wraps=datetime, now=lambda: now)):
+        with clock_is(mock.Mock(wraps=datetime, now=lambda: now)):
             for _ in range(2):
                 asyncio.run(self.bot.ring(now))
         self.assertEqual((len(sent), self.told), (1, []))
@@ -1315,9 +1328,9 @@ class BotTests(Here):
         """The clock of the bot stands at this moment."""
         clock = mock.Mock(wraps=datetime, now=lambda: moment)
         clock.fromtimestamp, clock.side_effect = datetime.fromtimestamp, datetime
-        for patch in (mock.patch.object(sys.modules["together"], "datetime", clock), mock.patch.object(self.module, "datetime", clock), mock.patch.object(time, "time", moment.timestamp)):
-            patch.start()
-            self.addCleanup(patch.stop)
+        for patch in (clock_is(clock), mock.patch.object(time, "time", moment.timestamp)):
+            patch.__enter__()
+            self.addCleanup(patch.__exit__, None, None, None)
 
     def pressed(self, name, who=FRIEND, text=None, values=None):
         """A button by its name, and what is written in its form. What was said, and the page."""
@@ -1438,7 +1451,7 @@ class BotTests(Here):
                 each.cancel()
             await bot.http_session.close()
 
-        with mock.patch.object(self.module, "RINGS_EVERY", 0.05), mock.patch.object(self.module, "LOOKS_EVERY", 0.05):
+        with mock.patch.object(self.alarms, "RINGS_EVERY", 0.05), mock.patch.object(self.alarms, "LOOKS_EVERY", 0.05):
             asyncio.run(start())
         self.assertEqual((sum("calendar tea" in each for each in sent), len(sent)), (1, 2))
 
@@ -1503,7 +1516,7 @@ class BotTests(Here):
         self.assertEqual(hand_in(FRIEND, "i want to die"), play.HELD)
         self.assertEqual(len(self.told), 1, "the owner hears of each line once")
         self.assertNotIn("moon", self.newspaper(), "it waits for the next edition")
-        with mock.patch.object(time, "time", lambda: start + post.WEEK + 60), mock.patch.object(sys.modules["together"], "datetime", mock.Mock(wraps=datetime, now=lambda: datetime.fromtimestamp(start + post.WEEK + 60))):
+        with mock.patch.object(time, "time", lambda: start + post.WEEK + 60), clock_is(mock.Mock(wraps=datetime, now=lambda: datetime.fromtimestamp(start + post.WEEK + 60))):
             page = self.newspaper()
             self.assertIn(": The \\*moon\\* owes me money.", page)
             self.assertIn("Edition 2", page)
@@ -1512,7 +1525,7 @@ class BotTests(Here):
             asyncio.run(together.strike(call, which))
             self.assertIn("Only my person", shown[0][0])
             self.assertIn("Taken", hand_in(FRIEND, "Late line."))
-            self.assertIn("Late line", sys.modules["together"].Desk(bot, 9).words())
+            self.assertIn("Late line", sys.modules["newsroom"].Desk(bot, 9).words())
             [late] = bot.post.at(9)["lines"]
             shown, call = self.called(OWNER)
             call.message = SimpleNamespace(content="A line")
@@ -1664,7 +1677,7 @@ class BotTests(Here):
         self.assertEqual(self.bot.friends.counts["box"][str(FRIEND)], 2, "who opens it is named, without having looked")
 
     def test_the_turn_of_the_year(self):
-        module, guild = sys.modules["together"], SimpleNamespace(id=9)
+        guild = SimpleNamespace(id=9)
 
         class Clock(datetime):
             at = datetime(2026, 7, 1, 20)
@@ -1697,7 +1710,7 @@ class BotTests(Here):
         self.addCleanup(time.tzset)
         self.addCleanup(lambda: os.environ.pop("TZ") if before is None else os.environ.update(TZ=before))
         zone("UTC")
-        with mock.patch.object(module, "datetime", Clock), mock.patch.object(self.module, "datetime", Clock):
+        with clock_is(Clock):
             self.assertIn("on 31 December", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
             self.assertIn("too early", press("wish")[0][0])
             self.assertNotIn("year:", str(self.bot.can(9).to_components()))
@@ -1750,7 +1763,7 @@ class BotTests(Here):
             self.assertFalse(self.module.NEW_YEAR.fullmatch(text), text)
 
     def test_small_things_that_friends_say(self):
-        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library for this"))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no library for this"))
         for text in ("Sakura, what's my name?", "what is my name", "who am I?"):
             self.assertIn("name2", self.say(text, FRIEND)[0])
         for text in ("Sakura write my homework about the French revolution", "Sakura, can you do my essay please?", "sakura finish the assignment for me"):
@@ -1909,7 +1922,7 @@ class BotTests(Here):
             self.assertTrue(shown[0][1]["ephemeral"])
 
     def test_a_duel_against_her_and_without_a_model(self):
-        self.says = self.module.ModelError("away")
+        self.says = brain.ModelError("away")
         shown, _edits, _hidden = self.fight(self.bot.user, [(FRIEND, "A dragon, part time.")], who=FRIEND)
         self.assertIn("challenges me", shown[0][0])
         self.assertIn("lost her glasses", shown[1][0], "no invented points")
@@ -1923,7 +1936,7 @@ class BotTests(Here):
 
     def test_she_remembers_what_happened_and_nothing_else(self):
         mina = SimpleNamespace(id=FRIEND, display_name="Mina")
-        self.bot.library = SimpleNamespace(look=lambda question: ["[wikipedia: Duel]\nA fight."])
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: ["[wikipedia: Duel]\nA fight."])
 
         def asks(text, who=OWNER, channel=70):
             self.say(text, who, guild=1, channel=channel, mentions=[self.bot.user])
@@ -1939,7 +1952,7 @@ class BotTests(Here):
             self.assertNotIn("A fight.", said)
         self.assertNotIn("goose", asks("who won the duel?", channel=71), "what happened elsewhere is not told here")
         self.assertIn("A fight.", asks("what is a duel?"))
-        self.bot.library = SimpleNamespace(look=lambda question: self.fail("not for the library"))
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("not for the library"))
         self.say("Sakura, I am bored", guild=1, channel=71)
         self.knows("Something.")
         self.assertIn("Something.", asks("can you tell me about octopuses?"))
@@ -2114,19 +2127,19 @@ class BotTests(Here):
         self.assertEqual((len(sent), self.bot.questions.kept), (3, {}))
 
     def test_help_is_short_and_for_the_one_who_asks(self):
-        self.assertLess(len(self.module.HELP), 1500)
+        self.assertLess(len(self.orders.HELP), 1500)
         self.assertLess(len(play.HELP_FRIENDS), 900)
         self.assertNotIn("/private", self.say("Sakura help", FRIEND)[0])
         self.assertNotIn("!approve", self.bot.help_for(FRIEND))
         self.assertIn("!approve", self.say("!help")[0])
         self.assertEqual(self.say("!help friends"), [self.bot.help_for(FRIEND)])
         self.assertIn("!listen", self.say("!help setup")[0])
-        named = set(__import__("re").findall(r"`/(\w+)", self.module.HELP))
+        named = set(__import__("re").findall(r"`/(\w+)", self.orders.HELP))
         there = {each.name for each in self.bot.anywhere.tree.get_commands() if isinstance(each, self.module.discord.app_commands.Command)}
         self.assertEqual(named ^ there, {"help"}, "every command is in it, and none that is gone")
 
     def test_her_own_duels_are_no_sword_fights(self):
-        self.bot.library = SimpleNamespace(look=lambda question: ["[wikipedia: Duel]\nA duel is a fight with swords."])
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: ["[wikipedia: Duel]\nA duel is a fight with swords."])
         self.say("Mina beat me in the dragon duel", guild=1, channel=8, mentions=[self.bot.user])
         self.assertNotIn("swords", self.asked[-1][2])
         self.assertIn("one silly line", self.asked[-1][2])
@@ -2297,7 +2310,7 @@ class BotTests(Here):
         self.assertEqual(looked, ["who won the cup?"])
 
     def test_when_the_model_does_not_answer(self):
-        self.says = self.module.ModelError("status 500: secret details")
+        self.says = brain.ModelError("status 500: secret details")
         [answer] = self.say("hi")
         self.assertNotIn("secret", answer)
         self.assertEqual(self.bot.memory.before(5), [])
@@ -2316,7 +2329,7 @@ class BotTests(Here):
             return asyncio.run(self.module.Bot.ask_model(self.bot, [], "well?", ""))
 
         self.assertEqual(server((200, ""), (200, "Yes.")), "Yes.")
-        with self.assertRaises(self.module.ModelError):
+        with self.assertRaises(brain.ModelError):
             server((200, ""), (200, ""), (200, "Yes."))
         self.assertEqual((server((400, "unknown field"), (200, "Yes.")), self.got), ("Yes.", [True, False]), "another server gets a plain request")
         self.assertEqual((server((200, "Yes.")), self.got), ("Yes.", [False]))
@@ -2324,7 +2337,7 @@ class BotTests(Here):
     def test_what_discord_gets_of_the_games_is_valid(self):
         async def run():
             fight = sys.modules["duel"].Duel(self.bot, SimpleNamespace(id=OWNER), SimpleNamespace(id=FRIEND), "x" * 150)
-            return fight.to_components(), sys.modules["together"].OneText("One line. Make it count", fight.task, fight.put).to_dict(), self.bot.can(1).to_components()
+            return fight.to_components(), sys.modules["widgets"].OneText("One line. Make it count", fight.task, fight.put).to_dict(), self.bot.can(1).to_components()
 
         buttons, form, can = asyncio.run(run())
         self.assertEqual(len(buttons[0]["components"]), 2)

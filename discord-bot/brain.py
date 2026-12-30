@@ -176,6 +176,23 @@ def read_games(path: Path, good: Any) -> dict[str, Any]:
     return kept
 
 
+class Kept:
+    """One file of the games. `kept` changes only once it is on the disk."""
+
+    def __init__(self, path: Path, good: Any):
+        self.path = path
+        self.kept: dict[str, Any] = read_games(path, good)
+
+    def write(self, new: dict[str, Any]) -> None:
+        write_json(self.path, new)
+        self.kept = new
+
+
+def json_in(text: str) -> Any:
+    """What stands between the first and the last brace of a model's answer. A ValueError when that is nothing."""
+    return json.loads(text[text.index("{") : text.rindex("}") + 1])
+
+
 def fits(good: Any, name: str, value: Any) -> bool:
     try:
         return bool(good(name, value))

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from brain import read_games, write_json
+from brain import Kept
 
 WEEK, DAY = timedelta(days=7).total_seconds(), 86400
 KEPT, ANSWERS = 21 * DAY, 7 * DAY  # how long a promise waits for its friend, and how long her question waits for an answer
@@ -37,16 +37,14 @@ def a_word(text: str) -> str:
     return said if re.fullmatch(r"[^\W\d_]{2,20}(?:-[^\W\d_]{2,12})?", said) else ""
 
 
-class January:
+class January(Kept):
     def __init__(self, path: Path):
-        self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_games(path, sound)
+        super().__init__(path, sound)
 
     def write(self, new: dict[str, dict[str, Any]]) -> None:
         new = {place: one for place, one in new.items() if any(one.values())}
         if new != self.kept:
-            write_json(self.path, new)
-            self.kept = new
+            super().write(new)
 
     def at(self, place: int) -> dict[str, Any]:
         return {"promises": {}, "words": {}, "votes": {}, "chosen": {}, **self.kept.get(str(place), {})}

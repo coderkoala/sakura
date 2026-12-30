@@ -1,0 +1,397 @@
+"""How an answer comes about: from the assistant for the owner, from the libraries for friends, and the model behind both. A part of the bot."""
+
+import asyncio
+import contextlib
+import io
+import json
+import logging
+import random
+import re
+import tempfile
+import time
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import aiohttp
+import discord
+
+import play
+import sakura_side
+import voice
+from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, WITH_GIFS, answer_in, days, gif_in, pieces, request_for, take_gif, thinks_for, wanted_gif
+from widgets import NOBODY
+
+log = logging.getLogger("bot")
+GIPHY = "https://api.giphy.com/v1/gifs/search"
+MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server says that it is loading
+SAYS_WAIT = 12.0  # seconds until a friend hears that it takes longer
+MOST_SOUND = 20_000_000  # bytes of a voice message
+IF_ONLY = re.compile(r"\W*(?:(?:and|or|but|so) )?(?:what )?(?:if|with|when)(?: we are| there are| it is|'s)?(?: only| just)? (?P<people>\d{1,2})(?: of us| people| friends| persons)*(?: pay| share| split(?: it)?| come| are here)?\W*", re.I)
+ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
+SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b", re.I)  # nothing that a search engine should hear
+LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|explain|teach|remind) (?:to )?(?:me|us)\b|^do you know\b|^what do you know\b|\bfor me\b", re.I)
+POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
+FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
+SETS = {"repair": "iFixit guide", "wikipedia": "Wikipedia", "medicine": "Wikipedia on medicine", "travel": "Wikivoyage"}
+
+
+def source_of(answer: str, passages: list[str]) -> str:
+    """Where it is from, when the answer itself does not say so."""
+    found = re.match(r"\[(\w+): ([^\n]+)\]", passages[0]) if passages else None
+    if not found or found[1] not in SETS or re.search(r"\b(?:wikipedia|ifixit|wikivoyage)\b", answer, re.I) and found[1] != "repair":
+        return ""
+    return f"\n-# {SETS[found[1]]}: {found[2].partition(', ')[0]}"
+
+
+class Talking:
+    async def converse(self, message: discord.Message) -> None:
+        mine, called = message.author.id == self.settings.owner, await self.is_for_me(message)
+        aloud, question = voice.wanted(self.without_me(message.content))
+        quick = not mine and question and not aloud and self.at_once(message.author, question, self.last.get(message.channel.id, ""))
+        if quick:
+            self.last[message.channel.id] = quick
+            self.saw_talk((message.guild, message.channel.id), message.author, question, quick)
+            await self.reply(message, quick)
+            return
+        if not mine and not self.asked.take(message.author.id, now := time.time()):
+            await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(message.author.id, now)))
+            return
+        async with message.channel.typing(), self.turns[message.channel.id]:  # one after the other, or the answers get mixed up; who waits sees that she has heard them
+            if not self.allowlist.allows(message.author.id):  # revoked while waiting
+                return
+            gif, files = "", []
+            try:
+                if mine and not question and (heard := await self.listen(message)):
+                    await message.channel.send(pieces(f"🎙️ I heard: {heard}")[0])
+                    aloud, question = True, heard  # who speaks wants to hear
+                if question:
+                    soon = None if mine else asyncio.create_task(self.patience(message))
+                    try:
+                        answer, gif, files = await self.answer(message, question, mine, aloud)
+                    finally:
+                        if soon:
+                            soon.cancel()
+                    if called and not (mine and self.places.has("assistant", message.channel.id)):
+                        self.saw_talk((message.guild, message.channel.id), message.author, question, answer)
+                elif aloud and message.channel.id in self.last:
+                    answer = self.last[message.channel.id]
+                elif not called:
+                    return  # a picture for the others
+                else:
+                    aloud, answer = False, "I have said nothing yet that I could say again. Ask me something, with \"vm\"." if aloud else f"Yes? I can read text{', and hear your voice messages' if mine else ', but I cannot see pictures or hear voice messages'}."
+                self.last[message.channel.id] = answer
+                if aloud and answer:
+                    whole, written = voice.is_all_heard(answer), answer
+                    if not whole:  # the sound of a long one takes a while, and nobody has to wait for the words
+                        for number, piece in enumerate(pieces(answer)):
+                            await (message.channel.send(piece) if number else self.reply(message, piece))
+                        written = ""
+                    problem = await self.say(message, answer)
+                    answer = f"{written}\n-# {problem}".strip() if problem else written if problem == "" else ""
+            except ModelError as exc:
+                log.warning("No answer from the language model: %s", exc)
+                await self.reply(message, "The language model does not answer right now. Try again in a while." if mine else "My head does not answer right now. Try again in a few minutes.")
+                return
+            for number, piece in enumerate([*pieces(answer), *([gif] if gif else [])]):
+                await (message.channel.send(piece) if number else self.reply(message, piece))
+            for each in files:
+                await message.channel.send(file=discord.File(each))
+
+    async def patience(self, message: discord.Message) -> None:
+        """A friend waits for a model that is waking up. After a while she says so, once."""
+        await asyncio.sleep(SAYS_WAIT)
+        with contextlib.suppress(discord.HTTPException):
+            await message.channel.send("One moment, my head is still warming up. ⏳")
+
+    async def reply(self, message: discord.Message, text: str, **more: Any) -> None:
+        """An answer under the message, or simply in the channel when that message was deleted meanwhile."""
+        try:
+            await message.reply(text, mention_author=False, **more)
+        except discord.HTTPException as exc:
+            if exc.status not in (400, 404):
+                raise
+            await message.channel.send(text, **more)
+
+    async def not_allowed(self, message: discord.Message) -> None:
+        """Somebody called her where she may not write. The owner hears of it, once a day for each channel."""
+        now, where = time.time(), message.channel.id
+        if message.guild is None or now - self.mute.get(where, 0.0) < 86400:
+            return
+        self.mute[where] = now
+        with contextlib.suppress(discord.HTTPException):
+            await self.to_owner(f"🤐 Somebody called me in <#{where}>, and Discord does not let me write there. I need **View Channel**, **Send Messages** and **Read Message History** in it.", allowed_mentions=NOBODY)
+
+    async def listen(self, message: discord.Message) -> str:
+        """The owner's voice message, written down on this computer."""
+        sound = next((each for each in message.attachments if (each.content_type or "").startswith("audio/") and each.size <= MOST_SOUND), None)
+        if sound is None or self.assistant is None:
+            return ""
+        with tempfile.TemporaryDirectory(prefix="sakura-heard-") as folder:
+            kept = Path(folder) / f"heard{Path(sound.filename).suffix.lower() if re.fullmatch(r'[.][a-z0-9]{2,4}', Path(sound.filename).suffix.lower()) else '.ogg'}"
+            await sound.save(kept)
+            try:
+                return await asyncio.get_running_loop().run_in_executor(self.assistant.thread, self.assistant.heard, kept)
+            except Exception as exc:
+                log.warning("The voice message could not be understood: %s", exc)
+                return ""
+
+    async def say(self, message: discord.Message, text: str) -> str | None:
+        """Send it as a voice message, or as a sound file where Discord does not allow one. None when it went, or else what to say about it."""
+        try:
+            sound, seconds, waves = await asyncio.to_thread(voice.message, text)
+        except Exception as exc:
+            log.warning("No voice: %s", exc)
+            return voice.excuse(exc, message.author.id == self.settings.owner)
+        about = {"flags": 1 << 13, "attachments": [{"id": "0", "filename": "voice-message.ogg", "duration_secs": seconds, "waveform": waves}],
+                 "message_reference": {"message_id": str(message.id), "fail_if_not_exists": False}, "allowed_mentions": {"parse": []}}
+        form = [{"name": "payload_json", "value": json.dumps(about)}, {"name": "files[0]", "value": sound, "filename": "voice-message.ogg", "content_type": "audio/ogg"}]
+        try:  # discord.py has no way of its own for this yet
+            await self.http.request(discord.http.Route("POST", "/channels/{channel_id}/messages", channel_id=message.channel.id), form=form)
+            return None
+        except discord.HTTPException as exc:
+            log.info("No voice message here (%s), a sound file instead", exc)
+        try:
+            await message.channel.send(file=discord.File(io.BytesIO(sound), "sakura.ogg"))
+            return None
+        except discord.HTTPException as exc:
+            log.warning("No sound file either: %s", exc)
+            return "Discord does not take my voice here, so I write."
+
+    async def answer(self, message: discord.Message, question: str, mine: bool, aloud: bool) -> tuple[str, str, list[Path]]:
+        """The words, the address of a GIF and pictures she drew. Each may be empty."""
+        if mine and (words := wanted_gif(question)):
+            gif = await self.find_gif(words)
+            return "" if gif else "I found no GIF for that." if self.settings.giphy_key else "For GIFs I need a GIPHY_API_KEY in .env.", gif, []
+        if mine and self.has_all_of_her(message):
+            said = await self.assist_with(message.channel.id, question, aloud, lambda card: self.ask_owner(message, card), lambda card: self.tell_owner(message, card))
+            return said.text, "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
+        return *await self.talk(message, question, mine), []
+
+    async def assist_with(self, conversation: int, question: str, aloud: bool, ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
+        """Sakura herself, with the owner's calendar, notes and tools. Only ever called for the owner, and only with their own words."""
+        helper = self.assistant
+        assert helper is not None
+        return await self.on_thread(lambda approve, refuse: helper.ask(conversation, question, aloud, approve, refuse), ask, tell)
+
+    async def on_thread(self, work: Callable[..., sakura_side.Said], ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
+        """Work for the owner in the thread of the assistant. What it wants to change is asked here."""
+        assert self.assistant is not None
+        loop = asyncio.get_running_loop()
+
+        def approve(card: str) -> bool:
+            return asyncio.run_coroutine_threadsafe(ask(card), loop).result()
+
+        def refuse(card: str) -> None:
+            asyncio.run_coroutine_threadsafe(tell(card), loop).result()
+
+        try:
+            said = await loop.run_in_executor(self.assistant.thread, work, approve, refuse)
+            return said if said.text else sakura_side.Said("Done.", said.pictures)
+        except discord.HTTPException:
+            raise
+        except Exception as exc:  # a fault in Sakura must not end the bot
+            log.exception("Sakura failed")
+            return sakura_side.Said(f"Something went wrong inside me ({type(exc).__name__}). The reason is in the terminal.")
+
+    def at_once(self, author: Any, question: str, before: str = "") -> str:
+        """What a friend hears without a model and without a book. It counts for nothing in their hour."""
+        owner, who = self.settings.owner_name, author.display_name
+        named = self.friends.styled(author.id, who) if random.random() < 0.5 else who
+        if play.HEAVY.search(question):
+            return play.HELD
+        if before.startswith(play.UNPLUG) and play.IS_IT_SAFE.fullmatch(question):
+            return "It can be, yes. Leave it unplugged, and let somebody look at it who repairs such things. A new one is cheaper than a fire. 🌸"
+        if shared := sakura_side.evenly(question):
+            self.shared[author.id] = shared[1]
+        elif (fewer := IF_ONLY.fullmatch(question)) and author.id in self.shared and int(fewer["people"]) > 1:
+            question = f"split {self.shared[author.id]} between {fewer['people']} people"
+        if re.fullmatch(r"\W*(?:and )?(?:another|one more|more)(?: one)?(?: please| pls)?\W*", question, re.I) and before in play.JOKES:
+            question = "tell me a joke"
+        if self.library is not None and (said := self.library.counted(question)) and said != question:
+            return said
+        if said := play.small_talk(question, named, owner) or play.small_talk(play.meant(question), named, owner):
+            return said
+        if play.MIXES.match(question):
+            return play.POISON
+        if play.CHORES.search(question):
+            return play.pick(play.REFUSES)
+        if play.personal(question, owner) and not play.ASKS_GAMES.search(question):
+            return play.pick(play.GUARDED).format(owner=owner)
+        return ""
+
+    async def talk(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
+        """Conversation for the owner. For friends only what the libraries say."""
+        conversation, owner, who = message.channel.id, self.settings.owner_name, message.author.display_name
+        if not mine and (said := self.at_once(message.author, question, self.last.get(conversation, ""))):
+            return said, ""
+        if message.guild is not None and play.RECAP.fullmatch(question):
+            return self.recap(conversation), ""
+        foreign = not mine and play.is_foreign(question)
+        english = await self.ask_model([], question, TRANSLATE, 0) or question if foreign else question
+        if foreign and (said := self.at_once(message.author, english)):  # what is heavy is heavy in every language
+            return said, ""
+        broken = not mine and bool(play.REPAIRS.search(english)) and not play.FEELS.search(english)
+        burns = not mine and bool(play.BURNS.match(english))
+        guide = await self.look_up(english, [], guide=True) if broken or burns else []
+        if burns and not guide:
+            return play.UNPLUG, ""
+        if not mine and not broken and self.is_talk(question) and not play.OURS.search(question):
+            if said := await self.banter(question):
+                self.missed.pop(message.author.id, None)
+                return said, ""
+        before = play.answered(self.memory.before(conversation)) if mine else self.memory.before(conversation)
+        if not mine and len(question.split()) > 3 and not POINTS_BACK.search(question):
+            before = []  # a new question: what was said before only takes time, and confuses her
+        elif not mine and message.guild is not None:
+            before = play.their_own(before, who)
+        said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
+        games = bool(play.OURS.search(question)) and not play.GENERAL.fullmatch(question)
+        record = self.record(message, games) if games or play.ASKS_GAMES.search(question) and not play.GENERAL.fullmatch(question) else ""
+        plain = LEADS_IN.sub("", english)
+        # The library knows nothing about "I am bored" but a page on boredom, which only makes her long-winded.
+        passages = [] if mine and SMALL_TALK.search(plain) else guide or await self.look_up(english, before)
+        if record and (mine or games or not passages):
+            passages = [*([] if games else passages), record]
+        if mine and not passages and not SMALL_TALK.search(question):
+            passages = await self.look_online(question)
+        answer = await self.with_passages(before, said, passages, owner, who, mine) if passages or mine else ""
+        if not mine and not answer and (passages := await self.look_online(english)):
+            answer = await self.with_passages(before, said, passages, owner, who, mine)
+        if not mine and not answer:
+            if message.guild is not None:
+                self.memory.add(conversation, said, play.UNKNOWN)  # so that "and where do they live?" is not taken for somebody else's question
+            self.missed[message.author.id] = self.missed.get(message.author.id, 0) + 1
+            if self.missed[message.author.id] % 3 == 0:
+                return play.MISSED, ""
+            return await self.nothing()
+        self.missed.pop(message.author.id, None)
+        answer, words = take_gif(f"{play.UNPLUG}\n{answer}" if burns else answer)
+        self.memory.add(conversation, said, answer)
+        if not mine:
+            joke = self.friends.joke(message.author.id)
+            answer += source_of(answer, passages) + (f"\n*{joke}*" if joke else "") + self.came_true(message.author.id, "ask")
+        return answer, await self.find_gif(words) if words else ""
+
+    async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, who: str, mine: bool) -> str:
+        """Empty when it is for a friend and the passages do not say it."""
+        together, now = "\n\n".join(passages), datetime.now()
+        gifs = f"\n{WITH_GIFS}" if self.settings.giphy_key else ""
+        if mine:
+            library = f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}" if passages else ""
+            company = f" {IN_COMPANY}" if said.startswith(f"{who}: ") else ""
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}")
+        else:  # what is always the same comes first: the model server reads it only once
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {REPAIR if passages[0].startswith('[repair:') else LENT.format(owner=owner) if random.random() < 0.2 else ''} {IN_THEIRS if play.is_foreign(said.partition(': ')[2] or said) else ''}\n\n{together}", THINKS_FOR_FRIENDS)
+        return "" if not mine and (re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
+
+    def recap(self, channel: int) -> str:
+        """ "What did we do tonight?": her own notes, word for word. The model needed ten seconds to say the same."""
+        done = [line.removeprefix("- ") for line in self.day.games(channel, time.time(), more=False).splitlines()]
+        lines = list(dict.fromkeys(done))[-8:]
+        return "\n".join(["From my notes of the last day:", *(f"• {each}" for each in lines)]) if lines else "My notes of the last day are empty. Say \"water the tree\", or `/duel` somebody."
+
+    def record(self, message: discord.Message, sure: bool) -> str:
+        """What she saw of the games in this channel, and the titles she gave: the same for everybody, because all of it happened there."""
+        if message.guild is None:
+            return ""
+        titles = "\n".join(f"- {each['name']} has the title {each['title']}." for each in self.friends.titles.values() if each.get("name") and each["channel"] == message.channel.id)
+        seen = self.day.games(message.channel.id, time.time())
+        if not seen and not titles and not sure:
+            return ""
+        return f"[my own memory of this channel: {RECORD}]\n{seen or '- Nothing that I remember.'}\n{titles}".strip()
+
+    @staticmethod
+    def is_talk(question: str) -> bool:
+        """What friends say that no library answers: an odd question, or no question at all."""
+        return bool(play.ODD.search(question)) or not ASKS.search(question) and not LEADS_IN.search(question) and bool(play.CHATS.search(question))
+
+    async def banter(self, question: str) -> str:
+        """An opinion on "bear or shark?" instead of a refusal. The model gets the question and nothing else, and no memory. Empty: this is one for the library."""
+        owner = self.settings.owner_name
+        if re.search(rf"\b{re.escape(owner)}\b|{play.ABOUT_OWNER}", question, re.I):
+            return play.pick(play.GUARDED).format(owner=owner)
+        if play.COMPARES.search(question) or play.TOUCHY.search(question):
+            return play.pick(play.DODGES)
+        said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}", THINKS_IN_BANTER), owner)
+        return f"{said} {play.pick(play.BORROWED).format(owner=owner)}" if said and play.ODD.search(question) and random.random() < 0.25 else said
+
+    async def nothing(self) -> tuple[str, str]:
+        gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if random.random() < 0.3 else ""
+        return play.pick(NOTHING_FOUND).format(owner=self.settings.owner_name), gif
+
+    async def look_up(self, question: str, before: list[dict[str, str]], guide: bool = False) -> list[str]:
+        if self.library is None:
+            return []
+        found: list[str] = []
+        try:
+            if guide:
+                return await asyncio.to_thread(self.library.guide, question)
+            earlier = next((each["content"] for each in reversed(before) if each["role"] == "user"), "")
+            if not (earlier and FOLLOWS.search(question)):
+                found = await asyncio.to_thread(self.library.look, question)
+            if not found and earlier and POINTS_BACK.search(question):  # "and when was she born?"
+                found = await asyncio.to_thread(self.library.look, re.sub(r"^[^:\n]{1,40}: ", "", earlier))
+        except Exception as exc:  # a broken library is no reason to say nothing at all
+            log.warning("The library could not be read: %s", exc)
+        return found
+
+    async def look_online(self, question: str) -> list[str]:
+        """Only for a question, and only its own words go out."""
+        if self.web is None or not self.places.kept["web"] or not ASKS.search(question):
+            return []
+        try:
+            return await asyncio.to_thread(self.web.look, question)
+        except Exception as exc:
+            log.warning("Nothing from the web: %s", exc)
+            return []
+
+    async def find_gif(self, words: str) -> str:
+        """The address of a GIF, or nothing. Only these words go to GIPHY."""
+        if not self.settings.giphy_key or self.http_session is None:
+            return ""
+        asked = {"api_key": self.settings.giphy_key, "q": words[:50], "limit": "15", "rating": self.settings.giphy_rating}
+        try:
+            async with self.http_session.get(GIPHY, params=asked, timeout=aiohttp.ClientTimeout(total=10)) as reply:
+                return gif_in(await reply.json(content_type=None), random.choice) if reply.status == 200 else ""
+        except (asyncio.TimeoutError, aiohttp.ClientError, ValueError) as exc:
+            log.warning("No GIF: %s", type(exc).__name__)  # the message itself could hold the key
+            return ""
+
+    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str, think: int = THINKS) -> str:
+        """One answer. An empty one is asked for once more: some models think until there is no room left for the answer."""
+        wanted = request_for(self.settings, persona, before, question)
+        for _try in range(2):
+            status, body = await self.post_to_model({**wanted, **(thinks_for(self.settings, think) if self.limits else {})})
+            if status == 400 and self.limits:  # another server than Sakura's, which knows no such limit
+                self.limits = False
+                status, body = await self.post_to_model(wanted)
+            if status != 200:
+                raise ModelError(f"status {status}: {body[:300]}")
+            try:
+                answer = answer_in(json.loads(body))
+            except ValueError as exc:
+                raise ModelError("what came is no JSON") from exc
+            if answer:
+                return answer
+        raise ModelError("the answer was empty. If the model thinks aloud, raise LLM_MAX_TOKENS")
+
+    async def post_to_model(self, wanted: dict[str, Any]) -> tuple[int, str]:
+        """Status and body, after waiting for a server that is starting or loading."""
+        assert self.http_session is not None
+        headers = {"Authorization": f"Bearer {self.settings.api_key}"} if self.settings.api_key else {}
+        until = time.monotonic() + MODEL_LOADS
+        while True:
+            try:
+                async with self.http_session.post(f"{self.settings.base_url}/chat/completions", headers=headers, json=wanted) as reply:
+                    status, body = reply.status, await reply.text()
+            except asyncio.TimeoutError as exc:
+                raise ModelError(f"nothing came within {self.settings.timeout_s:.0f} seconds") from exc
+            except aiohttp.ClientConnectionError as exc:
+                status, body = 503, f"{type(exc).__name__}: {exc}"
+            except aiohttp.ClientError as exc:
+                raise ModelError(f"{type(exc).__name__}: {exc}") from exc
+            if status != 503 or time.monotonic() >= until:
+                return status, body
+            await asyncio.sleep(3)

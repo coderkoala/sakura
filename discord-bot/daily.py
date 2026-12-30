@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from brain import clock, read_games, write_json
+from brain import Kept, clock
 
 MOST_ANSWERS, IGNORED, LATE = 10, 2, 60  # answers shown; questions without an answer; minutes after which she waits for the next day
 QUESTIONS = (
@@ -22,16 +22,14 @@ FAVOURITE = """You are Sakura. Below are numbered answers to a question of the d
 CHEERS = ("I have pressed it between two pages.", "I told the tree about it.", "I would have said the same, but slower.", "It gets the good chair today.")
 
 
-class Questions:
+class Questions(Kept):
     def __init__(self, path: Path):
-        self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_games(path, lambda channel, one: int(channel) and clock(one["at"]) and one["ignored"] >= 0 and isinstance(one["last"] + one["question"], str) and one["message"] >= 0 and isinstance(one["asked"], list)
+        super().__init__(path, lambda channel, one: int(channel) and clock(one["at"]) and one["ignored"] >= 0 and isinstance(one["last"] + one["question"], str) and one["message"] >= 0 and isinstance(one["asked"], list)
                                                           and all(each["name"] and each["text"] for each in one["answers"].values()))
 
     def keep(self, channel: int, one: dict[str, Any] | None) -> None:
         new = {each: kept for each, kept in self.kept.items() if each != str(channel)} | ({str(channel): one} if one else {})
-        write_json(self.path, new)
-        self.kept = new
+        self.write(new)
 
     def switch(self, channel: int, at: str, now: datetime) -> None:
         """From the next time on that it is this late. Also wakes her when she had gone quiet."""

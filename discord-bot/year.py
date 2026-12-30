@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, available_timezones
 
-from brain import read_games, write_json
+from brain import Kept
 
 MOST_WISHES, LONGEST = 10, 120
 ASHES = ("Gone. It burned with a very small, very satisfying pop. 🔥", "Ash. The new year will not recognise it. 🔥", "That one crackled. It knew. 🔥", "Burned, and I swept the floor after it. 🧹")
@@ -70,21 +70,18 @@ def wave(now: datetime) -> str:
     return f"\n🌍 {year} is in {', '.join(there[-3:])} already. Next: {then}." if there else f"\n🌍 The first to have it: {then}."
 
 
-class Turns:
+class Turns(Kept):
     """Of what is burned only the number is kept. Wishes stay for a year."""
 
     def __init__(self, path: Path):
-        self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_games(path, sound)
+        super().__init__(path, sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place), {"burned": {}, "wishes": {}})
 
     def keep(self, place: int, one: dict[str, Any], now: datetime) -> None:
         fresh = {name: {year: each for year, each in one[name].items() if int(year) >= new_one(now) - 1} for name in ("burned", "wishes")}
-        new = {**self.kept, str(place): fresh}
-        write_json(self.path, new)
-        self.kept = new
+        self.write({**self.kept, str(place): fresh})
 
     def burn(self, place: int, now: datetime) -> None:
         one, year = self.at(place), str(new_one(now) - 1)

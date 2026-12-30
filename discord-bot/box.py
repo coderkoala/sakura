@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from brain import read_games, write_json
+from brain import Kept
 
 SIGNS = {"🦊": "fox", "🐢": "turtle", "🌙": "moon", "⭐": "star", "🍄": "mushroom", "🔔": "bell", "🫖": "teapot", "🗝️": "key"}
 PLACES = ("first", "second", "third", "fourth")
@@ -25,20 +25,17 @@ def sound(place: str, one: dict[str, Any]) -> bool:
         and all(each in FINDS for each in one["found"]) and (not one["opened"] or bool(date.fromisoformat(one["opened"])))
 
 
-class Boxes:
+class Boxes(Kept):
     """One at a time under each tree. Nothing bad happens to one that is left alone."""
 
     def __init__(self, path: Path):
-        self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_games(path, sound)
+        super().__init__(path, sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place), {"signs": [], "known": {}, "looked": {}, "tried": {}, "found": [], "opened": ""})
 
     def keep(self, place: int, **new: Any) -> None:
-        kept = {**self.kept, str(place): {**self.at(place), **new}}
-        write_json(self.path, kept)
-        self.kept = kept
+        self.write({**self.kept, str(place): {**self.at(place), **new}})
 
     def there(self, place: int) -> bool:
         return bool(self.at(place)["signs"])

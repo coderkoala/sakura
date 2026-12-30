@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from brain import read_games, write_json
+from brain import Kept
 from play import pick
 
 FULL = 24  # waterings until it blooms
@@ -36,20 +36,17 @@ def sound(place: str, tree: dict[str, Any]) -> bool:
     return int(place) > 0 and tree.get("water", 0) >= 0 and isinstance(tree.get("guests", []), list) and all(int(who) and many > 0 for who, many in tree.get("by", {}).items()) and isinstance(tree.get("last", {}), dict) and int(tree.get("lanterns", 0)) >= 0
 
 
-class Trees:
+class Trees(Kept):
     """One tree for each server or conversation."""
 
     def __init__(self, path: Path):
-        self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_games(path, sound)
+        super().__init__(path, sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return {"water": 0, "last": {}, "by": {}, "guests": [], "bloomed": 0, "since": "", "name": "", "lanterns": 0, **self.kept.get(str(place), {})}
 
     def keep(self, place: int, tree: dict[str, Any]) -> None:
-        new = {**self.kept, str(place): tree}
-        write_json(self.path, new)
-        self.kept = new
+        self.write({**self.kept, str(place): tree})
 
     def call(self, place: int, name: str) -> None:
         self.keep(place, {**self.at(place), "name": " ".join(name.split())[:40]})

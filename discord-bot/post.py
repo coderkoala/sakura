@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from brain import read_games, write_json
+from brain import Kept
 
 WEEK, WAITS = 7 * 86400, 12 * 3600  # seconds until there is a new edition; that a line waits, so that the owner can strike it
 MOST_LINES, LONGEST, MOST_HEADLINES = 6, 120, 7
@@ -40,16 +40,11 @@ def sound(name: str, one: dict[str, Any]) -> bool:
     return bool(int(name)) and one["number"] >= 0 and one["at"] >= 0 and all(isinstance(one[each], str) for each in ("day", "weather", "advert")) and all(isinstance(one[each], dict) for each in ("tree", "before")) and all(each["who"] > 0 and each["name"] and isinstance(each["text"], str) and each["at"] > 0 for each in lines)
 
 
-class Post:
+class Post(Kept):
     """What is kept of the paper: its number, how the tree stood, and the lines that were handed in. The headlines are made anew each time, so nothing in them outlives the notes."""
 
     def __init__(self, path: Path):
-        self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_games(path, sound)
-
-    def write(self, new: dict[str, dict[str, Any]]) -> None:
-        write_json(self.path, new)
-        self.kept = new
+        super().__init__(path, sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return {"number": 0, "at": 0, "day": "", "weather": "", "advert": "", "tree": {}, "before": {}, "lines": {}, "printed": {}, **self.kept.get(str(place), {})}

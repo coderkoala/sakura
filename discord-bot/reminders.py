@@ -32,6 +32,10 @@ def number(word: str) -> float | None:
     return float(word) if re.fullmatch(r"\d+(?:\.\d+)?", word) else SMALL.get(word)
 
 
+def month_of(name: str) -> int | None:
+    return next((at for at, each in enumerate(MONTHS, 1) if name in (each, each[:3]) or name == "sept" and at == 9), None)
+
+
 def length(text: str) -> float | None:
     """The seconds of "2 hours and 10 minutes", "10m" or "an hour and a half"."""
     if text in ("half an hour", "half hour"):
@@ -126,7 +130,7 @@ def moment(text: str, now: datetime) -> datetime | None:
         day, rest = now.date() + timedelta(days=ahead), text[match.end():]
     elif match := re.match(r"(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]{3,9})\b ?|([a-z]{3,9}) (\d{1,2})(?:st|nd|rd|th)?\b(?!:) ?", text):
         name, date = match[2] or match[3], int(match[1] or match[4])
-        month = next((at for at, each in enumerate(MONTHS, 1) if each == name or each[:3] == name or name == "sept" and at == 9), None)
+        month = month_of(name)
         if month is None:
             return None
         try:
@@ -166,7 +170,7 @@ def birthday(text: str) -> tuple[int, int] | None:
     if not match:
         return None
     name, day = match[2] or match[3], int(match[1] or match[4])
-    month = next((at for at, each in enumerate(MONTHS, 1) if name in (each, each[:3]) or name == "sept" and at == 9), 0)
+    month = month_of(name) or 0
     try:
         datetime(2024, month, day)  # a leap year
     except ValueError:
