@@ -539,13 +539,22 @@ def _that_expense(ctx: CapabilityContext, what: str) -> dict[str, Any]:
     if ctx.captures is None:
         raise CapabilityError("expenses are not available here")
     rows = sorted(ctx.captures.export_expenses(), key=lambda each: (each["spent_on"], each["id"]), reverse=True)
-    wanted = set(re.findall(r"[^\W_]+", what.casefold())) - {"the", "a", "an", "my", "expense", "last", "for", "on", "one"}
-    fitting = [each for each in rows if str(each["id"]) == what.strip().lstrip("#")] or [each for each in rows if wanted <= set(re.findall(r"[^\W_]+", each["note"].casefold()))]
+    said = re.sub(r"(?<=\d),(?=\d)", "", what.casefold())
+    wanted = set(re.findall(r"\d+\.\d+|[^\W_]+", said)) - {"the", "a", "an", "my", "expense", "last", "for", "on", "one", "of", "from", "rupee", "rupees", "rs", "npr"}
+    fitting = [each for each in rows if str(each["id"]) == what.strip().lstrip("#")] or [each for each in rows if wanted <= _about(each)]
     if not fitting:
         raise CaptureError(f"no expense fits {what!r}. The newest are: " + "; ".join(_cost(each) for each in rows[:5]) if rows else "no expense is noted")
-    if wanted and len(fitting) > 1 and fitting[1]["spent_on"] == fitting[0]["spent_on"]:
+    same_day = [each for each in fitting if each["spent_on"] == fitting[0]["spent_on"]]
+    if wanted and len({(_cost(each).casefold(), each.get("category")) for each in same_day}) > 1:  # noted twice, it does not matter which one goes
         raise CaptureError(f"several expenses fit {what!r}, give the number: " + "; ".join(f"{each['id']}: {_cost(each)}" for each in fitting[:5]))
     return fitting[0]
+
+
+def _about(each: dict[str, Any]) -> set[str]:
+    """What an expense can be called by: its words, its amount and its day."""
+    amount = Decimal(each["amount"])
+    day = {city_today().isoformat(): {"today", "today's"}, (city_today() - timedelta(days=1)).isoformat(): {"yesterday"}}.get(each["spent_on"], set())
+    return set(re.findall(r"[^\W_]+", each["note"].casefold())) | {f"{amount:f}", f"{amount.normalize():f}"} | day
 
 
 def _cost(each: dict[str, Any]) -> str:

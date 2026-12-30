@@ -8,6 +8,7 @@ from contextlib import suppress
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .amounts import SOUTH_ASIAN, lakhs, plain
 from .jobs import JobError, next_month, parse_when
 
 ONES = {word: number for number, word in enumerate(
@@ -20,9 +21,10 @@ _TO_DO = (r"(?:please )?(?:add|put|remind|set|open|play|pause|turn|send|write|te
 _NEXT_THING = re.compile(rf"(?:[,;.!?] ?(?:and |then |also )*|\b(?:and|then|also) (?:then |also )?)(?={_TO_DO})", re.I)
 
 
-def figure(amount: Any) -> str:
-    """An amount as it is read: 1,234,567 or 99.5. `:,g` made 1.23457e+06 of a million."""
-    return f"{float(amount):,.2f}".rstrip("0").rstrip(".")
+def figure(amount: Any, currency: str = "NPR") -> str:
+    """An amount without its currency, to the paisa. Rupees are grouped in lakh, as everywhere."""
+    exact = round(float(amount), 2)
+    return lakhs(exact) if currency.upper() in SOUTH_ASIAN else plain(exact)
 
 
 def things(text: str) -> list[str]:

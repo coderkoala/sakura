@@ -9,7 +9,8 @@
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.
 - "Delete it", right after something was added, takes it back at once, as "cancel it" did.
-- Fixed: a million rupees was read out as "1e+06".
+- An expense is also found by its amount and its day: "the 450 for lunch is wrong, take it out".
+- Fixed: a million rupees was read out as "1e+06". It is "10 lakh rupees" now.
 - "What did you just do?" names the last change. It was a review of the whole day.
 - "And one for the sauce, twenty minutes", right after a timer, is a second timer. "Which timers are running?" tells each with what is left, at once.
 - "How long ago is that?" after an answer with a date is worked out: 73 years and 7 months, and not "just over a month short of 74".

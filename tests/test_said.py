@@ -312,9 +312,16 @@ class UndoTests(unittest.TestCase):
         self.assertIn("says that already", self.do("money.correct", what="taxi", amount="300").error)
         self.ok("money.spent", amount="50", what="another taxi")
         self.assertIn("several expenses", self.do("money.forget", what="taxi").error)
-        self.ok("money.forget", what="another taxi")
+        self.assertIn("no expense fits", self.do("money.forget", what="the 60 rupee taxi").error)
+        self.ok("money.forget", what="the 50 rupee taxi expense from today")
         self.assertEqual(len(self.app.captures.expenses()), 1)
         self.assertIn("no expense fits", self.do("money.correct", what="train", amount="3").error)
+
+    def test_of_two_that_are_the_same_the_newest_goes(self):
+        for _time in range(2):
+            self.ok("money.spent", amount="450", what="lunch")
+        self.ok("money.forget", what="the 450 for lunch")
+        self.assertEqual([each["amount"] for each in self.app.captures.expenses()], ["450"])
 
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")

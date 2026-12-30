@@ -43,6 +43,8 @@ FOLLOWS = {ADD_IS: ("calendar.move", "calendar.cancel"), "calendar.move": ("cale
            "drafts.write": ("drafts.change", "drafts.open", "drafts.delete"), "drafts.queue": ("drafts.open", "drafts.change", "drafts.delete"), "memory.save": ("memory.change", "memory.forget"), "files.search": ("files.read",), "lookup.find": ("files.read",), "nepal.weather": ("nepal.feed",), "nepal.news": ("nepal.feed",), "nepal.world_news": ("nepal.feed",), "nepal.air": ("nepal.feed",), "nepal.towns": ("nepal.feed",), "money.rates": ("nepal.feed",),
            "contacts.edit": ("contacts.remove",), "contacts.card": ("contacts.remove",), "todo.next": ("records.close",), "records.list": ("records.close",), "records.add": ("records.close",),
            "todo.board_add": ("todo.board",), "todo.board": ("todo.board_add",)}
+REMOVES = re.compile(r"\b(?:delete|remove|erase|scrap|cancel|get rid of|take (?:it|that|this|them|the \w+) (?:out|off|away))\b", re.I)
+TAKES_OUT = {"money.forget", "contacts.remove", "memory.forget", "drafts.delete", "records.close", "calendar.cancel", "reminder.cancel", "time.not_later"}
 SHORT = 6  # words
 # In the fixed part of the prompt, which the model server reads once and keeps: there they cost nothing with each request, and nobody has to guess which one is meant.
 EVERYDAY = ("calendar.list", ADD_IS, "calendar.move", "calendar.cancel", "reminder.set", "reminder.list", "reminder.move", "reminder.cancel", "todo.board_add", "todo.board", "todo.board_done", "records.add", "records.log",
@@ -200,6 +202,8 @@ class Shelf:
         first = [name for name in meant(text) if name in self.capabilities and allows(name)]
         if not first and len(text.split()) <= SHORT:  # "and lentils too" is about what was just done
             first = earlier
+        if REMOVES.search(text):  # there is room for few of them, and it was the one that corrects
+            first = list(dict.fromkeys([*(name for name in first if name not in earlier), *(name for name in earlier if name in TAKES_OUT), *first]))
         fitting = [capability.id for capability in self.find(text, allows)[: max(2, OFFERED - len(earlier))]]
         lines, listed = [], []
         room = OFFER_TOKENS - estimate_tokens("\n".join([OFFER_TITLE, *self._others(text, (), allows)]))

@@ -171,6 +171,9 @@ class QuickAnswerTests(unittest.TestCase):
         self.assertNotIn("calendar.add_event", shelf.offer("What is the capital of France"))
         self.assertIn("calendar.move", shelf.offer("Make it four", ["calendar.add_event"]))
         self.assertIn("money.correct", shelf.offer("Sorry, that was four hundred", ["money.spent"]))
+        self.assertIn("- money.forget ", shelf.offer("That's wrong, delete it", ["money.spent", "spending.summary"], roomy=True))
+        self.assertIn("- money.forget ", shelf.offer("The 450 for lunch is wrong, take it out", ["spending.summary"], roomy=True))
+        self.assertNotIn("money.forget", shelf.offer("Cancel lunch on Friday", ["calendar.add_event"], roomy=True))
 
 
 if __name__ == "__main__":

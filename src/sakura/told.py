@@ -337,7 +337,7 @@ def most(text: str, rows: list[dict], today: date) -> str | None:
     for currency, of in sorted(sums.items(), key=lambda one: one[0] != "NPR"):
         money = "rupees" if currency == "NPR" else currency
         ranked = sorted(of.items(), key=lambda one: -one[1])
-        told.append(f"{ranked[0][0][:1].upper()}{ranked[0][0][1:]}: {figure(ranked[0][1])} {money} {when}." + (f" Then {ranked[1][0]}, {figure(ranked[1][1])}." if len(ranked) > 1 else ""))
+        told.append(f"{ranked[0][0][:1].upper()}{ranked[0][0][1:]}: {figure(ranked[0][1], currency)} {money} {when}." + (f" Then {ranked[1][0]}, {figure(ranked[1][1], currency)}." if len(ranked) > 1 else ""))
     return " ".join(told)
 
 

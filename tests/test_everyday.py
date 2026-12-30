@@ -11,6 +11,7 @@ from sakura import threads
 from sakura.contacts import city_today
 from sakura.everyday import _free, closest, finished, meant, task
 from sakura.records import line
+from sakura.talk import spoken
 
 MONDAY = date(2026, 12, 28)
 
@@ -233,5 +234,9 @@ class SleepTests(InstantCase):
 
 class Amounts(unittest.TestCase):
     def test_a_million_is_read_as_a_number(self):
-        for amount, shown in ((1234567, "1,234,567"), (1650.0, "1,650"), (99.5, "99.5"), (250000.75, "250,000.75"), (100, "100"), (0, "0")):
+        for amount, shown in ((1234567, "12,34,567"), (1650.0, "1,650"), (99.5, "99.5"), (250000.75, "2,50,000.75"), (100, "100"), (0, "0")):
             self.assertEqual(figure(amount), shown)
+        self.assertEqual(figure(1234567, "USD"), "1,234,567")
+        self.assertEqual(spoken("You owe Asha 12,34,567 rupees."), "You owe Asha 12 lakh 34 thousand 567 rupees.")
+        self.assertEqual(spoken("2,50,000.75 rupees today."), "2 lakh 50 thousand point 7 5 rupees today.")
+        self.assertEqual(spoken("1,650 rupees today."), "1,650 rupees today.")

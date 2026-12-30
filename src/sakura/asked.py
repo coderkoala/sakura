@@ -264,7 +264,7 @@ def spent(text: str, rows: Iterable[dict[str, Any]], today: date) -> str | None:
             sums[each["currency"]] = sums.get(each["currency"], 0) + float(each["amount"])
     if not sums:
         return None if asked else f"No spending is written down for {when}."
-    money = " and ".join(f"{figure(sums[each])} {'rupees' if each == 'NPR' else each}" for each in sorted(sums, key=lambda name: name != "NPR"))
+    money = " and ".join(f"{figure(sums[each], each)} {'rupees' if each == 'NPR' else each}" for each in sorted(sums, key=lambda name: name != "NPR"))
     return f"{money[:1].upper()}{money[1:]}{' for ' + match['what'] if match['what'] else ''} {when}."
 
 

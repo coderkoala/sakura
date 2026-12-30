@@ -25,6 +25,7 @@ from . import alarm, asked, atdesk, each_day, filed, keys, music, own_voice, phr
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .amend import its_reminders
+from .amounts import ways as _ways
 from .doing import last_time_of, often
 from .contacts import city_today
 from .focus import State
@@ -516,6 +517,9 @@ def _shorter(text: str) -> str:
     return text
 
 
+_LAKHS = re.compile(r"(?<![\d,.])(\d{1,2}(?:,\d\d)+,\d{3})(?:\.(\d+))?(?![\d,])")  # 12,34,567: a voice reads three numbers
+
+
 def spoken(text: str, *, whole: bool = False) -> str:
     """A text for the screen, as somebody would read it out. `whole` leaves nothing out: for what a yes is about."""
     text = re.sub(r"```.*?```", " There is code on the screen. ", clean(text), flags=re.S)
@@ -562,6 +566,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"To switch it on: sakura feeds on (\w+)\.?", r"To switch it on, say: turn on the \1 feed.", text)
     text = re.sub(r"\bNPR:? ?([\d,]*\d)(?:\.00\b)?", r"\1 rupees", text)
     text = re.sub(r"([\d,]*\d)(?:\.00\b)? NPR\b", r"\1 rupees", text)
+    text = _LAKHS.sub(lambda each: _ways(each[1])["words"] + (f" point {' '.join(each[2])}" if each[2] else ""), text)
     text = re.sub(r"\b(\d+) h\b", lambda each: f"{each[1]} hour{'' if each[1] == '1' else 's'}", text)
     text = re.sub(r"\b(\d+) min\b", lambda each: f"{each[1]} minute{'' if each[1] == '1' else 's'}", text)
     text = re.sub(r"(\d) ?°C\b", r"\1 degrees", text)
