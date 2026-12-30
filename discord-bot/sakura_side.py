@@ -105,6 +105,10 @@ class Assistant:
     def draw(self, words: str, shape: str) -> Path:
         return Path(self.do("pictures.make", {"words": words, "shape": shape})["file"])
 
+    def names_a_figure(self, words: str) -> bool:
+        """Whether the picture program would put the looks of one of the owner's own figures into these words. Those are not for a text that friends wrote."""
+        return any(re.search(rf"\b{re.escape(each['title'].strip())}\b", words, re.I) for each in self.ready().records.list("figure") if each["title"].strip())
+
     def note(self, text: str) -> None:
         self.ready().captures.add(text, source="discord")
 

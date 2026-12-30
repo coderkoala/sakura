@@ -13,6 +13,7 @@ from typing import Any
 import discord
 
 import capsule
+import daily
 import play
 import reminders
 import story
@@ -146,10 +147,101 @@ class Together:
             return
         said, _failed = await self.anywhere.quick(story.ENDING, story.so_far(lines))
         title, last = story.ending_in(said)
-        text = story.book([*lines, {"who": 0, "name": "Sakura", "text": last}], title)
-        await interaction.followup.send(f"📖 **{title}**\n{last}\n\nThe end. All of it is in the file. I cried, professionally."[:2000], file=discord.File(io.BytesIO(text.encode()), "story.md"), allowed_mentions=NOBODY)
-        self.bot.stories.keep(here, [])  # only when it was handed over
+        whole = [*lines, {"who": 0, "name": "Sakura", "text": last}]
+        text = story.book(whole, title)
+        which = self.bot.stories.finish(here, story.so_far(whole))
+        await interaction.followup.send(f"📖 **{title}**\n{last}\n\nThe end. All of it is in the file. I cried, professionally."[:2000], file=discord.File(io.BytesIO(text.encode()), "story.md"), view=button("Draw a cover", "🎨", f"cover:{which}"), allowed_mentions=NOBODY)
         self.bot.saw((interaction.guild_id, interaction.channel_id), "Our story came to its end.", [])
+
+    async def cover(self, interaction: discord.Interaction, which: str) -> None:
+        """A picture for a finished story. The owner sees the exact words before anything is drawn, because friends wrote the story."""
+        if not await self.anywhere.only_owner(interaction):
+            return
+        if not (told := self.bot.stories.done(which)):
+            await interaction.response.send_message("That story is too long ago, I only keep the last few.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        said, _failed = await self.anywhere.quick(story.SCENE, told)
+        words = story.scene_in(said)
+        try:
+            for _try in range(2):
+                if not await self.anywhere.on_computer("names_a_figure", words):
+                    break
+                words = story.scene_in("")
+            else:
+                raise RuntimeError("the words name one of your own figures")
+            view = self.anywhere.yes_or_no()
+            await interaction.followup.send(f"I would draw this. It takes about a minute, and you see it first:\n> {words}", view=view, ephemeral=True)
+            await view.wait()
+            if not view.said:
+                return
+            made = await self.anywhere.on_computer("draw", words, "wide")
+        except Exception as exc:
+            log.warning("No cover: %s", exc)
+            await interaction.followup.send(f"I could not draw it: {str(exc)[:300]}", ephemeral=True)
+            return
+        view = self.anywhere.yes_or_no()  # a stray person can get into a picture whatever the words say
+        await interaction.followup.send("Shall I show this to everybody? If somebody is in it who looks like a real person, say no.", file=discord.File(made, "cover.png"), view=view, ephemeral=True)
+        await view.wait()
+        if view.said:
+            await interaction.followup.send("🎨 The cover of our story.", file=discord.File(made, "cover.png"))
+
+    # the question of the day
+
+    async def ask_daily(self, now: datetime) -> None:
+        """Only in channels where the owner switched it on, and only while somebody answers."""
+        asked = self.bot.questions
+        for channel in asked.due(now):
+            place = self.bot.get_channel(channel)
+            if place is None:
+                continue
+            before, number = list(asked.kept[str(channel)]["answers"].values()), asked.next(channel)
+            said = ""
+            if len(before) > 1:
+                chosen, _failed = await self.anywhere.quick(daily.FAVOURITE, "\n".join(f"{at}. {each['text']}" for at, each in enumerate(before, 1)))
+                said = daily.liked(chosen, before)
+            if str(channel) not in asked.kept:  # switched off while she was reading
+                continue
+            try:
+                sent = await place.send(f"{said}☀️ **Question of the day**\n{daily.QUESTIONS[number]}", view=self.reply_button(), allowed_mentions=NOBODY)
+            except (discord.Forbidden, discord.NotFound) as exc:
+                log.warning("No question of the day in %s any more: %s", channel, exc)
+                asked.keep(channel, None)
+                continue
+            asked.went(channel, number, sent.id, now)
+
+    @staticmethod
+    def reply_button() -> discord.ui.View:
+        return button("My answer", "💬", "daily:answer")
+
+    async def reply(self, interaction: discord.Interaction) -> None:
+        if not await self.anywhere.is_known(interaction):
+            return
+        one, message = self.bot.questions.kept.get(str(interaction.channel_id)), interaction.message.id
+        if one is None or one["message"] != message:
+            await interaction.response.send_message("That one is over. Good answers keep, though.", ephemeral=True)
+            return
+
+        async def put(sent: discord.Interaction, text: str) -> None:
+            if not text.strip() or not await self.anywhere.is_known(sent):
+                return
+            if not self.bot.questions.answer(sent.channel_id, message, sent.user.id, sent.user.display_name, text):
+                await sent.response.send_message("The page is full, or the question is over.", ephemeral=True)
+                return
+            await sent.response.edit_message(content=self.bot.questions.show(sent.channel_id)[:2000], allowed_mentions=NOBODY)
+
+        await interaction.response.send_modal(OneText("Question of the day", one["question"], put))
+
+    async def replied(self, message: discord.Message) -> bool:
+        """An answer written as a plain reply to the question. She puts it on the page, and does not take it for a question to her."""
+        reference = message.reference
+        if message.guild is None or reference is None or not message.content.strip():
+            return False
+        if (put := self.bot.questions.answer(message.channel.id, reference.message_id or 0, message.author.id, message.author.display_name, message.content)) is None:
+            return False
+        if put:
+            await message.channel.get_partial_message(reference.message_id).edit(content=self.bot.questions.show(message.channel.id)[:2000], allowed_mentions=NOBODY)
+        return True
 
     # the time capsule
 
@@ -232,7 +324,7 @@ class Together:
         if not await self.anywhere.is_known(interaction):
             return
         whom, own = who or interaction.user, who is None or who.id == interaction.user.id
-        old, seen = kept.titles.get(str(whom.id)), self.bot.day.about(whom.id, interaction.channel_id, now)
+        old, seen = kept.titles.get(str(whom.id)), [each for each in self.bot.day.about(whom.id, interaction.channel_id, now) if not play.DEMANDS.search(" ".join(re.findall(r"“(.*?)”", each)))]
         said, hidden = "", True
         if whom.id == self.bot.user.id:
             said, hidden = f"I have one already: Sakura, First of Her Name, Property of {self.bot.settings.owner_name}. 😌", False
@@ -254,8 +346,12 @@ class Together:
         if not await self.anywhere.may_ask(interaction):
             return
         await interaction.response.defer(thinking=True)
-        answer, _failed = await self.anywhere.quick(play.TITLE, "\n".join(f"{number}. {each}" for number, each in enumerate(seen, 1)))
-        title, why, joke = play.title_in(answer, seen) or (lambda usual: (usual[0], seen[-1], usual[1]))(random.choice(play.TITLES))
+        found = None
+        for _try in range(2):  # the first one may use their own words
+            answer, failed = await self.anywhere.quick(play.TITLE, "\n".join(f"{number}. {each}" for number, each in enumerate(seen, 1)))
+            if failed or (found := play.title_in(answer, seen, whom.display_name)):
+                break
+        title, why, joke = found or (lambda usual: (usual[0], seen[-1], usual[1]))(random.choice(play.TITLES))
         kept.entitle(whom.id, title, why, joke, interaction.channel_id, now)
         await interaction.followup.send(f"🎖️ Kneel, <@{whom.id}>{', ' + old['title'] if old else ''}. Rise as **{title}**.\nFor the record: {why}", allowed_mentions=NOBODY)
         self.bot.saw((interaction.guild_id, interaction.channel_id), f"I gave {whom.display_name} the title {title}.", [whom])
@@ -263,5 +359,5 @@ class Together:
 
 def named(custom_id: str) -> tuple[str, str]:
     """What a button of this file is for, and which one it means."""
-    match = re.fullmatch(r"(story):add|(capsule):([0-9a-f]{8})", custom_id)
-    return (match[1] or match[2], match[3] or "") if match else ("", "")
+    match = re.fullmatch(r"(story):add|(daily):answer|(capsule|cover):([0-9a-f]{8})", custom_id)
+    return (match[1] or match[2] or match[3], match[4] or "") if match else ("", "")

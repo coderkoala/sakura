@@ -22,6 +22,7 @@ import discord
 from dotenv import load_dotenv
 
 import capsule
+import daily
 import garden
 import play
 import reminders
@@ -30,7 +31,7 @@ import story
 import together
 import voice
 from anywhere import Anywhere
-from brain import (JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
+from brain import (GAMES, JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
                    Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, thinks_for, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
@@ -51,22 +52,15 @@ ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|wa
 SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b", re.I)  # nothing that a search engine should hear
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
-COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "help")
-HELP = """**Only you can use these**
-`!approve <user_id>` answer this person
-`!revoke <user_id>` no longer answer them
-`!allowed` who gets an answer
-`!clear` forget the conversation here, `!clear all` forget every one
-`!persona <system_prompt>` how I speak for you, `!persona` shows it, `!persona reset` takes the standard one
-In servers I answer when you say my name, tag me or reply to me. `!listen` in this channel I answer everything you write, `!quiet` no longer
-**remind me** in 10 minutes to stretch: I ping you here. Also "every day at 8", and "remind @friend ..."; `/reminders` shows them
-`!assistant on` the whole assistant in this channel too, where everybody can read along, `!assistant off` only in direct messages
-`!web on` or `off`: whether I may look things up on the internet (I only read)
-`!reminders on` or `off`: the reminders of your computer also come here, as a direct message
-`!morning 07:30` or `off`: what your day holds, every morning as a direct message
-`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, `/quiz`, `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown`, `/focus`, `/mood`, `/friend`, `/birthday`, `/scores`, `/tree`, `/duel`, `/story`, `/title`, `/capsule`, `/diary` (no, not that one), `/note`, `/today`, and right-click a message
-`!teach <name> <link>` a gesture such as `!teach hug https://...`, then "hug @friend"; `!teach hug off`, `!gestures`
-`!gif <words>` a GIF. "vm" or "voice" in a message: I answer with my voice"""
+COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
+HELP = """**Talk.** Here in direct messages just write. In a server say my name, tag me or reply; anywhere else `/sakura`. `/private` has your calendar and notes, and only you see it. "vm" in a message: I answer with my voice
+**Remember.** "remind me in 10 minutes to stretch" or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
+**Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`. Quick: `/decide`, `/roll`, `/ask8`
+**For somebody.** `/kiss`, `/gesture`, `/tease`, `/friend` (what I know about them), `/draw`
+**Read for you.** `/catchup`, or right-click a message, Apps: translate, draft a reply, save, remind
+**Only mine.** `/diary`. No.
+**Set me up.** `/settings` and `/mood`. Written: `!approve @friend`, `!revoke`, `!allowed` · in this channel `!listen` or `!quiet`, `!question 18:00` or `off`, `!assistant on` or `off` · `!web`, `!reminders`, `!morning 07:30` · `!persona` · `!teach hug https://...`, `!gestures` · `!clear` · `!status`
+What your friends see: `!help friends`"""
 log = logging.getLogger("bot")
 
 
@@ -86,6 +80,7 @@ class Bot(discord.Client):
         self.focus_ping = ""  # the reminder that ends it
         self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day()
         self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
+        self.questions = daily.Questions(folder / "questions.json")
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
@@ -104,7 +99,7 @@ class Bot(discord.Client):
         self.find_voice()
 
     def find_voice(self) -> None:
-        self.voice["instructions"] = f"{self.character()}\n{TO_OWNER.format(owner=self.settings.owner_name)}"
+        self.voice["instructions"] = f"{self.character()}\n{TO_OWNER.format(owner=self.settings.owner_name)} {GAMES}"
 
     def character(self) -> str:
         return f"{self.persona.text}\n{play.MOODS.get(self.places.kept['mood'], '')}".strip()
@@ -148,6 +143,8 @@ class Bot(discord.Client):
         if message.author.bot or message.webhook_id is not None or not self.allowlist.allows(message.author.id):
             return  # no answer, no reaction and no line in the log
         try:
+            if await self.anywhere.together.replied(message):
+                return
             if message.author.id == self.settings.owner:
                 if await self.decided(message) or await self.command(message) or await self.gesture(message):
                     return
@@ -331,6 +328,8 @@ class Bot(discord.Client):
                 return self.switch(name, rest.lower())
             if name == "morning":
                 return self.mornings(rest.lower())
+            if name == "question":
+                return self.daily_question(rest.lower(), conversation)
             if name == "teach":
                 return self.teach(rest)
             if name == "gestures":
@@ -343,7 +342,10 @@ class Bot(discord.Client):
             return f"Nothing has changed: {exc}."
         except OSError as exc:
             return f"Nothing has changed: it could not be written down ({exc.strerror})."
-        return HELP
+        return play.HELP_FRIENDS.format(owner=self.settings.owner_name) if rest.lower().startswith("friend") else HELP
+
+    def help_for(self, who: int) -> str:
+        return HELP if who == self.settings.owner else play.HELP_FRIENDS.format(owner=self.settings.owner_name)
 
     def let_in(self, name: str, rest: str) -> str:
         if (who := user_id(rest)) is None:
@@ -393,6 +395,19 @@ class Bot(discord.Client):
         self.places.change("morning", at[0] if at else "")
         return f"Every morning at {at[0]} I tell you what your day holds." if at else "No more good mornings from me."
 
+    def daily_question(self, rest: str, channel: int) -> str:
+        at, one = clock(rest), self.questions.kept.get(str(channel))
+        if rest == "off":
+            self.questions.keep(channel, None)
+            return "No more questions of the day here."
+        if at is None:
+            now = "off" if one is None else f"at {one['at']}" + (", but I am quiet, because nobody answered the last two. An answer or a new time wakes me" if one["ignored"] >= daily.IGNORED else "")
+            return f"`!question 18:00` or `!question off`. In this channel it is {now}."
+        if self.get_channel(channel) is None:
+            return "That only works in a server where I am a member."
+        self.questions.switch(channel, at[0], datetime.now())
+        return f"Every day at {at[0]} I ask something here, and you and your friends can answer. When nobody answers two of them, I am quiet."
+
     def status(self) -> str:
         kept = self.places.kept
         return "\n".join([
@@ -417,6 +432,10 @@ class Bot(discord.Client):
                 await self.look_at_the_clock(datetime.now())
             except Exception as exc:  # the next look may go well
                 log.warning("Looking at the clock failed: %s: %s", type(exc).__name__, exc)
+            try:
+                await self.anywhere.together.ask_daily(datetime.now())
+            except Exception as exc:
+                log.warning("No question of the day: %s: %s", type(exc).__name__, exc)
             await asyncio.sleep(LOOKS_EVERY)
 
     async def look_at_the_clock(self, now: datetime) -> None:
@@ -517,7 +536,8 @@ class Bot(discord.Client):
             return
         what, which = together.named(str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is discord.InteractionType.component and what:
-            await (self.anywhere.together.write(interaction) if what == "story" else self.anywhere.together.letter(interaction, which))
+            games = self.anywhere.together
+            await {"story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction), "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which)}[what]()
             return
         match = re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is not discord.InteractionType.component or match is None:
@@ -703,7 +723,7 @@ class Bot(discord.Client):
             return said, ""
         before = self.memory.before(conversation)
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
-        passages = await self.look_up(question, before)
+        passages = [] if mine and play.OURS.search(question) and SMALL_TALK.search(question) else await self.look_up(question, before)
         if mine and not passages and not SMALL_TALK.search(question):
             passages = await self.look_online(question)
         answer = await self.with_passages(before, said, passages, owner, who, mine) if passages or mine else ""
@@ -725,7 +745,7 @@ class Bot(discord.Client):
             rules += f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}"
         if self.settings.giphy_key:
             rules += f"\n{WITH_GIFS}"
-        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(datetime.now())} {NO_GUESSES} {rules}")
+        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(datetime.now())} {NO_GUESSES} {GAMES} {rules}")
         return "" if not mine and re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) else answer
 
     async def nothing(self) -> tuple[str, str]:

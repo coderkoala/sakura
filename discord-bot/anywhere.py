@@ -183,6 +183,11 @@ class Anywhere:
         async def private(interaction: discord.Interaction, text: str, aloud: bool = False) -> None:
             await self.in_private(interaction, text, aloud)
 
+        @tree.command(name="help", description="What I am, and what we can do together. Only you see it")
+        async def helping(interaction: discord.Interaction) -> None:
+            if await self.is_known(interaction):
+                await interaction.response.send_message(self.bot.help_for(interaction.user.id), ephemeral=True)
+
         @tree.command(name="kiss", description="Send somebody a flying kiss")
         async def kiss(interaction: discord.Interaction, who: discord.User) -> None:
             await self.gesture(interaction, "flying kiss", who)
@@ -379,6 +384,9 @@ class Anywhere:
             return True
         await interaction.response.send_message("That is only for my person. 😌", ephemeral=True)
         return False
+
+    def yes_or_no(self) -> YesNo:
+        return YesNo(self.bot.settings.owner)
 
     async def is_known(self, interaction: discord.Interaction) -> bool:
         """The owner and approved friends: for games that reach nothing."""
