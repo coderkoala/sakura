@@ -5,6 +5,7 @@ import io
 import logging
 import random
 import re
+import secrets
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -25,13 +26,20 @@ log = logging.getLogger("bot")
 NOBODY = discord.AllowedMentions.none()
 
 
+BOOT = secrets.token_hex(4)  # this run of the program: a form that was opened before a restart is known by it
+
+
+def is_old(custom_id: str) -> bool:
+    return custom_id.startswith("one:") and not custom_id.startswith(f"one:{BOOT}:")
+
+
 class OneText(discord.ui.Modal):
     """A form with one field, which goes to `then(interaction, text)`."""
 
     text = discord.ui.TextInput(label="Your line", style=discord.TextStyle.paragraph, max_length=300)
 
     def __init__(self, title: str, hint: str, then: Any):
-        super().__init__(title=title[:45])
+        super().__init__(title=title[:45], custom_id=f"one:{BOOT}:{secrets.token_hex(4)}")
         self.text.placeholder, self.then = hint[:100], then
 
     async def on_submit(self, interaction: discord.Interaction) -> None:

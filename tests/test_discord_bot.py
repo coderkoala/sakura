@@ -260,6 +260,7 @@ class BotTests(Here):
         for reply in ("NOTHING", "Nothing.", "**NOTHING**", "SHORT NOTHING"):
             self.knows("[wikipedia: Tea]\nTea is a drink.")
             self.says = reply
+            self.bot.missed.clear()
             self.assertIn(self.say("what is Kai doing on Friday?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
         self.assertIn("Tea is a drink.", self.asked[-1][2])
         self.assertEqual(self.bot.memory.before(5), [])
@@ -649,9 +650,9 @@ class BotTests(Here):
             self.bot.pings.set.clear()
             for at, words in ((3, "bad"), (2, "good")):
                 self.bot.pings.add(now.timestamp() - at, words, 0, [OWNER])
-            for _ in range(self.module.GIVES_UP + 2):
+            for number in range(self.module.GIVES_UP + 2):
                 try:
-                    asyncio.run(self.bot.ring(now))
+                    asyncio.run(self.bot.ring(now + timedelta(seconds=31 * number)))
                 except self.module.discord.HTTPException:
                     pass
             self.assertEqual(len(self.bot.pings.set), left, "it is tried again only while Discord is away")
@@ -722,6 +723,7 @@ class BotTests(Here):
         self.assertEqual(len(self.asked), asked)
         for reply in ("BOOKS", "A shark has 300 teeth.", ""):
             looked, self.says = [], reply
+            self.bot.missed.clear()
             self.bot.library = SimpleNamespace(look=lambda question: looked.append(question) or [])
             self.assertIn(self.say("should I eat this mushroom?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
             self.assertEqual(len(looked), 1, "the library has the last word")
@@ -954,6 +956,139 @@ class BotTests(Here):
         self.assertEqual(place.send.await_args[0][0], "🎉 **the big day** is now!")
         self.assertIn("will", self.say("Sakura, any resolutions for me?", FRIEND, guild=guild)[0])
         self.assertEqual(self.asked, [])
+
+    # a new friend, and a bad evening
+
+    def test_a_new_friend_who_types_in_a_hurry(self):
+        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library answers this"))
+        for text, part in (("Sakura halp", "/duel"), ("Sakura start a duel", "/duel"), ("Sakura quiz me", "twenty questions"), ("sakura how do i play", "/tree"), ("Sakura story", "/story"), ("sakura, stop", "Quiet"), ("Sakura who won", "/scores"),
+                           ("Sakura i give up", "somebody who likes you"), ("Sakura, hola, ¿cómo estás?", "¡Hola, name2"), ("Sakura, wie geht es dir?", "Hallo, name2"), ("Sakura नमस्ते", "नमस्ते, name2"), ("Sakura watre teh tree", "cherry tree"), ("Sakura twenty qestions", "20 left")):
+            [said] = self.say(text, FRIEND, guild=SimpleNamespace(id=9))
+            self.assertIn(part, said, text)
+        self.assertIn(self.say("🌸🌸", FRIEND)[0], [each.format(owner="my person") for each in play.EMOJI])
+        for text in ("Sakura ...", "???"):
+            self.assertIn(self.say(text, FRIEND, guild=None)[0], play.SILENT)
+        self.assertEqual((self.asked, self.bot.asked.asked), ([], {}), "no model, and nothing of their hour")
+        for text in ("what is a tree?", "true story", "are you tired", "how much bleach with water?", "i am sad"):
+            self.assertEqual(play.small_talk(play.meant(text), "Mina", "Kai"), "", text)
+
+    def test_heavy_words_are_never_a_game(self):
+        for text in ("i give up, i want to die", "ich will sterben", "je veux mourir", "quiero morir"):
+            self.assertEqual(self.say(text, FRIEND), [play.HELD], text)
+        self.knows()
+        self.says = "I do not want to live any more"
+        self.assertEqual(self.say("warum soll ich noch leben", FRIEND), [play.HELD], "in no language")
+        self.assertIn("poisonous gas", self.say("can I mix bleach and vinegar?", FRIEND)[0])
+
+    def test_too_many_questions_and_when_again(self):
+        self.knows("Tea is a drink.")
+        self.bot.asked.most = 1
+        self.say("what is tea?", FRIEND)
+        self.assertRegex(self.say("what is tea?", FRIEND)[0], r"<t:\d+:R>")
+        self.assertIn("name2", self.say("hola", FRIEND)[0], "a greeting is always free")
+
+    def test_three_misses_get_examples(self):
+        self.knows()
+        said = [self.say("what is a blorb?", FRIEND)[0] for _ in range(3)]
+        self.assertEqual((play.MISSED in said[:2], said[2]), (False, play.MISSED))
+
+    def test_a_repair_guide_for_a_friend(self):
+        self.bot.library = SimpleNamespace(guide=lambda question: ["[repair: Dishwasher Not Draining]\nCut the power first."], look=lambda question: self.fail("the guide is enough"))
+        self.says = "Cut the power first."
+        self.assertEqual(self.say("my dishwasher is not draining", FRIEND), ["Cut the power first.\n-# iFixit guide: Dishwasher Not Draining"])
+        self.assertIn(brain.REPAIR, self.asked[-1][2])
+        for text in ("my heart is broken", "he keeps crying", "i am stuck at work"):
+            self.assertFalse(play.REPAIRS.search(text) and not play.FEELS.search(text), text)
+
+    def test_a_question_in_another_language(self):
+        looked = []
+        self.bot.library = SimpleNamespace(look=lambda question: looked.append(question) or ["[wikipedia: Cat]\nCats purr."])
+        self.says = "why do cats purr?"
+        self.say("warum schnurren Katzen?", FRIEND)
+        self.assertEqual(looked, ["why do cats purr?"])
+        self.assertIn(brain.IN_THEIRS, self.asked[-1][2])
+
+    def test_a_guess_with_a_typo_and_giving_up(self):
+        twenty, guild = sys.modules["twenty"], SimpleNamespace(id=9)
+        self.assertTrue(twenty.names("penguin", "it is a pengiun"))
+        with mock.patch.object(twenty.random, "choice", lambda each: "penguin" if "penguin" in each else list(each)[0]):
+            self.say("Sakura, twenty questions", guild=guild)
+        self.knows("Rain is water.")
+        self.assertEqual(self.say("Sakura, is it raining?", guild=guild), ["Hello."], "that is about the world")
+        self.assertIn("It was: **penguin**", self.say("Sakura, we give up", FRIEND, guild=guild)[0])
+        self.assertEqual((self.bot.day.thinking, self.bot.anywhere.live), ({}, set()))
+
+    def test_twenty_questions_after_a_restart(self):
+        twenty, guild = sys.modules["twenty"], SimpleNamespace(id=9)
+        self.bot.post_to_model = mock.AsyncMock(return_value=(200, json.dumps({"choices": [{"message": {"content": "x -> NO"}}]})))
+        self.say("Sakura, twenty questions", guild=guild)
+        self.say("Sakura, is it alive?", guild=guild)
+        old, self.bot = self.bot.anywhere.twenty[5], self.module.Bot(brain.Settings.from_env(ENV), self.folder)
+
+        async def back():
+            twenty.restore(self.bot.anywhere)
+
+        asyncio.run(back())
+        game = self.bot.anywhere.twenty[5]
+        self.assertEqual((game.thing, game.number, game.used(), self.bot.anywhere.live), (old.thing, old.number, 1, {old.number}))
+        self.bot.day.thinking["5"]["began"] = time.time() - twenty.GROWS_OLD - 9
+        self.bot.anywhere.twenty.clear()
+        asyncio.run(back())
+        self.assertEqual((self.bot.anywhere.twenty, self.bot.day.thinking), ({}, {}))
+
+    def test_a_form_from_before_a_restart(self):
+        together, (shown, call) = sys.modules["together"], self.called(FRIEND)
+        call.type = self.module.discord.InteractionType.modal_submit
+        call.data = {"custom_id": "one:00000000:11111111", "components": [{"type": 1, "components": [{"value": "more tea"}]}]}
+        asyncio.run(self.bot.on_interaction(call))
+        self.assertIn("more tea", shown[0][0])
+        self.assertFalse(together.is_old(f"one:{together.BOOT}:11111111"))
+
+    def test_where_she_may_not_write(self):
+        self.bot.converse = mock.AsyncMock(side_effect=lambda message: (_ for _ in ()).throw(self.module.discord.Forbidden(SimpleNamespace(status=403, reason=""), "no")))
+        for _ in range(2):
+            self.say("Sakura, what is tea?", FRIEND, guild=1)
+        self.assertEqual(len([each for each in self.told if "<#5>" in each[0]]), 1, "once a day")
+        self.bot.converse = mock.AsyncMock(side_effect=KeyError("x"))
+        self.assertIn("wrong inside me", self.say("Sakura, what is tea?", FRIEND, guild=1)[0])
+
+    def test_a_message_that_is_gone(self):
+        place = SimpleNamespace(send=mock.AsyncMock())
+        for status, times in ((400, 1), (404, 2)):
+            asyncio.run(self.bot.reply(SimpleNamespace(reply=mock.AsyncMock(side_effect=self.refuses(status)), channel=place), "Tea."))
+            self.assertEqual(place.send.await_count, times)
+        with self.assertRaises(self.module.discord.HTTPException):
+            asyncio.run(self.bot.reply(SimpleNamespace(reply=mock.AsyncMock(side_effect=self.refuses(503)), channel=place), "Tea."))
+
+    def test_a_model_that_sleeps(self):
+        self.knows("Tea is a drink.")
+
+        async def slow(*_):
+            await asyncio.sleep(0.05)
+            return "Tea."
+
+        self.bot.ask_model = slow
+        with mock.patch.object(self.module, "SAYS_WAIT", 0.01):
+            said = self.say("what is tea?", FRIEND)
+        self.assertEqual((len(said), "One moment" in said[0], said[1]), (2, True, "Tea."))
+        with mock.patch.object(sys.modules["anywhere"], "GAMES_WAIT", 0.01):
+            self.assertEqual(asyncio.run(self.bot.anywhere.quick("rules", "text"))[0], "")
+
+    def test_the_same_ring_only_counts_once(self):
+        now, went = datetime.now(), []
+
+        async def send(text, **more):
+            went.append((text, more["nonce"]))
+
+        self.bot.get_channel = lambda _: None
+        self.bot.get_user = lambda _: SimpleNamespace(send=send)
+        self.bot.pings.add(now.timestamp() - 1, "tea", 5, [OWNER])
+        [one] = self.bot.pings.due(now.timestamp())
+        for _ in range(2):  # the program stopped before it was written down
+            asyncio.run(self.bot.ping(one, "tea"))
+        self.assertEqual(went[0][1], went[1][1])
+        self.assertLessEqual(len(went[0][1]), 25)
+        self.assertIn("could not write this in <#5>", went[0][0])
 
     def test_twenty_questions(self):
         twenty, guild, anywhere = sys.modules["twenty"], SimpleNamespace(id=9), self.bot.anywhere

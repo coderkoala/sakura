@@ -75,6 +75,7 @@ class When(discord.ui.Modal, title="Remind me about it"):
         await self.anywhere.failed(interaction, error)
 
 
+GAMES_WAIT = 40.0  # seconds; a game has words of its own when the model does not come
 MORNINGS = ("06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00")
 
 
@@ -404,7 +405,7 @@ class Anywhere:
     async def gone(self, interaction: discord.Interaction, what: str) -> None:
         """A button of a duel or a quiz that ended with a restart."""
         await interaction.response.edit_message(view=None)
-        await interaction.followup.send(f"I was restarted in the middle of this {what}, and it is gone. Begin a new one?", ephemeral=True)
+        await interaction.followup.send(f"This {what} is over: I was restarted, or nobody came for a while. Begin a new one?", ephemeral=True)
 
     async def is_known(self, interaction: discord.Interaction) -> bool:
         """The owner and approved friends."""
@@ -419,7 +420,7 @@ class Anywhere:
         bot = self.bot
         if self.is_owner(interaction):
             return True
-        refused = bot.door() if bot.focus is not None else "" if bot.asked.take(interaction.user.id, time.time()) else TOO_MANY.format(owner=bot.settings.owner_name)
+        refused = bot.door() if bot.focus is not None else "" if bot.asked.take(interaction.user.id, time.time()) else TOO_MANY.format(owner=bot.settings.owner_name, at=bot.asked.again(interaction.user.id, time.time()))
         if refused:
             await interaction.response.send_message(refused, ephemeral=True)
         return not refused
@@ -451,8 +452,8 @@ class Anywhere:
     async def quick(self, rules: str, text: str, think: int = THINKS_IN_GAMES) -> tuple[str, bool]:
         """An answer of the model without tools or memory, and whether it failed. `text` may be from anybody."""
         try:
-            return await self.bot.ask_model([], text, rules, think), False
-        except ModelError as exc:
+            return await asyncio.wait_for(self.bot.ask_model([], text, rules, think), GAMES_WAIT), False
+        except (ModelError, asyncio.TimeoutError) as exc:
             log.warning("No answer from the language model: %s", exc)
             return "", True
 

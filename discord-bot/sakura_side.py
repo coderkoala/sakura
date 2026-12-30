@@ -50,6 +50,16 @@ class Library:
         everything = "\n".join(said)
         return said if sum(not re.search(_like(word), everything, re.I) for word in asked) <= len(asked) // 3 else []  # cats, but no word of boxes: no need to ask the model
 
+    def guide(self, question: str) -> list[str]:
+        """The repair guide whose title says all of it, with the beginning of its steps. The wrong guide would be worse than none."""
+        meant = next((each for each in self.reference.search(question, "repair", 3) if each.get("full")), None)
+        if meant is None:
+            return []
+        text = meant["text"]
+        if "Step 1" not in text and "Time Required" in text:  # only its introduction: the steps are in the next piece
+            text += "\n" + self.reference.page(meant["id"], 200_000)["text"].partition(text[-80:])[2][:1800]
+        return [f"[repair: {meant['title']}]\n{text[:3400]}"]
+
     def section(self, question: str, asked: list[str]) -> str:
         """The part of an article that speaks most of what is asked: of "why is the sky blue", what the article on blue says about the sky."""
         best: tuple[int, str] = (1, "")
