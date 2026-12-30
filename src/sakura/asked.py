@@ -211,7 +211,7 @@ def on_a_list(text: str) -> tuple[str, str] | None:
     if not (match := _ON_LIST.fullmatch(said)):
         return None
     what = match["what"] or match["what2"]
-    return None if re.fullmatch(r"(?:anything|something|what|it|that|this|there|nothing|everything|he|she|they)", what) else (what, (match["name"] or match["name2"] or "").strip())
+    return None if re.fullmatch(r"(?:(?:anything|something|what|it|that|this|there|nothing|everything|he|she|they)|(?:my|your|his|her|their|our) .+)", what) else (what, (match["name"] or match["name2"] or "").strip())
 
 
 def when_is(text: str, coming: Iterable[dict[str, Any]], now: datetime) -> str | None:

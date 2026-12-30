@@ -930,15 +930,23 @@ BEGUN = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|beg
 _OUT_OF = re.compile(r"(?:(?:we|i)(?:'re| are|'m| am)(?: all| almost| nearly)? out of|(?:we|i)(?:'ve| have)? (?:just |almost |nearly )?(?:ran|run) out of|(?:we|i) need (?:some )?more|we(?: still)? need(?: some)?|(?:we|i)(?: still)? (?:need|have) to (?:buy|get)(?: some| an?)?|(?:please )?(?:get|buy)(?: me| us)? some) (?P<what>[a-z]+(?: [a-z]+){0,2})(?: again)?", re.I)
 _GOODS = re.compile(r"i need (?:some )?(?P<what>(?:(?:aa|aaa|new|fresh|light|toilet|paper|dish|laundry|trash|garbage|olive|cooking|tooth) ?)?(?:batter(?:y|ies)|bulbs?|paper|towels?|soap|shampoo|tooth(?:paste|brush(?:es)?)|detergent|bags|milk|bread|eggs|butter|cheese|rice|flour|sugar|salt|tea|coffee|oil|onions|potatoes|tomatoes|vegetables|fruits?|apples|bananas|lentils|tissues|groceries))", re.I)
 _NOT_BOUGHT = re.compile(r"\b(?:the|my|our|your|this|that|time|luck|town|here|there|ideas?|office|money|cash|control|options|danger|sync|order|reach|sight|breath|patience|work|bed|space|memory|disk|battery|power|energy|sleep|help|people|information|details|practice|date|focus|petrol|fuel|gas|medicine|pills?|insulin|than|to|for|on|in|at|a|an|it|them|you|him|her|us|and|or|by|with|from|of|rest|air|fresh air|break|change|changes|plan|talk|rain|answers?|music|tickets?|up|out|ready|home|married|started|going|today|tomorrow|tonight|now|soon|\w+ing|house|car|flat|visa|passport)\b", re.I)
+_IN_A_SHOP = re.compile(r"(?:^| )(?:milk|bread|eggs?|butter|ghee|cheese|paneer|yog(?:h)?urt|curd|cream|rice|flour|atta|sugar|salt|pepper|spices?|turmeric|cumin|masala|tea|coffee|juice|water|soda|beer|wine|oil|vinegar|honey|jam|sauce|ketchup|noodles|pasta|cereal|oats|biscuits?|cookies?|crisps|chips|snacks|chocolates?|"
+                       r"lentils|dal|beans|nuts|onions?|garlic|ginger|potato(?:es)?|tomato(?:es)?|carrots?|cabbage|cauliflower|spinach|cucumbers?|chill?ies|lemons?|limes?|apples?|bananas?|oranges?|mango(?:es)?|grapes?|fruits?|vegetables|veggies|salad|meat|chicken|fish|mutton|buff|pork|sausages?|momos?|"
+                       r"soap|shampoo|conditioner|toothpaste|tooth ?brush(?:es)?|razors?|deodorant|tissues?|toilet (?:paper|rolls?)|paper towels?|napkins?|diapers?|nappies|detergent|dish ?soap|washing powder|bleach|sponges?|(?:trash|garbage|bin|rubbish) bags|foil|candles?|matches|light ?bulbs?|batter(?:y|ies)|"
+                       r"tape|glue|pens?|pencils?|notebooks?|envelopes?|stamps?|printer (?:ink|paper)|ink|(?:cat|dog|pet) food|groceries)$", re.I)
 _EMPTY_LIST = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin)(?: me)? (?:a|another)(?: new)? (?:list (?:called|named|for) (?:my |the |our )?(?P<name>[\w-]+(?: [\w-]+)?)|(?P<name2>[\w-]+(?: [\w-]+)?) list)(?: please)?", re.I)
-_IS_DONE = re.compile(r"(?:please )?(?:mark|tick|check) (?:off )?(?P<what>.+?) (?:as )?(?:done|finished|complete|completed|off)|(?:okay |ok |so )?i(?:'m| am) (?:done|finished) with (?P<what2>.+)|(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |finally )*(?:finished|completed|did|done) (?P<what3>.+ (?:thing|task))|(?P<what4>.+) is (?:done|finished)(?: now)?", re.I)
+_IS_DONE = re.compile(r"(?:please )?(?:mark|tick|check) (?:off )?(?P<what>.+?) (?:as )?(?:done|finished|complete|completed|off)|(?:okay |ok |so )?i(?:'m| am) (?:done|finished) with (?P<what2>(?:the|my|our) .+)|(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |finally )*(?:finished|completed|did|done) (?P<what3>.+ (?:thing|task))|(?P<what4>(?:the|my|our) .+) is (?:done|finished)(?: now)?", re.I)
 
 
 def ran_out(text: str) -> str | None:
     """What has to be bought: "We're out of coffee"."""
     plain = re.sub(r"[.!]*$", "", text.strip().replace("’", "'"))
-    match = _GOODS.fullmatch(plain) or _OUT_OF.fullmatch(plain)
-    return match["what"].lower() if match and not _NOT_BOUGHT.search(match["what"]) else None
+    if match := _GOODS.fullmatch(plain):
+        return match["what"].lower()
+    match = _OUT_OF.fullmatch(plain)
+    if not match or _NOT_BOUGHT.search(match["what"]) or not re.search(r"\bbuy\b", plain, re.I) and not _IN_A_SHOP.search(match["what"]):
+        return None  # "we need love", "we ran out of road"
+    return match["what"].lower()
 
 
 def an_empty_list(text: str) -> str | None:

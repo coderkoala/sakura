@@ -285,7 +285,15 @@ HEARD = {"dashing": "dashain", "dashane": "dashain", "dash ain": "dashain", "the
 
 
 _WHAT_DAY = re.compile(r"(?:what|which) (?:day|date)(?: of the week)? (?:is it|is|was it|was|will it be|it is) (?:tomorrow|yesterday)|what is (?:tomorrow|yesterday)'?s? date|what (?:is|was) the date (?:tomorrow|yesterday)")
+_TIME_AHEAD = re.compile(r"what time (?:is it|will it be) in (?P<n>an?|half an|\d{1,3}|[a-z]+(?:[ -][a-z]+)?) (?P<unit>minute|hour)s?(?: from now)?")
+_DAY_THERE = re.compile(r"(?:(?:what|which) (?:day|date|time)(?: of the week)? is it|what is the (?:date|day|time)|what is today's date) (?:now |today |right now )?(?:in|at) (?:the )?(?P<where>[a-z][a-z.'-]+(?: [a-z.'-]+){0,3}?)(?: right now| now| today)?")
 _EASTER = re.compile(r"(?:when|what (?:day|date)) is easter(?: sunday)?(?: (?:this year|(?P<next>next year)|in (?P<year>20\d\d)))?")
+
+
+def _number(said: str) -> int | None:
+    from .said import number
+
+    return number(said)
 
 
 def easter(year: int) -> date:
@@ -567,6 +575,11 @@ def meant(text: str, today: date) -> Everyday | None:
     now = datetime.now()
     if (free := _free(text, now if now.date() == today else datetime.combine(today, time()))) is not None:
         return free
+    if (match := _TIME_AHEAD.fullmatch(plain)) and (count := 0.5 if match["n"] == "half an" else 1 if match["n"] in ("a", "an") else int(match["n"]) if match["n"].isdigit() else _number(match["n"])):
+        ahead = timedelta(**{f"{match['unit']}s": count})
+        return Everyday("time.now", {}, lambda output: f"{datetime.fromisoformat(output['local_time']) + ahead:%A, %-H:%M}.") if ahead <= timedelta(days=30) else None
+    if (match := _DAY_THERE.fullmatch(plain)) and not re.search(r"\b(?:nepali|bs|ad|bikram|sambat|english|words|numbers|week|month|year|minutes?|hours?|days?|seconds?|morning|afternoon|evening|kitchen|calendar|when|if|at|and|is)\b", match["where"]):
+        return Everyday("time.now", {"timezone": match["where"]})
     if match := _WHAT_DAY.fullmatch(plain):
         off = {"tomorrow": 1, "yesterday": -1}[re.search(r"tomorrow|yesterday", plain)[0]]  # type: ignore[index]
         other = today + timedelta(days=off)

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from . import zones
 from .abroad import abroad_capabilities
 from .asks import ask_capabilities
 from .away import away_capabilities
@@ -910,6 +911,14 @@ def _resolve_timezone(name: str | None) -> str | None:
             zone for zone in names
             if zone.rsplit("/", 1)[-1].lower() == wanted and not zone.startswith(("posix/", "right/"))
         ]
+    if len(matches) != 1 and "/" not in wanted:
+        try:
+            if zone := zones.of_place(name):
+                return zone
+        except ValueError as exc:
+            raise CapabilityError(str(exc)) from exc
+        if not matches:
+            raise CapabilityError(f"I do not know the time zone of {name.title() if name.islower() else name}. Name a large city near it")
     if len(matches) != 1:
         found = f": did you mean {', '.join(sorted(matches))}?" if matches else "; use Area/City, for example Europe/Berlin"
         raise CapabilityError(f"unknown time zone {name!r}{found}")

@@ -78,7 +78,7 @@ class Said(unittest.TestCase):
     def test_what_has_to_be_bought(self):
         for text, what in (("I need batteries", "batteries"), ("I need to buy batteries.", "batteries"), ("We need toilet paper", "toilet paper"), ("Get some onions", "onions"), ("I have to buy a new charger", "new charger")):
             self.assertEqual(said.ran_out(text), what)
-        for text in ("I need help", "We need a plan", "we need to talk", "get some rest", "I need to get up", "we need to get going", "we need to get married", "I need to buy a car", "I need to buy a gift for mom"):
+        for text in ("I need help", "We need a plan", "we need to talk", "get some rest", "I need to get up", "we need to get going", "we need to get married", "I need to buy a car", "We need love", "We ran out of road", "I have to get dressed", "I need to buy a gift for mom"):
             self.assertIsNone(said.ran_out(text), text)
 
     def test_alarm_of_the_working_days(self):

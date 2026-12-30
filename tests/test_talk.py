@@ -1925,7 +1925,7 @@ class ApprovalTests(TalkCase):
             self.assertIsNone(said.ran_out(text), text)
         for text in ("Make a new list", "make a to do list", "Make a list of all files", "make a list called holiday with sunscreen"):
             self.assertIsNone(said.an_empty_list(text), text)
-        for text in ("the wash is not done", "I almost finished the passport thing", "Set the timer off", "it is done"):
+        for text in ("Hari is done", "I'm done with Hari", "the wash is not done", "I almost finished the passport thing", "Set the timer off", "it is done"):
             self.assertIsNone(said.is_done(text), text)
         self.assertEqual((said.event("Book the dentist for Thursday at 9 am", now) or {}).get("start"), "2026-12-31T09:00")
         for text in ("Book a flight for Thursday at 9 am", "Book a table for Friday at 7 pm"):  # nothing was booked anywhere
