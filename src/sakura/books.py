@@ -5,6 +5,7 @@ finds the articles in the index, and the passages that fit are read from the pac
 """
 
 import hashlib
+import html
 import http.client
 import os
 import re
@@ -14,7 +15,7 @@ import urllib.error
 import urllib.request
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import closing
+from contextlib import closing, suppress
 from datetime import UTC, datetime
 from multiprocessing import get_context
 from pathlib import Path
@@ -192,7 +193,7 @@ class Books:
         for old in self.folder.glob(f"{OFFERED[slug][0].partition('/')[2]}_*.part"):
             if old != part:
                 old.unlink()
-        _fetch(address, part, tell)
+        _fetch(_quickest(address), part, tell)
         with part.open("rb") as whole:
             if hashlib.file_digest(whole, "sha256").hexdigest() != wanted[0]:
                 part.unlink()
@@ -357,6 +358,25 @@ def _get(address: str, start: int = 0) -> Any:
 def _pieces(answer: Any) -> Iterator[bytes]:
     while piece := answer.read(1 << 20):
         yield piece
+
+
+def _quickest(address: str, most: int = 5, seconds: float = 6.0) -> str:
+    """The mirror that sends fastest just now, of those kiwix.org names itself. One of them may send thirty times as fast as the next. The checksum is still from kiwix.org."""
+    try:
+        with _get(f"{address}.meta4") as answer:
+            named = [html.unescape(each) for each in re.findall(r"<url[^>]*>\s*(https://[^<\s]+)\s*</url>", answer.read(1_000_000).decode("utf-8", "replace"))]
+    except (BookProblem, http.client.HTTPException, OSError):
+        return address
+    speeds = {}
+    for each in [one for one in dict.fromkeys(named) if one.endswith(address.rpartition("/")[2])][:most]:
+        begun, got = time.monotonic(), 0
+        with suppress(BookProblem, http.client.HTTPException, OSError):
+            with _get(each) as answer:
+                while got < 8_000_000 and time.monotonic() - begun < seconds and (piece := answer.read(1 << 16)):
+                    got += len(piece)
+        if got:
+            speeds[each] = got / max(time.monotonic() - begun, 0.001)
+    return max(speeds, key=speeds.__getitem__) if speeds else address
 
 
 def _fetch(address: str, part: Path, tell: Callable[[str], None], tries: int = 8, wait: float = 5.0) -> None:

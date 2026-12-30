@@ -7,6 +7,7 @@ import lzma
 import os
 import struct
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -254,6 +255,30 @@ class NetTests(Here):
         self.assertEqual(self.reference.sets()[0]["release"], "2026-10")
         self.assertEqual(self.books.add("medicine"), 0, "the newest is here")
         self.assertEqual([each.name for each in sorted(self.books.folder.iterdir())], ["medicine.db", "medicine.zim"])
+
+    def test_the_quickest_mirror_is_taken(self):
+        name = "wikipedia_en_medicine_nopic_2026-10.zim"
+        named = "".join(f'<url location="x" priority="1">{each}</url>' for each in (f"https://slow.example/{name}", f"https://quick.example/{name}", f"https://gone.example/{name}", f"http://plain.example/{name}", "https://kiwix.org"))
+        inner, asked = self.open, []
+
+        def opens(request, timeout):
+            address = request.full_url
+            asked.append(address)
+            if address.endswith(".meta4"):
+                return self.dress(io.BytesIO(named.encode()), 200, len(named), address)
+            if "gone" in address:
+                raise OSError("no route")
+            answer = inner(request, timeout)
+            if "slow" in address:
+                read = answer.read
+                answer.read = lambda size=-1: (time.sleep(0.03), read(size))[1]
+            return answer
+
+        with mock.patch.object(books, "open_url", opens):
+            self.assertEqual(books._quickest(f"{books.FROM}/wikipedia/{name}"), f"https://quick.example/{name}")
+            self.assertFalse([each for each in asked if "plain" in each or each == "https://kiwix.org"])
+            self.assertEqual(self.books.add("medicine"), 3)
+        self.assertEqual(books._quickest(f"{books.FROM}/wikipedia/{name}"), f"{books.FROM}/wikipedia/{name}", "no list of mirrors")
 
     def test_it_gives_up_when_nothing_comes_and_keeps_what_came(self):
         self.most = 0
