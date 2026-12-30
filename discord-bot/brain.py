@@ -224,6 +224,7 @@ class Places:
         self.kept: dict[str, Any] = {name: {found for each in kept.get(name) or () if (found := user_id(str(each)))} for name in self.NAMES}
         self.kept |= {name: kept[name] if isinstance(kept.get(name), bool) else usual for name, usual in self.SWITCHES.items()}
         self.kept["mood"] = str(kept.get("mood") or "usual")
+        self.kept["greeted"] = str(kept.get("greeted") or "")  # the day of the last good morning
         self.kept["morning"] = found[0] if (found := clock(str(kept.get("morning") or ""))) else ""
 
     def has(self, name: str, channel: int) -> bool:
@@ -329,6 +330,11 @@ class Memory:
 
 def request_for(settings: Settings, persona: str, before: list[dict[str, str]], question: str) -> dict[str, Any]:
     return {"model": settings.model, "messages": [{"role": "system", "content": persona}, *before, {"role": "user", "content": question}], "max_tokens": settings.max_tokens, "stream": False}
+
+
+def thinks_for(settings: Settings) -> dict[str, Any]:
+    """Half of the room at most, as in Sakura herself, or now and then nothing is left for the answer. Her model server knows these words; others mostly ignore them."""
+    return {"reasoning_budget_tokens": settings.max_tokens // 2, "reasoning_budget_message": "\n\nThat is enough thinking. Now I write the answer.\n"}
 
 
 def answer_in(reply: Any) -> str:

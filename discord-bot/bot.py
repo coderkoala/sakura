@@ -21,13 +21,14 @@ import aiohttp
 import discord
 from dotenv import load_dotenv
 
+import garden
 import play
 import reminders
 import sakura_side
 import voice
 from anywhere import Anywhere
 from brain import (JEALOUS_GIFS, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
-                   Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, user_id, wanted_gif)
+                   Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, thinks_for, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
 GIPHY = "https://api.giphy.com/v1/gifs/search"
@@ -35,6 +36,7 @@ WAITS_FOR_A_YES = 180.0  # seconds
 MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server says that it is loading
 LOOKS_EVERY = 20.0
 RINGS_EVERY = 3.0
+GIVES_UP = 10  # times that Discord may refuse the same reminder
 MOST_SOUND = 20_000_000  # bytes of a voice message
 CALLED = re.compile(r"\bsakura\b", re.I)
 CALLS = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?sakura\b[\s,:!.–-]*|[\s,]*\bsakura\s*(?=[?.!]*\s*$)", re.I)
@@ -45,6 +47,7 @@ NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
 SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b", re.I)  # nothing that a search engine should hear
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
+TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "help")
 HELP = """**Only you can use these**
 `!approve <user_id>` answer this person
@@ -58,7 +61,7 @@ In servers I answer when you say my name, tag me or reply to me. `!listen` in th
 `!web on` or `off`: whether I may look things up on the internet (I only read)
 `!reminders on` or `off`: the reminders of your computer also come here, as a direct message
 `!morning 07:30` or `off`: what your day holds, every morning as a direct message
-`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, `/quiz`, `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown`, `/focus`, `/mood`, `/friend`, `/birthday`, `/scores`, `/note`, `/today`, and right-click a message
+`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, `/quiz`, `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown`, `/focus`, `/mood`, `/friend`, `/birthday`, `/scores`, `/tree`, `/duel`, `/diary` (no, not that one), `/note`, `/today`, and right-click a message
 `!teach <name> <link>` a gesture such as `!teach hug https://...`, then "hug @friend"; `!teach hug off`, `!gestures`
 `!gif <words>` a GIF. "vm" or "voice" in a message: I answer with my voice"""
 log = logging.getLogger("bot")
@@ -77,11 +80,15 @@ class Bot(discord.Client):
         self.gestures = Gestures(folder / "gestures.json")
         self.friends = play.Friends(folder / "friends.json")
         self.focus: tuple[float, str] | None = None  # until when, and on what
+        self.focus_ping = ""  # the reminder that ends it
+        self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day()
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
+        self.limits = True  # whether the model server takes an end to the thinking
         self.pings, self.ringing = reminders.Reminders(folder / "reminders.json"), None
-        self.due, self.greeted, self.clockwork = Due(), "", None
+        self.refused: dict[str, int] = {}  # reminders that Discord did not take, and how often
+        self.due, self.clockwork = Due(), None
         self.last: dict[int, str] = {}  # what was said last in each channel, for "say it as a voice message"
         self.turns: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self.waiting: dict[int, asyncio.Future[bool]] = {}  # channels where something waits for the owner's yes
@@ -150,7 +157,9 @@ class Bot(discord.Client):
             elif not await self.is_for_me(message):
                 return
             elif self.focus is not None:
-                await message.reply(f"{self.settings.owner_name} is busy until <t:{int(self.focus[0])}:t>, and I am guarding the door. 😤 Ask me again then.", mention_author=False)
+                await message.reply(self.door(), mention_author=False)
+                return
+            if await self.about_the_tree(message):
                 return
             await self.converse(message)
         except discord.HTTPException as exc:
@@ -205,21 +214,75 @@ class Bot(discord.Client):
 
     async def gesture(self, message: discord.Message) -> bool:
         """ "Flying kiss @Mina". Only the owner sends them, and only the people named are rung."""
-        if (found := self.gestures.meant(message.content)) is None:
-            return False
+        said = self.without_me(message.content)
+        if (found := self.gestures.meant(said)) is None:
+            named = re.fullmatch(r"(.+?) (?:to|at|for) (?!me\b|him\b|her\b|them\b)([\w.-]{2,32})(?: please)?[\s.!]*", said)
+            if named is None or not self.gestures.meant(named[1]) or not await self.is_for_me(message):
+                return False
+            await message.channel.send(f"Tag them, or it lands on the wrong cheek: {self.gestures.meant(named[1])[0]} @{named[2]}")  # the model would only pretend to send it
+            return True
         people = [each for each in message.mentions if each.id != self.user.id]
         if not people and message.reference is not None and isinstance(message.reference.resolved, discord.Message) and message.reference.resolved.author.id != self.user.id:
             people = [message.reference.resolved.author]
+        if not people and not self.places.has("listen", message.channel.id) and not await self.is_for_me(message):
+            return False  # the owner said "hug" to somebody else
+        if not people and re.search(rf"(?:<@!?{self.user.id}>|\b(?:to|for) sakura)[\s.!]*$", message.content, re.I):
+            people = [self.user]
+        self.saw_gesture(message.guild, found[0], people)
         await message.channel.send(self.gesture_words(*found, people), allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=people))
         return True
 
     def gesture_words(self, name: str, url: str, people: list) -> str:
         owner = self.settings.owner_name
+        if [each.id for each in people] == [self.user.id]:
+            many = self.friends.count("kiss", self.user.id)
+            return f"{random.choice(play.FOR_HER).format(name=name, owner=owner)}" + (f" (Number {many}. I keep them in a jar.)" if many > 1 else "")
         words = f"{' '.join(f'<@{each.id}>' for each in people)} 💋 A {name} from {owner}. I am only the messenger, and I am counting them." if people else f"💋 A {name}, just for you, {owner}."
         for each in people:
             if (many := self.friends.count("kiss", each.id)) > 1 and len(people) == 1:
                 words += f" That was number {many}."
         return f"{words}\n{url}"
+
+    # what goes on around her
+
+    def saw(self, server: Any, what: str) -> None:
+        """For her diary: only what happened in servers, before everybody. Direct messages stay out of it."""
+        if server is not None:
+            self.day.add(time.time(), what)
+
+    def saw_gesture(self, server: Any, name: str, people: list) -> None:
+        for each in people:
+            self.saw(server, f"{self.settings.owner_name} sent a {name} to {'ME' if each.id == self.user.id else each.display_name + ', not to me'}")
+
+    def door(self) -> str:
+        assert self.focus is not None
+        return f"{self.settings.owner_name} is busy until <t:{int(self.focus[0])}:t>, and I am guarding the door. 😤 Ask me again then."
+
+    def water(self, place: int, who: Any, server: Any) -> tuple[bool, str]:
+        found = self.trees.water(place, who.id, datetime.now().date())
+        if found["done"]:
+            self.saw(server, f"{who.display_name} watered our cherry tree" + (", and it is in full bloom now" if found["bloomed"] else ""))
+        if found.get("bloomed"):
+            for each in found["by"]:
+                self.friends.count("petal", each)
+        return found["done"], garden.told(found, who.id == self.settings.owner, self.settings.owner_name)
+
+    @staticmethod
+    def can() -> discord.ui.View:
+        """The watering can: a button that `on_interaction` knows, so it works after a restart."""
+        view = discord.ui.View(timeout=None)
+        view.add_item(discord.ui.Button(label="Water it", emoji="💧", custom_id="tree:water", style=discord.ButtonStyle.primary))
+        view.stop()
+        return view
+
+    async def about_the_tree(self, message: discord.Message) -> bool:
+        """ "Sakura, water the tree"."""
+        if (asked := TREE.fullmatch(self.without_me(message.content))) is None:
+            return False
+        place = message.guild.id if message.guild is not None else message.channel.id
+        said = self.water(place, message.author, message.guild)[1] if asked["water"] else ""
+        await message.channel.send(f"{self.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.can())
+        return True
 
     # what the owner can say
 
@@ -346,8 +409,8 @@ class Bot(discord.Client):
             for words in self.due.look(await loop.run_in_executor(self.assistant.thread, self.assistant.reminders), now.timestamp()):
                 await self.to_owner(f"⏰ {words}")
         at = clock(self.places.kept["morning"])
-        if at and self.greeted != today and 0 <= now.hour * 60 + now.minute - at[1] < 30:
-            self.greeted = today
+        if at and self.places.kept["greeted"] != today and 0 <= now.hour * 60 + now.minute - at[1] < 30:
+            self.places.change("greeted", today)  # on the disk: a restart is no second morning
             day = await loop.run_in_executor(self.assistant.thread, self.assistant.today)
             await self.to_owner(f"Good morning, {self.settings.owner_name}. ☀️\n{day or 'I found nothing in your calendar.'}")
 
@@ -373,20 +436,40 @@ class Bot(discord.Client):
         self.focus = (until, what)
         await self.change_presence(status=discord.Status.dnd, activity=discord.CustomActivity(f"Guarding the door of {self.settings.owner_name}"[:120]))
 
+    async def open_door(self) -> bool:
+        was, self.focus, self.focus_ping = self.focus is not None, None, ""
+        if was:
+            await self.change_presence(activity=discord.CustomActivity("Taken. 😌"))
+        return was
+
     async def ring(self, now: datetime) -> None:
         if self.focus is not None and self.focus[0] <= now.timestamp():
-            self.focus = None
-            await self.change_presence(activity=discord.CustomActivity("Taken. 😌"))
+            await self.open_door()
         for one in self.pings.ignored(now.timestamp()):
             if self.places.kept["nag"]:
                 await self.ping(one, random.choice(play.NAGS).format(who=f"<@{self.settings.owner}>", words=one["words"]))
+        failed: Exception | None = None
         for one in self.pings.due(now.timestamp()):
             late = now.timestamp() - one["at"] > 300
             who = " ".join(f"<@{each}>" for each in one["people"])
             text = f"⏰ {who} {one['words']}" + (f"\n(This was for <t:{int(one['at'])}:f>. I was away.)" if late else "")
             party = "yearly" in (one["every"] or {})
-            await self.ping(one, random.choice(play.BIRTHDAYS).format(who=who) if party else text, buttons=not party)
+            wish = ("I was away, so this comes late, but with more love. " if now.timestamp() - one["at"] > 86400 else "") + random.choice(play.BIRTHDAYS).format(who=who)
+            try:
+                await self.ping(one, wish if party else text, buttons=not party)
+            except Exception as exc:  # one that cannot go out must not hold up the others
+                if not isinstance(exc, discord.HTTPException) or exc.status >= 500 or exc.status == 429:
+                    failed = exc  # Discord is away: later
+                    continue
+                self.refused[one["id"]] = self.refused.get(one["id"], 0) + 1
+                if self.refused[one["id"]] < GIVES_UP:
+                    failed = exc
+                    continue
+                log.warning("Discord refused a reminder %d times, so I leave it: %s", GIVES_UP, exc)
+            self.refused.pop(one["id"], None)
             self.pings.done(one, now, nag=one["people"] == [self.settings.owner] and not party)
+        if failed is not None:
+            raise failed  # `keep_ringing` writes it down and waits a little
 
     async def ping(self, one: dict[str, Any], text: str, buttons: bool = True) -> None:
         more: dict[str, Any] = {"allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(each) for each in one["people"]]), **({"view": self.snooze(one["id"])} if buttons else {})}
@@ -408,6 +491,9 @@ class Bot(discord.Client):
         return view
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:
+        if interaction.type is discord.InteractionType.component and (interaction.data or {}).get("custom_id") == "tree:water":
+            await self.anywhere.water(interaction)
+            return
         match = re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is not discord.InteractionType.component or match is None:
             return
@@ -449,15 +535,20 @@ class Bot(discord.Client):
         who = "you" if not people else " and ".join(f"<@{each}>" for each in people)
         return f"⏰ I will ping {who} <t:{int(made['at'])}:R>, <t:{int(made['at'])}:f>{', ' + reminders.told(every) if every else ''}: {made['words']}"
 
-    def coming(self) -> str:
-        lines = [f"- <t:{int(each['at'])}:f>{', ' + reminders.told(each['every']) if each['every'] else ''}: {each['words'][:150]}" for each in self.pings.coming()[:15]]
+    def coming(self, channel: int | None = None) -> str:
+        """All of them, or only those of a channel where others read along."""
+        every = self.pings.coming()
+        shown = [each for each in every if channel in (None, each["channel"])]
+        lines = [f"- <t:{int(each['at'])}:f>{', ' + reminders.told(each['every']) if each['every'] else ''}: {each['words'][:150]}" for each in shown[:15]]
+        if len(shown) < len(every):
+            lines.append("What is set elsewhere I only show you alone: `/reminders`, or in a direct message.")
         return "\n".join(lines) or "Nothing is set here. Say: remind me in 10 minutes to stretch."
 
     async def remind(self, message: discord.Message) -> bool:
         """ "Remind me in 10 minutes to stretch": a ping in this channel, apart from the reminders of the computer."""
         said = self.without_me(message.content)
         if MY_REMINDERS.fullmatch(said):
-            await message.reply(self.coming(), mention_author=False)
+            await message.reply(self.coming(None if message.guild is None else message.channel.id), mention_author=False)
             return True
         if (asked := reminders.wish(said)) is None:
             return False
@@ -482,6 +573,8 @@ class Bot(discord.Client):
         async with self.turns[message.channel.id]:  # one after the other, or the answers get mixed up
             if not self.allowlist.allows(message.author.id):  # revoked while waiting
                 return
+            if question and called and not (mine and self.places.has("assistant", message.channel.id)):
+                self.saw(message.guild, f"{message.author.display_name} {'talked to me' if mine else 'asked me'}: {question[:120]}")
             gif, files = "", []
             try:
                 async with message.channel.typing():
@@ -580,6 +673,8 @@ class Bot(discord.Client):
     async def talk(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
         """Conversation for the owner. For friends only what the libraries say."""
         conversation, owner, who = message.channel.id, self.settings.owner_name, message.author.display_name
+        if not mine and (said := play.small_talk(question, who, owner)):
+            return said, ""
         before = self.memory.before(conversation)
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
         passages = await self.look_up(question, before)
@@ -645,9 +740,28 @@ class Bot(discord.Client):
             return ""
 
     async def ask_model(self, before: list[dict[str, str]], question: str, persona: str) -> str:
+        """One answer. An empty one is asked for once more: some models think until there is no room left for the answer."""
+        wanted = request_for(self.settings, persona, before, question)
+        for _try in range(2):
+            status, body = await self.post_to_model({**wanted, **(thinks_for(self.settings) if self.limits else {})})
+            if status == 400 and self.limits:  # another server than Sakura's, which knows no such limit
+                self.limits = False
+                status, body = await self.post_to_model(wanted)
+            if status != 200:
+                raise ModelError(f"status {status}: {body[:300]}")
+            try:
+                answer = answer_in(json.loads(body))
+            except ValueError as exc:
+                raise ModelError("what came is no JSON") from exc
+            if answer:
+                return answer
+        raise ModelError("the answer was empty. If the model thinks aloud, raise LLM_MAX_TOKENS")
+
+    async def post_to_model(self, wanted: dict[str, Any]) -> tuple[int, str]:
+        """Status and body, after waiting for a server that is starting or loading."""
         assert self.http_session is not None
         headers = {"Authorization": f"Bearer {self.settings.api_key}"} if self.settings.api_key else {}
-        until, wanted = time.monotonic() + MODEL_LOADS, request_for(self.settings, persona, before, question)
+        until = time.monotonic() + MODEL_LOADS
         while True:
             try:
                 async with self.http_session.post(f"{self.settings.base_url}/chat/completions", headers=headers, json=wanted) as reply:
@@ -659,17 +773,8 @@ class Bot(discord.Client):
             except aiohttp.ClientError as exc:
                 raise ModelError(f"{type(exc).__name__}: {exc}") from exc
             if status != 503 or time.monotonic() >= until:
-                break
-            await asyncio.sleep(3)  # it is starting or loading
-        if status != 200:
-            raise ModelError(f"status {status}: {body[:300]}")
-        try:
-            answer = answer_in(json.loads(body))
-        except ValueError as exc:
-            raise ModelError("what came is no JSON") from exc
-        if not answer:
-            raise ModelError("the answer was empty. If the model thinks aloud, raise LLM_MAX_TOKENS")
-        return answer
+                return status, body
+            await asyncio.sleep(3)
 
 
 def main() -> int:

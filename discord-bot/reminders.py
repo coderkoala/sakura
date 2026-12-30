@@ -111,6 +111,20 @@ def moment(text: str, now: datetime) -> datetime | None:
     return made
 
 
+def birthday(text: str) -> tuple[int, int] | None:
+    """Month and day of "5 march", "march 5th 1999" or "29 february"."""
+    match = re.fullmatch(r"(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]{3,9})(?: \d{4})?|([a-z]{3,9}) (\d{1,2})(?:st|nd|rd|th)?(?: \d{4})?", " ".join(text.lower().replace(",", " ").split()))
+    if not match:
+        return None
+    name, day = match[2] or match[3], int(match[1] or match[4])
+    month = next((at for at, each in enumerate(MONTHS, 1) if name in (each, each[:3]) or name == "sept" and at == 9), 0)
+    try:
+        datetime(2024, month, day)  # a leap year
+    except ValueError:
+        return None
+    return month, day
+
+
 def rhythm(text: str) -> dict[str, Any] | None:
     """ "every day at 8", "every monday and thursday at 9", "every 2 hours"."""
     text = " ".join(text.lower().replace(",", " ").split())

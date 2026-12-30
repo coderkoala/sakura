@@ -1,0 +1,93 @@
+"""The cherry tree that everybody in a place grows together: each person waters it once a day, and nothing bad happens when nobody does."""
+
+import random
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+from brain import read_json, write_json
+
+FULL = 24  # waterings until it blooms
+BLOOMS = timedelta(days=3)
+STAGES = (  # from how many waterings on, what it is, and how it looks: leaves, blossoms, trunk
+    (0, "a cherry stone in the ground. Believe in it", (".......", ".......", ".......", ".......", ".......")),
+    (1, "a sprout", (".......", ".......", ".......", ".......", "...s...")),
+    (3, "a sapling with opinions", (".......", ".......", ".......", "...L...", "...T...")),
+    (7, "a young tree", (".......", ".......", "..LLL..", "...T...", "...T...")),
+    (13, "a proper tree", ("..LLL..", ".LLLLL.", "..LLL..", "...T...", "...T...")),
+    (19, "full of buds. Nobody sneeze", ("..LBL..", ".BLLLB.", "..LBL..", "...T...", "...T...")),
+    (FULL, "in full bloom", ("..BBB..", ".BBBBB.", "..BBB..", "B..T...", "...T..B")),
+)
+GUESTS = {  # who moves in, where they sit (row, column), and what she says about it
+    "🐦": (0, 1, "A bird moved in. It pays no rent."), "🦉": (0, 5, "An owl moved in. It judges everybody equally."), "🦋": (2, 0, "A butterfly moved in. It will not say where it was before."),
+    "🐝": (2, 6, "A bee moved in. She works more than all of us."), "🐈": (4, 1, "A cat sits under it now. She says she was always here."), "🐌": (4, 5, "A snail arrived. It set out in March."),
+    "🐸": (4, 0, "A frog moved in. There is no pond. We do not mention it."), "🦔": (3, 6, "A hedgehog moved in. Hugs by appointment."),
+}
+LEAVES_OWNER = ("It leaned towards you. So did I.", "It grew a little, just to impress you. I know the feeling.", "Perfect amount. You may water me next. (Please do not.)", "It whispered your name. Or that was me.")
+LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. You may come back tomorrow, under supervision.", "It said thank you. I am only translating.", "Not bad. {owner} still has the best watering can, but not bad.")
+
+
+class Trees:
+    """One tree for each server or conversation."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.kept: dict[str, dict[str, Any]] = read_json(path)
+
+    def at(self, place: int) -> dict[str, Any]:
+        return {"water": 0, "last": {}, "by": {}, "guests": [], "bloomed": 0, "since": "", "name": "", **self.kept.get(str(place), {})}
+
+    def keep(self, place: int, tree: dict[str, Any]) -> None:
+        new = {**self.kept, str(place): tree}
+        write_json(self.path, new)
+        self.kept = new
+
+    def call(self, place: int, name: str) -> None:
+        self.keep(place, {**self.at(place), "name": " ".join(name.split())[:40]})
+
+    def water(self, place: int, who: int, today: date) -> dict[str, Any]:
+        """What it did: `done` or not, a new `guest`, and whether it `bloomed` just now."""
+        tree, me = self.at(place), str(who)
+        if tree["last"].get(me) == today.isoformat():
+            return {"done": False, "why": "You watered it today. It is a tree, not a fish. 🐟 Come back tomorrow."}
+        if tree["water"] >= FULL:
+            if today < date.fromisoformat(tree["since"]) + BLOOMS:
+                return {"done": False, "why": "It is in full bloom. Now you only have to look at it. 🌸"}
+            tree |= {"water": 0, "by": {}, "guests": [], "since": ""}  # the petals fell, and a new stone lies in the ground
+        tree["last"], tree["by"] = {**tree["last"], me: today.isoformat()}, {**tree["by"], me: tree["by"].get(me, 0) + 1}
+        tree["water"] += 1
+        left = [each for each in GUESTS if each not in tree["guests"]]
+        guest = random.choice(left) if left and tree["water"] >= 7 and random.random() < 0.25 else ""
+        tree["guests"] = [*tree["guests"], *([guest] if guest else [])]
+        if bloomed := tree["water"] >= FULL:
+            tree |= {"bloomed": tree["bloomed"] + 1, "since": today.isoformat()}
+        self.keep(place, tree)
+        return {"done": True, "guest": guest, "bloomed": bloomed, "by": [int(each) for each in tree["by"]]}
+
+    def show(self, place: int, hour: int) -> str:
+        """The tree as squares, with the sky of this hour, and what is to be said about it."""
+        tree = self.at(place)
+        _from, what, rows = [each for each in STAGES if each[0] <= tree["water"]][-1]
+        sky = "🟦" if 7 <= hour < 18 else "🟪" if hour in (5, 6, 18, 19) else "⬛"
+        signs = {".": sky, "L": "🟩", "B": "🌸", "T": "🟫", "s": "🌱"}
+        grid = [[signs[each] for each in row] for row in rows]
+        for guest in tree["guests"]:
+            if guest in GUESTS:
+                grid[GUESTS[guest][0]][GUESTS[guest][1]] = guest
+        ground = ["🟩"] * 7 if tree["water"] else ["🟫", "🟫", "🟫", "🌰", "🟫", "🟫", "🟫"]
+        best = sorted(tree["by"].items(), key=lambda each: -each[1])[:5]
+        lines = [f"**{tree['name'] or 'Our cherry tree'}**: {what}.", *("".join(row) for row in (*grid, ground)), f"💧 {min(tree['water'], FULL)} of {FULL}" + (f", bloomed {tree['bloomed']} times" if tree["bloomed"] > 1 else "")]
+        if best:
+            lines.append("Gardeners: " + ", ".join(f"<@{who}> {many}" for who, many in best))
+        return "\n".join(lines)
+
+
+def told(found: dict[str, Any], mine: bool, owner: str) -> str:
+    """What she says when somebody watered it."""
+    if not found["done"]:
+        return found["why"]
+    if found["bloomed"]:
+        return "🌸 **It blooms!** Everybody who watered it gets a petal: " + ", ".join(f"<@{each}>" for each in found["by"]) + ". I am not crying, it is pollen."
+    if found["guest"]:
+        return f"{found['guest']} {GUESTS[found['guest']][2]}"
+    return "💧 " + random.choice(LEAVES_OWNER if mine else LEAVES_OTHERS).format(owner=owner)

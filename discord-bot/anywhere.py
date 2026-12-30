@@ -17,6 +17,7 @@ from typing import Any
 import discord
 from discord import app_commands
 
+import duel
 import play
 import reminders
 import voice
@@ -162,6 +163,7 @@ READS = 12_000  # characters of a channel
 class Anywhere:
     def __init__(self, bot: Any):
         self.bot = bot
+        self.duels: set[int | None] = set()  # channels where one is going on
         self.tree = app_commands.CommandTree(bot, allowed_contexts=everywhere, allowed_installs=installs)
         self.tree.on_error = self.failed
         self.fill()
@@ -263,7 +265,8 @@ class Anywhere:
                 await interaction.response.send_message(said, ephemeral=at is None)
 
         @tree.command(name="focus", description="You work, I guard the door and tell you when it is over")
-        async def focus(interaction: discord.Interaction, minutes: app_commands.Range[int, 1, 240] = 25, on: str = "") -> None:
+        @app_commands.describe(minutes="0 opens the door again", on="What you are working on")
+        async def focus(interaction: discord.Interaction, minutes: app_commands.Range[int, 0, 240] = 25, on: str = "") -> None:
             await self.focus(interaction, minutes, on)
 
         @tree.command(name="mood", description="How I am today")
@@ -283,11 +286,27 @@ class Anywhere:
         async def birthday(interaction: discord.Interaction, who: discord.User, day: str) -> None:
             await self.birthday(interaction, who, day)
 
-        @tree.command(name="scores", description="Flying kisses and quiz wins")
+        @tree.command(name="scores", description="Flying kisses, wins and petals")
         async def scores(interaction: discord.Interaction) -> None:
             if await self.is_known(interaction):
-                parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins")) if (best := self.bot.friends.best(what))]
+                parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins"), ("duel", "⚔️ Duels won"), ("petal", "🌸 Petals of the tree")) if (best := self.bot.friends.best(what))]
                 await interaction.response.send_message("\n\n".join(parts) or "Nothing to count yet.", allowed_mentions=discord.AllowedMentions.none())
+
+        @tree.command(name="tree", description="The cherry tree that we grow here together. Water it once a day")
+        @app_commands.describe(name="Give it a name. Only my person can do that")
+        async def our_tree(interaction: discord.Interaction, name: str = "") -> None:
+            await self.show_tree(interaction, name)
+
+        @tree.command(name="duel", description="One silly task, one line each, and I am the referee. I am not neutral")
+        @app_commands.describe(who="Somebody I know, or me", task="Leave it out, and I choose")
+        async def challenge(interaction: discord.Interaction, who: discord.User, task: str = "") -> None:
+            if await self.is_known(interaction) and await self.may_ask(interaction):
+                await duel.fight(self, interaction, who, task)
+
+        @tree.command(name="diary", description="My secret diary. Do NOT read it")
+        @app_commands.describe(aloud="In my voice. How dare you")
+        async def diary(interaction: discord.Interaction, aloud: bool = False) -> None:
+            await self.diary(interaction, aloud)
 
         @tree.command(name="note", description="Into the inbox on your computer. Only you see it")
         async def quick_note(interaction: discord.Interaction, text: str) -> None:
@@ -351,6 +370,54 @@ class Anywhere:
         await interaction.response.send_message("I only play with my person and the people they trust. 😌", ephemeral=True)
         return False
 
+    async def may_ask(self, interaction: discord.Interaction) -> bool:
+        """For what keeps the model busy: friends wait while the owner works, and have a limit."""
+        bot = self.bot
+        if self.is_owner(interaction):
+            return True
+        refused = bot.door() if bot.focus is not None else "" if bot.asked.take(interaction.user.id, time.time()) else TOO_MANY.format(owner=bot.settings.owner_name)
+        if refused:
+            await interaction.response.send_message(refused, ephemeral=True)
+        return not refused
+
+    async def show_tree(self, interaction: discord.Interaction, name: str = "") -> None:
+        if not await (self.only_owner(interaction) if name.strip() else self.is_known(interaction)):
+            return
+        place = interaction.guild_id or interaction.channel_id
+        if name.strip():
+            self.bot.trees.call(place, name)
+        await interaction.response.send_message(self.bot.trees.show(place, datetime.now().hour), view=self.bot.can(), allowed_mentions=discord.AllowedMentions.none())
+
+    async def water(self, interaction: discord.Interaction) -> None:
+        """The button under a tree. It works after a restart too."""
+        if not await self.is_known(interaction):
+            return
+        place = interaction.guild_id or interaction.channel_id
+        done, said = self.bot.water(place, interaction.user, interaction.guild_id)
+        if not done:
+            await interaction.response.send_message(said, ephemeral=True)
+            return
+        await interaction.response.edit_message(content=f"{self.bot.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.bot.can(), allowed_mentions=discord.AllowedMentions.none())
+
+    async def quick(self, rules: str, text: str) -> tuple[str, bool]:
+        """An answer of the model without tools or memory, and whether it failed. `text` may be from anybody."""
+        try:
+            return await self.bot.ask_model([], text, rules), False
+        except ModelError as exc:
+            log.warning("No answer from the language model: %s", exc)
+            return "", True
+
+    async def diary(self, interaction: discord.Interaction, aloud: bool = False) -> None:
+        if not self.is_owner(interaction):
+            await interaction.response.send_message("Hands off my diary. 😤", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        owner, seen = self.bot.settings.owner_name, self.bot.day.page(time.time())
+        page, failed = await self.quick(play.DIARY.format(owner=owner), seen) if seen else (play.EMPTY_PAGE, False)
+        page = "Dear diary, I cannot find my pen. (The language model does not answer right now.)" if failed else page
+        now = datetime.now()
+        await self.deliver(interaction, page if aloud else f"📔 *{random.choice(play.CAUGHT)}*\n**{now.day} {now:%B}**\n{page}", hidden=True, aloud=aloud)
+
     async def quiz(self, interaction: discord.Interaction, topic: str, seconds: float) -> None:
         if not await self.only_owner(interaction):
             return
@@ -392,9 +459,16 @@ class Anywhere:
     async def focus(self, interaction: discord.Interaction, minutes: int, on: str) -> None:
         if not await self.only_owner(interaction):
             return
+        if self.bot.focus_ping:  # a new one takes the place of the old one
+            self.bot.pings.drop(self.bot.focus_ping)
+        if not minutes:
+            was = await self.bot.open_door()
+            await interaction.response.send_message("🚪 The door is open again. They missed you. I did not, I was right here." if was else "The door was open already.", ephemeral=True)
+            return
         until = datetime.now() + timedelta(minutes=minutes)
         here = interaction.channel_id if interaction.guild_id and self.bot.get_channel(interaction.channel_id) is not None else 0
-        self.bot.pings.add(until.timestamp(), f"Time is up{f': {on[:100]}' if on else ''}. Stand up, drink something. 💧", here, [interaction.user.id])
+        ping = self.bot.pings.add(until.timestamp(), f"Time is up{f': {on[:100]}' if on else ''}. Stand up, drink something. 💧", here, [interaction.user.id])
+        self.bot.focus_ping = ping["id"]
         await self.bot.guard(until.timestamp(), on[:100])
         await interaction.response.send_message(f"🚪 I am guarding the door until <t:{int(until.timestamp())}:t>. Go. I believe in you.", ephemeral=True)
 
@@ -415,11 +489,10 @@ class Anywhere:
         if not await self.only_owner(interaction):
             return
         now = datetime.now()
-        at = reminders.moment(f"{day.strip()} at 9am", now) or reminders.moment(f"{day.strip()} at 11:59pm", now)
-        if at is None or not any(each in day.lower() for each in (name[:3] for name in reminders.MONTHS)):
+        if (found := reminders.birthday(day)) is None:
             await interaction.response.send_message("Which day? For example: 5 march", ephemeral=True)
             return
-        every = {"yearly": [at.month, at.day]}
+        every = {"yearly": [*found]}
         here = interaction.channel_id if interaction.guild_id and self.bot.get_channel(interaction.channel_id) is not None else 0
         for old in [each for each in self.bot.pings.coming() if "yearly" in (each["every"] or {}) and each["people"] == [who.id]]:
             self.bot.pings.drop(old["id"])
@@ -463,8 +536,7 @@ class Anywhere:
         if not bot.allowlist.allows(interaction.user.id):
             await interaction.response.send_message("I only talk to my person and the people they trust. 😌", ephemeral=True)
             return
-        if not mine and not bot.asked.take(interaction.user.id, time.time()):
-            await interaction.response.send_message(TOO_MANY.format(owner=bot.settings.owner_name), ephemeral=True)
+        if not await self.may_ask(interaction):
             return
         await interaction.response.defer(thinking=True, ephemeral=hidden)
         # What only one person sees must not come back in an answer that everybody sees.
@@ -473,6 +545,7 @@ class Anywhere:
         async with bot.turns[channel]:
             answer, gif = await self.or_excuse(bot.talk(place, text, mine))
         if not hidden:  # the question is not shown otherwise
+            bot.saw(interaction.guild_id, f"{interaction.user.display_name} {'talked to me' if mine else 'asked me'}: {text[:120]}")
             asked = " ".join(text.split())
             answer = f"> {asked[:300]}{'…' if len(asked) > 300 else ''}\n{answer}" if not aloud else answer
         await self.deliver(interaction, answer, hidden=hidden, aloud=aloud, gif=gif)
@@ -538,6 +611,7 @@ class Anywhere:
         about = ". ".join([*self.bot.friends.about(who.id), *([about] if about else [])])
         answer = await self.think(interaction, f"Write one or two sentences to a friend of your person, straight to them. {MOODS[mood]} Use only what is given here. Claim nothing else that they did, said, own or owe: joke about the situation, or about yourself, instead. Do not introduce yourself, and do not mention how little you know.",
                                   f"Their name: {who.display_name[:60]}" + (f"\nTrue about them: {about[:1500]}" if about else ""))
+        self.bot.saw(interaction.guild_id, f"{self.bot.settings.owner_name} had me give {who.display_name} a {mood}")
         await interaction.followup.send(f"<@{who.id}> {answer[:1800]}", allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[who]))
 
     async def on_computer(self, what: str, *args: Any) -> Any:
@@ -618,4 +692,5 @@ class Anywhere:
         if not (url := self.bot.gestures.all().get(name)):
             await interaction.response.send_message(f"I do not know that one yet. Teach me: `!teach {name[:40]} https://...`", ephemeral=True)
             return
+        self.bot.saw_gesture(interaction.guild_id, name, [who])
         await interaction.response.send_message(self.bot.gesture_words(name, url, [who]), allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[who]))

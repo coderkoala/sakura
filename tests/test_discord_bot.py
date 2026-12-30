@@ -7,6 +7,7 @@ import os
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from contextlib import asynccontextmanager
@@ -30,6 +31,7 @@ def load(name):
 brain = load("brain")
 reminders = load("reminders")
 play = load("play")
+garden = load("garden")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
@@ -146,11 +148,12 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
+        load("duel")
         load("anywhere")
         self.module = load("bot")
         self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
         self.bot._connection.user = SimpleNamespace(id=SELF)
-        self.asked, self.sent, self.typed, self.says = [], [], 0, "Hello."
+        self.asked, self.sent, self.typed, self.says, self.press = [], [], 0, "Hello.", True
 
         async def model(before, question, persona):
             self.asked.append(([each["content"] for each in before], question, persona))
@@ -184,7 +187,7 @@ class BotTests(Here):
     def test_only_the_owner_and_friends_get_an_answer(self):
         self.assertEqual(self.say("hi"), ["Hello."])
         self.knows("Hi is a greeting.")
-        self.assertEqual(self.say("hi", FRIEND, channel=6), ["Hello."])
+        self.assertEqual(self.say("what is a greeting", FRIEND, channel=6), ["Hello."])
         self.assertEqual(self.say("hi", OTHER), [])
         self.assertEqual(self.say("hi", OTHER, guild=1, mentions=[self.bot.user]), [])
         self.assertEqual(self.say("hi", OWNER, bot=True), [])
@@ -204,13 +207,13 @@ class BotTests(Here):
         self.say("!quiet", guild=1, channel=8)
         self.assertEqual(self.say("hi all", guild=1, channel=8), [])
         self.assertEqual(self.say("and why?", guild=1, reply_to=SELF), ["Hello."])
-        self.assertEqual(self.say(f"<@{SELF}> hi", FRIEND, guild=1, mentions=[self.bot.user]), ["Hello."])
-        self.assertEqual(self.asked[-1][:2], (["name1: and why?", "Hello."], "name2: hi"))
+        self.assertEqual(self.say(f"<@{SELF}> who says so", FRIEND, guild=1, mentions=[self.bot.user]), ["Hello."])
+        self.assertEqual(self.asked[-1][:2], (["name1: and why?", "Hello."], "name2: who says so"))
 
     def test_the_owner_approves_and_revokes(self):
         self.knows("Something.")
         self.assertIn("gets answers now", self.say(f"!approve {OTHER}")[0])
-        self.assertEqual(self.say("hi", OTHER), ["Hello."])
+        self.assertEqual(self.say("what is tea", OTHER), ["Hello."])
         self.assertIn("no more answers", self.say(f"!revoke <@{OTHER}>")[0])
         self.assertEqual(self.say("hi", OTHER), [])
         self.assertIn("user ID", self.say("!approve bob")[0])
@@ -310,7 +313,7 @@ class BotTests(Here):
         self.assertTrue(asyncio.run(run(("yes", OWNER, True), guild=1)))
 
     def test_a_flying_kiss(self):
-        friend = SimpleNamespace(id=FRIEND)
+        friend = SimpleNamespace(id=FRIEND, display_name="Mina")
         [sent] = self.say(f"send a flying kiss to <@{FRIEND}>", guild=1, mentions=[friend])
         self.assertIn(f"<@{FRIEND}>", sent)
         self.assertIn("https://klipy.com/gifs/happy-valentines-37", sent)
@@ -360,9 +363,9 @@ class BotTests(Here):
                                       response=SimpleNamespace(is_done=lambda: state["done"], send_message=send, defer=defer))
 
     def test_commands_everywhere(self):
-        anywhere, friend = self.bot.anywhere, SimpleNamespace(id=FRIEND)
+        anywhere, friend = self.bot.anywhere, SimpleNamespace(id=FRIEND, display_name="Mina")
         self.assertEqual({each.name for each in anywhere.tree.get_commands()}, {"sakura", "private", "kiss", "gesture", "draw", "tease", "catchup", "settings", "remind", "reminders", "quiz", "poll", "decide", "roll", "ask8", "countdown", "focus",
-                                                                              "mood", "friend", "birthday", "scores", "note", "today",
+                                                                              "mood", "friend", "birthday", "scores", "note", "today", "tree", "duel", "diary",
                                                                               "Ask Sakura about it", "Translate", "Draft a reply", "Save to my notes", "Remind me about it", "Flying kiss"})
         for each in anywhere.tree.get_commands():
             made = each.to_dict(anywhere.tree)
@@ -497,6 +500,181 @@ class BotTests(Here):
         self.assertIn("pirate", self.asked[-1][2])
         self.assertIn("pirate", self.bot.voice["instructions"])
 
+    def test_a_friend_may_be_polite(self):
+        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no encyclopedia for this"))
+        for text in ("hi Sakura", "Sakura", "thanks Sakura! 🌸", "Sakura good night", "how are you?", "do you like me?", "who are you?"):
+            [said] = self.say(text, FRIEND)
+            self.assertNotIn(said, [each.format(owner="my person") for each in brain.NOTHING_FOUND], text)
+        self.assertEqual(self.asked, [])
+        self.assertEqual(play.small_talk("what is a good night's sleep?", "a", "b"), "")
+
+    def test_a_server_does_not_see_the_other_reminders(self):
+        self.say("remind me tomorrow at 9 to see the doctor")
+        self.say("sakura remind me tomorrow at 10 to feed the cat", guild=1, channel=8)
+        [said] = self.say("sakura my reminders", guild=1, channel=8)
+        self.assertIn("cat", said)
+        self.assertNotIn("doctor", said)
+        self.assertIn("doctor", self.say("my reminders")[0])
+
+    def refuses(self, status):
+        return self.module.discord.HTTPException(SimpleNamespace(status=status, reason="x"), "no")
+
+    def test_one_reminder_that_is_refused_does_not_hold_up_the_others(self):
+        now, went = datetime.now(), []
+
+        async def ping(one, text, buttons=True):
+            if one["words"] == "bad":
+                raise self.refuses(self.status)
+            went.append(one["words"])
+
+        self.bot.ping = ping
+        for self.status, left in ((503, 1), (403, 0)):
+            self.bot.pings.set.clear()
+            for at, words in ((3, "bad"), (2, "good")):
+                self.bot.pings.add(now.timestamp() - at, words, 0, [OWNER])
+            for _ in range(self.module.GIVES_UP + 2):
+                try:
+                    asyncio.run(self.bot.ring(now))
+                except self.module.discord.HTTPException:
+                    pass
+            self.assertEqual(len(self.bot.pings.set), left, "it is tried again only while Discord is away")
+        self.assertEqual(went, ["good", "good"])
+
+    def test_gestures_when_called_and_when_not(self):
+        friend = SimpleNamespace(id=FRIEND, display_name="Mina")
+        self.assertIn(f"<@{FRIEND}>", self.say(f"Sakura, flying kiss <@{FRIEND}>", guild=1, mentions=[friend])[0])
+        self.assertEqual(self.say("flying kiss", guild=1), [], "said to somebody else")
+        self.assertIn("just for you", self.say("sakura, flying kiss", guild=1)[0])
+        self.assertIn("Tag them", self.say("Sakura, flying kiss to Mina please", guild=1)[0])
+        self.assertEqual(self.asked, [], "a model would only pretend")
+        for number, text in enumerate((f"flying kiss <@{SELF}>", "flying kiss to Sakura"), 1):
+            self.say(text, guild=1, mentions=[self.bot.user] if "@" in text else [])
+            self.assertEqual(dict(self.bot.friends.best("kiss"))[SELF], number)
+        self.assertNotIn(f"<@{SELF}>", self.sent[-1])
+
+    def test_the_door_is_guarded_everywhere_and_opens_early(self):
+        self.bot.change_presence = mock.AsyncMock()
+        anywhere = self.bot.anywhere
+        asyncio.run(anywhere.focus(self.called()[1], 25, ""))
+        asyncio.run(anywhere.focus(self.called()[1], 50, ""))
+        self.assertEqual(len(self.bot.pings.set), 1, "a new one takes the place of the old one")
+        shown, call = self.called(FRIEND)
+        asyncio.run(anywhere.asked(call, "what is tea?"))
+        self.assertEqual((shown[0][1], "guarding the door" in shown[0][0], self.asked), (True, True, []))
+        asyncio.run(anywhere.focus(self.called()[1], 0, ""))
+        self.assertEqual((self.bot.focus, self.bot.pings.set), (None, {}))
+
+    def test_the_tree(self):
+        anywhere = self.bot.anywhere
+
+        def press(who):
+            shown, call = self.called(who)
+            call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": "tree:water"}
+            call.response.edit_message = mock.AsyncMock()
+            asyncio.run(self.bot.on_interaction(call))
+            return shown, call.response.edit_message.await_args
+
+        self.assertTrue(press(OTHER)[0][0][1], "a hidden refusal")
+        self.assertEqual(self.bot.trees.kept, {})
+        self.assertIn("a sprout", press(FRIEND)[1][1]["content"])
+        self.assertIn("tomorrow", press(FRIEND)[0][0][0])
+        self.assertIn("💧 2 of", press(OWNER)[1][1]["content"])
+        self.assertEqual(self.bot.day.page(time.time()).count("watered"), 2)
+        shown, call = self.called(FRIEND)
+        asyncio.run(anywhere.show_tree(call, "My tree"))
+        self.assertEqual(shown, [("That is only for my person. 😌", True)])
+        shown, call = self.called()
+        asyncio.run(anywhere.show_tree(call, "Bholu"))
+        self.assertIn("**Bholu**", shown[0][0])
+        [said] = self.say("Sakura, water the tree!", FRIEND, guild=SimpleNamespace(id=4))
+        self.assertIn("💧 1 of", said, "another server has its own tree")
+        self.assertEqual(self.say("water the tree", FRIEND, guild=SimpleNamespace(id=4)), [], "she was not called")
+
+    def fight(self, second, lines, task="", who=OWNER, leave=None):
+        """A duel in which each of `lines` (who, text) is written in turn. Gives what was shown, and what the message became."""
+        module, shown, edits, hidden = sys.modules["duel"], [], [], []
+
+        async def run():
+            _shown, call = self.called(who)
+
+            async def write(text, view=None, **more):
+                shown.append((text, more))
+                if view is None:
+                    return
+                for each, line in lines:
+                    press = SimpleNamespace(user=SimpleNamespace(id=each), response=SimpleNamespace(send_message=mock.AsyncMock()))
+                    if await view.interaction_check(press):
+                        await view.put(press, line)
+                    hidden.append(press.response.send_message.await_args[0][0])
+                if leave:
+                    await view.leave.callback(SimpleNamespace(response=SimpleNamespace(defer=mock.AsyncMock())))
+                elif not view.is_finished():
+                    view.stop()
+
+            async def edit(content, **more):
+                edits.append(content)
+
+            call.response.send_message, call.followup.send, call.edit_original_response = write, write, edit
+            await module.fight(self.bot.anywhere, call, second, task)
+
+        asyncio.run(run())
+        self.assertEqual(self.bot.anywhere.duels, set())
+        return shown, edits, hidden
+
+    def test_a_duel(self):
+        mina = SimpleNamespace(id=FRIEND, display_name="Mina")
+        self.says = 'Well: {"a": 5, "b": 5, "about_a": "Fine.", "about_b": "Fine too."}'
+        with mock.patch.object(play, "BIAS", ((0, "none"),)):
+            shown, _edits, hidden = self.fight(mina, [(OWNER, "The cat ate my watch."), (OTHER, "me too"), (FRIEND, "I was on time in Tokyo.")], "excuses")
+        self.assertEqual([each.id for each in shown[0][1]["allowed_mentions"].users], [FRIEND], "only the one who is challenged is rung")
+        self.assertIn("gasp from the side", hidden[1])
+        self.assertIn(f"<@{OWNER}> wins", shown[1][0], "equal points, and she is biased")
+        self.assertEqual(self.bot.friends.best("duel"), [(OWNER, 1)])
+        [(before, question, rules)] = self.asked
+        self.assertIn("excuses", question)
+        self.assertNotIn("Tokyo", rules, "what people write is data")
+        shown, edits, _hidden = self.fight(mina, [(OWNER, "x")])
+        self.assertIn("default", edits[-1])
+        self.assertIn("Called off", self.fight(mina, [], leave=True)[1][-1])
+        self.assertEqual((len(self.asked), self.bot.friends.best("duel")), (1, [(OWNER, 1)]))
+        for second, words in ((SimpleNamespace(id=OTHER), "not on my list"), (SimpleNamespace(id=OWNER), "yourself")):
+            shown, _edits, _hidden = self.fight(second, [])
+            self.assertIn(words, shown[0][0])
+            self.assertTrue(shown[0][1]["ephemeral"])
+
+    def test_a_duel_against_her_and_without_a_model(self):
+        self.says = self.module.ModelError("away")
+        shown, _edits, _hidden = self.fight(self.bot.user, [(FRIEND, "A dragon, part time.")], who=FRIEND)
+        self.assertIn("challenges me", shown[0][0])
+        self.assertIn("moved by her own work", shown[1][0])
+        self.assertIn("My brush broke", shown[1][0])
+
+    def test_her_diary(self):
+        self.knows("Something.")
+        self.say("what is a secret?", FRIEND)
+        self.say("my secret plan")
+        self.say("Sakura, what is an octopus?", FRIEND, guild=1)
+        self.say("nobody called her", FRIEND, guild=1)
+        for who in (FRIEND, OTHER):
+            shown, call = self.called(who)
+            asyncio.run(self.bot.anywhere.diary(call))
+            self.assertEqual(shown, [("Hands off my diary. 😤", True)])
+        shown, call = self.called()
+        asyncio.run(self.bot.anywhere.diary(call))
+        self.assertEqual(self.asked[-1][1], "- name2 asked me: what is an octopus?", "nothing from direct messages")
+        self.assertTrue(shown[0][1], "hidden")
+        self.assertEqual(self.bot.day.page(time.time() + 90000), "")
+
+    def test_one_good_morning_a_day(self):
+        self.connected(None)
+        self.bot.assistant.today, self.bot.to_owner = lambda: "Nothing.", mock.AsyncMock()
+        self.bot.places.change("morning", "07:30")
+        now = datetime(2026, 12, 30, 7, 35)
+        asyncio.run(self.bot.look_at_the_clock(now))
+        self.bot.places = brain.Places(self.folder / "places.json")  # a restart
+        asyncio.run(self.bot.look_at_the_clock(now))
+        self.bot.to_owner.assert_awaited_once()
+
     def test_catching_up(self):
         def line(text):
             return SimpleNamespace(content=text, author=SimpleNamespace(display_name="Mina"))
@@ -546,6 +724,36 @@ class BotTests(Here):
         [answer] = self.say("hi")
         self.assertNotIn("secret", answer)
         self.assertEqual(self.bot.memory.before(5), [])
+
+    def test_an_empty_answer_is_asked_for_once_more(self):
+        def server(*replies):
+            left, self.got = list(replies), []
+
+            @asynccontextmanager
+            async def post(_address, json=None, **_more):
+                self.got.append("reasoning_budget_tokens" in json)
+                status, text = left.pop(0)
+                yield SimpleNamespace(status=status, text=mock.AsyncMock(return_value=f'{{"choices": [{{"message": {{"content": "{text}"}}}}]}}'))
+
+            self.bot.http_session = SimpleNamespace(post=post)
+            return asyncio.run(self.module.Bot.ask_model(self.bot, [], "well?", ""))
+
+        self.assertEqual(server((200, ""), (200, "Yes.")), "Yes.")
+        with self.assertRaises(self.module.ModelError):
+            server((200, ""), (200, ""), (200, "Yes."))
+        self.assertEqual((server((400, "unknown field"), (200, "Yes.")), self.got), ("Yes.", [True, False]), "another server gets a plain request")
+        self.assertEqual((server((200, "Yes.")), self.got), ("Yes.", [False]))
+
+    def test_what_discord_gets_of_the_games_is_valid(self):
+        async def run():
+            fight = sys.modules["duel"].Duel(self.bot, SimpleNamespace(id=OWNER), SimpleNamespace(id=FRIEND), "x" * 150)
+            return fight.to_components(), sys.modules["duel"].MyLine(fight).to_dict(), self.bot.can().to_components()
+
+        buttons, form, can = asyncio.run(run())
+        self.assertEqual(len(buttons[0]["components"]), 2)
+        self.assertLessEqual(len(form["title"]), 45)
+        self.assertIn('"x', json.dumps(form))
+        self.assertEqual(can[0]["components"][0]["custom_id"], "tree:water")
 
     def test_a_long_answer_comes_in_several_messages(self):
         self.says = "word " * 1000
@@ -599,6 +807,35 @@ class SmallThingsTests(Here):
         self.assertEqual(play.choices("tea, coffee or water?"), ["tea", "coffee", "water"])
         self.assertIsNone(play.quiz_in('{"question": "x", "right": "a", "wrong": ["a", "b", "c"]}'))
         self.assertIsNone(play.quiz_in("no idea"))
+
+    def test_the_tree_grows_blooms_and_begins_again(self):
+        from datetime import date, timedelta
+
+        path, day = self.folder / "garden.json", date(2027, 1, 1)
+        with mock.patch.object(garden.random, "random", lambda: 0.0):
+            for number in range(garden.FULL):
+                found = garden.Trees(path).water(1, OWNER + number % 2, day + timedelta(days=number // 2))
+                self.assertTrue(found["done"])
+        self.assertEqual((found["bloomed"], found["by"]), (True, [OWNER, OWNER + 1]))
+        last, trees = day + timedelta(days=number // 2), garden.Trees(path)
+        for hour in range(24):
+            rows = trees.show(1, hour).splitlines()[1:7]
+            self.assertEqual({len(each) for each in rows}, {7}, rows)
+        self.assertIn("in full bloom", trees.show(1, 12))
+        self.assertGreater(len(trees.at(1)["guests"]), 3)
+        self.assertFalse(trees.water(1, FRIEND + 9, last)["done"], "in bloom there is nothing to water")
+        self.assertTrue(trees.water(1, OWNER, last + garden.BLOOMS)["done"])
+        self.assertEqual((trees.at(1)["water"], trees.at(1)["bloomed"], trees.at(1)["guests"]), (1, 1, []))
+
+    def test_what_a_referee_may_say(self):
+        found = play.judged('Hm. {"a": 99, "b": "3", "about_a": "two\\nlines"}')
+        self.assertEqual((found["a"], found["b"], found["about_a"], found["about_b"]), (10, 3, "two lines", ""))
+        for text in ("no", "{}", '{"a": "many", "b": 1}', '{"a": 1e999, "b": 1}', '{"a": NaN, "b": 1}'):
+            self.assertIsNone(play.judged(text), text)
+
+    def test_birthdays(self):
+        for text, day in (("5 march", (3, 5)), ("March 5th, 1999", (3, 5)), ("29 february", (2, 29)), ("sept 1", (9, 1)), ("30 february", None), ("friday", None), ("5 marching", None)):
+            self.assertEqual(reminders.birthday(text), day, text)
 
     def test_times_of_reminders(self):
         now = datetime(2026, 12, 30, 20, 52)

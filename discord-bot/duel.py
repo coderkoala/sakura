@@ -1,0 +1,125 @@
+"""Two people, one silly task, one line each, and a referee who is not neutral."""
+
+import asyncio
+import random
+from typing import Any
+
+import discord
+
+import play
+
+SECONDS = 300.0  # an answer to a command can be changed for 15 minutes
+
+
+class MyLine(discord.ui.Modal, title="One line. Make it count"):
+    line = discord.ui.TextInput(label="Your line", style=discord.TextStyle.paragraph, max_length=200)
+
+    def __init__(self, duel: "Duel"):
+        super().__init__()
+        self.duel = duel
+        self.line.placeholder = duel.task[:100]
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.duel.put(interaction, self.line.value)
+
+
+class Duel(discord.ui.View):
+    """Only the two of them can press, and nobody sees a line before both are in."""
+
+    def __init__(self, bot: Any, first: Any, second: Any, task: str):
+        super().__init__(timeout=SECONDS)
+        self.bot, self.first, self.second, self.task = bot, first, second, task
+        self.lines: dict[int, str] = {}
+        self.wanted = {each.id for each in (first, second)} - {bot.user.id}
+        self.declined = False
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id in self.wanted and self.bot.allowlist.allows(interaction.user.id):
+            return True
+        await interaction.response.send_message("This is between those two. You may gasp from the side. 🍿", ephemeral=True)
+        return False
+
+    @discord.ui.button(label="My line", emoji="✍️", style=discord.ButtonStyle.primary)
+    async def write(self, interaction: discord.Interaction, _button: Any) -> None:
+        await interaction.response.send_modal(MyLine(self))
+
+    @discord.ui.button(label="No, thanks", style=discord.ButtonStyle.secondary)
+    async def leave(self, interaction: discord.Interaction, _button: Any) -> None:
+        self.declined = True
+        self.stop()
+        await interaction.response.defer()
+
+    async def put(self, interaction: discord.Interaction, line: str) -> None:
+        if self.is_finished():
+            await interaction.response.send_message("Too late, the swords are put away. ⚔️", ephemeral=True)
+            return
+        self.lines[interaction.user.id] = " ".join(line.split())[:200]
+        everybody = self.wanted <= set(self.lines)
+        if everybody:
+            self.stop()
+        await interaction.response.send_message("Sealed. 🤐" if everybody else "Sealed. 🤐 Until the other line is in, you can still change yours.", ephemeral=True)
+
+
+async def referee(anywhere: Any, duel: Duel) -> tuple[str, Any]:
+    """The verdict, and who won. The lines are data for a model without tools."""
+    bot, sides = anywhere.bot, [duel.first, duel.second]
+    herself = bot.user.id
+    if herself in (each.id for each in sides):
+        said, failed = await anywhere.quick(play.HER_LINE, f"The task: {duel.task}")
+        duel.lines[herself] = "My brush broke. Pretend that this was brilliant." if failed else " ".join(said.split())[:300]
+    random.shuffle(sides)  # models like the first one better
+    found = None
+    for _try in range(2):  # now and then a model forgets the points of one side
+        said, failed = await anywhere.quick(play.REFEREE, f"The task: {duel.task}\nA: {duel.lines[sides[0].id]}\nB: {duel.lines[sides[1].id]}")
+        if failed or (found := play.judged(said)):
+            break
+    found = found or {**{each: random.randint(4, 9) for each in "ab"}, "about_a": "I was not listening. These points come from a petal.", "about_b": "The same petal, other side."}
+    points, parts = {}, []
+    for letter, who in zip("ab", sides):
+        more, why = play.bias(who.id, bot.settings.owner, herself)
+        points[who.id] = found[letter] + more
+        extra = f" {more:+d}" if more else ""
+        parts.append(f"<@{who.id}>: “{duel.lines[who.id]}”\n**{found[letter]}{extra}** · {found['about_' + letter]} *(Bias: {why.format(owner=bot.settings.owner_name)})*")
+    parts.sort(key=lambda each: not each.startswith(f"<@{duel.first.id}>"))
+    one, other = points[duel.first.id], points[duel.second.id]
+    if one == other:
+        return "\n\n".join([*parts, "🤝 **A draw.** Shake hands. Not for too long."]), None
+    won = duel.first if one > other else duel.second
+    many = bot.friends.count("duel", won.id)
+    last = "🏆 I won. The referee sees no problem with that." if won.id == herself else f"🏆 **<@{won.id}> wins**" + (f", win number {many}" if many > 1 else "") + ". The other one gets a bow and my respect. 🌸"
+    return "\n\n".join([*parts, last]), won
+
+
+async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, topic: str) -> None:
+    bot, first, herself = anywhere.bot, interaction.user, anywhere.bot.user.id
+    here = interaction.channel_id
+    refused = ("With yourself? I admire it, but no." if second.id == first.id else "They are not on my list, so I do not lend them a sword. My person can let them in." if second.id != herself and not bot.allowlist.allows(second.id)
+               else "One duel at a time. I only have one whistle." if here in anywhere.duels else "")
+    if refused:
+        await interaction.response.send_message(refused, ephemeral=True)
+        return
+    duel = Duel(bot, first, second, " ".join(topic.split())[:150] or random.choice(play.DUELS))
+    head = f"⚔️ <@{first.id}> challenges {'me' if second.id == herself else f'<@{second.id}>'}!\nThe task: **{duel.task}**"
+    anywhere.duels.add(here)
+    try:
+        ends = int(discord.utils.utcnow().timestamp() + SECONDS)
+        await interaction.response.send_message(f"{head}\nOne line each, until <t:{ends}:t>. I am the referee. I am not neutral.", view=duel,
+                                                allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[] if second.id == herself else [second]))
+        await duel.wait()
+        none = discord.AllowedMentions.none()
+        if duel.declined:
+            await interaction.edit_original_response(content=f"{head}\n🕊️ Called off. Nobody lost, I wrote that down.", view=None, allowed_mentions=none)
+            return
+        if missing := duel.wanted - set(duel.lines):
+            said = "Nobody wrote a line. The swords go back into the umbrella stand." if missing == duel.wanted else f"Only <@{next(iter(duel.lines))}> wrote something: “{next(iter(duel.lines.values()))}”\nA win by default, and those I do not count."
+            await interaction.edit_original_response(content=f"{head}\n⏳ {said}", view=None, allowed_mentions=none)
+            return
+        await interaction.edit_original_response(content=f"{head}\nBoth lines are in. The referee puts on her glasses. 👓", view=None, allowed_mentions=none)
+        verdict, won = await referee(anywhere, duel)
+        await interaction.followup.send(verdict[:2000], allowed_mentions=none)
+        bot.saw(interaction.guild_id, f"{first.display_name} and {'I' if second.id == herself else second.display_name} fought a duel about {duel.task}, and I was the referee. " + ("A draw" if won is None else f"{'I' if won.id == herself else won.display_name} won"))
+    except asyncio.CancelledError:
+        duel.stop()
+        raise
+    finally:
+        anywhere.duels.discard(here)
