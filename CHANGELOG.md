@@ -6,6 +6,10 @@
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.
 - When somebody may be in danger ("my son is choking", "she's not breathing", "somebody drank bleach"), Sakura says at once to call an ambulance and what to do until it comes, to the end and without the language model. The number is told where it is known: Nepal 102, most of Europe 112, and some more.
 - "Remind me when I leave the house to take the umbrella": Sakura says that she cannot tell when that is, and asks for a time. It was answered with the weather.
+- "What did you just do?" names the last change. It was a review of the whole day.
+- "And one for the sauce, twenty minutes", right after a timer, is a second timer. "Which timers are running?" tells each with what is left, at once.
+- "How long ago is that?" after an answer with a date is worked out: 73 years and 7 months, and not "just over a month short of 74".
+- "What did I note down today?" reads the notes of today.
 - The model's thinking has an end: 700 tokens before a spoken answer, 1,800 before one that is read. Nearly every answer needs far less, but one had taken 97 seconds. With an effort of your own (`?reasoning effort high`) there is no such limit.
 - "Split 1950 between Hari who paid 1200, Mina who paid 450 and me who paid 300, and tell me who owes whom" is worked out exactly, without the model, which had it the wrong way round.
 - A poem is read out to its end, and its lines run on as they should.

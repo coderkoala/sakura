@@ -53,6 +53,33 @@ def _count(said: str | None) -> Fraction | None:
     return None if whole is None else Fraction(whole)
 
 
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+_FULL_DATE = re.compile(rf"\b(?:(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m>{'|'.join(_MONTHS)}),? (?P<y>\d{{4}})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?,? (?P<y2>\d{{4}}))\b", re.I)
+_AGO = re.compile(r"(?:and )?how (?:long|many years) ago (?:is|was) (?P<what>.+)")
+
+
+def how_long_ago(text: str, answer: str, today: date) -> str | None:
+    """"How long ago is that?", after an answer with one date in it. "Just over a month short of 74 years" was five months."""
+    if not (match := _AGO.fullmatch(_plain(text))):
+        return None
+    source = answer if match["what"] in ("that", "this", "it") else text
+    days = set()
+    for each in _FULL_DATE.finditer(source):
+        try:
+            days.add(date(int(each["y"] or each["y2"]), _MONTHS.index((each["m"] or each["m2"]).lower()) + 1, int(each["d"] or each["d2"])))
+        except ValueError:
+            return None
+    if len(days) != 1 or (day := days.pop()) > today:
+        return None
+    months = (today.year - day.year) * 12 + today.month - day.month - (today.day < day.day)
+    years, months = divmod(months, 12)
+    if not years and not months:
+        gone = (today - day).days
+        return "That is today." if not gone else f"{gone} day{'' if gone == 1 else 's'} ago."
+    parts = [f"{count} {unit}{'' if count == 1 else 's'}" for count, unit in ((years, "year"), (months, "month")) if count]
+    return f"{' and '.join(parts)} ago."
+
+
 _WORDS = r"(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|and)(?:[ -]|\b))+(?<!and )"
 _AMOUNT = rf"(?:\d[\d,]*(?:\.\d+)?|{_WORDS}|nothing)"
 _PAID = re.compile(rf"\b(?P<who>(?:my )?[a-z]+?)(?: (?:who|has|have|had|already))* paid (?:the )?(?P<n>{_AMOUNT})")

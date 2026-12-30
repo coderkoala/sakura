@@ -283,7 +283,7 @@ def level(text: str) -> tuple[str, dict[str, Any]] | None:
 
 FOR_WHAT = re.compile(r"(?P<rest>.*\b(?:minute|hour)s?(?: timer)?) for (?:the |my )?(?P<name>[a-z][\w'-]*(?: [\w'-]+)?)")  # "... for the dal"
 NAMED = re.compile(r"(?P<lead>(?:please )?(?:set|start|make) (?:a |an |the )?)(?P<name>(?!an?\b|the\b|my\b|new\b|another\b|second\b|timer\b|kitchen\b)[a-z][\w'-]*) (?P<rest>timer (?:for|of) .+)")  # "set a rice timer for ten minutes"
-ANOTHER = re.compile(r"^(?:and |also |then )*(?:(?:set|start|make) )?(?:another|a second|one more)(?: (?:one|timer))?(?= for )")
+ANOTHER = re.compile(r"^(?:and |also |then )*(?:(?:set|start|make) )?(?:another|a second|one more|one)(?: (?:one|timer))?(?= for )")
 STILL = re.compile(r"how (?:long|much|many)\b.*\b(?:still|left|more|longer|remaining|need|needs|to go)\b.*")
 
 
@@ -436,6 +436,9 @@ NEW_LINE = re.compile(r"(?:new|next) (?:line|paragraph)|(?:press |hit )?enter")
 SILENT = 20.0  # somebody thinks before the next sentence
 
 
+JUST_DID = re.compile(r"(?:and |so |wait |hey )*(?:what (?:did you (?:just |last )(?:do|change|say you did)|did you (?:do|change) (?:just now|there|last)|have you just (?:done|changed)|was (?:the|your) last (?:thing you did|change))|which change was the last)")
+WHICH_TIMERS = re.compile(r"(?:which|what|how many) timers (?:are (?:there|running|set|on|going|left)|do i have|have i set)(?: (?:now|right now|running|at the moment))*|(?:list|show(?: me)?|read(?: me)?|tell me) (?:all )?(?:my|the) timers|(?:is|are) (?:there )?any timers? (?:running|on|set|left)")
+NOTED_TODAY = re.compile(r"(?:what (?:did i note|have i noted)(?: down)? today|(?:what are |read(?: me)? |show(?: me)? )?(?:my |the )?notes (?:from|of) today)")
 VERSES = re.compile(r"\b(?:write|tell|give|make|recite|sing|read|compose|invent|another|say|want|hear)\b.*\b(?:poem|limerick|haiku|rhyme|verses?|lullaby)\b(?! (?:to|on|in) (?:the|my) )|\b(?:write|sing|compose|invent)\b.*\bsong\b", re.I)
 JOBS_ON = re.compile(r"(?:(?<=[.!?])|(?<=\n)|^)[ \t]*[^.!?\n]*\bsakura jobs on\b[^.!?\n]*(?:[.!?]+[\"'”`)]*|$)", re.I)  # "The timer is off, so run sakura jobs on."
 _BUT_OFF = re.compile(r"\s*(?:[,;:—–]|\s-)\s*(?:but|though|although|however|only|and|just|note|one thing|so|run|the timer|the reminder timer|sakura)\b", re.I)
@@ -1612,6 +1615,8 @@ class Talk:
             return most
         if (paid := told.paid_now(text)) and has("money.spent") and not any(set(paid[0].lower().split()) - {"bill"} <= set(words(each["title"]).split()) for each in self.app.records.list("bill")):
             return self._now("money.spent", {"amount": paid[1], "what": paid[0]}, f"Noted: {paid[1]} rupees for {paid[0]}.")
+        if (looked := self._back(text)) is not None:
+            return looked
         if THANKS.fullmatch(words(text)):
             return "You're welcome."
         if WHO.fullmatch(words(text)):
@@ -2287,6 +2292,17 @@ class Talk:
         told = [str(each["payload"].get("message", "")) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder"]
         return [match[1] for each in told if (match := re.fullmatch(r"The timer for the (.+) is over", each))]
 
+    def _each_timer(self) -> str:
+        """Every running timer with what is left on it."""
+        rows = sorted((each["due_at"], match[1]) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and (match := re.fullmatch(r"The timer for (.+) is over", str(each["payload"].get("message", "")))))
+        if len(rows) < 2:
+            return self._time_left(rows[0][1].removeprefix("the ") if rows and rows[0][1].startswith("the ") else "")
+        told_ = []
+        for due, name in rows:
+            minutes = round(max(0, (datetime.fromisoformat(due) - datetime.now(timezone.utc)).total_seconds()) / 60)
+            told_.append(f"{name if name.startswith('the ') else 'the one of ' + name}, {minutes} minute{'' if minutes == 1 else 's'} left" if minutes else f"{name}, less than a minute left")
+        return f"{len(rows)} timers: {'; '.join(told_)}."
+
     def _time_left(self, name: str = "") -> str:
         rows = sorted((each["due_at"], str(each["payload"]["message"])) for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and str(each["payload"]["message"]).startswith("The timer for "))
         rows = [each for each in rows if not name or each[1] == f"The timer for the {name} is over"]
@@ -2358,6 +2374,31 @@ class Talk:
         if len(back) > 3:
             return f"Undone, all {len(back)}: from {spoken(back[-1], whole=True)} to {spoken(back[0], whole=True)}"
         return f"Undone: {spoken('; '.join(reversed(back)), whole=True)}" if back else None
+
+    def _back(self, text: str) -> str | None:
+        """What was only just said, done or noted."""
+        if ago := asked.how_long_ago(text, self._answers[-1] if self._answers else "", date.today()):
+            return ago
+        if JUST_DID.fullmatch(words(text)):
+            return self._just_did()
+        if WHICH_TIMERS.fullmatch(words(text)):
+            return self._each_timer()
+        if NOTED_TODAY.fullmatch(words(text)) and self.app.memory is not None:
+            kept = [str(each["content"]) for each in self.app.memory.list("user", include_sensitive=False) if datetime.fromisoformat(each["created_at"]).astimezone().date() == date.today()]
+            return f"Today you noted: {' '.join(each if each[-1:] in '.!?' else each + '.' for each in kept)}" if kept else "There is no note from today. For everything else, ask: what did I do today?"
+        return None
+
+    def _just_did(self) -> str | None:
+        """The newest change, and what was changed together with it. None when it left nothing to take back: then this would tell of an older one."""
+        rows = [each for each in self.app.undo.list(8) if each["state"] == "active"]
+        if not rows or self.app.undo.newest_without():
+            return None
+        newest = datetime.fromisoformat(rows[0]["created_at"])
+        together = [each for each in rows if newest - datetime.fromisoformat(each["created_at"]) <= timedelta(seconds=3)]
+        said_ = "; ".join(re.sub(r"(?<= )#\d+ (?=\w)| \([\w.-]+@sakura\.local\)", "", each["summary"]) for each in reversed(together))
+        said_ = re.sub(r"(^|; )remind you ", r"\1set a reminder for you ", said_).replace("; ", ", and to ")
+        lead = "My last change was" if datetime.now(timezone.utc) - newest <= JUST_NOW else f"Nothing just now. My last change, {_told(rows[0]['created_at'])}, was"
+        return f"{lead} to {spoken(said_, whole=True).rstrip('.')}."
 
     def _last_change(self) -> int:
         return self.app.db.conn.execute("SELECT coalesce(max(id), 0) FROM undo_records").fetchone()[0]

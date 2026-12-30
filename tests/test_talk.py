@@ -1247,6 +1247,31 @@ class AtOnceTests(TalkCase):
         self.talk("Split 1950 rupees between Hari who paid 1200, Mina who paid 450 and me who paid 300, and tell me who owes whom.", "Goodbye.", session=session).converse()
         self.assertEqual((session.asked, " ".join(self.mouth.spoken[:-1])), ([], "Each share is 650 rupees. You pay Hari 350 and Mina pays Hari 200."))
 
+    def test_what_she_just_did(self):
+        session = Session()
+        talking = self.talk(session=session)
+        self.assertEqual(talking.answer("What did I note down today?"), "There is no note from today. For everything else, ask: what did I do today?")
+        self.app.memory.add("user", "The key is with Mina.")
+        self.assertEqual(talking.answer("What did I note down today?"), "Today you noted: The key is with Mina.")
+        session.asked.clear()
+        talking.answer("Remind me to call the bank at 3 pm.")
+        self.assertRegex(talking.answer("What did you just do?"), r"^My last change was to set a reminder for you .*Call the bank\.$")
+        talking.answer("Add milk and bread to the shopping list.")
+        self.assertRegex(talking.answer("What did you just do?"), "(?i)^My last change was to .*milk.*bread")
+        self.assertEqual(session.asked, [])
+
+    def test_one_more_timer_for_something_else(self):
+        self.assertEqual(talk.named_timer("And one for the sauce, twenty minutes.", True), (20, "sauce"))
+        self.assertEqual(talk.named_timer("And one for twenty minutes.", True), (20, ""))
+        self.assertIsNone(talk.named_timer("And one for the sauce, twenty minutes."))
+        self.assertIsNone(talk.named_timer("And one for Hari.", True))
+        talking = self.talk(session=Session())
+        self.assertEqual(talking.answer("Which timers are running?"), "No timer is running.")
+        for text in ("Set a timer for pasta for nine minutes.", "And one for the sauce, twenty minutes.", "And one for thirty minutes."):
+            talking.answer(text)
+        self.assertEqual(talking.answer("Which timers are running?"), "3 timers: the pasta, 9 minutes left; the sauce, 20 minutes left; the one of 30 minutes, 30 minutes left.")
+        self.assertEqual(talking.session.asked, [])
+
     def test_small_talk_needs_no_model(self):
         session = Session()
         self.talk("Thank you.", "Who are you?", "Good morning.", "Goodbye.", session=session).converse()

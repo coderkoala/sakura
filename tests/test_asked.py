@@ -94,6 +94,14 @@ class Said(unittest.TestCase):
                      "I paid 1200 between monday and friday, who owes me money", "Hari paid 1200 and I paid 300, split it and remind me to ask Hari at five", "Hari paid 500 and Mina paid 300"):
             self.assertIsNone(asked.settled(text), text)
 
+    def test_how_long_ago(self):
+        today = date(2026, 12, 30)
+        for answer, told in (("They reached the summit on 29 May 1953.", "73 years and 7 months ago."), ("It was May 29, 1953.", "73 years and 7 months ago."), ("That was on 25 December 2026.", "5 days ago."), ("On 30 December 2025.", "1 year ago."),
+                             ("In 1953.", None), ("From 1 May 1950 to 3 May 1951.", None), ("On 3 March 2027.", None)):
+            self.assertEqual(asked.how_long_ago("How long ago is that?", answer, today), told, answer)
+        self.assertEqual(asked.how_long_ago("How long ago was 15 August 1947?", "", today), "79 years and 4 months ago.")
+        self.assertIsNone(asked.how_long_ago("How long ago was the war?", "On 29 May 1953.", today))
+
 
 if __name__ == "__main__":
     unittest.main()
