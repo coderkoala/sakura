@@ -531,7 +531,8 @@ class Anywhere:
             return
         kept = self.bot.friends
         if forget:
-            said = "Forgotten." if kept.forget(who.id) else "I knew nothing."
+            self.bot.post.leave(who.id)
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} The newspaper leaves them out too, until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"

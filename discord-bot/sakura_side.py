@@ -41,6 +41,9 @@ class Library:
         found = self.from_reference(question, self.reference)
         if not found and re.search(r"\w{3}", question):
             found = [{**each, "snippet": each["text"][:1200]} for each in self.reference.search(question, "", PASSAGES) if each.get("named")]
+        if found and found[0]["set"] == "repair" and len(found[0]["snippet"]) < 200:  # only the names of guides that come near, and a friend cannot open them
+            near = self.reference.page(found[0]["id"], 3000)["text"][:3000]
+            found = [{**found[0], "snippet": f"This guide only comes near what was asked. Say so, and tell what may help.\n{near}"}]
         said = [f"[{each['set']}: {each['title']}]\n{each['snippet']}" for each in found if not (why and each["set"] == "travel")]  # a guide knows where, not why
         if not why:
             return said
@@ -53,12 +56,7 @@ class Library:
     def guide(self, question: str) -> list[str]:
         """The repair guide whose title says all of it, with the beginning of its steps. The wrong guide would be worse than none."""
         meant = next((each for each in self.reference.search(question, "repair", 3) if each.get("full")), None)
-        if meant is None:
-            return []
-        text = meant["text"]
-        if "Step 1" not in text and "Time Required" in text:  # only its introduction: the steps are in the next piece
-            text += "\n" + self.reference.page(meant["id"], 200_000)["text"].partition(text[-80:])[2][:1800]
-        return [f"[repair: {meant['title']}]\n{text[:3400]}"]
+        return [f"[repair: {meant['title']}]\n{meant['text'][:3400]}"] if meant else []
 
     def section(self, question: str, asked: list[str]) -> str:
         """The part of an article that speaks most of what is asked: of "why is the sky blue", what the article on blue says about the sky."""

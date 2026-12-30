@@ -29,6 +29,7 @@ import garden
 import knocks
 import nudges
 import play
+import post
 import reminders
 import sakura_side
 import story
@@ -107,6 +108,7 @@ class Bot(discord.Client):
         self.lost: list[str] = []  # reminders that Discord never took
         self.turned: dict[int, tuple[str, float]] = {}  # when she last showed the page of the year in a place
         self.years = year.Turns(folder / "year.json")
+        self.post = post.Post(folder / "post.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
@@ -209,7 +211,7 @@ class Bot(discord.Client):
                 await self.reply(message, self.welcome(message.author))
                 if play.GREETS.fullmatch(self.without_me(message.content)):
                     return
-            if await self.about_the_tree(message) or await self.about_the_year(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
+            if await self.about_the_tree(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
                 return
             await self.converse(message)
         except discord.Forbidden as exc:
@@ -465,6 +467,24 @@ class Bot(discord.Client):
         else:
             self.turned[place] = (when, now.timestamp())
         await message.channel.send("\n".join(filter(None, (line if when == "first" or not words else "", words)))[:2000], view=view)
+        return True
+
+    async def about_the_paper(self, message: discord.Message) -> bool:
+        """ "Sakura, the newspaper", and whoever does not want to stand in it."""
+        said, who = self.without_me(message.content), message.author.id
+        leaves = post.LEAVE.fullmatch(said) and (who != self.settings.owner or re.search(r"paper|post", said, re.I))
+        if leaves or post.BACK.fullmatch(said):
+            (self.post.leave if leaves else self.post.back)(who)
+            await self.reply(message, "Done. The Petal Post does not know you, in no server, and your lines are gone. \"Put me back in the newspaper\" undoes it. A title you give back with `/title forget:True`. 🌸" if leaves else "Welcome back to the front page. 📰")
+            return True
+        if not post.ASKED.fullmatch(said):
+            return False
+        if message.guild is None:
+            await self.reply(message, "The Petal Post is the newspaper of a server. Ask me for it there: what we say here is not in it. 📰")
+            return True
+        async with message.channel.typing():
+            words, view = await self.anywhere.together.paper(message.guild.id, message.channel.id, who)
+        await message.channel.send(words, view=view, allowed_mentions=discord.AllowedMentions.none())
         return True
 
     async def about_the_clock(self, message: discord.Message) -> bool:
@@ -834,7 +854,7 @@ class Bot(discord.Client):
         what, which = together.named(pressed)
         if what:
             then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "box:look": lambda: games.box(interaction), "box:try": lambda: games.try_lock(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
-                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which)}
+                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "strike": lambda: games.strike(interaction, which), "post:line": lambda: games.hand_in(interaction), "post:desk": lambda: games.desk(interaction)}
             await then.get(what, lambda: games.new_year(interaction, what))()
             return
         if knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):

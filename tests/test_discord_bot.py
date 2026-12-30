@@ -37,6 +37,7 @@ box = load("box")
 nudges = load("nudges")
 things = load("things")
 garden = load("garden")
+post = load("post")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
@@ -1089,6 +1090,104 @@ class BotTests(Here):
         self.assertEqual(went[0][1], went[1][1])
         self.assertLessEqual(len(went[0][1]), 25)
         self.assertIn("could not write this in <#5>", went[0][0])
+
+    def test_a_guide_that_only_comes_near(self):
+        found = {"set": "repair", "title": "How to Fix a Broken Zipper", "id": 3, "snippet": "A guide that only comes near."}
+        library = sys.modules["sakura_side"].Library(SimpleNamespace(page=lambda number, chars: {"text": "Rub a candle on it."}), lambda question, _reference: [found, {**found, "title": "Boots"}])
+        [said] = library.look("my zipper is stuck")
+        self.assertIn("Rub a candle on it.", said)
+        self.assertIn("only comes near", said)
+
+    # the newspaper
+
+    def newspaper(self, text="Sakura, the newspaper", who=OWNER, channel=5, answer="WEATHER: Soft rain with a chance of cake.\nADVERT: Second-hand clouds, lightly rained in."):
+        self.papers, self.weathers = [], getattr(self, "weathers", [])
+
+        async def model(before, question, persona, think=0):
+            self.weathers.append(question)
+            return answer
+
+        self.bot.ask_model = model
+        said = self.say(text, who, guild=SimpleNamespace(id=9, name="Tea House"), channel=channel)
+        return said[0] if said else ""
+
+    def test_the_newspaper_only_says_what_was_noted(self):
+        bot, here = self.bot, (9, 5)
+        mina, kai = SimpleNamespace(id=FRIEND, display_name="Mi*na"), SimpleNamespace(id=OWNER, display_name="Kai")
+        stranger = SimpleNamespace(id=OTHER, display_name="Stranger")
+        self.assertIn("EDITION", self.newspaper().upper())
+        self.assertIn("Edition 1", self.newspaper())
+        self.assertEqual(len(self.weathers), 1, "one request a day")
+        self.assertNotIn("name", self.weathers[0])
+        bot.water(9, mina, here)
+        bot.saw(here, "Mi*na and Kai fought a duel about “Kai's divorce”. I was the referee. Kai won.", [mina, kai])
+        bot.saw(here, "Nobody found out that I was thinking of “penguin”.", [])
+        bot.saw_talk(here, mina, "how do I treat a rash?", "x")
+        bot.saw_gesture(here, "flying kiss", [mina])
+        bot.saw(here, "Stranger watered our cherry tree.", [stranger])
+        bot.saw((9, 6), "Nobody guessed my word, “secret”.", [])
+        bot.saw((8, 7), "Nobody guessed my word, “elsewhere”.", [])
+        hidden, other = (SimpleNamespace(guild=SimpleNamespace(id=place, default_role=1), permissions_for=lambda _role, can=can: SimpleNamespace(view_channel=can)) for place, can in ((9, False), (8, True)))
+        bot.get_channel = {6: hidden, 7: other}.get
+        page = self.newspaper()
+        for part in ("Kai wins a duel against Mi\\*na", "The penguin got away", "At the can in the last day: Mi\\*na."):
+            self.assertIn(part, page)
+        for part in ("divorce", "rash", "kiss", "Stranger", "secret", "elsewhere"):
+            self.assertNotIn(part, page)
+        self.assertLessEqual(len(page), 2000)
+        self.assertIn("Done", self.newspaper("Sakura, leave me out of the newspaper", FRIEND))
+        self.assertNotIn("Mi", self.newspaper().replace("Mild", ""))
+        self.assertIn("Welcome back", self.newspaper("Sakura, put me back in the newspaper", FRIEND))
+        self.assertIn("Mi\\*na", self.newspaper())
+        self.assertIn("newspaper of a server", self.say("the newspaper", FRIEND)[0])
+
+    def test_a_line_for_the_newspaper(self):
+        bot, together = self.bot, self.bot.anywhere.together
+        self.newspaper()
+        start = time.time()
+
+        def hand_in(who, text):
+            shown, call = self.called(who)
+            call.guild = SimpleNamespace(id=9, name="Tea House")
+            call.response.send_modal = mock.AsyncMock()
+            asyncio.run(together.hand_in(call))
+            asyncio.run(call.response.send_modal.await_args[0][0].then(call, text))
+            return shown[-1][0]
+
+        self.assertIn("Taken", hand_in(FRIEND, "The *moon* owes me money."))
+        self.assertIn("here already", hand_in(FRIEND, "Another one."))
+        self.assertEqual(hand_in(FRIEND, "i want to die"), play.HELD)
+        self.assertEqual(len(self.told), 1, "the owner hears of each line once")
+        self.assertNotIn("moon", self.newspaper(), "it waits for the next edition")
+        with mock.patch.object(time, "time", lambda: start + post.WEEK + 60), mock.patch.object(sys.modules["together"], "datetime", mock.Mock(wraps=datetime, now=lambda: datetime.fromtimestamp(start + post.WEEK + 60))):
+            page = self.newspaper()
+            self.assertIn(": The \\*moon\\* owes me money.", page)
+            self.assertIn("Edition 2", page)
+            [which] = bot.post.at(9)["printed"]
+            shown, call = self.called(FRIEND)
+            asyncio.run(together.strike(call, which))
+            self.assertIn("only for my person", shown[0][0])
+            self.assertIn("Taken", hand_in(FRIEND, "Late line."))
+            self.assertIn("Late line", sys.modules["together"].Desk(bot, 9).words())
+            [late] = bot.post.at(9)["lines"]
+            shown, call = self.called(OWNER)
+            call.message = SimpleNamespace(content="A line")
+            call.response.edit_message = mock.AsyncMock()
+            for each in (which, late):
+                asyncio.run(together.strike(call, each))
+            self.assertNotIn("moon", self.newspaper())
+            self.assertIn("strict editor", hand_in(FRIEND, "Again!"))
+        self.assertEqual(post.Post(self.folder / "post.json").kept, bot.post.kept)
+
+    def test_the_model_cannot_put_news_into_the_newspaper(self):
+        good = post.pieces_in("WEATHER: Soft rain with a chance of cake.\nADVERT: Second-hand clouds, lightly rained in.", "quiet", ["Kai"])
+        self.assertEqual(good, ("Soft rain with a chance of cake.", "Second-hand clouds, lightly rained in."))
+        for bad in ("Storms, because Kai lost everything today.", "Mina won the duel in heavy rain.", "Rain on 3 of us all day long.", "See https://example.com for the sky"):
+            self.assertIn(post.pieces_in(f"WEATHER: {bad}\nADVERT: {bad}", "quiet", ["Kai"])[0], post.WEATHER["quiet"], bad)
+        self.assertIn(post.pieces_in("", "lively", [])[1], post.ADVERTS)
+        people = {1: "Bo", 2: "Mina"}
+        for won, part in (("Bo won.", "Bo wins a duel against Mina"), ("Mina won.", "Mina wins a duel against Bo"), ("Nobody won.", "without a winner")):
+            self.assertIn(part, post.duelled(f"Bo and Mina fought a duel about “x”. I was the referee. {won}", list(people.values()))[0][1])
 
     def test_twenty_questions(self):
         twenty, guild, anywhere = sys.modules["twenty"], SimpleNamespace(id=9), self.bot.anywhere
