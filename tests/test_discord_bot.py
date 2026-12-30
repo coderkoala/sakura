@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -566,6 +566,109 @@ class BotTests(Here):
         asyncio.run(anywhere.focus(self.called()[1], 0, ""))
         self.assertEqual((self.bot.focus, self.bot.pings.set), (None, {}))
 
+    def test_a_restart_forgets_neither_the_day_nor_the_door(self):
+        def again():
+            new = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
+            new.change_presence, new.ping = mock.AsyncMock(), mock.AsyncMock()
+            return new
+
+        self.bot.change_presence = mock.AsyncMock()
+        self.knows("Something.")
+        self.say("Sakura, what is an octopus?", FRIEND, guild=1)
+        asyncio.run(self.bot.anywhere.focus(self.called()[1], 25, "the report"))
+        new = again()
+        self.assertEqual((new.focus, new.focus_ping), (self.bot.focus, self.bot.focus_ping))
+        self.assertIn(new.focus_ping, new.pings.set)
+        self.assertEqual(new.day.page(time.time()), self.bot.day.page(time.time()))
+        self.assertIn("octopus", new.day.page(time.time())[0][0])
+        new._connection.user = SimpleNamespace(id=SELF)
+        asyncio.run(new.on_ready())
+        self.assertIn("Guarding", str(new.change_presence.await_args))
+        asyncio.run(new.ring(datetime.now() + timedelta(minutes=26)))
+        self.assertIsNone(again().focus, "over is over, also after the next restart")
+        new.forget("all", 5)
+        self.assertNotIn("octopus", (self.folder / "day.json").read_text())
+
+    def test_odd_questions_of_friends(self):
+        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library answers this"))
+        self.says = "The bear. It has better hugs."
+        for text in ("who would win, a bear or a shark?", "cats or dogs?", "Sakura, would you rather fly or swim?", "what if the moon was made of cheese?", "what is your favourite soup?"):
+            self.assertIn(self.says, self.say(text, FRIEND)[0], text)
+        self.assertEqual(self.asked[-1][0], [], "nothing but the question")
+        self.assertNotIn("my person", self.asked[-1][2])
+        self.assertEqual(play.banter_in("Cats. Kai forgets the oven. They judge well.", "Kai"), "Cats. They judge well.")
+        self.assertEqual(self.bot.memory.before(5), [])
+        asked = len(self.asked)
+        [said] = self.say("do you think my person likes cats or dogs?", FRIEND)
+        self.assertIn(said, [each.format(owner="my person") for each in play.GUARDED])
+        self.assertIn(self.say("what do you think your owner is doing?", FRIEND)[0], [each.format(owner="my person") for each in play.GUARDED])
+        for text in ("who is prettier, Mina or Bo?", "do you think Bo is fat?", "do you like Hindus or Christians?"):
+            self.assertIn(self.say(text, FRIEND)[0], play.DODGES, "nobody is ranked")
+        self.assertEqual(len(self.asked), asked)
+        for reply in ("BOOKS", "A shark has 300 teeth.", ""):
+            looked, self.says = [], reply
+            self.bot.library = SimpleNamespace(look=lambda question: looked.append(question) or [])
+            self.assertIn(self.say("should I eat this mushroom?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
+            self.assertEqual(len(looked), 1, "the library has the last word")
+        for text in ("Is Pluto a planet or a dwarf planet?", "what is tea?", "when was Ada Lovelace born?", "who is best known for the theory of evolution?", "do you know who built the Eiffel Tower?"):
+            self.assertIsNone(play.ODD.search(text), text)
+
+    def test_petals_come_true(self):
+        guild, day = SimpleNamespace(id=1), self.bot.day
+        with mock.patch.object(play.random, "choice", side_effect=lambda each: list(each)[0]):
+            [said] = self.say("Sakura, water the tree", FRIEND, guild=guild)
+            self.assertIn(play.PETALS["win"][0], said)
+        self.assertEqual(self.bot.petal(FRIEND), "", "one a day")
+        self.assertEqual(self.bot.came_true(FRIEND, "title"), "", "something else happened")
+        self.says = '{"a": 1, "b": 9, "about_a": "Fine.", "about_b": "Fine."}'
+        mina = SimpleNamespace(id=FRIEND, display_name="Mina")
+        lines = [(OWNER, "The cat ate my watch."), (FRIEND, "A goose had a badge.")]
+        with mock.patch.object(play.random, "shuffle"):
+            self.assertIn(play.PETALS["win"][0], str(self.fight(mina, lines, "excuses")))
+            self.assertNotIn(play.PETALS["win"][0], str(self.fight(mina, lines, "excuses")), "once")
+        self.assertEqual(self.bot.friends.counts["true"], {str(FRIEND): 1})
+        for _each in range(40):
+            day.petals = {}
+            self.bot.petal(OWNER)
+            self.assertNotIn(day.petals[str(OWNER)]["kind"], play.NOT_FOR_THE_OWNER)
+        day.petals = {str(FRIEND): {"at": time.time(), "kind": "ask", "text": "A book visits.", "true": False}}
+        self.knows("Tea is a drink.")
+        self.says = "A drink."
+        self.assertIn("A book visits.", self.say("what is tea?", FRIEND)[0])
+        self.assertEqual(self.say("what is tea?", FRIEND), ["A drink."])
+
+    def test_the_tree_in_bloom_is_drawn(self):
+        drawn, figures = [], []
+        picture = self.folder / "tree.png"
+        picture.write_bytes(b"x")
+        self.connected(None)
+        self.bot.assistant.names_a_figure = lambda words: any(each in words for each in figures)
+        self.bot.assistant.draw = lambda words, shape: drawn.append(words) or picture
+
+        def press(who, yes=True):
+            self.press = yes
+            shown, call = self.called(who)
+            call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": "tree:draw"}
+            asyncio.run(self.bot.on_interaction(call))
+            return shown
+
+        place = self.called()[1].guild_id
+        self.assertIn("fallen", press(OWNER)[0][0])
+        self.bot.trees.kept[str(place)] = {**self.bot.trees.at(place), "water": garden.FULL, "bloomed": 1, "since": datetime.now().date().isoformat(), "guests": ["🦉"], "name": "Angela Merkel"}
+        self.assertEqual(press(FRIEND), [("That is only for my person. 😌", True)])
+        press(OWNER, False)
+        self.assertEqual(drawn, [])
+        self.assertEqual([hidden for _text, hidden in press(OWNER)], [True, True, None])
+        self.assertIn("an owl", drawn[-1])
+        shown, call = self.called(FRIEND)
+        asyncio.run(self.bot.anywhere.water(call))
+        self.assertIn("only have to look", shown[0][0])
+        self.assertIn("A petal lands", shown[0][0], "in bloom there are petals without watering")
+        self.assertNotIn("Merkel", drawn[-1], "names stay out of it")
+        figures.append("owl")
+        press(OWNER)
+        self.assertNotIn("owl", drawn[-1])
+
     def test_the_tree(self):
         anywhere = self.bot.anywhere
 
@@ -1040,7 +1143,7 @@ class BotTests(Here):
     def test_what_discord_gets_of_the_games_is_valid(self):
         async def run():
             fight = sys.modules["duel"].Duel(self.bot, SimpleNamespace(id=OWNER), SimpleNamespace(id=FRIEND), "x" * 150)
-            return fight.to_components(), sys.modules["together"].OneText("One line. Make it count", fight.task, fight.put).to_dict(), self.bot.can().to_components()
+            return fight.to_components(), sys.modules["together"].OneText("One line. Make it count", fight.task, fight.put).to_dict(), self.bot.can(1).to_components()
 
         buttons, form, can = asyncio.run(run())
         self.assertEqual(len(buttons[0]["components"]), 2)
@@ -1144,6 +1247,25 @@ class SmallThingsTests(Here):
         day.add(110, 5, "Kai sent Mina a hug. Not me.", {FRIEND: "Mina"})
         self.assertNotIn("Kai sent Mina a hug. Not me.", day.about(FRIEND, 5, 200), "a title is for what somebody did themselves")
         self.assertEqual(day.about(FRIEND, 5, 200)[-1], "Mina watered 8.")
+
+    def test_the_file_of_the_day_holds_one_day(self):
+        path, now = self.folder / "day.json", time.time()
+        day = play.Day(path)
+        day.add(now - 90000, 7, "Bo asked me “old?”", {3: "Bo"})
+        day.add(now - 60, 7, "Bo asked me “new?”", {3: "Bo"}, "more")
+        day.petals = {"3": {"at": now - 90000, "kind": "win", "text": "Old.", "true": False}}
+        day.guard([now + 600, "a report", "ab"])
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        day = play.Day(path)
+        self.assertNotIn("old?", path.read_text())
+        self.assertEqual((list(day.seen), day.petals, day.door), ([(now - 60, 7, "Bo asked me “new?”", {3: "Bo"}, "more")], {}, [now + 600, "a report", "ab"]))
+        day.tidy(now + 86400)
+        self.assertNotIn("new?", path.read_text())
+        for broken in ("[]", "nonsense", '{"seen": [[1, 2]], "door": ["x"], "petals": {"3": 1}}', '{"seen": 5, "door": 7, "petals": []}'):
+            path.write_text(broken)
+            day = play.Day(path)
+            self.assertEqual((len(day.seen), day.petals, day.door), (0, {}, None), broken)
+            self.assertFalse(path.with_name("day.json.broken").exists(), "no copy that outlives the day")
 
     def test_what_a_dull_line_can_get(self):
         for line, most in (("idk", 2), ("Hello!", 2), ("...", 2), ("aaaa", 2), ("no idea lol", 2), ("Traffic.", 4), ("I was early for tomorrow.", 10), ("the task", 2)):

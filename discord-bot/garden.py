@@ -23,6 +23,7 @@ GUESTS = {  # who moves in, where they sit (row, column), and what she says abou
     "🐝": (2, 6, "A bee moved in. She works more than all of us."), "🐈": (4, 1, "A cat sits under it now. She says she was always here."), "🐌": (4, 5, "A snail arrived. It set out in March."),
     "🐸": (4, 0, "A frog moved in. There is no pond. We do not mention it."), "🦔": (3, 6, "A hedgehog moved in. Hugs by appointment."),
 }
+DRAWN = {"🐦": "a small bird", "🦉": "an owl", "🦋": "a butterfly", "🐝": "a bee", "🐈": "a cat", "🐌": "a snail", "🐸": "a frog", "🦔": "a hedgehog"}
 LEAVES_OWNER = ("It leaned towards you. So did I.", "It grew a little, just to impress you. I know the feeling.", "Perfect amount. You may water me next. (Please do not.)", "It whispered your name. Or that was me.")
 LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. You may come back tomorrow, under supervision.", "It said thank you. I am only translating.", "Not bad. {owner} still has the best watering can, but not bad.")
 
@@ -69,6 +70,15 @@ class Trees:
             tree |= {"bloomed": tree["bloomed"] + 1, "since": today.isoformat()}
         self.keep(place, tree)
         return {"done": True, "guest": guest, "bloomed": bloomed, "by": [int(each) for each in tree["by"]]}
+
+    def blooms(self, place: int) -> bool:
+        return self.at(place)["water"] >= FULL
+
+    def scene(self, place: int, guests: bool = True) -> str:
+        """The words for a picture of the tree in bloom. Nobody wrote any of them but this program."""
+        there = [DRAWN[each] for each in self.at(place)["guests"] if each in DRAWN] if guests else []
+        with_them = f" In it and around it: {', '.join(there)}." if there else ""
+        return f"A single old cherry tree in full bloom on a small green hill, pink petals drifting down at dusk.{with_them} Empty landscape, soft light, watercolour."
 
     def show(self, place: int, hour: int) -> str:
         """The tree as squares, with the sky of this hour, and what is to be said about it."""

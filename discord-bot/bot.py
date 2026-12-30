@@ -31,7 +31,7 @@ import story
 import together
 import voice
 from anywhere import Anywhere
-from brain import (BROKEN, GAMES, JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, RECORD, THINKS, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
+from brain import (BROKEN, GAMES, JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, RECORD, THINKS, THINKS_IN_BANTER, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
                    Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, thinks_for, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
@@ -77,9 +77,7 @@ class Bot(discord.Client):
         self.places = Places(folder / "places.json")
         self.gestures = Gestures(folder / "gestures.json")
         self.friends = play.Friends(folder / "friends.json")
-        self.focus: tuple[float, str] | None = None  # until when, and on what
-        self.focus_ping = ""  # the reminder that ends it
-        self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day()
+        self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day(folder / "day.json")
         self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
         self.questions = daily.Questions(folder / "questions.json")
         self.anywhere = Anywhere(self)
@@ -139,6 +137,17 @@ class Bot(discord.Client):
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s. %d people besides you get an answer.", self.user, len(self.allowlist.everybody()))
+        if self.focus is not None:  # she was restarted while guarding the door
+            await self.show_guard()
+
+    @property
+    def focus(self) -> tuple[float, str] | None:
+        """Until when the owner works, and on what."""
+        return (self.day.door[0], self.day.door[1]) if self.day.door else None
+
+    @property
+    def focus_ping(self) -> str:
+        return self.day.door[2] if self.day.door else ""
 
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot or message.webhook_id is not None or not self.allowlist.allows(message.author.id):
@@ -239,11 +248,12 @@ class Bot(discord.Client):
         if [each.id for each in people] == [self.user.id]:
             many = self.friends.count("kiss", self.user.id)
             return f"{random.choice(play.FOR_HER).format(name=name, owner=owner)}" + (f" (Number {many}. I keep them in a jar.)" if many > 1 else "")
+        fulfilled = "".join(self.came_true(each.id, "kiss") for each in people)
         words = f"{' '.join(f'<@{each.id}>' for each in people)} 💋 A {name} from {owner}. I am only the messenger, and I am counting them." if people else f"💋 A {name}, just for you, {owner}."
         for each in people:
             if (many := self.friends.count("kiss", each.id)) > 1 and len(people) == 1:
                 words += f" That was number {many}."
-        return f"{words}\n{url}"
+        return f"{words}{fulfilled}\n{url}"
 
     # what goes on around her
 
@@ -262,6 +272,8 @@ class Bot(discord.Client):
             what = f"{name} was polite to me."
         elif answer in [each.format(owner=self.settings.owner_name) for each in NOTHING_FOUND]:
             what = f"{name} asked me {asked} There was nothing about it in my books."
+        elif play.ODD.search(question):
+            what = f"{name} asked me {asked} I gave my opinion."
         else:
             what = f"{name} asked me {asked} I looked it up."
         self.saw(where, what, [who])
@@ -283,18 +295,33 @@ class Bot(discord.Client):
                 self.friends.count("petal", each)
         return found["done"], garden.told(found, who.id == self.settings.owner, self.settings.owner_name)
 
-    @staticmethod
-    def can() -> discord.ui.View:
+    def petal(self, who: int) -> str:
+        """A small prophecy for whoever waters the tree, once a day. She notices when it comes true."""
+        said = self.day.petal(who, time.time(), who == self.settings.owner)
+        return f"🌸 A petal lands on your hand. It says: *{said}*" if said else ""
+
+    def came_true(self, who: int, kind: str) -> str:
+        if not (said := self.day.came_true(who, kind, time.time())):
+            return ""
+        self.friends.count("true", who)
+        return f"\n-# The petal said: “{said}” {random.choice(play.FULFILLED)}"
+
+    def can(self, place: int) -> discord.ui.View:
         """The watering can: a button that `on_interaction` knows, so it works after a restart."""
-        return together.button("Water it", "💧", "tree:water")
+        view = together.button("Water it", "💧", "tree:water")
+        if self.trees.blooms(place):
+            view.add_item(discord.ui.Button(label="Draw it", emoji="🎨", custom_id="tree:draw", style=discord.ButtonStyle.secondary))
+        return view
 
     async def about_the_tree(self, message: discord.Message) -> bool:
         """ "Sakura, water the tree"."""
         if (asked := TREE.fullmatch(self.without_me(message.content))) is None:
             return False
         place = message.guild.id if message.guild is not None else message.channel.id
-        said = self.water(place, message.author, (message.guild, message.channel.id))[1] if asked["water"] else ""
-        await message.channel.send(f"{self.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.can())
+        done, said = self.water(place, message.author, (message.guild, message.channel.id)) if asked["water"] else (False, "")
+        if (done or asked["water"] and self.trees.blooms(place)) and (petal := self.petal(message.author.id)):
+            said += f"\n{petal}"
+        await message.channel.send(f"{self.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.can(place))
         return True
 
     # what the owner can say
@@ -359,6 +386,8 @@ class Bot(discord.Client):
             return "`!clear` forgets the conversation here, `!clear all` every one."
         which = None if rest else conversation
         self.memory.clear(which)
+        if rest:
+            self.day.clear()
         if self.assistant is not None:
             self.assistant.thread.submit(self.assistant.forget, which)
         return "Every conversation is forgotten." if rest else "This conversation is forgotten."
@@ -470,18 +499,23 @@ class Bot(discord.Client):
                 await asyncio.sleep(30)
             await asyncio.sleep(RINGS_EVERY)
 
-    async def guard(self, until: float, what: str) -> None:
-        """The owner works: friends hear so when they call her, and it shows beside her name."""
-        self.focus = (until, what)
+    async def guard(self, until: float, what: str, ping: str) -> None:
+        """The owner works: friends hear so when they call her, and it shows beside her name. `ping` is the reminder that ends it."""
+        self.day.guard([until, what, ping])
+        await self.show_guard()
+
+    async def show_guard(self) -> None:
         await self.change_presence(status=discord.Status.dnd, activity=discord.CustomActivity(f"Guarding the door of {self.settings.owner_name}"[:120]))
 
     async def open_door(self) -> bool:
-        was, self.focus, self.focus_ping = self.focus is not None, None, ""
+        was = self.focus is not None
         if was:
+            self.day.guard(None)
             await self.change_presence(activity=discord.CustomActivity("Taken. 😌"))
         return was
 
     async def ring(self, now: datetime) -> None:
+        self.day.tidy(now.timestamp())
         if self.focus is not None and self.focus[0] <= now.timestamp():
             await self.open_door()
         for one in self.pings.ignored(now.timestamp()):
@@ -540,7 +574,7 @@ class Bot(discord.Client):
         what, which = together.named(str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is discord.InteractionType.component and what:
             games = self.anywhere.together
-            await {"story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction), "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which)}[what]()
+            await {"story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction), "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "tree": lambda: games.tree_picture(interaction)}[what]()
             return
         match = re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is not discord.InteractionType.component or match is None:
@@ -724,6 +758,9 @@ class Bot(discord.Client):
         titled = self.friends.styled(message.author.id, who)
         if not mine and (said := play.small_talk(question, titled if random.random() < 0.5 else who, owner)):
             return said, ""
+        if not mine and play.ODD.search(question) and not play.OURS.search(question):
+            if said := await self.banter(question):
+                return said, ""
         before = self.memory.before(conversation)
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
         games = bool(play.OURS.search(question)) and not play.GENERAL.fullmatch(question)
@@ -744,6 +781,8 @@ class Bot(discord.Client):
         self.memory.add(conversation, said, answer)
         if not mine and (joke := self.friends.joke(message.author.id)):
             answer += f"\n*{joke}*"
+        if not mine:
+            answer += self.came_true(message.author.id, "ask")
         return answer, await self.find_gif(words) if words else ""
 
     async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, who: str, mine: bool) -> str:
@@ -767,6 +806,16 @@ class Bot(discord.Client):
         if not seen and not titles and not sure:
             return ""
         return f"[my own memory of this channel: {RECORD}]\n{seen or '- Nothing that I remember.'}\n{titles}".strip()
+
+    async def banter(self, question: str) -> str:
+        """An opinion on "bear or shark?" instead of a refusal. The model gets the question and nothing else, and no memory. Empty: this is one for the library."""
+        owner = self.settings.owner_name
+        if re.search(rf"\b{re.escape(owner)}\b|{play.ABOUT_OWNER}", question, re.I):
+            return random.choice(play.GUARDED).format(owner=owner)
+        if play.COMPARES.search(question) or play.TOUCHY.search(question):
+            return random.choice(play.DODGES)
+        said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}", THINKS_IN_BANTER), owner)
+        return f"{said} {random.choice(play.BORROWED).format(owner=owner)}" if said and random.random() < 0.25 else said
 
     async def nothing(self) -> tuple[str, str]:
         gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if random.random() < 0.3 else ""

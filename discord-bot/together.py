@@ -133,7 +133,7 @@ class Together:
                 await interaction.followup.send("Too late, somebody wrote “the end”. Begin a new one: `/story`")
                 return
             lines = stories.add(here, who.id, who.display_name, text)
-            shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}"]
+            shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}{self.bot.came_true(who.id, 'story')}"]
             self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} wrote a line of our story.", [who], f"It was: “{lines[-1]['text'][:200]}”")
             if len(lines) < story.MOST_LINES and story.wants_twist(lines):
                 said, failed = await self.anywhere.quick(story.TWIST, story.so_far(lines))
@@ -165,12 +165,24 @@ class Together:
             return
         await interaction.response.defer(thinking=True, ephemeral=True)
         said, _failed = await self.anywhere.quick(story.SCENE, told)
-        words = story.scene_in(said)
+        await self.draw(interaction, [story.scene_in(said), story.scene_in("")], "The cover of our story.")
+
+    async def tree_picture(self, interaction: discord.Interaction) -> None:
+        if not await self.anywhere.only_owner(interaction):
+            return
+        place, trees = interaction.guild_id or interaction.channel_id, self.bot.trees
+        if not trees.blooms(place):
+            await interaction.response.send_message("The petals have fallen already. Next bloom, then.", ephemeral=True)
+            return
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        await self.draw(interaction, [trees.scene(place), trees.scene(place, guests=False)], "Our cherry tree, from life. It held still for me.")
+
+    async def draw(self, interaction: discord.Interaction, scenes: list[str], title: str) -> None:
+        """Two yeses of the owner: one to the exact words, one to the picture. The first scene counts that names none of the owner's own figures."""
         try:
-            for _try in range(2):
+            for words in scenes:
                 if not await self.anywhere.on_computer("names_a_figure", words):
                     break
-                words = story.scene_in("")
             else:
                 raise RuntimeError("the words name one of your own figures")
             view = self.anywhere.yes_or_no()
@@ -180,14 +192,14 @@ class Together:
                 return
             made = await self.anywhere.on_computer("draw", words, "wide")
         except Exception as exc:
-            log.warning("No cover: %s", exc)
+            log.warning("No picture: %s", exc)
             await interaction.followup.send(f"I could not draw it: {str(exc)[:300]}", ephemeral=True)
             return
         view = self.anywhere.yes_or_no()  # a stray person can get into a picture whatever the words say
-        await interaction.followup.send("Shall I show this to everybody? If somebody is in it who looks like a real person, say no.", file=discord.File(made, "cover.png"), view=view, ephemeral=True)
+        await interaction.followup.send("Shall I show this to everybody? If somebody is in it who looks like a real person, say no.", file=discord.File(made, "picture.png"), view=view, ephemeral=True)
         await view.wait()
         if view.said:
-            await interaction.followup.send("🎨 The cover of our story.", file=discord.File(made, "cover.png"))
+            await interaction.followup.send(f"🎨 {title}", file=discord.File(made, "picture.png"))
 
     # the question of the day
 
@@ -356,11 +368,11 @@ class Together:
                 break
         title, why, joke = found or (lambda usual: (usual[0], seen[-1], usual[1]))(random.choice(play.TITLES))
         kept.entitle(whom.id, whom.display_name[:40], title, why, joke, interaction.channel_id, now)
-        await interaction.followup.send(f"🎖️ Kneel, <@{whom.id}>{', ' + old['title'] if old else ''}. Rise as **{title}**.\nFor the record: {why}", allowed_mentions=NOBODY)
+        await interaction.followup.send(f"🎖️ Kneel, <@{whom.id}>{', ' + old['title'] if old else ''}. Rise as **{title}**.\nFor the record: {why}{self.bot.came_true(whom.id, 'title')}", allowed_mentions=NOBODY)
         self.bot.saw((interaction.guild_id, interaction.channel_id), f"I gave {whom.display_name} the title {title}.", [whom])
 
 
 def named(custom_id: str) -> tuple[str, str]:
     """What a button of this file is for, and which one it means."""
-    match = re.fullmatch(r"(story):add|(daily):answer|(capsule|cover):([0-9a-f]{8})", custom_id)
-    return (match[1] or match[2] or match[3], match[4] or "") if match else ("", "")
+    match = re.fullmatch(r"(story):add|(daily):answer|(tree):draw|(capsule|cover):([0-9a-f]{8})", custom_id)
+    return (match[1] or match[2] or match[3] or match[4], match[5] or "") if match else ("", "")

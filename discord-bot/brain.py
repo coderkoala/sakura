@@ -14,7 +14,7 @@ from typing import Any
 LIMIT = 2000  # characters that Discord takes in one message
 MOST_CONVERSATIONS = 500
 MOST_PERSONA = 4000
-THINKS, THINKS_IN_GAMES = 250, 150  # tokens before an answer; 45 of them take a second
+THINKS, THINKS_IN_GAMES, THINKS_IN_BANTER = 250, 150, 60  # tokens before an answer; 45 of them take a second
 PERSONA = "You are Sakura, she/her, an AI assistant on Discord with a warm heart and a quick tongue. You are an AI and say so when you are asked. You make no promises or appointments for the person you belong to. Keep answers short."
 TO_OWNER = "You are talking to {owner}, the person you belong to. Be warm and affectionate, on their side, and a little teasing. Be useful first, and in talk stay under four sentences."
 NOTHING_PRIVATE = "Here you cannot see their calendar, notes or reminders: if they ask for those, say that they get them in a direct message to you or with /private."

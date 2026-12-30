@@ -48,11 +48,12 @@ The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER
 - **Reminders.** "Remind me in 10 minutes to stretch", "tomorrow at 9", "every monday at 9", or `/remind`: she pings you where you asked for it, with buttons for done, 10 minutes, an hour and tomorrow. "Sakura, remind @friend at 8 to join" pings them. `/reminders` shows them and takes them away. In a server, "my reminders" only shows those of that channel. If you ignore one, she asks once more after ten minutes; write "done", or switch it off in `/settings`. They are apart from the reminders of your computer; for one of those say "remind me on my computer", or use `/private`.
 - **Voice.** Write "vm" or "voice" anywhere in a message, and the answer is a voice message in her own voice. "voice please" says the last answer again. Send her a voice message, and she listens and answers with one.
 - **Flying kiss.** `flying kiss @friend` tags them with a GIF. Teach her more: `!teach hug https://klipy.com/gifs/...`, then `hug @friend`. In a server she needs the tag or her name. Try `flying kiss @Sakura` too.
-- **The tree.** "Sakura, water the tree", or `/tree`: a cherry tree that everybody in a server grows together, with one watering a day for each person. Animals move in, and after 24 waterings it blooms for three days. If you forget it, nothing bad happens. `/tree name:Bholu` gives it a name.
+- **The tree.** "Sakura, water the tree", or `/tree`: a cherry tree that everybody in a server grows together, with one watering a day for each person. Animals move in, and after 24 waterings it blooms for three days. While it blooms, you have a button to draw it, with the animals that live there: you see the words first and the picture second, and only then everybody. If you forget the tree, nothing bad happens. `/tree name:Bholu` gives it a name.
 - **Duels.** `/duel @friend` gives you both a silly task. Each writes one line in secret, and she judges them after at most five minutes. She is not neutral, and says how much. `/duel @Sakura` fights her instead.
 - **A story together.** `/story` begins one, or shows where it stands. Everybody you approved can add a line with the button, and after every two lines she brings a twist. `/story end:True` lets her write the last line and hands out the whole book as a file; at 40 lines she ends it herself. `/story undo:True` tears out the last line. Both are only for you.
 - **A cover for the story.** Under a finished story is a button that only you can press. She shows you the exact words first, draws after your yes, and shows the picture to the others after a second yes. She asks for no people and uses no names, but now and then the picture program adds a stranger: then say no.
 - **Question of the day.** `!question 18:00` in a channel: she asks something small every day, and you and your friends answer with the button or a reply. The next day she says which answer she liked best. When two questions in a row get no answer she is quiet, until somebody answers or you set the time again. `!question off` ends it. It is off everywhere until you switch it on.
+- **Petals that tell the future.** Whoever waters the tree gets one with a small prophecy, once a day: "Before the day is over you will be called something new." She watches. When it comes true, in a duel, a title, a kiss, the story or an answer of hers, she says that she told you so. `/scores` counts them.
 - **Titles.** `/title @friend` makes somebody "Cardiologist of the Deep", or whatever fits what they did in that channel in the last day. Nobody can dictate their own: words that they wrote do not get into it. She remembers it, greets them with it, and has a small running joke with them from then on. Friends can ask for their own, once a week. `/friend @friend` shows you the title and the joke; `/title @friend forget:True` deletes them, and friends can give back their own.
 - **Time capsules.** `/capsule opens:in 30 days name:What we hope for`, in a server where she is a member. Everybody you approved puts one line in, nobody sees it, and on the day she opens it there and tags those who wrote. `/capsule` alone shows what is buried, and throws one away. If the channel is gone by then, you get it as a direct message.
 - **Her secret diary.** `/diary`. You should not. Only you can, and only you see it. What happened is written by the program; only the feelings are hers.
@@ -86,7 +87,7 @@ Added to your account, she comes with you into every server, group and direct me
 | `/quiz` a question from her library with four buttons; `/scores` keeps count | everybody here can tap |
 | `/tree`, `/duel`, `/story`, `/title` | everybody; you and your friends can play |
 | `/capsule` | everybody, and only you can bury one |
-| `/diary` what she thinks of the last 24 hours. It only holds what happened in servers when she was called, no direct messages, and it is gone after a restart | only you |
+| `/diary` what she thinks of the last 24 hours. It only holds what happened in servers when she was called, no direct messages, and `!clear all` empties it | only you |
 | `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown` | everybody |
 | `/birthday` somebody: she wishes them well every year at nine | everybody, on the day |
 | `/friend` teach her something about somebody, for `/tease` | only you |
@@ -103,7 +104,7 @@ A server can forbid such apps to answer in public; then only you see the answer.
 
 ## What friends get
 
-They say her name, tag her, reply to her, or write to her directly. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. To everything else she says no, with a wink. When they say hello, thank you or good night, she is polite. They can also use `/help`, `/tree`, `/duel`, `/story`, `/title`, `/roll`, `/ask8`, `/countdown` and `/scores`. Each friend has 30 questions, duels and story lines an hour (`FRIEND_QUESTIONS_PER_HOUR`).
+They say her name, tag her, reply to her, or write to her directly. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. To everything else she says no, with a wink. An odd question like "bear or shark?" gets an opinion, not a fact: for that the model sees only the question. When they say hello, thank you or good night, she is polite. They can also use `/help`, `/tree`, `/duel`, `/story`, `/title`, `/roll`, `/ask8`, `/countdown` and `/scores`. Each friend has 30 questions, duels and story lines an hour (`FRIEND_QUESTIONS_PER_HOUR`).
 
 Nothing of yours is within their reach: for them the program that knows your calendar and notes is never called.
 
@@ -118,7 +119,7 @@ Whoever gets into your Discord account can ask Sakura what you can ask her. Use 
 
 ## Files
 
-`allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json`, `garden.json`, `stories.json`, `capsules.json`, `questions.json` and `gestures.json` keep what you said with commands. Git ignores them, and `.env`. Conversations and her diary are in memory only and end with a restart. A title is kept with the thing it was given for, and that can be a question somebody asked in that channel.
+`allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json`, `garden.json`, `stories.json`, `capsules.json`, `questions.json` and `gestures.json` keep what you said with commands and what the games need. `day.json` holds what she saw in servers in the last 24 hours, the petals, and until when she guards your door, so a restart forgets none of it. What is older than a day is deleted from the file. Git ignores them all, and `.env`. Conversations are in memory only and end with a restart. A title is kept with the thing it was given for, and that can be a question somebody asked in that channel.
 
 A damaged file of the games does not stop her: she keeps what can be read, puts the old file aside as `*.json.broken`, and `/settings` names it. A damaged `allowlist.json` does stop her, so that nobody gets in by mistake.
 

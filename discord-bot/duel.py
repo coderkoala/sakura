@@ -86,7 +86,7 @@ async def referee(anywhere: Any, duel: Duel) -> tuple[str, Any]:
     won = duel.first if one > other else duel.second
     many = bot.friends.count("duel", won.id)
     last = "🏆 I won. The referee sees no problem with that." if won.id == herself else f"🏆 **<@{won.id}> wins**" + (f", win number {many}" if many > 1 else "") + ". The other one gets a bow and my respect. 🌸"
-    return "\n\n".join([*parts, last]), won
+    return "\n\n".join([*parts, last + bot.came_true(won.id, "win")]), won
 
 
 async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, topic: str) -> None:
