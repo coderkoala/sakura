@@ -370,6 +370,9 @@ TRIP = re.compile(r"\b(?:trip|visit|holiday|vacation|journey|weekend|itinerary|d
 OWN = re.compile(r"\b(?:my|mine|our|ours|we|today|tomorrow|yesterday|tonight|this week|you|your)\b", re.I)
 
 
+A_THING = re.compile(r"\W*what(?:'?s| is| are) an? \w+\W*", re.I)
+
+
 def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
     """What the manuals and libraries on this computer say about a question of general knowledge. A small model rarely thinks of looking there itself."""
     urgent = danger(question)
@@ -396,6 +399,8 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
         found = reference.sure(question, alone=bool(WHAT_IS.fullmatch(question)))
     except Exception:  # a broken library must not stand in the way of an answer
         return []
+    if found and found[0]["set"] == "travel" and A_THING.fullmatch(question):  # a penguin, and not the town of Penguin
+        found = [each for each in reference.search(question, "wikipedia", 1) if each.get("named")] or found
     if WONDERS.match(question):  # the first words of an article on planes do not say why they fly
         found = [each for each in found if each.get("explains", True)]
         found = [each for each in found if each.get("explains") == 2] or found  # the article that is known to explain it needs no second one

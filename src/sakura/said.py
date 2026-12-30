@@ -1386,6 +1386,22 @@ def letter_meant(text: str) -> str:
     return f"Sakura: call drafts.write now with to={found['who'].capitalize()!r}. Do not look for a contact, and do not ask for a name or an address: the owner fills it in. Write only what the owner told, without made-up details, and show the whole text in the answer." if found else ""
 
 
+BEGINS = re.compile(r"\W*(?:(?:today|yesterday) )?(?:i|we)(?:'ve| have|'m| am| are|'re)? (?:just )?(?:start(?:ed|ing)|beg[au]n|beginning|building|making) (?:(?:a|an|my|on|with|to build) )*(?:new )*(?:hobby )?(?:project|build)\b(?!.*\?)", re.I)
+STILL_NEEDS = re.compile(r"(?!.*\?)\W*(?:for )?(?:the |my |our )?(?P<what>[\w' -]{2,60}?),? (?:(?:still|also) needs?|needs?|(?:i|we) (?:still|also) need) (?!to\b)(?P<parts>\S.*)", re.I)
+
+
+def project_meant(text: str, builds: list[str]) -> str:
+    """A project somebody tells of is kept at once, and so is what it still needs. Else it is forgotten with the conversation."""
+    if BEGINS.match(text):
+        return "Sakura: keep this project now with records.add, kind=build, a short title and what it will be in fields.about. Do not offer it: call it."
+    found = STILL_NEEDS.match(text)
+    said = set(re.findall(r"\w+", found["what"].lower())) - {"the", "my", "our", "project"} if found else set()
+    fits = [title for title in builds if said and said <= set(re.findall(r"\w+", title.lower()))]
+    if len(fits) != 1:
+        return ""
+    return f"Sakura: this is about the project {fits[0]!r}. Add the parts to its list now with records.edit, what={fits[0]!r} and fields={{\"needs\": [...]}}, with those that stand there already."
+
+
 def the_day_meant(text: str, today: date) -> str:
     """The date of a weekday that was said, for the model: it thinks for half a minute about "next Friday", and then not the same in each step. Empty when no day to come is meant."""
     if (dated := nth_day(text, today)) != text and not IT_WAS.search(text):

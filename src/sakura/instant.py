@@ -507,8 +507,8 @@ def _introduced(app: Any, text: str, started: float) -> InstantAnswer | None:
     if who and not re.search(r"\([^()]*\d{3,4}", re.sub(r"\([^()\d]*\)", "", begins)):
         return None  # no person
     answer = first_sentences(first["text"])
-    if not re.search(r"\b(?:is|was|are|were)\b", answer):
-        return None
+    if not re.search(r"\b(?:is|was|are|were)\b", answer) or not who and (match["the"] or "").lower().strip() in ("a", "an") and re.search(r"\b(?:country|city|town|village|municipality)\b", answer[:160]):
+        return None  # "a turkey" is no country
     return InstantAnswer("reference.search", result.args, f"From Wikipedia: {answer}", [f"From Wikipedia: {answer}"], result, text, int((time.monotonic() - started) * 1000))
 
 

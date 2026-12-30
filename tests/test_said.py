@@ -417,6 +417,19 @@ class UndoTests(unittest.TestCase):
         for text in ("Write a mail to Asha about lunch", "Did I write to my landlord?", "Write a note that the bank opens at ten", "What does the letter to my landlord say?"):
             self.assertEqual(said.letter_meant(text), "", text)
 
+    def test_a_project_is_kept_and_what_it_needs(self):
+        builds = ["Weather station", "Bird box"]
+        self.assertIn("kind=build", said.project_meant("I started a project: a weather station with an ESP32", []))
+        self.assertIn("'Weather station'", said.project_meant("The weather station still needs a case and a battery", builds))
+        self.assertIn("'Bird box'", said.project_meant("For the bird box I still need screws", builds))
+        for text in ("What does the weather station still need?", "My mother needs a rest", "The weather station needs to be tested", "Did I start a project?", "I started a book"):
+            self.assertEqual(said.project_meant(text, builds), "", text)
+
+    def test_a_part_comes_with_its_number(self):
+        found = self.app.executor.execute("records.add", {"kind": "part", "title": "ESP32"}, actor="model", source="model", ctx=self.app.executor.context())
+        self.assertIn("records.stock_in", found.error)
+        self.ok("records.add", kind="part", title="ESP32")
+
     def test_who_has_my_things(self):
         self.ok("records.add", kind="item", title="Ladder", fields='{"note": "Lent to Bikash on 31 December"}')
         listed = self.ok("records.list", kind="item", words="ladder")

@@ -1053,6 +1053,8 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     kind, fields = _guard(lambda: _add_values(ctx, args))
     if kind.id == "item" and (many := MANY.search(f"{args['title']}, {fields.get('note', '')}")):  # as an item nobody counts them, and later a number is made up
         raise CapabilityError(f"{many[0].strip()!r} is a number of things that get used up: use records.stock_in, such as what=[\"2 rolls of solder\"], which counts them")
+    if kind.id == "part" and ctx.actor == "model" and not fields:  # without a number it counts as missing
+        raise CapabilityError(f"parts are counted: use records.stock_in with what=[\"1 {args['title']}\"], or the number that came")
     if kind.needs_date and not kind.first_after and not args.get("due"):  # nobody is asked for a yes to what cannot be done
         raise CapabilityError(f"a {kind.id} needs its date: due=YYYY-MM-DD")
     if twin := next((each for each in _store(ctx).list(kind.id) if each["title"].lower() == " ".join(args["title"].split()).lower()), None):

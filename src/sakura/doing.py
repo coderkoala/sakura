@@ -744,8 +744,8 @@ def _told_change(key: str, old: Any, new: Any) -> str:
         if (more or less) and [each for each in new if each in old] == [each for each in old if each in new]:
             where = "it" if key == "steps" else f"its {key}"
             return " and ".join([*([f"put {_told(key, more)} on {where}"] if more else []), *([f"take {_told(key, less)} off {where}"] if less else [])])
-    if key == "steps" and not old:
-        return f"what is on it: {_told(key, new)}"
+    if key in ("steps", "needs") and not old:
+        return f"what {'is on it' if key == 'steps' else 'it needs'}: {_told(key, new)}"
     key = {"phones": "phone number", "emails": "mail address", "org": "company", "notes": "note"}.get(key, key)
     return f"the {key} from {_told(key, old)} to {_told(key, new)}" if old else f"the {key} is {_told(key, new)}"
 

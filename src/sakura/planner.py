@@ -53,7 +53,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import letter_meant, made_up, mail_names_another_day, not_past, refused_already, the_day_meant, things, wrong_day, year_that_is_over
+from .said import letter_meant, made_up, mail_names_another_day, not_past, project_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -956,6 +956,9 @@ class Planner:
                 papers_note = ("Sakura: these files of the user have a fitting name. When neither the records nor this conversation has the answer, read the one that fits.\n" + fence_untrusted("file_names", "\n".join(papers)))
             if local and piped is None and (day := the_day_meant(text, now.astimezone().date())):
                 papers_note = "\n\n".join(filter(None, (day, papers_note)))
+            records = getattr(self.executor.context(), "records", None) if local and piped is None and self._allows(session_runtime)("records.edit") else None
+            if records is not None and (project := project_meant(text, [each["title"] for each in records.list("build")])):
+                papers_note = "\n\n".join(filter(None, (project, papers_note)))
             if local and piped is None and self._allows(session_runtime)("drafts.write") and (letter := letter_meant(text)):
                 papers_note = "\n\n".join(filter(None, (letter, papers_note)))
             system_text = self._system_prompt(resolved, rules, notes, persona=persona, aloud=aloud)
