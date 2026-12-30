@@ -23,6 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
+from . import guides
 from .books import FIRST, BookProblem, Books, _stem
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .net import open_url
@@ -319,10 +320,15 @@ class Reference:
         named = [slug for slug in shelves if only and slug == only.lower()]
         if named or only:
             return (self.books.search(telling, named, limit, bool(TO_DO.search(query)), bool(WHY.search(query))) if telling else []) if named else self._passages(query, only, limit)
+        shelves = [slug for slug in shelves if slug != "repair"]
         found = self._passages(query, "", limit)
         about_a_set = any(slug != MAN for word in telling for slug in self._which(self._slugs(), word))  # "python read a file"
+        guide = [] if about_a_set or not telling else self.books.search(telling, ["repair"], 3) if "repair" in self.books.slugs() else []
+        meant = [each for each in guide if each["full"]]
+        if meant and guides.ASKED.search(query):  # the guide itself: nothing that only has the same words
+            return meant[:limit]
         if not shelves or not telling or about_a_set:
-            return found
+            return [*found, *guide][:limit]
 
         def says(each: dict[str, Any]) -> int:
             text = f"{each['set']} {each['title']} {each['heading']} {each['text']}".lower()
@@ -334,7 +340,8 @@ class Reference:
         once: dict[Any, dict[str, Any]] = {}
         for each in ordered:  # two libraries can have the same article
             once.setdefault((each["title"], each["heading"]) if "called" in each else each["id"], each)
-        return list(once.values())[:limit]
+        rest = list(once.values())
+        return ([*guide, *rest] if guide and guides.ASKED.search(query) and len(guides.telling(telling)) > 1 else [*rest[: max(1, limit - len(meant))], *meant])[:limit]
 
     def sure(self, question: str, limit: int = 2, alone: bool = False) -> list[dict[str, Any]]:
         """Passages that very likely answer this, or none: what the question names has an article or a manual page, and it speaks of most of the words."""
@@ -477,7 +484,7 @@ def reference_capabilities(reference: Reference) -> list[Capability]:
         if only and not reference.which(only):
             raise CapabilityError(f"{only!r} is not kept here. There are: {', '.join(each['slug'] for each in have)}. The user can type: sakura reference add {only}")
         found = reference.search(args["query"], only, args["limit"])
-        return {"found": [_shown(each, 700 if number < 3 else 240) for number, each in enumerate(found)], "looked_in": reference.which(only) if only else [each["slug"] for each in have]}
+        return {"found": [_shown(each, guides.PIECE + 400 if number == 0 and each.get("whole") else 700 if number < 3 and not each.get("whole") else 240) for number, each in enumerate(found)], "looked_in": reference.which(only) if only else [each["slug"] for each in have]}
 
     def read(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         return reference.page(args["id"])

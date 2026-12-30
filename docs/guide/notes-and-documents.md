@@ -106,6 +106,8 @@ sakura reference remove travel
 | `repair` | iFixit's repair guides | 4.3 GB |
 | `cooking`, `gardening`, `house` | questions and answers from Stack Exchange | 0.2, 0.9 and 2.1 GB |
 
+With `repair`, say what is broken: "my dishwasher is not draining", "how do I replace the battery of a ThinkPad T480?" Sakura gives the steps, tools and warnings of the guide.
+
 Ask in a conversation, typed or spoken: "How do I treat a burn?", "Do I have to tip in Berlin?" Sakura looks here first and says which part is from the library and which from memory.
 
 With `wikipedia` or `wikipedia-simple`, "Who was Marie Curie?" and "What is inflation?" are answered at once with the first sentences of the article, also when the

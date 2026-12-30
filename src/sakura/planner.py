@@ -934,7 +934,7 @@ class Planner:
                 )
                 if self._allows(session_runtime)("reference.search"):
                     local_sources = [*local_sources, *knowledge.from_reference(text, self.reference)]
-            local_block = "\n\n".join(filter(None, (knowledge.prompt_block(local_sources) if local else "", urgent.note(text))))
+            local_block = "\n\n".join(filter(None, (knowledge.prompt_block(local_sources, context_length >= ROOMY) if local else "", urgent.note(text))))
             shell_note = shell_context.prompt_note(shell_context.from_env()) if local and not after and piped is None else ""
             lookups = self._lookups(messages, text, notes, bool(store)) if local else None
             if store is not None and conv_id:

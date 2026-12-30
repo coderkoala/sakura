@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from . import guides
 from .capabilities import is_sensitive_path
 from .context import fence_untrusted
 from .documents import SPECIAL_TEXT_NAMES, TEXT_EXTENSIONS
@@ -374,6 +375,14 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
         with suppress(Exception):
             return [_passage(each) for each in reference.search(f"what to do {urgent[0]}", "medicine", 2)[:2] if each.get("named")] if "medicine" in reference.books.slugs() else []
         return []
+    if reference is not None and len(question) <= 200 and guides.ASKED.search(question) and not guides.NOT_ASKED.search(question):  # "my washing machine does not drain"
+        with suppress(Exception):
+            found = reference.search(question, "repair", 3) if "repair" in reference.books.slugs() else []
+            if meant := [each for each in found if each["full"]]:
+                first = {**_passage(meant[0]), "snippet": meant[0]["text"]}
+                return [first, *({**_passage(each), "snippet": "Another guide. Its text: reference.read"} for each in meant[1:])]
+            if near := [each for each in found if each["covers"] > 1]:
+                return [{**_passage(each), "snippet": "A guide that only comes near. If it may help, name it and read it with reference.read"} for each in near]
     if reference is None or not (ASKS.match(question) or question.rstrip().endswith("?")) or OWN.search(question) or len(question) > 200:
         return []
     if trip := TRIP.search(question):
@@ -415,17 +424,18 @@ def format_lines(sources: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def prompt_block(sources: list[dict[str, Any]]) -> str:
+def prompt_block(sources: list[dict[str, Any]], roomy: bool = False) -> str:
     """Trusted instruction plus the gathered sources in one untrusted-data fence."""
     said = [each for each in sources if each.get("kind") == "reference"]
     sources = [each for each in sources if each.get("kind") != "reference"]
     if said:
-        block = fence_untrusted("reference", "\n\n".join(f"[{each['id']}] {each['set']}: {each['title']}\n{each['snippet']}" for each in said), max_chars=2400)
+        block = fence_untrusted("reference", "\n\n".join(f"[{each['id']}] {each['set']}: {each['title']}\n{each['snippet']}" for each in said), max_chars=2 * MAX_PASSAGE + 600 if not (roomy and len(said[0]["snippet"]) > MAX_PASSAGE) else guides.PIECE + 700)
         own = prompt_block(sources)
         return (f"{own}\n\n" if own else "") + (
             f"Sakura looked this up in the manuals and libraries kept on this computer:\n{block}\n"
             "Sakura: When a passage answers the question, answer from it and name it in a few words, such as \"the medical library says\". What you add from memory, call that. "
-            "When none answers it, do not mention them." + (" If somebody is hurt or in danger now, begin with calling for help." if any(each["set"] == "medicine" for each in said) else ""))
+            "When none answers it, do not mention them."
+            + (" Of a repair guide keep the order, the tools and the warnings, and say that it goes on when it does." if any(each["set"] == "repair" for each in said) else "") + (" If somebody is hurt or in danger now, begin with calling for help." if any(each["set"] == "medicine" for each in said) else ""))
     if not sources:
         return ""
     lines: list[str] = []

@@ -21,6 +21,7 @@ from multiprocessing import get_context
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from . import guides
 from .net import open_url
 from .zim import Zim, ZimError
 
@@ -289,6 +290,11 @@ class Books:
         for slug in within:
             with closing(self._index(slug)) as db, Zim(self.folder / f"{slug}.zim") as book:
                 number = db.execute("SELECT number FROM about").fetchone()[0]
+                if slug == "repair":
+                    for each in guides.find(db, book, asked, limit):
+                        found.append({"id": number * FIRST + each["doc"] * PARTS, "set": slug, "page": each["title"], "title": each["title"], "heading": "", "text": guides.pieces(each["text"])[0], "covers": each["has"], "named": True,
+                                      "called": True, "whole": True, "full": each["has"] == each["of"] > 1 or each["has"] > 2})
+                    continue
                 words = [SAID.get(each, each) for each in asked] if slug == "medicine" and any(CARE.fullmatch(each) for each in asked) else asked
                 if to_do and slug == "medicine" and not any(CARE.fullmatch(each) for each in asked):
                     words = [*words, "treat"]
@@ -348,6 +354,11 @@ class Books:
                 about = db.execute("SELECT * FROM docs WHERE id = ?", (number % FIRST // PARTS,)).fetchone()
             if about is None:
                 return None
+            if slug == "repair":
+                with Zim(self.folder / f"{slug}.zim") as book:
+                    pieces = guides.pieces(guides.in_order(_article(book.blob(about["cluster"], about["blob"])), about["title"]))
+                here = number % PARTS
+                return {"set": slug, "page": about["title"], "title": about["title"], "text": pieces[here], "next": number + 1 if here + 1 < len(pieces) else None} if here < len(pieces) and pieces[here] else None
             with Zim(self.folder / f"{slug}.zim") as book:
                 parts = _article(book.blob(about["cluster"], about["blob"]))
             text, last, after = "", None, None
