@@ -1430,6 +1430,36 @@ class AtOnceTests(TalkCase):
         for text in ("I called my mother", "I called him today", "I called off the meeting today", "I called the bank and they said no", "I visited"):
             self.assertIsNone(told.in_touch(text), text)
 
+    def test_a_contact_and_the_number_in_one_sentence(self):
+        for text in ("Add Hari Rai to my contacts, his number is 984 123 4567", "Add Hari Rai to my contacts and his phone number is 984-123-4567.", "Add Hari Rai to my contacts with the number 984 123 4567"):
+            self.assertEqual(told.phone(text), ("Hari Rai", "9841234567"), text)
+        self.assertIsNone(told.phone("Add milk to my list, 984 123 4567"))
+        self.talk("Add Hari Rai to my contacts, his number is 984 123 4567", "Yes.", "Goodbye.", session=(session := Session())).converse()
+        [card] = self.app.contacts.list()
+        self.assertEqual((card["name"], session.asked), ("Hari Rai", []))
+        self.assertIn("not in your contacts yet", " ".join(self.mouth.spoken))  # how the name was heard is said before it is kept
+
+    def test_a_call_is_on_the_card_too(self):
+        contacts, today = self.app.contacts, talk.city_today()
+        ram = contacts.add("Ram Thapa", cadence_weeks=2)["id"]
+        contacts.add("Sita Rai"), contacts.add("Sita Gurung")
+        mina = contacts.add("Mina Dahal", aliases=["mother"])["id"]
+        spoke = lambda one: contacts.get(one)["last_contacted"]
+        talking = self.talk(session=Session())
+        talking.answer("I called Ram today.")
+        self.assertEqual(spoke(ram), today.isoformat())
+        self.assertIn("Undone", talking.answer("Undo that."))
+        self.assertIsNone(spoke(ram), "the note and the card go back together")
+        self.assertEqual(self.app.records.list("routine"), [])
+        talking.answer("I called Ram today.")
+        talking.answer("I called Ram yesterday.")
+        self.assertEqual(spoke(ram), today.isoformat(), "it never goes back to an earlier day")
+        talking.answer("I just called my mother.")
+        self.assertEqual(spoke(mina), today.isoformat())
+        self.assertEqual(talking.answer("I just called Sita."), "Noted: you called Sita today.")
+        self.assertEqual([each["last_contacted"] for each in contacts.list() if each["name"].startswith("Sita")], [None, None], "which Sita is not known")
+        self.assertEqual(talking.session.asked, [])
+
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):
             with self.subTest(text):

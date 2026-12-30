@@ -411,6 +411,39 @@ class UndoTests(unittest.TestCase):
         for text in ("What happens when I say good night", "When I say something wrong stop me", "When I say good night it is late", "If I say so, it is true", "When I say that, stop me"):
             self.assertIsNone(said.own_phrase(text), text)
 
+    def test_when_somebody_was_spoken_to(self):
+        self.app.contacts.add("Ram Thapa")
+        self.ok("contacts.edit", who="Ram Thapa", field="last_spoke", value="yesterday")
+        self.assertEqual(self.app.contacts.list()[0]["last_contacted"], (talk.city_today() - timedelta(days=1)).isoformat())
+        for value, why in (("tomorrow", "still to come"), ("2020-01-01", "a later one"), ("some day", "")):
+            result = self.do("contacts.edit", who="Ram Thapa", field="last_spoke", value=value)
+            self.assertFalse(result.ok, value)
+            self.assertIn(why, result.error)
+        self.assertIn("kind=routine", self.do("contacts.edit", who="Zorblax", field="last_spoke", value="today").error)
+
+    def test_every_hour_until_six(self):
+        class Noon(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 30, 13, 16)
+        with mock.patch.object(said, "datetime", Noon):
+            for text, every, until in (("Remind me to stretch every hour until six", "hour", "18:00"), ("Remind me every hour until six to stretch", "hour", "18:00"), ("Remind me to stretch every 30 minutes until half past five", "30 minutes", "17:30"),
+                                       ("Remind me to stretch every two hours until 10 pm", "2 hours", "22:00"), ("Remind me to stretch every hour till five this afternoon", "hour", "17:00")):
+                found = said.reminder(text)
+                self.assertEqual((found["message"], found["every"], found["until"]), ("Stretch", every, until), text)
+            for text in ("Remind me to stretch every hour until noon", "Remind me to stretch every day until six", "Remind me to stretch every hour until I go home"):
+                self.assertIsNone(said.reminder(text), text)
+
+    def test_the_last_time_is_at_the_end(self):
+        first = datetime(2026, 12, 30, 14, 16).astimezone()
+        with mock.patch.object(doing, "_due", return_value=first.astimezone(timezone.utc).isoformat()):
+            for until, last in (("18:00", (17, 16)), ("18:16", (18, 16)), ("6pm", (17, 16)), ("2026-12-30T18:00", (17, 16)), ("2026-12-30 18:00:00", (17, 16))):
+                came = datetime.fromisoformat(doing.last_time_of({"every": "hour", "when": "x", "until": until})[1]).astimezone()
+                self.assertEqual((came.hour, came.minute), last, until)
+            for args, why in (({"every": "hour", "until": "14:00"}, "over before"), ({"every": "day", "until": "18:00"}, "every few hours")):
+                with self.assertRaisesRegex(doing.JobError, why):
+                    doing.last_time_of({"when": "x", **args})
+
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")
         self.ok("todo.board_done", what="milk", name="Shopping")

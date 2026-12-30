@@ -40,7 +40,9 @@ def _name(match: re.Match[str]) -> str | None:
 
 
 def phone(text: str) -> tuple[str, str] | None:
-    """Whose number, and the number: "Save Asha's number, 984 123 4567"."""
+    """Whose number, and the number: "Save Asha's number, 984 123 4567", or "Add Asha to my contacts, her number is 984 123 4567"."""
+    if (both := re.fullmatch(r"(?P<new>.+?)(?:,|\.| and| with)+ (?:(?:his|her|their|the)(?: (?:phone|mobile))? number(?:'s| is)?:? )?(?P<number>\+?\d[\d ,-]{5,22}\d)", " ".join(text.split()).rstrip(".! "), re.I)) and (name := new_contact(both["new"])):
+        text = f"{name}'s number is {both['number']}"
     for says in _PHONE:
         if match := says.fullmatch(_plain(text)):
             digits = re.sub(r"[ ,-]", "", match["number"].replace("plus ", "+"))

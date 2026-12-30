@@ -21,6 +21,9 @@
 - "Add pay the rent to my tasks and tell me how much I spent" makes a task. It could make a list with the name Tasks.
 - "I called my mother today" is noted at once, and "when was the last time I called my mother?" tells the day. Something that is noted this way has no fixed time, so it never becomes due by itself. It was given six months.
 - A phrase of your own is understood without a pause before what it stands for: "When I say movie time dim the screen".
+- "Remind me to stretch every hour until six" ends at six today. A time of day could not be the end.
+- "I called Ram today" is on the card of Ram too, so "when did I last speak to Ram?" and the reminders to get in touch know of it.
+- "Add Hari Rai to my contacts, his number is 984 123 4567" is understood at once.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

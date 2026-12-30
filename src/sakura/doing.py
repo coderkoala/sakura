@@ -60,6 +60,8 @@ def _last_day(each: dict[str, Any]) -> str:
     if not each.get("until"):
         return ""
     last = (datetime.fromisoformat(each["until"]) - timedelta(seconds=1)).astimezone()
+    if local_day(each["at"]) == last.date().isoformat():
+        return f", until {last:%H:%M}"
     return f", until {last:%A %-d %B}"
 
 
@@ -200,6 +202,20 @@ def _hours(args: dict[str, Any]) -> list[str] | None:
 HOW_LONG = re.compile(r"(\d{1,3}) (time|day|week|month)s?", re.I)
 
 
+def _time_as_end(text: str, first: datetime) -> datetime | None:
+    """18:00, 6pm or 2026-12-30T18:00 as the end of what comes every hour. A time alone is on the day on which it begins."""
+    if re.match(r"\d{4}-\d\d-\d\d[t ]\d\d:\d\d", text):
+        try:
+            return datetime.fromisoformat(text.upper()).astimezone(timezone.utc)
+        except ValueError:
+            return None
+    clock = re.fullmatch(r"(?:today )?(?:at )?(\d{1,2})(?::([0-5]\d))? ?([ap]m)?(?: today)?", text)
+    if not clock or not (clock[2] or clock[3]) or int(clock[1]) > (12 if clock[3] else 23):
+        return None
+    hour = int(clock[1]) % 12 + (12 if clock[3] == "pm" else 0) if clock[3] else int(clock[1])
+    return first.astimezone().replace(hour=hour, minute=int(clock[2] or 0), second=0, microsecond=0).astimezone(timezone.utc)
+
+
 def last_time_of(args: dict[str, Any]) -> tuple[str, str] | None:
     """When one that repeats is over, and its last time, for "5 days", "10 times" or a day. Five days of a medicine every eight hours are fifteen times."""
     if not args.get("until"):
@@ -208,6 +224,12 @@ def last_time_of(args: dict[str, Any]) -> tuple[str, str] | None:
         raise JobError("an end is only for a reminder that repeats: say every as well")
     first, months = datetime.fromisoformat(_due(args)), months_of(args["every"])
     payload = {**_rhythm(args["every"], args.get("no_holidays", False)), "between": _hours(args), **({"month_day": first.astimezone().day, "months": months} if months else {})}
+    if (limit := _time_as_end(args["until"].strip().lower(), first)) is not None:
+        if interval >= 86400:
+            raise JobError("a time of day as the end is for what comes every few hours or minutes. For days say a day: until=friday")
+        if limit < first:
+            raise JobError(f"it would be over before it comes first, on {_local(first.isoformat())}")
+        return _ends(first, interval, payload, limit + timedelta(seconds=1), 0)
     said = HOW_LONG.fullmatch(args["until"].strip())
     count, unit = (int(said[1]), said[2].lower()) if said else (0, "")
     if said and not count:
@@ -223,6 +245,10 @@ def last_time_of(args: dict[str, Any]) -> tuple[str, str] | None:
         limit = datetime(day.year, day.month, day.day).astimezone().astimezone(timezone.utc)
         if limit <= first:
             raise JobError(f"it would be over before it comes first, on {_local(first.isoformat())}")
+    return _ends(first, interval, payload, limit, count)
+
+
+def _ends(first: datetime, interval: int, payload: dict[str, Any], limit: datetime | None, count: int) -> tuple[str, str]:
     last, came = first, 1
     while came < 5000 and (coming := next_time(last, interval, payload)) and (came < count if limit is None else coming < limit):
         last, came = coming, came + 1
@@ -739,7 +765,17 @@ def _change_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     return VerificationResult(good, "the change is stored" if good else "what is stored differs")
 
 
-PERSON = {"phone": "phones", "email": "emails", "birthday": "birthday", "org": "org", "role": "role", "notes": "notes", "name": "name"}
+PERSON = {"phone": "phones", "email": "emails", "birthday": "birthday", "org": "org", "role": "role", "notes": "notes", "name": "name", "last_spoke": "last_contacted"}
+
+
+def _spoke_on(value: str) -> str:
+    try:
+        day = parse_day(value, city_today())
+    except RecordError as exc:
+        raise CapabilityError(str(exc)) from exc
+    if day > city_today():
+        raise CapabilityError("nobody was spoken to on a day that is still to come")
+    return day.isoformat()
 
 
 def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any]]:
@@ -751,10 +787,16 @@ def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any
     except ContactNotFound:
         if args["field"] == "name":
             raise CapabilityError("there is no such contact to rename") from None
+        if args["field"] == "last_spoke":
+            raise CapabilityError("there is no such contact. To note a call to somebody who is none: records.log with kind=routine, what='Call NAME'") from None
         card = None
     column, value = PERSON[args["field"]], " ".join(args["value"].split())
     if column in ("phones", "emails"):
         value = [value, *(each for each in ([] if args.get("replace") or card is None else card[column]) if each != value)]
+    elif column == "last_contacted" and card is not None:
+        value = _spoke_on(value)
+        if (card[column] or "") > value and not args.get("replace"):
+            raise CapabilityError(f"the last conversation that is noted is a later one: {card[column]}")
     elif column == "notes" and card is not None and card["notes"] and not args.get("replace"):
         value = f"{card['notes']}\n{value}"
     base = card or {"name": " ".join(args["who"].split()), "emails": [], "phones": [], "notes": "", "org": "", "role": "", "birthday": None, "aliases": []}
@@ -767,6 +809,8 @@ def _person_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, An
     who = " ".join(args["who"].split())
     if card is None:
         return {"mutates": True, "effect": "; ".join(f"add {who} as a new contact, {key}: {_told(key, value)}" for key, value in new.items())}
+    if "last_contacted" in new:
+        return {"mutates": True, "effect": f"note that you last spoke with {card['name']} on {date.fromisoformat(new['last_contacted']):%A %-d %B}"}
     return {"mutates": True, "effect": "; ".join(f"for {card['name']}: {_told_change(key, card[key], value)}" for key, value in new.items())}
 
 
@@ -807,6 +851,10 @@ def _person_gone(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]
 def _person_is_gone(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     good = all(each["id"] != output["id"] for each in ctx.contacts.list(limit=100000))
     return VerificationResult(good, "the contact is gone" if good else "the contact is still there")
+
+
+def _spoke_said(output: dict[str, Any]) -> str:
+    return f"Noted: you last spoke with {output['name']} on {date.fromisoformat(output['new']['last_contacted']):%A %-d %B}."
 
 
 def _person_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -967,7 +1015,7 @@ def doing_capabilities() -> list[Capability]:
              {"message": ArgSpec("str", "what to be reminded of, in the owner's words and in the language of this request. A date in it as a date: \"tomorrow\" would be wrong on the day it comes", required=True, max_length=500), "when": ArgSpec("str", "tomorrow 9am, at 19:00, +20m or 2026-12-31 18:00", required=True, max_length=40),
               "every": ArgSpec("str", "only when it repeats: hour, 2 hours, hour on weekdays, day, 3 days, weekday (Monday to Friday), week, 2 weeks, month (when is its next date), year, or days: mon,thu", pattern=HOW_OFTEN, max_length=80),
               "between": ArgSpec("str", "only for hours or minutes: the hours of the day in which it comes, 09:00-17:00", pattern=r"\d{1,2}:\d{2}-\d{1,2}:\d{2}"),
-              "until": ArgSpec("str", "only with every, when it shall end (\"for five days\", \"until Friday\"): 5 days, 2 weeks, 10 times, friday or 2027-01-05", max_length=30),
+              "until": ArgSpec("str", "only with every, when it shall end (\"for five days\", \"until Friday\"): 5 days, 2 weeks, 10 times, friday or 2027-01-05; 18:00 for every hour until six today", max_length=30),
               "alarm": ArgSpec("bool", "it rings until it is stopped: for \"wake me up\" and \"set an alarm\""),
               "no_holidays": ArgSpec("bool", "only with every: it does not come on public holidays")},
              _remind_effect, _remind, _reminded,
@@ -1026,8 +1074,8 @@ def doing_capabilities() -> list[Capability]:
              _change_effect, _changed, _change_kept, lambda ctx, args, output: line(output["item"], city_today()), "change it back the same way", ("move", "postpone", "put off", "change", "rename")),
         make("contacts.edit", "Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one.",
              {"who": ArgSpec("str", "the person's name", required=True, max_length=200), "field": ArgSpec("str", "what changes", required=True, choices=tuple(PERSON)),
-              "value": ArgSpec("str", "the new value; a birthday as MM-DD", required=True, max_length=500), "replace": ArgSpec("bool", "the old number, address or note is wrong and goes")},
-             _person_effect, _person_run, _person_kept, lambda ctx, args, output: (f"New contact {output['name']}: " if output.get("made") else f"{output['name']}: ") + "; ".join(f"{key} {_told(key, value)}" for key, value in output["new"].items()),
+              "value": ArgSpec("str", "the new value; a birthday as MM-DD; for last_spoke the day, such as today or yesterday", required=True, max_length=500), "replace": ArgSpec("bool", "the old number, address or note is wrong and goes")},
+             _person_effect, _person_run, _person_kept, lambda ctx, args, output: _spoke_said(output) if "last_contacted" in output["new"] else (f"New contact {output['name']}: " if output.get("made") else f"{output['name']}: ") + "; ".join(f"{key} {_told(key, value)}" for key, value in output["new"].items()),
              "sakura contacts delete ID", ("new number", "new email", "moved to", "changed", "number is", "add a contact")),
         replace(make("contacts.remove", "Delete a person from the owner's contacts for good, with number, mail address and notes.",
              {"who": ArgSpec("str", "the person's name", required=True, max_length=200)}, _person_goes, _person_gone, _person_is_gone, lambda ctx, args, output: f"{output['name']} is no longer in your contacts.",

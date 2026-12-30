@@ -1804,6 +1804,11 @@ class Talk:
             args = {"what": str(same[0]["id"]) if same else title, **({} if same else {"kind": "routine"}), **({"on": "yesterday"} if before else {})}
             if (done := self._now("records.log", args, "")) != "":
                 return done
+            day = city_today() - timedelta(days=before)
+            who = title.split(" ", 1)[1].casefold()
+            cards = [each for each in self.app.contacts.list() if who in (name.casefold() for name in (each["name"], each["name"].split()[0], *each["aliases"], *(f"my {alias}" for alias in each["aliases"])))] if self.app.contacts is not None else []
+            if len(cards) == 1 and (cards[0]["last_contacted"] or "") < day.isoformat() and has("contacts.edit"):  # two of that name: it stays with the note
+                self._now("contacts.edit", {"who": cards[0]["name"], "field": "last_spoke", "value": day.isoformat()}, "")
             return f"Noted: you {did.replace(' my ', ' your ', 1)} {'yesterday' if before else 'today'}."
         if (ask := told.about_chore(text)) and (kept := self._chore(ask[1]) or self._chore(finished(f"I {ask[1]}", [each["title"] for each in self.app.records.list("routine")]) or "?")):
             return self._chore_told(kept, ask[0])

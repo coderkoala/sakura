@@ -453,11 +453,31 @@ def reminders(text: str, now: datetime) -> list[dict[str, Any]] | None:
     return out
 
 
+_UNTIL_TIME = re.compile(rf",? (?:until|till) (?P<clock>{_HOUR}|noon)(?: o'?clock)?(?: (?P<half>[ap]m))?(?: (?:today|tonight|(?:this|in the) (?P<part>morning|afternoon|evening)))?(?=$|,? to )", re.I)
+
+
+def _until_time(end: re.Match[str], now: datetime) -> str | None:
+    """The next six o'clock for "every hour until six". None when both are over today."""
+    at = (12, 0) if end["clock"].lower() == "noon" else clock(end["clock"])
+    if at is None:
+        return None
+    hour, minute = at
+    half = (end["half"] or {"morning": "am", "afternoon": "pm", "evening": "pm"}.get((end["part"] or "").lower(), "")).lower()
+    if half and hour <= 12:
+        hour = hour % 12 + (12 if half == "pm" else 0)
+    elif 1 <= hour <= 12 and end["clock"].lower() != "noon" and not end["clock"].startswith("0"):
+        hour = next((each for each in (hour % 12, hour % 12 + 12) if (each, minute) > (now.hour, now.minute)), -1)
+    return f"{hour:02d}:{minute:02d}" if (hour, minute) > (now.hour, now.minute) else None
+
+
 def _with_an_end(text: str) -> dict[str, Any] | None:
     """One reminder, also one that repeats and has an end: "every day at eight for two weeks"."""
     plain = re.sub(r"(?:,? please)?[.!?]*$", "", text.strip(), flags=re.I)
     if not re.search(r"\bevery\b", plain, re.I) or not re.search(r"\b(?:for|until|till|times)\b", plain, re.I):
         return _reminder(text)
+    if re.search(r"\bevery (?:[\w-]+ )?(?:hour|minute)s?\b", plain, re.I) and (stops := _UNTIL_TIME.search(plain)):
+        until, found = _until_time(stops, datetime.now()), _reminder(plain[: stops.start()] + plain[stops.end() :])
+        return {**found, "until": until} if until and found and found.get("every") and not found.get("between") else None
     ends = list(_REPEAT_END.finditer(plain))
     if not ends:
         return None if re.search(r"\b(?:until|till)\b|\bfor \w+ (?:day|week|month|year)s?\b", plain, re.I) else _reminder(text)
