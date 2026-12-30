@@ -2,6 +2,7 @@
 """A Discord bot on this computer: Sakura herself for her owner, and a reference desk for approved friends."""
 
 import asyncio
+import contextlib
 import io
 import json
 import logging
@@ -32,6 +33,7 @@ import reminders
 import sakura_side
 import story
 import together
+import twenty
 import voice
 import year
 from anywhere import Anywhere
@@ -49,6 +51,9 @@ GIVES_UP = 10  # times that Discord may refuse the same reminder
 MOST_SOUND = 20_000_000  # bytes of a voice message
 CALLED = re.compile(r"\bsakura\b", re.I)
 CALLS = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?sakura\b[\s,:!.–-]*|[\s,]*\bsakura\s*(?=[?.!]*\s*$)", re.I)
+UNTIL = re.compile(r"\W*(?:how (?:long|much time|many (?:days|hours|minutes|seconds))(?: is it| is left| are left| left| do we have| to go)?|when is|(?P<count>(?:please |can you )?(?:start (?:a|the) |do (?:a|the) )?count ?down))(?: (?:until|till?|to|before|for))?(?: it is| it's)? (?P<what>.+?)\W*", re.I)
+TIME_IS = re.compile(r"\W*what(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?\W*", re.I)
+RESOLUTION = re.compile(r"\bnew year['’]?s? resolutions?\b|\b(?:any|your|my|our) resolutions\b", re.I)
 MY_REMINDERS = re.compile(r"(?:(?:what|which|show|list)\b.{0,20} )?(?:my )?reminders(?: (?:do i have|are (?:set|there)))?[?.!]*", re.I)
 AGAIN = re.compile(r"(?:again|it|that|this|once more|(?:about |of )?(?:it|that|this) again)?", re.I)
 OFTEN = re.compile(r"\b(?:every|each) (?:\w+ )?(?:minute|hour|day|week|month|year|morning|afternoon|evening|night|weekday|weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b|\b(?:once|twice|\w+ times) an? (?:hour|day|week|month|year)\b", re.I)
@@ -60,7 +65,8 @@ SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b
 LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|explain|teach|remind) (?:to )?(?:me|us)\b|^do you know\b|^what do you know\b|\bfor me\b", re.I)
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
-NEW_YEAR = re.compile(r"\W*(?:(?:(?:a )?(?:very )?(?:happy|merry|good) )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{4})(?:,? (?:everybody|everyone|all|to (?:you|all|us|everybody|everyone)(?: all)?|\d{4}))*\W*", re.I)
+_ALL = r"(?:sakura|everybody|everyone|all|you|guys|friends|folks|to (?:you|all|us|everybody|everyone)(?: all)?|from [\w' ]{1,30}|\d{4})"
+NEW_YEAR = re.compile(rf"\W*(?:hey|hi|hello)?\W*(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*\W*", re.I)
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
 HELP = """**Talk.** In direct messages just write. In a server say my name; anywhere else `/sakura`, or `/private` with your calendar. "vm": I use my voice
@@ -93,6 +99,7 @@ class Bot(discord.Client):
         self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
         self.questions = daily.Questions(folder / "questions.json")
         self.boxes = box.Boxes(folder / "boxes.json")
+        self.turned: dict[int, tuple[str, float]] = {}  # when she last showed the page of the year in a place
         self.years = year.Turns(folder / "year.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere = Anywhere(self)
@@ -194,7 +201,7 @@ class Bot(discord.Client):
                 await message.reply(self.welcome(message.author), mention_author=False)
                 if play.GREETS.fullmatch(self.without_me(message.content)):
                     return
-            if await self.about_the_tree(message) or await self.about_the_year(message):
+            if await self.about_the_tree(message) or await self.about_the_year(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
                 return
             await self.converse(message)
         except discord.HTTPException as exc:
@@ -427,12 +434,64 @@ class Bot(discord.Client):
         """ "Sakura, happy new year", on the last day and on the first. On other days it is small talk."""
         if not NEW_YEAR.fullmatch(self.without_me(message.content)):
             return False
-        words, view = self.anywhere.together.turn(message.guild.id if message.guild is not None else message.channel.id)
-        if words:
-            await message.channel.send(words, view=view)
+        place, now, mine = message.guild.id if message.guild is not None else message.channel.id, datetime.now(), message.author.id == self.settings.owner
+        when, coming = year.phase(now.date()), year.new_one(now)
+        if not when:
+            await message.channel.send("Happy new year to you too! 🎆 On 31 December I light a fire, and in the first week of January I hang up wishes. Call me then.")
+            return True
+        lines = year.NOT_YET if when == "last" else year.MINE if mine else year.HAPPY
+        line = random.choice(lines).format(who=message.author.display_name, year=coming, at=int(datetime(coming, 1, 1).timestamp()))
+        words, view = self.anywhere.together.turn(place)
+        fresh = self.turned.get(place, ("", 0.0))
+        if fresh[0] == when and now.timestamp() - fresh[1] < year.GREETED:  # eight friends greet her, and one page is enough
+            words = ""
         else:
-            await message.channel.send("Happy new year to you too! 🎆 On 31 December I light a fire, and on 1 January I hang up wishes. Call me then.")
+            self.turned[place] = (when, now.timestamp())
+        await message.channel.send("\n".join(filter(None, (line if when == "first" or not words else "", words)))[:2000], view=view)
         return True
+
+    async def about_the_clock(self, message: discord.Message) -> bool:
+        """ "How long until midnight?" and "what time is it?": Discord shows each of them their own clock. The owner's assistant knows more, so it keeps its own questions."""
+        said, mine, now = self.without_me(message.content), message.author.id == self.settings.owner, datetime.now()
+        if mine and (message.guild is None or self.places.has("assistant", message.channel.id)):
+            return False
+        if RESOLUTION.search(said):
+            hers = re.search(r"\byours?\b|\bdo you\b|\bhave you\b", said, re.I)
+            words = random.choice(year.HERS if hers else year.FOR_THEM).format(owner=self.settings.owner_name, who=message.author.display_name, year=year.new_one(now))
+        elif TIME_IS.fullmatch(said):
+            words = f"On your clock it is <t:{int(now.timestamp())}:F>. On mine it is always time for {self.settings.owner_name}."
+        elif (asked := UNTIL.fullmatch(said)) and (at := reminders.moment(asked["what"], now)):
+            stamp = int(at.timestamp())
+            words = f"⏳ <t:{stamp}:R>. On your clock that is <t:{stamp}:F>."
+            if (at.month, at.day, at.hour, at.minute) == (1, 1, 0, 0):
+                words += year.wave(now)
+            if mine and asked["count"] and self.count_down(at, "the new year" if at.month == at.day == 1 else asked["what"][:200], message.channel.id):
+                words += "\nI call it out here when it is time. `/reminders` takes that away."
+        else:
+            return False
+        await message.reply(words, mention_author=False)
+        return True
+
+    def count_down(self, at: datetime, what: str, channel: int) -> bool:
+        """The owner asked for a countdown, so she says here when it is over. One for each moment."""
+        for old in [each for each in self.pings.coming() if each.get("count") and (each["at"], each["channel"]) == (at.timestamp(), channel)]:
+            self.pings.drop(old["id"])
+        with contextlib.suppress(ValueError):  # a hundred reminders are enough
+            self.pings.add(at.timestamp(), what, channel, [], count=True)
+            return True
+        return False
+
+    async def call_out(self, one: dict[str, Any], now: datetime) -> None:
+        """A countdown is over. For the new year she brings the page with the wishes."""
+        at, view = datetime.fromtimestamp(one["at"]), None
+        words = f"🎉 **{one['words']}** is now!" if now.timestamp() - one["at"] < 300 else f"🎉 **{one['words']}** was <t:{int(one['at'])}:R>. I was away, and I am celebrating twice as fast."
+        place = self.get_channel(one["channel"])
+        if (at.month, at.day, at.hour, at.minute) == (1, 1, 0, 0) and year.phase(now.date()) == "first" and place is not None:
+            guild = place.guild.id
+            page, view = self.anywhere.together.turn(guild)
+            self.turned[guild] = ("first", now.timestamp())
+            words = f"🎆🎆🎆 **Midnight!** Everybody hug the person next to you, or your charger.\n{page}"[:2000]
+        await self.ping(one, words, view)
 
     async def about_the_tree(self, message: discord.Message) -> bool:
         """ "Sakura, water the tree"."""
@@ -624,7 +683,7 @@ class Bot(discord.Client):
 
     def morning(self, day: str, now: datetime) -> str:
         """The day, what she will ping about, and news of what the owner keeps putting off. Nothing about how long they were away."""
-        hello = nudges.fresh(nudges.MORNINGS, self.pings.said).format(owner=self.settings.owner_name)
+        hello = (nudges.NEW_YEAR if (now.month, now.day) == (1, 1) else nudges.fresh(nudges.MORNINGS, self.pings.said)).format(owner=self.settings.owner_name, year=now.year)
         midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time()).timestamp()
         mine = [each for each in self.pings.coming() if each["people"] == [self.settings.owner] and now.timestamp() < each["at"] < midnight]
         pings = "I ping you today: " + ", ".join(f"<t:{int(each['at'])}:t> {each['words'][:80]}" for each in mine[:6]) if mine else ""
@@ -675,7 +734,7 @@ class Bot(discord.Client):
         due = self.pings.due(now.timestamp())
         for one in self.pings.ignored(now.timestamp()):
             if self.places.kept["nag"] and one["id"] not in {each["id"] for each in due}:
-                await self.ping(one, nudges.fresh(nudges.NAGS_GENTLE if nudges.is_serious(one["words"]) else nudges.NAGS, self.pings.said).format(who=f"<@{self.settings.owner}>", words=one["words"]))
+                await self.ping(one, nudges.fresh(nudges.NAGS_GENTLE if nudges.is_serious(one["words"]) else nudges.NAGS, self.pings.said).format(who=f"<@{self.settings.owner}>", words=one["words"]), self.snooze(one["id"]))
         failed: Exception | None = None
         told = False  # one kind word is enough for all that ring together
         for one in due:
@@ -687,7 +746,7 @@ class Bot(discord.Client):
             party = "yearly" in (one["every"] or {}) and "hour" not in one["every"]
             wish = ("I was away, so this comes late, but with more love. " if now.timestamp() - one["at"] > 86400 else "") + random.choice(play.BIRTHDAYS).format(who=who)
             try:
-                await self.ping(one, wish if party else text, buttons=not party)
+                await (self.call_out(one, now) if one.get("count") else self.ping(one, wish if party else text, None if party else self.snooze(one["id"])))
             except Exception as exc:  # one that cannot go out must not hold up the others
                 if not isinstance(exc, discord.HTTPException) or exc.status >= 500 or exc.status == 429:
                     failed = exc  # Discord is away: later
@@ -713,8 +772,8 @@ class Bot(discord.Client):
             return f"{text}\n-# {f'(for {when})' if told and not one.get('name') else nudges.fresh(nudges.AWAY, self.pings.said).format(when=when)}"
         return text if told or not mine or words.startswith("Time is up") else f"{text}\n{nudges.fresh(nudges.kinds(words, now), self.pings.said)}"
 
-    async def ping(self, one: dict[str, Any], text: str, buttons: bool = True) -> None:
-        more: dict[str, Any] = {"allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(each) for each in one["people"]]), **({"view": self.snooze(one["id"])} if buttons else {})}
+    async def ping(self, one: dict[str, Any], text: str, view: discord.ui.View | None = None) -> None:
+        more: dict[str, Any] = {"allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(each) for each in one["people"]]), **({"view": view} if view is not None else {})}
         place = self.get_channel(one["channel"]) if one["channel"] else None
         try:
             if place is None:
@@ -784,6 +843,7 @@ class Bot(discord.Client):
         at = now + timedelta(minutes=minutes)
         if minutes == 1440:
             meant = datetime.fromtimestamp(old.get("since", old["at"]))
+            at -= timedelta(days=now.hour < 4 and (meant.hour, meant.minute) > (now.hour, now.minute))  # who is still up at one means the day that has begun
             at = at.replace(hour=meant.hour, minute=meant.minute, second=0, microsecond=0)
         again = self.pings.set.get(which)
         if again and again["at"] <= at.timestamp() + 60:
@@ -837,7 +897,7 @@ class Bot(discord.Client):
         except ValueError as exc:
             return str(exc)
         who = "you" if not people else " and ".join(f"<@{each}>" for each in people)
-        return f"⏰ I will ping {who} <t:{int(made['at'])}:R>, <t:{int(made['at'])}:f>{', ' + reminders.told(every) if every else ''}: {made['words']}{once}"
+        return f"⏰ I will ping {who} <t:{int(made['at'])}:R>, <t:{int(made['at'])}:f>{', ' + reminders.told(every) if every else ''}: {made['words']}{once}{reminders.past_midnight(rest, at, datetime.now())}"
 
     def coming(self, channel: int | None = None) -> str:
         """All of them, or only those of a channel where others read along."""

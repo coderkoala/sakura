@@ -38,7 +38,7 @@ More: `/help`"""
 GREETS = re.compile(r"\W*(?:(?:hi+|he+y+|hello|yo|namaste|sup|hiya|good (?:morning|afternoon|evening)|what'?s up|test(?:ing)?|there|sakura|again|are you there|do you (?:hear|answer) me|can you (?:hear|see) me)\W*)*(?:nice to meet you|who are you|what are you|what can you do(?: for me)?|how does this work|help(?: me)?)?\W*", re.I)  # the welcome is answer enough
 HELP_FRIENDS = """**I am Sakura, an AI, and you may borrow me from {owner}.** 🌸
 • **Ask:** "Sakura, how deep does a blue whale dive?"
-• **Together:** `/tree`, `/duel`, `/story`, `/quiz game:petals`
+• **Together:** `/tree`, `/duel`, `/story`, `/quiz game:petals`, or say "twenty questions"
 • **For you:** `/title`, `/scores`, `/roll`, `/ask8`, `/countdown`
 The other commands are only for {owner}."""
 CHORES = re.compile(r"\b(?:write|do|finish|solve|make|complete|type)\b.{0,60}\b(?:home ?work|essays?|assignments?|coursework|thesis|term paper|presentation|exam|book report)\b", re.I | re.S)

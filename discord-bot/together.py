@@ -300,47 +300,50 @@ class Together:
     # the turn of the year
 
     def turn(self, place: int) -> tuple[str, discord.ui.View]:
-        """The page of today with its button. Empty on every other day."""
-        today = datetime.now().date()
-        view = button("Leave something behind", "🔥", "year:burn") if year.phase(today) == "last" else button("Hang a wish", "🎐", "year:wish")
-        return self.bot.years.show(place, today, self.bot.trees.at(place))[:2000], view
+        """The page of today with its buttons. Empty on most other days."""
+        now, view = datetime.now(), discord.ui.View(timeout=None)
+        for can, label, emoji, name in ((year.can_burn(now), "Leave something behind", "🔥", "year:burn"), (year.can_wish(now), "Hang a wish", "🎐", "year:wish")):
+            if can:
+                view.add_item(discord.ui.Button(label=label, emoji=emoji, custom_id=name, style=discord.ButtonStyle.primary))
+        view.stop()
+        return self.bot.years.show(place, now, self.bot.trees.at(place))[:2000], view
 
     async def new_year(self, interaction: discord.Interaction, what: str) -> None:
         if not await self.anywhere.is_known(interaction):
             return
-        place, now = interaction.guild_id or interaction.channel_id, year.phase(datetime.now().date())
-        if not now or what == "year:burn" and now != "last" or what == "year:wish" and now != "first":
-            await interaction.response.send_message("That fire is out, and the old year with it. Say: Sakura, happy new year!" if now == "first" else "Too late, or too early. The fire is on 31 December, the wishes are on 1 January. 🎆", ephemeral=True)
+        place, burns = interaction.guild_id or interaction.channel_id, what == "year:burn"
+        words, view = self.turn(place)
+        can = year.can_burn if burns else year.can_wish
+        if not words or what != "year:show" and not can(datetime.now()):
+            await interaction.response.send_message("That fire is out, and the old year with it. Say: Sakura, happy new year!" if burns and words else "Too late, or too early. The fire is on 31 December, the wishes are in the first week of January. 🎆", ephemeral=True)
             return
         if what == "year:show":
-            words, view = self.turn(place)
             await interaction.response.send_message(words, view=view, allowed_mentions=NOBODY)
             return
 
         async def put(sent: discord.Interaction, text: str) -> None:
             if not text.strip() or not await self.anywhere.is_known(sent):
                 return
-            today = datetime.now().date()
-            if year.phase(today) != now:  # midnight came while they were writing
-                await sent.response.send_message("Midnight was faster than you. Say: Sakura, happy new year!", ephemeral=True)
+            now, where = datetime.now(), (sent.guild_id, sent.channel_id)
+            if not can(now):  # it ended while they were writing
+                await sent.response.send_message("The year was faster than you. Say: Sakura, happy new year!", ephemeral=True)
                 return
             if play.HEAVY.search(text):
                 await sent.response.send_message(play.HELD, ephemeral=True)
                 return
-            where = (sent.guild_id, sent.channel_id)
-            if now == "last":
-                self.bot.years.burn(place, today)
+            if burns:
+                self.bot.years.burn(place, now)
                 self.bot.saw(where, f"{sent.user.display_name} left something behind in the old year. I did not look.", [sent.user])
-            elif not self.bot.years.wish(place, today, sent.user.id, sent.user.display_name, text):
+            elif not self.bot.years.wish(place, now, sent.user.id, sent.user.display_name, text):
                 await sent.response.send_message("The branches are full. Whisper it to the tree, that counts too.", ephemeral=True)
                 return
             else:
-                self.bot.saw(where, f"{sent.user.display_name} hung a wish for {today.year} in our tree.", [sent.user])
+                self.bot.saw(where, f"{sent.user.display_name} hung a wish for {year.new_one(now)} in our tree.", [sent.user])
             words, view = self.turn(place)
             await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
-            await sent.followup.send(random.choice(year.ASHES) if now == "last" else "It hangs well. I will show it to you again on 31 December. 🎐", ephemeral=True)
+            await sent.followup.send(random.choice(year.ASHES) if burns else "It hangs well. I will show it to you again on 31 December. 🎐", ephemeral=True)
 
-        await interaction.response.send_modal(OneText("What stays in the old year?", "I burn it, and nobody sees it", put) if now == "last" else OneText("A wish for the new year", f"Everybody here can read it. {year.LONGEST} characters", put))
+        await interaction.response.send_modal(OneText("What stays in the old year?", "I burn it, and nobody sees it", put) if burns else OneText("A wish for the new year", f"Everybody here can read it. {year.LONGEST} characters", put))
 
     # the time capsule
 

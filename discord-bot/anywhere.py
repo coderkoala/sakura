@@ -25,6 +25,7 @@ import nudges
 import play
 import reminders
 import together
+import twenty
 import voice
 from brain import NO_GUESSES, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, pieces
 
@@ -171,6 +172,8 @@ class Anywhere:
         self.bot = bot
         self.together = together.Together(self)
         self.live: set[str] = set()  # duels and quizzes whose buttons this process knows
+        self.twenty: dict[int, twenty.Twenty] = {}  # what she is thinking of in a channel
+        self.thought: dict[int, list[str]] = {}  # and what she thought of before
         self.words: dict[int | None, petals.Word] = {}  # the word that is guessed in a channel
         self.duels: set[int | None] = set()  # channels where one is going on
         self.tree = app_commands.CommandTree(bot, allowed_contexts=everywhere, allowed_installs=installs)
@@ -236,10 +239,10 @@ class Anywhere:
                 await interaction.response.send_message(self.bot.coming(), ephemeral=True, **({"view": view} if view.children else {}))
 
         @tree.command(name="quiz", description="A question for everybody here. The first tap counts")
-        @app_commands.describe(topic="Leave it out, and I choose", seconds="How long you have", game="A question is for my person to ask. The word with the petals is for everybody I know")
-        @app_commands.choices(game=[app_commands.Choice(name="a question", value="question"), app_commands.Choice(name="petals: guess my word", value="petals")])
+        @app_commands.describe(topic="Leave it out, and I choose", seconds="How long you have", game="A question is for my person to ask. Petals and twenty are for everybody I know")
+        @app_commands.choices(game=[app_commands.Choice(name="a question", value="question"), app_commands.Choice(name="petals: guess my word", value="petals"), app_commands.Choice(name="twenty: guess what I am thinking of", value="twenty")])
         async def quiz(interaction: discord.Interaction, topic: str = "", seconds: app_commands.Range[int, 10, 120] = 30, game: str = "question") -> None:
-            await (petals.begin(self, interaction) if game == "petals" else self.quiz(interaction, topic, seconds))
+            await (petals.begin(self, interaction) if game == "petals" else twenty.begin(self, interaction) if game == "twenty" else self.quiz(interaction, topic, seconds))
 
         @tree.command(name="poll", description="A real Discord poll")
         @app_commands.describe(options="tea, coffee, water", hours="How long it runs")
@@ -277,6 +280,8 @@ class Anywhere:
             if await self.is_known(interaction):
                 at = reminders.moment(when, datetime.now())
                 said = f"⏳ **{what[:200]}** <t:{int(at.timestamp())}:R>, <t:{int(at.timestamp())}:F>" if at else "I do not understand that time. For example: friday 18:00, 5 march."
+                if at and self.is_owner(interaction) and interaction.guild_id and self.bot.get_channel(interaction.channel_id) is not None and self.bot.count_down(at, what[:200], interaction.channel_id):
+                    said += "\nI call it out here when it is time. My person can take that away with `/reminders`."
                 await interaction.response.send_message(said, ephemeral=at is None)
 
         @tree.command(name="focus", description="You work, I guard the door and tell you when it is over")
@@ -733,7 +738,7 @@ class Anywhere:
             await interaction.response.send_message(str(exc), ephemeral=True)
             return
         where = "here" if here else "in a direct message"
-        await interaction.response.send_message(f"⏰ I ping {who.display_name if who is not None else 'you'} {where} <t:{int(at.timestamp())}:R>{', ' + reminders.told(every) if every else ''}: {what[:300]}", ephemeral=True)
+        await interaction.response.send_message(f"⏰ I ping {who.display_name if who is not None else 'you'} {where} <t:{int(at.timestamp())}:R>{', ' + reminders.told(every) if every else ''}: {what[:300]}{reminders.past_midnight(when, at, datetime.now())}", ephemeral=True)
 
     async def gesture(self, interaction: discord.Interaction, name: str, who: Any) -> None:
         if not await self.only_owner(interaction):

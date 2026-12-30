@@ -1,6 +1,6 @@
-"""The turn of the year, for whoever calls her on the last day or the first: something is burned, a wish is hung in the tree, and a year later she shows it again."""
+"""The turn of the year, for whoever calls her on the last day or in the first week: something is burned, a wish is hung in the tree, and a year later she shows it again. Friends live in other time zones, so the fire burns until the old year is over everywhere, and wishes begin with the first place that is there."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -14,8 +14,48 @@ def sound(place: str, one: dict[str, Any]) -> bool:
     return bool(int(place)) and all(int(year) and many > 0 for year, many in one["burned"].items()) and all(int(year) and all(int(who) and each["name"] and each["text"] for who, each in wishes.items()) for year, wishes in one["wishes"].items())
 
 
+WAVE = (("Kiritimati", 14), ("Auckland", 13), ("Sydney", 11), ("Tokyo", 9), ("Manila", 8), ("Bangkok", 7), ("Dhaka", 6), ("Kathmandu", 5.75), ("Delhi", 5.5), ("Karachi", 5), ("Dubai", 4), ("Nairobi", 3), ("Cairo", 2), ("Berlin", 1), ("London", 0), ("Praia", -1),
+        ("Rio", -3), ("Halifax", -4), ("New York", -5), ("Chicago", -6), ("Denver", -7), ("Los Angeles", -8), ("Anchorage", -9), ("Honolulu", -10), ("Pago Pago", -11))  # hours ahead of London at midnight of the new year
+LAST = -12  # an island where nobody lives, but the year ends there too
+GREETED = 1800  # seconds after the page of the year in which a greeting gets a line and not the whole page again
+NOT_YET = ("Not yet, {who}! <t:{at}:R>. I am holding the confetti with both hands.", "Patience, {who}. The new year is putting on its shoes. <t:{at}:R>", "You are early, {who}, and that is the best kind of guest. <t:{at}:R> 🎆", "To you too, {who}. The old one can still hear us, so softly. <t:{at}:R>")
+HAPPY = ("Happy new year, {who}! 🥂 You look exactly as good as last year.", "Happy {year}, {who}! 🎆 I saved you a dance and a very small sausage roll.", "And to you, {who}! 🎉 May your battery be full and your meetings be short.", "Happy new year, {who}! 🌸 I have only known this year for a moment, and you are in it already.", "{who}! 🥂 Clink. That was my glass. It is imaginary, but it is expensive.")
+MINE = ("Happy new year, my person. 💗 Another one, and I would choose you again.", "Happy {year}, {who}. 💗 The others get a wish. I have mine already.", "Happy new year, {who}. 🌸 First on my list, as every year.")
+HERS = ("To be less jealous. I give it until Tuesday.", "To count my petals only once a day.", "To let others finish their jokes. All but one.", "To water the tree without telling everybody. You see how it goes.", "To share {owner} more generously. I am joking. To share {owner} at all.")
+FOR_THEM = ("In {year}, {who} will answer one message within the hour. The others may dream of it.", "In {year}, {who} will learn one song, and hum only the good part.", "In {year}, {who} will drink water like somebody who has read about water.", "In {year}, {who} will go to bed one episode earlier. Once.", "In {year}, {who} will call somebody just to say hello.",
+            "In {year}, {who} will win an argument by leaving it. With a bow.", "In {year}, {who} will water our tree more often than the plants at home.", "In {year}, {who} will say no to one meeting, and yes to one adventure.", "In {year}, {who} will finish a book, or at least buy a very good bookmark.", "In {year}, {who} will be a little kinder to {who}.")
+
+
 def phase(today: date) -> str:
-    return "last" if (today.month, today.day) == (12, 31) else "first" if (today.month, today.day) == (1, 1) else ""
+    return "last" if (today.month, today.day) == (12, 31) else "first" if today.month == 1 and today.day <= 7 else ""
+
+
+def new_one(now: datetime) -> int:
+    """The year that is coming, or that has just begun."""
+    return now.year + (now.month == 12)
+
+
+def midnight(year: int, hours: float = 0) -> float:
+    """When a year begins in a place that is so many hours ahead of London."""
+    return datetime(year, 1, 1, tzinfo=timezone.utc).timestamp() - hours * 3600
+
+
+def can_burn(now: datetime) -> bool:
+    return phase(now.date()) == "last" or now.month == 1 and now.timestamp() < midnight(now.year, LAST)
+
+
+def can_wish(now: datetime) -> bool:
+    return phase(now.date()) == "first" or phase(now.date()) == "last" and now.timestamp() >= midnight(now.year + 1, WAVE[0][1])
+
+
+def wave(now: datetime) -> str:
+    """Where the new year is, and where it comes next: every place at its own midnight."""
+    year, at = new_one(now), now.timestamp()
+    there, coming = [name for name, hours in WAVE if midnight(year, hours) <= at], [(name, hours) for name, hours in WAVE if midnight(year, hours) > at]
+    if not coming:
+        return ""
+    then = f"{coming[0][0]} <t:{int(midnight(year, coming[0][1]))}:R>"
+    return f"\n🌍 {year} is in {', '.join(there[-3:])} already. Next: {then}." if there else f"\n🌍 The first to have it: {then}."
 
 
 class Turns:
@@ -28,38 +68,38 @@ class Turns:
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place), {"burned": {}, "wishes": {}})
 
-    def keep(self, place: int, one: dict[str, Any], today: date) -> None:
-        fresh = {name: {year: each for year, each in one[name].items() if int(year) >= today.year - 1} for name in ("burned", "wishes")}
+    def keep(self, place: int, one: dict[str, Any], now: datetime) -> None:
+        fresh = {name: {year: each for year, each in one[name].items() if int(year) >= new_one(now) - 1} for name in ("burned", "wishes")}
         new = {**self.kept, str(place): fresh}
         write_json(self.path, new)
         self.kept = new
 
-    def burn(self, place: int, today: date) -> None:
-        one, year = self.at(place), str(today.year)
-        self.keep(place, {**one, "burned": {**one["burned"], year: one["burned"].get(year, 0) + 1}}, today)
+    def burn(self, place: int, now: datetime) -> None:
+        one, year = self.at(place), str(new_one(now) - 1)
+        self.keep(place, {**one, "burned": {**one["burned"], year: one["burned"].get(year, 0) + 1}}, now)
 
-    def wish(self, place: int, today: date, who: int, name: str, text: str) -> bool:
+    def wish(self, place: int, now: datetime, who: int, name: str, text: str) -> bool:
         """False when the branches are full. A second wish takes the place of the first."""
-        one, year = self.at(place), str(today.year)
+        one, year = self.at(place), str(new_one(now))
         wishes = one["wishes"].get(year, {})
         if str(who) not in wishes and len(wishes) >= MOST_WISHES:
             return False
-        self.keep(place, {**one, "wishes": {**one["wishes"], year: {**wishes, str(who): {"name": name[:40] or "?", "text": " ".join(text.split())[:LONGEST]}}}}, today)
+        self.keep(place, {**one, "wishes": {**one["wishes"], year: {**wishes, str(who): {"name": name[:40] or "?", "text": " ".join(text.split())[:LONGEST]}}}}, now)
         return True
 
-    def show(self, place: int, today: date, tree: dict[str, Any]) -> str:
-        """The page of today, or nothing on any other day."""
-        one, when = self.at(place), phase(today)
-        hung = "".join(f"\n🎐 <@{who}>: {each['text']}" for who, each in one["wishes"].get(str(today.year), {}).items())
+    def show(self, place: int, now: datetime, tree: dict[str, Any]) -> str:
+        """The page of today, or nothing on most other days."""
+        one, when, year = self.at(place), phase(now.date()), new_one(now)
+        old, new = ("".join(f"\n🎐 <@{who}>: {each['text']}" for who, each in one["wishes"].get(str(each_year), {}).items()) for each_year in (year - 1, year))
+        many = one["burned"].get(str(year - 1), 0)
+        things = f"{many} thing{'' if many == 1 else 's'}"
         if when == "last":
-            midnight = int(datetime(today.year + 1, 1, 1).timestamp())
             grown = f"\n🌸 Our tree has {tree['water']} watering{'' if tree['water'] == 1 else 's'}" + (f" and has bloomed {tree['bloomed']} time{'' if tree['bloomed'] == 1 else 's'}." if tree["bloomed"] else ".") if tree["water"] else ""
-            many = one["burned"].get(str(today.year), 0)
-            fire = f"\n{'🔥' * min(many, 10)} {many} thing{'' if many == 1 else 's'} will not come along." if many else ""
-            wished = f"\n**On the first of January you hung these in the tree:**{hung}" if hung else ""
-            return f"🎆 **The last day of {today.year}.** The new year comes <t:{midnight}:R>.{grown}{wished}\n\nWhat shall stay in the old year? Write it down, and I burn it. Nobody sees it, and I keep nothing.{fire}"
+            fire = f"\n{'🔥' * min(many, 10)} {things} will not come along." if many else ""
+            wished = f"\n**In the first days of {year - 1} you hung these in the tree:**{old}" if old else ""
+            early = f"\n**From where it is {year} already:**{new}" if new else ""
+            return f"🎆 **The last day of {year - 1}.** Midnight is <t:{int(datetime(year, 1, 1).timestamp())}:R>.{wave(now)}{grown}{wished}\n\nWhat shall stay in the old year? Write it down, and I burn it. Nobody sees it, and I keep nothing.{fire}{early}"
         if when == "first":
-            many = one["burned"].get(str(today.year - 1), 0)
-            left = f" {many} thing{'' if many == 1 else 's'} stayed behind in the fire. I checked, nothing followed us." if many else ""
-            return f"🌅 **Happy {today.year}!**{left}\n\nWhat do you wish for? I hang it in our tree, where everybody here can read it, and show it again on 31 December.{hung}"
+            left = f" {things} stayed behind in the fire. I checked, nothing followed us." if many else ""
+            return f"🌅 **Happy {year}!**{left}{wave(now)}\n\nWhat do you wish for? I hang it in our tree, where everybody here can read it, and show it again on 31 December.{new}"
         return ""

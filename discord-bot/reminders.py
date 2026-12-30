@@ -87,11 +87,22 @@ def daytime(text: str) -> tuple[int, int, bool, str] | None:
     return hour, minute, sure, named
 
 
+FEASTS = (("new year['’]?s? eve", "31 december"), ("new year['’]?s day", "1 january"), ("christmas eve", "24 december"), ("christmas(?: day)?", "25 december"), ("valentine['’]?s(?: day)?", "14 february"), ("halloween", "31 october"))
+
+
 def moment(text: str, now: datetime) -> datetime | None:
     """When "in 10 minutes", "tomorrow at 9", "friday evening", "at 9" or "5 january at 10" is. `now` is local time."""
     text = " ".join(text.lower().replace(",", " ").split())
+    dated = False
     if text.startswith("this evening") and now.hour >= 19:
         text = text.replace("this evening", "tonight", 1)
+    for feast, date in FEASTS:
+        text = re.sub(rf"^(?:on |at )?{feast}\b", date, text)
+    if re.fullmatch(r"(?:on |the |at )*new year(?:['’]?s)?|(?:the )?turn of the year", text):
+        return datetime(now.year + 1, 1, 1)
+    if (match := re.fullmatch(r"(.+?) (before|after) (.+)", text)) and (seconds := length(match[1])) and (base := moment(match[3], now)):
+        made = base + timedelta(seconds=seconds if match[2] == "after" else -seconds)
+        return made if made > now else None
     text = re.sub(r"^(?:on|this|next) (?!in |at |week\b)(?=[a-z\d])", "", text)
     for few, meant in ((r"\ba couple(?: of)? (?=[a-z])", "2 "), (r"\ba few (?=min)", "5 "), (r"\ba few (?=[a-z])", "3 ")):
         text = re.sub(few, meant, text)
@@ -120,7 +131,7 @@ def moment(text: str, now: datetime) -> datetime | None:
             return None
         try:
             day = now.date().replace(month=month, day=date)
-            day = day if day >= now.date() else day.replace(year=now.year + 1)
+            day, dated = day if day >= now.date() else day.replace(year=now.year + 1), True
         except ValueError:
             return None
         rest = text[match.end():]
@@ -138,6 +149,10 @@ def moment(text: str, now: datetime) -> datetime | None:
     if day is not None:
         hour += 12 if not sure and 1 <= hour <= 6 else 0  # "friday at 5" is not before dawn
         made = datetime.combine(day, now.time().replace(hour=hour % 24, minute=minute, second=0, microsecond=0)) + timedelta(days=hour // 24)
+        if made <= now and dated and (made.month, made.day) != (2, 29):  # "1 january at 00:00", said on the first of January
+            made = made.replace(year=made.year + 1)
+        if made <= now and day == now.date() and not sure and hour < 12:  # "today at 9", in the afternoon
+            made += timedelta(hours=12)
         return made if made > now else None
     made = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     while made <= now:  # "at 9" in the evening is nine in the evening
@@ -157,6 +172,13 @@ def birthday(text: str) -> tuple[int, int] | None:
     except ValueError:
         return None
     return month, day
+
+
+def past_midnight(text: str, at: datetime, now: datetime) -> str:
+    """What to add when somebody who is still up says "tomorrow" after midnight."""
+    if now.hour >= 4 or not re.search(r"\btomorrow\b", text, re.I) or at.date() <= now.date():
+        return ""
+    return f"\n-# It is after midnight, so tomorrow is {at:%A}. If you mean after your sleep, say \"today at 9\"."
 
 
 def monthly(day: int, now: datetime, months: int = 0) -> Any:

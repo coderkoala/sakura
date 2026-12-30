@@ -22,6 +22,7 @@ GENERAL = ("As promised. I keep my promises, mostly to you.", "I have been looki
            "I could have whispered it. I chose drama.", "Look at us, being organised.")
 EARLY = ("Good morning to you, and to this.", "The day is young, and so is this idea.", "First this, then the world.")
 LATE = ("It is late. Do this one, and then no more heroics. 🌙", "The moon and I both think it can be quick.", "Last call from me. Then rest.")
+FIRST = ("The first ping of {year}. I saved it for you. 🎆", "New year, same me, same you. Good. 🥂", "{year} is minutes old, and I am already useful.", "Confetti first, then this. 🎉")
 AWAY = ("This was for {when}. The computer was asleep, and so was I. 😴", "This was for {when}. I was away, and I ran all the way back.", "Meant for {when}. I was away. I blame the plug.")
 NAGS = ("{who} hello? It is still there: {words}. So am I. 🥺", "{who} I do not say things twice. Except this: {words} 😤", "{who} fine, once more, because it is you: {words}", "{who} a small cough from the corner: {words}", "{who} me again. You know why: {words}", "{who} I am not hovering. I am floating nearby: {words}",
         "{who} this one is still holding its hat at the door: {words}", "{who} last time from me, promise: {words}")
@@ -29,6 +30,8 @@ NAGS_GENTLE = ("{who} once more, gently: {words} 🌸", "{who} in case it slippe
 PRAISE = ("Good. I am proud of you. 💗", "Done! I told everybody. By everybody I mean me. 💗", "Look at you go. 🌸", "And that is why you are my favourite.", "One for the history books. I keep the books.", "Magnificent. Sit down, or do not, you earned either.", "I never doubted you. I have the logs.", "Beautiful. Next to nothing is left between you and tea. 🍵")
 MORNINGS = ("Good morning, {owner}. ☀️", "Good morning, {owner}. I was up first. I always am. ☀️", "Rise and shine, {owner}. Rising is enough for now. 🌤️", "Hello, {owner}. The day has asked for you by name. ☀️", "Good morning, {owner}. I kept the night quiet for you. 🌸", "Morning, {owner}. You look wonderful. I cannot see you, but I am sure. 🌼",
             "Good morning, sleepy one. The kettle and I have been talking. ☀️", "{owner}! A new one! Nobody has used this day yet. 🌤️", "Good morning, {owner}. The birds started without us. 🐦", "Good morning, {owner}. Tea first, then greatness. 🍵")
+
+NEW_YEAR = "Happy new year, {owner}. 🎆 {year}, and the first thing I do in it is talk to you."
 
 NAMED_AT = 3  # times put off, and it gets a name
 NAMES = ("Baron Waffle", "Lady Mildew", "Captain Norbert", "Countess Olga", "Professor Crumb", "Sir Reginald", "Aunt Gertrude", "Doctor Wobble", "Uncle Bartholomew", "Little Gerald", "Madame Turnip", "Admiral Sock", "Duchess Pickle", "Inspector Moth", "Old Benedict", "Princess Gravel")
@@ -48,6 +51,8 @@ def kinds(words: str, now: datetime) -> tuple[str, ...]:
     """The lines that fit to these words at this hour."""
     if is_serious(words):
         return GENTLE
+    if (now.month, now.day) == (1, 1) and now.hour < 3:
+        return tuple(each.format(year=now.year) for each in FIRST)
     fitting = next((lines for about, lines in KINDS if about.search(words)), ())
     return (*fitting, *GENERAL, *(EARLY if 5 <= now.hour < 9 else LATE if now.hour >= 22 or now.hour < 4 else ()))
 

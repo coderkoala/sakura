@@ -35,6 +35,7 @@ play = load("play")
 year = load("year")
 box = load("box")
 nudges = load("nudges")
+things = load("things")
 garden = load("garden")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
@@ -155,6 +156,7 @@ class BotTests(Here):
         super().setUp()
         load("together")
         load("petals")
+        load("twenty")
         load("duel")
         load("anywhere")
         self.module = load("bot")
@@ -921,6 +923,108 @@ class BotTests(Here):
             for word in each:
                 self.assertRegex(word, r"^[a-z]{4,15}$")
 
+    def test_a_countdown_that_was_asked_for(self):
+        guild, now = SimpleNamespace(id=9), datetime.now()
+        self.assertNotIn("I call it out", self.say("Sakura, how long until midnight?", FRIEND, guild=guild)[0])
+        self.assertIn("🌍", self.say("Sakura, how long until new year?", FRIEND, guild=guild)[0])
+        self.assertIn(":F>", self.say("Sakura what time is it?", FRIEND, guild=guild)[0])
+        self.assertNotIn("I call it out", self.say("Sakura, countdown to the new year", FRIEND, guild=guild)[0], "only my person sets something")
+        for _ in range(2):
+            self.assertIn("I call it out", self.say("Sakura, countdown to the new year", guild=guild, channel=8)[0])
+        [one] = self.bot.pings.coming()
+        at = datetime.fromtimestamp(one["at"])
+        self.assertEqual((at.month, at.day, at.hour, one["people"]), (1, 1, 0, []))
+        place = SimpleNamespace(send=mock.AsyncMock(), guild=guild)
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return at + timedelta(seconds=2)
+
+        with mock.patch.object(self.bot, "get_channel", lambda _which: place), mock.patch.object(self.module, "datetime", Clock), mock.patch.object(sys.modules["together"], "datetime", Clock):
+            asyncio.run(self.bot.ring(at + timedelta(seconds=2)))
+            asyncio.run(self.bot.ring(at + timedelta(minutes=30)))
+        place.send.assert_awaited_once()
+        self.assertIn(f"Happy {at.year}!", place.send.await_args[0][0])
+        self.assertIn("year:wish", str(place.send.await_args[1]["view"].to_components()))
+        self.assertEqual(place.send.await_args[1]["allowed_mentions"].users, [])
+        self.bot.pings.add(now.timestamp(), "the big day", 8, [], count=True)
+        with mock.patch.object(self.bot, "get_channel", lambda _which: place):
+            asyncio.run(self.bot.ring(now))
+        self.assertEqual(place.send.await_args[0][0], "🎉 **the big day** is now!")
+        self.assertIn("will", self.say("Sakura, any resolutions for me?", FRIEND, guild=guild)[0])
+        self.assertEqual(self.asked, [])
+
+    def test_twenty_questions(self):
+        twenty, guild, anywhere = sys.modules["twenty"], SimpleNamespace(id=9), self.bot.anywhere
+        judged = []
+
+        async def post(wanted):
+            judged.append(wanted["messages"][-1]["content"])
+            return self.model
+
+        self.bot.post_to_model = post
+        self.model = 200, json.dumps({"choices": [{"message": {"content": "it is made of clay -> NO"}}]})
+        self.assertEqual(self.say("Sakura, twenty questions", OTHER, guild=guild), [])
+        with mock.patch.object(twenty.random, "choice", lambda each: "teapot" if "teapot" in each else list(each)[0]):
+            [page] = self.say("Sakura, let's play twenty questions!", FRIEND, guild=guild)
+        self.assertIn("20 left", page)
+        self.assertNotIn("teapot", page)
+        game = anywhere.twenty[5]
+        self.assertIn("already", self.say("Sakura, twenty questions", guild=guild)[0])
+        self.assertIn("19 left", self.say("Sakura, is it alive?", FRIEND, guild=guild)[0])
+        self.assertIn("asked already", self.say("Sakura, IS IT ALIVE", OWNER, guild=guild)[0])
+        self.assertEqual(len(judged), 1)
+        self.assertIn("yes or no", self.say("Sakura, what colour is it?", FRIEND, guild=guild)[0])
+        self.assertIn("my secret", game.refuses(FRIEND, "does it start with t?"))
+        self.model = 200, json.dumps({"choices": [{"message": {"content": "teapot! it depends -> UNSURE"}}]})
+        [said] = self.say("Sakura, is it red?", OWNER, guild=guild)
+        self.assertIn("19 left", said, "what she does not know costs nothing")
+        self.assertNotIn("teapot", said + game.show())
+        self.assertIn("In turn", self.say("Sakura, is it blue?", OWNER, guild=guild)[0])
+        self.model = 500, "x"
+        self.assertIn("did not count", self.say("Sakura, is it big?", FRIEND, guild=guild)[0])
+        shown, call = self.called(OTHER)
+        asyncio.run(game.put(call, "is it a teapot?"))
+        self.assertIn("trust", shown[0][0])
+        [said] = self.say("Sakura, is it a teapot?", FRIEND, guild=guild)
+        self.assertIn(f"<@{FRIEND}> has it", said)
+        self.assertIn(things.THINGS["teapot"][2], said)
+        self.assertEqual((self.bot.friends.counts["quiz"], anywhere.live), ({str(FRIEND): 1}, set()))
+        self.assertIn("“teapot”", self.bot.recap(5))
+        self.model = 200, json.dumps({"choices": [{"message": {"content": "no -> NO"}}]})
+
+        async def lose():
+            shown, call = self.called(FRIEND)
+            call.response.send_message = mock.AsyncMock()
+            call.channel_id = 6
+            await twenty.begin(anywhere, call)
+            game = anywhere.twenty[6]
+            for number in range(20):
+                shown, call = self.called(FRIEND)
+                call.edit_original_response = mock.AsyncMock()
+                await game.put(call, f"is it number {number}?")
+            return game, call.edit_original_response.await_args[1]
+
+        game, last = asyncio.run(lose())
+        self.assertTrue(game.over)
+        self.assertIn(f"It was: **{game.thing}**", last["content"])
+        self.assertIsNone(last["view"])
+
+    def test_what_is_a_right_guess(self):
+        twenty = sys.modules["twenty"]
+        for text in ("is it a cat?", "Cat!", "is it the cat", "i think it's a cat", "Sakura is it a CAT?", "cats", "ok is it a kitten?"):
+            self.assertTrue(twenty.names("cat", text), text)
+        for text in ("is it bigger than a cat?", "is it a dog?", "does it hate cats?", "is it a category?", "a"):
+            self.assertFalse(twenty.names("cat", text), text)
+        for name, (others, facts, last) in things.THINGS.items():
+            self.assertIn(name, others)
+            self.assertGreater(len(facts), 300, name)
+            self.assertLess(len(last), 150)
+        self.assertEqual([twenty.verdict(each) for each in ("it says YES to life -> NO", "hm", "-> UNSURE")], ["NO", "UNSURE", "UNSURE"])
+        for text in ("twenty questions", "let's play 20 questions", "think of something!", "can we play a game of twenty questions please"):
+            self.assertTrue(twenty.BEGINS.fullmatch(text), text)
+
     def test_what_did_we_do(self):
         self.assertIn("Nothing that I wrote down", self.say("Sakura, what did we do tonight?", guild=1)[0])
         self.bot.saw((1, 5), "Mina and Bo fought a duel. Mina won.", [], "Mina wrote: “x”.")
@@ -1007,13 +1111,26 @@ class BotTests(Here):
             page = sent.response.edit_message.await_args
             return [text for text, _hidden in shown + sent_shown], page[1]["content"] if page else ""
 
+        def zone(name):
+            os.environ["TZ"] = name
+            time.tzset()
+
+        before = os.environ.get("TZ")
+        self.addCleanup(time.tzset)
+        self.addCleanup(lambda: os.environ.pop("TZ") if before is None else os.environ.update(TZ=before))
+        zone("UTC")
         with mock.patch.object(module, "datetime", Clock), mock.patch.object(self.module, "datetime", Clock):
             self.assertIn("On 31 December", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
             self.assertIn("too early", press("wish")[0][0])
             self.assertNotIn("year:", str(self.bot.can(9).to_components()))
-            Clock.at = datetime(2026, 12, 31, 20)
+            Clock.at = datetime(2026, 12, 31, 8)
             self.assertEqual(self.say("happy new year everybody", FRIEND, guild=guild), [], "she was not called")
-            self.assertIn("last day of 2026", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
+            page = self.say("Sakura, happy new year!", FRIEND, guild=guild)[0]
+            self.assertIn("last day of 2026", page)
+            self.assertIn("The first to have it: Kiritimati", page)
+            again = self.say("happy new year sakura and everyone", OWNER, guild=guild)[0]
+            self.assertNotIn("last day", again, "one page is enough")
+            self.assertIn(":R>", again)
             self.assertIn("year:show", str(self.bot.can(9).to_components()))
             self.assertIn("last day of 2026", press("show")[0][0])
             self.assertIn("trust", press("burn", "x", OTHER)[0][0])
@@ -1023,15 +1140,23 @@ class BotTests(Here):
             self.assertEqual(press("burn", "I want to die"), ([play.HELD], ""))
             self.assertNotIn("grudge", "".join(each.read_text() for each in self.folder.glob("*.json")))
             self.assertIn("too early", press("wish", "x")[0][0], "wishes are for tomorrow")
+            Clock.at = datetime(2026, 12, 31, 20)
+            self.assertIn("2027 is in Kathmandu, Delhi, Karachi already. Next: Dubai", year.wave(datetime(2026, 12, 31, 19, 30)))
+            _said, page = press("wish", "Hello from tomorrow.")
+            self.assertIn("From where it is 2027 already", page)
             Clock.at = datetime(2027, 1, 1, 9)
+            _said, page = press("burn", "still 2026 on my island")
+            self.assertIn("3 things stayed behind", page)
+            Clock.at = datetime(2027, 1, 3, 9)
             self.assertIn("fire is out", press("burn", "x")[0][0])
             said, page = press("wish", "Fewer meetings, more momo.")
-            self.assertIn("2 things stayed behind", page)
+            self.assertIn("3 things stayed behind", page)
+            self.assertNotIn("🌍", page)
             self.assertIn(f"🎐 <@{FRIEND}>: Fewer meetings, more momo.", page)
             for who in range(200000000000000000, 200000000000000009):
-                self.assertTrue(self.bot.years.wish(9, Clock.at.date(), who, "x", "y" * 500))
-            self.assertFalse(self.bot.years.wish(9, Clock.at.date(), OTHER, "x", "y"))
-            self.assertLess(len(self.bot.years.show(9, Clock.at.date(), self.bot.trees.at(9))), 2000)
+                self.assertTrue(self.bot.years.wish(9, Clock.at, who, "x", "y" * 500))
+            self.assertFalse(self.bot.years.wish(9, Clock.at, OTHER, "x", "y"))
+            self.assertLess(len(self.bot.years.show(9, Clock.at, self.bot.trees.at(9))), 2000)
             Clock.at = datetime(2027, 12, 31, 9)
             self.bot.years = year.Turns(self.folder / "year.json")
             said = self.say("Sakura, happy new year", guild=guild)[0]
@@ -1041,7 +1166,7 @@ class BotTests(Here):
             Clock.at = datetime(2029, 1, 1, 9)
             press("wish", "z")
             self.assertEqual(list(self.bot.years.at(9)["wishes"]), ["2029"], "old wishes go")
-        for text in ("happy new year", "Happy New Year's Eve!", "new year", "happy new year to everybody", "happy 2027!"):
+        for text in ("happy new year", "Happy New Year's Eve!", "new year", "happy new year to everybody", "happy 2027!", "happy new year sakura and everyone", "Happy new year from Bo", "have a good slide into the new year", "HNY 🎆"):
             self.assertTrue(self.module.NEW_YEAR.fullmatch(text), text)
         for text in ("when is the chinese new year?", "2027", "what happened in 2015", "why is new year on the first of January?"):
             self.assertFalse(self.module.NEW_YEAR.fullmatch(text), text)
@@ -1859,6 +1984,15 @@ class SmallThingsTests(Here):
                          ("at 9 to go tomorrow", "31 09:00"), ("at twenty past nine to go", "30 21:20"), ("on the 30th to go", "30 09:00")):
             found = reminders.understood(text, now if "ten to" not in text else now.replace(minute=40))
             self.assertEqual(f"{found[0]:%d %H:%M}", at.replace("20:52", "20:50") if "ten to" in text else at, text)
+        eve, after = datetime(2026, 12, 31, 21, 15), datetime(2027, 1, 1, 0, 5)
+        for text, then, at, what in (("5 minutes before midnight to open the window", eve, "31 23:55", "open the window"), ("one minute after midnight to hug", eve, "01 00:01", "hug"), ("at 23:59 to x", eve, "31 23:59", "x"), ("at 00:00 to x", eve, "01 00:00", "x"),
+                                     ("on new year's eve to call", datetime(2026, 12, 3, 9), "31 09:00", "call"), ("on new year's day at 10 to call", eve, "01 10:00", "call"), ("tomorrow at 9 to call", after, "02 09:00", "call"), ("today at 9 to call", after, "01 09:00", "call"),
+                                     ("today at 9 to call", datetime(2026, 12, 31, 14), "31 21:00", "call"), ("on christmas eve to wrap", eve, "24 09:00", "wrap")):
+            found = reminders.understood(text, then)
+            self.assertEqual((f"{found[0]:%d %H:%M}", found[2]), (at, what), text)
+        self.assertEqual(reminders.moment("1 january at 00:00", after), datetime(2028, 1, 1))
+        self.assertIn("tomorrow is Saturday", reminders.past_midnight("tomorrow at 9", datetime(2027, 1, 2, 9), after))
+        self.assertEqual(reminders.past_midnight("tomorrow at 9", datetime(2027, 1, 1, 9), eve), "")
         self.assertEqual(reminders.after({"seconds": 7200}, now + timedelta(seconds=3), now.timestamp()), now + timedelta(hours=2), "it does not slip")
         for text, said in (("take my medicine", "take your medicine"), ("I have a meeting", "You have a meeting"), ("watch My Neighbour Totoro", "watch My Neighbour Totoro"), ('read "my life"', 'read "my life"')):
             self.assertEqual(nudges.yours(text), said)
