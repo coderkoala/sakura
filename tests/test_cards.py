@@ -78,6 +78,7 @@ ASKED = {
     "pdf.split": {"input": "~/Documents/one.pdf"},
     "player.control": {"action": "next"},
     "player.play": {"what": "Yellow"},
+    "programs.container_restart": {"name": "shop-db"},
     "power.off": {},
     "power.set_profile": {"profile": "performance"},
     "power.sleep": {},
@@ -217,6 +218,9 @@ class CardTests(LibraryCase):
         songs = mock.patch("sakura.music.find", return_value=[music.Song(Path("/home/me/Music/Yellow.mp3"), "Yellow", "Coldplay")])
         songs.start()
         self.addCleanup(songs.stop)
+        box = mock.patch("sakura.containers.find", return_value=("1" * 64, "shop-db"))
+        box.start()
+        self.addCleanup(box.stop)
         jobs = mock.patch("sakura.opening._to_stop", return_value=["Home-7"])
         jobs.start()
         self.addCleanup(jobs.stop)

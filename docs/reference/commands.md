@@ -1809,6 +1809,15 @@ Timers and containers.
 
 Programs you started that still listen on a port.
 
+### `sakura machine container`
+
+One container: how it is, why it stopped, what its log complains about.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+| `--restart` | restart it, after you said yes |
+
 ### `sakura machine heat`
 
 How warm it got each day, and this week against the last.

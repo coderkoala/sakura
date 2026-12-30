@@ -23,6 +23,9 @@ from .verify import VerificationResult
 
 MOST_FILES, MOST_IN_A_LIST, LOOK_INSIDE_S = 20_000, 300, 8.0
 ANY = re.compile(r"(?:me )?(?:(?:some|any|my|a|the|all my|all the)? ?(?:music|songs?|tunes?)|something|anything)(?: please)?")
+_LONG = r"(?P<n>\d{1,3}|an?|half an|one|two|three|five|ten|fifteen|twenty|thirty|forty|sixty)(?P<half> and a half)?[ -](?P<unit>minutes?|hours?)"
+LENGTH = (re.compile(rf"{_LONG}(?: worth)? of (?P<what>.+)", re.I), re.compile(rf"(?P<what>.+?) for (?:the next )?{_LONG}", re.I))  # "half an hour of music", "Coldplay for 40 minutes"
+_NUMBERS = {"a": 1, "an": 1, "half an": 0.5, "one": 1, "two": 2, "three": 3, "five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "sixty": 60}
 _inside: dict[tuple[str, float], dict[str, str]] = {}  # what was read in a file, while Sakura runs
 
 
@@ -32,6 +35,7 @@ class Song:
     title: str
     by: str = ""
     album: str = ""
+    seconds: float = 0.0
 
     @property
     def name(self) -> str:
@@ -78,13 +82,13 @@ def _tags(ctx: CapabilityContext, song: Song) -> Song:
     try:
         key = (str(song.path), song.path.stat().st_mtime)
         if key not in _inside:
-            told = json.loads(kit.run(ctx, "ffprobe", "-v", "error", "-show_entries", "format_tags=title,artist,album:stream_tags=title,artist,album", "-of", "json", song.path))
+            told = json.loads(kit.run(ctx, "ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=title,artist,album:stream_tags=title,artist,album", "-of", "json", song.path))
             tags = [told.get("format", {}).get("tags", {}), *(each.get("tags", {}) for each in told.get("streams", []))]
-            _inside[key] = {name.lower(): str(value) for each in reversed(tags) for name, value in each.items()}
+            _inside[key] = {name.lower(): str(value) for each in reversed(tags) for name, value in each.items()} | {"length": str(told.get("format", {}).get("duration") or 0)}
     except (CapabilityError, OSError, ValueError):
         return song
     tags = _inside[key]
-    return replace(song, title=tags.get("title") or song.title, by=tags.get("artist") or song.by, album=tags.get("album") or song.album)
+    return replace(song, title=tags.get("title") or song.title, by=tags.get("artist") or song.by, album=tags.get("album") or song.album, seconds=float(tags["length"]))
 
 
 def _look_inside(ctx: CapabilityContext, songs: list[Song]) -> list[Song]:
@@ -136,6 +140,41 @@ def find(ctx: CapabilityContext, what: str | None) -> list[Song]:
     raise CapabilityError(f"no song in {folder().name} fits {what!r}")
 
 
+def how_long(args: dict[str, Any]) -> tuple[str | None, int]:
+    """What is asked for without its length, and the length in minutes, 0 for none. A song may be called "Four minutes of rain"."""
+    what = args.get("what")
+    if args.get("minutes") or not what or any(_glued(what) in (_glued(song.title), _glued(song.path.stem)) for song in _files()):
+        return what, args.get("minutes") or 0
+    for each in LENGTH:
+        if match := each.fullmatch(what.strip()):
+            number = _NUMBERS.get(match["n"].lower()) or float(match["n"])
+            minutes = (number + (0.5 if match["half"] else 0)) * (60 if match["unit"].lower().startswith("hour") else 1)
+            return match["what"], round(min(max(minutes, 1), 600))
+    return what, 0
+
+
+def filling(ctx: CapabilityContext, songs: list[Song], minutes: int) -> list[Song]:
+    """Songs in a mixed order that together last about so long: as many as fit, then the one that comes closest to the end."""
+    left, out = minutes * 60.0, []
+    known = [each for each in _look_inside(ctx, random.sample(songs, min(len(songs), MOST_IN_A_LIST))) if each.seconds > 0]
+    if not known:
+        raise CapabilityError("I cannot see how long these songs are")
+    for song in known:
+        if song.seconds <= left:
+            out.append(song)
+            left -= song.seconds
+    rest = [each for each in known if each not in out]
+    if rest and (closest := min(rest, key=lambda each: abs(each.seconds - left))).seconds - left < left:
+        out.append(closest)
+    return out or [min(known, key=lambda each: each.seconds)]
+
+
+def _effect(ctx: CapabilityContext, args: dict[str, Any]) -> str:
+    what, minutes = how_long(args)
+    said = in_words(find(ctx, what), what)
+    return f"play about {minutes} minutes from {said}" if minutes else f"play {said}"
+
+
 def in_words(songs: list[Song], what: str | None) -> str:
     if len(songs) == 1:
         return songs[0].name
@@ -178,8 +217,11 @@ def _plays(ctx: CapabilityContext, its: str) -> bool:
 
 
 def _play(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
-    what = args.get("what")
-    songs, name, words = _hand_over(ctx, find(ctx, what), mixed=not what or ANY.fullmatch(_plain(what)) is not None)
+    what, minutes = how_long(args)
+    chosen = find(ctx, what)
+    if minutes:
+        chosen = filling(ctx, chosen, minutes)
+    songs, name, words = _hand_over(ctx, chosen, mixed=not minutes and (not what or ANY.fullmatch(_plain(what)) is not None))
     files = [str(each.path) for each in songs]
     for patience in (3.0, 8.0):  # a player that was not open yet may start without the list
         _start(ctx, words, name)
@@ -190,7 +232,7 @@ def _play(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     if not kit.wait(ctx, lambda: _plays(ctx, its), 1.0):
         kit.run(ctx, "busctl", "--user", "call", its, *player.PLACE, "Play")
         kit.wait(ctx, lambda: _plays(ctx, its), 3.0)
-    return {"count": len(songs), "songs": files[:20], "first": songs[0].name, "player": its}
+    return {"count": len(songs), "songs": files[:20], "first": songs[0].name, "player": its, "minutes": round(sum(each.seconds for each in songs) / 60) if minutes else 0}
 
 
 def _checked(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -198,15 +240,18 @@ def _checked(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any
 
 
 def told(output: dict[str, Any]) -> str:
+    if output.get("minutes"):
+        return f"Playing {output['count']} song{'s' if output['count'] != 1 else ''}, {output['minutes']} minutes in all. When the music stops, the time is up. The first is {output['first']}."
     return f"Playing {output['first']}." if output["count"] == 1 else f"Playing {output['count']} songs. The first is {output['first']}."
 
 
 def music_capabilities() -> list[Capability]:
     return [Capability(
         id="player.play", description="Play songs from the owner's music folder: a title, a singer, an album, or any.",
-        args={"what": ArgSpec("str", "title, singer or album, such as Yellow by Coldplay; nothing for any music", max_length=200)},
+        args={"what": ArgSpec("str", "title, singer or album, such as Yellow by Coldplay; nothing for any music", max_length=200),
+              "minutes": ArgSpec("int", "how long the music lasts altogether, when the user says so", min_value=1, max_value=600)},
         risk=frozenset({"modify"}), permission="play music", idempotency="starts from the beginning", rollback="pause the music", timeout_s=60.0,
-        preview_fn=lambda args, ctx: {"mutates": True, "effect": f"play {in_words(find(ctx, args.get('what')), args.get('what'))}"}, run_fn=_play, verify_fn=_checked,
-        answer_fn=lambda ctx, args, output: told(output), on_shelf=True, phrases=("play some music", "play a song", "play songs by", "play the album"),
+        preview_fn=lambda args, ctx: {"mutates": True, "effect": _effect(ctx, args)}, run_fn=_play, verify_fn=_checked,
+        answer_fn=lambda ctx, args, output: told(output), on_shelf=True, phrases=("play some music", "play a song", "play songs by", "play the album", "minutes of music", "hour of music"),
         examples=(("play my songs", {}), ("play songs from my music folder", {})),
     )]

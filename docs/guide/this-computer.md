@@ -18,6 +18,7 @@ sakura machine clean                      # what takes room, and what would clea
 sakura machine clear pip                  # clears one of them, after your yes
 sakura machine keys                       # age and end of SSH and GPG keys
 sakura machine timers                     # timers and containers
+sakura machine container shop-db          # why it stopped, what its log complains about; --restart asks first
 sakura machine servers                    # programs you started that still listen
 sakura machine heat                       # how warm it got each day
 sakura machine cert example.org           # when a certificate ends; connects to that site

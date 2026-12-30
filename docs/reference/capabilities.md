@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 277 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 279 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -354,7 +354,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `player.control` | Play, pause or skip the music or video | `action`\* | modify | model |
 | `player.now` | Show what music or video is playing |  | read | no |
-| `player.play` | Play songs from the owner's music folder: a title, a singer, an album, or any. | `what` | modify | model |
+| `player.play` | Play songs from the owner's music folder: a title, a singer, an album, or any. | `what`, `minutes` | modify | model |
 
 ## ports
 
@@ -384,6 +384,8 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `programs.container` | What is wrong with one Docker container here: how it is, why it stopped, what its log complains about. | `name`\* | read | no |
+| `programs.container_restart` | Restart one Docker container on this computer, or start it when it is stopped. | `name`\* | modify | always |
 | `programs.installed` | Show whether a program is installed and where it is. | `program`\* | read | no |
 | `programs.open` | Open a program with a window, such as Firefox or the calculator. | `program`\* | modify | model |
 | `programs.running` | Show which running programs use the most processor time or memory right now | `sort` | read | no |

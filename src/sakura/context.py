@@ -329,7 +329,8 @@ class Prompt:
 
     def answer_tokens(self, messages: list[dict[str, Any]]) -> int:
         used = self._tools_tokens + MARGIN_TOKENS + sum(map(message_tokens, messages))
-        return max(256, min(max(MAX_ANSWER_TOKENS, self.limit // 8), self.limit - used))
+        least = max(64, min(256, self.limit - used + MARGIN_TOKENS // 2))  # a full prompt gets a short answer, and not one that does not fit
+        return max(least, min(max(MAX_ANSWER_TOKENS, self.limit // 8), self.limit - used))
 
     def add_piped(self, piped: Any) -> None:
         """Put text that the user piped in below their question, as much of it as fits."""

@@ -32,7 +32,7 @@ class MusicTests(LibraryCase):
 
     def ffprobe(self, *said):
         title, by, album = TAGS.get(Path(said[-1]).name, ("", "", ""))
-        return json.dumps({"format": {"tags": {"TITLE": title, "ARTIST": by, "album": album}}})
+        return json.dumps({"format": {"duration": "300.5", "tags": {"TITLE": title, "ARTIST": by, "album": album}}})
 
     def busctl(self, *said):
         if said[-1] == "list":
@@ -65,6 +65,21 @@ class MusicTests(LibraryCase):
         self.assertEqual(self.preview("player.play", what="yellow by coldplay"), "play Yellow by Coldplay")
         self.changes("player.play", what="Coldplay")
         self.assertEqual([Path(each).name for each in self.computer["list"]], ["a1.mp3", "a2.mp3"])
+
+    def test_music_for_a_length_of_time(self):
+        for what, found in (("half an hour of music", ("music", 30)), ("Coldplay for 40 minutes", ("Coldplay", 40)), ("two hours of songs by Coldplay", ("songs by Coldplay", 120)), ("one and a half hours of music", ("music", 90)),
+                            ("music for an hour", ("music", 60)), ("Yellow", ("Yellow", 0)), (None, (None, 0))):
+            with self.subTest(what):
+                self.assertEqual(music.how_long({"what": what}), found)
+        (self.home / "Music/10 minutes of rain.mp3").write_text("x")
+        self.assertEqual(music.how_long({"what": "10 minutes of rain"}), ("10 minutes of rain", 0))
+        self.assertEqual(self.preview("player.play", what="ten minutes of music"), "play about 10 minutes from the 5 songs in Music, mixed")
+        self.changes("player.play", what="ten minutes of music")
+        self.assertEqual(len(self.computer["list"]), 2)
+        self.computer.update(state="Stopped", list=[])
+        self.changes("player.play", what="Coldplay", minutes=5)
+        self.assertEqual(len(self.computer["list"]), 1)
+        self.assertIn("the time is up", music.told({"count": 2, "minutes": 10, "first": "Yellow"}))
 
     def test_a_player_that_forgets_the_list_at_its_start_gets_it_again(self):
         self.computer["cold"] = True

@@ -20,6 +20,10 @@ def add_parser(sub: Any) -> None:
     commands = machine.add_subparsers(dest="machine_command")
     for name, about in PARTS.items():
         _add_json(commands.add_parser(name, help=about))
+    sp = commands.add_parser("container", help="one container: how it is, why it stopped, what its log complains about")
+    sp.add_argument("name")
+    sp.add_argument("--restart", action="store_true", help="restart it, after you said yes")
+    _add_json(sp)
     _add_json(commands.add_parser("heat", help="how warm it got each day, and this week against the last"))
     sp = commands.add_parser("cert", help="when the certificate of a site ends; connects to that site")
     sp.add_argument("host")
@@ -56,6 +60,8 @@ def _cmd_machine(app: SakuraApp, args: Any) -> int:
         found = network(app.executor.context(), look=True)
         _emit_json(found) if args.json else print("\n".join(network_lines(found)))
         return 0
+    if args.machine_command == "container":
+        return _run(app, args, "programs.container_restart" if args.restart else "programs.container", {"name": args.name})
     if args.machine_command == "clear":
         return _run(app, args, "tidy.clear", {"what": args.what})
     if args.machine_command:

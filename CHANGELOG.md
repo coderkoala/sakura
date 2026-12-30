@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "What is wrong with my shop-db container?" says why it stopped and what its log complains about, without its settings and passwords. "Restart the container shop-db" asks first. Also `sakura machine container NAME`.
+- "Play half an hour of music" fills the time with your own songs. When it is quiet, the time is up.
+- A password inside an address such as `postgres://me:secret@host` is hidden like other secrets.
 - "Keep an eye on my repository ~/code/atlas" works, "the tests of atlas" finds the folder by its name, and an error that was solved before is recognised with other brackets and a long title.
 - Recipes: "save this recipe", "my dal for six people", "what can I cook with eggs and spinach?" (`sakura cook`, step by step with `--go`). She reminds you of what you noted that a guest cannot eat.
 - The offline library answers "why do cats purr?" from the section about purring instead of the introduction, "how old is ..." looks for the age, and pages that only list other pages no longer take up results.

@@ -16,6 +16,7 @@ _SECRET_KEY_VALUE = re.compile(
     r"[\"']?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
 )
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/\-=]+")
+_IN_ADDRESS = re.compile(r"(?<=://)([^\s:/@]*):[^\s/@]+@")  # postgres://me:secret@host
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
     re.DOTALL,
@@ -31,6 +32,7 @@ def redact_secrets(text: str) -> tuple[str, dict[str, int]]:
     counts: dict[str, int] = {}
     for category, pattern, replacement in (
         ("private_key", _PRIVATE_KEY, "<redacted-private-key>"),
+        ("secret", _IN_ADDRESS, r"\1:<redacted-secret>@"),
         ("token", _BEARER, "Bearer <redacted-token>"),
         ("secret", _SECRET_KEY_VALUE, r"\1=<redacted-secret>"),
         ("token", _TOKEN, "<redacted-token>"),
