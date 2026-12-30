@@ -390,7 +390,7 @@ def said_events(text: str) -> bool:
     return said.event(text, now) is not None or said.events(text, now) is not None
 
 
-OFF_THE_LIST = re.compile(r"(?:please )?(?:delete|cancel|remove|clear|turn off|switch off|drop) (?:(?:all of (?:them|those)|them all|all of it|everything)|(?P<named>all (?:of )?(?:my |the )?(?:reminders|alarms))|the (?P<nth>first|second|third|fourth|last)(?: one| alarm| reminder)?)(?: please)?")
+OFF_THE_LIST = re.compile(r"(?:please )?(?:delete|cancel|remove|clear|turn off|switch off|drop) (?:(?:all of (?:them|those)|them all|all of it|everything)|(?P<named>(?:all (?:of )?(?:my |the )?|my )(?:reminders|alarms))|the (?P<nth>first|second|third|fourth|last)(?: one| alarm| reminder)?)(?: please)?")
 WHICH_REMINDERS = re.compile(r"(?:what|which) (?:reminders|alarms) (?:do i have|are set|are on|have i set)(?: now)?|(?:show|list|read)(?: me)? my (?:reminders|alarms)")
 HE_OWES = re.compile(r"(?:how much|what) does (?:he|she)(?: still)? owe me(?: now| still)?|does (?:he|she) still owe me(?: anything| money| something)?")
 
@@ -445,6 +445,8 @@ _ON_DAY = r"(?:on |for )?(?P<{}>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satu
 NO_ALARM = re.compile(
     rf"(?:please )?(?:(?:skip|cancel|drop|turn off|switch off) (?:my |the )?(?P<a>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?(?:'?s)? (?P<one>alarms?)"
     rf"|(?:skip|cancel|turn off|switch off) (?:my |the |all )?(?P<one2>alarms?) {_ON_DAY.format('b')}|no alarms? {_ON_DAY.format('c')}|(?:don'?t|do not) wake me(?: up)? {_ON_DAY.format('d')})(?: please)?")
+DAY_OFF = re.compile(
+    rf"(?:please )?(?:cancel|delete|remove|clear|skip|drop) (?:all )?(?:of )?(?:my |the )?(?:reminders {_ON_DAY.format('a')}|(?P<b>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)'?s reminders)(?: please)?")
 WHICH_TIMERS = re.compile(r"(?:which|what|how many) timers (?:are (?:there|running|set|on|going|left)|do i have|have i set)(?: (?:now|right now|running|at the moment))*|(?:list|show(?: me)?|read(?: me)?|tell me) (?:all )?(?:my|the) timers|(?:is|are) (?:there )?any timers? (?:running|on|set|left)")
 NOTED_TODAY = re.compile(r"(?:what (?:did i note|have i noted)(?: down)? today|(?:what are |read(?: me)? |show(?: me)? )?(?:my |the )?notes (?:from|of) today)")
 VERSES = re.compile(r"\b(?:write|tell|give|make|recite|sing|read|compose|invent|another|say|want|hear)\b.*\b(?:poem|limerick|haiku|rhyme|verses?|lullaby)\b(?! (?:to|on|in) (?:the|my) )|\b(?:write|sing|compose|invent)\b.*\bsong\b", re.I)
@@ -1661,6 +1663,8 @@ class Talk:
                 return self._remind({**args, "message": what})
         if (what := said.reminder_when(text)) and (one := self._the_one(f"{what} reminder")):
             return f"{one['title']}: {_told(one['at'].astimezone(timezone.utc).isoformat())}{', and it repeats' if one['repeats'] else ''}."
+        if (match := DAY_OFF.fullmatch(words(text))) and has("reminder.cancel"):
+            return self._day_off(match["a"] or match["b"])
         if (match := NO_ALARM.fullmatch(words(text))) and has("reminder.cancel"):
             return self._no_alarm(match["a"] or match["b"] or match["c"] or match["d"], "alarm" in (match["one"], match["one2"]))
         if (what := said.remind_no_more(text)) and has("reminder.cancel") and (one := self._the_one(f"{what} reminder")):
@@ -1743,12 +1747,10 @@ class Talk:
         if (found := said.off_a_list(text)) and has("todo.board_done") and (where := self._list_with(*found) or (self._list_with(*found, loosely=True) if re.search(r"\b(?:off|from)\b", text, re.I) else None)):
             name, thing = where
             return self._now("todo.board_done", {"what": thing, "name": name}, f"{thing[:1].upper()}{thing[1:]}: off your {name} list.")
+        if found and (things := said.got(f"I bought {found[1]}"))[1:] and has("todo.board_done") and all(places := [self._list_with(found[0], each) for each in things]):  # "bread and eggs"
+            return self._tick_off(places)
         if (things := said.got(text)) and has("todo.board_done") and all(places := [self._list_with("", each) for each in things]):
-            for name, thing in places:
-                if (answer := self._now("todo.board_done", {"what": thing, "name": name}, "")) != "":
-                    return answer
-            self._steps = len(places)
-            return f"Off your {places[0][0]} list: {' and '.join(thing for _name, thing in places)}."
+            return self._tick_off(places)
         listed = said.to_do(text)
         if listed and has("records.add") and not any(board_of(self.app, each) for each in TO_DO_LIST):  # a list of that name is the owner's own, and goes first
             if (dated := task(f"I need to {listed}", city_today())) is None:
@@ -2022,11 +2024,11 @@ class Talk:
         return rows[0] if len(rows) == 1 and rows[0]["open_amount"] >= amount else None
 
     def _remind(self, args: dict[str, Any]) -> str | None:
-        now = datetime.now(timezone.utc)
+        there = {each["id"] for each in self.app.jobs.list("scheduled", limit=500)}
         done = self._now("reminder.set", args, "")
         if done == "":
             self._reminded = args
-            made = [each for each in self.app.jobs.list(limit=20) if each["kind"] == "reminder" and each["created_at"] >= now.isoformat(timespec="seconds") and each["payload"]["message"] == args["message"]]
+            made = [each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and each["id"] not in there]
             hours = f" between {' and '.join(args['between'].split('-'))}" if args.get("between") else ""
             every = f"every {often(args['every'])}{hours}, first " if args.get("every") else ""
             last = f", for the last time {_told(end[1])}" if made and (end := last_time_of({**args, "when": made[0]["due_at"]})) else ""
@@ -2201,6 +2203,40 @@ class Talk:
         self._topic = topic
         return result.answer if result.status == "succeeded" else "I did not note it."
 
+    def _tick_off(self, places: list[tuple[str, str]]) -> str | None:
+        for name, thing in places:
+            if (answer := self._now("todo.board_done", {"what": thing, "name": name}, "")) != "":
+                return answer
+        things = [thing for _name, thing in places]
+        return f"Off your {places[0][0]} list: {' and '.join([', '.join(things[:-1]), things[-1]] if things[1:] else things)}."
+
+    def _day_off(self, named: str) -> str | None:
+        """All reminders of one day. One that repeats only skips that day, and comes again."""
+        ctx, day = self.app.executor.context(), parse_day(named, city_today())
+        near = f"{named}, {day:%A}" if named in ("today", "tomorrow") else f"on {day:%A %-d %B}"
+        found = [(at, each) for at, each in self._on_day(day, ctx) if not str(each["message"]).startswith("The timer for ")]
+        if not found:
+            return f"No reminder is set {'for ' + named if named in ('today', 'tomorrow') else near}."
+        if len(found) > 5:
+            return None
+        told_ = "; ".join(f"{'the alarm' if each.get('alarm') else each['message']} at {at:%H:%M}{', only that day' if each.get('every') else ''}" for at, each in found)
+        if not self._really(f"Cancel {'this one' if len(found) == 1 else f'these {len(found)}'} {near}: {told_}. Shall I?"):
+            return "I left them as they are."
+        for index, (_at, each) in enumerate(found):
+            if (answer := self._now("reminder.cancel", {"what": str(each["id"]), **({"only": day.isoformat()} if each.get("every") else {})}, "")) != "":
+                return f"Only {index} of {len(found)} are cancelled. {answer or 'The next one needs a yes on the screen.'}"
+        return f"Cancelled {near}: {'; '.join(('the alarm' if each.get('alarm') else str(each['message'])) for _at, each in found)}."
+
+    def _on_day(self, day: date, ctx: Any) -> list[tuple[datetime, dict[str, Any]]]:
+        """The reminders and alarms that come on that day, with their time there."""
+        found = []
+        for each in _coming(ctx):
+            with suppress(JobError):  # it does not come on that day
+                at = datetime.fromisoformat(_one_time(ctx, {"only": day.isoformat()}, each) or each["at"]).astimezone()
+                if at.date() == day:
+                    found.append((at, each))
+        return sorted(found, key=lambda pair: pair[0])
+
     def _call_all_off(self, rows: list[dict[str, Any]]) -> str:
         """Each of them is named in the question."""
         named = [f"{'the alarm' if each['title'] == 'Alarm' else each['title']}, {'with all its times' if each['repeats'] else _told(each['at'].astimezone(timezone.utc).isoformat())}" for each in rows]
@@ -2313,16 +2349,10 @@ class Talk:
         """The alarms of that day do not ring, and those that repeat come again. `one`: "the alarm", as if there were only one."""
         ctx, day = self.app.executor.context(), parse_day(named, city_today())
         near = f"{named}, {day:%A}" if named in ("today", "tomorrow") else f"on {day:%A %-d %B}"
-        found = []
-        for each in _coming(ctx):
-            if each.get("alarm"):
-                with suppress(JobError):  # it does not ring on that day
-                    at = datetime.fromisoformat(_one_time(ctx, {"only": day.isoformat()}, each) or each["at"]).astimezone()
-                    if at.date() == day:
-                        found.append((at, each))
+        found = [(at, each) for at, each in self._on_day(day, ctx) if each.get("alarm")]
         if not found:
             return f"No alarm is set for {named}." if named in ("today", "tomorrow") else f"No alarm is set {near}."
-        times = " and ".join(f"{at:%H:%M}" for at, _each in sorted(found, key=lambda pair: pair[0]))
+        times = " and ".join(f"{at:%H:%M}" for at, _each in found)
         if one and len(found) > 1:
             return f"{len(found)} alarms ring {near}: {times}. For none of them, say: no alarm {named}."
         for _at, each in found:

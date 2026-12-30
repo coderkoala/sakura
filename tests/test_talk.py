@@ -1323,6 +1323,34 @@ class AtOnceTests(TalkCase):
                         self.talk("No alarm tomorrow.", undo, "Goodbye.", session=session).converse()
                         self.assertEqual((ring(), session.asked), (before, []), self.mouth.spoken)
 
+    def test_the_time_of_the_new_reminder_is_told_and_not_of_one_with_the_same_words(self):
+        talking = self.talk(session=Session())
+        for when, told in (("tomorrow at three", "tomorrow at 3 PM"), ("tomorrow at five", "tomorrow at 5 PM"), ("tomorrow at four", "tomorrow at 4 PM")):
+            self.assertEqual(talking.answer(f"Remind me to call the bank {when}."), f"I will remind you {told}: Call the bank.")
+
+    def test_all_reminders_of_one_day(self):
+        tomorrow, after = (city_today() + timedelta(days=each) for each in (1, 2))
+        for message, when, more in (("Call the bank", f"{tomorrow} 15:00", {}), ("Take vitamins", f"{tomorrow} 08:00", {"every": "day"}), ("Water the plants", f"{after} 09:00", {})):
+            self.app.executor.execute("reminder.set", {"message": message, "when": when, **more}, actor="user", source="cli", ctx=self.app.executor.context())
+        coming = lambda: sorted((each["due_at"], each["payload"]["message"]) for each in self.app.jobs.list("scheduled"))
+        before = coming()
+        self.talk("Cancel my reminders for tomorrow.", "No.", "Goodbye.", session=Session()).converse()
+        self.assertEqual(coming(), before)
+        self.assertIn(f"Cancel these 2 tomorrow, {tomorrow:%A}: Take vitamins at 08:00, only that day; Call the bank at 15:00. Shall I?", " ".join(self.mouth.spoken))
+        self.talk("Clear tomorrow's reminders.", "Yes.", "Goodbye.", session=Session()).converse()
+        self.assertEqual([each[1] for each in coming()], ["Take vitamins", "Water the plants"])
+        self.assertTrue(all(datetime.fromisoformat(each[0]).astimezone().date() == after for each in coming()))
+        self.talk("Undo that.", "Yes.", "Goodbye.", session=Session()).converse()
+        self.assertEqual(self.talk(session=Session()).answer("Cancel my reminders for today."), "No reminder is set for today.")
+
+    def test_two_things_come_off_a_list(self):
+        talking = self.talk(session=Session())
+        talking.answer("Add milk, bread and eggs to the shopping list.")
+        self.assertEqual(talking.answer("Take bread and eggs off the shopping list."), "Off your Shopping list: bread and eggs.")
+        self.assertIn("Undone", talking._at_once("Undo that."))
+        self.assertEqual(talking.answer("I bought milk, bread and eggs."), "Off your Shopping list: milk, bread and eggs.")
+        self.assertEqual(talking.session.asked, [])
+
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):
             with self.subTest(text):
