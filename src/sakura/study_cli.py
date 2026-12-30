@@ -10,16 +10,17 @@ from typing import Any
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
 from .contacts import city_today
+from .exams import exam_lines, exams, explained
 from .records import RecordError, parse_day
 from .study import AT_ONCE, add, answered, cards, decks, due, from_file, given_out, plan, take_in
 
-WHAT = ("make", "add", "decks", "plan", "import", "export")
+WHAT = ("make", "explain", "add", "decks", "plan", "import", "export")
 
 
 def add_parser(sub: Any) -> None:
-    sp = sub.add_parser("study", help="learn with cards: alone, what is due; `study make notes.pdf` drafts cards from your notes; add, decks, plan, import, export")
-    sp.add_argument("what", nargs="?", help="a deck to learn, or make, add, decks, plan, import, export")
-    sp.add_argument("rest", nargs="*", help="make FILE; add QUESTION ANSWER; plan DECK DAY; import FILE; export FILE")
+    sp = sub.add_parser("study", help="learn with cards: alone, what is due; `study make notes.pdf` drafts cards from your notes; `study explain notes.pdf` finds what you leave out; add, decks, plan, import, export")
+    sp.add_argument("what", nargs="?", help="a deck to learn, or make, explain, add, decks, plan, import, export")
+    sp.add_argument("rest", nargs="*", help="make FILE; explain FILE; add QUESTION ANSWER; plan, or plan DECK DAY; import FILE; export FILE")
     sp.add_argument("--deck", default="", help="which deck, such as biology")
     sp.add_argument("--number", type=int, default=0, help="how many cards")
     sp.add_argument("--yes", action="store_true", help="for make: keep all drafts without asking")
@@ -103,10 +104,42 @@ def make(app: SakuraApp, args: Any) -> int:
     return 0
 
 
+def explain(app: SakuraApp, args: Any) -> int:
+    path = Path(args.rest[0]).expanduser()
+    if sys.stdin.isatty():
+        print("Explain it from memory, as if to a friend. An empty line ends it.")
+    said = []
+    while line := _next_line():
+        said.append(line)
+    print("Comparing it with your notes ...", file=sys.stderr)
+    found = explained(app, path, "\n".join(said))
+    if args.json:
+        _emit_json(found)
+        return 0
+    if not found:
+        print("I could not find the points of your notes for this. Is it the right file?")
+        return 1
+    for wanted, title in (("yes", "You had this:"), ("wrong", "Your notes say this differently:"), ("no", "You left this out:")):
+        if points := [each for each in found if each["said"] == wanted]:
+            print(f"\n{title}")
+            for each in points:
+                print(_shown(each["point"], "- ") + ("" if wanted == "yes" else f"\n{_shown('“' + each['quote'] + '”', '  ')}"))
+    good = sum(each["said"] == "yes" for each in found)
+    print(f"\n{good} of {len(found)} points." + (" You could teach this. 🌸" if good == len(found) else " Read those passages, then explain it once more."))
+    return 0
+
+
+def _next_line() -> str:
+    try:
+        return input().strip()
+    except EOFError:
+        return ""
+
+
 def _cmd_study(app: SakuraApp, args: Any) -> int:
     try:
         what, rest, today = args.what, args.rest, city_today()
-        if what in ("make", "import", "export") and len(rest) != 1:
+        if what in ("make", "explain", "import", "export") and len(rest) != 1:
             raise RecordError(f"which file? sakura study {what} FILE")
         if what == "make":
             return make(app, args)
@@ -123,9 +156,13 @@ def _cmd_study(app: SakuraApp, args: Any) -> int:
             else:
                 print("\n".join(f"{each['deck']}: {each['cards']} cards, {each['due']} due, {each['new']} new, {each['safe']} known for good" for each in found) or "No cards yet. sakura study make notes.pdf")
             return 0
+        if what == "explain":
+            return explain(app, args)
+        if what == "plan" and len(rest) < 2:
+            found = {"exams": exams(app.records, today, " ".join(rest))}
+            _emit_json(found) if args.json else print("\n".join(exam_lines(found)))
+            return 0
         if what == "plan":
-            if len(rest) < 2:
-                raise RecordError("which deck, and when is the exam? sakura study plan biology 2027-02-14")
             found = plan(app.records, " ".join(rest[:-1]), parse_day(rest[-1], today))
             if args.json:
                 _emit_json(found)

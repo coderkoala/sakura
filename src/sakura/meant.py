@@ -35,6 +35,8 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"^i(?: still)?(?:'ve| have)(?: got)? (?:\d+|two|three|four|five|six|ten|a dozen) .*\b(?:in|on) (?:the|my|a) \w+|\bdown to (?:one|two|\d+)\b", ("records.stock_in",)),
     (r"^i(?:'ve| have)?(?: just)? (?:used|soldered in) (?:up )?(?:\d+|one|two|three|four|five|six|ten|the last|a|an)\b", ("records.stock_out",)),
     (r"\bwhat (?:should|do|must) i (?:have to |need to )?buy\b|\brunning low\b|\brun low\b", ("records.stock", "todo.board")),
+    (r"\bstudy plan\b|\b(?:exam|finals?|midterms?)\b.*\b(?:on|in|next|tomorrow)\b|^i have an? (?!blood|medical|driving|eye|hearing|covid|urine)(?:\w+ ){0,3}test (?:on|in|next|tomorrow)\b|\bwhat (?:should|do) i (?:have to )?(?:study|learn|revise)\b", ("review.plan", "records.add")),
+    (r"\bquiz me\b|\btest me on\b|\b(?:stop|end|finish) the quiz\b", ("review.cards", "review.answered")),
     (r"\b(?:make|create|add|write)\b.*\b(?:flash ?)?cards?\b(?=.*(?:\?|\babout\b|\bfrom\b|\bfor\b))", ("records.add", "review.cards")),
     (r"\b(?:shopping|to buy|grocer|we're out of|we are out of|run out of)", ("todo.board_add", "todo.board")),
     (r"\b(?:what does|what is in|what's in|summari[sz]e|read(?: me)?|sum up)\b.*\b(?:file|document|pdf|contract|letter|invoice|paper|report)\b", ("files.read",)),

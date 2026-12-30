@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 270 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 272 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -463,8 +463,10 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `review.cards` | The user's cards for learning: how many are due in which deck, and the next ones with their answers. To quiz the user, ask one at a time, never show the answer first, and wait for theirs. How it went is kept by `sakura study`. To make a card, `records.add`: kind fact, the question as title, fields {"answer": ..., "deck": ...}; several cards go into one plan. | `deck` | read | no |
+| `review.answered` | Keep how a quiz on the user's own cards went, so that each card comes back at the right time. Call it ONCE, at the end of the quiz or when the user stops, with all cards that were asked. | `knew`, `missed` | modify | model |
+| `review.cards` | The user's cards for learning: how many are due in which deck, and the next ones with their answers. To quiz the user, ask one at a time, never show the answer first, and wait for theirs. At the end call `review.answered` once with the `card` numbers. To make a card, `records.add`: kind fact, the question as title, fields {"answer": ..., "deck": ...}; several cards go into one plan. | `deck` | read | no |
 | `review.memory` | Remembered notes that are double, end soon or lost their project. |  | read | no |
+| `review.plan` | The user's study plan up to an exam: what to learn today, the topics that are left with their days, how many are done. For a new exam use `records.add`: kind exam, due the date, fields {"steps": [its topics], "minutes": a day}; ask for the topics or propose some. A topic is ticked off with `records.log`. | `exam` | read | no |
 | `review.reminders` | Which reminders get done, put off or closed, and which to drop. |  | read | no |
 | `review.weekly` | Build a weekly review of local goals, commitments, waiting replies, renewals, captures, watchers and calendar. | `on` | read | no |
 

@@ -68,6 +68,8 @@ class Kind:
     closes: bool = False  # an entry finishes the record
 
 
+STEPS = ("checklist", "packing", "exam")  # an entry ticks one step off
+
 F = Field
 KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     # time and habits
@@ -132,6 +134,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("decision", "mind", "what you decided and why, to look at again", (F("why", "the reasons", required=True), F("project", "which project")), first_after="90d", done="looked at"),
     Kind("lesson", "mind", "something learned, or a mistake and what it taught", (F("lesson", "what to do next time", required=True), F("about", "a few key words")), settles=False),
     Kind("fact", "mind", "something to remember for good", (F("answer", "the answer", required=True), F("deck", "which cards it belongs to, such as biology"), F("source", "where it is from")), rule="ladder", done="answered", unit="1 when you knew it, 0 when not"),
+    Kind("exam", "mind", "an exam or test to study for, on its date. Its steps are the topics to learn, spread over the days by `review.plan`; an entry ticks one off. The brief names the topic of the day, so it needs no reminder unless the user asks for one",
+         (F("steps", "the topics", "list", True), F("minutes", "how long to study each day", "number"), F("deck", "its cards")), settles=False, needs_date=True, done="learned"),
     Kind("highlight", "mind", "a passage worth seeing again", (F("text", "the passage", required=True), F("source", "where it is from")), rule="ladder", done="seen"),
     Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number"), F("summary", "in short")), settles=False, done="read up to", unit="page"),
     Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
@@ -464,7 +468,7 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         change = (numbers[0]["value"] - numbers[1]["value"]) / abs(numbers[1]["value"]) * 100
         out["change_percent"] = round(change, 1)
         out["worse"] = (change if fields.get("better", "lower").lower() != "higher" else -change) > 5
-    if kind.id in ("checklist", "packing"):
+    if kind.id in STEPS:
         ticked = {int(each["value"]) for each in numbers}
         out["steps_left"] = [f"{number}. {text}" for number, text in enumerate(fields["steps"], 1) if number not in ticked]
     if kind.id == "stay":
@@ -640,7 +644,7 @@ class RecordStore:
         if item["closed_at"]:
             raise RecordError(f"#{item['id']} is closed. To open it again: sakura records reopen {item['id']}")
         kind = KINDS[item["kind"]]
-        if kind.id in ("checklist", "packing"):
+        if kind.id in STEPS:
             value = step_of(item, value if value not in (None, "") else note)
         number = None if value in (None, "") else _number(value, "the number")
         date_of = parse_day(on, day) if on else day
@@ -791,7 +795,14 @@ def also_due(ctx: CapabilityContext, today: date, days: int | None) -> list[str]
     lines = [text for _, text in sorted(found)]
     if getattr(ctx, "records", None) is not None and (cards := due_line(ctx.records, today)):
         lines.append(cards)
-    return lines
+    return lines + (exam_lines(ctx.records, today) if getattr(ctx, "records", None) is not None else [])
+
+
+def exam_lines(store: Any, today: date) -> list[str]:
+    """What is to be learned today, for each exam to come."""
+    from .exams import exams, for_today
+
+    return [for_today(each) for each in exams(store, today)]
 
 
 def due_line(store: Any, today: date | None = None) -> str:
@@ -872,7 +883,7 @@ def _looks(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
 
 # What a model calls a field, and what it is called here. Each refusal is seconds of silence for somebody who speaks.
 OTHER_NAMES = {
-    "who": ("person", "name", "contact", "friend", "lender", "borrower", "debtor", "creditor", "recipient", "whom"), "needs": ("parts", "components", "materials", "material", "part list", "parts list", "bill of materials", "bom"), "steps": ("items", "things", "contents", "list", "entries", "todo"),
+    "who": ("person", "name", "contact", "friend", "lender", "borrower", "debtor", "creditor", "recipient", "whom"), "needs": ("parts", "components", "materials", "material", "part list", "parts list", "bill of materials", "bom"), "steps": ("topics", "topic", "chapters", "subjects", "syllabus", "items", "things", "contents", "list", "entries", "todo"),
     "file": ("receipt", "document", "photo", "certificate", "paper", "invoice"), "bought": ("purchased", "purchase_date", "bought_on", "date_bought", "date"), "shop": ("store", "seller", "vendor", "retailer"),
     "place": ("location", "where", "room", "clinic", "destination", "city", "holder", "kept_by", "with"), "amount": ("price", "cost", "sum", "total", "value", "balance", "goal"), "price": ("cost", "amount", "value"), "client": ("customer", "who", "company"),
     "carrier": ("courier", "company"), "number": ("tracking", "tracking_number", "tracking_id"), "from": ("start", "start_date", "arrival", "begin"), "until": ("end", "end_date", "departure", "to"),
@@ -1073,7 +1084,7 @@ def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     if item["kind"] == "reading" and args.get("value"):
         args = _pages(args, item)
         return {"mutates": True, "effect": f"note that you are on page {args['value']} of {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
-    if item["kind"] in ("checklist", "packing"):
+    if item["kind"] in STEPS:
         number = _guard(lambda: step_of(item, args.get("value") or args.get("note") or ""))
         return {"mutates": True, "effect": f"tick {item['fields']['steps'][number - 1]!r}, step {number}, off #{item['id']} {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
     if item["kind"] == "saving" and args.get("value") not in (None, ""):
@@ -1113,7 +1124,12 @@ def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         except CapabilityError:
             _store(ctx).delete(made["id"])
             raise
-    return {"item": _guard(lambda: _store(ctx).log(args["what"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
+    item = _guard(lambda: _store(ctx).log(args["what"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))
+    if item["kind"] == "exam" and item["due_on"] >= city_today().isoformat():  # the days have moved, and the model still remembers the old ones
+        from .exams import look
+
+        return {"item": item, "plan": look(_store(ctx), item, city_today())["plan"]}
+    return {"item": item}
 
 
 def _kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:

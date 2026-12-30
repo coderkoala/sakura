@@ -132,7 +132,7 @@ class WorkshopTests(unittest.TestCase):
         w.put_in(self.store, ["2 ESP32"], "box")
         self.assertIn("To buy: 1 pump", command("build", "new", "waterer", "--needs", "1 ESP32", "1 pump")[1])
         self.assertIn("one leg smoked", command("build", "log", "waterer", "one", "leg", "smoked")[1])
-        self.assertIn("finished, after 1 days", command("build", "done", "waterer")[1])
+        self.assertIn("finished, after 1 day and 1 diary entry.", command("build", "done", "waterer")[1])
         self.assertEqual(command("build", "show", "waterer")[0], 1)
 
 

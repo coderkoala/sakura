@@ -100,7 +100,8 @@ def _cmd_build(app: SakuraApp, args: Any) -> int:
                 item = store.log(item["id"], note=" ".join(args.text))
             elif command == "done":
                 store.close(item["id"])
-                print(f"{item['title']} is finished, after {(city_today() - city_today().fromisoformat(item['created_at'][:10])).days + 1} days and {item['entries']} diary entries. Well done.")
+                days, entries = (city_today() - city_today().fromisoformat(item["created_on"])).days + 1, item["entries"]
+                print(f"{item['title']} is finished, after {days} day{'s' if days != 1 else ''} and {entries} diary entr{'ies' if entries != 1 else 'y'}. Well done.")
                 return 0
             print(_show(app, item))
         return 0

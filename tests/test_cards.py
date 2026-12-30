@@ -44,6 +44,7 @@ ASKED = {
     "sound.output": {"name": "speakers"},
     "files.copy": {"path": "~/Documents/a.txt", "folder": "~/Downloads"},
     "files.to_pdf": {"path": "~/Documents/a.txt"},
+    "review.answered": {"knew": ["Capital of Bhutan?"]},
     "records.stock_in": {"what": ["12 ESP32 boards", "40 10k resistors"], "place": "blue drawer"},
     "records.stock_out": {"what": ["3 M3 screws"]},
     "pictures.make": {"words": "a tea house on a green hill, watercolour"},
@@ -192,6 +193,7 @@ class CardTests(LibraryCase):
         app = self.app
         app.records.add("repo", "Atlas", fields={"path": str(repo)})
         app.records.add("bill", "Internet", fields={"amount": 1500}, due="+3d")
+        app.records.add("fact", "Capital of Bhutan?", fields={"answer": "Thimphu", "deck": "geography"})
         app.records.add("habit", "Run")
         app.records.log(app.records.add("part", "M3 screws")["id"], value=20)
         app.executor.execute("time.every", {"wants": ["tasks"], "at": "08:00", "days": "day"}, actor="user", source="deterministic")

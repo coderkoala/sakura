@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "I have a chemistry exam on 20 January: acids, salts and metals" makes a study plan that stays, in the brief too, and spreads itself anew when you miss a day. `sakura study explain notes.pdf` shows what you leave out when you explain a subject. A quiz in a conversation now counts for your cards.
 - Every `sakura` command starts a quarter faster: 0.27 instead of 0.37 seconds on a laptop.
 - "Make three flashcards: ..." makes them. "I have 2 rolls of solder, tell me when I'm down to one" counts them, and "what should I buy?" knows what has run low.
 - New: a workshop. "I have 40 10k resistors in the blue drawer", "I used 3 of them for the plant waterer", "what do I still need for it?" (`sakura parts`, `sakura build`, with a diary for each project), and `sakura filament model.stl` says how much filament a 3D model takes.

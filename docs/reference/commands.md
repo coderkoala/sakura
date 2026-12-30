@@ -145,7 +145,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`slot`](#sakura-slot) | free time for a task before a day: sakura slot 45 tax form --by friday; --take 1 puts it into the calendar |
 | [`spending`](#sakura-spending) | read-only spending summary from local captured expenses, grouped by currency |
 | [`status`](#sakura-status) | local system status (read-only) |
-| [`study`](#sakura-study) | learn with cards: alone, what is due; `study make notes.pdf` drafts cards from your notes; add, decks, plan, import, export |
+| [`study`](#sakura-study) | learn with cards: alone, what is due; `study make notes.pdf` drafts cards from your notes; `study explain notes.pdf` finds what you leave out; add, decks, plan, import, export |
 | [`take`](#sakura-take) | entries of a weight, a run or a habit from a CSV file; shows first, --yes keeps them |
 | [`talk`](#sakura-talk) | talk with Sakura: she listens until you say goodbye; --once for one question, as for a shortcut |
 | [`tasks`](#sakura-tasks) | durable multi-step typed capability tasks |
@@ -3249,12 +3249,12 @@ Local system status (read-only).
 
 ## `sakura study`
 
-Learn with cards: alone, what is due; `study make notes.pdf` drafts cards from your notes; add, decks, plan, import, export.
+Learn with cards: alone, what is due; `study make notes.pdf` drafts cards from your notes; `study explain notes.pdf` finds what you leave out; add, decks, plan, import, export.
 
 | Argument | Meaning |
 | --- | --- |
-| `[WHAT]` | a deck to learn, or make, add, decks, plan, import, export |
-| `[REST] ...` | make FILE; add QUESTION ANSWER; plan DECK DAY; import FILE; export FILE |
+| `[WHAT]` | a deck to learn, or make, explain, add, decks, plan, import, export |
+| `[REST] ...` | make FILE; explain FILE; add QUESTION ANSWER; plan, or plan DECK DAY; import FILE; export FILE |
 | `--deck DECK` | which deck, such as biology |
 | `--number NUMBER` | how many cards |
 | `--yes` | for make: keep all drafts without asking |

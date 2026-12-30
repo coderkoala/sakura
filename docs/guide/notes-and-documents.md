@@ -189,4 +189,8 @@ What you know comes back after 3 days, then after 7, 16, 35 and more. What you m
 
 By hand: `sakura study add "Capital of Bhutan?" Thimphu --deck geography`. `sakura study decks` shows how far you are. `sakura study import deck.txt` reads a text export of Anki or a table with two columns, and `sakura study export cards.txt` writes a file for Anki.
 
-In a conversation: "Explain glycolysis, then quiz me on my biology cards." How you did is only kept by `sakura study`.
+In a conversation: "Explain glycolysis, then quiz me on my biology cards." At the end she asks once whether to keep how you did, and the cards come back at the right time.
+
+**Up to an exam.** Say "I have a chemistry exam on 20 January: acids, salts, metals and gases, 40 minutes a day". She spreads the topics over the days and keeps the last fifth of them for going over it again. "What should I study today?" or `sakura study plan` shows the plan, and the daily brief has a line for it. Say "I learned acids" when a topic is done. A missed day is no drama: the rest is spread anew.
+
+**Explain it back.** `sakura study explain lecture4.pdf` lets you explain a subject from memory. Then she compares it with your notes and shows what you left out and what your notes say differently, each with the passage from your file. Points without such a passage are dropped. She compares with the one part of a long file that fits best, and the small model can misjudge a point, so trust the passage more than the verdict.

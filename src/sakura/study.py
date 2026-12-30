@@ -169,7 +169,7 @@ def card_look(store: Any, deck: str, today: date) -> dict[str, Any]:
         raise RecordError(f"there is no deck {deck!r}. The decks: {', '.join(each['deck'] for each in decks(store, today)) or 'none yet'}")
     waiting = due(store, deck, today)
     return {"due": len(waiting), "decks": [each for each in decks(store, today) if not deck or each["deck"].lower() == deck.lower()],
-            "next": [{"question": each["title"], "answer": each["fields"]["answer"], "deck": deck_of(each)} for each in waiting[:8]]}
+            "next": [{"card": each["id"], "question": each["title"], "answer": each["fields"]["answer"], "deck": deck_of(each)} for each in waiting[:8]]}
 
 
 def card_lines(output: dict[str, Any]) -> list[str]:
