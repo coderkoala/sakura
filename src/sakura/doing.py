@@ -300,7 +300,8 @@ def _fitting(ctx: CapabilityContext, what: str) -> list[dict[str, Any]]:
         return [each for each in rows if words and words <= set(re.findall(r"[^\W_]+", f"{each['message']} {more(each)}".casefold()))]
 
     near = {city_today(): "today", city_today() + timedelta(days=1): "tomorrow"}
-    return [each for each in rows if each["id"] == what.strip()] or named(lambda each: "") or named(lambda each: f"{near.get(datetime.fromisoformat(each['at']).astimezone().date(), '')} {_local(each['at'])}")
+    alarms = [each for each in rows if each.get("alarm")] if words & {"alarm", "wake"} and len(what.split()) <= 8 else []  # "wake me at seven every weekday", when there is only one
+    return [each for each in rows if each["id"] == what.strip()] or named(lambda each: "") or named(lambda each: f"{near.get(datetime.fromisoformat(each['at']).astimezone().date(), '')} {_local(each['at'])}") or (alarms if len(alarms) == 1 else [])
 
 
 def _telling_words(what: str) -> set[str]:
@@ -421,8 +422,8 @@ def _put_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     args = {**_whole_rhythm(ctx, args, old), "no_holidays": bool(old.get("no_holidays"))}
     if args.get("every"):
         between = f" between {' and '.join(hours)}" if (hours := _hours(args)) else ""
-        return {"mutates": True, "effect": f"change {old['message']!r}, which comes {'every ' + old['every'] if old.get('every') else 'once'}, to every {often(args['every'])}{between}, next on {_local(_other_rhythm(ctx, args, old))}"}
-    return {"mutates": True, "effect": f"move the reminder {old['message']!r} {_which_time(ctx, args, old)} to {_local(_moved_to(ctx, args, old))}"}
+        return {"mutates": True, "effect": f"change {old['message']!r}, which comes {'every ' + old['every'] if old.get('every') else 'once'}, to every {often(args['every'])}{' except on public holidays' if old.get('no_holidays') else ''}{between}, next on {_local(_other_rhythm(ctx, args, old))}"}
+    return {"mutates": True, "effect": f"move the reminder {old['message']!r} {_which_time(ctx, args, old)} to {_local(_moved_to(ctx, args, old))}{', still not on public holidays' if old.get('no_holidays') and not args.get('only') else ''}"}
 
 
 def _put(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -449,7 +450,7 @@ def _put(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 
 def _put_said(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
     then = f" After that it goes on every {output['every']}, from {_local(output['then'])}." if output.get("then") else ""
-    return f"{'The alarm rings' if _jobs(ctx).get(output['id'])['payload'].get('alarm') else 'I will remind you'} {'every ' + output['every'] + ', next ' if output.get('every') and not then else ''}on {_local(output['at'])}: {output['message']}{'.' if then else ''}{then}"
+    return f"{'The alarm rings' if _jobs(ctx).get(output['id'])['payload'].get('alarm') else 'I will remind you'} {'every ' + output['every'] + ', next ' if output.get('every') and not then else ''}on {_local(output['at'])}: {output['message']}{'.' if then else ''}{then}{'. It still leaves out the public holidays' if _jobs(ctx).get(output['id'])['payload'].get('no_holidays') and not then else ''}"
 
 
 def _was_put(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -674,6 +675,8 @@ def _off_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, An
 
 
 def _list_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    if ctx.actor == "model" and re.fullmatch(r"(?:my |the )?(?:(?:to[ -]?do|task)s?(?: list)?)", args["name"].strip(), re.I) and list_meant(SimpleNamespace(db=ctx.records.db), args["name"]) is None:
+        raise CapabilityError("a task is no thing on a list: use records.add with kind=task and the task as its title, one call for each")
     try:
         name = board(SimpleNamespace(db=ctx.records.db), args["name"])["name"]
     except DeviceError as exc:

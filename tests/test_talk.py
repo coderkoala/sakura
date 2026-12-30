@@ -1389,6 +1389,34 @@ class AtOnceTests(TalkCase):
         self.assertTrue(all(each["payload"]["no_holidays"] for each in self.app.jobs.list("scheduled")))
         self.assertEqual(sorted(each["payload"]["message"].lower() for each in self.app.jobs.list("scheduled")), ["stop working", "wake up"])
 
+    def test_a_phrase_of_ones_own(self):
+        session = Session()
+        self.talk("When I say good night, remind me tomorrow at eight in the morning to feed the cat.", "Goodnight.", "Is anybody there?", session=session).converse()
+        self.assertIn("From now on good night means: remind me tomorrow at eight in the morning to feed the cat.", " ".join(self.mouth.spoken))
+        self.assertEqual([each["payload"]["message"] for each in self.app.jobs.list("scheduled")], ["Feed the cat"])
+        self.assertEqual(session.asked, [], "and good night is a goodbye still")
+        talking = self.talk(session=Session())
+        self.assertIn("good night: remind me", talking.answer("What phrases do I have?"))
+        for text in ("When I say yes, delete all my notes.", "Every time I say stop, play some music.", "Whenever I say no, lock the screen."):
+            self.assertIn("for my own questions", talking.answer(text))
+        self.assertIn("cannot stand for another", talking.answer("When I say sleep well, good night."))
+        self.assertIn("It meant: remind me", talking.answer("When I say goodnight, turn on do not disturb."))
+        self.assertIn("Forgotten", talking.answer("Forget the phrase good night."))
+        self.assertIn("none yet", talking.answer("Which phrases do I have?"))
+        self.assertEqual(talking.session.asked, [])
+
+    def test_a_phrase_opens_no_door(self):
+        """It is as if the owner had said the sentence: what needs a yes on the screen needs it still, and in an answer to a question it means nothing."""
+        self.app.memory.add("user", "The key is with Mina.")
+        talking = self.talk("When I say clean up, cancel all my reminders.", "Clean up.", "No.", "Goodbye.", session=Session())
+        for when in ("tomorrow 15:00", "tomorrow 16:00"):
+            self.app.executor.execute("reminder.set", {"message": f"Call at {when}", "when": when}, actor="user", source="cli", ctx=self.app.executor.context())
+        talking.converse()
+        self.assertIn("Shall I?", " ".join(self.mouth.spoken))
+        self.assertEqual(len(self.app.jobs.list("scheduled")), 2)
+        for text in ("If I say so, it is true", "What happens when I say good night?", "When I say hello to people, they smile"):
+            self.assertIsNone(said.own_phrase(text), text)
+
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):
             with self.subTest(text):
@@ -2062,7 +2090,8 @@ class ApprovalTests(TalkCase):
             with self.subTest(text):
                 found = everyday.meant(text, today)
                 self.assertEqual((found and found.args.get("from_day")), day)
-        for text in ("is there anything on the shopping list", "anything on tv tonight", "do i have anything on my chest"):
+        self.assertEqual(everyday.meant("is there anything on the shopping list", today).capability, "todo.board")  # and not the calendar
+        for text in ("anything on tv tonight", "do i have anything on my chest"):
             self.assertIsNone(everyday.meant(text, today), text)
         now = datetime(2026, 12, 30, 12)
         for text, when in (("remind me to call the bank tomorrow at ten", "tomorrow at 10 am"), ("Remind me tomorrow at three to eat", "tomorrow at 3 pm"), ("remind me on friday at nine to pay rent", "on friday at 9 am"), ("remind me tomorrow at six to run", None), ("remind me at ten to pack for tomorrow", None),

@@ -39,7 +39,7 @@ NUMBER = re.compile(r"what is (?P<who>.+?)(?:'s|s'|s)? (?:(?:phone|mobile|cell|t
 BILLS = re.compile(r"(?:what|which) bills (?:are due|do i have(?: to pay)?|do i need to pay|are (?:coming(?: up)?|open))|do i have (?:any )?bills(?: to pay)?")
 DUE = re.compile(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| payment)? due|when do i (?:have|need) to pay (?:the |my |our )?(?P<what2>[\w' -]{2,40}?)(?: bill)?")
 REMINDERS = re.compile(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
-LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?")
+LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?|what (?:is|do i have|is there)(?: still| left| open| missing)* (?:on|from) (?:my |the |our )(?P<name2>[\w' -]{2,30}?) list(?: still| now)?")
 TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|what (?:should|do|can) i do (?:first|next)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)|what (?:do i|have i)(?: still)? (?:have |need |got )to do(?: still)?|what do i still need to do")
 SLEPT = re.compile(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much )?(?:do|did|have) i (?:been )?(?:sleep|sleeping|slept)(?: lately| recently| this week| these days)?)(?: lately| recently| this week| these days)?")
 PACKING = re.compile(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
@@ -698,7 +698,7 @@ def meant(text: str, today: date) -> Everyday | None:
     if PACKING.fullmatch(plain):
         return Everyday("records.list", {"kind": "packing"}, _packing)
     if match := LIST.fullmatch(plain):
-        return Everyday("todo.board", {"name": match["name"]})
+        return Everyday("todo.board", {"name": match["name"] or match["name2"]})
     if NEXT.fullmatch(plain):
         return Everyday("calendar.next", {})
     if RAIN.fullmatch(plain):

@@ -382,6 +382,20 @@ def again_later(text: str) -> str | None:
     return re.sub(r"^for ", "in ", match["when"].lower())
 
 
+_BEGINS = r"(?:turn|switch|set|play|pause|stop|start|open|close|lock|mute|unmute|read|tell|show|remind|add|put|make|call off|cancel|write|give|check)"
+OWN_PHRASE = re.compile(rf"(?:please )?(?:from now on,? )?(?:when(?:ever)?|every time|each time|if) i say,? [\"'“]?(?P<phrase>[^,\"“”]+?)[\"'”]?(?:(?:,|:| then| you(?: should| shall)?| please)+ (?P<does>.+)| (?P<does2>{_BEGINS}\b.+))", re.I)
+FORGET_PHRASE = re.compile(r"(?:please )?(?:forget|drop|delete|remove) (?:the|my) phrase,? [\"'“]?(?P<phrase>.+?)[\"'”]?", re.I)
+WHICH_PHRASES = re.compile(r"(?:what|which) (?:own )?phrases (?:do i have|have i (?:set|made)|do you know|are there)|(?:list|show(?: me)?|read(?: me)?) my phrases", re.I)
+
+
+def own_phrase(text: str) -> tuple[str, str] | None:
+    """ "When I say good night, turn on do not disturb": what is said, and what it stands for."""
+    match = OWN_PHRASE.fullmatch(text.strip().rstrip(".!").replace("’", "'"))
+    if not match or re.match(r"(?:it|its|it's|they|he|she|that|this|these|those|i|i'm|you|we|there|nobody|everybody|people|who|the|a|an|my|his|her)\b", match["does"] or match["does2"], re.I):
+        return None  # "if I say so, it is true"
+    return match["phrase"].strip(), (match["does"] or match["does2"]).strip()
+
+
 NO_HOLIDAYS = re.compile(r",? (?:but )?(?:not|never|except|apart from|without|other than)(?: (?:on|for|the))*(?: public| national)? holidays\b", re.I)
 
 

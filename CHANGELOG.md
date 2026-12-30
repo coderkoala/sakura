@@ -16,6 +16,9 @@
 - "I want to save 50000 rupees for a new laptop by June" and "I put 5000 aside for the laptop": she keeps count, and tells what is missing and how much a month that is. It is a record of its own, `saving`. It became a budget before, which is the most that may be spent.
 - "Wake me at seven every weekday except on public holidays": a reminder or alarm that repeats can leave out the public holidays of Nepal, by the official list and only those for everybody. She names the next one it leaves out. A date that is only expected does not count.
 - "Every day at eight in the morning remind me to take my vitamins": the time can come first.
+- Phrases of your own: "When I say good night, turn on do not disturb". It is as if you had said the sentence: she asks where she always asks. "What phrases do I have?" and "forget the phrase good night". The model cannot make one.
+- "What's still open on the party list?" reads the list.
+- "Add pay the rent to my tasks and tell me how much I spent" makes a task. It could make a list with the name Tasks.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

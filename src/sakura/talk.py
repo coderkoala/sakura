@@ -114,6 +114,11 @@ WITHOUT_A_MODEL = {
 }
 
 
+def _as_one(text: str) -> str:
+    """ "Good night" is also heard as "goodnight"."""
+    return words(text).replace(" ", "")
+
+
 def words(text: str) -> str:
     """Lower case, without punctuation: for comparing."""
     return " ".join(re.sub(r"[^\w' ]+", " ", text.lower().replace("’", "'")).split())
@@ -1416,6 +1421,9 @@ class Talk:
         text = re.sub(r"^(stop|pause)p?e?d(?= the (?:music|song|video)[.!]?$)", r"\1", text, flags=re.IGNORECASE)  # over music "stop the" is easily "stopped the"
         if (plain := ASKS_NICELY.sub("", text)) != text:
             text = plain.rstrip(" ?")
+        if (kept := self._phrases(text)) is not None:
+            self._did = []
+            return self._remembered(text, kept)
         text = said.in_figures(text)
         before, self._did = self._did, []
         was_timer, self._timed = self._timed, False
@@ -2488,6 +2496,35 @@ class Talk:
             return f"Undone, all {len(back)}: from {spoken(back[-1], whole=True)} to {spoken(back[0], whole=True)}"
         return f"Undone: {spoken('; '.join(reversed(back)), whole=True)}" if back else None
 
+    def _phrases(self, text: str) -> str | None:
+        """Phrases of the owner's own. Only what they say themselves can make one: no tool of the model reaches this, because a phrase counts as their word."""
+        plain = text.strip().rstrip(".!?")
+        kept = State(self.app.db).get("phrases") or {}
+        if said.WHICH_PHRASES.fullmatch(plain):
+            return "; ".join(f"{each['phrase']}: {each['does']}" for each in kept.values()) + "." if kept else "You have none yet. Say, for example: when I say good night, turn on do not disturb."
+        if match := said.FORGET_PHRASE.fullmatch(plain):
+            if (gone := kept.pop(_as_one(match["phrase"]), None)) is None:
+                return None  # a note about a phrase, perhaps
+            State(self.app.db).set("phrases", kept)
+            return f"Forgotten. {gone['phrase'][:1].upper()}{gone['phrase'][1:]} is only a word again."
+        if (found := said.own_phrase(text)) is None:
+            return None
+        phrase, does = found
+        if len(phrase.split()) > 6 or len(kept) >= 50:
+            return "That is too long for a phrase. Take one of a few words." if len(phrase.split()) > 6 else "You have fifty phrases already. Forget one first."
+        if any(each.fullmatch(words(phrase)) for each in (YES, NO, STOP)):
+            return f"I need {phrase.lower()} for my own questions. Take another phrase, please."
+        if said.own_phrase(does) or _as_one(does) in kept:
+            return "A phrase cannot stand for another phrase."
+        old = kept.get(_as_one(phrase))
+        State(self.app.db).set("phrases", {**kept, _as_one(phrase): {"phrase": phrase.lower(), "does": does}})
+        return f"From now on {phrase.lower()} means: {does}.{' It meant: ' + old['does'] + '.' if old else ''} I still ask where I always ask. To drop it, say: forget the phrase {phrase.lower()}."
+
+    def _stands_for(self, text: str) -> str:
+        """What a phrase of the owner's own means, or empty."""
+        kept = State(self.app.db).get("phrases") if text else None
+        return kept[_as_one(text)]["does"] if kept and _as_one(text) in kept else ""
+
     def _back(self, text: str) -> str | None:
         """What was only just said, done or noted."""
         if ago := asked.how_long_ago(text, self._answers[-1] if self._answers else "", date.today()):
@@ -2789,6 +2826,11 @@ class Talk:
         return done if result.ok else result.error or "That did not work."
 
     def answer_all(self, text: str) -> None:
+        if meant := self._stands_for(text):
+            leaves, text = BYE.fullmatch(words(text)) is not None, meant
+            self.tell("sakura", f"That means: {meant}")
+        else:
+            leaves = False
         while text and not BYE.fullmatch(words(text)):
             self._next = None
             self.answer(text)
@@ -2797,9 +2839,10 @@ class Talk:
             if self._next is None and self._unanswered:
                 self._take_up()
             if self._next is None:
+                self._leaving = self._leaving or leaves and self._all_mine
                 return
             text = self._next or self._go_ahead()
-        if text:
+        if text or leaves:
             self._leaving = self._all_mine  # said goodbye, also at a question
 
     def _take_up(self) -> None:
@@ -2860,7 +2903,7 @@ class Talk:
                 if once:
                     return
                 continue
-            if not BYE.fullmatch(words(text)) and not STOP.fullmatch(words(text)):
+            if (not BYE.fullmatch(words(text)) or self._stands_for(text)) and not STOP.fullmatch(words(text)):
                 self.answer_all(text)
             if self._leaving or BYE.fullmatch(words(text)):
                 bye = "Good night." if re.search(r"good ?night", words(text)) or self._good_night else "Bye."

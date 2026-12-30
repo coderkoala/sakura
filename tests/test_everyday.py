@@ -206,6 +206,12 @@ class AnswerTests(InstantCase):
         lines = threads.ahead_lines(days)
         self.assertEqual((sum("take the pill" in each for each in lines), lines[-1].split(":")[0]), (1, "Every day"))
 
+    def test_what_is_open_on_a_list(self):
+        for text in ("What's still open on the party list?", "What is on my party list?", "What's missing from the party list?", "Read me the party list"):
+            found = meant(text, MONDAY)
+            self.assertEqual((found.capability, found.args), ("todo.board", {"name": "party"}), text)
+        self.assertEqual(meant("What's on my to do list?", MONDAY).capability, "todo.next")
+
     def test_what_is_on_top_of_each_other(self):
         for text, args in (("Is there a conflict on Friday?", {"from_day": "2027-01-01"}), ("Does anything overlap tomorrow?", {"from_day": "2026-12-29"}),
                            ("Do any of my appointments overlap this week?", {"from_day": "2026-12-28", "to_day": "2027-01-03"})):

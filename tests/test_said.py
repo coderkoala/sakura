@@ -385,6 +385,23 @@ class UndoTests(unittest.TestCase):
             self.assertIn("another time zone", self.do("reminder.set", message="x", when="tomorrow 8am", every="day", no_holidays=True).error)
         time.tzset()
 
+    def test_a_task_is_no_thing_on_a_list(self):
+        put = lambda name, actor: self.app.executor.execute("todo.board_add", {"what": "pay the rent", "name": name}, actor=actor, source="model" if actor == "model" else "cli", ctx=self.app.executor.context())
+        for name in ("Tasks", "to do", "To-do list", "my tasks"):
+            asked = put(name, "model")
+            self.assertNotEqual(asked.status, "approval_required", name)
+            self.assertIn("kind=task", asked.error, name)
+        self.assertEqual(put("Shopping", "model").status, "approval_required")
+        self.assertTrue(put("Tasks", "user").ok, "a list of that name is the owner's own")
+        self.assertEqual(put("Tasks", "model").status, "approval_required")
+
+    def test_the_only_alarm_is_the_alarm(self):
+        self.ok("reminder.set", message="Get up", when="tomorrow 7am", alarm=True)
+        self.ok("reminder.set", message="Call Ram", when="tomorrow 9am")
+        self.assertIn("Get up", self.ok("reminder.move", what="wake me at seven every weekday", when="6:30am")["message"])
+        self.ok("reminder.set", message="Take the bus", when="tomorrow 8am", alarm=True)
+        self.assertIn("no reminder fits", self.do("reminder.cancel", what="the alarm").error)
+
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")
         self.ok("todo.board_done", what="milk", name="Shopping")
