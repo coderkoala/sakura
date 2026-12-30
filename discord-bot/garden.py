@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from brain import read_games, write_json
+from play import pick
 
 FULL = 24  # waterings until it blooms
 BLOOMS = timedelta(days=3)
@@ -122,4 +123,4 @@ def told(found: dict[str, Any], mine: bool, owner: str) -> str:
         return "🌸 **It blooms!** Everybody who watered it gets a petal: " + ", ".join(f"<@{each}>" for each in found["by"]) + ". I am not crying, it is pollen."
     if found["guest"]:
         return f"{found['guest']} {GUESTS[found['guest']][2]}"
-    return "💧 " + random.choice(LEAVES_OWNER if mine else LEAVES_OTHERS).format(owner=owner)
+    return "💧 " + pick(LEAVES_OWNER if mine else LEAVES_OTHERS).format(owner=owner)

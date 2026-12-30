@@ -4,6 +4,7 @@ import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, available_timezones
 
 from brain import read_games, write_json
 
@@ -114,3 +115,22 @@ class Turns:
             left = f" {things} stayed behind in the fire. I checked, nothing followed us." if many else ""
             return f"🌅 **Happy {year}!**{left}{wave(now)}\n\nWhat do you wish for? Everybody here can read it, and I show it again on 31 December.{new}"
         return ""
+
+
+ALSO_THERE = {"delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "india": "Asia/Kolkata", "nepal": "Asia/Kathmandu", "pokhara": "Asia/Kathmandu", "germany": "Europe/Berlin", "france": "Europe/Paris", "england": "Europe/London", "uk": "Europe/London",
+              "italy": "Europe/Rome", "spain": "Europe/Madrid", "san francisco": "America/Los_Angeles", "boston": "America/New_York", "washington": "America/New_York", "beijing": "Asia/Shanghai", "china": "Asia/Shanghai", "korea": "Asia/Seoul"}
+
+
+def zone_of(town: str) -> str:
+    """The time zone of a town, by its name in the list that every computer has. Empty when it is not in there."""
+    name = " ".join(town.lower().strip(" ?.!").split())
+    return ALSO_THERE.get(name) or next((each for each in sorted(available_timezones()) if not each.startswith(("Etc/", "SystemV/")) and len(name) > 3 and each.rpartition("/")[2].replace("_", " ").lower() == name), "")
+
+
+def elsewhere(town: str, zone: str, now: datetime, new: bool) -> str:
+    """The time there, or when the new year begins there."""
+    there = now.astimezone(ZoneInfo(zone))
+    if not new:
+        return f"In {town} it is {there:%H:%M}, {there:%A}. 🌍"
+    at = int(datetime(now.year + (now.month > 1), 1, 1, tzinfo=ZoneInfo(zone)).timestamp())
+    return f"In {town} the new year {'has begun already' if at <= now.timestamp() else 'begins'}: <t:{at}:R>. On your clock that is <t:{at}:F>. 🎆"

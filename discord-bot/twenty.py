@@ -13,6 +13,7 @@ from typing import Any
 import discord
 
 from brain import ModelError, answer_in, request_for, thinks_for
+from play import pick
 from things import THINGS
 from together import NOBODY, OneText
 
@@ -152,7 +153,7 @@ class Twenty(discord.ui.View):
             self.asked.append((who.id, what, said))
             self.lately[who.id] = time.time()
             self.keep(where)
-            self.last = random.choice(SAYS[said])
+            self.last = pick(SAYS[said])
             if self.used() >= MOST or len(self.asked) >= 2 * MOST:
                 self.end(f"{self.last} And that was the last one. {random.choice(LOST)}", where, None)
             return self.last

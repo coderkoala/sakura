@@ -371,6 +371,47 @@ class BotTests(Here):
         self.assertEqual(self.say("1953", FRIEND, guild=1, channel=8, reply_to=SELF), ["Hello."], "a friend does not answer for the owner")
         self.assertIn("Right", self.say("1953", guild=1, channel=8, reply_to=SELF)[0], "a reply needs no name")
 
+    def test_an_evening_with_friends(self):
+        """What went wrong on one evening that was played through."""
+        self.knows("Nothing.")
+        self.says = "NOTHING"
+        self.assertEqual([len(self.say(text, FRIEND, guild=1)) for text in ("sakrua good evening", "good night skaura, that was fun")], [1, 1])
+        self.assertEqual(self.asked, [], "neither needs the model")
+        self.assertEqual(self.say("sakurai is a town", FRIEND, guild=1), [], "that is not her name")
+        burnt = self.say("sakura my hair dryer smels burnt and stops after a minit", FRIEND, guild=1)[0]
+        self.assertIn("pull the plug", burnt)
+        self.assertIn("Leave it unplugged", self.say("is it dangerus?", FRIEND, guild=1, reply_to=SELF)[0])
+        self.assertIn("Our cherry tree", self.say("ok im better now. sakura water the tree", FRIEND, guild=SimpleNamespace(id=1, name="Tea House"))[0])
+        self.assertIn("<t:", self.say("sakura how long until midnihgt", FRIEND, guild=1)[0])
+        self.assertIn("<t:", self.say("sakura count down with us to midnight", FRIEND, guild=1)[0])
+        self.assertRegex(self.say("sakura what time is it in berlin", FRIEND, guild=1)[0], r"In Berlin it is \d\d:\d\d")
+        self.assertIn("the new year", self.say("sakura when is new year in tokyo", FRIEND, guild=1)[0])
+        owner = self.bot.settings.owner_name
+        self.assertIn("name2", self.say(f"sakura {owner} is mean to me", FRIEND, guild=1)[0])
+        self.assertIn(self.say("sakura tell me a joke", FRIEND, guild=1)[0], play.JOKES)
+        self.assertIn(self.say("another one sakura", FRIEND, guild=1)[0], play.JOKES)
+
+    def test_a_bill_for_everybody(self):
+        side = sys.modules["sakura_side"]
+        for text, shared in (("we are 7 people and the momo cost 2450, how much each?", (7, "2450")), ("the bill is Rs 2,450 for 7 of us, how much per person", (7, "2450")), ("we are 7 people and it cost 2450 without the tip, how much each?", None),
+                             ("7 people, 2 dogs and 2450, how much each", None), ("we are 7 people", None)):
+            self.assertEqual(side.evenly(text), shared, text)
+        self.bot.library = SimpleNamespace(counted=lambda question: question.replace("split", "Split") if question.startswith("split") else "")
+        self.say("sakura we are 7 people and it cost 2450, how much each?", FRIEND, guild=1)
+        self.assertEqual(self.say("sakura and if only 6 pay?", FRIEND, guild=1), ["Split 2450 between 6 people"])
+
+    def test_no_line_comes_twice_before_all_had_their_turn(self):
+        lines = ("one", "two", "three", "four")
+        said = [play.pick(lines) for _ in range(12)]
+        self.assertEqual([len(set(said[at:at + 4])) for at in (0,)], [4])
+        self.assertTrue(all(a != b for a, b in zip(said, said[1:])))
+
+    def test_it_means_what_the_same_person_asked(self):
+        before = [{"role": role, "content": text} for pair in (("Mina: what is a penguin", "A bird."), ("Bo: what is an octopus", "Eight arms.")) for role, text in zip(("user", "assistant"), pair)]
+        self.assertEqual([each["content"] for each in play.their_own(before, "Mina")], ["Mina: what is a penguin", "A bird."])
+        self.assertEqual(play.their_own(before, "Kai"), before)
+        self.assertEqual(play.answered([*before, {"role": "user", "content": "Mina: hm"}, {"role": "assistant", "content": play.UNKNOWN}]), before)
+
     def test_a_yes_to_her_offer_begins_the_quiz(self):
         self.learns(("Which year?", "1953"))
         self.bot.last[5] = "All in the deck. Want me to quiz you on them now?"
