@@ -101,6 +101,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
          rule="period", every="1m", lead_days=5, needs_date=True, done="paid", unit="amount"),
     Kind("budget", "money", "the most you want to spend in a month on something", (F("amount", "how much a month", "number", True), F("currency", "such as NPR", required=True),
          F("words", "words in an expense that belong to it, if not the title")), settles=False),
+    Kind("saving", "money", "what you save up for: a laptop, a trip. An entry is money put aside", (F("amount", "how much it takes in all", "number", True), F("currency", "such as NPR")),
+         lead_days=30, settles=False, done="put aside", unit="amount"),
     Kind("subscription", "money", "a charge that comes back by itself", (F("amount", "how much", "number"), F("currency", "such as NPR"), F("cancel", "how to cancel it")),
          rule="period", every="1m", lead_days=7, needs_date=True, done="charged", unit="amount"),
     Kind("owed", "money", "money someone owes you, or you owe them",
@@ -421,8 +423,8 @@ def _streak(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> i
 def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> dict[str, Any]:
     """The record with everything that can be worked out from it. `log` is newest first."""
     kind, due = KINDS[record["kind"]], next_due(record, log)
-    if kind.id in ("owed", "invoice") and record["fields"]["amount"] - sum(each["value"] or 0 for each in log) < 0.005:
-        due = None  # paid in full
+    if kind.id in ("owed", "invoice", "saving") and record["fields"]["amount"] - sum(each["value"] or 0 for each in log) < 0.005:
+        due = None  # paid in full, or all of it saved
     out = {**record, "area": kind.area, "entries": len(log), "last": log[0] if log else None, "next_due": due.isoformat() if due else None,
            "days_left": (due - today).days if due else None}
     out["state"] = ("closed" if record["closed_at"] else "none" if due is None else "overdue" if due < today else "today" if due == today
@@ -442,6 +444,10 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         out["page"] = max(each["value"] for each in numbers)
     if kind.id in ("owed", "invoice"):
         out["open_amount"] = round(fields["amount"] - sum(each["value"] or 0 for each in numbers), 2)
+    if kind.id == "saving":
+        out["saved"] = round(sum(each["value"] or 0 for each in numbers), 2)
+        out["missing"] = round(max(0, fields["amount"] - out["saved"]), 2)
+        out["each_month"] = math.ceil(out["missing"] / max(1, (due - today).days / 30.44)) if due and due > today else None
     if kind.id in ("measure", "account", "symptom", "benchmark") and numbers:
         month_ago = [each for each in numbers if date.fromisoformat(each["on_date"]) <= today - timedelta(days=30)]
         out["latest"] = numbers[0]["value"]
@@ -481,6 +487,10 @@ def line(item: dict[str, Any], today: date) -> str:
     amount = money(fields["amount"], fields.get("currency", "")) if "amount" in fields else ""
     if item["kind"] == "owed":
         parts.append((f"{fields['who']} owes you " if fields["direction"] == "to me" else f"you owe {fields['who']} ") + money(item["open_amount"], fields.get("currency", "")) if item["open_amount"] > 0 else "all paid back")
+    elif item["kind"] == "saving":
+        here = lambda number: money(int(number) if float(number).is_integer() else number, fields.get("currency", ""))
+        parts.append(f"{here(item['saved'])} of {amount} saved" + (f", {here(item['missing'])} to go" if item["missing"] else ", all of it"))
+        parts += [f"{here(item['each_month'])} a month until then"] if item["each_month"] else []
     elif amount:
         parts.append(amount if item["kind"] != "invoice" else f"{fields['client']} has {money(item['open_amount'], fields.get('currency', ''))} of {amount} to pay")
     if item["kind"] == "trip":
@@ -626,7 +636,7 @@ class RecordStore:
         date_of = parse_day(on, day) if on else day
         if date_of > day:
             raise RecordError("an entry says what happened, so its date cannot be in the future")
-        if kind.id in ("measure", "account", "owed", "invoice", "benchmark") and number is None:
+        if kind.id in ("measure", "account", "owed", "invoice", "saving", "benchmark") and number is None:
             raise RecordError(f"a {kind.id} needs a number: sakura log {item['title']!r} NUMBER")
         if kind.id == "symptom" and number is not None and not 1 <= number <= 10:  # "I have a headache" is worth noting without one
             raise RecordError("severity goes from 1 to 10")
@@ -944,6 +954,11 @@ def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
             del fields[name]
     if kind.id == "owed":
         fields = _debt(str(args["title"]), fields)
+    if kind.id == "saving" and not fields.get("amount") and (target := next((fields.pop(name) for name in ("target", "goal", "total") if fields.get(name)), None)):
+        fields["amount"] = target
+    if kind.id == "budget" and (target := fields.get("target") or fields.get("goal") or fields.get("total")) and re.search(r"\b(?:sav(?:e|ing|ings)|fund|put aside|set aside)\b", f"{args['title']} {args.get('note') or ''}", re.I):
+        kind, args = KINDS["saving"], {**args, "kind": "saving"}  # a budget is the most that may be spent in a month
+        fields = {"amount": target, **({"currency": fields["currency"]} if fields.get("currency") else {})}
     fields = _by_name(kind, fields)
     if isinstance(steps := fields.get("steps"), str) and not re.search(r"[\n;]", steps):
         fields["steps"] = [each for each in re.split(r",\s*(?:and\s+)?|\s+and\s+", steps) if each.strip()]
@@ -1035,6 +1050,9 @@ def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     if item["kind"] in ("checklist", "packing"):
         number = _guard(lambda: step_of(item, args.get("value") or args.get("note") or ""))
         return {"mutates": True, "effect": f"tick {item['fields']['steps'][number - 1]!r}, step {number}, off #{item['id']} {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
+    if item["kind"] == "saving" and args.get("value") not in (None, ""):
+        amount = _guard(lambda: _number(args["value"], "the amount"))
+        return {"mutates": True, "effect": f"note {money(amount, item['fields'].get('currency', ''))} put aside for #{item['id']} {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
     return {"mutates": True, "effect": f"log that #{item['id']} {item['title']} {WAS.get(KINDS[item['kind']].done, 'was ' + KINDS[item['kind']].done)}", "on": args.get("on") or "today",
             "number": args.get("value") or "", "note": args.get("note") or ""}
 

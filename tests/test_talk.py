@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import contextlib
 import io
 import os
@@ -23,7 +24,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import alarm, desk, ears, everyday, music, rules_cli, said, stopwatch, talk, talk_cli, told
+from sakura import alarm, desk, ears, everyday, music, records, rules_cli, said, stopwatch, talk, talk_cli, told
 from sakura.contacts import city_today
 from sakura.builtins import _resolve_timezone
 from sakura.capabilities import CapabilityError
@@ -1360,6 +1361,23 @@ class AtOnceTests(TalkCase):
         self.assertEqual(len(self.app.records.list("owed")), 2)
         self.assertEqual(said.debts("Hari owes me 500 and an apology"), [])
         self.assertEqual(said.debts("Hari owes me 500"), [])
+
+    def test_saving_up_for_something(self):
+        talking, today = self.talk(session=Session()), city_today()
+        june = date(today.year + (6 < today.month), 6, 30)
+        months = max(1, (june - today).days / 30.44)
+        self.assertEqual(talking.answer("I want to save 50000 rupees for a new laptop by June."),
+                         f"Noted, you save up. 0 of 50,000 rupees for the laptop, 50,000 to go. That is about {math.ceil(50000 / months):,} a month until 30 June {june.year}. Tell me when you put something aside.")
+        self.assertTrue(talking.answer("I put 5000 aside for the laptop.").startswith("Noted. 5,000 of 50,000 rupees for the laptop, 45,000 to go."))
+        self.assertTrue(talking.answer("How much have I saved for the laptop?").startswith("5,000 of 50,000"))
+        talking.answer("I saved another 45000 rupees for my laptop.")
+        self.assertEqual(talking.answer("How much have I saved for the laptop so far?"), "You have all 50,000 rupees for the laptop.")
+        [item] = self.app.records.list("saving")
+        self.assertIsNone(item["next_due"])
+        self.assertIn("50,000 NPR of 50,000 NPR saved, all of it", records.line(item, today))
+        self.assertEqual(self.app.records.list("budget"), [])
+        talking.answer("I put 100 aside for the holiday.")  # nothing of that name: the model asks
+        self.assertEqual(talking.session.asked, ["I put 100 aside for the holiday."])
 
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):

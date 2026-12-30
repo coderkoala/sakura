@@ -1721,6 +1721,8 @@ class Talk:
             return done
         if (args := said.expense(text)) and has("money.spent"):
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
+        if has("records.add") and has("records.log") and (saving := self._saving(text)) is not None:
+            return saving
         if (several_debts := said.debts(text)) and has("records.add"):
             noted = []
             for each in several_debts:
@@ -2211,6 +2213,30 @@ class Talk:
             self._token = before
         self._topic = topic
         return result.answer if result.status == "succeeded" else "I did not note it."
+
+    def _saving(self, text: str) -> str | None:
+        """Something to save up for, money put aside for it, and how far it is."""
+        open_ = lambda what: [each for each in self.app.records.list("saving") if not each["closed_at"] and set(words(what).split()) <= set(words(each["title"]).split())]
+        def stands(item: dict[str, Any]) -> str:
+            if not item["missing"]:
+                return f"You have all {said.figure(item['fields']['amount'])} rupees for the {item['title'].lower()}."
+            more = f" That is about {said.figure(item['each_month'])} a month until {date.fromisoformat(item['next_due']):%-d %B %Y}." if item["each_month"] else ""
+            return f"{said.figure(item['saved'])} of {said.figure(item['fields']['amount'])} rupees for the {item['title'].lower()}, {said.figure(item['missing'])} to go.{more}"
+        if found := told.save_up(text, city_today()):
+            what, amount, day = found
+            if open_(what):
+                return None  # there is one already: is it another, or a new amount?
+            args = {"kind": "saving", "title": what[:1].upper() + what[1:], "fields": json.dumps({"amount": amount, "currency": "NPR"}), **({"due": day.isoformat()} if day else {})}
+            if (answer := self._now("records.add", args, "")) != "":
+                return answer
+            return f"Noted, you save up. {stands(open_(what)[0])} Tell me when you put something aside."
+        if (found_ := told.put_aside(text)) and len(rows := open_(found_[0])) == 1 and rows[0]["fields"].get("currency", "NPR") == "NPR":
+            if (answer := self._now("records.log", {"what": str(rows[0]["id"]), "value": str(found_[1])}, "")) != "":
+                return answer
+            return f"Noted. {stands(self.app.records.get(rows[0]['id']))}"
+        if (what := told.asks_saved(text)) and len(rows := open_(what)) == 1 and rows[0]["fields"].get("currency", "NPR") == "NPR":
+            return stands(rows[0])
+        return None
 
     def _tick_off(self, places: list[tuple[str, str]]) -> str | None:
         for name, thing in places:

@@ -334,6 +334,17 @@ class UndoTests(unittest.TestCase):
         self.assertEqual(datetime.fromisoformat(job["due_at"]).astimezone().strftime("%H:%M"), "08:00")
         self.assertIn("invalid time", self.do("reminder.set", message="x", when="daily 8am").error)
 
+    def test_saving_up_is_no_budget(self):
+        self.ok("records.add", kind="budget", title="Laptop savings", fields='{"target": 50000, "currency": "NPR", "monthly": 8334}')
+        [item] = self.app.records.list("saving")
+        self.assertEqual((item["fields"]["amount"], item["missing"]), (50000, 50000))
+        self.ok("records.add", kind="saving", title="Goa", fields='{"target": 80000, "currency": "NPR"}')
+        tool, ctx = self.app.registry.get("records.log"), self.app.executor.context()
+        self.assertRegex(tool.preview({"what": "Goa", "value": "2000"}, ctx)["effect"], r"^note 2,000 NPR put aside for #\d+ Goa$")
+        self.assertIn("needs a number", self.do("records.log", what="Goa").error)
+        self.ok("records.add", kind="budget", title="Food", fields='{"amount": 9000, "currency": "NPR"}')
+        self.assertEqual([each["title"] for each in self.app.records.list("budget")], ["Food"])
+
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")
         self.ok("todo.board_done", what="milk", name="Shopping")

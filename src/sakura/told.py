@@ -1,5 +1,6 @@
 """Facts that somebody tells in passing, read without a model: a telephone number, a birthday, a bill and that it is paid."""
 
+import calendar
 import re
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
@@ -53,6 +54,40 @@ def birthday(text: str, today: date) -> tuple[str, date] | None:
     if not match or (day := _on_date(f"on {match['day'].strip()}", today)) is None or (name := _name(match)) is None:
         return None
     return name, date.fromisoformat(day[:10])
+
+
+_FOR = r"(?:a |an |the |my |our )?(?:new )?(?P<{}>[^\d,]+?)"
+SAVE_UP = re.compile(rf"(?:please )?(?:i(?:'d like| would like| want| need| have)|help me|let me|we want) to save(?: up)? (?P<n>.+?) for {_FOR.format('what')}(?: (?:by|until|till) (?P<day>[\w ]+))?", re.I)
+ASIDE = re.compile(rf"i(?:'ve| have)?(?: just)? (?:(?:put|set) (?:aside )?(?P<n>.+?)(?: (?:aside|away))? (?:for|towards) {_FOR.format('what')}|saved (?:another )?(?P<n2>.+?) (?:for|towards) {_FOR.format('what2')})", re.I)
+SAVED = re.compile(rf"(?:how much (?:have i|did i|do i have) (?:saved|put aside)(?: up)?(?: so far)? for|how far am i (?:with|on) (?:saving for )?|how much (?:is missing|do i still need|is left to save) for) ?{_FOR.format('what')}(?: so far| already)?", re.I)
+
+
+def _rupees(said: str) -> int | None:
+    return number(re.sub(r"^(?:another |rs\.? ?|npr )|(?: more)? (?:nepali )?(?:rupees|rs|npr)$", "", said.strip(), flags=re.I))
+
+
+def save_up(text: str, today: date) -> tuple[str, int, date | None] | None:
+    """ "I want to save 50000 rupees for a new laptop by June": what for, how much, and the day. "By June" is its last day, and she says which one that is."""
+    if not (match := SAVE_UP.fullmatch(_plain(text))) or not (amount := _rupees(match["n"])):
+        return None
+    if not match["day"]:
+        return match["what"], amount, None
+    if month := next((at for at, name in enumerate(calendar.month_name) if at and name.lower() == match["day"].lower()), 0):
+        year = today.year + (month < today.month)
+        return match["what"], amount, date(year, month, calendar.monthrange(year, month)[1])
+    day = day_told(match["day"], today)
+    return (match["what"], amount, day) if day and day > today else None
+
+
+def put_aside(text: str) -> tuple[str, int] | None:
+    match = ASIDE.fullmatch(_plain(text))
+    amount = _rupees(match["n"] or match["n2"]) if match else None
+    return (match["what"] or match["what2"], amount) if match and amount else None
+
+
+def asks_saved(text: str) -> str:
+    match = SAVED.fullmatch(_plain(text).rstrip(" ?"))
+    return match["what"] if match else ""
 
 
 def bill(text: str, today: date) -> tuple[str, float | None, date] | None:
