@@ -1,10 +1,12 @@
 """The Discord bot: who gets an answer, what is remembered, and long answers. The part that knows Discord is tested when discord.py is there."""
 
+import ast
 import asyncio
 import contextlib
 import importlib.util
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -31,7 +33,7 @@ def load(name):
 
 def clock_is(clock):
     """Another `datetime` in every part of the bot that asks for the time on Discord."""
-    parts = [sys.modules[name] for name in ("newyear", "newsroom", "together", "alarms", "talking", "bot")]
+    parts = [sys.modules[name] for name in ("newyear", "newsroom", "hideout", "together", "alarms", "talking", "bot")]
     several = contextlib.ExitStack()
     for part in parts:
         if hasattr(part, "datetime"):
@@ -50,6 +52,7 @@ things = load("things")
 garden = load("garden")
 post = load("post")
 january = load("january")
+gnome = load("gnome")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
@@ -167,7 +170,7 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
-        for name in ("widgets", "newyear", "newsroom", "together"):
+        for name in ("widgets", "newyear", "newsroom", "hideout", "together"):
             load(name)
         load("petals")
         load("twenty")
@@ -606,7 +609,7 @@ class BotTests(Here):
         self.assertEqual([each.id for each in place.send.await_args[1]["allowed_mentions"].users], [OWNER])
         [which] = self.bot.pings.rang
         for who, expected in ((OTHER, 0), (OWNER, 1)):
-            press = SimpleNamespace(type=self.module.discord.InteractionType.component, data={"custom_id": f"remind:{which}:10"}, user=SimpleNamespace(id=who), message=SimpleNamespace(content="x"),
+            press = SimpleNamespace(type=self.module.discord.InteractionType.component, data={"custom_id": f"remind:{which}:10"}, user=SimpleNamespace(id=who, bot=False, display_name="x", name="x"), guild=None, guild_id=1, channel_id=8, message=SimpleNamespace(content="x"),
                                     response=SimpleNamespace(send_message=mock.AsyncMock(), edit_message=mock.AsyncMock()))
             asyncio.run(self.bot.on_interaction(press))
             self.assertEqual(len(self.bot.pings.set), expected)
@@ -939,8 +942,8 @@ class BotTests(Here):
         said = self.say("!allowed")[0]
         self.assertIn("in vain", said)
         self.assertIn("!approve @friend", said)
-        for who in (FRIEND, OTHER):
-            self.assertEqual(self.press_button(f"knock:{OTHER}:yes", who)[0], [("Only my person can do that. 😌", True)])
+        for who, words in ((FRIEND, "Only my person can do that. 😌"), (OTHER, "I am only for my person and the people they trust. 😌")):
+            self.assertEqual(self.press_button(f"knock:{OTHER}:yes", who)[0], [(words, True)])
         self.assertFalse(self.bot.allowlist.allows(OTHER))
         self.assertIn("for a week", self.press_button(f"knock:{OTHER}:no")[1][1]["content"])
         later = time.time() + 3 * 86400
@@ -2349,6 +2352,260 @@ class BotTests(Here):
         self.says = "word " * 1000
         self.assertEqual([len(each) <= 2000 for each in self.say("tell me")], [True] * 3)
 
+    # the gnome
+
+    def test_the_gnome_on_discord(self):
+        guild = SimpleNamespace(id=9)
+        self.assertIn("lives in servers", self.say("where is the gnome?", FRIEND)[0])
+        self.assertIn("stands beside our tree", self.say("Sakura, where is the gnome?", FRIEND, guild=guild)[0])
+        self.assertIn("stands beside our tree", self.say("Sakura, wheres teh gnome", FRIEND, guild=guild)[0])
+        self.assertNotIn("gnome:show", str(self.bot.can(9).to_components()))
+        self.assertIn("Where shall he go", self.pressed("gnome:hide")[0])
+        self.assertEqual(self.pressed("gnome:spot", text="I want to die", values=["0"])[0], play.HELD)
+        self.assertFalse(self.bot.gnome.there(9), "what is heavy is kept nowhere")
+        said, _page, _names = self.pressed("gnome:spot", text="Feed him. *Twice.*", values=["0"])
+        self.assertIn(f"<@{FRIEND}> hid him", said)
+        self.assertNotIn("Feed", said)
+        self.assertNotIn("teapot", said + str(self.bot.day.seen))
+        self.assertIn("gnome:show", str(self.bot.can(9).to_components()))
+        self.assertIn("Act natural", self.pressed("gnome:1:0")[0])
+        self.assertIn("**4 steps** away", self.pressed("gnome:1:8", who=OWNER)[1])
+        self.assertIn("earlier hunt", self.pressed("gnome:7:0", who=OWNER)[0])
+        self.bot.gnome.change(9, looked={})
+        said, page, _names = self.pressed("gnome:1:0", who=OWNER)
+        self.assertIn("This hunt is over", page)
+        self.assertIn("gnome:hide", str(self.bot.anywhere.together.gnome_page(9)[1].to_components()))
+        for part in ("Admiral of the Teapot", "Feed him. \\*Twice.\\*", "biscuit"):
+            self.assertIn(part, said)
+        self.assertEqual(self.bot.friends.best("gnome"), [(OWNER, 1)])
+        self.assertIn("finds the gnome", str(post.from_notes([(what, people) for _at, _where, what, people, _more in self.bot.day.seen], lambda _: True)))
+        self.knows("Tea is a drink.")
+        self.assertIn("Somebody has found Bertil", self.say("Sakura, what is tea?", FRIEND, guild=guild)[-1])
+        self.assertNotIn("Bertil", str(self.say("Sakura, what is tea?", FRIEND, guild=guild)), "once")
+        self.assertIn("Admiral of the Teapot", self.say("Sakura who found the gnome?", FRIEND, guild=guild)[0])
+        self.bot.library.look = lambda _: self.fail("no encyclopedia for this gnome")
+        self.assertIn("Admiral of the Teapot", self.say("Sakura, is the gnome happy?", FRIEND, guild=guild)[0])
+        self.say("Sakura, how many times was the gnome in the teapot?", FRIEND, guild=guild, channel=70)
+        self.assertIn("found the gnome", self.asked[-1][2])
+        self.says = "Very much. He is short, and so is my patience."
+        self.assertEqual(self.say("Sakura, do you like the gnome?", FRIEND, guild=guild)[0], self.says)
+        for text in ("Sakura, it is a dull day", "Sakura it's tuesday", "Sakura, what a boring Tuesday", "Sakura nothing happens here"):
+            self.assertIn(self.say(text, FRIEND, guild=guild)[0], [each.format(who="name2") for each in play.DULL], text)
+        self.say("Sakura, forget me", FRIEND, guild=guild)
+        self.assertNotIn(str(FRIEND), (self.folder / "gnome.json").read_text())
+        self.assertNotIn("Feed", (self.folder / "gnome.json").read_text())
+
+    # every button and every form
+
+    def new_bot(self):
+        """The program ends and begins anew, with the files it left."""
+        telling, model = self.bot.get_user, self.bot.ask_model
+        self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
+        self.bot._connection.user = SimpleNamespace(id=SELF)
+        self.bot.get_user, self.bot.ask_model, self.bot.get_channel = telling, model, lambda _: SimpleNamespace(id=70)
+
+    REFUSALS = re.compile("I am only for my person and the people they trust. 😌|Only my person can do that. 😌|That is between the two of us. 😌|That one is not yours. 😌|This is between those two. .*|Too late, the swords are put away. ⚔️")
+
+    def furnish(self):
+        """An evening with one of everything. Each button by its name, and who may press it."""
+        for each in self.folder.iterdir():
+            each.unlink()
+        self.new_bot()
+        self.bot.post_to_model = mock.AsyncMock(return_value=(200, json.dumps({"choices": [{"message": {"content": "it is -> YES"}}]})))
+        bot, now, day, both = self.bot, time.time(), "2027-01-01", {FRIEND, OWNER}
+        bot.trees.kept["9"] = {**bot.trees.at(9), "water": garden.FULL, "since": day, "by": {str(FRIEND): 1}}
+        bot.trees.call(9, "Bholu")
+        bot.trees.kept["8"] = {**bot.trees.at(8), "water": 1}
+        bot.boxes.keep(9, signs=list(box.SIGNS)[:4], known={str(FRIEND): [0], str(OWNER): [1]})
+        bot.stories.add(70, FRIEND, "Mina", "Once upon a time")
+        cover = bot.stories.finish(71, "The end.")
+        bot.capsules.bury(now + 9999, now, 70, "x")
+        bot.questions.switch(70, "18:00", datetime(2027, 1, 1, 0, 30))
+        bot.questions.went(70, 3, 55, datetime(2027, 1, 1, 0, 30))
+        bot.post.edition(9, now, bot.trees.at(9), OWNER)
+        line, _why = bot.post.hand_in(9, 12, "Tom", "A line", now)
+        bot.january.give(9, 12, "Tom", "Tea")
+        bot.january.promise(9, FRIEND, "call grandma", now)
+        bot.gnome.hide(9, 12, 0, "Hello", now)
+        ring = bot.pings.add(now - 5, "stretch", 0, [OWNER])
+        bot.pings.done(ring, datetime.now(), nag=True)
+        together = bot.anywhere.together
+        together.offered["ab12cd34"] = (9, FRIEND, "call grandma")
+        bot.day.keep()
+        names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
+                                         "gnome:show", "gnome:hide", "gnome:spot", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "duel:aaaaaaaa:line")}
+        names |= {name: {OWNER} for name in ("tree:draw", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
+        return names | {name: {FRIEND} for name in ("promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}
+
+    def state(self):
+        """What a press could have changed. That a stranger called is written down, and nothing else."""
+        bot = self.bot
+        files = {each.name: each.read_text() for each in self.folder.iterdir() if each.name != "knocks.json"}
+        return json.dumps([files, list(bot.anywhere.together.offered), sorted(bot.anywhere.live), sorted(bot.allowlist.allows(each) for each in (OWNER, FRIEND, OTHER)), len(self.asked), str(bot.knocks.called.get(f"{OTHER}0"))], sort_keys=True)
+
+    def pressing(self, who, name="", values=()):
+        """Somebody presses. Discord takes only one answer to that, and so does this one."""
+        done, state = [], {"done": False}
+
+        def answers(kind, first):
+            async def answer(*words, **more):
+                self.assertFalse(first and state["done"], f"two answers: {done}")
+                state["done"] = True
+                done.append((kind, words[0] if words else more.get("content"), bool(more.get("ephemeral"))))
+                return SimpleNamespace(id=1, edit=mock.AsyncMock())
+            return answer
+
+        person = SimpleNamespace(id=who, display_name=f"name{who % 10}", name=f"user{who % 10}", bot=False)
+        response = SimpleNamespace(is_done=lambda: state["done"], **{kind: answers(kind, True) for kind in ("send_message", "edit_message", "send_modal", "defer")})
+        return done, SimpleNamespace(user=person, guild=None, guild_id=9, channel_id=70, channel=SimpleNamespace(id=70), message=SimpleNamespace(id=55, content="page"), data={"custom_id": name, "values": list(values)}, client=self.bot,
+                                     type=self.module.discord.InteractionType.component, response=response, followup=SimpleNamespace(send=answers("followup", False)), edit_original_response=answers("edit", False))
+
+    def refused(self, done, before, what):
+        """At most a few words that nobody else sees."""
+        for kind, words, hidden in done:
+            self.assertTrue(kind == "send_message" and hidden and self.REFUSALS.fullmatch(words), f"{what}: {done}")
+        self.assertLess(len(done), 2, what)
+        self.assertEqual(self.state(), before, what)
+
+    async def by(self, who, may, press, what, name="", values=(), text="fox"):
+        """One press by one person, and the form that opens, first sent by somebody who was taken off the list meanwhile."""
+        done, call = self.pressing(who, name, values)
+        before = self.state()
+        with mock.patch.object(self.module.asyncio, "sleep", mock.AsyncMock()):
+            await press(call)
+            if who not in may:
+                self.refused(done, before, what)
+                return
+            self.assertTrue(done, f"{what}: nothing happens")
+            self.assertFalse(any("I am only for my person" in str(words) or "can do that. 😌" in str(words) for _kind, words, _hidden in done), f"{what}: {done}")
+            forms = [words for kind, words, _hidden in done if kind == "send_modal"]
+            if forms:
+                before = self.state()
+                said, sent = self.pressing(OTHER)
+                await forms[0].then(sent, text)
+                self.assertTrue(said, what)
+                self.refused(said, before, f"the form of {what}")
+                said, sent = self.pressing(who)
+                await forms[0].then(sent, text)
+                self.assertTrue(said, f"the form of {what}: nothing happens")
+
+    def test_every_button_with_a_name(self):
+        self.january(datetime(2027, 1, 1, 0, 30))
+        self.bot.ask_model = mock.AsyncMock(return_value="Tea.")
+        many = len(self.furnish())
+        for again in (False, True):
+            for number in range(many):
+                for who in (OTHER, FRIEND, OWNER):
+                    name, may = list(self.furnish().items())[number]
+                    if again and re.match("promise:(?:yes|no)", name):
+                        may = {FRIEND, OWNER}  # nobody knows any more whose it was, and there is nothing left to keep
+                    if name == "gnome:hide" or name == "gnome:spot":
+                        self.bot.gnome.look(9, who if who != OTHER else OWNER, 0, datetime(2027, 1, 1).date(), time.time())
+                    if again:
+                        self.new_bot()
+                    with self.subTest(name.partition(":")[0] + ":" + name.split(":")[-1][:6], who={OTHER: "stranger", FRIEND: "friend", OWNER: "owner"}[who], restarted=again):
+                        asyncio.run(self.by(who, may, self.bot.on_interaction, name, name, ["12"] if name == "word:vote" else ["3"]))
+
+    def test_every_button_of_the_code_is_pressed(self):
+        """Reads the program. Whoever adds a button adds it to `furnish` too, with who may press it."""
+        self.january(datetime(2027, 1, 1, 0, 30))
+        pressed, found = list(self.furnish()), set()
+        for file in BOT.glob("*.py"):
+            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                names = []
+                if isinstance(node, ast.Tuple) and len(node.elts) >= 4:
+                    names = [node.elts[2]]
+                elif isinstance(node, ast.Call):
+                    names = [each.value for each in node.keywords if each.arg == "custom_id"] + (node.args[2:3] if getattr(node.func, "id", "") == "button" else [])
+                elif isinstance(node, ast.Assign) and getattr(node.targets[0], "attr", "") == "custom_id":
+                    names = [node.value]
+                for each in names:
+                    parts = each.values if isinstance(each, ast.JoinedStr) else [each]
+                    said = "".join(re.escape(part.value) if isinstance(part, ast.Constant) and isinstance(part.value, str) else ".+" for part in parts)
+                    if re.match(r"[a-z]+:", said) and not said.startswith("one:"):
+                        found.add(said)
+        self.assertGreater(len(found), 25)
+        for each in found:
+            self.assertTrue(any(re.fullmatch(each, name) for name in pressed), f"nobody presses {each} in the tests")
+
+    def test_every_view(self):
+        """The buttons that live as long as the program does, and the forms."""
+        discord, modules = self.module.discord, [module for module in list(sys.modules.values()) if Path(str(getattr(module, "__file__", None) or "/")).parent == BOT]
+        anywhere, newsroom, together, petals, twenty, duel = (sys.modules[name] for name in ("anywhere", "newsroom", "together", "petals", "twenty", "duel"))
+        people = {who: SimpleNamespace(id=who, display_name=f"name{who % 10}") for who in (FRIEND, OWNER)}
+        both = {FRIEND, OWNER}
+        views = {
+            "YesNo": (lambda: anywhere.YesNo(OWNER), {OWNER}), "SettingsPanel": (lambda: anywhere.SettingsPanel(self.bot), {OWNER}), "Coming": (lambda: anywhere.Coming(self.bot), {OWNER}),
+            "Desk": (lambda: newsroom.Desk(self.bot, 9), {OWNER}), "DigUp": (lambda: together.DigUp(self.bot), {OWNER}), "Word": (lambda: petals.Word(self.bot), both), "Twenty": (lambda: twenty.Twenty(self.bot, "penguin"), both),
+            "Quiz": (lambda: anywhere.Quiz(self.bot.anywhere, {"question": "?", "options": ["a", "b", "c", "d"], "right": 0, "why": ""}, 5), both), "Duel": (lambda: duel.Duel(self.bot, people[FRIEND], people[OWNER], "a task"), both),
+        }
+        kinds = {each.__name__: each for module in modules for each in vars(module).values() if isinstance(each, type) and issubclass(each, discord.ui.View) and each.__module__ == module.__name__}
+        self.assertEqual(set(kinds), {*views, "ForOwner", "Shelf"}, "a new view needs its line here")
+        self.assertEqual({each.__name__ for module in modules for each in vars(module).values() if isinstance(each, type) and issubclass(each, discord.ui.Modal) and each.__module__ == module.__name__}, {"OneText", "When"})
+        for kind, (make, may) in views.items():
+            for who in (OTHER, FRIEND, OWNER):
+                async def all_of_it():
+                    self.furnish()
+                    self.bot.pings.add(time.time() + 999, "stretch", 0, [OWNER])
+                    for number in range(len(make().children)):
+                        view = make()
+                        child = view.children[number]
+                        if isinstance(child, discord.ui.Select):
+                            child._values = [child.options[0].value]
+
+                        async def press(call):  # as discord.py does it
+                            if await view.interaction_check(call):
+                                await child.callback(call)
+
+                        await self.by(who, may, press, f"{kind} {number}", text="t")
+
+                with self.subTest(kind, who={OTHER: "stranger", FRIEND: "friend", OWNER: "owner"}[who]):
+                    asyncio.run(all_of_it())
+        for who in (OTHER, FRIEND, OWNER):
+            async def form():
+                made = anywhere.When(self.bot.anywhere, "https://discord.com/x")
+                made.when._value, made.words._value = "in 10 minutes", "answer"
+                await self.by(who, {OWNER}, made.on_submit, "When")
+
+            self.furnish()
+            asyncio.run(form())
+
+    # the night of the year, with restarts
+
+    def test_a_countdown_and_two_restarts(self):
+        midnight = datetime(2027, 1, 1)
+        for name, looks in (("she is there", ["23:57:50", "restart", "23:58:10", "23:59:59", "00:00:01", "00:00:04", "restart", "00:01:05", "00:01:08"]), ("she comes back late", ["23:58:00", "restart", "00:01:00", "restart", "00:01:03", "00:06:00"]),
+                            ("Discord is away", ["23:58:00", "restart", "away", "00:00:01", "00:00:04", "back", "restart", "00:01:00", "restart", "00:01:03"])):
+            with self.subTest(name):
+                self.furnish()
+                self.bot.pings.set.clear()
+                self.bot.day.turned.clear()
+                self.assertTrue(self.bot.count_down(midnight, "the new year", 70))
+                sent, away = [], [False]
+
+                async def send(text, **more):
+                    if away[0]:
+                        raise OSError("no line")
+                    sent.append(text)
+
+                for look in looks:
+                    self.bot.get_channel = lambda _: SimpleNamespace(id=70, guild=SimpleNamespace(id=9), send=send)
+                    if look == "restart":
+                        self.new_bot()
+                    elif look in ("away", "back"):
+                        away[0] = look == "away"
+                    else:
+                        hour, minute, second = map(int, look.split(":"))
+                        now = (midnight if hour == 0 else midnight - timedelta(days=1)).replace(hour=hour, minute=minute, second=second)
+                        clock = mock.Mock(wraps=datetime, now=lambda now=now: now)
+                        clock.fromtimestamp, clock.side_effect = datetime.fromtimestamp, datetime
+                        with clock_is(clock), mock.patch.object(time, "time", now.timestamp), contextlib.suppress(OSError):
+                            asyncio.run(self.bot.ring(now))
+                        self.assertFalse(sent and hour == 23, "not before midnight")
+                self.assertEqual(len(sent), 1, sent)
+                self.assertIn("🎆", sent[0])
+                self.assertEqual(self.bot.pings.coming(), [])
+
 
 class SmallThingsTests(Here):
     def test_the_card_keeps_every_argument(self):
@@ -2698,6 +2955,51 @@ class SmallThingsTests(Here):
         first.change("morning", "07:30")
         again = brain.Places(path)
         self.assertEqual((again.has("listen", OTHER), again.kept["web"], again.kept["morning"]), (True, False, "07:30"))
+
+    def test_the_gnome(self):
+        monday, day = datetime(2027, 1, 4, 12), 86400
+        kept, now = gnome.Gnome(self.folder / "gnome.json"), monday.timestamp()
+        self.assertEqual(kept.hide(9, FRIEND, 4, "  Good \n luck ", now), "")
+        self.assertIn("hidden already", kept.hide(9, OTHER, 1, "", now))
+        self.assertEqual(kept.look(9, OTHER, 0, monday.date(), now), (False, ""))
+        self.assertIn("**2 steps** away", kept.show(9))
+        self.assertIn("One look a day", kept.look(9, OTHER, 1, monday.date(), now)[1])
+        tuesday = monday + timedelta(days=1)
+        self.assertIn("there already", kept.look(9, OTHER, 0, tuesday.date(), now)[1])
+        self.assertEqual([kept.look(9, OTHER, spot, tuesday.date(), now)[1] for spot in (1, 2)], ["", ""], "two looks on a dull Tuesday")
+        self.assertIn("One look", kept.look(9, OTHER, 4, tuesday.date(), now)[1])
+        kept = gnome.Gnome(self.folder / "gnome.json")
+        self.assertEqual(kept.look(9, OTHER, 4, tuesday.date() + timedelta(days=1), now), (True, ""))
+        self.assertEqual(kept.name(9), "Bertil, Shadow Behind the Tree")
+        self.assertIn("“Good luck”", kept.show(9))
+        self.assertEqual((kept.news(9, OTHER), bool(kept.news(9, FRIEND)), kept.news(9, FRIEND)), ("", True, ""))
+        self.assertIn("Whoever found him", kept.may_hide(9, FRIEND, now))
+        self.assertEqual(kept.may_hide(9, FRIEND, now + 2 * day), "")
+        self.assertEqual(kept.may_hide(9, OTHER, now), "")
+        shown = []
+        for number in range(40):  # two people, for a long time
+            hides, looks = (OTHER, FRIEND) if number % 2 == 0 else (FRIEND, OTHER)
+            self.assertEqual(kept.hide(9, hides, number % 9, "x" * 500, now), "")
+            self.assertIn("hidden again", kept.news(9, looks))
+            self.assertTrue(kept.look(9, looks, number % 9, monday.date(), now)[0])
+            shown.append(kept.show(9))
+        self.assertLess(max(map(len, shown)), 1500)
+        self.assertGreater(len({each.partition("🧙 ")[2] for each in shown}), 30, "the story goes on")
+        self.assertIn("(5 times)", kept.name(9))
+        kept.tidy(now + 15 * day)
+        self.assertNotIn("xxx", (self.folder / "gnome.json").read_text())
+        kept.hide(9, FRIEND, 3, "secret", now)
+        kept.leave(FRIEND)
+        self.assertEqual((kept.at(9)["spot"], kept.at(9)["note"], kept.at(9)["hider"]), (None, "", 0))
+        kept.hide(9, OTHER, 3, "secret", now)
+        kept.tidy(now + 15 * day)
+        self.assertIsNone(kept.at(9)["spot"])
+        for text in ("where's the gnome?", "where is Bertil", "the gnome", "hide the gnome please", "look for our gnome", "how is bertil doing?", "can we hide the gnome"):
+            self.assertTrue(gnome.ASKED.fullmatch(text), text)
+        for text in ("what is a gnome", "my gnome is broken", "Bertil is late", "gnome desktop is slow"):
+            self.assertFalse(gnome.ASKED.fullmatch(text), text)
+        (self.folder / "gnome.json").write_text('{"9": {"round": "x"}}')
+        self.assertFalse(gnome.Gnome(self.folder / "gnome.json").there(9))
 
     def test_setup_leaves_no_public_links(self):
         setup = load("setup_bot")

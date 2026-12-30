@@ -116,8 +116,9 @@ class SettingsPanel(ForOwner):
 class Quiz(discord.ui.View):
     """Everybody here may answer once, until the time is over."""
 
-    def __init__(self, asked: dict[str, Any], seconds: float):
+    def __init__(self, anywhere: Any, asked: dict[str, Any], seconds: float):
         super().__init__(timeout=None)
+        self.anywhere = anywhere
         self.asked, self.seconds = asked, seconds
         self.said: dict[int, int] = {}
         self.number = secrets.token_hex(4)
@@ -125,6 +126,9 @@ class Quiz(discord.ui.View):
             button: Any = discord.ui.Button(label=option[:80], style=discord.ButtonStyle.primary, row=number // 2, custom_id=f"quiz:{self.number}:{number}")
             button.callback = functools.partial(self.answer, number)
             self.add_item(button)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await self.anywhere.is_known(interaction)
 
     async def answer(self, number: int, interaction: discord.Interaction) -> None:
         first = self.said.setdefault(interaction.user.id, number)
@@ -298,7 +302,7 @@ class Anywhere:
         @tree.command(name="scores", description="Flying kisses, wins and petals")
         async def scores(interaction: discord.Interaction) -> None:
             if await self.is_known(interaction):
-                parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins"), ("duel", "⚔️ Duels won"), ("petal", "🌸 Petals of the tree"), ("box", "📦 Boxes opened"), ("true", "🔮 Prophecies that came true")) if (best := self.bot.friends.best(what))]
+                parts = [f"**{title}**\n" + "\n".join(f"{number}. <@{who}>: {many}" for number, (who, many) in enumerate(best, 1)) for what, title in (("kiss", "💋 Flying kisses"), ("quiz", "🧠 Quiz wins"), ("duel", "⚔️ Duels won"), ("petal", "🌸 Petals of the tree"), ("box", "📦 Boxes opened"), ("true", "🔮 Prophecies that came true"), ("gnome", "🧙 Gnomes found")) if (best := self.bot.friends.best(what))]
                 await interaction.response.send_message("\n\n".join(parts) or "Nothing to count yet.", allowed_mentions=NOBODY)
 
         @tree.command(name="tree", description="The cherry tree that we grow here together. Water it once a day")
@@ -473,7 +477,7 @@ class Anywhere:
         if asked is None:
             await interaction.followup.send(f"I found no good question{f' about {topic[:80]}' if topic else ''}. Try another topic.")
             return
-        view = Quiz(asked, seconds)
+        view = Quiz(self, asked, seconds)
         self.live.add(view.number)
         ends = int(time.time() + seconds)
         shown = await interaction.followup.send(f"🧠 **{asked['question']}**\nUntil <t:{ends}:T>", view=view, wait=True)
@@ -516,7 +520,8 @@ class Anywhere:
         if forget:
             self.bot.post.leave(who.id)
             self.bot.january.leave(who.id)
-            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise and word for the year are deleted, and the newspaper leaves them out until they ask to be in it."
+            self.bot.gnome.leave(who.id)
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"

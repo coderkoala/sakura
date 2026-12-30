@@ -15,7 +15,7 @@ log = logging.getLogger("bot")
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
 HELP = """**Talk.** In direct messages just write. In a server say my name; anywhere else `/sakura`, or `/private` with your calendar. "Quiz me": your own cards. "vm": I use my voice
 **Remember.** "remind me in 10 minutes to stretch" or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
-**Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`. Quick: `/decide`, `/roll`, `/ask8`
+**Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`, "where is the gnome?". Quick: `/decide`, `/roll`, `/ask8`
 **For somebody.** `/kiss`, `/gesture`, `/tease`, `/friend` (what I know about them), `/draw`
 **Read for you.** `/catchup`, or right-click a message, Apps: translate, draft a reply, save, remind
 **Only mine.** `/diary`. No.
@@ -78,6 +78,7 @@ class Orders:
             self.allowlist.approve(who)
             return f"`{who}` gets answers now."
         self.january.leave(who)
+        self.gnome.leave(who)
         return f"`{who}` gets no more answers." if self.allowlist.revoke(who) else f"`{who}` got no answers anyway."
 
     def forget(self, rest: str, conversation: int) -> str:
@@ -114,6 +115,7 @@ class Orders:
             self.assistant.web = rest == "on"
         return {"web": ("I may look things up on the internet now. I only read there.", "I stay offline and use what is on this computer."),
                 "reminders": ("Your reminders come here too now.", "Your reminders stay on your computer."),
+                "nag": ("When you ignore a reminder, I ask once more.", "I remind you once, and then I bite my tongue."),
                 "knock": ("I tell you when somebody calls me who is not on my list.", "I keep it to myself when strangers call me.")}[name][rest == "off"]
 
     def mornings(self, rest: str) -> str:

@@ -22,6 +22,7 @@ import capsule
 import cards
 import daily
 import garden
+import gnome
 import january
 import knocks
 import play
@@ -77,6 +78,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         self.years = year.Turns(folder / "year.json")
         self.post = post.Post(folder / "post.json")
         self.january = january.January(folder / "january.json")
+        self.gnome = gnome.Gnome(folder / "gnome.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
         self.memory = Memory(settings.history)
@@ -165,6 +167,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         try:
             await self.hear(message)
             await self.anywhere.together.ask_kindly(message)
+            await self.anywhere.together.pass_on(message)
         except discord.Forbidden as exc:
             log.warning("I may not write there: %s", exc)
             await self.not_allowed(message)
@@ -200,7 +203,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             await self.reply(message, self.welcome(message.author))
             if play.GREETS.fullmatch(self.without_me(message.content)):
                 return
-        if await self.about_the_tree(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
+        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
             return
         await self.converse(message)
 
@@ -270,7 +273,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             text = text.replace(mention, "")
         said = CALLS.sub("", text, count=1).strip() or text.strip()
         fixed = play.meant(said)  # "watre teh tree"
-        return fixed if fixed != said and any(each.fullmatch(fixed) for each in (TREE, NEW_YEAR, twenty.BEGINS)) else said
+        return fixed if fixed != said and any(each.fullmatch(fixed) for each in (TREE, NEW_YEAR, twenty.BEGINS, gnome.ASKED)) else said
 
     # a yes or a no
 
@@ -415,7 +418,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
     def can(self, place: int) -> discord.ui.View:
         """The watering can: a button that `on_interaction` knows, so it works after a restart."""
         return buttons(("Water it", "💧", "tree:water", BLUE), *([("Draw it", "🎨", "tree:draw", GREY)] if self.trees.blooms(place) else []), *([("The box", "📦", "box:look", GREY)] if self.boxes.there(place) else []),
-                       *([("The turn of the year", "🎆", "year:show", GREY)] if year.phase(datetime.now().date()) else []))
+                       *([("The gnome", "🧙", "gnome:show", GREY)] if self.gnome.there(place) else []), *([("The turn of the year", "🎆", "year:show", GREY)] if year.phase(datetime.now().date()) else []))
 
     async def about_the_year(self, message: discord.Message) -> bool:
         """ "Sakura, happy new year", on the last day and on the first. On other days it is small talk."""
@@ -445,7 +448,8 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
                 self.january.leave(who)
-            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise and your word for the year are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
+                self.gnome.leave(who)
+            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise, your word for the year and what you hid with the gnome are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -511,27 +515,46 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         await message.channel.send(f"{self.picture(place)}\n{said}"[:2000], view=self.can(place))
         return True
 
+    async def about_the_gnome(self, message: discord.Message) -> bool:
+        """ "Sakura, where is the gnome?"."""
+        if not gnome.ASKED.fullmatch(self.without_me(message.content)):
+            return False
+        if message.guild is None:
+            await self.reply(message, "Bertil lives in servers, where there is somebody to look for him. Ask me there. 🧙")
+            return True
+        self.gnome.news(message.guild.id, message.author.id)  # they see it now
+        words, view = self.anywhere.together.gnome_page(message.guild.id)
+        await message.channel.send(words, view=view, allowed_mentions=NOBODY)
+        return True
+
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         if interaction.type is discord.InteractionType.modal_submit and is_old(str((interaction.data or {}).get("custom_id") or "")):
+            if not await self.anywhere.is_known(interaction):
+                return
             fields = [str(each.get("value") or "") for row in (interaction.data or {}).get("components") or () for each in (row.get("components") or [row.get("component") or row])]
             return await whisper(interaction, f"I was restarted while you were writing, sorry. Press the button once more. Your words: {' '.join(fields)[:1500]}")
         if interaction.type is not discord.InteractionType.component:
             return
         pressed, games = str((interaction.data or {}).get("custom_id") or ""), self.anywhere.together
         if stale := re.fullmatch(r"(duel|quiz):([0-9a-f]{8}):\w+", pressed):
-            if stale[2] not in self.anywhere.live:
+            if stale[2] not in self.anywhere.live and await self.anywhere.is_known(interaction):
                 await self.anywhere.gone(interaction, "duel" if stale[1] == "duel" else "game")
+            return
+        if ":" not in pressed or not await self.anywhere.is_known(interaction):  # the other buttons belong to a view, which looks after itself
             return
         what, which = named(pressed)
         if what:
             then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "box:look": lambda: games.box(interaction), "box:try": lambda: games.try_lock(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
-                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "strike": lambda: games.strike(interaction, which), "year:promise": lambda: games.promise(interaction), **{each: lambda each=each: games.word(interaction, each) for each in ("year:word", "word:give", "word:vote")}, "post:line": lambda: games.hand_in(interaction), "post:desk": lambda: games.desk(interaction)}
+                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "strike": lambda: games.strike(interaction, which), "year:promise": lambda: games.promise(interaction), **{each: lambda each=each: games.word(interaction, each) for each in ("year:word", "word:give", "word:vote")}, "post:line": lambda: games.hand_in(interaction), "post:desk": lambda: games.desk(interaction),
+                    "gnome:show": lambda: games.show_gnome(interaction), "gnome:hide": lambda: games.hide_gnome(interaction), "gnome:spot": lambda: games.gnome_goes(interaction)}
             await then.get(what, lambda: games.new_year(interaction, what))()
             return
         if agreed := re.fullmatch(r"promise:(yes|no):([0-9a-f]{8})", pressed):
             await games.agreed(interaction, agreed[1], agreed[2])
         elif told := re.fullmatch(r"promise:(well|little|hush|what):(\d{15,20})", pressed):
             await games.told(interaction, told[1], int(told[2]))
+        elif look := re.fullmatch(r"gnome:(\d{1,6}):([0-8])", pressed):
+            await games.look_for_gnome(interaction, look[1], int(look[2]))
         elif knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):
             await self.answer_knock(interaction, int(knock[1]), knock[2] == "yes")
         elif rang := re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", pressed):

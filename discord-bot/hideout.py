@@ -1,0 +1,85 @@
+"""Bertil on Discord: the page, the nine places, and the note that is hidden with him. A part of `Together`."""
+
+import time
+from datetime import datetime
+from typing import Any
+
+import discord
+
+import gnome
+import play
+from widgets import BLUE, GREY, NOBODY, OneText, buttons, for_friends, whisper
+
+
+class Hideout:
+    def gnome_page(self, place: int) -> tuple[str, discord.ui.View]:
+        kept = self.bot.gnome
+        kept.tidy(time.time())
+        one = kept.at(place)
+        if one["spot"] is None:
+            return kept.show(place, discord.utils.escape_markdown)[:2000], buttons(("Hide him", "🧙", "gnome:hide", BLUE))
+        tried = {spot for _who, spot in one["tried"]}
+        view = buttons(*(("✗" if spot in tried else "", sign, f"gnome:{one['round']}:{spot}", GREY) for spot, (sign, _where, _office) in enumerate(gnome.SPOTS)))
+        for spot, each in enumerate(view.children):  # three by three, so that steps can be counted
+            each.row, each.disabled = spot // 3, spot in tried
+        return kept.show(place)[:2000], view
+
+    @for_friends
+    async def show_gnome(self, interaction: discord.Interaction) -> None:
+        place = interaction.guild_id or interaction.channel_id
+        self.bot.gnome.news(place, interaction.user.id)  # they see it now
+        words, view = self.gnome_page(place)
+        await interaction.response.send_message(words, view=view, allowed_mentions=NOBODY)
+
+    @for_friends
+    async def hide_gnome(self, interaction: discord.Interaction) -> None:
+        """Where to? Only the one who hides him sees this."""
+        if why := self.bot.gnome.may_hide(interaction.guild_id or interaction.channel_id, interaction.user.id, time.time()):
+            return await whisper(interaction, why)
+        view = buttons()
+        view.add_item(discord.ui.Select(placeholder="Where to?", custom_id="gnome:spot", options=[discord.SelectOption(label=where, emoji=sign, value=str(spot)) for spot, (sign, where, _office) in enumerate(gnome.SPOTS)]))
+        await whisper(interaction, "Quick, nobody is looking. Where shall he go? 🤫", view=view)
+
+    @for_friends
+    async def gnome_goes(self, interaction: discord.Interaction) -> None:
+        spot = str(((interaction.data or {}).get("values") or [""])[0])
+        if spot not in {str(each) for each in range(len(gnome.SPOTS))}:
+            return await whisper(interaction, "That is no place for a gnome.")
+
+        async def put(sent: discord.Interaction, text: str) -> None:
+            if not await self.anywhere.is_known(sent):
+                return
+            if play.HEAVY.search(text):
+                return await whisper(sent, play.HELD)
+            place = sent.guild_id or sent.channel_id
+            if why := self.bot.gnome.hide(place, sent.user.id, int(spot), text, time.time()):
+                return await whisper(sent, why)
+            self.bot.saw((sent.guild_id, sent.channel_id), f"{sent.user.display_name} hid the gnome.", [sent.user])
+            words, view = self.gnome_page(place)
+            await sent.response.send_message(f"{words}\n{play.pick(gnome.HIDDEN)}"[:2000], view=view, allowed_mentions=NOBODY)
+
+        await interaction.response.send_modal(OneText("A note for whoever finds him", f"Everybody can read it then. {gnome.LONGEST} characters", put))
+
+    @for_friends
+    async def look_for_gnome(self, interaction: discord.Interaction, which: str, spot: int) -> None:
+        kept, place, who = self.bot.gnome, interaction.guild_id or interaction.channel_id, interaction.user
+        kept.tidy(time.time())
+        if str(kept.at(place)["round"]) != which:
+            return await whisper(interaction, "That was an earlier hunt. Say \"Sakura, where is the gnome?\"")
+        found, why = kept.look(place, who.id, spot, datetime.now().date(), time.time())
+        if why:
+            return await whisper(interaction, why)
+        words, view = self.gnome_page(place)
+        if not found:
+            return await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+        many = self.bot.friends.count("gnome", who.id)
+        self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} found the gnome {gnome.SPOTS[spot][1]}.", [who])
+        await interaction.response.edit_message(content=f"🔎 This hunt is over: <@{who.id}> looked {gnome.SPOTS[spot][1]}, and two small boots stuck out.", view=None, allowed_mentions=NOBODY)
+        await interaction.followup.send(f"{words}{f' (Find number {many} for them.)' if many > 1 else ''}"[:2000], view=view, allowed_mentions=NOBODY)
+
+    async def pass_on(self, message: Any) -> None:
+        """Two people who are never here at the same time: what the other one did, once, after she has answered something else."""
+        place = getattr(message.guild, "id", 0)
+        if place and message.author.id in self.bot.gnome.at(place)["tell"] and self.bot.focus is None and not play.HEAVY.search(message.content) and await self.bot.is_for_me(message):
+            if news := self.bot.gnome.news(place, message.author.id):
+                await self.bot.reply(message, f"-# 🧙 {news}")

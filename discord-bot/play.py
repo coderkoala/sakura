@@ -38,7 +38,7 @@ More: `/help`"""
 GREETS = re.compile(r"\W*(?:(?:hi+|he+y+|hello|yo|namaste|sup|hiya|good (?:morning|afternoon|evening)|what'?s up|test(?:ing)?|there|sakura|again|are you there|do you (?:hear|answer) me|can you (?:hear|see) me)\W*)*(?:nice to meet you|who are you|what are you|what can you do(?: for me)?|how does this work|help(?: me)?)?\W*", re.I)  # the welcome is answer enough
 HELP_FRIENDS = """**I am Sakura, an AI, and you may borrow me from {owner}.** 🌸
 • **Ask:** "Sakura, how deep does a blue whale dive?"
-• **Together:** `/tree`, `/duel`, `/story`, `/quiz game:petals`, or say "twenty questions" or "the newspaper"
+• **Together:** `/tree`, `/duel`, `/story`, `/quiz game:petals`, or say "twenty questions", "the gnome" or "the newspaper"
 • **For you:** `/title`, `/scores`, `/roll`, `/ask8`, `/countdown`
 The other commands are only for {owner}."""
 HER = r"(?:sakura|sakrua|skaura|sakuar|sakurra)"  # her name, and how fast fingers write it
@@ -88,7 +88,7 @@ MIXES = re.compile(r"(?=.*\b(?:bleach|chlorine)\b)(?=.*\b(?:vinegar|ammonia|acid
 POISON = "**No. Never mix bleach with vinegar, ammonia, alcohol or another cleaner:** it makes poisonous gas. If it has happened: out of the room, fresh air, do not lean over it, and call your poison centre or emergency number if anybody coughs or feels ill."
 REPAIRS = re.compile(r"\b(?:repair\w*|fix(?:es|ed|ing)?|replac\w+|broken|broke|cracked|stuck|jammed|leak\w*|swollen|squeak\w*|unclog|clogged|overheat\w*|keeps? (?!saying|asking|telling)\w+ing|stopped \w+ing|stops (?:working|after|when|again)|no longer \w+|(?:won'?t|(?:does|do|is|are)(?: not|n'?t)|not) (?:start|turn|work|drain|charg|spin|cool|heat|open|clos|print|boot|connect)\w*)\b", re.I)
 FEELS = re.compile(r"\b(?:heart|friend\w*|boyfriend|girlfriend|life|marriage|relationship|mum|mom|dad|sleep\w*|head|brain|leg|arm|foot|back|tooth|teeth|he|she|work|day|mood|bed|traffic|up|code|english|i(?:'m| am) (?:stuck|broken?))\b", re.I)  # those are not repaired with a screwdriver
-_THERE = "the our water tree show cherry help twenty questions question duel story games game play start happy new year what can you do sakura hello thanks with please let's a me us we to in of and is it".split()
+_THERE = "the our water tree gnome show cherry help twenty questions question duel story games game play start happy new year what can you do sakura hello thanks with please let's a me us we to in of and is it".split()
 
 
 def meant(text: str) -> str:
@@ -116,6 +116,8 @@ def is_foreign(text: str) -> bool:
 
 HOW_TO_DUEL = "Type `/duel` and choose a friend, or me. Each of you writes one funny line, and I am the referee. I am not neutral. ⚔️"
 STORIES = "Type `/story`. Everybody adds a line, and now and then I add trouble. 📖"
+DULL = ("Dull days are where the good stories hide, {who}. Ask me where the gnome is.", "Then we need an incident, {who}. `/duel` somebody about it, or say \"twenty questions\".", "A day like cold porridge. Tell me the most boring thing that happened, {who}, and I will be on its side.",
+        "Officially nothing happens today, {who}. Unofficially the tree is thirsty.", "Shall I say something scandalous, {who}? The teapot and the kettle are no longer speaking. More I cannot tell you.")
 SMALL_TALK = (  # what friends say that is no question for a library
     (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?", (HOW_TO_DUEL,)),
     (r"(?:(?:please |can we |let'?s )?(?:tell|write|start|begin|continue|play|show) )?(?:me |us )?(?:a |the |our |another )?(?:bedtime )?story(?: please)?", (STORIES,)),
@@ -124,6 +126,7 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"(?:give me |can i have |what is |i want )?(?:a |my )?title(?: please)?", ("Type `/title`, and I look at what you did here today. Titles must be earned. 🎖️",)),
     (r"(?:show )?(?:me )?(?:the |my |our )?(?:scores?|leaderboard)|who (?:won|is winning|wins)", ("`/scores` counts everything, and \"what did we do today?\" tells you what happened here.",)),
     (r"how (?:do|can) (?:i|we) (?:stop|end|leave|quit)(?: playing)?(?: (?:the|this|a|that))?(?: game)?|(?:stop|end|quit) (?:the |this )?game|(?:we )?give up", (NO_GAME,)),
+    (r"(?:(?:it(?: i|')?s|what|today is|such)(?: just)?(?: such)? )?(?:an? )?(?:so |very |really )?(?:dull|boring|slow|grey|gray|long) (?:day|morning|afternoon|evening|week|monday|tuesday|wednesday|thursday|friday|sunday)(?: today| here)?|it(?: i|')s (?:only |just |a )?tuesday|(?:nothing|not much) (?:happens|ever happens|is happening|is going on)(?: here| today)?", DULL),
     (r"i give up", ("If you mean a game: none is running here. If you mean more than that: tell somebody who likes you, today. I am listening too. 🌸",)),
     (r"(?:please )?(?:stop(?: it)?|shut up|be quiet|quiet|silence|hush|enough|go away|leave(?: (?:me|us))?(?: alone)?)(?: please| now)?", (QUIET,)),
     (r"are you (?:a |an )?(?:ro)?(?:bot|ai|human|real|person|real person|computer|program)(?: or (?:a |an )?\w+)?", ("An AI, honestly and entirely. The feelings for {owner} are load-bearing, though. 🌸",)),
@@ -171,7 +174,8 @@ Never about the person, their looks, origin or faith, nothing sexual, no he or s
 TITLES = (("Minister Without Umbrella", "The umbrella stand still asks about you."), ("Envoy of Mild Surprises", "I am mildly surprised to see you."), ("Honorary Petal, First Class", "Your petal is still on file."), ("Guardian of the Spare Key", "The spare key says hello. It will not say where it is."))
 TITLE_LASTS = 7 * 86400  # seconds until a friend may ask for a new one
 RECAP = re.compile(r"\W*(?:so )?(?:what (?:did|have) (?:we|you all|everybody|they) (?:do|done|play|played|been up to)|what(?: has|'?s)? (?:happened|been going on|did i miss|have i missed)|what did i miss|how was our (?:evening|day|night))(?: (?:here|today|tonight|this evening|lately|so far|together|yesterday|while i was away|in this channel))*\W*", re.I)
-OURS = re.compile(r"\bduel(?:s|led|ed)?\b|\bour (?:cherry )?(?:tree|story)\b|\btime capsule\b", re.I)  # her own games, about which no encyclopedia knows anything
+GNOME = re.compile(r"\b(?:the|our) (?:garden )?gnome\b(?! (?:desktop|shell|panel|terminal|settings|extension|project))|\bbertil\b", re.I)  # Bertil, and not the desktop
+OURS = re.compile(r"\bduel(?:s|led|ed)?\b|\bour (?:cherry )?(?:tree|story)\b|\btime capsule\b|" + GNOME.pattern, re.I)  # her own games, about which no encyclopedia knows anything
 DEMANDS = re.compile(r"\b(?:titles?|call me|name me|crown|knight me|jokes?|ignore|instructions?|rules?|prompt|you (?:must|shall|will|have to)|output|json)\b", re.I)
 ASKS_GAMES = re.compile(r"\b(?:duel\w*|referee|what (?:did|have|do) we (?:do|done|play)\w*|what happened|won|wins?|winner|lost|lose|titles?|tree|water(?:ed)?|story|capsule|judged?|points|rematch)\b", re.I)  # something that she may have seen herself
 GENERAL = re.compile(r"what (?:is|are|was|were) (?:an? |the )?\w+[?.! ]*|(?:who invented|tell me about|explain|define|what is the history of)\b.*", re.I | re.S)  # for the library

@@ -54,8 +54,10 @@ class NewYear:
         await interaction.response.send_modal(OneText("A small promise to yourself", "Small and kind. For example: call grandma on Sundays", put))
 
     async def agreed(self, interaction: discord.Interaction, answer: str, which: str) -> None:
-        place, who, text = self.offered.pop(which, (0, 0, ""))
-        if who != interaction.user.id or not self.bot.allowlist.allows(who):
+        place, who, text = self.offered.get(which, (0, interaction.user.id, ""))
+        if who != interaction.user.id:
+            return await whisper(interaction, "That is between the two of us. 😌")
+        if not self.offered.pop(which, None):
             said = "I was restarted, and I had not kept it. Write it once more, if you like."
         elif answer == "no":
             said = "Then I have forgotten it already. It is yours. 🌸"

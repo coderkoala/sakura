@@ -127,6 +127,8 @@ def from_notes(seen: list[tuple[str, dict[int, str]]], shown: Any, clean: Any = 
             found.append(("game", f"**{clean(name)} finds the {word[2]}.** Questions needed: {word[1]}. I shall think more quietly."))
         elif word := re.fullmatch(r"Nobody found out that I was thinking of “([\w -]+)”[.]", what):
             found.append(("game", f"**The {word[1]} got away.** Nobody found out that I was thinking of it."))
+        elif name and what.startswith(f"{name} found the gnome "):
+            found.append(("gnome", f"**{clean(name)} finds the gnome.** He was {what.removeprefix(f'{name} found the gnome ').rstrip('.')}, and says that he was at work."))
         elif name and what.startswith(f"{name} opened the box under our tree"):
             found.append(("opened", f"**{clean(name)} opens the box, with help.** The lock has asked for a holiday."))
     if gardeners:

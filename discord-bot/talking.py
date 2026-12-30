@@ -237,7 +237,7 @@ class Talking:
         guide = await self.look_up(english, [], guide=True) if broken or burns else []
         if burns and not guide:
             return play.UNPLUG, ""
-        if not mine and not broken and self.is_talk(question) and not play.OURS.search(question):
+        if not mine and not broken and self.is_talk(question) and (play.GNOME.search(question) or not play.OURS.search(question)):
             if said := await self.banter(question):
                 self.missed.pop(message.author.id, None)
                 return said, ""
