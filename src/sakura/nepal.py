@@ -490,6 +490,15 @@ def today_events(today: date, *, kind: str | None = None) -> list[Festival]:
     )
 
 
+def public_holiday(day: date) -> str:
+    """The name of a day that is off for everybody by the official list, or empty. An expected date is not enough, and neither is a day for some: an alarm that keeps quiet by mistake is worse than one that rings."""
+    return next((each.name for each in FESTIVALS if each.date == day and each.scope == "all" and not each.provisional), "")
+
+
+def next_public_holiday(after: date, comes: Any = lambda day: True) -> Festival | None:
+    return next((each for each in FESTIVALS if each.date >= after and public_holiday(each.date) == each.name and comes(each.date)), None)
+
+
 def find_next_event(query: str, today: date) -> Festival:
     if not isinstance(query, str) or not query.strip():
         raise NepalError("festival name must not be empty")

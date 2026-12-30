@@ -14,6 +14,8 @@
 - "Hari owes me 500 and Mina owes me 200" is noted at once, both of them.
 - A record that lacks something names all that is missing, and "daily 8am" is understood beside "every day": fewer attempts of the model.
 - "I want to save 50000 rupees for a new laptop by June" and "I put 5000 aside for the laptop": she keeps count, and tells what is missing and how much a month that is. It is a record of its own, `saving`. It became a budget before, which is the most that may be spent.
+- "Wake me at seven every weekday except on public holidays": a reminder or alarm that repeats can leave out the public holidays of Nepal, by the official list and only those for everybody. She names the next one it leaves out. A date that is only expected does not count.
+- "Every day at eight in the morning remind me to take my vitamins": the time can come first.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

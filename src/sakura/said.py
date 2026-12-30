@@ -382,6 +382,9 @@ def again_later(text: str) -> str | None:
     return re.sub(r"^for ", "in ", match["when"].lower())
 
 
+NO_HOLIDAYS = re.compile(r",? (?:but )?(?:not|never|except|apart from|without|other than)(?: (?:on|for|the))*(?: public| national)? holidays\b", re.I)
+
+
 def reminder_when(text: str) -> str | None:
     """Which reminder, in "when is the gas bill reminder"."""
     match = _REMINDER_WHEN.fullmatch(re.sub(r"[?.!]*$", "", re.sub(r"^(when|what time)'s\b", r"\1 is", text.strip().replace("’", "'"), flags=re.I)))
@@ -393,8 +396,13 @@ def remind_no_more(text: str) -> str | None:
     return match["what"] if match and not re.fullmatch(r"(?:it|that|this|anything|everything|them)", match["what"], re.I) else None
 
 
+_TIME_FIRST = re.compile(r"(?:please )?(?P<when>every .+?),? (?:please )?remind me to (?P<what>(?:(?!\b(?:at|every|on) ).)+)", re.I)
+
+
 def reminder(text: str) -> dict[str, Any] | None:
     """The same for "remind me about the gas bill on Friday", which has no verb."""
+    if first := _TIME_FIRST.fullmatch(text.strip()):  # "every weekday at half past five remind me to stop working"
+        text = f"remind me to {first['what'].rstrip(' ,.!')} {first['when'].strip(' ,')}"
     if (match := _ABOUT.match(text.strip())) is None:
         return _with_an_end(text)
     found = _with_an_end(f"{match['lead']}{match['when']}to zzz {text.strip()[match.end():]}")

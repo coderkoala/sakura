@@ -24,7 +24,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import alarm, desk, ears, everyday, music, records, rules_cli, said, stopwatch, talk, talk_cli, told
+from sakura import alarm, desk, doing, ears, everyday, music, records, rules_cli, said, stopwatch, talk, talk_cli, told
 from sakura.contacts import city_today
 from sakura.builtins import _resolve_timezone
 from sakura.capabilities import CapabilityError
@@ -1378,6 +1378,16 @@ class AtOnceTests(TalkCase):
         self.assertEqual(self.app.records.list("budget"), [])
         talking.answer("I put 100 aside for the holiday.")  # nothing of that name: the model asks
         self.assertEqual(talking.session.asked, ["I put 100 aside for the holiday."])
+
+    def test_not_on_public_holidays(self):
+        with mock.patch.object(doing, "_rhythm", lambda every, no_holidays=False: {"workdays": every == "weekday", "days": [], "no_holidays": bool(no_holidays)}):
+            for text in ("Wake me at seven every weekday except on public holidays.", "Every weekday at half past five in the afternoon remind me to stop working, but not on holidays."):
+                talking = self.talk(session=Session())
+                self.assertRegex(talking.answer(text), r"every weekday except on public holidays, first .*(?:It leaves out the public holidays, next .+ on |No public holiday is known)")
+                self.assertEqual(talking.session.asked, [])
+        self.assertRegex(self.talk(session=Session()).answer("Remind me to pay the rent every month on the first at nine in the morning, except on holidays."), r"^Nothing is set: the holidays can only be left out .+\.$")
+        self.assertTrue(all(each["payload"]["no_holidays"] for each in self.app.jobs.list("scheduled")))
+        self.assertEqual(sorted(each["payload"]["message"].lower() for each in self.app.jobs.list("scheduled")), ["stop working", "wake up"])
 
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):

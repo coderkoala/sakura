@@ -1,8 +1,10 @@
 """Plain requests that are read without a model, days that do not fit, and undo for what the owner keeps."""
 
 import json
+import os
 import re
 import tempfile
+import time
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -344,6 +346,44 @@ class UndoTests(unittest.TestCase):
         self.assertIn("needs a number", self.do("records.log", what="Goa").error)
         self.ok("records.add", kind="budget", title="Food", fields='{"amount": 9000, "currency": "NPR"}')
         self.assertEqual([each["title"] for each in self.app.records.list("budget")], ["Food"])
+
+    def test_the_time_can_come_first(self):
+        self.assertEqual(said.reminder("Every day at eight in the morning remind me to take my vitamins."), said.reminder("Remind me to take my vitamins every day at eight in the morning."))
+        self.assertEqual(said.reminder("Every day at eight in the morning remind me to take my vitamins.")["message"], "Take my vitamins")
+        for text in ("Every weekday at half past five remind me to stop working", "Every day at eight in the morning remind me to call Asha at nine"):
+            self.assertIsNone(said.reminder(text), text)
+
+    def test_public_holidays_are_left_out(self):
+        from sakura.jobs import day_off, next_time
+        from sakura.nepal import public_holiday
+
+        self.assertIn("Prithvi", public_holiday(date(2027, 1, 11)))
+        for day, why in ((date(2027, 2, 11), "for students only"), (date(2027, 5, 20), "only expected"), (date(2027, 1, 12), "an ordinary day")):
+            self.assertEqual(public_holiday(day), "", why)
+        zone = timezone(timedelta(hours=5, minutes=45))
+        eight = lambda month, day: datetime(2027, month, day, 8, tzinfo=zone)
+        with mock.patch.dict(os.environ, {"TZ": "Asia/Kathmandu"}):
+            time.tzset()
+            try:
+                self.assertTrue(day_off(eight(1, 11), {"workdays": True, "no_holidays": True}))
+                self.assertFalse(day_off(eight(1, 11), {"workdays": True}))
+                self.assertEqual(next_time(eight(1, 8), 86400, {"workdays": True, "no_holidays": True}), eight(1, 12))
+                self.assertEqual(next_time(eight(1, 4), 604800, {"no_holidays": True}), eight(1, 18))
+                made = self.ok("reminder.set", message="Wake up", when="2027-01-11 08:00", every="week", no_holidays=True, alarm=True)
+                self.assertEqual(datetime.fromisoformat(made["at"]), eight(1, 18), "it stays on Monday")
+                told = doing.left_out({"when": "2027-01-04 08:00", "every": "week", "no_holidays": True})
+                self.assertIn("Prithvi", told)
+                self.assertNotIn("Martyrs", doing.left_out({"when": "2027-01-18 08:00", "every": "week", "no_holidays": True}), "that is a Saturday")
+                self.ok("reminder.move", what="Wake up", when="2027-01-25 09:00")
+                [job] = self.app.jobs.list("scheduled")
+                self.assertTrue(job["payload"]["no_holidays"])
+                self.assertIn("say every", self.do("reminder.set", message="x", when="tomorrow 8am", no_holidays=True).error)
+                self.assertIn("can only be left out", self.do("reminder.set", message="x", when="tomorrow 8am", every="month", no_holidays=True).error)
+            finally:
+                os.environ["TZ"] = "UTC"
+                time.tzset()
+            self.assertIn("another time zone", self.do("reminder.set", message="x", when="tomorrow 8am", every="day", no_holidays=True).error)
+        time.tzset()
 
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")

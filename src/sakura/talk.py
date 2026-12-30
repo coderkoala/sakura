@@ -26,7 +26,7 @@ from .capabilities import CapabilityError
 from .away import planned, planned_acts
 from .amend import its_reminders
 from .amounts import ways as _ways
-from .doing import _coming, _one_time, last_time_of, often
+from .doing import _coming, _one_time, last_time_of, left_out, often
 from .contacts import city_today
 from .records import parse_day
 from .jobs import JobError
@@ -669,7 +669,7 @@ MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing s
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
 WORKED_OUT = {
-    "reminder.set": {"when", "alarm", "every", "between", "until"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
+    "reminder.set": {"when", "alarm", "every", "between", "until", "no_holidays"}, "calendar.add_event": {"start", "end"}, "reminder.move": {"when", "only", "every", "between"}, "time.later": {"what", "when"}, "time.not_later": {"what"}, "reminder.cancel": {"only", "all"}, "calendar.move": {"day", "time", "all", "minutes", "place", "title"}, "calendar.cancel": {"all"}, "calendar.edit_event": {"uid"}, "calendar.delete_event": {"uid"},
     "money.spent": {"amount", "day"}, "focus.quiet": {"minutes"}, "radio.switch": {"kind", "on"}, "nepal.feed": {"feed", "on"}, "power.off": {"how", "minutes"},
     "radio.device": {"connect"}, "contacts.edit": {"field"}, "records.add": {"kind", "direction"}, "records.log": {"kind"}, "sound.mute": {"muted"}, "sound.step": {"direction"},
     "files.pack": {"path", "more"}, "files.write": {"again"}, "time.every": {"wants", "at", "days"}, "pictures.make": {"words", "shape", "size", "like"}, "todo.board_add": {"what", "more"},
@@ -1671,6 +1671,14 @@ class Talk:
             return self._call_off(one)
         if (several_ := said.reminders(text, datetime.now())) is not None and has("reminder.set"):
             return self._remind_all(several_) if several_ else None
+        if said.NO_HOLIDAYS.search(text) and has("reminder.set"):
+            plain = said.NO_HOLIDAYS.sub("", text)
+            found = said.alarm(plain) or said.reminder(plain)
+            if not found or not found.get("every"):
+                return None  # the model has the whole sentence
+            before = len(self.app.jobs.list("scheduled", limit=500))
+            answer = self._remind({**found, "no_holidays": True})
+            return f"Nothing is set: {answer.rstrip('.')}." if answer and len(self.app.jobs.list("scheduled", limit=500)) == before else answer
         if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
         if (later := said.unseen(text)) and has("reminder.set"):
@@ -2041,11 +2049,12 @@ class Talk:
             self._reminded = args
             made = [each for each in self.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and each["id"] not in there]
             hours = f" between {' and '.join(args['between'].split('-'))}" if args.get("between") else ""
-            every = f"every {often(args['every'])}{hours}, first " if args.get("every") else ""
+            every = f"every {often(args['every'])}{' except on public holidays' if args.get('no_holidays') else ''}{hours}, first " if args.get("every") else ""
+            off = f" {left_out(args)}." if args.get("no_holidays") else ""
             last = f", for the last time {_told(end[1])}" if made and (end := last_time_of({**args, "when": made[0]["due_at"]})) else ""
             if made and args.get("alarm"):
-                return f"The alarm rings {every}{_told(made[0]['due_at'])}{last}. Leave the computer on and awake."
-            done = f"I will remind you {every}{_told(made[0]['due_at'])}{last}: {args['message']}." if made else "The reminder is set."
+                return f"The alarm rings {every}{_told(made[0]['due_at'])}{last}.{off} Leave the computer on and awake."
+            done = f"I will remind you {every}{_told(made[0]['due_at'])}{last}: {args['message']}.{off}" if made else "The reminder is set."
         return done
 
     def _remind_all(self, several: list[dict[str, Any]]) -> str:

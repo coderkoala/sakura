@@ -244,7 +244,12 @@ def is_weekend(moment: datetime) -> bool:
 
 
 def day_off(moment: datetime, payload: dict[str, Any]) -> bool:
-    """Whether something that repeats leaves out this day: `workdays` the weekend, `days` every weekday that is not in it (Monday is 0)."""
+    """Whether something that repeats leaves out this day: `workdays` the weekend, `days` every weekday that is not in it (Monday is 0), `no_holidays` the public holidays."""
+    if payload.get("no_holidays"):
+        from .nepal import public_holiday
+
+        if public_holiday(moment.astimezone().date()):
+            return True
     return bool(payload.get("workdays") and is_weekend(moment) or payload.get("days") and moment.astimezone().weekday() not in payload["days"])
 
 
@@ -542,6 +547,7 @@ class JobManager:
         skip: list[str] | None = None,
         between: list[str] | None = None,
         until: str | None = None,
+        no_holidays: bool = False,
     ) -> dict[str, Any]:
         """`until`: one that repeats no longer comes from this time on. `between`: ["09:00", "17:00"], one that comes many times a day only comes in these hours. `skip`: times of one that repeats which are left out. `month_day`: one that repeats comes once in so many `months`, on that day. `workdays`: one that comes every day leaves out Saturday and Sunday. `days`: one that comes every day comes on these weekdays only, Monday is 0. `nag_seconds`: ask again after that time, up to five times, until the owner says it is done. `alarm`: it rings, also while other messages are held."""
         if nag_seconds is not None and nag_seconds < 60:
@@ -552,7 +558,7 @@ class JobManager:
             raise JobError("reminder message too long")
         return self._insert_job(
             "reminder",
-            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"days": sorted(set(days))} if days else {}), **({"month_day": month_day, "months": months} if month_day else {}), **({"between": list(between)} if between else {}), **({"until": until} if until else {}), **({"skip": later} if (later := [each for each in skip or () if each > (due_at or "")]) else {})},
+            {"message": message.strip(), "notify": bool(notify), **({"nag": nag_seconds, "nag_left": MOST_NAGS} if nag_seconds else {}), **({"phone": True} if phone else {}), **({"alarm": True} if alarm else {}), **({"workdays": True} if workdays else {}), **({"no_holidays": True} if no_holidays else {}), **({"days": sorted(set(days))} if days else {}), **({"month_day": month_day, "months": months} if month_day else {}), **({"between": list(between)} if between else {}), **({"until": until} if until else {}), **({"skip": later} if (later := [each for each in skip or () if each > (due_at or "")]) else {})},
             due_at=due_at,
             interval_seconds=interval_seconds,
             max_attempts=max_attempts,
