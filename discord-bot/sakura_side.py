@@ -61,7 +61,7 @@ class Library:
             return ""
         today, single = datetime.now().date(), SINGLE.sub(r" \1 ", question.replace("×", "x"))
         try:
-            said = self.counting.settled(question) or self.counting.reckoned(question, today) or (self.counting.reckoned(f"{single.strip(' ?=.!')} plus 0", today) if ONE_SIGN.search(single) else "")
+            said = self.counting.settled(question) or self.counting.reckoned(question, today) or self.counting.measured(question) or (self.counting.reckoned(f"{single.strip(' ?=.!')} plus 0", today) if ONE_SIGN.search(single) else "")
             sunset = "" if said else self.counting.sunset(question, today) or ""
         except Exception:  # then the books have a look
             return ""

@@ -1377,6 +1377,15 @@ def _named_day(day: int, month: str, today: date) -> str:
     return f"{WEEK[found.weekday()]} {found}"
 
 
+TO_A_ROLE = re.compile(r"^\W*(?:(?:please|can you|could you|help me|i (?:want|need) you to|sakura) )*(?:write|draft|compose)\b(?: me)?(?: \w+){0,4}? (?:letter|message|note|e-?mail|mail|text) to (?:my |our |the |a )?(?P<who>landlord|landlady|neighbou?rs?|boss|manager|teacher|professor|supervisor|doctor|dentist|bank|school|university|company|office|support|colleagues?|team)\b", re.I)
+
+
+def letter_meant(text: str) -> str:
+    """Somebody who wants a letter to the landlord wants it now, and is not asked first who the landlord is."""
+    found = TO_A_ROLE.match(text)
+    return f"Sakura: call drafts.write now with to={found['who'].capitalize()!r}. Do not look for a contact, and do not ask for a name or an address: the owner fills it in. Write only what the owner told, without made-up details, and show the whole text in the answer." if found else ""
+
+
 def the_day_meant(text: str, today: date) -> str:
     """The date of a weekday that was said, for the model: it thinks for half a minute about "next Friday", and then not the same in each step. Empty when no day to come is meant."""
     if (dated := nth_day(text, today)) != text and not IT_WAS.search(text):

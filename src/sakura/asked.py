@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from fractions import Fraction
 from math import acos, cos, degrees, isqrt, radians, sin, tan
 from typing import Any
@@ -229,6 +230,26 @@ def sun(day: date, north: float, east: float, hours: float) -> tuple[time, time]
     half = degrees(acos(cos(radians(90.833)) / (cos(radians(north)) * cos(tilt)) - tan(radians(north)) * tan(tilt)))
     up, down = (round(720 - 4 * (east + way * half) - clock_off + hours * 60) for way in (1, -1))
     return time(up // 60, up % 60), time(down // 60, down % 60)
+
+
+_PERCENT = Pattern(rf"{_LEAD}(?P<p>{_N}) ?(?:%|per ?cent) of (?P<n>{_N})")
+_MEASURE = Pattern(rf"(?:(?:what|how much) is |convert )?(?P<n>-?{_N}) ?(?:degrees )?(?P<a>[a-z]+) (?:in|to|into) (?:degrees )?(?P<b>[a-z]+)|how many (?P<b2>[a-z]+) (?:is|are) (?P<n2>{_N}) (?P<a2>[a-z]+)")
+
+
+def measured(text: str) -> str | None:
+    """ "15% of 80" and "10 km in miles", for those who may use none of the tools."""
+    from .instant_caps import _convert_units
+
+    said = _plain(text)
+    if match := _PERCENT.fullmatch(said):
+        share, value = _count(match["p"]), _count(match["n"])
+        return None if share is None or value is None else f"{_figure(share)}% of {_figure(value)} is {_figure(value * share / 100)}."
+    if match := _MEASURE.fullmatch(said):
+        told, a, b = match["n"] or match["n2"], match["a"] or match["a2"], match["b"] or match["b2"]
+        value = _count(told.removeprefix("-"))
+        made = None if value is None else _convert_units(Decimal(value.numerator) / value.denominator * (-1 if told.startswith("-") else 1), a, b)
+        return None if made is None else f"{told} {a} is {_figure(Fraction(made))} {b}."
+    return None
 
 
 def sunset(text: str, today: date) -> str | None:

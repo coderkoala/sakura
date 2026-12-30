@@ -16,6 +16,7 @@ from sakura.capabilities import CapabilityContext
 from sakura.context import estimate_tokens
 from sakura.evals import EvalEnv
 from sakura.gateway import Gateway
+from sakura.asked import measured
 from sakura.instant import answer_now, find_match
 
 
@@ -39,6 +40,12 @@ class InstantCase(unittest.TestCase):
 
 
 class MatchingTests(InstantCase):
+    def test_percent_and_units_without_a_tool(self):
+        for text, wanted in (("15% of 80", "15% of 80 is 12."), ("10 km in miles", "10 km is about 6.21 miles."), ("-10 celsius in fahrenheit", "-10 celsius is 14 fahrenheit."), ("how many feet is 3 meters?", "3 meters is about 9.84 feet.")):
+            self.assertEqual(measured(text), wanted)
+        for text in ("5 apples in pears", "20 people in Pokhara", "3 km in kg"):
+            self.assertIsNone(measured(text), text)
+
     def test_what_is_only_counted_needs_no_model(self):
         for text, wanted in (("Convert 5 feet 8 inches to centimetres", "5 feet 8 is 173 centimetres."), ("What is half of 750?", "Half of 750 is 375."), ("When is sunset?", "The sun sets")):
             with self.subTest(text):

@@ -412,8 +412,10 @@ class UndoTests(unittest.TestCase):
             self.assertIsNone(said.own_phrase(text), text)
 
     def test_a_letter_to_the_landlord_needs_no_card(self):
-        self.assertIn("drafts.write", self.ok("contacts.card", name="landlord")["to_write_to_them"])
-        self.assertNotIn("to_write_to_them", self.ok("contacts.card", name="Zorblax"))
+        for text in ("Write a polite message to my landlord that the heating is broken", "write a letter to my boss that I am sick", "Can you write me a short note to the neighbours about the noise?"):
+            self.assertIn("drafts.write", said.letter_meant(text), text)
+        for text in ("Write a mail to Asha about lunch", "Did I write to my landlord?", "Write a note that the bank opens at ten", "What does the letter to my landlord say?"):
+            self.assertEqual(said.letter_meant(text), "", text)
 
     def test_who_has_my_things(self):
         self.ok("records.add", kind="item", title="Ladder", fields='{"note": "Lent to Bikash on 31 December"}')
