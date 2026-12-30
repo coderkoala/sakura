@@ -32,7 +32,7 @@ GROUPS = {
     "Files": "file shelve paint media faces retire send undo",
     "This computer": "machine status up backups sites phone tray clip talk listen say hotkey screen",
     "Things that happen by themselves": "rules trial routines jobs tasks local watchers remote deploys",
-    "Web and other programs": "web feeds watch browser mcp",
+    "Web and other programs": "web feeds watch browser mcp discord",
     "Code": "code repos ci prs advisories seen try incident",
     "Sakura itself": "health self-health config models privacy trust permissions never approvals ledger audit data logs session diagnostics eval shell prompt gateway dispatch do preview capabilities kit manifest",
 }

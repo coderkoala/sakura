@@ -64,7 +64,7 @@ def write_env(path: Path, values: dict[str, str]) -> None:
 def installs(application: dict) -> dict:
     """In a server as before, and on an account, so that the commands go wherever that account goes."""
     kept = application.get("integration_types_config") or {}
-    return {"0": kept.get("0") or {}, "1": {"oauth2_install_params": {"scopes": ["applications.commands"], "permissions": "0"}}}
+    return {"0": {}, "1": {}} if set(kept) != {"0", "1"} or any(kept.values()) else kept  # without the standard links, which a private application must not have
 
 
 def install() -> None:
@@ -116,7 +116,7 @@ def main() -> int:
         write_env(path, values)
         if not int(application.get("flags") or 0) & ALREADY:
             ask_discord(values["DISCORD_TOKEN"], "PATCH", "/applications/@me", {"flags": int(application.get("flags") or 0) | READS_MESSAGES})
-        ask_discord(values["DISCORD_TOKEN"], "PATCH", "/applications/@me", {"integration_types_config": installs(application)})
+        ask_discord(values["DISCORD_TOKEN"], "PATCH", "/applications/@me", {"integration_types_config": installs(application), "install_params": None})
         guilds = ask_discord(values["DISCORD_TOKEN"], "GET", "/users/@me/guilds")
     except urllib.error.HTTPError as exc:
         print(f"error: Discord answered {exc.code}: {exc.read(300).decode('utf-8', 'replace')}", file=sys.stderr)
@@ -130,6 +130,11 @@ def main() -> int:
     print("\nTo take her along everywhere, open this and add her to your account:\n"
           f"https://discord.com/oauth2/authorize?client_id={application['id']}&integration_type=1&scope=applications.commands")
     print(f"\nTo have her read along in a server of yours, open this and choose the server:\nhttps://discord.com/oauth2/authorize?client_id={application['id']}&scope=bot&permissions={PERMISSIONS}\n")
+    if application.get("bot_public"):
+        print("Not private yet: whoever has the address could add her. Discord lets only you change that:\n"
+              f"  https://discord.com/developers/applications/{application['id']}/bot  ->  Public Bot: off  ->  Save Changes\n")
+    else:
+        print("Private: only you can add her anywhere.\n")
     if shutil.which("systemctl"):
         unit = Path.home() / ".config" / "systemd" / "user" / "sakura-discord.service"
         unit.parent.mkdir(parents=True, exist_ok=True)

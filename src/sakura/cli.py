@@ -21,6 +21,7 @@ from .terminal import safe_output
 from .evals import CATEGORIES
 from .web_cli import add_parser as add_web_parser
 from .contacts_cli import add_parser as add_contacts_parser
+from .discord_cli import add_parser as add_discord_parser
 from .drafts_cli import add_parser as add_drafts_parser
 from .calendar_cli import add_parser as add_calendar_parser
 from .followups_cli import add_parser as add_followups_parser
@@ -220,6 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_rules_parser(sub)
     add_desk_parser(sub)
     add_talk_parser(sub)
+    add_discord_parser(sub)
     add_filing_parser(sub)
     add_forge_parser(sub)
     add_devices_parser(sub)

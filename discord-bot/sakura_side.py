@@ -95,6 +95,19 @@ class Assistant:
         new = [each for each in PICTURES.glob("*.png") if not each.is_symlink() and each.stat().st_mtime >= began] if drawing[0] else []
         return Said((result.answer or result.error or "").strip(), sorted(new)[:4])
 
+    def do(self, capability: str, args: dict[str, Any]) -> dict[str, Any]:
+        """One thing that the owner ordered by a command of its own, so that no model decides anything about it."""
+        done = self.ready().executor.execute(capability, args, interactive_approver=lambda _payload: True)
+        if done.status != "succeeded":
+            raise RuntimeError(done.error or done.status)
+        return done.output or {}
+
+    def draw(self, words: str, shape: str) -> Path:
+        return Path(self.do("pictures.make", {"words": words, "shape": shape})["file"])
+
+    def note(self, text: str) -> None:
+        self.ready().captures.add(text, source="discord")
+
     def ready(self) -> Any:
         if self.app is None:
             self.app = self.make_app()

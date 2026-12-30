@@ -8,6 +8,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,6 +28,7 @@ def load(name):
 
 
 brain = load("brain")
+reminders = load("reminders")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
@@ -191,7 +193,13 @@ class BotTests(Here):
         self.knows("Something.")
         self.assertEqual(self.say("hi all", FRIEND, guild=1), [])
         self.assertEqual(self.say("same here", FRIEND, guild=1, reply_to=FRIEND), [])
-        self.assertEqual(self.say("hi all", guild=1, channel=8), ["Hello."], "the owner need not call her")
+        self.assertEqual(self.say("hi all", guild=1, channel=8), [], "not every text is for her")
+        for text, meant in (("Sakura, how are things?", "how are things?"), ("hey sakura how are things", "how are things"), ("how are things, Sakura?", "how are things?"), ("I like sakura trees", "I like sakura trees")):
+            self.assertEqual(self.say(text, guild=1, channel=8), ["Hello."], text)
+            self.assertTrue(self.asked[-1][1].endswith(f": {meant}"), self.asked[-1][1])
+        self.assertEqual(self.say("same here", guild=1, channel=8, reply_to=SELF), ["Hello."])
+        self.say("!listen", guild=1, channel=8)
+        self.assertEqual(self.say("hi all", guild=1, channel=8), ["Hello."])
         self.say("!quiet", guild=1, channel=8)
         self.assertEqual(self.say("hi all", guild=1, channel=8), [])
         self.assertEqual(self.say("and why?", guild=1, reply_to=SELF), ["Hello."])
@@ -272,13 +280,13 @@ class BotTests(Here):
 
         self.connected(ask)
         self.assertEqual(self.say("my Friday?"), ["Nothing on Friday."])
-        self.assertEqual(self.say("my Friday?", guild=1, channel=8), ["Hello."])
+        self.assertEqual(self.say("my Friday? @", guild=1, channel=8, mentions=[self.bot.user]), ["Hello."])
         self.say("!assistant on", guild=1, channel=8)
-        self.assertEqual(self.say("my Friday?", guild=1, channel=8), ["Nothing on Friday."])
+        self.assertEqual(self.say("my Friday? @", guild=1, channel=8, mentions=[self.bot.user]), ["Nothing on Friday."])
         self.knows("Something.")
         self.say("my Friday?", FRIEND, guild=1, channel=8, mentions=[self.bot.user])
         self.say("my Friday?", FRIEND)
-        self.assertEqual(got, ["my Friday?"] * 2, "never for a friend")
+        self.assertEqual(got, ["my Friday?", "my Friday? @"], "never for a friend")
 
     def test_only_a_plain_yes_of_the_owner_counts(self):
         async def run(*answers, guild=None):
@@ -352,7 +360,8 @@ class BotTests(Here):
 
     def test_commands_everywhere(self):
         anywhere, friend = self.bot.anywhere, SimpleNamespace(id=FRIEND)
-        self.assertEqual({each.name for each in anywhere.tree.get_commands()}, {"sakura", "private", "kiss", "gesture", "Ask Sakura about it", "Flying kiss"})
+        self.assertEqual({each.name for each in anywhere.tree.get_commands()}, {"sakura", "private", "kiss", "gesture", "draw", "tease", "catchup", "settings", "remind", "reminders",
+                                                                              "Ask Sakura about it", "Translate", "Draft a reply", "Save to my notes", "Remind me about it", "Flying kiss"})
         for each in anywhere.tree.get_commands():
             made = each.to_dict(anywhere.tree)
             self.assertEqual((sorted(made["contexts"]), sorted(made["integration_types"])), ([0, 1, 2], [0, 1]))
@@ -377,7 +386,8 @@ class BotTests(Here):
         asyncio.run(anywhere.gesture(call, "Flying Kiss", friend))
         self.assertIn(f"<@{FRIEND}>", shown[0][0])
         for who in (FRIEND, OTHER):
-            for run in (lambda call: anywhere.in_private(call, "x"), lambda call: anywhere.gesture(call, "flying kiss", friend)):
+            for run in (lambda call: anywhere.in_private(call, "x"), lambda call: anywhere.gesture(call, "flying kiss", friend), lambda call: anywhere.draw(call, "a hill", "square"),
+                        lambda call: anywhere.tease(call, friend, "roast"), lambda call: anywhere.catchup(call, 20), lambda call: anywhere.read(call, SimpleNamespace(content="x"), "")):
                 shown, call = self.called(who)
                 asyncio.run(run(call))
                 self.assertEqual(shown, [("That is only for my person. 😌", True)])
@@ -385,6 +395,61 @@ class BotTests(Here):
         shown, call = self.called(OTHER)
         asyncio.run(anywhere.asked(call, "hello"))
         self.assertEqual((shown[0][1], len(self.asked), len(got)), (True, asked, 2))
+
+    def test_a_reminder_pings_where_it_was_asked_for(self):
+        from datetime import timedelta
+
+        self.assertEqual(self.say("remind me in 10 minutes to stretch", guild=1, channel=8), [], "she was not called")
+        [said] = self.say("sakura remind me in 10 minutes to stretch", guild=1, channel=8)
+        self.assertIn("I will ping you", said)
+        self.assertEqual(self.asked, [], "no model is needed")
+        self.assertIn("stretch", self.say("my reminders")[0])
+        place, now = SimpleNamespace(send=mock.AsyncMock()), datetime.now()
+        self.bot.to_owner = mock.AsyncMock()
+        with mock.patch.object(self.bot, "get_channel", lambda which: place if which == 8 else None):
+            asyncio.run(self.bot.ring(now + timedelta(minutes=9)))
+            place.send.assert_not_awaited()
+            asyncio.run(self.bot.ring(now + timedelta(minutes=11)))
+            asyncio.run(self.bot.ring(now + timedelta(minutes=12)))
+        place.send.assert_awaited_once()
+        self.assertIn(f"<@{OWNER}> stretch", place.send.await_args[0][0])
+        self.assertEqual([each.id for each in place.send.await_args[1]["allowed_mentions"].users], [OWNER])
+        [which] = self.bot.pings.rang
+        for who, expected in ((OTHER, 0), (OWNER, 1)):
+            press = SimpleNamespace(type=self.module.discord.InteractionType.component, data={"custom_id": f"remind:{which}:10"}, user=SimpleNamespace(id=who), message=SimpleNamespace(content="x"),
+                                    response=SimpleNamespace(send_message=mock.AsyncMock(), edit_message=mock.AsyncMock()))
+            asyncio.run(self.bot.on_interaction(press))
+            self.assertEqual(len(self.bot.pings.set), expected)
+        self.assertIn("When?", self.say("remind me to buy milk")[0])
+
+    def test_catching_up(self):
+        def line(text):
+            return SimpleNamespace(content=text, author=SimpleNamespace(display_name="Mina"))
+
+        async def history(limit):
+            for text in ("third", "", "second", "first"):
+                yield line(text)
+
+        shown, call = self.called()
+        call.channel = SimpleNamespace(history=history)
+        asyncio.run(self.bot.anywhere.catchup(call, 20))
+        self.assertEqual(self.asked[-1][1], "Mina: first\nMina: second\nMina: third\n")
+        self.assertEqual(shown, [("The last 3 messages:\nHello.", True)])
+        shown, call = self.called()
+        call.channel = None
+        asyncio.run(self.bot.anywhere.catchup(call, 20))
+        self.assertIn("where I am a member", shown[0][0])
+
+    def test_the_settings_panel(self):
+        async def run():
+            panel = self.module.sys.modules["anywhere"].SettingsPanel(self.bot)
+            _shown, call = self.called()
+            call.response.edit_message = mock.AsyncMock()
+            await panel.children[0].callback(call)
+            return [each.label for each in panel.children[:2]], await panel.interaction_check(self.called(FRIEND)[1])
+
+        self.assertEqual(asyncio.run(run()), (["Internet: off", "Reminders of the computer: off"], False))
+        self.assertFalse(self.bot.places.kept["web"])
 
     def test_what_is_hidden_stays_out_of_public_answers(self):
         _shown, call = self.called()
@@ -398,7 +463,7 @@ class BotTests(Here):
         looked = []
         self.bot.web = SimpleNamespace(look=lambda question: looked.append(question) or ["[Page]\nNews."])
         for text in ("how are you?", "what should I wear?", "who won the cup?"):
-            self.say(text, guild=1, channel=8)
+            self.say(text, guild=1, channel=8, mentions=[self.bot.user])
         self.assertEqual(looked, ["who won the cup?"])
 
     def test_when_the_model_does_not_answer(self):
@@ -451,6 +516,33 @@ class SmallThingsTests(Here):
             self.assertEqual(voice.wanted(text), (True, rest), text)
         self.assertEqual(voice.wanted("what now?"), (False, "what now?"))
 
+    def test_times_of_reminders(self):
+        now = datetime(2026, 12, 30, 20, 52)
+        for text, at, what in (("in 10 minutes to stretch", "30 21:02", "stretch"), ("to call Mina tomorrow at 9", "31 09:00", "call Mina"), ("at 9 to log off", "30 21:00", "log off"),
+                               ("friday at 5 to go", "01 17:00", "go"), ("in an hour and a half about the oven", "30 22:22", "the oven"), ("on 5 january at 10 to pay rent", "05 10:00", "pay rent"),
+                               ("to rest tonight", "30 21:52", "rest"), ("every monday at 9 to post", "04 09:00", "post"), ("every 2 hours to drink", "30 22:52", "drink")):
+            found = reminders.understood(text, now)
+            self.assertIsNotNone(found, text)
+            self.assertEqual((f"{found[0]:%d %H:%M}", found[2]), (at, what), text)
+        for text in ("to buy milk", "at 25:00 to go", "to send 2 mails", "every minute to blink"):
+            self.assertIsNone(reminders.understood(text, now), text)
+        self.assertIsNone(reminders.wish("remind me on my computer at 5 to go"))
+        self.assertEqual(reminders.wish("can you remind <@123456789012345678> at 5 to go")[0], [123456789012345678])
+
+    def test_reminders_survive_and_repeat(self):
+        now, path = datetime(2026, 12, 30, 20, 52), self.folder / "reminders.json"
+        kept = reminders.Reminders(path)
+        at, every, what = reminders.understood("every day at 8 to take my medicine", now)
+        kept.add(at.timestamp(), what, 0, [OWNER], every)
+        kept = reminders.Reminders(path)
+        [one] = kept.due(at.timestamp() + 1)
+        kept.done(one, at)
+        [again] = reminders.Reminders(path).coming()
+        self.assertEqual(datetime.fromtimestamp(again["at"]), datetime(2027, 1, 1, 8, 0))
+
+    def test_the_week_is_written_out(self):
+        self.assertIn("Today is Wednesday, 30 December 2026. Then come Thursday 31 December, Friday 1 January,", brain.days(datetime(2026, 12, 30)))
+
     def test_reminders_come_once(self):
         due = brain.Due()
         self.assertEqual(due.look([("a", 90, "old"), ("b", 110, "tea")], 100), [])
@@ -469,11 +561,16 @@ class SmallThingsTests(Here):
         path = self.folder / "places.json"
         first = brain.Places(path)
         self.assertEqual((first.kept["web"], first.kept["reminders"], first.kept["morning"]), (True, False, ""))
-        first.set("quiet", OTHER, True)
+        first.set("listen", OTHER, True)
         first.change("web", False)
         first.change("morning", "07:30")
         again = brain.Places(path)
-        self.assertEqual((again.has("quiet", OTHER), again.kept["web"], again.kept["morning"]), (True, False, "07:30"))
+        self.assertEqual((again.has("listen", OTHER), again.kept["web"], again.kept["morning"]), (True, False, "07:30"))
+
+    def test_setup_leaves_no_public_links(self):
+        setup = load("setup_bot")
+        for kept in ({}, {"0": {"oauth2_install_params": {"scopes": ["bot"]}}, "1": {}}, {"0": {}, "1": {}}):
+            self.assertEqual(setup.installs({"integration_types_config": kept}), {"0": {}, "1": {}})
 
     def test_setup_fills_the_template(self):
         setup = load("setup_bot")

@@ -6,6 +6,7 @@ import re
 from collections import OrderedDict, deque
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -199,6 +200,12 @@ class Persona:
         self.text = PERSONA
 
 
+def days(now: datetime) -> str:
+    """Models count badly, so the week ahead is written out."""
+    ahead = ", ".join(f"{each:%A} {each.day} {each:%B}" for each in (now + timedelta(days=number) for number in range(1, 8)))
+    return f"Today is {now:%A}, {now.day} {now:%B %Y}. Then come {ahead}."
+
+
 def clock(text: str) -> tuple[str, int] | None:
     """07:30 as itself and as minutes of the day."""
     match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", text.strip())
@@ -206,9 +213,9 @@ def clock(text: str) -> tuple[str, int] | None:
 
 
 class Places:
-    """What holds for single channels: where the owner is only answered when spoken to, and where the whole assistant answers them."""
+    """What holds for single channels: where the owner is always answered, and where the whole assistant answers them."""
 
-    NAMES = ("quiet", "assistant")
+    NAMES = ("listen", "assistant")
     SWITCHES = {"web": True, "reminders": False}  # for the whole bot, and what holds before the owner says something
 
     def __init__(self, path: Path):

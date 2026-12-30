@@ -13,7 +13,7 @@ import tempfile
 import time
 from collections import defaultdict
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,18 +21,23 @@ import aiohttp
 import discord
 from dotenv import load_dotenv
 
+import reminders
 import sakura_side
 import voice
 from anywhere import Anywhere
 from brain import (JEALOUS_GIFS, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
-                   Turns, answer_in, clock, gif_in, pieces, request_for, take_gif, user_id, wanted_gif)
+                   Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
 GIPHY = "https://api.giphy.com/v1/gifs/search"
 WAITS_FOR_A_YES = 180.0  # seconds
 MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server says that it is loading
 LOOKS_EVERY = 20.0
+RINGS_EVERY = 3.0
 MOST_SOUND = 20_000_000  # bytes of a voice message
+CALLED = re.compile(r"\bsakura\b", re.I)
+CALLS = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?sakura\b[\s,:!.–-]*|[\s,]*\bsakura\s*(?=[?.!]*\s*$)", re.I)
+MY_REMINDERS = re.compile(r"(?:(?:what|which|show|list)\b.{0,20} )?(?:my )?reminders(?: (?:do i have|are (?:set|there)))?[?.!]*", re.I)
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
@@ -45,12 +50,13 @@ HELP = """**Only you can use these**
 `!allowed` who gets an answer
 `!clear` forget the conversation here, `!clear all` forget every one
 `!persona <system_prompt>` how I speak for you, `!persona` shows it, `!persona reset` takes the standard one
-`!quiet` in this channel I only answer you when you speak to me, `!listen` always again
+In servers I answer when you say my name, tag me or reply to me. `!listen` in this channel I answer everything you write, `!quiet` no longer
+**remind me** in 10 minutes to stretch: I ping you here. Also "every day at 8", and "remind @friend ..."; `/reminders` shows them
 `!assistant on` the whole assistant in this channel too, where everybody can read along, `!assistant off` only in direct messages
 `!web on` or `off`: whether I may look things up on the internet (I only read)
-`!reminders on` or `off`: your reminders also come here, as a direct message
+`!reminders on` or `off`: the reminders of your computer also come here, as a direct message
 `!morning 07:30` or `off`: what your day holds, every morning as a direct message
-`!status` how things are. Everywhere: `/sakura`, `/private`, `/kiss`, `/gesture`
+`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, and right-click a message
 `!teach <name> <link>` a gesture such as `!teach hug https://...`, then "hug @friend"; `!teach hug off`, `!gestures`
 `!gif <words>` a GIF. "vm" or "voice" in a message: I answer with my voice"""
 log = logging.getLogger("bot")
@@ -61,7 +67,7 @@ class Bot(discord.Client):
         intents = discord.Intents.none()
         intents.guilds = intents.guild_messages = intents.dm_messages = intents.message_content = True
         # Whatever the model writes, it cannot ring everybody.
-        super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
+        super().__init__(intents=intents, activity=discord.CustomActivity("Taken. 😌"), allowed_mentions=discord.AllowedMentions.none())
         self.settings = settings
         self.allowlist = Allowlist(folder / "allowlist.json", settings.owner, settings.allowed)
         self.persona = Persona(folder / "persona.json")
@@ -70,6 +76,7 @@ class Bot(discord.Client):
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
+        self.pings, self.ringing = reminders.Reminders(folder / "reminders.json"), None
         self.due, self.greeted, self.clockwork = Due(), "", None
         self.last: dict[int, str] = {}  # what was said last in each channel, for "say it as a voice message"
         self.turns: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -93,15 +100,16 @@ class Bot(discord.Client):
 
     async def setup_hook(self) -> None:
         self.http_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=self.settings.timeout_s))
-        self.clockwork = asyncio.create_task(self.keep_time())
+        self.clockwork, self.ringing = asyncio.create_task(self.keep_time()), asyncio.create_task(self.keep_ringing())
         try:
             log.info("%d commands for everywhere", len(await self.anywhere.tree.sync()))
         except discord.HTTPException as exc:
             log.warning("Discord did not take the commands: %s", exc)
 
     async def close(self) -> None:
-        if self.clockwork is not None:
-            self.clockwork.cancel()
+        for each in (self.clockwork, self.ringing):
+            if each is not None:
+                each.cancel()
         for waits in self.waiting.values():
             if not waits.done():
                 waits.set_result(False)
@@ -121,7 +129,9 @@ class Bot(discord.Client):
             if message.author.id == self.settings.owner:
                 if await self.decided(message) or await self.command(message) or await self.gesture(message):
                     return
-                if self.places.has("quiet", message.channel.id) and not await self.is_for_me(message):
+                if not self.places.has("listen", message.channel.id) and not await self.is_for_me(message):
+                    return
+                if await self.remind(message):
                     return
             elif not await self.is_for_me(message):
                 return
@@ -130,7 +140,7 @@ class Bot(discord.Client):
             log.warning("Discord refused something: %s", exc)
 
     async def is_for_me(self, message: discord.Message) -> bool:
-        if message.guild is None or self.user in message.mentions:  # a reply that pings her counts as a mention
+        if message.guild is None or self.user in message.mentions or CALLED.search(message.content):  # a reply that pings her counts as a mention
             return True
         reference = message.reference
         if reference is None or reference.message_id is None or reference.channel_id != message.channel.id:
@@ -146,7 +156,7 @@ class Bot(discord.Client):
     def without_me(self, text: str) -> str:
         for mention in (f"<@{self.user.id}>", f"<@!{self.user.id}>"):
             text = text.replace(mention, "")
-        return text.strip()
+        return CALLS.sub("", text, count=1).strip() or text.strip()
 
     # a yes or a no
 
@@ -212,8 +222,8 @@ class Bot(discord.Client):
             if name == "clear":
                 return self.forget(rest, conversation)
             if name in ("quiet", "listen"):
-                self.places.set("quiet", conversation, name == "quiet")
-                return "I only answer here when you speak to me." if name == "quiet" else "I answer everything you say here."
+                self.places.set("listen", conversation, name == "listen")
+                return "In this channel I only answer when you say my name, tag me or reply to me." if name == "quiet" else "I answer everything you say here."
             if name == "assistant":
                 return self.whole_assistant(rest.lower(), conversation)
             if name in ("web", "reminders"):
@@ -321,10 +331,109 @@ class Bot(discord.Client):
             day = await loop.run_in_executor(self.assistant.thread, self.assistant.today)
             await self.to_owner(f"Good morning, {self.settings.owner_name}. ☀️\n{day or 'I found nothing in your calendar.'}")
 
-    async def to_owner(self, text: str) -> None:
+    async def to_owner(self, text: str, **more: Any) -> None:
         owner = self.get_user(self.settings.owner) or await self.fetch_user(self.settings.owner)
         for piece in pieces(text):
-            await owner.send(piece)
+            await owner.send(piece, **more)
+
+    # reminders on Discord
+
+    async def keep_ringing(self) -> None:
+        await self.wait_until_ready()
+        while not self.is_closed():
+            try:
+                await self.ring(datetime.now())
+            except Exception as exc:  # what did not go out rings at the next look
+                log.warning("A reminder did not go out: %s: %s", type(exc).__name__, exc)
+                await asyncio.sleep(30)
+            await asyncio.sleep(RINGS_EVERY)
+
+    async def ring(self, now: datetime) -> None:
+        for one in self.pings.due(now.timestamp()):
+            late = now.timestamp() - one["at"] > 300
+            who = " ".join(f"<@{each}>" for each in one["people"])
+            text = f"⏰ {who} {one['words']}" + (f"\n(This was for <t:{int(one['at'])}:f>. I was away.)" if late else "")
+            more: dict[str, Any] = {"view": self.snooze(one["id"]), "allowed_mentions": discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(each) for each in one["people"]])}
+            place = self.get_channel(one["channel"]) if one["channel"] else None
+            try:
+                if place is None:
+                    raise LookupError
+                await place.send(text, **more)
+            except (LookupError, discord.Forbidden, discord.NotFound):  # she is no member there, or no longer
+                await self.to_owner(text, **more)
+            self.pings.done(one, now)
+
+    @staticmethod
+    def snooze(which: str) -> discord.ui.View:
+        """Buttons that still work after a restart: `on_interaction` reads their names."""
+        view = discord.ui.View(timeout=None)
+        for what, label in (("done", "Done"), ("10", "10 min"), ("60", "1 hour"), ("1440", "Tomorrow")):
+            view.add_item(discord.ui.Button(label=label, custom_id=f"remind:{which}:{what}", style=discord.ButtonStyle.success if what == "done" else discord.ButtonStyle.secondary))
+        view.stop()  # nothing to wait for here
+        return view
+
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        match = re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", str((interaction.data or {}).get("custom_id") or ""))
+        if interaction.type is not discord.InteractionType.component or match is None:
+            return
+        old = self.pings.rang.get(match[1])
+        if interaction.user.id != self.settings.owner and interaction.user.id not in (old or {}).get("people", ()):
+            await interaction.response.send_message("That one is not yours. 😌", ephemeral=True)
+            return
+        said = "✅"
+        if match[2] != "done":
+            at = (datetime.now() + timedelta(minutes=int(match[2]))).timestamp()
+            said = f"💤 again <t:{int(at)}:R>" if self.pings.later(match[1], at) else "I no longer know that one."
+        await interaction.response.edit_message(content=f"{interaction.message.content}\n{said}"[:2000], view=None)
+
+    async def understand(self, rest: str) -> tuple[datetime, dict | None, str] | None:
+        """When, how often and what. For what the rules do not know the model is asked, which is slower."""
+        now = datetime.now()
+        if found := reminders.understood(rest, now):
+            return found
+        if not re.search(r"\d|\b(?:in|at|on|after|before|next|this|tonight|tomorrow|morning|evening|noon|week|month)\b", rest, re.I):
+            return None
+        rules = f"{days(now)} It is {now:%H:%M}. The user wants a reminder. Write one line: YYYY-MM-DD HH:MM | what to remind them of, in their words. If they name no time, write NONE."
+        match = re.search(r"(\d{4}-\d\d-\d\d \d\d:\d\d) *\| *(.+)", await self.ask_model([], rest, rules))
+        try:
+            at = datetime.strptime(match[1], "%Y-%m-%d %H:%M") if match else now
+        except ValueError:
+            return None
+        return (at, None, match[2].strip()) if match and at > now else None
+
+    async def set_reminder(self, rest: str, people: list[int], channel: int) -> str:
+        found = await self.understand(rest)
+        if found is None:
+            return "When? Say it like this: remind me in 10 minutes to stretch, or: remind me every day at 8 to take my medicine."
+        at, every, words = found
+        try:
+            made = self.pings.add(at.timestamp(), words, channel, people or [self.settings.owner], every)
+        except ValueError as exc:
+            return str(exc)
+        who = "you" if not people else " and ".join(f"<@{each}>" for each in people)
+        return f"⏰ I will ping {who} <t:{int(made['at'])}:R>, <t:{int(made['at'])}:f>{', ' + reminders.told(every) if every else ''}: {made['words']}"
+
+    def coming(self) -> str:
+        lines = [f"- <t:{int(each['at'])}:f>{', ' + reminders.told(each['every']) if each['every'] else ''}: {each['words'][:150]}" for each in self.pings.coming()[:15]]
+        return "\n".join(lines) or "Nothing is set here. Say: remind me in 10 minutes to stretch."
+
+    async def remind(self, message: discord.Message) -> bool:
+        """ "Remind me in 10 minutes to stretch": a ping in this channel, apart from the reminders of the computer."""
+        said = self.without_me(message.content)
+        if MY_REMINDERS.fullmatch(said):
+            await message.reply(self.coming(), mention_author=False)
+            return True
+        if (asked := reminders.wish(said)) is None:
+            return False
+        people, rest = asked
+        async with message.channel.typing():
+            try:
+                answer = await self.set_reminder(rest, [each for each in people if each != self.user.id], message.channel.id if message.guild is not None else 0)
+            except ModelError as exc:
+                log.warning("No answer from the language model: %s", exc)
+                answer = "I did not understand the time. Say it like this: remind me in 10 minutes to stretch."
+        await message.reply(answer, mention_author=False)
+        return True
 
     # conversation
 
@@ -457,7 +566,7 @@ class Bot(discord.Client):
             rules += f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}"
         if self.settings.giphy_key:
             rules += f"\n{WITH_GIFS}"
-        answer = await self.ask_model(before, said, f"{self.persona.text}\n\nToday is {datetime.now():%A, %d %B %Y}. {rules}")
+        answer = await self.ask_model(before, said, f"{self.persona.text}\n\n{days(datetime.now())} {rules}")
         return "" if not mine and re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) else answer
 
     async def nothing(self) -> tuple[str, str]:

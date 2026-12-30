@@ -4,17 +4,22 @@ A bot on your own computer. For you it is Sakura herself: warm, always answering
 
 ## Set it up
 
+You need a Discord account, Sakura from this repository, and about three minutes.
+
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application** and give it a name. Under **Bot**, choose **Reset Token** and copy the token. Whoever has it controls the bot, so never write it into a chat.
 2. In your own terminal:
 
    ```bash
-   python3 discord-bot/setup_bot.py
+   sakura discord setup
    ```
 
    It asks for the token without showing it. Then it installs the packages, finds your user ID, switches on the **Message Content Intent**, picks the model that is running, writes `.env`, and starts the bot as a service.
 3. Open the first address that it prints and add her **to your account**: her commands then work wherever you are. With the second she joins a server of yours and reads along there.
+4. **Make her private.** In the portal under **Bot**, switch **Public Bot** off and save. Discord lets only you do that; setup has prepared the rest and tells you whether it is done. From then on nobody but you can add her anywhere, whoever finds the address. She is in no directory either way.
 
-Run it again at any time; what is there stays.
+Afterwards: `/settings` in Discord shows how she is set up, with switches. On the computer there are `sakura discord` for the state, and `sakura discord stop`, `start`, `restart` and `log`.
+
+Run the setup again at any time; what is there stays.
 
 <details>
 <summary>By hand</summary>
@@ -37,9 +42,10 @@ The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER
 
 ## What you can do
 
-- **Just write.** In direct messages you have all of Sakura: "What do I have on Friday?", "Remind me at six to call Mina", "Draw a lighthouse in a storm" (the picture comes here too).
+- **Just write.** In direct messages you have all of Sakura: "What do I have on Friday?", "Take milk on my shopping list", "Draw a lighthouse in a storm" (the picture comes here too).
 - **She asks before she changes something.** Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back, such as deleting for good, she only does after a yes at your computer.
-- **In servers** she answers everything you write, but without your calendar and notes, because everybody there could read them. `!assistant on` changes that for one channel, `!quiet` makes her wait until you speak to her.
+- **In servers** she answers when you say "Sakura", tag her or reply to her, and keeps out of the rest. `!listen` makes her answer everything you write in a channel. Your calendar and notes stay out of it, because everybody there could read them; `!assistant on` changes that for one channel.
+- **Reminders.** "Remind me in 10 minutes to stretch", "tomorrow at 9", "every monday at 9", or `/remind`: she pings you where you asked for it, with buttons for done, 10 minutes, an hour and tomorrow. "Sakura, remind @friend at 8 to join" pings them. `/reminders` shows them and takes them away. They are apart from the reminders of your computer; for one of those say "remind me on my computer", or use `/private`.
 - **Voice.** Write "vm" or "voice" anywhere in a message, and the answer is a voice message in her own voice. "voice please" says the last answer again. Send her a voice message, and she listens and answers with one.
 - **Flying kiss.** `flying kiss @friend` tags them with a GIF. Teach her more: `!teach hug https://klipy.com/gifs/...`, then `hug @friend`.
 - **GIFs.** "Send me a GIF of a happy cat", or `!gif happy cat`.
@@ -49,10 +55,10 @@ The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER
 | `!approve <user_id>`, `!revoke <user_id>`, `!allowed` | who else gets an answer; a mention works too |
 | `!clear`, `!clear all` | forget the conversation here, or every one |
 | `!persona <system_prompt>`, `!persona reset` | how she speaks for you |
-| `!quiet`, `!listen` | in this channel: only when spoken to, or always |
+| `!listen`, `!quiet` | in this channel: answer all you write, or only when called |
 | `!assistant on`, `off` | the whole assistant in this channel too |
 | `!web on`, `off` | whether she may look things up on the internet |
-| `!reminders on`, `off` | your reminders also come as a direct message |
+| `!reminders on`, `off` | the reminders of your computer also come as a direct message |
 | `!morning 07:30`, `off` | what your day holds, every morning |
 | `!teach <name> <link>`, `!gestures` | gestures for `<name> @friend` |
 | `!status`, `!help` | |
@@ -65,15 +71,20 @@ Added to your account, she comes with you into every server, group and direct me
 | --- | --- |
 | `/sakura` what you want to know or say | everybody. Your calendar and notes stay out of it |
 | `/private` anything for the whole assistant | only you, with **Yes** and **No** before a change |
+| `/draw` a picture in your words, drawn on your computer | everybody |
+| `/tease` somebody: a compliment, a roast, or a little jealousy | everybody, and it tags the person |
 | `/kiss`, `/gesture` | everybody, and it tags the person |
-| Right-click a message, **Apps**, **Ask Sakura about it** | only you |
+| `/catchup` what was said here lately, where she is a member | only you |
+| `/remind`, `/reminders` | only you; the ping comes there if she is a member, or else as a direct message |
+| `/settings` | only you |
+| Right-click a message, **Apps**: **Ask Sakura about it**, **Translate**, **Draft a reply**, **Save to my notes**, **Remind me about it** | only you |
 | Right-click a person, **Apps**, **Flying kiss** | everybody |
 
 A server can forbid such apps to answer in public; then only you see the answer. She cannot be an ordinary user account: Discord forbids programs to run those, and closes them.
 
 ## What friends get
 
-They mention her, reply to her, or write to her directly. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. To everything else she says no, with a wink. Each friend has 30 questions an hour (`FRIEND_QUESTIONS_PER_HOUR`).
+They say her name, tag her, reply to her, or write to her directly. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. To everything else she says no, with a wink. Each friend has 30 questions an hour (`FRIEND_QUESTIONS_PER_HOUR`).
 
 Nothing of yours is within their reach: for them the program that knows your calendar and notes is never called.
 
@@ -88,13 +99,13 @@ Whoever gets into your Discord account can ask Sakura what you can ask her. Use 
 
 ## Files
 
-`allowlist.json`, `persona.json`, `places.json` and `gestures.json` keep what you said with commands. Git ignores them, and `.env`. Conversations are in memory only and end with a restart.
+`allowlist.json`, `persona.json`, `places.json`, `reminders.json` and `gestures.json` keep what you said with commands. Git ignores them, and `.env`. Conversations are in memory only and end with a restart.
 
 ## When something is wrong
 
-`journalctl --user -fu sakura-discord` shows what the bot says.
+`sakura discord log` shows what the bot says.
 
 - **"The language model does not answer right now"**: it waited 90 seconds for the model server. Is it running, and is `LLM_MODEL` spelled as the server shows it?
 - **A sound file instead of a voice message**: the server does not allow **Send Voice Messages**.
 - **No voice**: `bash scripts/install-voice.sh`.
-- **No answer to a friend**: they are not approved, or in a server neither mentioned nor replied to her.
+- **No answer to a friend**: they are not approved, or in a server did not call her.

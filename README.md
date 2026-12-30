@@ -91,7 +91,7 @@ sakura talk --aloud                             # "wake me at seven", "what is d
 | let things happen by themselves: jobs, rules, routines | [Automation](docs/guide/automation.md) |
 | use the web, a shared browser window, MCP servers | [Web and other programs](docs/guide/web-and-programs.md) |
 | look after repositories, or code with a local agent | [Code](docs/guide/code.md) |
-| talk to Sakura on Discord, and let friends ask her library | [Discord bot](discord-bot/README.md) |
+| talk to Sakura on Discord, and let friends ask her library | `sakura discord setup`, and the [guide](discord-bot/README.md) |
 | use Bikram Sambat dates, festivals, lakh and crore | [Nepal](docs/guide/nepal.md) |
 
 `sakura capabilities WORDS` finds what fits some words, and `sakura COMMAND --help` explains a command.

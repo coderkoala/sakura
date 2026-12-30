@@ -54,6 +54,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`dearer`](#sakura-dearer) | subscriptions that cost more than the time before |
 | [`deploys`](#sakura-deploys) | what was changed on other computers, and when |
 | [`diagnostics`](#sakura-diagnostics) | produce a redacted local diagnostics bundle (stdout or --out FILE) |
+| [`discord`](#sakura-discord) | Sakura on Discord: setup (again at any time), status, start, stop, restart, log |
 | [`dispatch`](#sakura-dispatch) | route ?namespace tokens or free-form request offline |
 | [`do`](#sakura-do) | execute a typed capability |
 | [`docs`](#sakura-docs) | opt-in local document index with citations |
@@ -899,6 +900,14 @@ Produce a redacted local diagnostics bundle (stdout or --out FILE).
 | --- | --- |
 | `--out OUT` | write JSON bundle to FILE (owner-only 0600; refuses overwrite without --force) |
 | `--force` | overwrite an existing --out file |
+
+## `sakura discord`
+
+Sakura on Discord: setup (again at any time), status, start, stop, restart, log.
+
+| Argument | Meaning |
+| --- | --- |
+| `[status\|setup\|start\|stop\|restart\|log]` |  |
 
 ## `sakura dispatch`
 
