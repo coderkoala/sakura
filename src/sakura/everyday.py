@@ -348,6 +348,18 @@ def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
+def _apart(where: str) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        there = datetime.fromisoformat(output["local_time"])
+        minutes = round(((there.utcoffset() or timedelta()) - (datetime.now().astimezone().utcoffset() or timedelta())).total_seconds() / 60)
+        if not minutes:
+            return f"None. It is {there:%H:%M} in {where.title()} too."
+        hours, rest = divmod(abs(minutes), 60)
+        span = " and ".join(([f"{hours} hour{'' if hours == 1 else 's'}"] if hours else []) + ([f"{rest} minutes"] if rest else []))
+        return f"{where.title()} is {span} {'ahead' if minutes > 0 else 'behind'}. It is {there:%H:%M} there."
+    return say
+
+
 def _alarms(output: dict[str, Any]) -> str | None:
     """Only what rings. A reminder is no alarm, and somebody who asks for alarms wants to know what will wake them."""
     rows = [each for each in output["items"] if each.get("alarm")]
@@ -622,6 +634,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("time.now", {}, lambda output: f"{datetime.fromisoformat(output['local_time']) + ahead:%A, %-H:%M}.") if ahead <= timedelta(days=30) else None
     if (match := _DAY_THERE.fullmatch(plain)) and not re.search(r"\b(?:nepali|bs|ad|bikram|sambat|english|words|numbers|week|month|year|minutes?|hours?|days?|seconds?|morning|afternoon|evening|kitchen|calendar|when|if|at|and|is)\b", match["where"]):
         return Everyday("time.now", {"timezone": match["where"]})
+    if match := re.fullmatch(r"what is the time difference (?:to|with|between here and) (?P<where>[\w' -]{2,40})", plain):
+        return Everyday("time.now", {"timezone": match["where"]}, _apart(match["where"]))
     if match := _WHAT_DAY.fullmatch(plain):
         off = {"tomorrow": 1, "yesterday": -1}[re.search(r"tomorrow|yesterday", plain)[0]]  # type: ignore[index]
         other = today + timedelta(days=off)

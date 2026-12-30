@@ -583,12 +583,45 @@ def next_hour(text: str, now: datetime) -> str:
 WAKE = re.compile(r"(?:please )?(?:wake me(?: up)?|(?:set|make) (?:an|the|my) alarm(?: clock)?) (?P<when>.+?)(?: please)?", re.I)
 
 
+_BARE_ALARM = re.compile(rf"(?:please )?(?:set|make) (?:an|the|my) alarm(?: clock)? (?:for|at) (?P<clock>{_HOUR})(?: o'?clock)?", re.I)
+
+
+def bare_alarm(text: str, now: datetime) -> list[tuple[str, datetime]]:
+    """Both moments that "set an alarm for half past six" can mean, the nearer one first, and how each is called. Nobody can tell which: one wakes, the other does not."""
+    match = _BARE_ALARM.fullmatch(re.sub(r"[.!]*$", "", text.strip()))
+    if not match or not (at := clock(match["clock"])) or not 1 <= at[0] <= 11 or match["clock"].startswith("0"):
+        return []
+    out = []
+    for hour in (at[0], at[0] + 12):
+        moment = now.replace(hour=hour, minute=at[1], second=0, microsecond=0)
+        moment += timedelta(days=1) if moment <= now else timedelta()
+        part = "night" if hour < 4 or hour >= 21 else "morning" if hour < 12 else "afternoon" if hour < 17 else "evening"
+        day = "tomorrow" if moment.date() != now.date() else "this"
+        out.append(("tonight" if part == "night" and hour >= 21 and day == "this" else f"{day} {part}" if part != "night" else f"{day} night".replace("this", "to").replace("to night", "tonight"), moment))
+    return sorted(out, key=lambda each: each[1])
+
+
+def which_of(heard: str, both: list[tuple[str, datetime]]) -> datetime | None:
+    """The answer to "this evening, or tomorrow morning?"."""
+    plain = heard.lower()
+    if re.search(r"\b(?:no|none|neither|cancel|both|not)\b", plain):
+        return None
+    for index, word in enumerate(("first", "second")):
+        if re.search(rf"\b{word}\b", plain):
+            return both[index][1]
+    fits = [moment for name, moment in both if name.split()[-1] in plain or name in plain or re.search(r"\b(?:am|a\.m)\b" if moment.hour < 12 else r"\b(?:pm|p\.m)\b", plain)]
+    if not fits and len({name.split()[0] for name, _moment in both}) == 2:
+        fits = [moment for name, moment in both if name.split()[0] == "tomorrow" and "tomorrow" in plain or name.split()[0] != "tomorrow" and re.search(r"\b(?:today|tonight|now)\b", plain)]
+    return fits[0] if len(fits) == 1 else None
+
+
 def alarm(text: str) -> dict[str, Any] | None:
     """"Wake me up at six" and "Set an alarm for six thirty tomorrow morning"."""
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"[.!]*$", "", text.strip()), flags=re.I)
     if MORE_TO_DO.search(said) or not (match := WAKE.fullmatch(said)):
         return None
     when = re.sub(r"^for (?=tomorrow|every)", "", match["when"].lower())
+    when = re.sub(r"^(for |at )?(.+?)(?<![ap]m) in the (morning|evening) (?=every |on )", lambda each: f"{each[1] or 'at '}{each[2]} {'am' if each[3] == 'morning' else 'pm'} ", when)
     when = re.sub(r"^for (?!\w+ (?:minute|hour))", "at ", when)
     when = re.sub(r"^(?:for|in) (?=.*(?:minute|hour)s?$)", "in ", when)
     if turned := re.fullmatch(r"at (.+?) (tomorrow|every)(?: (morning|day))?", when):  # "at six thirty tomorrow morning"
@@ -671,7 +704,7 @@ def in_other_words(text: str) -> str:
     return text
 
 
-OWN_NOTE = re.compile(r"(?:please )?(?:(?:take|make|save|write) (?:a|this) note(?: that|:|,)|(?:a )?note to (?:self|myself)(?::|,)?|save this(?::|,)) (?P<what>.{4,400})", re.I)
+OWN_NOTE = re.compile(r"(?:please )?(?:(?:take|make|save|write) (?:a|this) note(?: that|:|,)|(?:write down|remember) that|(?:a )?note to (?:self|myself)(?::|,)?|save this(?::|,)) (?P<what>.{4,400})", re.I)
 
 
 def own_note(text: str) -> str | None:
@@ -695,6 +728,12 @@ def which_day(text: str, today: date) -> str | None:
             day = date(int(match["y"]), month, int(match["d"]))
             return f"{day:%-d %B %Y} {'was' if day < today else 'is'} a {day:%A}."
         return None
+    if (match := re.fullmatch(r"how old (?:am i|is someone|is somebody) (?:if (?:i was|i am|they were) )?born in (?P<y>(?:19|20)\d\d)", plain, re.I)) and int(match["y"]) <= today.year:
+        turns = today.year - int(match["y"])
+        return f"{turns} by the end of {today.year}, and {turns - 1} until the birthday." if turns else "Not a year yet."
+    if match := re.fullmatch(r"(?:add|what is|what's) (?P<p>\d+(?:\.\d+)?) (?:percent|%) (?:of )?(?:vat|tax|tip|gst|service)? ?(?:to|on top of|on) (?:rs\.? )?(?P<n>\d+(?:[,.]\d+)*)(?: rupees)?", plain, re.I):
+        amount, more = float(match["n"].replace(",", "")), float(match["p"])
+        return f"{figure(round(amount * more / 100, 2))} more, so {figure(round(amount * (1 + more / 100), 2))} in all."
     if match := _DATE_OF.fullmatch(plain):
         name = (match["day"] or match["day2"]).lower()
         index = next((at for at, each in enumerate(("mon", "tue", "wed", "thu", "fri", "sat", "sun")) if name.startswith(each)), None)
@@ -984,6 +1023,9 @@ def later(text: str) -> dict[str, Any] | None:
 def expense(text: str) -> dict[str, Any] | None:
     """"I spent four hundred and fifty rupees on lunch". Another currency or another day is for the model."""
     said = re.sub(r"(?: today)?[.!]*$", "", text.strip(), flags=re.I).replace("’", "'")
+    if before := re.fullmatch(r"(?P<rest>.+?) yesterday|yesterday,? (?P<rest2>i .+)", said, re.I):
+        found = expense(before["rest"] or before["rest2"])
+        return {**found, "day": "yesterday"} if found and "day" not in found else None
     if MORE_TO_DO.search(said.partition(" ")[2]) or not (match := SPENT.fullmatch(said)) or OTHER_DAY.search(match["what"]):
         return None
     for more in re.split(r"\band\b|,\s", match["what"])[1:]:  # "and 800 for internet" is an expense of its own
@@ -1083,6 +1125,8 @@ def expenses(text: str) -> list[dict[str, Any]]:
     said = re.sub(r"(?: today)?[.!]*$", "", text.strip(), flags=re.I)
     parts = re.split(r"(?:,\s+(?:and\s+)?|\s+and\s+)(?=(?:rs\.?|npr)?\s*\d[\d,.]*(?:\s+rupees)?\s+(?:for|on)\s)", said, flags=re.I)
     found = [expense(each if index == 0 else f"I spent {each}") for index, each in enumerate(parts)]
+    if any(each and "day" in each for each in found):
+        return []  # "300 for lunch yesterday and 20 for tea": whose day is it
     return [each for each in found if each] if len(found) > 1 and all(found) else []
 
 

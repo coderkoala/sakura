@@ -33,6 +33,9 @@
 - "What alarms do I have?" tells the alarms only, no reminders. "Schedule a call with Mina for tomorrow" is no longer called "Call with Mina for".
 - The same figure in many pictures: "Remember the figure Momo: a chubby orange cat with a blue scarf", then "draw Momo on a beach". It is a new kind of record, `figure`.
 - `sakura reference add` takes the quickest of the mirrors that kiwix.org names. One sent 34 KB a second and the next 1 MB. The checksum is still from kiwix.org.
+- "Set an alarm for half past six" asks which: this evening, or tomorrow morning.
+- "Remind me at noon to eat", said in the afternoon, is for tomorrow. It was refused.
+- Understood without the model: "I spent 1200 on groceries yesterday", "I went to the gym today" and "when did I last go to the gym?", "remember that my shoe size is 42", "add 18 percent VAT to 2500", "what's the time difference to New York?", "set an alarm for seven in the morning every weekday".
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

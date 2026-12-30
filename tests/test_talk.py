@@ -1468,6 +1468,22 @@ class AtOnceTests(TalkCase):
         for text in ("Remember the figure 4500", "Remember the figure Tiko", "Keep the figure as it is"):
             self.assertIsNone(told.made_up(text), text)
 
+    def test_she_asks_which_half_past_six(self):
+        self.talk("Set an alarm for half past six.", "In the morning.", "Set an alarm for half past six.", "Yes.", "Goodbye.", session=(session := Session())).converse()
+        [job] = self.app.jobs.list("scheduled")
+        self.assertEqual(datetime.fromisoformat(job["due_at"]).astimezone().strftime("%H:%M"), "06:30")
+        self.assertTrue(job["payload"]["alarm"])
+        self.assertIn("No alarm is set", " ".join(self.mouth.spoken))
+        self.assertEqual(session.asked, [])
+
+    def test_when_somebody_was_at_the_gym(self):
+        talking = self.talk(session=Session())
+        self.assertEqual(talking.answer("I went to the gym yesterday."), "Noted: you went to the gym yesterday.")
+        self.assertIn("yesterday", talking.answer("When did I last go to the gym?"))
+        self.assertEqual(talking.session.asked, [])
+        for text in ("I went to the market and bought eggs today", "I went to the gym", "I went to Pokhara yesterday"):
+            self.assertIsNone(told.in_touch(text), text)
+
     def test_a_call_is_on_the_card_too(self):
         contacts, today = self.app.contacts, talk.city_today()
         ram = contacts.add("Ram Thapa", cadence_weeks=2)["id"]

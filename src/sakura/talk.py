@@ -118,6 +118,8 @@ def _reworded(text: str) -> str:
     """Another wording of something that is understood at once. As it was said when there is none."""
     figures = said.in_figures(text)
     plain = said.in_other_words(figures)
+    if datetime.now().hour >= 12:  # noon is over: the next one is meant
+        plain = re.sub(r"^((?:please )?remind me) at noon (?=to |that |about )", r"\1 tomorrow at noon ", plain, flags=re.I)
     return text if plain == figures else plain
 
 
@@ -1703,6 +1705,11 @@ class Talk:
             return f"Nothing is set: {answer.rstrip('.')}." if answer and len(self.app.jobs.list("scheduled", limit=500)) == before else answer
         if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
+        if (both := said.bare_alarm(text, datetime.now())) and has("reminder.set"):
+            heard = self._heard(f"For {' or '.join(f'{moment:%-H:%M} {name}' for name, moment in both)}?")
+            if (moment := said.which_of(heard, both) if heard else None) is None:
+                return "No alarm is set. Say, for example: set an alarm for half past six in the evening."
+            return self._remind({"message": "Alarm", "when": moment.astimezone().isoformat(timespec="seconds"), "alarm": True})
         if (later := said.unseen(text)) and has("reminder.set"):
             what, moment = later
             told_ = " ".join({"my": "your", "me": "you", "i": "you"}.get(each.lower(), each) for each in what.split())
@@ -1750,7 +1757,7 @@ class Talk:
                 return f"I will {made[-1]['message']} {_told(made[-1]['at'])}." if made else "It is planned."
             return done
         if (args := said.expense(text)) and has("money.spent"):
-            return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
+            return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}{', yesterday' if args.get('day') else ''}.")
         if has("records.add") and has("records.log") and (saving := self._saving(text)) is not None:
             return saving
         if (several_debts := said.debts(text)) and has("records.add"):

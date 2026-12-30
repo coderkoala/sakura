@@ -245,7 +245,7 @@ def made_up(text: str) -> tuple[str, str] | None:
     return (match["name"][:1].upper() + match["name"][1:], match["looks"]) if match and len(match["looks"].split()) >= 3 else None
 
 
-_CHORES = "water|clean|change|wash|feed|call|visit|check|charge|replace|vacuum|mow|sweep|mop|dust|empty|refill|cut|trim|descale|defrost|service|test|bathe|bath|groom|back up|take out|wipe|oil|rotate|iron"
+_CHORES = "go to|water|clean|change|wash|feed|call|visit|check|charge|replace|vacuum|mow|sweep|mop|dust|empty|refill|cut|trim|descale|defrost|service|test|bathe|bath|groom|back up|take out|wipe|oil|rotate|iron"
 _EVERY = re.compile(rf"(?:please )?(?:i (?:have|need|want|should|must) (?:to )?|note (?:that i )?)?(?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?) (?:every|once (?:a|every)) (?:(?P<n>other|second|{_COUNT[4:-1]}) )?(?P<unit>day|week|month|year)s?")
 _LAST_DONE = re.compile(rf"when did i last (?P<what>(?:{_CHORES}) [\w' -]{{2,50}})|when was the last time (?:that )?i (?P<past>[a-z]+ (?:out |up )?[\w' -]{{2,50}})")
 _NEXT_DUE = re.compile(rf"when (?:do i (?:have|need) to|should i|must i|do i) (?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?)(?: again| next| the next time)?")
@@ -268,6 +268,10 @@ _IN_TOUCH = re.compile(rf"i(?:'ve| have)?(?P<just> just)? (?P<did>{'|'.join(_TOU
 
 def in_touch(text: str) -> tuple[str, str, bool] | None:
     """ "I called my mother today": what was done, as "Call my mother", in the past for telling it, and whether it was yesterday. With no day and no "just" it may be the begin of a story."""
+    went = re.fullmatch(r"i(?:'ve| have)?(?P<just> just)? (?:went|was|been) (?P<where>(?:to|at) (?:the )?[a-z]+(?: [a-z]+)?)(?P<day> today| this (?:morning|afternoon|evening)| yesterday)", text.strip().rstrip(".!").replace("’", "'"), re.I)
+    if went and re.fullmatch(r"(?:to|at) (?:the )?(?:gym|pool|dentist|doctor|hairdresser|barber|temple|library|church|market|sauna|yoga(?: class)?|swimming pool)", went["where"], re.I):
+        where = re.sub(r"^at ", "to ", went["where"].lower())
+        return f"Go {where}", f"went {where}", "yesterday" in went["day"].lower()
     match = _IN_TOUCH.fullmatch(text.strip().rstrip(".!").replace("’", "'"))
     if not match or not (match["day"] or match["just"]) or re.fullmatch(r"(?:it|him|her|them|you|off|out|back|in|for|the|my|a|an|to|about|around|on|at|by|into|with|from|one|some|every\w*|no\w*)(?: .*)?|.* (?:twice|once|again|back|up|off|out|about|and|to|at|in|for|a|an|the|but|because)", re.sub(r"^my |^the ", "", match["who"].lower())):
         return None

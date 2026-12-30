@@ -199,7 +199,7 @@ class ReadingTests(unittest.TestCase):
     def test_expenses(self):
         self.assertEqual(said.expense("I spent four hundred and fifty rupees on lunch."), {"amount": "450", "what": "lunch"})
         self.assertEqual(said.expense("I just paid 1,200 for the taxi today."), {"amount": "1200", "what": "the taxi"})
-        for text in ("I spent 20 dollars on a book.", "I spent 300 rupees on tea yesterday.", "I spent two hours on this.", "I spent 300 on tea and I paid 50 for the bus."):
+        for text in ("I spent 20 dollars on a book.", "I spent two hours on this.", "I spent 300 on tea and I paid 50 for the bus."):
             self.assertIsNone(said.expense(text), text)
 
     def test_spelling(self):
@@ -481,6 +481,32 @@ class UndoTests(unittest.TestCase):
     def test_kelvin_and_kilometres(self):
         for amount, a, b, out in (("300", "kelvin", "celsius", "26.85"), ("0", "c", "k", "273.15"), ("32", "f", "c", "0"), ("212", "fahrenheit", "kelvin", "373.15"), ("5", "kilometres", "metres", "5000")):
             self.assertEqual(self.ok("numbers.units", **{"amount": amount, "from": a, "to": b})["result"], out, (amount, a, b))
+
+    def test_yesterday_s_expense(self):
+        self.assertEqual(said.expense("I spent 300 rupees on tea yesterday."), {"amount": "300", "what": "tea", "day": "yesterday"})
+        self.assertEqual(said.expense("Yesterday I paid 80 for the bus"), {"amount": "80", "what": "the bus", "day": "yesterday"})
+        self.assertIsNone(said.expense("I spent 300 on tea last Friday"))
+
+    def test_an_alarm_that_can_mean_two_times(self):
+        now = datetime(2026, 12, 30, 15, 3)
+        both = said.bare_alarm("Set an alarm for half past six.", now)
+        self.assertEqual([(name, moment.day, moment.hour, moment.minute) for name, moment in both], [("this evening", 30, 18, 30), ("tomorrow morning", 31, 6, 30)])
+        for heard, hour in (("this evening", 18), ("Tomorrow morning, please.", 6), ("in the morning", 6), ("the first", 18), ("6:30 pm", 18), ("today", 18), ("tomorrow", 6), ("yes", None), ("neither", None), ("not in the morning", None)):
+            moment = said.which_of(heard, both)
+            self.assertEqual(moment and moment.hour, hour, heard)
+        self.assertEqual([name for name, _moment in said.bare_alarm("Set an alarm for ten", now)], ["tonight", "tomorrow morning"])
+        self.assertEqual([(name, moment.day) for name, moment in said.bare_alarm("Set an alarm for four", datetime(2026, 12, 30, 1))], [("this morning", 30), ("this afternoon", 30)])
+        for text in ("Set an alarm for 18:30", "Set an alarm for half past six in the evening", "Set an alarm for twelve", "Set an alarm for six tomorrow"):
+            self.assertEqual(said.bare_alarm(text, now), [], text)
+
+    def test_small_sums_and_ages(self):
+        today = date(2026, 12, 30)
+        self.assertEqual(said.which_day("Add 18 percent VAT to 2500", today), "450 more, so 2,950 in all.")
+        self.assertEqual(said.which_day("How old am I if I was born in 1990?", today), "36 by the end of 2026, and 35 until the birthday.")
+
+    def test_every_weekday_after_the_time(self):
+        self.assertEqual(said.alarm("Set an alarm for seven in the morning every weekday")["every"], said.alarm("Set an alarm for 7 am every weekday")["every"])
+        self.assertEqual(said.alarm("Set an alarm for seven in the evening every weekday")["when"][-7:], "7:00 pm")
 
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")
