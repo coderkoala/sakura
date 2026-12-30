@@ -174,3 +174,19 @@ sakura keep stale                             # tasks, habits, lists and goals w
 sakura keep notes                             # double notes, notes that end soon
 sakura keep map                               # what Sakura keeps about you, and where
 ```
+
+## Learn with cards
+
+```bash
+sakura study make lecture4.pdf --deck biology   # drafts cards from your notes; you choose which to keep
+sakura study                                    # ask me what is due
+sakura study plan biology 2027-02-14            # how many new cards a day until the exam
+```
+
+The model on your computer writes the drafts, and each card is shown with the passage it rests on. Sakura looks the passage up in your file, and drops cards whose passage is not there. The answer can still say more than its passage, so read them before you keep them.
+
+What you know comes back after 3 days, then after 7, 16, 35 and more. What you missed comes back tomorrow, and once more in the same round. The daily brief has one line for all cards that are due.
+
+By hand: `sakura study add "Capital of Bhutan?" Thimphu --deck geography`. `sakura study decks` shows how far you are. `sakura study import deck.txt` reads a text export of Anki or a table with two columns, and `sakura study export cards.txt` writes a file for Anki.
+
+In a conversation: "Explain glycolysis, then quiz me on my biology cards." How you did is only kept by `sakura study`.

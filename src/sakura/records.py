@@ -128,7 +128,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     # mind
     Kind("decision", "mind", "what you decided and why, to look at again", (F("why", "the reasons", required=True), F("project", "which project")), first_after="90d", done="looked at"),
     Kind("lesson", "mind", "something learned, or a mistake and what it taught", (F("lesson", "what to do next time", required=True), F("about", "a few key words")), settles=False),
-    Kind("fact", "mind", "something to remember for good", (F("answer", "the answer", required=True),), rule="ladder", done="answered", unit="1 when you knew it, 0 when not"),
+    Kind("fact", "mind", "something to remember for good", (F("answer", "the answer", required=True), F("deck", "which cards it belongs to, such as biology"), F("source", "where it is from")), rule="ladder", done="answered", unit="1 when you knew it, 0 when not"),
     Kind("highlight", "mind", "a passage worth seeing again", (F("text", "the passage", required=True), F("source", "where it is from")), rule="ladder", done="seen"),
     Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number"), F("summary", "in short")), settles=False, done="read up to", unit="page"),
     Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
@@ -703,7 +703,7 @@ class RecordStore:
 
     def coming(self, today: date, days: int | None = None) -> list[dict[str, Any]]:
         """What is late, due today, or coming up: within `days`, or within each kind's own notice."""
-        items = [item for item in self.list(today=today) if item["days_left"] is not None and not put_off(item, today)]
+        items = [item for item in self.list(today=today) if item["days_left"] is not None and not put_off(item, today) and not (item["kind"] == "fact" and "deck" in item["fields"])]
         wanted = [item for item in items if (item["days_left"] <= days if days is not None else item["state"] in ("overdue", "today", "soon")) or item.get("refill")]
         return sorted(wanted, key=lambda item: (item["days_left"], item["title"].lower()))
 
@@ -780,7 +780,18 @@ def also_due(ctx: CapabilityContext, today: date, days: int | None) -> list[str]
             left = (date.fromisoformat(item["expires_on"]) - today).days
             if left <= (item["lead_days"] if days is None else days):
                 found.append((left, f"{item['item']} (renewal #{item['id']}): {'expired' if left < 0 else 'expires'} {when(left)}"))
-    return [text for _, text in sorted(found)]
+    lines = [text for _, text in sorted(found)]
+    if getattr(ctx, "records", None) is not None and (cards := due_line(ctx.records, today)):
+        lines.append(cards)
+    return lines
+
+
+def due_line(store: Any, today: date | None = None) -> str:
+    """One line for all cards of `sakura study`, instead of one for each."""
+    from .study import due
+
+    waiting = sum("deck" in each["fields"] for each in due(store, "", today))
+    return f"{waiting} card{'s' if waiting != 1 else ''} to learn: sakura study" if waiting else ""
 
 
 def _due_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:

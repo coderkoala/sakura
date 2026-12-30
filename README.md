@@ -84,6 +84,7 @@ sakura talk --aloud                             # "wake me at seven", "what is d
 | plan a day: tasks, calendar, reminders, focus, briefs | [Your day](docs/guide/your-day.md) |
 | keep bills, habits, medicine, warranties, budgets, invoices | [Records and money](docs/guide/records-and-money.md) |
 | remember people, sort mail, write drafts, follow up | [People and mail](docs/guide/people-and-mail.md) |
+| learn for an exam with cards made from your own notes | [Notes and documents](docs/guide/notes-and-documents.md#learn-with-cards) |
 | keep notes, search documents, capture ideas, transcribe speech | [Notes and documents](docs/guide/notes-and-documents.md) |
 | tidy folders, merge PDFs, file papers, find photos, draw pictures | [Files and media](docs/guide/files-and-media.md) |
 | check this computer, its backups, and your phone | [This computer](docs/guide/this-computer.md) |
@@ -110,7 +111,7 @@ your words
                                runs ──► is checked ──► is written to the audit log
 ```
 
-A *capability* is one thing Sakura can do, with typed arguments, such as `files.search` or `sound.set_volume`. There are 262
+A *capability* is one thing Sakura can do, with typed arguments, such as `files.search` or `sound.set_volume`. There are 263
 of them out of the box ([list](docs/reference/capabilities.md)). A model can only choose among these. The one that runs a free shell
 command, `shell.run`, needs your approval of the exact command, every time.
 

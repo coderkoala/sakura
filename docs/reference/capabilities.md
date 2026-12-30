@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 262 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 263 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -456,6 +456,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `review.cards` | The user's cards for learning: how many are due in which deck, and the next ones with their answers. To quiz the user, ask one at a time, never show the answer first, and wait for theirs. How it went is kept by `sakura study`. | `deck` | read | no |
 | `review.memory` | Remembered notes that are double, end soon or lost their project. |  | read | no |
 | `review.reminders` | Which reminders get done, put off or closed, and which to drop. |  | read | no |
 | `review.weekly` | Build a weekly review of local goals, commitments, waiting replies, renewals, captures, watchers and calendar. | `on` | read | no |

@@ -21,6 +21,7 @@ from .contacts import ContactError, city_today
 from .db import local_day
 from .focus import State, gaps, open_tasks
 from .records import RecordError, when
+from .study import card_lines, card_look
 from .verify import VerificationResult
 
 PAPER = re.compile(r"passport|visa|licen[cs]e|insurance|policy|contract|lease|warranty|permit|certificate|citizenship|ticket|bluebook|pollution", re.I)
@@ -387,6 +388,9 @@ def upkeep_capabilities() -> list[Capability]:
              (("what has gone stale", {}), ("what can I drop", {}), ("what should I stop doing", {})), ("stale",)),
         make("review.memory", "Remembered notes that are double, end soon or lost their project.", lambda ctx, given, now: note_care(ctx, now), note_lines, {},
              (("are my notes in order", {}), ("do I have duplicate notes", {})), ("duplicates",)),
+        make("review.cards", "The user's cards for learning: how many are due in which deck, and the next ones with their answers. To quiz the user, ask one at a time, never show the answer first, and wait for theirs. How it went is kept by `sakura study`.",
+             lambda ctx, given, now: card_look(ctx.records, given.get("deck") or "", city_today()), card_lines, {"deck": ArgSpec("str", "one deck, such as biology", max_length=100)},
+             (("how many cards are due", {}), ("what do I have to learn today", {}), ("which decks do I have", {}), ("show my decks", {})), ("quiz me", "flashcards", "cards to learn", "study for", "test me on", "exam")),
         make("renewals.sweep", "Papers in a folder whose file name says when they end.", lambda ctx, given, now: {"items": dated_papers(ctx, _folder(given.get("folder"), ctx), city_today())}, paper_lines, folder,
              (("which of my papers end soon", {}), ("which documents expire by their name", {})), ("expiry dates",)),
         make("tidy.old", "Files that nobody changed for years, by folder. Moves nothing.", lambda ctx, given, now: old_files(_folder(given.get("folder"), ctx), given.get("years", 7), city_today()), old_lines,

@@ -41,6 +41,7 @@
 - Lists of links and captions of pictures that stand before the first sentence of an article are no longer taken for what the article says.
 - `discord-bot/`: Sakura on Discord. You have all of her in direct messages, with a yes before changes, voice messages, pictures, reminders and gestures. People you approve only get answers from the libraries and the web. `sakura discord setup` sets it up, and `/settings` changes it. Added to your account, she can be called in any server or chat: to ask, draw, tease, translate, draft a reply, save a note. In servers she answers when she is called. Reminders on Discord ping you there, with buttons to put them off, and she asks again when you ignore one. Quizzes, polls, dice, birthdays, moods and a focus timer.
 - "Draw Winnie the Pooh as the president of China" is drawn. It was taken for a question about who is president, and she wanted to search the web.
+- `sakura study`: cards for learning, drafted from your own notes with the passage each one rests on, asked when they are due, with a plan up to the exam and a way to and from Anki.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

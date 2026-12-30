@@ -17,7 +17,7 @@ from .contacts import city_today
 from .goals import goal_summary
 from .limits import without
 from .renewals import renewal_summary
-from .records import KINDS as RECORD_KINDS, line as record_line
+from .records import KINDS as RECORD_KINDS, due_line as cards_line, line as record_line
 from .waiting import waiting_summary
 from .wellbeing import build_wellbeing_trends
 from .verify import VerificationResult
@@ -387,6 +387,8 @@ def build_daily_brief(
     }
 
     focus: list[str] = []
+    if record_store is not None and (cards := cards_line(record_store, today)):
+        focus.append(cards)
     if approvals_section["pending"]:
         focus.append(f"{approvals_section['pending']} approval(s) waiting for your decision")
     for item in goals_section["overdue"]:
