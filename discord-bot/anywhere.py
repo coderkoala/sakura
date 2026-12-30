@@ -20,6 +20,7 @@ import discord
 from discord import app_commands
 
 import duel
+import petals
 import play
 import reminders
 import together
@@ -169,6 +170,7 @@ class Anywhere:
         self.bot = bot
         self.together = together.Together(self)
         self.live: set[str] = set()  # duels and quizzes whose buttons this process knows
+        self.words: dict[int | None, petals.Word] = {}  # the word that is guessed in a channel
         self.duels: set[int | None] = set()  # channels where one is going on
         self.tree = app_commands.CommandTree(bot, allowed_contexts=everywhere, allowed_installs=installs)
         self.tree.on_error = self.failed
@@ -233,9 +235,10 @@ class Anywhere:
                 await interaction.response.send_message(self.bot.coming(), ephemeral=True, **({"view": view} if view.children else {}))
 
         @tree.command(name="quiz", description="A question for everybody here. The first tap counts")
-        @app_commands.describe(topic="Leave it out, and I choose", seconds="How long you have")
-        async def quiz(interaction: discord.Interaction, topic: str = "", seconds: app_commands.Range[int, 10, 120] = 30) -> None:
-            await self.quiz(interaction, topic, seconds)
+        @app_commands.describe(topic="Leave it out, and I choose", seconds="How long you have", game="A question is for my person to ask. The word with the petals is for everybody I know")
+        @app_commands.choices(game=[app_commands.Choice(name="a question", value="question"), app_commands.Choice(name="petals: guess my word", value="petals")])
+        async def quiz(interaction: discord.Interaction, topic: str = "", seconds: app_commands.Range[int, 10, 120] = 30, game: str = "question") -> None:
+            await (petals.begin(self, interaction) if game == "petals" else self.quiz(interaction, topic, seconds))
 
         @tree.command(name="poll", description="A real Discord poll")
         @app_commands.describe(options="tea, coffee, water", hours="How long it runs")

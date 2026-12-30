@@ -55,6 +55,8 @@ The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER
 - **Question of the day.** `!question 18:00` in a channel: she asks something small every day, and you and your friends answer with the button or a reply. The next day she says which answer she liked best. When two questions in a row get no answer she is quiet, until somebody answers or you set the time again. `!question off` ends it. It is off everywhere until you switch it on.
 - **Petals that tell the future.** Whoever waters the tree gets one with a small prophecy, once a day: "Before the day is over you will be called something new." She watches. When it comes true, in a duel, a title, a kiss, the story or an answer of hers, she says that she told you so. `/scores` counts them.
 - **One petal for two.** When two of you water the tree on the same day, their petals can be two halves of one. That prophecy only comes true together: in a duel with each other, or when both write a line of the story. Then a lantern hangs in the tree until it has bloomed.
+- **The turn of the year.** Say "Sakura, happy new year" on 31 December: whoever likes writes down what shall stay in the old year, and she burns it. Only the number is kept. On the first of January everybody can hang a wish in the tree, for all to read, and on the next 31 December she shows them again. `/tree` has a button for it on these two days. She posts nothing by herself.
+- **Guess my word.** `/quiz game:petals`: she thinks of a word, and everybody here guesses letters or all of it together. Each wrong guess costs a petal, and there are seven. Friends can begin one too.
 - **Titles.** `/title @friend` makes somebody "Cardiologist of the Deep", or whatever fits what they did in that channel in the last day. Nobody can dictate their own: words that they wrote do not get into it. She remembers it, greets them with it, and has a small running joke with them from then on. Friends can ask for their own, once a week. `/friend @friend` shows you the title and the joke; `/title @friend forget:True` deletes them, and friends can give back their own.
 - **Time capsules.** `/capsule opens:in 30 days name:What we hope for`, in a server where she is a member. Everybody you approved puts one line in, nobody sees it, and on the day she opens it there and tags those who wrote. `/capsule` alone shows what is buried, and throws one away. If the channel is gone by then, you get it as a direct message.
 - **Her secret diary.** `/diary`. You should not. Only you can, and only you see it. What happened is written by the program; only the feelings are hers.
@@ -86,6 +88,7 @@ Added to your account, she comes with you into every server, group and direct me
 | `/tease` somebody: a compliment, a roast, or a little jealousy | everybody, and it tags the person |
 | `/kiss`, `/gesture` | everybody, and it tags the person |
 | `/quiz` a question from her library with four buttons; `/scores` keeps count | everybody here can tap |
+| `/quiz game:petals` guess her word | everybody; you and your friends can play |
 | `/tree`, `/duel`, `/story`, `/title` | everybody; you and your friends can play |
 | `/capsule` | everybody, and only you can bury one |
 | `/diary` what she thinks of the last 24 hours. It only holds what happened in servers when she was called, no direct messages, and `!clear all` empties it | only you |
@@ -105,7 +108,7 @@ A server can forbid such apps to answer in public; then only you see the answer.
 
 ## Somebody calls her and gets no answer?
 
-They are not on your list. She does not answer them, but she writes to you, privately: who called, where, and two buttons. **Let them in** puts exactly this person on the list, **Not now** keeps her silent about them for a week. It works for a call in a server: a tag, a reply, or her name at the beginning or end. You hear about each person once a day and about five people a day at most. What they wrote is neither kept nor passed on. The switch is **Tell me who calls** in `/settings`.
+They are not on your list. She does not answer them, but she writes to you, privately: who called, where, and two buttons. **Let them in** puts exactly this person on the list, **Not now** keeps her silent about them for a week. It works in a server, for a tag, a reply, or her name at the beginning or end, and when they write to her directly. You hear about each person once a day and about five people a day at most. What they wrote is neither kept nor passed on. The switch is **Tell me who calls** in `/settings`.
 
 By hand: `!approve @friend` in a server where she is, or `!approve` with their user ID. `!allowed` shows who is on the list and who called in vain.
 
@@ -126,7 +129,7 @@ Whoever gets into your Discord account can ask Sakura what you can ask her. Use 
 
 ## Files
 
-`allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json`, `garden.json`, `stories.json`, `capsules.json`, `questions.json` and `gestures.json` keep what you said with commands and what the games need. `day.json` holds what she saw in servers in the last 24 hours, the petals, and until when she guards your door, so a restart forgets none of it. What is older than a day is deleted from the file. `knocks.json` holds the numbers of people who called her in vain, and of those she has welcomed. Git ignores them all, and `.env`. Conversations are in memory only and end with a restart. A title is kept with the thing it was given for, and that can be a question somebody asked in that channel.
+`allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json`, `garden.json`, `stories.json`, `capsules.json`, `questions.json` and `gestures.json` keep what you said with commands and what the games need. `day.json` holds what she saw in servers in the last 24 hours, the petals, and until when she guards your door, so a restart forgets none of it. What is older than a day is deleted from the file. `year.json` holds the wishes for the new year for a year, and how many things were burned. `knocks.json` holds the numbers of people who called her in vain, and of those she has welcomed. Git ignores them all, and `.env`. Conversations are in memory only and end with a restart. A title is kept with the thing it was given for, and that can be a question somebody asked in that channel.
 
 A damaged file of the games does not stop her: she keeps what can be read, puts the old file aside as `*.json.broken`, and `/settings` names it. A damaged `allowlist.json` does stop her, so that nobody gets in by mistake.
 

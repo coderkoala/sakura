@@ -31,6 +31,7 @@ import sakura_side
 import story
 import together
 import voice
+import year
 from anywhere import Anywhere
 from brain import (BROKEN, GAMES, JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, RECORD, THINKS, THINKS_IN_BANTER, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
                    Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, thinks_for, user_id, wanted_gif)
@@ -54,6 +55,7 @@ SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b
 LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|explain|teach|remind) (?:to )?(?:me|us)\b|^do you know\b|^what do you know\b|\bfor me\b", re.I)
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
+NEW_YEAR = re.compile(r"\W*(?:(?:(?:a )?(?:very )?(?:happy|merry|good) )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{4})(?:,? (?:everybody|everyone|all|to (?:you|all|us|everybody|everyone)(?: all)?|\d{4}))*\W*", re.I)
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
 HELP = """**Talk.** Here in direct messages just write. In a server say my name, tag me or reply; anywhere else `/sakura`. `/private` has your calendar and notes, and only you see it. "vm" in a message: I answer with my voice
@@ -82,6 +84,7 @@ class Bot(discord.Client):
         self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day(folder / "day.json")
         self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
         self.questions = daily.Questions(folder / "questions.json")
+        self.years = year.Turns(folder / "year.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
@@ -157,7 +160,7 @@ class Bot(discord.Client):
         if message.author.bot or message.webhook_id is not None:
             return
         if not self.allowlist.allows(message.author.id):  # no answer and no reaction, but the owner hears of it
-            if message.guild is not None and self.is_called(message):
+            if message.guild is None or self.is_called(message):  # whoever writes to her directly means her
                 await self.knocked(message.author, message.guild, message.channel.id)
             return
         try:
@@ -182,7 +185,7 @@ class Bot(discord.Client):
                 await message.reply(self.welcome(message.author), mention_author=False)
                 if play.GREETS.fullmatch(self.without_me(message.content)):
                     return
-            if await self.about_the_tree(message):
+            if await self.about_the_tree(message) or await self.about_the_year(message):
                 return
             await self.converse(message)
         except discord.HTTPException as exc:
@@ -210,8 +213,8 @@ class Bot(discord.Client):
         return self.user in message.mentions or bool(CALLS.search(message.content)) or isinstance(earlier, discord.Message) and earlier.author.id == self.user.id
 
     async def knocked(self, who: Any, guild: Any, channel: int | None) -> None:
-        """Tells the owner who called her in vain, once a day for each person. Nothing of what they wrote goes anywhere."""
-        if guild is None or not self.places.kept["knock"] or who.bot or who.id in self.allowlist.revoked:
+        """Tells the owner who called her in vain, in a server (`guild`) or in a direct message, once a day for each person. Nothing of what they wrote goes anywhere."""
+        if not self.places.kept["knock"] or who.bot or who.id in self.allowlist.revoked:
             return
         try:
             if not (what := self.knocks.knock(who.id, time.time())):
@@ -221,7 +224,7 @@ class Bot(discord.Client):
                 words, view = "🚪 More people that I do not know are calling me. I say no more about them until tomorrow. `!allowed` shows who called first, `!approve @friend` lets somebody in, and `/settings` switches these messages off.", None
             else:
                 known = getattr(guild, "name", None)
-                where = f"in <#{channel}>" + (f" on {knocks.plain(known)}" if known else "")
+                where = "in a private chat" if guild is None else f"in <#{channel}>" + (f" on {knocks.plain(known)}" if known else "")
                 words, view = f"🚪 {knocks.plain(who.display_name)} (<@{who.id}>, account {knocks.plain(who.name)}, ID `{who.id}`) called me {where}. They are not on my list, so I said nothing. Shall I answer them from now on?", self.let_them(who.id)
             await self.to_owner(words, **({"view": view} if view else {}), allowed_mentions=discord.AllowedMentions.none(), silent=self.focus is not None)
         except (discord.HTTPException, OSError) as exc:
@@ -339,6 +342,8 @@ class Bot(discord.Client):
             what = f"{name} was polite to me."
         elif answer in [each.format(owner=self.settings.owner_name) for each in NOTHING_FOUND]:
             what = f"{name} asked me {asked} There was nothing about it in my books."
+        elif play.CHORES.search(question):
+            what = f"{name} wanted me to do their homework. I did not."
         elif play.ODD.search(question) or play.personal(question, self.settings.owner_name):
             what = f"{name} asked me {asked} I gave my opinion."
         elif self.is_talk(question):
@@ -395,7 +400,20 @@ class Bot(discord.Client):
         view = together.button("Water it", "💧", "tree:water")
         if self.trees.blooms(place):
             view.add_item(discord.ui.Button(label="Draw it", emoji="🎨", custom_id="tree:draw", style=discord.ButtonStyle.secondary))
+        if year.phase(datetime.now().date()):
+            view.add_item(discord.ui.Button(label="The turn of the year", emoji="🎆", custom_id="year:show", style=discord.ButtonStyle.secondary))
         return view
+
+    async def about_the_year(self, message: discord.Message) -> bool:
+        """ "Sakura, happy new year", on the last day and on the first. On other days it is small talk."""
+        if not NEW_YEAR.fullmatch(self.without_me(message.content)):
+            return False
+        words, view = self.anywhere.together.turn(message.guild.id if message.guild is not None else message.channel.id)
+        if words:
+            await message.channel.send(words, view=view)
+        else:
+            await message.channel.send("Happy new year to you too! 🎆 Call me on 31 December or on the first of January, then there is a fire and a tree full of wishes.")
+        return True
 
     async def about_the_tree(self, message: discord.Message) -> bool:
         """ "Sakura, water the tree"."""
@@ -668,7 +686,7 @@ class Bot(discord.Client):
         what, which = together.named(str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is discord.InteractionType.component and what:
             games = self.anywhere.together
-            await {"story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction), "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "tree": lambda: games.tree_picture(interaction)}[what]()
+            await {"story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction), "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "tree": lambda: games.tree_picture(interaction)}.get(what, lambda: games.new_year(interaction, what))()
             return
         if interaction.type is discord.InteractionType.component and (knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", str((interaction.data or {}).get("custom_id") or ""))):
             await self.answer_knock(interaction, int(knock[1]), knock[2] == "yes")
@@ -857,6 +875,8 @@ class Bot(discord.Client):
             return said, ""
         if not mine and play.HEAVY.search(question):
             return play.HELD, ""
+        if not mine and play.CHORES.search(question):
+            return random.choice(play.REFUSES), ""
         if not mine and play.personal(question, owner) and not play.ASKS_GAMES.search(question):
             return random.choice(play.GUARDED).format(owner=owner), ""
         if not mine and self.is_talk(question) and not play.OURS.search(question):

@@ -32,6 +32,7 @@ brain = load("brain")
 knocks = load("knocks")
 reminders = load("reminders")
 play = load("play")
+year = load("year")
 garden = load("garden")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
@@ -151,6 +152,7 @@ class BotTests(Here):
     def setUp(self):
         super().setUp()
         load("together")
+        load("petals")
         load("duel")
         load("anywhere")
         self.module = load("bot")
@@ -657,7 +659,6 @@ class BotTests(Here):
         guild = SimpleNamespace(id=4, name="Tea `House` @everyone")
         self.assertEqual(self.say("the sakura trees are pretty", OTHER, guild=guild), [])
         self.assertEqual(self.say("Sakura, hello", OTHER, guild=guild, bot=True), [])
-        self.assertEqual(self.say("hello", OTHER), [], "direct messages of strangers are none of this")
         self.assertEqual(self.told, [])
         for more in ({"text": "Sakura, my secret is 42"}, {"text": "hi", "mentions": [self.bot.user]}, {"text": "why?", "reply_to": SELF}):
             self.bot.knocks.called = {}
@@ -689,6 +690,19 @@ class BotTests(Here):
         self.assertNotIn("in vain", self.say("!allowed")[0])
         [said] = self.say("hi Sakura", OTHER, guild=guild)
         self.assertIn("Welcome, name3!", said)
+
+    def test_a_stranger_writes_to_her_directly(self):
+        for _twice in range(2):
+            self.assertEqual(self.say("my secret is 42", OTHER), [], "no answer")
+        [(words, more)] = self.told
+        self.assertIn("in a private chat", words)
+        self.assertNotIn("secret", words + (self.folder / "knocks.json").read_text())
+        self.assertEqual(more["allowed_mentions"].to_dict(), {"parse": []})
+        self.say("Sakura?", OTHER, guild=SimpleNamespace(id=4, name="x"))
+        self.assertEqual((len(self.told), self.asked), (1, []), "one limit for both")
+        self.bot.switch("knock", "off")
+        self.say("hello", 200000000000000001)
+        self.assertEqual(len(self.told), 1)
 
     def test_many_strangers_and_none_wanted(self):
         guild = SimpleNamespace(id=4, name="")
@@ -769,6 +783,132 @@ class BotTests(Here):
         self.assertEqual(library.look("how old is the universe?"), ["[wikipedia: Universe, Hadrons]\nQuarks.", "[wikipedia: Universe]\nIt is old."])
         page["title"] = "Something else"
         self.assertEqual(len(library.look("how old is the universe?")), 1)
+
+    def test_her_word_with_the_petals(self):
+        petals = sys.modules["petals"]
+        shown, call = self.called(OTHER)
+        asyncio.run(petals.begin(self.bot.anywhere, call))
+        self.assertEqual((shown[0][1], self.bot.anywhere.words), (True, {}))
+
+        def play_it(word, guesses, who=FRIEND):
+            self.bot.anywhere.words.clear()
+
+            async def run():
+                _shown, call = self.called(FRIEND)
+                call.response.send_message = mock.AsyncMock()
+                await petals.begin(self.bot.anywhere, call)
+                made = self.bot.anywhere.words[70]
+                made.word, seen = word, []
+                for text in guesses:
+                    shown, call = self.called(who)
+                    call.response.edit_message = mock.AsyncMock()
+                    await made.put(call, text)
+                    seen.append(shown[0][0] if shown else call.response.edit_message.await_args[1]["content"])
+                return made, seen
+
+            return asyncio.run(run())
+
+        made, seen = play_it("teapot", ["t", "T", "x", "cup", "zzzzzz", "teapot", "a"])
+        self.assertIn("`T _ _ _ _ T`", seen[0])
+        self.assertIn("already", seen[1])
+        self.assertIn("🍂", seen[2])
+        self.assertIn("6 letters", seen[3])
+        self.assertIn("🌸🌸🌸🌸🌸🍂🍂", seen[4])
+        self.assertIn(f"<@{FRIEND}> has it!", seen[5])
+        self.assertIn("over", seen[6])
+        self.assertEqual((self.bot.friends.best("quiz"), self.bot.anywhere.live), ([(FRIEND, 1)], set()))
+        self.assertIn("TEAPOT", play_it("teapot", "bcdfghi")[1][-1], "no petals left")
+        self.assertIn("`_ _ _ _`", play_it("echo", ["zzzz"])[1][0])
+        self.assertIn("🎉", play_it("echo", "echo")[1][-1], "letter by letter")
+        made, seen = play_it("echo", ["e"], OTHER)
+        self.assertEqual((made.tried, "only play" in seen[0]), ([], True))
+        for each in petals.WORDS.values():
+            for word in each:
+                self.assertRegex(word, r"^[a-z]{4,15}$")
+
+    def test_the_turn_of_the_year(self):
+        module, guild = sys.modules["together"], SimpleNamespace(id=9)
+
+        class Clock(datetime):
+            at = datetime(2026, 7, 1, 20)
+
+            @classmethod
+            def now(cls, tz=None):
+                return cls.at
+
+        def press(what, text="", who=FRIEND):
+            shown, call = self.called(who)
+            call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": f"year:{what}"}
+            call.response.send_modal = mock.AsyncMock()
+            sent_shown, sent = self.called(who)
+            sent.response.edit_message = mock.AsyncMock()
+
+            async def run():
+                await self.bot.on_interaction(call)
+                if call.response.send_modal.await_args:
+                    await call.response.send_modal.await_args[0][0].then(sent, text)
+
+            asyncio.run(run())
+            page = sent.response.edit_message.await_args
+            return [text for text, _hidden in shown + sent_shown], page[1]["content"] if page else ""
+
+        with mock.patch.object(module, "datetime", Clock), mock.patch.object(self.module, "datetime", Clock):
+            self.assertIn("Call me on 31 December", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
+            self.assertIn("next one", press("wish")[0][0])
+            self.assertNotIn("year:", str(self.bot.can(9).to_components()))
+            Clock.at = datetime(2026, 12, 31, 20)
+            self.assertEqual(self.say("happy new year everybody", FRIEND, guild=guild), [], "she was not called")
+            self.assertIn("last day of 2026", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
+            self.assertIn("year:show", str(self.bot.can(9).to_components()))
+            self.assertIn("last day of 2026", press("show")[0][0])
+            self.assertIn("only play", press("burn", "x", OTHER)[0][0])
+            for number in (1, 2):
+                said, page = press("burn", "my secret grudge")
+                self.assertIn(f"{number} thing", page)
+            self.assertEqual(press("burn", "I want to die"), ([play.HELD], ""))
+            self.assertNotIn("grudge", "".join(each.read_text() for each in self.folder.glob("*.json")))
+            self.assertIn("next one", press("wish", "x")[0][0], "wishes are for tomorrow")
+            Clock.at = datetime(2027, 1, 1, 9)
+            self.assertIn("fire is out", press("burn", "x")[0][0])
+            said, page = press("wish", "Fewer meetings, more momo.")
+            self.assertIn("2 things stayed behind", page)
+            self.assertIn(f"🎐 <@{FRIEND}>: Fewer meetings, more momo.", page)
+            for who in range(200000000000000000, 200000000000000009):
+                self.assertTrue(self.bot.years.wish(9, Clock.at.date(), who, "x", "y" * 500))
+            self.assertFalse(self.bot.years.wish(9, Clock.at.date(), OTHER, "x", "y"))
+            self.assertLess(len(self.bot.years.show(9, Clock.at.date(), self.bot.trees.at(9))), 2000)
+            Clock.at = datetime(2027, 12, 31, 9)
+            self.bot.years = year.Turns(self.folder / "year.json")
+            said = self.say("Sakura, happy new year", guild=guild)[0]
+            self.assertIn("you hung these", said)
+            self.assertIn("more momo", said)
+            self.assertLessEqual(len(said), 2000)
+            Clock.at = datetime(2029, 1, 1, 9)
+            press("wish", "z")
+            self.assertEqual(list(self.bot.years.at(9)["wishes"]), ["2029"], "old wishes go")
+        for text in ("happy new year", "Happy New Year's Eve!", "new year", "happy new year to everybody", "happy 2027!"):
+            self.assertTrue(self.module.NEW_YEAR.fullmatch(text), text)
+        for text in ("when is the chinese new year?", "2027", "what happened in 2015", "why is new year on the first of January?"):
+            self.assertFalse(self.module.NEW_YEAR.fullmatch(text), text)
+
+    def test_small_things_that_friends_say(self):
+        self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library for this"))
+        for text in ("Sakura, what's my name?", "what is my name", "who am I?"):
+            self.assertIn("name2", self.say(text, FRIEND)[0])
+        for text in ("Sakura write my homework about the French revolution", "Sakura, can you do my essay please?", "sakura finish the assignment for me"):
+            self.assertIn(self.say(text, FRIEND, guild=1)[0], play.REFUSES)
+        self.assertEqual(self.asked, [])
+        self.assertIn("wanted me to do their homework", self.bot.day.page(time.time())[0][0])
+        self.assertIsNone(play.CHORES.search("who wrote the first essay?"))
+
+    def test_why_questions_find_the_right_section(self):
+        article = "\n## Cat\nA cat communicates by purring.\n## Origin\nEgypt.\n## Communication\nCats purr. Purring happens when they purr, and a purr is a single sound."
+        here = {"id": 3043584000, "set": "wikipedia", "title": "Cat", "text": "A cat.", "named": True}
+        reference = SimpleNamespace(search=lambda question, only, limit: [here, {**here, "set": "travel"}, {**here, "id": 12}], page=lambda number, chars: {"text": article.strip()})
+        library = sys.modules["sakura_side"].Library(reference, lambda question, _reference: [{"id": 3043584000, "set": "wikipedia", "title": "Cat", "snippet": "A cat."}])
+        self.assertTrue(library.look("why do cats purr?")[0].startswith("[wikipedia: Cat, Communication]"))
+        self.assertEqual(library.look("why do cats like boxes?"), ["[wikipedia: Cat]\nA cat."])
+        self.assertEqual(library.look("what is a cat?"), ["[wikipedia: Cat]\nA cat."])
 
     def test_two_halves_of_a_petal(self):
         guild, mina = SimpleNamespace(id=9), SimpleNamespace(id=FRIEND, display_name="Mina")

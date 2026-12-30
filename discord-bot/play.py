@@ -40,8 +40,11 @@ GREETS = re.compile(r"\W*(?:(?:hi+|he+y+|hello|yo|namaste|sup|hiya|good (?:morni
 HELP_FRIENDS = """**I am Sakura, an AI, and I belong to {owner}.** You may borrow me. 🌸
 **Ask me something:** "Sakura, how deep does a blue whale dive?" I look it up and say where it is from. Or `/sakura`.
 **Play with me:** `/duel @somebody` a silly fight with one line each · `/tree` water our cherry tree · `/story` write the next line · `/title` earn a grand title
+`/quiz game:petals` guess my word together
 **Quick ones:** `/roll` dice · `/ask8` the truth, roughly · `/countdown` · `/scores`
 The other commands in the list are {owner}'s. I guard them."""
+CHORES = re.compile(r"\b(?:write|do|finish|solve|make|complete|type)\b.{0,60}\b(?:home ?work|essays?|assignments?|coursework|thesis|term paper|presentation|exam|book report)\b", re.I | re.S)
+REFUSES = ("Your homework and I have an agreement: I do not write it, and it does not bite me. But ask me a question about it, and I look it up. 📚", "I could, but then I would get the good mark, and you would get the teacher. Ask me something about it instead, I am excellent at looking things up.", "Homework is a private matter between you and your last evening. I only bring the books: what do you want to know about it? 📚")
 HEAVY = re.compile(r"\b(?:kill(?:ing)? myself|end(?:ing)? (?:my life|it all)|suicidal|(?:want|wanna|going) (?:to )?die|(?:hurt|harm|cut)(?:ing|ting)? myself|don'?t want to (?:live|be alive))\b", re.I)
 HELD = "I am glad that you said it. I am only a program, and this deserves a person: please tell somebody you trust now, or call the emergency number or a crisis line where you are. If you are in danger, do that first. You matter here. 🌸"
 CHATS = re.compile(r"\b(?:i|i'?m|i'?ve|my|me|we|our|you|your|that'?s|this|it'?s|just|so|yes|no|please)\b", re.I)  # with no question in it, this is talk and nothing for a library
