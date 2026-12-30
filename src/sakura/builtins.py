@@ -50,6 +50,7 @@ from .documents import citation_text
 from .doing import doing_capabilities
 from .drafts import draft_capabilities
 from .faces import faces_capabilities
+from .photos import photo_capabilities
 from .feeds import feed_capabilities
 from .focus import focus_capabilities
 from .goals import goal_capabilities
@@ -1263,7 +1264,7 @@ def default_registry() -> CapabilityRegistry:
         *calendar_capabilities(), *waiting_capabilities(), *commitment_capabilities(),
         *renewal_capabilities(), *mail_capabilities(), *capture_capabilities(),
         *watcher_capabilities(), *goal_capabilities(), *ledger_capabilities(),
-        *wellbeing_capabilities(), *exam_capabilities(), *record_capabilities(), *focus_capabilities(), *history_capabilities(), *money_capabilities(), *repo_capabilities(), *testing_capabilities(), *workshop_capabilities(), *post_capabilities(), *machine_capabilities(), *clearing_capabilities(), *shelving_capabilities(), *abroad_capabilities(), *faces_capabilities(), *upkeep_capabilities(), *feed_capabilities(), *page_capabilities(), *journey_capabilities(), *ask_capabilities(), *privacy_capabilities(), *voice_capabilities(), *window_capabilities(),
+        *wellbeing_capabilities(), *exam_capabilities(), *photo_capabilities(), *record_capabilities(), *focus_capabilities(), *history_capabilities(), *money_capabilities(), *repo_capabilities(), *testing_capabilities(), *workshop_capabilities(), *post_capabilities(), *machine_capabilities(), *clearing_capabilities(), *shelving_capabilities(), *abroad_capabilities(), *faces_capabilities(), *upkeep_capabilities(), *feed_capabilities(), *page_capabilities(), *journey_capabilities(), *ask_capabilities(), *privacy_capabilities(), *voice_capabilities(), *window_capabilities(),
         *doing_capabilities(), *import_capabilities(), *packing_capabilities(), paint_capability(), *each_day_capabilities(), *own_voice_capabilities(), *working_capabilities(), *away_capabilities(), *stopwatch_capabilities(), *chance_capabilities(), *keys_capabilities(), *clipboard_capabilities(), reading_capability(),
         *opening_capabilities(), *music_capabilities(),
         *brief_capabilities(), *spending_capabilities(), *health_capabilities(),

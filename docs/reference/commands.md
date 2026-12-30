@@ -111,6 +111,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`parts`](#sakura-parts) | your parts and material: how many, in which drawer, what is used up |
 | [`permissions`](#sakura-permissions) | show policy/approval rules |
 | [`phone`](#sakura-phone) | alerts on your phone through KDE Connect, without a service in between |
+| [`photos`](#sakura-photos) | your photos by day, place and person: `sakura photos Pokhara --since 2026-03`; --album NAME makes a page of them |
 | [`portrait`](#sakura-portrait) | teach the picture program your looks from your own photos: check, new, train, try, use, list, forget |
 | [`preview`](#sakura-preview) | dry-run preview of a capability |
 | [`privacy`](#sakura-privacy) | read-only privacy and encryption boundaries: storage modes, egress, secrets, guardrails |
@@ -2532,6 +2533,19 @@ Alerts on your phone through KDE Connect, without a service in between.
 | --- | --- |
 | `[show\|use\|off\|say\|inbox\|take\|order\|tell\|buttons]` |  |
 | `[TEXT] ...` | the name of the phone, what to say, or the folder for `inbox`, else off |
+
+## `sakura photos`
+
+Your photos by day, place and person: `sakura photos Pokhara --since 2026-03`; --album NAME makes a page of them.
+
+| Argument | Meaning |
+| --- | --- |
+| `[PLACE] ...` | a town, or the name of a trip or folder |
+| `--since SINCE` | the first day, month or year |
+| `--until UNTIL` | the last one |
+| `--person PERSON` | who is in them, after `sakura faces look` |
+| `--folder FOLDER` | where to look, else Pictures |
+| `--album ALBUM` | make an album with this name |
 
 ## `sakura portrait`
 

@@ -35,6 +35,13 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("folder", nargs="?", default="~/Pictures")
     _add_json(sp)
     sp.set_defaults(func=_cmd_media)
+    sp = sub.add_parser("photos", help="your photos by day, place and person: `sakura photos Pokhara --since 2026-03`; --album NAME makes a page of them")
+    sp.add_argument("place", nargs="*", help="a town, or the name of a trip or folder")
+    for name, says in (("since", "the first day, month or year"), ("until", "the last one"), ("person", "who is in them, after `sakura faces look`"), ("folder", "where to look, else Pictures"), ("album", "make an album with this name")):
+        sp.add_argument(f"--{name}", help=says)
+    _add_json(sp)
+    sp.set_defaults(func=_cmd_photos)
+
     sp = sub.add_parser("shelve", help="finished downloads into Pictures by month, Videos and Music, after you said yes; ?undo takes it back")
     sp.add_argument("source", nargs="?", default="Downloads", choices=FROM)
     _add_json(sp)
@@ -100,3 +107,8 @@ def _cmd_media(app: SakuraApp, args: Any) -> int:
         if rows:
             print("\n".join([f"{title}:", *(f"- {each}" for each in rows[:10]), *([f"and {len(rows) - 10} more"] if len(rows) > 10 else [])]))
     return 0
+
+
+def _cmd_photos(app: SakuraApp, args: Any) -> int:
+    which = {name: value for name in ("since", "until", "person", "folder") if (value := getattr(args, name))} | ({"place": " ".join(args.place)} if args.place else {})
+    return _run(app, args, "media.album", {"title": args.album, **which}) if args.album else _run(app, args, "media.photos", which)

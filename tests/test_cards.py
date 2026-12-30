@@ -58,6 +58,7 @@ ASKED = {
     "focus.loud": {},
     "focus.quiet": {"minutes": 90},
     "goals.add": {"title": "Read more"},
+    "media.album": {"title": "Pokhara"},
     "media.convert": {"input": "~/Downloads/song.wav", "format": "mp3"},
     "media.shelve": {"source": "Downloads"},
     "memory.change": {"what": "key", "text": "the key is with Asha"},
@@ -180,6 +181,7 @@ class CardTests(LibraryCase):
         (self.home / ".cache/pip/http/wheel").write_text("x")
         for name in ("a.txt", "one.pdf", "two.pdf"):
             (papers / name).write_bytes(one_page())
+        (self.home / "Pictures/lake.jpg").write_bytes(b"\xff\xd8\xff\xd9")
         for name in ("song.wav", "photo.jpg"):
             (load / name).write_bytes(b"x")
             os.utime(load / name, (1_700_000_000,) * 2)
@@ -240,7 +242,7 @@ class CardTests(LibraryCase):
         mine = {cap.id for cap in self.app.registry.list() if not set(cap.risk) <= {"read"} and not cap.owner_only}  # those never ask
         self.assertEqual(mine - set(ASKED), set(), "a new tool needs a line in ASKED")
         for tool, args in ASKED.items():
-            if tool.startswith("pdf.") and not shutil.which("pdfunite") or tool == "files.to_pdf" and not (shutil.which("soffice") and shutil.which("bwrap")):
+            if tool == "media.album" and not shutil.which("ffmpeg") or tool.startswith("pdf.") and not shutil.which("pdfunite") or tool == "files.to_pdf" and not (shutil.which("soffice") and shutil.which("bwrap")):
                 continue
             with self.subTest(tool), mock.patch("sakura.paint.missing", return_value=""):
                 self.cards(tool, json.loads(json.dumps(args).replace("~", str(self.home)).replace("UID", self.uid)))

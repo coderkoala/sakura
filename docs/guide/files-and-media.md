@@ -52,6 +52,20 @@ sakura receipt esewa.png                  # amount, day and shop; --yes makes it
 
 Text in pictures is recognised by `tesseract` on this computer.
 
+## Find your photos, and make an album
+
+```bash
+sakura photos Pokhara --since 2026-03     # by place and time; also --until, --person, --folder
+sakura photos --since 2025 --until 2025   # a whole year, day by day
+sakura photos Pokhara --album "Pokhara 2026"
+```
+
+Or say "show me the photos from Pokhara in March" and "make an album of them".
+
+The time and place come from what the camera wrote into each photo. Sakura knows 22 towns of Nepal and some 400 large cities of the world, and counts what is within 30 kilometres. A photo without a place is found by a trip of that name in your records, or by the name of its folder. Only JPEG files are read for the place. She does not know what is *in* a photo. Every search reads the photos anew, and no list of where you were is kept.
+
+An album is a folder in `Pictures/Albums` with a page, `index.html`, and smaller copies of up to 120 photos. The copies do not contain the place, the time or the camera, but the page names the days and the towns, so look at it before you give it away. `sakura undo` moves an album to the trash.
+
 ## Making pictures
 
 Sakura draws new pictures from words, on this computer and without internet. It is a separate install of 6.6 GB, and it needs a graphics chip with Vulkan and 8 GB of free memory.

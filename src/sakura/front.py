@@ -30,7 +30,7 @@ GROUPS = {
     "Workshop": "parts build filament",
     "Records and money": "records log take renewals spending month money dearer receipt invoices year taxdates trip nudges sheet forms claim lakh nepal",
     "People and mail": "contacts birthdays mail drafts waiting commitments after",
-    "Files": "file shelve paint portrait media faces retire send undo",
+    "Files": "file shelve paint portrait photos media faces retire send undo",
     "This computer": "machine status up backups sites phone tray clip talk listen say hotkey screen",
     "Things that happen by themselves": "rules trial routines jobs tasks local watchers remote deploys",
     "Web and other programs": "web feeds watch browser mcp discord",

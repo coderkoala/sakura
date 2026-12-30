@@ -40,6 +40,7 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\b(?:make|create|add|write)\b.*\b(?:flash ?)?cards?\b(?=.*(?:\?|\babout\b|\bfrom\b|\bfor\b))", ("records.add", "review.cards")),
     (r"\b(?:shopping|to buy|grocer|we're out of|we are out of|run out of)", ("todo.board_add", "todo.board")),
     (r"\b(?:what does|what is in|what's in|summari[sz]e|read(?: me)?|sum up)\b.*\b(?:file|document|pdf|contract|letter|invoice|paper|report)\b", ("files.read",)),
+    (r"\b(?:photos?|pictures?)\b.*\b(?:from|in|of|at|with|taken|last|on)\b.*\w|\b(?:photo )?album\b.*\b(?:photos?|pictures?|trip|from|of)\b|\bhow many (?:photos|pictures)\b", ("media.photos", "media.album")),
     (r"\b(?:open|show(?: me)?)\b.*\b(?:folder|file|picture|photo|document|pdf|film|video|downloads)\b", ("files.open",)),
     (r"\b(?:shut ?down|turn off|power off|switch off|restart|reboot)\b.*\b(?:computer|machine|laptop|pc)\b", ("power.off",)),
     (r"\b(?:focus session|pomodoro|working on|done working|focus for)\b", ("focus.start", "focus.stop")),
