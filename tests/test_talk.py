@@ -1272,6 +1272,17 @@ class AtOnceTests(TalkCase):
         self.assertEqual(talking.answer("Which timers are running?"), "3 timers: the pasta, 9 minutes left; the sauce, 20 minutes left; the one of 30 minutes, 30 minutes left.")
         self.assertEqual(talking.session.asked, [])
 
+    def test_delete_it_right_after(self):
+        for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):
+            with self.subTest(text):
+                session = Session()
+                self.talk(text, "Delete it again.", "Goodbye.", session=session).converse()
+                self.assertIn("Undone", " ".join(self.mouth.spoken))
+                self.assertEqual((left(), session.asked), ([], []))
+        session = Session()
+        self.talk("What time is it?", "Delete it.", "Goodbye.", session=session).converse()
+        self.assertIn("Delete it.", session.asked)  # nothing was made just now: the model asks what is meant
+
     def test_small_talk_needs_no_model(self):
         session = Session()
         self.talk("Thank you.", "Who are you?", "Good morning.", "Goodbye.", session=session).converse()

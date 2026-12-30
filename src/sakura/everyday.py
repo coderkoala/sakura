@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import nepal, sites
-from .said import WEEK
+from .said import WEEK, figure
 
 DAYS = r"today|tonight|this (?:morning|afternoon|evening)|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:on |at )?(?:the|this) weekend|(?:for |in )?(?:this|next|the) week"
 _NAMES = "january february march april may june july august september october november december".split()
@@ -218,7 +218,7 @@ def _owed(who: str, to_me: bool) -> Callable[[dict[str, Any]], str | None]:
         if not rows or any(each["fields"].get("currency", "NPR") != "NPR" for each in rows):
             return None  # nobody of that name, or money that does not add up: the model looks
         left = sum(each["open_amount"] for each in rows)
-        return f"{name} owes you {left:,g} rupees." if to_me and left else f"You owe {name} {left:,g} rupees." if left else f"Nothing any more. {name} has paid it all back." if to_me else f"Nothing any more. You have paid {name} back."
+        return f"{name} owes you {figure(left)} rupees." if to_me and left else f"You owe {name} {figure(left)} rupees." if left else f"Nothing any more. {name} has paid it all back." if to_me else f"Nothing any more. You have paid {name} back."
     return say
 
 
@@ -236,7 +236,7 @@ def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
             sums[str(each["fields"]["who"])] = sums.get(str(each["fields"]["who"]), 0) + each["open_amount"]
         if not sums:
             return "No debt of yours is written down." if mine else "Nobody owes you anything, as far as it is written down."
-        return "\n".join(f"You owe {name} {left:,g} rupees." if mine else f"{name} owes you {left:,g} rupees." for name, left in sums.items())
+        return "\n".join(f"You owe {name} {figure(left)} rupees." if mine else f"{name} owes you {figure(left)} rupees." for name, left in sums.items())
     return say
 
 
@@ -340,9 +340,11 @@ def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
         row = next((each for each in output["currencies"] if each["currency"] == "NPR"), None)
         if row is None or not row["count"]:
             return f"No spending is written down {'for ' if when == 'today' else ''}{when}."
-        said = f"{float(row['total']):,g} rupees {when}"
+        said = f"{figure(row['total'])} rupees {when}"
         named = [each["note"] for each in output["recent"] if each["note"]]
-        return said + (f", for {' and '.join(named)}." if row["count"] == len(named) <= 2 else f", in {row['count']} parts. The largest was {float(row['largest']['amount']):,g} rupees" + (f" for {row['largest']['note']}." if row["largest"]["note"] else "."))
+        if len(named) == 2 and named[0].lower() == named[1].lower():
+            return f"{said}, for {named[0]}, twice."
+        return said + (f", for {' and '.join(named)}." if row["count"] == len(named) <= 2 else f", in {row['count']} parts. The largest was {figure(row['largest']['amount'])} rupees" + (f" for {row['largest']['note']}." if row["largest"]["note"] else "."))
     return say
 
 

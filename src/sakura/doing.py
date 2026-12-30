@@ -744,6 +744,36 @@ def _person_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"id": after["id"], "name": after["name"], "new": {key: after[key] for key in new}}
 
 
+def _whose_card(ctx: CapabilityContext, who: str) -> dict[str, Any]:
+    if ctx.contacts is None:
+        raise CapabilityError("contacts are not available here")
+    try:
+        card = ctx.contacts.resolve(who)
+    except ContactNotFound as exc:
+        raise CapabilityError(f"no contact fits {who!r}") from exc
+    known = set(re.findall(r"\w+", " ".join([card["name"], *card["aliases"], *card["emails"]]).casefold()))
+    if who.strip().lstrip("#") != str(card["id"]) and not set(re.findall(r"\w+", who.casefold())) <= known:
+        raise CapabilityError(f"no contact fits {who!r}. The nearest is {card['name']}: ask the owner whether that one is meant")  # good enough to look up, not to delete
+    return card
+
+
+def _person_goes(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    card = _whose_card(ctx, args["who"])
+    more = [*card["phones"], *card["emails"], *([f"birthday {card['birthday']}"] if card.get("birthday") else []), *(["notes"] if card.get("notes") else [])]
+    return {"mutates": True, "effect": f"delete for good the contact {card['name']}{', with ' + ', '.join(str(each) for each in more) if more else ''}"}
+
+
+def _person_gone(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    card = _whose_card(ctx, args["who"])
+    ctx.contacts.delete(card["id"], vacuum=False)  # not kept for `undo` either: gone is gone, see `undo.RowWatch`
+    return {"id": card["id"], "name": card["name"]}
+
+
+def _person_is_gone(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    good = all(each["id"] != output["id"] for each in ctx.contacts.list(limit=100000))
+    return VerificationResult(good, "the contact is gone" if good else "the contact is still there")
+
+
 def _person_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     card = ctx.contacts.get(output["id"])
     good = all(card[key] == value for key, value in output["new"].items())
@@ -963,6 +993,9 @@ def doing_capabilities() -> list[Capability]:
               "value": ArgSpec("str", "the new value; a birthday as MM-DD", required=True, max_length=500), "replace": ArgSpec("bool", "the old number, address or note is wrong and goes")},
              _person_effect, _person_run, _person_kept, lambda ctx, args, output: (f"New contact {output['name']}: " if output.get("made") else f"{output['name']}: ") + "; ".join(f"{key} {_told(key, value)}" for key, value in output["new"].items()),
              "sakura contacts delete ID", ("new number", "new email", "moved to", "changed", "number is", "add a contact")),
-        make("records.close", "End a record without its being done: a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log.",
+        replace(make("contacts.remove", "Delete a person from the owner's contacts for good, with number, mail address and notes.",
+             {"who": ArgSpec("str", "the person's name", required=True, max_length=200)}, _person_goes, _person_gone, _person_is_gone, lambda ctx, args, output: f"{output['name']} is no longer in your contacts.",
+             "none: it is deleted for good", ("delete the contact", "remove from my contacts", "remove from contacts", "delete contact")), risk=frozenset({"modify", "irreversible"})),
+        make("records.close", "End a record without its being done: a task that is deleted or dropped, a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200)}, _end_effect, _end, _ended, _end_said, "sakura records reopen ID", ("cancel", "unsubscribe", "close", "no longer")),
     ]

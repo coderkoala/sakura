@@ -437,6 +437,7 @@ SILENT = 20.0  # somebody thinks before the next sentence
 
 
 JUST_DID = re.compile(r"(?:and |so |wait |hey )*(?:what (?:did you (?:just |last )(?:do|change|say you did)|did you (?:do|change) (?:just now|there|last)|have you just (?:done|changed)|was (?:the|your) last (?:thing you did|change))|which change was the last)")
+TAKES_BACK = re.compile(r"(?:no |oh |sorry |wait |please )*(?:cancel|delete|remove|scrap|drop|erase) (?:that|it)(?: one)?(?: again)?(?: please)?")
 WHICH_TIMERS = re.compile(r"(?:which|what|how many) timers (?:are (?:there|running|set|on|going|left)|do i have|have i set)(?: (?:now|right now|running|at the moment))*|(?:list|show(?: me)?|read(?: me)?|tell me) (?:all )?(?:my|the) timers|(?:is|are) (?:there )?any timers? (?:running|on|set|left)")
 NOTED_TODAY = re.compile(r"(?:what (?:did i note|have i noted)(?: down)? today|(?:what are |read(?: me)? |show(?: me)? )?(?:my |the )?notes (?:from|of) today)")
 VERSES = re.compile(r"\b(?:write|tell|give|make|recite|sing|read|compose|invent|another|say|want|hear)\b.*\b(?:poem|limerick|haiku|rhyme|verses?|lullaby)\b(?! (?:to|on|in) (?:the|my) )|\b(?:write|sing|compose|invent)\b.*\bsong\b", re.I)
@@ -2316,9 +2317,9 @@ class Talk:
 
     def _taken_back(self, text: str) -> str:
         """ "Cancel that", right after something was done without a question, means that and not "be quiet"."""
-        if (kind := {"calendar.add_event": "event", "calendar.move": "event", "calendar.edit_event": "event", "reminder.set": "reminder", "reminder.move": "reminder"}.get(self._agreed)) and re.fullmatch(r"(?:please )?cancel (?:that|it)(?: please)?", words(text)):
+        if (kind := {"calendar.add_event": "event", "calendar.move": "event", "calendar.edit_event": "event", "reminder.set": "reminder", "reminder.move": "reminder"}.get(self._agreed)) and TAKES_BACK.fullmatch(words(text)):
             return f"Cancel that {kind}."  # right after a yes to it. It asks which one and whether, as always
-        return "Undo that." if self._did and set(self._did) <= DONE_AT_ONCE and re.fullmatch(r"(?:please )?cancel (?:that|it)(?: please)?", words(text)) else text
+        return "Undo that." if self._did and set(self._did) <= DONE_AT_ONCE and TAKES_BACK.fullmatch(words(text)) else text
 
     def _keeps_on(self, text: str) -> bool:
         """Whether this calls off a shutdown or restart: said right after it was agreed to, or in its last minutes. "Cancel that" was once only taken for "be quiet"."""

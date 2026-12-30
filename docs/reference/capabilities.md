@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 261 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 262 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -108,6 +108,7 @@ An argument with `*` is needed.
 | `contacts.edit` | Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one. | `who`\*, `field`\*, `value`\*, `replace` | modify | model |
 | `contacts.find` | Search the owner's local contacts by name, email, phone, organisation or private details. | `query`\*, `limit` | read | no |
 | `contacts.import` | Import people from a contacts file (vCard, .vcf), as a phone or Google exports them. | `path` | modify | model |
+| `contacts.remove` | Delete a person from the owner's contacts for good, with number, mail address and notes. | `who`\* | irreversible, modify | always |
 
 ## disk
 
@@ -406,7 +407,7 @@ An argument with `*` is needed.
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
 | `records.add` | Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones. | `kind`\*, `title`\*, `fields`, `due`, `every`, `note` | modify | model |
-| `records.close` | End a record without its being done: a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log. | `what`\* | modify | model |
+| `records.close` | End a record without its being done: a task that is deleted or dropped, a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log. | `what`\* | modify | model |
 | `records.due` | What is late, due or coming up: bills, habits, medicine, warranties, promises, renewals. | `days` | read | no |
 | `records.edit` | Change a record: move a task or bill to another day, a new title, amount or place. | `what`\*, `due`, `title`, `fields` | modify | model |
 | `records.last` | When something was last done, and when it is next: dentist, haircut, a bill, a backup. | `what`\* | read | no |

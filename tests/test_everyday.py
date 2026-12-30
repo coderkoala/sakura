@@ -1,9 +1,11 @@
 """Questions of every day, answered without a model."""
 
+import unittest
 from datetime import date, datetime, timedelta
 
 from test_instant import InstantCase
 
+from sakura.said import figure
 from sakura.instant import answer_now
 from sakura import threads
 from sakura.contacts import city_today
@@ -227,3 +229,9 @@ class SleepTests(InstantCase):
         self.assertTrue(run("wellbeing.add", {"sleep_hours": "5.5"}).ok)
         self.assertEqual(ask(), "One night is noted: 5.5 hours.")
         self.assertTrue(run("records.log", {"what": "Vitamin D", "kind": "medicine"}).ok)
+
+
+class Amounts(unittest.TestCase):
+    def test_a_million_is_read_as_a_number(self):
+        for amount, shown in ((1234567, "1,234,567"), (1650.0, "1,650"), (99.5, "99.5"), (250000.75, "250,000.75"), (100, "100"), (0, "0")):
+            self.assertEqual(figure(amount), shown)

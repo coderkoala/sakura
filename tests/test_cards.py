@@ -27,6 +27,7 @@ ASKED = {
     "calendar.edit_event": {"uid": "UID", "summary": "Dentist, second visit", "location": "Patan"},
     "calendar.import": {"path": "~/Downloads/trip.ics"},
     "calendar.move": {"what": "Dentist", "time": "11:00"},
+    "contacts.remove": {"who": "Asha Rai"},
     "contacts.edit": {"who": "Asha Rai", "field": "email", "value": "asha@example.com"},
     "contacts.import": {"path": "~/Downloads/people.vcf"},
     "drafts.delete": {"id": 1},

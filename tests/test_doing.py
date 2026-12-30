@@ -11,6 +11,8 @@ from unittest import mock
 from support import make_app
 
 from sakura import doing
+from sakura.capabilities import CapabilityError
+from sakura.gateway_render import can_go_back
 from sakura.contacts import city_today
 from sakura.context import local_times
 from sakura.doing import last_time_of
@@ -467,6 +469,18 @@ class DoingTests(unittest.TestCase):
         with mock.patch("sakura.asks.city_today", lambda: date(2026, 12, 2)):
             output = self.ask("money.month", month="this").output
         self.assertEqual((output["from"], output["to"], SimpleNamespace(**output).sums.get("NPR", {}).get("now", "0")), ("2026-12-01", "2026-12-02", "0"))
+
+    def test_a_contact_is_deleted_for_good(self):
+        self.app.contacts.add("Bikash Rai", phones=["9800000001"], notes="Plumber")
+        self.app.contacts.add("Asha Rai")
+        tool = self.app.registry.get("contacts.remove")
+        self.assertIn("for good the contact Bikash Rai, with 9800000001, notes", tool.preview({"who": "Bikash"}, self.app.executor.context())["effect"])
+        self.assertFalse(can_go_back(tool, {"who": "Bikash"}, self.app.executor.context()), "undo does not keep what was deleted, so a spoken yes is not enough")
+        self.do("contacts.remove", who="Bikash")
+        self.assertEqual([each["name"] for each in self.app.contacts.list()], ["Asha Rai"])
+        self.assertEqual(self.app.contacts.search("Bikash"), [])
+        with self.assertRaisesRegex(CapabilityError, "no contact fits"):
+            tool.preview({"who": "Rai Bahadur"}, self.app.executor.context())
 
 
 if __name__ == "__main__":

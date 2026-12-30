@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 
 from .records import RecordError, parse_day
-from .said import _on_date, _plain, moves, number
+from .said import _on_date, _plain, figure, moves, number
 
 _WHO = r"(?P<who>(?!(?:my|his|her|their|our|your|the|its|today|tomorrow|what|that|this|it|there|here|who|when|where)\b)[^\W\d_][\w-]*(?: [^\W\d_][\w-]*){0,2})"
 _POSSESSIVE = rf"(?:(?P<her>her|his|their)|(?:my )?{_WHO}(?:'s|s'))"
@@ -337,7 +337,7 @@ def most(text: str, rows: list[dict], today: date) -> str | None:
     for currency, of in sorted(sums.items(), key=lambda one: one[0] != "NPR"):
         money = "rupees" if currency == "NPR" else currency
         ranked = sorted(of.items(), key=lambda one: -one[1])
-        told.append(f"{ranked[0][0][:1].upper()}{ranked[0][0][1:]}: {ranked[0][1]:,g} {money} {when}." + (f" Then {ranked[1][0]}, {ranked[1][1]:,g}." if len(ranked) > 1 else ""))
+        told.append(f"{ranked[0][0][:1].upper()}{ranked[0][0][1:]}: {figure(ranked[0][1])} {money} {when}." + (f" Then {ranked[1][0]}, {figure(ranked[1][1])}." if len(ranked) > 1 else ""))
     return " ".join(told)
 
 

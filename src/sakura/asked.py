@@ -10,7 +10,7 @@ from math import acos, cos, degrees, isqrt, radians, sin, tan
 from typing import Any
 
 from .feeds import TOWNS
-from .said import number, things
+from .said import figure, number, things
 
 _N = r"(?:\d[\d,]*(?:\.\d+)?|[a-z]+(?:[ -][a-z]+){0,5}?)"
 _LEAD = r"(?:(?:what is|how much is|calculate|work out|tell me) )?(?:the )?"
@@ -264,7 +264,7 @@ def spent(text: str, rows: Iterable[dict[str, Any]], today: date) -> str | None:
             sums[each["currency"]] = sums.get(each["currency"], 0) + float(each["amount"])
     if not sums:
         return None if asked else f"No spending is written down for {when}."
-    money = " and ".join(f"{sums[each]:,g} {'rupees' if each == 'NPR' else each}" for each in sorted(sums, key=lambda name: name != "NPR"))
+    money = " and ".join(f"{figure(sums[each])} {'rupees' if each == 'NPR' else each}" for each in sorted(sums, key=lambda name: name != "NPR"))
     return f"{money[:1].upper()}{money[1:]}{' for ' + match['what'] if match['what'] else ''} {when}."
 
 
@@ -283,11 +283,11 @@ def owed(text: str, rows: Iterable[dict[str, Any]]) -> str | None:
             sums[name] = sums.get(name, 0) + float(each["open_amount"])
     if not sums:
         return "No debt of yours is written down." if mine else "Nobody owes you anything, as far as it is written down."
-    people = [f"{name} {amount:,g}" for name, amount in sorted(sums.items(), key=lambda one: -one[1])]
+    people = [f"{name} {figure(amount)}" for name, amount in sorted(sums.items(), key=lambda one: -one[1])]
     if len(people) == 1:
         [(name, amount)] = sums.items()
-        return f"You owe {name} {amount:,g} rupees." if mine else f"{name} owes you {amount:,g} rupees."
-    return f"{sum(sums.values()):,g} rupees in all: {', '.join(people)}."
+        return f"You owe {name} {figure(amount)} rupees." if mine else f"{name} owes you {figure(amount)} rupees."
+    return f"{figure(sum(sums.values()))} rupees in all: {', '.join(people)}."
 
 
 def on_a_list(text: str) -> tuple[str, str] | None:

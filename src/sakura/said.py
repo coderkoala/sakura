@@ -20,6 +20,11 @@ _TO_DO = (r"(?:please )?(?:add|put|remind|set|open|play|pause|turn|send|write|te
 _NEXT_THING = re.compile(rf"(?:[,;.!?] ?(?:and |then |also )*|\b(?:and|then|also) (?:then |also )?)(?={_TO_DO})", re.I)
 
 
+def figure(amount: Any) -> str:
+    """An amount as it is read: 1,234,567 or 99.5. `:,g` made 1.23457e+06 of a million."""
+    return f"{float(amount):,.2f}".rstrip("0").rstrip(".")
+
+
 def things(text: str) -> list[str]:
     """The parts of a request that each ask for something: ["remind me to pack", "tell me the weather there"]. One that begins otherwise, "I'm leaving on Friday", is none."""
     parts = [each.strip(" ,;.!?") for each in _NEXT_THING.split(text)]
