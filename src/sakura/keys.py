@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .later import Pattern
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .clipboard import _quiet
 from .proc import run_process
@@ -28,7 +29,7 @@ KEYS = {
 _COUNTS = {"once": 1, "twice": 2, **{f"{word} {more}": number for number, word in ((2, "two"), (3, "three"), (4, "four"), (5, "five")) for more in ("times", "pages")}, **{f"{number} {more}": number for number in range(2, 10) for more in ("times", "pages")}}
 _OFTEN = rf"(?: (?P<often>{'|'.join(sorted(_COUNTS, key=len, reverse=True))}))?"
 _PAGE = r"(?:the |this |that )?(?:web ?)?(?:page|window|site|document)"
-SAID = tuple((which, re.compile(rf"(?:please )?(?:{each})(?: please)?")) for which, each in (
+SAID = tuple((which, Pattern(rf"(?:please )?(?:{each})(?: please)?")) for which, each in (
     ("top", rf"(?:scroll|go)(?: back)?(?: all the way)? (?:up )?to the (?:top|beginning|start)(?: of {_PAGE})?|scroll all the way up"),
     ("bottom", rf"(?:scroll|go)(?: all the way)? (?:down )?to the (?:bottom|end)(?: of {_PAGE})?|scroll all the way down"),
     ("down", rf"(?:scroll|page)(?: {_PAGE})? down(?: a (?:bit|little|page))?(?: more| further)?{_OFTEN}|scroll further(?: down)?"),
@@ -40,10 +41,10 @@ SAID = tuple((which, re.compile(rf"(?:please )?(?:{each})(?: please)?")) for whi
     ("reload", rf"(?:reload|refresh) {_PAGE}"),
     ("escape", r"press (?:the )?escape(?: key)?"),
 ))
-_DICTATED = re.compile(r"(?:please )?type(?: (?:this|the following))?(?:[:,]\s*|\s+)(?!of\b|it\b|that\b|this\b|in\b|into\b|the text\b|what\b|out\b|up\b|for me\b|a (?:letter|mail|message|note|text)\b)(?P<text>\S.*)", re.I | re.S)
+_DICTATED = Pattern(r"(?:please )?type(?: (?:this|the following))?(?:[:,]\s*|\s+)(?!of\b|it\b|that\b|this\b|in\b|into\b|the text\b|what\b|out\b|up\b|for me\b|a (?:letter|mail|message|note|text)\b)(?P<text>\S.*)", re.I | re.S)
 
 
-DICTATES = re.compile(r"(?:please )?(?:(?:start|begin) (?:the )?(?:dictation|dictating|typing)|(?:let me|i want to|i'd like to) dictate(?: something)?|(?:write|type) (?:down )?(?:what|everything) i say|take dictation)(?: now)?(?: please)?")
+DICTATES = Pattern(r"(?:please )?(?:(?:start|begin) (?:the )?(?:dictation|dictating|typing)|(?:let me|i want to|i'd like to) dictate(?: something)?|(?:write|type) (?:down )?(?:what|everything) i say|take dictation)(?: now)?(?: please)?")
 
 
 def meant(plain: str) -> dict[str, Any] | None:

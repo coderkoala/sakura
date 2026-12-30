@@ -148,6 +148,6 @@ sakura filament bracket.stl --material petg --infill 30 --copies 4 --price 2500
 ```
 
 - A number goes first: `40 10k resistors` are forty. What is used is taken from the drawer, never more than there is, and `sakura undo` puts it back.
-- To be told when something runs low: `sakura records edit "10k resistors" low=10`. She marks it "buy again".
+- To be told when something runs low: `sakura records edit "10k resistors" low=10`, or say "tell me to buy more when I'm down to ten". From then on it is marked "buy again".
 - `filament` reads STL and 3MF and estimates before slicing: a skin of 1 mm and the rest filled. It does not know supports, waste or time. It says so
   when a model has holes in its surface, or is so small that it was probably drawn in inches.

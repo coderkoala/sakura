@@ -114,7 +114,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     # things
     Kind("item", "things", "something you own, for the insurance or for finding it", (F("place", "where it is"), F("serial", "serial number"), F("price", "what it cost", "number"),
          F("currency", "such as NPR"), F("bought", "when", "date"), F("file", "photo or receipt")), settles=False),
-    Kind("part", "things", "a stock of parts or material that is used up: resistors, screws, filament. Its number comes from `records.stock_in` and `records.stock_out`", (F("place", "which drawer or box"), F("low", "buy again below this many", "number")),
+    Kind("part", "things", "a stock of parts or material that is used up: resistors, screws, filament. Its number comes from `records.stock_in` and `records.stock_out`", (F("place", "which drawer or box"), F("low", "buy again when only this many are left", "number")),
          settles=False, done="counted", unit="count"),
     Kind("build", "things", "a project you make with your hands, with the parts it needs and a diary of it in its entries", (F("about", "what it will be"), F("needs", "the parts, each with its number: 2 10k resistors", "list"),), settles=False, done="worked on"),
     Kind("parcel", "things", "a delivery on its way, until it arrived", (F("number", "tracking number"), F("carrier", "who brings it"), F("shop", "where you ordered")), done="arrived"),
@@ -447,7 +447,7 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         out["refill"] = out["days_of_stock"] is not None and out["days_of_stock"] <= 7
     if kind.id == "part":
         out["count"] = round(sum(each["value"] for each in numbers), 3)
-        out["short"] = out["count"] < fields.get("low", 0) or out["count"] <= 0
+        out["short"] = out["count"] <= fields.get("low", 0)
     if kind.id == "reading" and numbers:
         out["page"] = max(each["value"] for each in numbers)
     if kind.id in ("owed", "invoice"):
@@ -1024,8 +1024,13 @@ def _whose_debt(title: str, fields: dict[str, Any]) -> str:
     return f"write down that {fields['who']} owes you {amount}" if fields["direction"] == "to me" else f"write down that you owe {fields['who']} {amount}"
 
 
+MANY = re.compile(r"^\d+ (?!in\b|inch|mm|cm|gb|tb|\d)[a-z]|\b(?:quantity|qty|count|in stock|stock)\b\W{0,3}\d+|\b\d+ (?:rolls?|spools?|pieces|pcs|packs?|sheets|sticks|boards)\b", re.I)
+
+
 def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     kind, fields = _guard(lambda: _add_values(ctx, args))
+    if kind.id == "item" and (many := MANY.search(f"{args['title']}, {fields.get('note', '')}")):  # as an item nobody counts them, and later a number is made up
+        raise CapabilityError(f"{many[0].strip()!r} is a number of things that get used up: use records.stock_in, such as what=[\"2 rolls of solder\"], which counts them")
     if kind.needs_date and not kind.first_after and not args.get("due"):  # nobody is asked for a yes to what cannot be done
         raise CapabilityError(f"a {kind.id} needs its date: due=YYYY-MM-DD")
     if twin := next((each for each in _store(ctx).list(kind.id) if each["title"].lower() == " ".join(args["title"].split()).lower()), None):

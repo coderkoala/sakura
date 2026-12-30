@@ -9,6 +9,7 @@ from fractions import Fraction
 from math import acos, cos, degrees, isqrt, radians, sin, tan
 from typing import Any
 
+from .later import Pattern
 from .feeds import TOWNS
 from .said import figure, number, things
 
@@ -16,26 +17,26 @@ _N = r"(?:\d[\d,]*(?:\.\d+)?|[a-z]+(?:[ -][a-z]+){0,5}?)"
 _LEAD = r"(?:(?:what is|how much is|calculate|work out|tell me) )?(?:the )?"
 _OPS = {"plus": "+", "+": "+", "and": "+", "minus": "-", "-": "-", "times": "*", "multiplied by": "*", "x": "*", "*": "*", "divided by": "/", "over": "/", "/": "/"}
 _OP = r"(?:plus|minus|times|multiplied by|divided by|[+*/x-])"
-_CHAIN = re.compile(rf"{_LEAD}(?P<sum>{_N}(?: {_OP} {_N}){{2,8}})")
-_PART = re.compile(rf"{_LEAD}(?P<part>half|(?:a |one )?(?:third|quarter)|three quarters|two thirds|double|twice) (?:of )?(?P<n>{_N})")
+_CHAIN = Pattern(rf"{_LEAD}(?P<sum>{_N}(?: {_OP} {_N}){{2,8}})")
+_PART = Pattern(rf"{_LEAD}(?P<part>half|(?:a |one )?(?:third|quarter)|three quarters|two thirds|double|twice) (?:of )?(?P<n>{_N})")
 _PARTS = {"half": Fraction(1, 2), "third": Fraction(1, 3), "quarter": Fraction(1, 4), "three quarters": Fraction(3, 4), "two thirds": Fraction(2, 3), "double": Fraction(2), "twice": Fraction(2)}
-_ROOT = re.compile(rf"{_LEAD}square root of (?P<n>{_N})")
-_SQUARE = re.compile(rf"{_LEAD}(?P<n>{_N}) squared")
-_SPLIT = re.compile(rf"(?:(?:split|divide|share) (?P<n>{_N})|what is (?P<n2>{_N}) split)(?: rupees)? (?:between|among|by|into|for|with) (?:the )?(?P<k>{_N})(?: (?:of us|people|persons|friends|parts|ways))?")
-_TIP = re.compile(rf"(?:{_LEAD}tip (?:on|for) (?P<n>{_N})(?: rupees)? (?:at|with) (?P<p>{_N}) per ?cent|{_LEAD}(?:an? )?(?P<p2>{_N}) per ?cent tip (?:on|for) (?P<n2>{_N})(?: rupees)?)")
-_TALL = re.compile(rf"(?:(?:what|how much|how many centimet(?:er|re)s) is |convert )?(?P<f>{_N}) (?:feet|foot)(?: and)? (?P<i>{_N})(?: inch(?:es)?)?(?: (?:in|to|into) (?P<to>centimet(?:er|re)s?|cm|met(?:er|re)s?))?")
-_BETWEEN = re.compile(r"how many days (?:are there |is it |are )?(?:between|from) (?P<a>.+?) (?:and|to|until|till) (?P<b>.+)")
-_WEEKDAY = re.compile(r"(?:what|which) (?:day|weekday|day of the week) (?:is|was|will be|does) (?P<day>.+?)(?: fall on| on| be)?")
-_WEEK = re.compile(r"(?:what|which) (?:week(?: number)?(?: of the year)?) (?:is it|is this|are we in)|what is the week number")
-_SPENT = re.compile(r"how much (?:money )?(?:did i spend|have i spent)(?: on (?P<what>[a-z][a-z' -]*?))?(?: (?P<when>today|yesterday|this week|last week|this month|last month|this year))?")
-_ALL_OWED = re.compile(r"how much (?:money )?(?:(?P<mine>do i owe)|(?:am i owed|is owed to me|do (?:people|others|they) owe me))(?: (?:in total|altogether|in all|overall|now))*")
-_ON_LIST = re.compile(r"(?:is|are) (?:there )?(?:the |any |some )?(?P<what>[a-z][a-z' -]*?) (?:already )?on (?:the|my|our) (?P<name>[a-z][\w' -]*? )?list(?: already)?|do i (?:already )?have (?P<what2>[a-z][a-z' -]*?) on (?:the|my|our) (?P<name2>[a-z][\w' -]*? )?list")
-_FROM_SHOP = re.compile(r"(?:do (?:we|i) need (?:anything|something)|what do (?:we|i) need|is there anything (?:we|i) need)(?: (?:to (?:buy|get)))? (?:from|at) (?:the )?(?:store|shops?|supermarket|market|grocery store|grocer'?s?)")
-_WHEN_IS = re.compile(r"(?:what time|when) (?:is|are) (?:my |the |our )(?P<what>[a-z][a-z' -]*?)(?: (?P<day>(?:on |this |next )?(?:today|tomorrow|[a-z]+day)))?|(?:who|whom) (?:am i|are we) (?:having |meeting for |going to )?(?P<what2>[a-z][a-z' -]*?) with(?: (?P<day2>(?:on |this |next )?(?:today|tomorrow|[a-z]+day)))?")
+_ROOT = Pattern(rf"{_LEAD}square root of (?P<n>{_N})")
+_SQUARE = Pattern(rf"{_LEAD}(?P<n>{_N}) squared")
+_SPLIT = Pattern(rf"(?:(?:split|divide|share) (?P<n>{_N})|what is (?P<n2>{_N}) split)(?: rupees)? (?:between|among|by|into|for|with) (?:the )?(?P<k>{_N})(?: (?:of us|people|persons|friends|parts|ways))?")
+_TIP = Pattern(rf"(?:{_LEAD}tip (?:on|for) (?P<n>{_N})(?: rupees)? (?:at|with) (?P<p>{_N}) per ?cent|{_LEAD}(?:an? )?(?P<p2>{_N}) per ?cent tip (?:on|for) (?P<n2>{_N})(?: rupees)?)")
+_TALL = Pattern(rf"(?:(?:what|how much|how many centimet(?:er|re)s) is |convert )?(?P<f>{_N}) (?:feet|foot)(?: and)? (?P<i>{_N})(?: inch(?:es)?)?(?: (?:in|to|into) (?P<to>centimet(?:er|re)s?|cm|met(?:er|re)s?))?")
+_BETWEEN = Pattern(r"how many days (?:are there |is it |are )?(?:between|from) (?P<a>.+?) (?:and|to|until|till) (?P<b>.+)")
+_WEEKDAY = Pattern(r"(?:what|which) (?:day|weekday|day of the week) (?:is|was|will be|does) (?P<day>.+?)(?: fall on| on| be)?")
+_WEEK = Pattern(r"(?:what|which) (?:week(?: number)?(?: of the year)?) (?:is it|is this|are we in)|what is the week number")
+_SPENT = Pattern(r"how much (?:money )?(?:did i spend|have i spent)(?: on (?P<what>[a-z][a-z' -]*?))?(?: (?P<when>today|yesterday|this week|last week|this month|last month|this year))?")
+_ALL_OWED = Pattern(r"how much (?:money )?(?:(?P<mine>do i owe)|(?:am i owed|is owed to me|do (?:people|others|they) owe me))(?: (?:in total|altogether|in all|overall|now))*")
+_ON_LIST = Pattern(r"(?:is|are) (?:there )?(?:the |any |some )?(?P<what>[a-z][a-z' -]*?) (?:already )?on (?:the|my|our) (?P<name>[a-z][\w' -]*? )?list(?: already)?|do i (?:already )?have (?P<what2>[a-z][a-z' -]*?) on (?:the|my|our) (?P<name2>[a-z][\w' -]*? )?list")
+_FROM_SHOP = Pattern(r"(?:do (?:we|i) need (?:anything|something)|what do (?:we|i) need|is there anything (?:we|i) need)(?: (?:to (?:buy|get)))? (?:from|at) (?:the )?(?:store|shops?|supermarket|market|grocery store|grocer'?s?)")
+_WHEN_IS = Pattern(r"(?:what time|when) (?:is|are) (?:my |the |our )(?P<what>[a-z][a-z' -]*?)(?: (?P<day>(?:on |this |next )?(?:today|tomorrow|[a-z]+day)))?|(?:who|whom) (?:am i|are we) (?:having |meeting for |going to )?(?P<what2>[a-z][a-z' -]*?) with(?: (?P<day2>(?:on |this |next )?(?:today|tomorrow|[a-z]+day)))?")
 
 
-_SUN = re.compile(r"(?:what time|when) (?:is|will be|was) (?:the )?(?:sun ?)(?P<way>rise|set)(?P<rest>.*)|(?:what time|when) (?:does|will) the sun (?P<way2>rise|set|come up|go down)(?P<rest2>.*)")
-_SUN_WHERE = re.compile(r"(?: (?P<day>today|tomorrow))?(?: in (?P<town>[a-z]+))?(?: (?P<day2>today|tomorrow))?")
+_SUN = Pattern(r"(?:what time|when) (?:is|will be|was) (?:the )?(?:sun ?)(?P<way>rise|set)(?P<rest>.*)|(?:what time|when) (?:does|will) the sun (?P<way2>rise|set|come up|go down)(?P<rest2>.*)")
+_SUN_WHERE = Pattern(r"(?: (?P<day>today|tomorrow))?(?: in (?P<town>[a-z]+))?(?: (?P<day2>today|tomorrow))?")
 
 
 def _plain(text: str) -> str:
@@ -54,8 +55,8 @@ def _count(said: str | None) -> Fraction | None:
 
 
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
-_FULL_DATE = re.compile(rf"\b(?:(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m>{'|'.join(_MONTHS)}),? (?P<y>\d{{4}})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?,? (?P<y2>\d{{4}}))\b", re.I)
-_AGO = re.compile(r"(?:and )?how (?:long|many years) ago (?:is|was) (?P<what>.+)")
+_FULL_DATE = Pattern(rf"\b(?:(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m>{'|'.join(_MONTHS)}),? (?P<y>\d{{4}})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?,? (?P<y2>\d{{4}}))\b", re.I)
+_AGO = Pattern(r"(?:and )?how (?:long|many years) ago (?:is|was) (?P<what>.+)")
 
 
 def how_long_ago(text: str, answer: str, today: date) -> str | None:
@@ -82,7 +83,7 @@ def how_long_ago(text: str, answer: str, today: date) -> str | None:
 
 _WORDS = r"(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|and)(?:[ -]|\b))+(?<!and )"
 _AMOUNT = rf"(?:\d[\d,]*(?:\.\d+)?|{_WORDS}|nothing)"
-_PAID = re.compile(rf"\b(?P<who>(?:my )?[a-z]+?)(?: (?:who|has|have|had|already))* paid (?:the )?(?P<n>{_AMOUNT})")
+_PAID = Pattern(rf"\b(?P<who>(?:my )?[a-z]+?)(?: (?:who|has|have|had|already))* paid (?:the )?(?P<n>{_AMOUNT})")
 _DAY_OR_MONTH = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december|today|yesterday|tomorrow|dinner|lunch|taxi"
 _NO_NAME = {"who", "he", "she", "they", "we", "it", "that", "nobody", "everybody", "everyone", "each", "you", "one", "and", "is", "was", "be", "been", "already"}
 

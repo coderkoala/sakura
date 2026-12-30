@@ -43,13 +43,13 @@ def _imports(node: ast.Import | ast.ImportFrom) -> list[str]:
 def code_problems(source: str) -> tuple[list[str], set[str]]:
     """What a file does that it may not, and the programs that it runs."""
     problems, programs = [], set()
-    tree = ast.parse(source)
-    called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+    nodes = list(ast.walk(ast.parse(source)))
+    called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
 
     def refuse(node: ast.AST, why: str) -> None:
         problems.append(f"line {node.lineno}: {why}")
 
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             for name in _imports(node):
                 refuse(node, f"it may not import {name}")

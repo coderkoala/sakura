@@ -11,6 +11,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable
 
+from .later import Pattern
 from . import nepal, sites
 from .said import WEEK, figure
 
@@ -22,7 +23,7 @@ _DAY_OF = r"(?:\d{1,2}(?:st|nd|rd|th)|" + "|".join(sorted((each.replace(" ", "[ 
 _MONTH = "|".join(_NAMES)
 DATED = rf"(?:on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day )?(?:the {_DAY_OF}(?: (?:of )?(?:{_MONTH}))?|(?:\d{{1,2}}|{_DAY_OF}) (?:of )?(?:{_MONTH})|(?:{_MONTH}) (?:the )?(?:\d{{1,2}}|{_DAY_OF}))"
 DAYS = rf"{DATED}|{DAYS}"
-PLANS = re.compile(
+PLANS = Pattern(
     rf"what (?:do i have|have i got|do i have got)(?: (?:to do|planned|on|going on|coming up))? (?:for |on )?(?P<a>{DAYS})"
     rf"|what (?:do i need|do i have|have i got) to do (?P<b>{DAYS})"
     rf"|what is (?:on|happening|planned|going on|up|there|there to do)(?: for)? (?P<c>{DAYS})"
@@ -34,20 +35,20 @@ PLANS = re.compile(
     r"|(?:what|how) does my day look(?: like)?(?: today)?"
     rf"|(?:read|tell|give|show)(?: me)? my (?:whole |full |entire )?(?:day|schedule|agenda|calendar|appointments)(?: for)?(?: (?P<i>{DAYS}))?"
 )
-BIRTHDAY = re.compile(r"when is (?P<who>.+?)(?:'s|s') birthday|when does (?P<who2>.+?) have (?:a |his |her |their )?birthday")
-NUMBER = re.compile(r"what is (?P<who>.+?)(?:'s|s'|s)? (?:(?:phone|mobile|cell|telephone) )?number|(?:do you have|give me|tell me) (?P<who2>.+?)(?:'s|s') (?:(?:phone|mobile|cell|telephone) )?number")
-BILLS = re.compile(r"(?:what|which) bills (?:are due|do i have(?: to pay)?|do i need to pay|are (?:coming(?: up)?|open))|do i have (?:any )?bills(?: to pay)?")
-DUE = re.compile(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| payment)? due|when do i (?:have|need) to pay (?:the |my |our )?(?P<what2>[\w' -]{2,40}?)(?: bill)?")
-REMINDERS = re.compile(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
-LIST = re.compile(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?|what (?:is|do i have|is there)(?: still| left| open| missing)* (?:on|from) (?:my |the |our )(?P<name2>[\w' -]{2,30}?) list(?: still| now)?")
-TASKS = re.compile(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|what (?:should|do|can) i do (?:first|next)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)|what (?:do i|have i)(?: still)? (?:have |need |got )to do(?: still)?|what do i still need to do")
-SLEPT = re.compile(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much )?(?:do|did|have) i (?:been )?(?:sleep|sleeping|slept)(?: lately| recently| this week| these days)?)(?: lately| recently| this week| these days)?")
-PACKING = re.compile(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
-BUY = re.compile(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
-NEXT = re.compile(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
-RAIN = re.compile(r"(?:will it|is it going to|does it look like) rain(?: here)?(?: today| tonight| this (?:morning|afternoon|evening|week)| later)?|(?:do i need|should i (?:take|wear|bring)|will i need) (?:an umbrella|a raincoat|a jacket|a coat)(?: today| tomorrow| with me)?")
-DOWNLOADED = re.compile(r"what (?:did i|have i) (?:last )?download(?:ed)?(?: last| most recently)?|what (?:is|was) (?:my|the) (?:last|latest|newest) download")
-SINCE = re.compile(r"how (?:many days|long)(?: is it)?(?: left)? (?:until|till|to|before) (?P<day>christmas(?: day)?|(?:the )?new year(?:'s day)?)")
+BIRTHDAY = Pattern(r"when is (?P<who>.+?)(?:'s|s') birthday|when does (?P<who2>.+?) have (?:a |his |her |their )?birthday")
+NUMBER = Pattern(r"what is (?P<who>.+?)(?:'s|s'|s)? (?:(?:phone|mobile|cell|telephone) )?number|(?:do you have|give me|tell me) (?P<who2>.+?)(?:'s|s') (?:(?:phone|mobile|cell|telephone) )?number")
+BILLS = Pattern(r"(?:what|which) bills (?:are due|do i have(?: to pay)?|do i need to pay|are (?:coming(?: up)?|open))|do i have (?:any )?bills(?: to pay)?")
+DUE = Pattern(r"when is (?:the |my |our )?(?P<what>[\w' -]{2,40}?)(?: bill| payment)? due|when do i (?:have|need) to pay (?:the |my |our )?(?P<what2>[\w' -]{2,40}?)(?: bill)?")
+REMINDERS = Pattern(r"do i have (?:any )?(?:reminders|alarms)(?: set)?|what are my (?:reminders|alarms)|(?:what|which) alarms (?:do i have|are set|are on)|(?:read|tell)(?: me)? my (?:reminders|alarms)|(?:is there|do i have) an? (?:alarm|reminder)(?: set)?")
+LIST = Pattern(r"(?:read|show|tell)(?: me)?(?: out)? (?:my |the |our )?(?P<name>[\w' -]{2,30}?) list(?: to me| aloud| out)?|what (?:is|do i have|is there)(?: still| left| open| missing)* (?:on|from) (?:my |the |our )(?P<name2>[\w' -]{2,30}?) list(?: still| now)?")
+TASKS = Pattern(r"what is (?:still |left )?on (?:my |the )?(?:to[ -]?do|task) list|(?:what is|what's) left (?:on (?:my |the )?(?:to[ -]?do|task) list|to do)|what (?:should|do|can) i do (?:first|next)|(?:read|show|tell)(?: me)?(?: out)? (?:my |the )?(?:(?:to[ -]?do|task) list|tasks|to[ -]?dos)|what (?:tasks|to[ -]?dos) (?:do i have|are (?:open|left))|what are my (?:tasks|to[ -]?dos)|what (?:do i|have i)(?: still)? (?:have |need |got )to do(?: still)?|what do i still need to do")
+SLEPT = Pattern(r"how (?:have i been sleeping|(?:is|was) my sleep|(?:well |much )?(?:do|did|have) i (?:been )?(?:sleep|sleeping|slept)(?: lately| recently| this week| these days)?)(?: lately| recently| this week| these days)?")
+PACKING = Pattern(r"what (?:is )?(?:still |left )?on (?:my|the) packing list|what do i (?:still )?(?:have|need) to pack(?: still)?|what is (?:still )?left to pack|(?:read|show|tell)(?: me)? (?:my |the )?packing list|did i pack everything")
+BUY = Pattern(r"what (?:do (?:i|we) (?:need|have) to|should (?:i|we)) buy(?: today)?")
+NEXT = Pattern(r"how (?:long|much time)(?: is it| do i have| is left)?(?: until| till| to| before) (?:my |the )?next (?:event|meeting|appointment|call)")
+RAIN = Pattern(r"(?:will it|is it going to|does it look like) rain(?: here)?(?: today| tonight| this (?:morning|afternoon|evening|week)| later)?|(?:do i need|should i (?:take|wear|bring)|will i need) (?:an umbrella|a raincoat|a jacket|a coat)(?: today| tomorrow| with me)?")
+DOWNLOADED = Pattern(r"what (?:did i|have i) (?:last )?download(?:ed)?(?: last| most recently)?|what (?:is|was) (?:my|the) (?:last|latest|newest) download")
+SINCE = Pattern(r"how (?:many days|long)(?: is it)?(?: left)? (?:until|till|to|before) (?P<day>christmas(?: day)?|(?:the )?new year(?:'s day)?)")
 
 
 @dataclass
@@ -70,7 +71,7 @@ def _dated(named: str, today: date) -> date | None:
     return None
 
 
-TASK = re.compile(rf"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<what>.+?) (?:by|until) (?P<day>today|tomorrow|(?:the (?:start|beginning) of )?(?:{_MONTH})(?= *$)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the end of (?:the |this )?(?:week|month|year|{_MONTH})|{DATED})", re.I)
+TASK = Pattern(rf"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<what>.+?) (?:by|until) (?P<day>today|tomorrow|(?:the (?:start|beginning) of )?(?:{_MONTH})(?= *$)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|the end of (?:the |this )?(?:week|month|year|{_MONTH})|{DATED})", re.I)
 
 
 def task(text: str, today: date) -> tuple[str, date] | None:
@@ -178,7 +179,7 @@ def _due(output: dict[str, Any]) -> str | None:
     return f"{item['title']}: {date.fromisoformat(item['next_due']):%A %-d %B}, {away}"
 
 
-PAGE = re.compile(r"(?:how far (?:am i|did i get|have i (?:got|gotten|read)) (?:with|in|into)|(?:what|which) page am i on in) (?:the book )?(?P<what>[^?]{1,80}?)|where am i in (?:the book )(?P<what2>[^?]{1,80}?)")
+PAGE = Pattern(r"(?:how far (?:am i|did i get|have i (?:got|gotten|read)) (?:with|in|into)|(?:what|which) page am i on in) (?:the book )?(?P<what>[^?]{1,80}?)|where am i in (?:the book )(?P<what2>[^?]{1,80}?)")
 
 
 def bones(word: str) -> str:
@@ -207,7 +208,7 @@ def closest(heard: str, names: list[str], least: float = 0.75) -> str | None:
     return scores[0][1]
 
 
-OWES = re.compile(r"(?:how much (?:money )?(?:does|do) (?P<who>[\w'-]+)(?: still)? owe me|how much (?:money )?do i(?: still)? owe (?P<who2>[\w'-]+)|does (?P<who3>[\w'-]+)(?: still)? owe me (?:anything|money|something))")
+OWES = Pattern(r"(?:how much (?:money )?(?:does|do) (?P<who>[\w'-]+)(?: still)? owe me|how much (?:money )?do i(?: still)? owe (?P<who2>[\w'-]+)|does (?P<who3>[\w'-]+)(?: still)? owe me (?:anything|money|something))")
 
 
 def _owed(who: str, to_me: bool) -> Callable[[dict[str, Any]], str | None]:
@@ -222,7 +223,7 @@ def _owed(who: str, to_me: bool) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
-DEBTS = re.compile(r"(?P<mine>do i(?: still)? owe (?:anyone|anybody|someone|somebody)(?: (?:anything|any money|money|something))?|who do i(?: still)? owe(?: (?:money|anything))?(?: to)?|(?:do i have|have i got) (?:any )?debts)"
+DEBTS = Pattern(r"(?P<mine>do i(?: still)? owe (?:anyone|anybody|someone|somebody)(?: (?:anything|any money|money|something))?|who do i(?: still)? owe(?: (?:money|anything))?(?: to)?|(?:do i have|have i got) (?:any )?debts)"
                    r"|does (?:anyone|anybody|someone|somebody)(?: still)? owe me(?: (?:anything|any money|money|something))?|who(?: still)? owes me(?: (?:money|anything))?")
 
 
@@ -240,12 +241,12 @@ def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
-CHANGED = re.compile(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:work on|change|edit)(?: (?P<when2>today|yesterday|this week))?")
+CHANGED = Pattern(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:work on|change|edit)(?: (?P<when2>today|yesterday|this week))?")
 
 
-WORK = re.compile(r"how (?:many hours|much|long)(?: time)? (?:did i work|have i worked|did i spend working)(?: (?P<when>today|this week|in the last seven days|in the last week))")
-NEWS = re.compile(r"(?:read|tell|give|show)(?: me)? (?:the |today's )*(?:latest |newest )?(?P<world>world |international )?(?:news|headlines)(?: from nepal| of nepal| today|(?P<world2> from the world| of the world))?|what (?:is|are) (?:in )?the (?:latest )?(?:news|headlines)(?: today)?")
-ON_SCREEN = re.compile(r"(?:which|what) (?:apps|programs|applications|windows) (?:are|do i have) (?:open|running)(?: right now| now)?|what is (?:open )?on my screen(?: right now| now)?|what do i have open|what is open(?: right now| now)?")
+WORK = Pattern(r"how (?:many hours|much|long)(?: time)? (?:did i work|have i worked|did i spend working)(?: (?P<when>today|this week|in the last seven days|in the last week))")
+NEWS = Pattern(r"(?:read|tell|give|show)(?: me)? (?:the |today's )*(?:latest |newest )?(?P<world>world |international )?(?:news|headlines)(?: from nepal| of nepal| today|(?P<world2> from the world| of the world))?|what (?:is|are) (?:in )?the (?:latest )?(?:news|headlines)(?: today)?")
+ON_SCREEN = Pattern(r"(?:which|what) (?:apps|programs|applications|windows) (?:are|do i have) (?:open|running)(?: right now| now)?|what is (?:open )?on my screen(?: right now| now)?|what do i have open|what is open(?: right now| now)?")
 
 
 def _downloaded(output: dict[str, Any]) -> str | None:
@@ -271,23 +272,23 @@ def _changed(when: str, today: date) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
-SPENDING = re.compile(r"(?:how much (?:money )?(?:have i spent|did i spend)|what (?:have i spent|did i spend))(?: (?P<when>today|this week|this month))|what (?:is|are) my (?:spending|expenses)(?: for)? (?P<when2>today|this week|this month)")
-ALARM = re.compile(r"(?:when|what time) (?:is|does) (?:my|the)(?: next)? alarm(?: (?:set(?: for)?|go off|ring|on))?|what time is (?:my|the)(?: next)? alarm(?: set)?(?: for| at)?|how long (?:is it )?(?:until|till|before) (?:my|the)(?: next)? alarm(?: (?:goes off|rings))?|(?:do i have|is there) (?:an|any|my) alarms?(?: (?:set|on))?(?: (?:for )?tomorrow)?|(?:is|are) (?:my|the|any) alarms? (?:set|on)(?: (?:for )?tomorrow)?")
-FESTIVAL = re.compile(r"(?:when|what) is the next (?:public )?(?:holiday|festival)|what (?:holiday|festival) is next")
-BS = re.compile(r"what is (?:the|today's) (?:date (?:today )?in nepali|nepali date(?: today)?|date in (?:bikram sambat|bs))|what (?:nepali )?(?:date|day) is (?:it|today) in (?:nepali|bikram sambat|bs)|what is today in (?:nepali|bikram sambat|bs)")
-UNTIL = re.compile(rf"how (?:many days|long)(?: is it| are there)?(?: left)? (?:until|till|to|before) (?P<day>{DATED})")
+SPENDING = Pattern(r"(?:how much (?:money )?(?:have i spent|did i spend)|what (?:have i spent|did i spend))(?: (?P<when>today|this week|this month))|what (?:is|are) my (?:spending|expenses)(?: for)? (?P<when2>today|this week|this month)")
+ALARM = Pattern(r"(?:when|what time) (?:is|does) (?:my|the)(?: next)? alarm(?: (?:set(?: for)?|go off|ring|on))?|what time is (?:my|the)(?: next)? alarm(?: set)?(?: for| at)?|how long (?:is it )?(?:until|till|before) (?:my|the)(?: next)? alarm(?: (?:goes off|rings))?|(?:do i have|is there) (?:an|any|my) alarms?(?: (?:set|on))?(?: (?:for )?tomorrow)?|(?:is|are) (?:my|the|any) alarms? (?:set|on)(?: (?:for )?tomorrow)?")
+FESTIVAL = Pattern(r"(?:when|what) is the next (?:public )?(?:holiday|festival)|what (?:holiday|festival) is next")
+BS = Pattern(r"what is (?:the|today's) (?:date (?:today )?in nepali|nepali date(?: today)?|date in (?:bikram sambat|bs))|what (?:nepali )?(?:date|day) is (?:it|today) in (?:nepali|bikram sambat|bs)|what is today in (?:nepali|bikram sambat|bs)")
+UNTIL = Pattern(rf"how (?:many days|long)(?: is it| are there)?(?: left)? (?:until|till|to|before) (?P<day>{DATED})")
 
 
-FEAST = re.compile(r"how (?:many days|many weeks|long|far)(?: is it| are there)?(?: left)?(?: is| away is)? (?:until|till|to|before|away is) (?P<name>[a-z ]+?)(?: (?:this|next) year)?|when (?:is|does) (?P<name2>[a-z ]+?)(?: (?:start|begin|this year|next year))?")
+FEAST = Pattern(r"how (?:many days|many weeks|long|far)(?: is it| are there)?(?: left)?(?: is| away is)? (?:until|till|to|before|away is) (?P<name>[a-z ]+?)(?: (?:this|next) year)?|when (?:is|does) (?P<name2>[a-z ]+?)(?: (?:start|begin|this year|next year))?")
 # How an English recogniser writes them. Only in a question about the days until something.
 HEARD = {"dashing": "dashain", "dashane": "dashain", "dash ain": "dashain", "the shine": "dashain", "dashine": "dashain", "teha": "tihar", "tiha": "tihar", "tea har": "tihar", "holy": "holi", "holly": "holi",
          "tage": "teej", "tiege": "teej", "teach": "teej", "teach festival": "teej", "ch have": "chhath", "ch hath": "chhath", "ch hat": "chhath", "ch hearth": "chhath", "chat": "chhath", "the wali": "diwali", "lassar": "losar", "loss r": "losar", "loss are": "losar", "larsa": "losar", "lassa": "losar", "last hour": "losar", "ch has": "chhath", "ch": "chhath"}
 
 
-_WHAT_DAY = re.compile(r"(?:what|which) (?:day|date)(?: of the week)? (?:is it|is|was it|was|will it be|it is) (?:tomorrow|yesterday)|what is (?:tomorrow|yesterday)'?s? date|what (?:is|was) the date (?:tomorrow|yesterday)")
-_TIME_AHEAD = re.compile(r"what time (?:is it|will it be) in (?P<n>an?|half an|\d{1,3}|[a-z]+(?:[ -][a-z]+)?) (?P<unit>minute|hour)s?(?: from now)?")
-_DAY_THERE = re.compile(r"(?:(?:what|which) (?:day|date|time)(?: of the week)? is it|what is the (?:date|day|time)|what is today's date) (?:now |today |right now )?(?:in|at) (?:the )?(?P<where>[a-z][a-z.'-]+(?: [a-z.'-]+){0,3}?)(?: right now| now| today)?")
-_EASTER = re.compile(r"(?:when|what (?:day|date)) is easter(?: sunday)?(?: (?:this year|(?P<next>next year)|in (?P<year>20\d\d)))?")
+_WHAT_DAY = Pattern(r"(?:what|which) (?:day|date)(?: of the week)? (?:is it|is|was it|was|will it be|it is) (?:tomorrow|yesterday)|what is (?:tomorrow|yesterday)'?s? date|what (?:is|was) the date (?:tomorrow|yesterday)")
+_TIME_AHEAD = Pattern(r"what time (?:is it|will it be) in (?P<n>an?|half an|\d{1,3}|[a-z]+(?:[ -][a-z]+)?) (?P<unit>minute|hour)s?(?: from now)?")
+_DAY_THERE = Pattern(r"(?:(?:what|which) (?:day|date|time)(?: of the week)? is it|what is the (?:date|day|time)|what is today's date) (?:now |today |right now )?(?:in|at) (?:the )?(?P<where>[a-z][a-z.'-]+(?: [a-z.'-]+){0,3}?)(?: right now| now| today)?")
+_EASTER = Pattern(r"(?:when|what (?:day|date)) is easter(?: sunday)?(?: (?:this year|(?P<next>next year)|in (?P<year>20\d\d)))?")
 
 
 def _number(said: str) -> int | None:
@@ -329,8 +330,8 @@ def _feast(name: str) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
-WHO_HAS = re.compile(r"who has (?:the|my|our) (?P<what>[\w' -]{2,40})")
-LAST_NOTE = re.compile(r"(?:read|show|tell)(?: me)? (?:my|the) (?:last|latest|newest|most recent) note|what (?:was|is) (?:my|the) (?:last|latest|newest|most recent) note")
+WHO_HAS = Pattern(r"who has (?:the|my|our) (?P<what>[\w' -]{2,40})")
+LAST_NOTE = Pattern(r"(?:read|show|tell)(?: me)? (?:my|the) (?:last|latest|newest|most recent) note|what (?:was|is) (?:my|the) (?:last|latest|newest|most recent) note")
 
 
 def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
@@ -396,7 +397,7 @@ def _festival(output: dict[str, Any]) -> str | None:
 
 
 _CLOCK = r"(?P<{0}>noon|midnight|[\w: ]+?(?: (?:in the (?:morning|afternoon|evening)|at night)| ?[ap]m)|\d{{1,2}}:\d{{2}}|[\w ]+?)"
-THERE = re.compile(rf"what time (?:is it|will it be|would it be) in (?P<to>[a-z ]+?) (?:when|if) it is {_CLOCK.format('t')} (?:here|in (?P<of>[a-z ]+))"
+THERE = Pattern(rf"what time (?:is it|will it be|would it be) in (?P<to>[a-z ]+?) (?:when|if) it is {_CLOCK.format('t')} (?:here|in (?P<of>[a-z ]+))"
                    rf"|(?:when|if) it is {_CLOCK.format('t2')} (?:here|in (?P<of2>[a-z ]+?)) what time (?:is it|will it be|would it be) (?:here|in (?P<to2>[a-z ]+))"
                    rf"|what time (?:is it|will it be|would it be) here (?:when|if) it is {_CLOCK.format('t3')} in (?P<of3>[a-z ]+)")
 
@@ -451,7 +452,7 @@ def _person(who: str) -> bool:
 
 
 _NUMBER = r"\d[\d,]*(?:\.\d+)?|[a-z]+(?:[ -](?:[a-z]+))*?"
-SUM = re.compile(rf"(?:(?:please )?(?:what is|what's|calculate|work out|how much is) )(?P<a>{_NUMBER}) (?:(?P<share>per ?cent) of|(?P<sign>plus|minus|times|multiplied by|divided by)) (?P<b>{_NUMBER})")
+SUM = Pattern(rf"(?:(?:please )?(?:what is|what's|calculate|work out|how much is) )(?P<a>{_NUMBER}) (?:(?P<share>per ?cent) of|(?P<sign>plus|minus|times|multiplied by|divided by)) (?P<b>{_NUMBER})")
 
 
 def _sum(text: str) -> Everyday | None:
@@ -470,13 +471,13 @@ def _sum(text: str) -> Everyday | None:
 
 
 _AT_CLOCK = r"noon|(?:half|quarter) (?:past|to) [a-z]+|\d{1,2}(?::\d\d)?|[a-z]+(?: (?:thirty|fifteen|forty[ -]five))?"
-FREE = re.compile(
+FREE = Pattern(
     r"(?:(?P<when>when (?:am i|will i be) free|when do i have (?:any |some )?(?:free )?time|what time am i free)|(?:am i|will i be) (?:free|busy)|do i have (?:any |some )?(?:free )?time)"
     rf"(?: (?P<day>{DAYS}))?(?: (?:in the )?(?P<part>morning|afternoon|evening))?"
     rf"(?: at (?P<at>{_AT_CLOCK})(?: (?P<ha>[ap]m)| in the (?P<part2>morning|afternoon|evening))?| (?:from|between) (?P<a>{_AT_CLOCK})(?: (?P<h1>[ap]m))? (?:to|till|until|and) (?P<b>{_AT_CLOCK})(?: (?P<h2>[ap]m))?)?(?: (?P<day2>{DAYS}))?"
 )
 _PARTS = {"morning": (6, 12), "afternoon": (12, 17), "evening": (17, 22), "night": (18, 23), "": (8, 20)}
-BIGGEST = re.compile(r"(?:(?:what|which) (?:are|is)|find|show|show me|list|which files are) (?:me )?the (?:biggest|largest) files? (?:in|on) (?:my |the )?(?P<where>downloads|documents|desktop|pictures|videos|music|home)(?: (?:folder|directory))?")
+BIGGEST = Pattern(r"(?:(?:what|which) (?:are|is)|find|show|show me|list|which files are) (?:me )?the (?:biggest|largest) files? (?:in|on) (?:my |the )?(?P<where>downloads|documents|desktop|pictures|videos|music|home)(?: (?:folder|directory))?")
 
 
 def _hour(said: str, half: str | None, part: str) -> tuple[int, int] | None:
@@ -495,7 +496,7 @@ def _hour(said: str, half: str | None, part: str) -> tuple[int, int] | None:
 
 
 _MEETINGS = r"(?:appointments|events|meetings|plans)"
-_ON_TOP = re.compile(
+_ON_TOP = Pattern(
     rf"(?:(?:is there|are there|do i have|have i got) (?:a |any )?(?:conflicts?|clash(?:es)?|overlaps?|overlapping {_MEETINGS})(?: in my calendar)?|does anything (?:overlap|clash|conflict)"
     rf"|do (?:any of )?(?:my |the )?(?:any )?{_MEETINGS} (?:overlap|clash|conflict))(?: with each other)? (?:on |for )?(?P<day>{DAYS})")
 

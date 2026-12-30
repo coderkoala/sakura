@@ -6,6 +6,8 @@ A tool that is missing there costs a second look, which is a second or more of s
 
 import re
 
+from .later import Pattern
+
 DAY = r"(?:today|tonight|tomorrow|(?:this|next) (?:week|month|morning|afternoon|evening|weekend)|(?:the |my )?(?:weekend|week|morning|afternoon|evening)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?::\d\d)? ?[ap]m|(?:on|by) the \w+)"
 ASKS = r"^(?:so |and |ok(?:ay)? |hey )*(?:what|when|how|who|which|where|do|does|did|am|is|are|have|has|was|can|could|show|tell|read|summari[sz]e)\b"
 MAKES = r"\b(?:put|schedule|book|arrange|plan|set up|fit in|block|reserve|i have|i've got|i am meeting|i'm meeting|i'm seeing|there is|there's|add)\b"
@@ -30,6 +32,10 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\bbudget of\b|\b(?:add|make|create|new)\b.*\b(?:task|to-?do|bill|habit)\b|^(?:(?:so|and|oh|ah),? )?i (?:still |really )?(?:need|have|must)(?: to)?\b(?!.*\?)(?!.*\b(?:know|find|see|understand|convert|look up)\b)", ("records.add",)),
     (r"\b(?:mark|tick|log)\b.*\b(?:done|finished|paid|complete)|\b(?:log|note) that i\b(?!.*\b(?:spent|paid|bought)\b)|^i(?:'ve| have)?(?: just)? (?:finished|took|taken|did|done|completed|watered|cleaned)\b", ("records.log",)),
     (r"\b(?:focus on|most important|priorit|first thing to do|start with)", ("brief.daily",)),
+    (r"^i(?: still)?(?:'ve| have)(?: got)? (?:\d+|two|three|four|five|six|ten|a dozen) .*\b(?:in|on) (?:the|my|a) \w+|\bdown to (?:one|two|\d+)\b", ("records.stock_in",)),
+    (r"^i(?:'ve| have)?(?: just)? (?:used|soldered in) (?:up )?(?:\d+|one|two|three|four|five|six|ten|the last|a|an)\b", ("records.stock_out",)),
+    (r"\bwhat (?:should|do|must) i (?:have to |need to )?buy\b|\brunning low\b|\brun low\b", ("records.stock", "todo.board")),
+    (r"\b(?:make|create|add|write)\b.*\b(?:flash ?)?cards?\b(?=.*(?:\?|\babout\b|\bfrom\b|\bfor\b))", ("records.add", "review.cards")),
     (r"\b(?:shopping|to buy|grocer|we're out of|we are out of|run out of)", ("todo.board_add", "todo.board")),
     (r"\b(?:what does|what is in|what's in|summari[sz]e|read(?: me)?|sum up)\b.*\b(?:file|document|pdf|contract|letter|invoice|paper|report)\b", ("files.read",)),
     (r"\b(?:open|show(?: me)?)\b.*\b(?:folder|file|picture|photo|document|pdf|film|video|downloads)\b", ("files.open",)),
@@ -40,10 +46,10 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\b(?:find|where|show)\b.*\b(?:photos?|pictures?|screenshots?|downloaded|download)\b", ("files.recent",)),
     (r"\bi copied\b|\bclipboard\b", ("screen.copied",)),
 ))
-RULES = tuple((re.compile(pattern, re.I), tools) for pattern, tools in TABLE)
-ADDS = re.compile(MAKES + r".*\b" + DAY + r"\b", re.I)
-QUESTION = re.compile(ASKS, re.I)
-NOT_AN_EVENT = re.compile(r"^(?:please )?(?:remind me|set (?:a|an|the|my) (?:timer|alarm|reminder)|wake me|add .* list\b|add a (?:task|to-?do)\b)", re.I)
+RULES = tuple((Pattern(pattern, re.I), tools) for pattern, tools in TABLE)
+ADDS = Pattern(MAKES + r".*\b" + DAY + r"\b", re.I)
+QUESTION = Pattern(ASKS, re.I)
+NOT_AN_EVENT = Pattern(r"^(?:please )?(?:remind me|set (?:a|an|the|my) (?:timer|alarm|reminder)|wake me|add .* list\b|add a (?:task|to-?do)\b)", re.I)
 MOST = 4
 
 

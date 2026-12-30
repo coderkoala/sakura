@@ -19,6 +19,7 @@ from .verify import VerificationResult
 
 UNITS = r"(?:mm|cm|m|v|w|a|ma|mah|ah|ohms?|k|r|uf|nf|pf|µf|hz|khz|mhz|gb|mb|inch|bit|pin|ply|way)\b"
 COUNTED = re.compile(rf"(?P<n>\d+(?:\.\d+)?)(?:\s*(?:x\s+|×\s*)|\s+(?:(?:pcs\.?|pieces?|of)\s+)?(?:of\s+)?)(?!{UNITS})(?P<what>[^\W_].*)", re.I)
+NUMBERS = {word: float(number) for number, word in enumerate(("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"), 2)}
 AFTER = re.compile(r"(?P<what>.*\S)\s*[x×:]\s*(?P<n>\d+)", re.I)
 
 
@@ -27,6 +28,9 @@ def amount(text: str) -> tuple[float, str]:
     plain = " ".join(str(text).split()).strip(" ,.;")
     if match := re.fullmatch(r"(?:an?|one|the|some) (.+)", plain, re.I):
         return 1, match[1]
+    first, _space, rest = plain.partition(" ")
+    if rest and first.lower() in NUMBERS:
+        return NUMBERS[first.lower()], rest
     match = AFTER.fullmatch(plain) or COUNTED.fullmatch(plain)
     if match and float(match["n"]) > 0:
         return float(match["n"]), match["what"].strip()
@@ -37,7 +41,7 @@ def amount(text: str) -> tuple[float, str]:
 
 def _words(text: str) -> frozenset[str]:
     plain = re.sub(r"[ωΩ\u2126]", " ohm", text.lower()).replace("µ", "u")
-    return frozenset(each.removesuffix("s") if len(each) > 3 else each for each in re.findall(r"[^\W_]+(?:[.,]\d+\w*)?", plain) if each not in ("the", "a", "an", "of", "my", "piece", "pieces"))
+    return frozenset(each.removesuffix("s") if len(each) > 3 else each for each in re.findall(r"[^\W_]+(?:[.,]\d+\w*)?", plain) if each not in ("the", "a", "an", "of", "my", "piece", "pieces", "roll", "rolls", "spool", "spools", "pack", "packs"))
 
 
 def fitting(parts: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
@@ -89,13 +93,14 @@ def coming_in(store: RecordStore, what: list[str], place: str = "") -> list[dict
     return rows
 
 
-def put_in(store: RecordStore, what: list[str], place: str = "") -> list[dict[str, Any]]:
+def put_in(store: RecordStore, what: list[str], place: str = "", low: int | None = None) -> list[dict[str, Any]]:
     rows = coming_in(store, what, place)
+    fields = {**({"place": place} if place else {}), **({"low": low} if low is not None else {})}
     for row in rows:
         if row["id"] is None:
-            row["id"] = store.add("part", row["name"], fields={"place": place} if place else {})["id"]
-        elif place:
-            store.edit(row["id"], fields={"place": place})
+            row["id"] = store.add("part", row["name"], fields=fields)["id"]
+        elif fields:
+            store.edit(row["id"], fields=fields)
         store.log(row["id"], value=row["add"])
     return rows
 
@@ -113,7 +118,7 @@ def going_out(store: RecordStore, what: list[str], build: str = "") -> tuple[lis
         if number > part["count"]:
             raise RecordError(f"there are only {figure(part['count'])} of {part['title']}, not {figure(number)}")
         left = round(part["count"] - number, 3)
-        rows.append({"id": part["id"], "name": part["title"], "take": number, "now": left, "short": left < part["fields"].get("low", 0) or left <= 0})
+        rows.append({"id": part["id"], "name": part["title"], "take": number, "now": left, "short": left <= part["fields"].get("low", 0)})
     return rows, project
 
 
@@ -284,7 +289,7 @@ def _guard(work: Any) -> Any:
 def _in_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     rows = _guard(lambda: coming_in(_store(ctx), args["what"], args.get("place") or ""))
     return {"mutates": True, "effect": "write down that these parts came: " + ", ".join(f"{figure(row['add'])} {row['name']}" + (f" (then {figure(row['now'])})" if row["now"] != row["add"] else "") for row in rows)
-            + (f", in {args['place']}" if args.get("place") else "")}
+            + (f", in {args['place']}" if args.get("place") else "") + (f", to buy again at {args['low']}" if args.get("low") else "")}
 
 
 def _out_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
@@ -313,13 +318,13 @@ def workshop_capabilities() -> list[Capability]:
                              "verify_fn": lambda ctx, args, output: VerificationResult(True, "worked out from what is there")}
     parts = ArgSpec("list[str]", "each part with its number, such as 12 ESP32 boards and 40 10k resistors", required=True)
     return [
-        Capability(id="records.stock", description="The user's own parts and material in the workshop (resistors, boards, screws, filament): how many there are and in which drawer.",
+        Capability(id="records.stock", description="The user's own parts and material in the workshop (resistors, boards, screws, solder, filament): how many there are, in which drawer, and which have to be bought again.",
                    args={"words": ArgSpec("str", "which part, else all", max_length=200)}, permission="read your parts", run_fn=lambda ctx, args: stock(_store(ctx), args.get("words") or ""),
                    preview_fn=lambda args, ctx: {"mutates": False, "effect": "read your parts"}, answer_fn=lambda ctx, args, output: stock_lines(output),
-                   examples=(("show my parts", {}), ("which parts do I have", {})), phrases=("resistors", "do I have any parts", "how many are left", "which drawer", "spare parts", "electronics stock"), **looks),
+                   examples=(("show my parts", {}), ("which parts do I have", {})), phrases=("resistors", "do I have any parts", "how many are left", "which drawer", "spare parts", "electronics stock", "what should I buy", "running low"), **looks),
         Capability(id="records.stock_in", description="Write down parts or material that the user has or bought: \"I have 12 ESP32 boards and 40 10k resistors in the blue drawer\". All of them in one call.",
-                   args={"what": parts, "place": ArgSpec("str", "the drawer or box", max_length=100)}, preview_fn=_in_effect,
-                   run_fn=lambda ctx, args: {"parts": _guard(lambda: put_in(_store(ctx), args["what"], args.get("place") or ""))},
+                   args={"what": parts, "place": ArgSpec("str", "the drawer or box", max_length=100), "low": ArgSpec("int", "buy again when only this many are left", min_value=1, max_value=100_000)}, preview_fn=_in_effect,
+                   run_fn=lambda ctx, args: {"parts": _guard(lambda: put_in(_store(ctx), args["what"], args.get("place") or "", args.get("low")))},
                    answer_fn=lambda ctx, args, output: [f"{figure(row['now'])} {row['name']}" + (f", {row['place']}" if row["place"] else "") for row in output["parts"]],
                    phrases=("I have parts in a drawer", "I bought resistors", "new parts", "add to my parts"), **changes),
         Capability(id="records.stock_out", description="Write down parts that the user used up, and for which project: \"I used 3 of the 10k resistors for the plant waterer\". The number goes down.",

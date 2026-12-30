@@ -415,8 +415,8 @@ An argument with `*` is needed.
 | `records.list` | List records of one kind, or those with certain words in them. | `kind`, `words` | read | no |
 | `records.log` | Log that something was done, paid, taken or measured: "I paid the internet bill", "I weigh 71 kg". | `what`\*, `value`, `on`, `note`, `kind` | modify | model |
 | `records.needs` | Which parts of a project (a record of the kind build) are in the user's drawers and which are missing. Give `needs` for a list the user just named. | `build`, `needs` | read | no |
-| `records.stock` | The user's own parts and material in the workshop (resistors, boards, screws, filament): how many there are and in which drawer. | `words` | read | no |
-| `records.stock_in` | Write down parts or material that the user has or bought: "I have 12 ESP32 boards and 40 10k resistors in the blue drawer". All of them in one call. | `what`\*, `place` | modify | model |
+| `records.stock` | The user's own parts and material in the workshop (resistors, boards, screws, solder, filament): how many there are, in which drawer, and which have to be bought again. | `words` | read | no |
+| `records.stock_in` | Write down parts or material that the user has or bought: "I have 12 ESP32 boards and 40 10k resistors in the blue drawer". All of them in one call. | `what`\*, `place`, `low` | modify | model |
 | `records.stock_out` | Write down parts that the user used up, and for which project: "I used 3 of the 10k resistors for the plant waterer". The number goes down. | `what`\*, `build` | modify | model |
 | `records.unlog` | Take back what was logged last for a medicine, bill, habit or other record: "I didn't take it after all", "I have not paid that". | `what`\* | irreversible, modify | always |
 
@@ -463,7 +463,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `review.cards` | The user's cards for learning: how many are due in which deck, and the next ones with their answers. To quiz the user, ask one at a time, never show the answer first, and wait for theirs. How it went is kept by `sakura study`. | `deck` | read | no |
+| `review.cards` | The user's cards for learning: how many are due in which deck, and the next ones with their answers. To quiz the user, ask one at a time, never show the answer first, and wait for theirs. How it went is kept by `sakura study`. To make a card, `records.add`: kind fact, the question as title, fields {"answer": ..., "deck": ...}; several cards go into one plan. | `deck` | read | no |
 | `review.memory` | Remembered notes that are double, end soon or lost their project. |  | read | no |
 | `review.reminders` | Which reminders get done, put off or closed, and which to drop. |  | read | no |
 | `review.weekly` | Build a weekly review of local goals, commitments, waiting replies, renewals, captures, watchers and calendar. | `on` | read | no |

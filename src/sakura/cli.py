@@ -116,6 +116,8 @@ from .cli_tasks import (
 
 # parser construction
 
+argparse._ = str  # type: ignore[attr-defined]  # there are no translations, and looking for them took thousands of files at every start
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = Parser(

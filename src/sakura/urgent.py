@@ -2,12 +2,14 @@
 
 import re
 
+from .later import Pattern
+
 _HAS = r"\b(?:has|have|having|had|got|gets|has had) (?:just )?(?:a|an) (?:\w+ )?"
 _IS = r"\b(?:is|are|am|'s|'m|'re|was|started|someone|somebody|baby|child) (?:\w+ )?"
 _FELL = r"(?:passed out|fainted|collapsed)"
 # What it is, in the words of the library, how it is said, and what first aid teaches for it. Compared on 30 December 2026 with what these publish: American Heart Association
 # (choking and babies 2025, first aid and drowning 2024), NHS and gov.uk (poison, bleach, fainting), Mayo Clinic (electricity, bleeding), Red Cross (bleeding, seizure), WHO (snakebite), ASCIA (allergy).
-DANGERS = tuple((topic, re.compile(said, re.I), rule) for topic, said, rule in (
+DANGERS = tuple((topic, Pattern(said, re.I), rule) for topic, said, rule in (
     ("choking", _IS + r"choking\b|\bchok(?:es|ed) on\b",
      "Let them cough while they can. If they cannot: five firm blows between the shoulder blades, then five abdominal thrusts, in turn. For a baby under one year: five back blows, then five chest thrusts with the heel of one hand, never the belly. If they go limp: CPR."),
     ("CPR", r"\b(?:do|give|perform|start) cpr\b|\b(?:not|stopped|isn't|barely|hardly) (?:\w+ )?breath(?:e|ing)\b|" + _HAS + r"cardiac arrest\b",
@@ -36,7 +38,7 @@ DANGERS = tuple((topic, re.compile(said, re.I), rule) for topic, said, rule in (
      "Tilt the head back and see for ten seconds whether they breathe normally. If they do, lay them on their side. If not, or if you are not sure: CPR."),
 ))
 # Whoever tells a story, or only wants to know, is not in danger.
-PAST = re.compile(r"\b(?:yesterday|last (?:night|week|month|year|\w+day)|years? ago|months? ago|weeks? ago|once|movie|film|book|story|novel|poem|history|remind me|course|training|class)\b", re.I)
+PAST = Pattern(r"\b(?:yesterday|last (?:night|week|month|year|\w+day)|years? ago|months? ago|weeks? ago|once|movie|film|book|story|novel|poem|history|remind me|course|training|class)\b", re.I)
 # The number for an ambulance, looked up for these places on 30 December 2026. Everywhere else none is named.
 AMBULANCE = {"Asia/Kathmandu": "102", "Asia/Katmandu": "102", "Asia/Kolkata": "112", "Europe/London": "999", "Australia/Sydney": "triple zero", "Australia/Melbourne": "triple zero", "Pacific/Auckland": "111",
              **dict.fromkeys(("America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "America/Vancouver"), "911"),

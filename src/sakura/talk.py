@@ -21,6 +21,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from .later import Pattern
 from . import alarm, asked, atdesk, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
@@ -45,54 +46,54 @@ from .urgent import call_first, danger
 from .terminal import clean
 
 GREETINGS = {"hey", "hi", "hei", "hello", "ok", "okay", "he", "a", "yo", "key", "say"}
-STOP = re.compile(r"(?:please )?(?:stop(?: it| that| now| there| talking| speaking| please)?|stopping|stopped|(?:be |keep )?quiet|shut up|enough|that'?s enough|hush|silence|cancel(?: that| it)?|never ?mind)")
-BYE = re.compile(r"(?:ok(?:ay)? )?(?:good ?bye|bye(?: bye)?|that'?s all|that is all|that will be all|stop listening|go to sleep|good ?night(?: sakura)?)(?: thanks?| thank you| for now)?")
-YES = re.compile(r"(?:oh )?(?:yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do it|confirm|confirmed|please do|that'?s right)(?: (?:yes|please|sure|ok|okay|go ahead|do it|do that|that'?s right|correct|go for it|thank you|thanks))*")
-NO = re.compile(r"(?:no|nope|nah|don'?t|do not|stop|cancel|never ?mind|wait|wrong|not now|hold on)\b.*")
-AGAIN = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:say (?:that|it) again|repeat(?: that| it)?|what did you say|pardon|come again)(?: please)?")
-MORE = re.compile(r"(?:please )?(?:go on|carry on|read on|continue|the rest|read (?:me )?the rest|tell me more|and the rest)(?: please)?")
-ASKED = re.compile(r"(?:and |so )?(?:who|whom|what|where|which|whose)\b.*\?$", re.IGNORECASE)  # "Who is it to?" is finished, although it ends like half a sentence
-HANGS = re.compile(r"(?<!\b[b-z][ -])\b(?:to|the|a|an|and|or|my|of|because)$")  # but not "S-U-N-I-T-A"
-FILLERS = re.compile(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
+STOP = Pattern(r"(?:please )?(?:stop(?: it| that| now| there| talking| speaking| please)?|stopping|stopped|(?:be |keep )?quiet|shut up|enough|that'?s enough|hush|silence|cancel(?: that| it)?|never ?mind)")
+BYE = Pattern(r"(?:ok(?:ay)? )?(?:good ?bye|bye(?: bye)?|that'?s all|that is all|that will be all|stop listening|go to sleep|good ?night(?: sakura)?)(?: thanks?| thank you| for now)?")
+YES = Pattern(r"(?:oh )?(?:yes|yeah|yep|yup|sure|ok|okay|correct|go ahead|do it|confirm|confirmed|please do|that'?s right)(?: (?:yes|please|sure|ok|okay|go ahead|do it|do that|that'?s right|correct|go for it|thank you|thanks))*")
+NO = Pattern(r"(?:no|nope|nah|don'?t|do not|stop|cancel|never ?mind|wait|wrong|not now|hold on)\b.*")
+AGAIN = Pattern(r"(?:(?:can|could) you )?(?:please )?(?:say (?:that|it) again|repeat(?: that| it)?|what did you say|pardon|come again)(?: please)?")
+MORE = Pattern(r"(?:please )?(?:go on|carry on|read on|continue|the rest|read (?:me )?the rest|tell me more|and the rest)(?: please)?")
+ASKED = Pattern(r"(?:and |so )?(?:who|whom|what|where|which|whose)\b.*\?$", re.IGNORECASE)  # "Who is it to?" is finished, although it ends like half a sentence
+HANGS = Pattern(r"(?<!\b[b-z][ -])\b(?:to|the|a|an|and|or|my|of|because)$")  # but not "S-U-N-I-T-A"
+FILLERS = Pattern(r"\b(?:um+|uh+|er+m*|hmm+)\b[,.]? ?", re.I)
 ANSWER_WITHIN = 12.0
 SAID_EARLY = 2.5  # after a yes that came too soon, nobody should sit in silence
 # Said in just these words, these run at once, like a key on the keyboard: each is harmless, seen or heard right away, and taken back by saying the opposite.
 AT_ONCE = ("player.control", "sound.set_volume", "sound.step", "sound.mute", "screen.set_brightness", "screen.set_theme", "screen.set_size", "screen.lock", "screen.shot", "camera.photo", "windows.arrange", "focus.quiet", "focus.loud", "power.stay")
-OPEN = re.compile(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
+OPEN = Pattern(r"(?:please )?(?:open|start|launch)(?: up)?(?: the)?(?: program| app)? (?P<program>[\w .+-]{2,40}?)(?: app| program)?(?: please)?")
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15, "twenty": 20,
            "twenty five": 25, "twenty-five": 25, "thirty": 30, "forty": 40, "forty five": 45, "forty-five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "half an": 0.5}
 # While an alarm rings. Somebody who has just woken up does not say "stop the alarm", and calls nobody by name.
-ALARM_OFF = re.compile(r"(?:ok(?:ay)? |please |alright |all right )?(?:(?:turn|switch|shut) (?:it|that|this|that thing)(?: alarm)? off|(?:turn|switch|shut) off(?: it| that)?|stop ringing|make it stop|off)(?: now)?(?: please)?")
-ALARM_LATER = re.compile(r"(?:ok(?:ay)? |please )?(?:snooze(?: it| that)?(?: for)?(?: (?P<a>\w+)(?: more)? minutes?)?|(?:just |give me |only )?(?P<b>\w+)(?: more)? minutes?(?: more| longer)?|(?:again |wake me(?: up)?(?: again)? |ring(?: again)? )in (?P<c>\w+) minutes?|(?:let me sleep|not yet|later)(?: please)?)(?: please)?")
+ALARM_OFF = Pattern(r"(?:ok(?:ay)? |please |alright |all right )?(?:(?:turn|switch|shut) (?:it|that|this|that thing)(?: alarm)? off|(?:turn|switch|shut) off(?: it| that)?|stop ringing|make it stop|off)(?: now)?(?: please)?")
+ALARM_LATER = Pattern(r"(?:ok(?:ay)? |please )?(?:snooze(?: it| that)?(?: for)?(?: (?P<a>\w+)(?: more)? minutes?)?|(?:just |give me |only )?(?P<b>\w+)(?: more)? minutes?(?: more| longer)?|(?:again |wake me(?: up)?(?: again)? |ring(?: again)? )in (?P<c>\w+) minutes?|(?:let me sleep|not yet|later)(?: please)?)(?: please)?")
 SNOOZED = 10  # minutes, like the first button of the pop-up
 FAR = 14.0  # decibels: about five times as far away
 LONG = {"half an hour": "30 minutes", "an hour and a half": "90 minutes", "one and a half hours": "90 minutes", "two hours": "120 minutes", "an hour": "60 minutes", "one hour": "60 minutes"}
-LEVEL = re.compile(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:(?:the|a|that) )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
+LEVEL = Pattern(r"(?:please )?(?:(?:turn|set|put|change|bring) )?(?:(?:the|a|that) )?(?P<what>volume|sound|brightness|screen)(?: up| down)?(?: to| at)? (?P<n>\d{1,3}|[a-z]+(?:[ -]five)?)(?: per ?cent)?(?: please)?")
 _A_BIT = r"(?: (?:a (?:little|bit|little bit)|slightly))?"
-BRIGHTER = re.compile(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen )?brightness (?:(?P<up>up)|down)|(?:(?P<up2>up)|down) (?:the |my )?(?:screen )?brightness)|make (?:the |my )?(?:screen|display|it){_A_BIT} (?:(?P<up3>brighter)|darker|dimmer)|dim (?:the |my )?(?:screen|display)){_A_BIT}(?: please)?")
-TIMER = re.compile(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
-UNDO = re.compile(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
-WRONG = re.compile(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
-ONLY_THAT = re.compile(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
-EVERY_TIME = re.compile(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
+BRIGHTER = Pattern(rf"(?:please )?(?:(?:turn|bring) (?:(?:the |my )?(?:screen )?brightness (?:(?P<up>up)|down)|(?:(?P<up2>up)|down) (?:the |my )?(?:screen )?brightness)|make (?:the |my )?(?:screen|display|it){_A_BIT} (?:(?P<up3>brighter)|darker|dimmer)|dim (?:the |my )?(?:screen|display)){_A_BIT}(?: please)?")
+TIMER = Pattern(r"(?:please )?(?:(?:set|start|make) )?(?:a |the )?(?:timer (?:for |of )?(?P<n>[\w -]+?)[ -](?P<u>minute|hour)s?|(?P<n2>[\w -]+?)[ -](?P<u2>minute|hour)s? timer)(?: please)?")
+UNDO = Pattern(r"(?:(?:oh|no|oops|sorry|wait|actually) )*(?:please )?(?:undo|take back)(?: (?:that|it|this|the last (?:one|change|thing)|what you just did))?(?: please)?|(?:please )?take (?:that|it) back(?: please)?")
+WRONG = Pattern(r"(?:oh )?(?:no|nope)(?: no)*(?: (?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant)))?(?: sorry)?|(?:that'?s|that is) (?:wrong|not right|not what i (?:said|meant))|not that|wrong")
+ONLY_THAT = Pattern(r"(?:no )?(?:only|just)(?= \w)(?: (?:the|this|that))?(?: next)?(?: (?:one|time))?|(?:only |just )?(?:the next (?:one|time)|this (?:one|time)|that (?:one|day)|once)(?: please)?|(?:only|just) (?:this|that) (?:one|time) please")
+EVERY_TIME = Pattern(r"(?:every ?time|every (?:single )?(?:one|time)|all(?: of (?:them|it))?|all the times|everything|the whole (?:thing|series))(?: please)?")
 DONE_AT_ONCE = {"reminder.set", "reminder.move", "reminder.cancel", "calendar.add_event", "calendar.move", "calendar.cancel", "time.later", "money.spent", "todo.board_add", "todo.board_done", "records.add", "records.log", "records.edit", "records.close", "wellbeing.add", "time.every", "time.not_every", "voice.set", "focus.start", "focus.stop", "contacts.edit"}  # without a yes before, so that a "no" after it takes it back
-NOTHING = re.compile(r"(?:no|nope|nah|no thanks|no thank you|nothing|never ?mind|that'?s all|that is all|it'?s (?:fine|ok(?:ay)?|good))(?: sakura)?")
-OFFERS = re.compile(r"(?i)\b(?:want me to|shall i|should i|would you like|do you want) [^?.!]*\?\s*$")
-LEFT = re.compile(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
-ABOUT = re.compile(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
-CANNOT = re.compile(r"what (?:can(?:not|'t) you|can you not|are you not able to|are you unable to) do|what are your limits")
+NOTHING = Pattern(r"(?:no|nope|nah|no thanks|no thank you|nothing|never ?mind|that'?s all|that is all|it'?s (?:fine|ok(?:ay)?|good))(?: sakura)?")
+OFFERS = Pattern(r"(?i)\b(?:want me to|shall i|should i|would you like|do you want) [^?.!]*\?\s*$")
+LEFT = Pattern(r"how (?:much time|long|many minutes) (?:is|are|do i have) (?:left|remaining)|how (?:much time|long|many minutes) (?:is|are|do i have) ?(?:left|remaining)?(?: (?:left|remaining))?(?: (?:on|for|of) (?:the|my) timer)")
+ABOUT = Pattern(r"(?:what (?:can|could) you do(?: for me)?|what are you able to do|what do you do|help(?: me)?)")
+CANNOT = Pattern(r"what (?:can(?:not|'t) you|can you not|are you not able to|are you unable to) do|what are your limits")
 LIMITS = (
     "I do not send mail: I write it, and you press send. I do not pay, and I do not buy anything. "
     "I hear spoken English only, though I can say things in Nepali. For things from the internet you decide what I may look up. "
     "And whatever deletes or changes something important waits for your yes."
 )
-SLOWLY = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:(?:say|repeat|read) (?:that|it)(?: again)?(?: a (?:bit|little))?|once more|again)(?: but)?(?: a (?:bit|little))? (?:slower|more slowly|slowly)(?: please)?")
-WORN_OUT = re.compile(r"i(?:'m| am)(?: feeling)?(?: (?:so|very|really|a bit|a little|quite|just|pretty|too))* (?P<how>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight| right now| now)?|i feel(?: (?:so|very|really|a bit|a little|quite))* (?P<how2>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight)?")
-SAD = re.compile(r"i(?:'m| am| feel| am feeling|'m feeling)(?: (?:so|very|really|a bit|a little|quite|just|pretty|kind of))* (?:sad|down|low|lonely|unhappy|miserable)(?: today| tonight| right now| now)?")
-THAT_TIMER = re.compile(r"(?:please )?(?:cancel|stop|turn off|delete|end) the (?:(?P<name>.+?) (?:one|timer)|timer for the (?P<name2>.+?))(?: please)?")
-THANKS = re.compile(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
-WHO = re.compile(r"who are you|what are you|what is your name|what's your name|are you there|how are you(?: doing)?(?: today)?")
-MORNING = re.compile(r"good morning")
+SLOWLY = Pattern(r"(?:(?:can|could) you )?(?:please )?(?:(?:say|repeat|read) (?:that|it)(?: again)?(?: a (?:bit|little))?|once more|again)(?: but)?(?: a (?:bit|little))? (?:slower|more slowly|slowly)(?: please)?")
+WORN_OUT = Pattern(r"i(?:'m| am)(?: feeling)?(?: (?:so|very|really|a bit|a little|quite|just|pretty|too))* (?P<how>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight| right now| now)?|i feel(?: (?:so|very|really|a bit|a little|quite))* (?P<how2>tired|exhausted|sleepy|worn out|stressed(?: out)?)(?: today| tonight)?")
+SAD = Pattern(r"i(?:'m| am| feel| am feeling|'m feeling)(?: (?:so|very|really|a bit|a little|quite|just|pretty|kind of))* (?:sad|down|low|lonely|unhappy|miserable)(?: today| tonight| right now| now)?")
+THAT_TIMER = Pattern(r"(?:please )?(?:cancel|stop|turn off|delete|end) the (?:(?P<name>.+?) (?:one|timer)|timer for the (?P<name2>.+?))(?: please)?")
+THANKS = Pattern(r"(?:ok(?:ay)? |great |perfect |good )?(?:thanks|thank you)(?: (?:very much|so much|a lot))?")
+WHO = Pattern(r"who are you|what are you|what is your name|what's your name|are you there|how are you(?: doing)?(?: today)?")
+MORNING = Pattern(r"good morning")
 ABILITIES = (
     "I keep your calendar, reminders, alarms, lists, expenses, contacts and notes, and undo what went wrong. "
     "I open programs, switch windows, set volume, music, Wi-Fi and do not disturb, and find, unpack and tidy files. "
@@ -134,7 +135,7 @@ def words(text: str) -> str:
 
 
 # Slips of the recogniser that can only mean one thing. Whatever could mean two is left for the model, which asks.
-SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
+SLIPS = tuple((Pattern(pattern, re.I), right) for pattern, right in (
     (r"\bto morrow\b", "tomorrow"),
     (r"^say it's (?:slower|lower)(?=[.!]?$)", "Say it slower"),
     (r"^how long\? until\b", "How long until"),
@@ -148,26 +149,26 @@ SLIPS = tuple((re.compile(pattern, re.I), right) for pattern, right in (
 ))
 
 
-ON_OFF = re.compile(r"(?:turn|switch) (?:it|that)(?: back)? (?P<way>on|off)(?: again| now)?(?: please)?")  # right after do not disturb, or after "mute"
+ON_OFF = Pattern(r"(?:turn|switch) (?:it|that)(?: back)? (?P<way>on|off)(?: again| now)?(?: please)?")  # right after do not disturb, or after "mute"
 # When the computer is about to go off, these keep it on. "Be quiet" does not.
-CALL_OFF = re.compile(r"(?:(?:oh|no|wait|please|sorry|actually) )*(?:no|wait|hold on|abort|don'?t|do not|(?:don'?t|do not) (?:do (?:it|that)|restart|shut (?:it )?down|turn (?:it )?off)|stop(?: it| that| now)?|(?:cancel|stop|abort)(?: (?:that|it|the (?:shut ?down|restart|reboot)))?|never ?mind|(?:leave|keep) (?:it|the computer) on|stay on)(?: please| now| again)?")
-PLAY = re.compile(r"(?:(?:and|now|then|and now|and then) )?play (?:me )?(?P<what>(?!(?:it|this|that|them|these|those|one|again)\b|(?:the |a |my )?(?:next|previous|last|video|film|movie|game)\b).+)")
+CALL_OFF = Pattern(r"(?:(?:oh|no|wait|please|sorry|actually) )*(?:no|wait|hold on|abort|don'?t|do not|(?:don'?t|do not) (?:do (?:it|that)|restart|shut (?:it )?down|turn (?:it )?off)|stop(?: it| that| now)?|(?:cancel|stop|abort)(?: (?:that|it|the (?:shut ?down|restart|reboot)))?|never ?mind|(?:leave|keep) (?:it|the computer) on|stay on)(?: please| now| again)?")
+PLAY = Pattern(r"(?:(?:and|now|then|and now|and then) )?play (?:me )?(?P<what>(?!(?:it|this|that|them|these|those|one|again)\b|(?:the |a |my )?(?:next|previous|last|video|film|movie|game)\b).+)")
 SOON_OFF = timedelta(minutes=3)
 SCRAPS = 8.0  # decibels below the voice of who speaks with her: over music that is what is left of a song
-CUT_NAME = re.compile(r"(?:hey )?\w?(?P<end>[a-z]{3}),\s+(?=\w)", re.I)
-A_LITTLE = re.compile(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
-ASKS_NICELY = re.compile(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
+CUT_NAME = Pattern(r"(?:hey )?\w?(?P<end>[a-z]{3}),\s+(?=\w)", re.I)
+A_LITTLE = Pattern(r"(?<=\w) (?:just )?a (?:little|bit|tad)(?: bit)?(?: more)?(?=[.!?]*$)|(?<=it )a (?:little|bit) (?=louder|quieter)|^a (?:little|bit) (?=louder|quieter)", re.I)  # one step is a little
+ASKS_NICELY = Pattern(r"^(?:so |ok(?:ay)?,? )?(?:can|could|would|will) you (?:please |just |quickly )*(?=\w)", re.I)  # "can you lock the screen" wants it locked
 
 
 # "Six thirty" arrives as 6.30. It is a clock after these words or before those, and not where money or amounts are spoken of.
-DOTTED = re.compile(r"(?:(?<=\bat )|(?<=\bfor )|(?<=\bfrom )|(?<=\bto )|(?<=\buntil )|(?<=\btill )|(?<=\bbefore )|(?<=\bafter )|(?<=\baround )|(?<=\bmake it ))([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\d)|\b([01]?\d|2[0-3])\.([0-5]\d)(?= ?(?:[ap]\.?m\b|tomorrow|today|tonight|in the (?:morning|afternoon|evening)|o'clock))", re.I)
-AMOUNTS = re.compile(r"[$€£%]|\b(?:percent|per cent|dollars?|euros?|pounds?|rupees|rs|npr|kilos?|kilograms?|kg|kilomet\w+|km|miles?|met(?:er|re)s?|lit(?:er|re)s?|degrees?|million|billion|spent|paid|pay|costs?|price|owes?|lent|divided|times|plus|minus|multipl\w+|convert|version|gigabytes?|average)\b", re.I)
+DOTTED = Pattern(r"(?:(?<=\bat )|(?<=\bfor )|(?<=\bfrom )|(?<=\bto )|(?<=\buntil )|(?<=\btill )|(?<=\bbefore )|(?<=\bafter )|(?<=\baround )|(?<=\bmake it ))([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\d)|\b([01]?\d|2[0-3])\.([0-5]\d)(?= ?(?:[ap]\.?m\b|tomorrow|today|tonight|in the (?:morning|afternoon|evening)|o'clock))", re.I)
+AMOUNTS = Pattern(r"[$€£%]|\b(?:percent|per cent|dollars?|euros?|pounds?|rupees|rs|npr|kilos?|kilograms?|kg|kilomet\w+|km|miles?|met(?:er|re)s?|lit(?:er|re)s?|degrees?|million|billion|spent|paid|pay|costs?|price|owes?|lent|divided|times|plus|minus|multipl\w+|convert|version|gigabytes?|average)\b", re.I)
 
 
 # "Twelve hundred" arrives as $1,200, "twenty five thousand" as $25,000 and "three fifty" as $3.50, with and without the word dollars. $300 is mostly meant so.
-ROUND = re.compile(r" ?\$ ?(?:(?P<much>[1-9]\d{0,2}(?:,\d{3})*,?\d00)|(?P<n>[1-9])\.(?P<m>[1-9][05]))\b(?![,.]\d)")
+ROUND = Pattern(r" ?\$ ?(?:(?P<much>[1-9]\d{0,2}(?:,\d{3})*,?\d00)|(?P<n>[1-9])\.(?P<m>[1-9][05]))\b(?![,.]\d)")
 # "Stop." alone and short is often misheard. Only while she speaks or thinks, when nothing else can be meant.
-LIKE_STOP = re.compile(r"(?:start|start then|start it|sta?p+(?:e[nd]|ing)?|stopen|stop then|stop him|stopped|top it|stob)")
+LIKE_STOP = Pattern(r"(?:start|start then|start it|sta?p+(?:e[nd]|ing)?|stopen|stop then|stop him|stopped|top it|stob)")
 
 
 def in_rupees(text: str) -> tuple[str, str]:
@@ -189,14 +190,14 @@ def in_rupees(text: str) -> tuple[str, str]:
 
 
 _SMALL = r"(?:i|i'm|i've|is|are|was|do|does|did|can|could|would|will|what|what's|when|where|who|how|the|a|an|my|to|in|on|at|for|put|add|set|remind me|we|it|it's|there|that|this|of|with)"
-AGAIN_AND_AGAIN = re.compile(rf"\b({_SMALL}(?: [a-z']+){{0,3}}?)(?:,? \1\b)+", re.I)  # "I need to, I need to", "the the". Not "had had", nor the digits of a telephone number
-DOUBLED = re.compile(r"(?:that|it|is|do|on)", re.I)  # "the one that that shop sells", "what it is is"
+AGAIN_AND_AGAIN = Pattern(rf"\b({_SMALL}(?: [a-z']+){{0,3}}?)(?:,? \1\b)+", re.I)  # "I need to, I need to", "the the". Not "had had", nor the digits of a telephone number
+DOUBLED = Pattern(r"(?:that|it|is|do|on)", re.I)  # "the one that that shop sells", "what it is is"
 _COUNT = r"(?:\d[\d:]*|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine|fifteen|thirty|forty|forty[ -]five))?)"
 _UNIT = r"(?: ?[ap]\.?m\b\.?| o'?clock| minutes?| hours?| days?)"
 _NO = r",? (?:(?:oh |uh )?no,?(?: wait,?| sorry,?| make (?:that|it)| i mean,?)?|sorry,?(?: i mean,?)?|i mean,?|make that|or rather) "
-CORRECTED = re.compile(rf"\b(?P<old>{_COUNT})(?P<unit>{_UNIT})?{_NO}(?P<new>{_COUNT})(?P<unit2>{_UNIT})?(?![\w:])(?! (?:hundred|thousand|lakh))", re.I)
-OTHER_DAY = re.compile(rf"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day{_NO}(?=(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b)", re.I)
-LEAD = re.compile(r"^(?:(?:hey|well|so|okay|ok|right|alright|now|yeah),? )+(?=(?:what|when|where|who|how|is|are|do|did|can|could|remind|put|add|set|wake|delete|cancel|turn|note|show|tell|i need|i spent|i paid)\b)", re.I)
+CORRECTED = Pattern(rf"\b(?P<old>{_COUNT})(?P<unit>{_UNIT})?{_NO}(?P<new>{_COUNT})(?P<unit2>{_UNIT})?(?![\w:])(?! (?:hundred|thousand|lakh))", re.I)
+OTHER_DAY = Pattern(rf"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day{_NO}(?=(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b)", re.I)
+LEAD = Pattern(r"^(?:(?:hey|well|so|okay|ok|right|alright|now|yeah),? )+(?=(?:what|when|where|who|how|is|are|do|did|can|could|remind|put|add|set|wake|delete|cancel|turn|note|show|tell|i need|i spent|i paid)\b)", re.I)
 
 
 def as_meant(text: str) -> str:
@@ -237,7 +238,7 @@ def _is_name(word: str, name: str, greeted: bool) -> bool:
 
 # "Hey", as it arrives over music. After these the name has to be heard well, and "a sakura" is a tree.
 LIKE_HEY = frozenset("pay hay ay ey eh a k p hang hand ping hel hell".split())
-RUN_TOGETHER = re.compile(r"(?:hey|hei|hay|ae|ai|he|a|ten|in)(?=s)")  # "Aesakura, next song"
+RUN_TOGETHER = Pattern(r"(?:hey|hei|hay|ae|ai|he|a|ten|in)(?=s)")  # "Aesakura, next song"
 
 
 def _over_music(plain: list[str], name: str) -> int:
@@ -247,7 +248,7 @@ def _over_music(plain: list[str], name: str) -> int:
     return 1 if len(plain) > 1 and name[0] == "s" and plain[0] != "a" + name and _is_name(RUN_TOGETHER.sub("", plain[0], count=1), name, False) else 0
 
 
-NAME_OVER_MUSIC = re.compile(r"(?!insecure)\w{0,4}?s[aeiou]{1,2}[kc]h?[aeiou]{1,2}r[aeiou]{0,2}(?:th|t|h)?")  # also "Hey secureth"
+NAME_OVER_MUSIC = Pattern(r"(?!insecure)\w{0,4}?s[aeiou]{1,2}[kc]h?[aeiou]{1,2}r[aeiou]{0,2}(?:th|t|h)?")  # also "Hey secureth"
 NO_CALL = frozenset("the this that is are was were be been very more most not to so and or of your my his her our their for with it you we they feel keep make less".split())
 
 
@@ -298,10 +299,10 @@ def level(text: str) -> tuple[str, dict[str, Any]] | None:
     return ("screen.set_brightness" if match["what"] in ("brightness", "screen") else "sound.set_volume"), {"percent": percent}
 
 
-FOR_WHAT = re.compile(r"(?P<rest>.*\b(?:minute|hour)s?(?: timer)?) for (?:the |my )?(?P<name>[a-z][\w'-]*(?: [\w'-]+)?)")  # "... for the dal"
-NAMED = re.compile(r"(?P<lead>(?:please )?(?:set|start|make) (?:a |an |the )?)(?P<name>(?!an?\b|the\b|my\b|new\b|another\b|second\b|timer\b|kitchen\b)[a-z][\w'-]*) (?P<rest>timer (?:for|of) .+)")  # "set a rice timer for ten minutes"
-ANOTHER = re.compile(r"^(?:and |also |then )*(?:(?:set|start|make) )?(?:another|a second|one more|one)(?: (?:one|timer))?(?= for )")
-STILL = re.compile(r"how (?:long|much|many)\b.*\b(?:still|left|more|longer|remaining|need|needs|to go)\b.*")
+FOR_WHAT = Pattern(r"(?P<rest>.*\b(?:minute|hour)s?(?: timer)?) for (?:the |my )?(?P<name>[a-z][\w'-]*(?: [\w'-]+)?)")  # "... for the dal"
+NAMED = Pattern(r"(?P<lead>(?:please )?(?:set|start|make) (?:a |an |the )?)(?P<name>(?!an?\b|the\b|my\b|new\b|another\b|second\b|timer\b|kitchen\b)[a-z][\w'-]*) (?P<rest>timer (?:for|of) .+)")  # "set a rice timer for ten minutes"
+ANOTHER = Pattern(r"^(?:and |also |then )*(?:(?:set|start|make) )?(?:another|a second|one more|one)(?: (?:one|timer))?(?= for )")
+STILL = Pattern(r"how (?:long|much|many)\b.*\b(?:still|left|more|longer|remaining|need|needs|to go)\b.*")
 
 
 def _is_or_are(thing: str) -> str:
@@ -324,16 +325,16 @@ def named_timer(text: str, again: bool = False) -> tuple[int, str] | None:
     return None if minutes is None or name in NUMBERS else (minutes, name)
 
 
-OTHER_TIME = re.compile(r"(?:(?:no|wait|sorry|actually|oh|i meant) )*(?:(?:make|change|set) (?:it|that|the timer)(?: to| for)? )?(?P<n>[\w -]+?)(?: (?P<u>minute|hour)s?)?(?: instead)?(?: please)?")
+OTHER_TIME = Pattern(r"(?:(?:no|wait|sorry|actually|oh|i meant) )*(?:(?:make|change|set) (?:it|that|the timer)(?: to| for)? )?(?P<n>[\w -]+?)(?: (?P<u>minute|hour)s?)?(?: instead)?(?: please)?")
 
 
-MORE_TIME = re.compile(r"(?:please )?(?:add|give (?:it|me)|make it) (?:another )?(?P<n>[\w -]+?) (?:more )?(?P<u>minute|hour)s?(?: (?:more|longer|extra))?(?: (?:to|on|for) (?:the|my) timer)?(?: please)?|(?P<n2>[\w-]+(?: [\w-]+)?) more (?P<u2>minute|hour)s?(?: please)?|another (?P<n3>[\w -]+?) (?P<u3>minute|hour)s?(?: please)?")
-MORE_FOR = re.compile(r"(?:please )?(?:add|give) (?P<long>(?:[\w-]+ ){1,3}?(?:minute|hour)s?)(?: more)? (?:to|on|for) (?:the|my) (?P<name>[a-z][\w'-]*(?: [\w'-]+)?) timer(?: please)?")
-HOW_LONG_ON = re.compile(r"how (?:long|much time) (?:is |are |is it |is there )?(?:on|for) (?:the |my )?[\w' -]+?(?: timer)?")
-TIMER_WAITS = re.compile(r"(?:please )?(?:pause|hold|halt) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: for (?:the |my )?(?P<name2>[\w-]+))?(?: for now| now| please)*")
-TIMER_GOES_ON = re.compile(r"(?:please )?(?:(?:resume|continue|unpause|restart) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: again| now| please)*|start (?:the |my )?(?:(?P<name2>[\w-]+(?: [\w-]+)?) )?timer again(?: please)?|let (?:the|my) (?:(?P<name3>[\w-]+) )?timer (?:go on|run)(?: again)?)")
+MORE_TIME = Pattern(r"(?:please )?(?:add|give (?:it|me)|make it) (?:another )?(?P<n>[\w -]+?) (?:more )?(?P<u>minute|hour)s?(?: (?:more|longer|extra))?(?: (?:to|on|for) (?:the|my) timer)?(?: please)?|(?P<n2>[\w-]+(?: [\w-]+)?) more (?P<u2>minute|hour)s?(?: please)?|another (?P<n3>[\w -]+?) (?P<u3>minute|hour)s?(?: please)?")
+MORE_FOR = Pattern(r"(?:please )?(?:add|give) (?P<long>(?:[\w-]+ ){1,3}?(?:minute|hour)s?)(?: more)? (?:to|on|for) (?:the|my) (?P<name>[a-z][\w'-]*(?: [\w'-]+)?) timer(?: please)?")
+HOW_LONG_ON = Pattern(r"how (?:long|much time) (?:is |are |is it |is there )?(?:on|for) (?:the |my )?[\w' -]+?(?: timer)?")
+TIMER_WAITS = Pattern(r"(?:please )?(?:pause|hold|halt) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: for (?:the |my )?(?P<name2>[\w-]+))?(?: for now| now| please)*")
+TIMER_GOES_ON = Pattern(r"(?:please )?(?:(?:resume|continue|unpause|restart) (?:the |my )?(?:(?P<name>[\w-]+(?: [\w-]+)?) )?timer(?: again| now| please)*|start (?:the |my )?(?:(?P<name2>[\w-]+(?: [\w-]+)?) )?timer again(?: please)?|let (?:the|my) (?:(?P<name3>[\w-]+) )?timer (?:go on|run)(?: again)?)")
 TO_DO_LIST = {"to do", "to-do", "todo", "task", "tasks"}
-TIMER_OFF = re.compile(r"(?:please )?(?:stop|cancel|end|turn off|switch off|delete) (?:the|my) timer(?: please)?")
+TIMER_OFF = Pattern(r"(?:please )?(?:stop|cancel|end|turn off|switch off|delete) (?:the|my) timer(?: please)?")
 
 
 def more_time(text: str) -> int | None:
@@ -372,31 +373,31 @@ def _told(moment: str) -> str:
 
 
 # "No, at ten" and "yes, but on Friday": not this, but something else. It is a no, and the rest is a request of its own, with a question of its own.
-_LEADS = re.compile(r"^(?:(?:no|nope|nah|yes|yeah|okay|ok|sure|wait|sorry|actually|but|and|oh|well|please|hold on|i said|i meant|rather) )+")
-_AND = re.compile(r"(?:oh |yes |yeah |okay |ok )*and (?!(?:yes|yeah|no|so|then|that|this|it|he|she|they|i|we|you|there|what|why|how|who|when|where)\b)\S+(?: \S+){0,3}")  # "and milk too"
-_ALSO = re.compile(r"(?:oh |okay |ok )*and (?:also |then )?(?:remind me|put|add|set|invite|tell|write|send|call) .*\b(?:it|that|him|her|them|before|after|then|there)\b.*")  # "and remind me an hour before it"
-_INSTEAD = re.compile(r"(?:oh |no |sorry |wait )*(?:actually|i mean|i meant|no wait|correction)(?: \S+){3,}")  # "actually her birthday is the sixth"
-AMENDS = re.compile(
+_LEADS = Pattern(r"^(?:(?:no|nope|nah|yes|yeah|okay|ok|sure|wait|sorry|actually|but|and|oh|well|please|hold on|i said|i meant|rather) )+")
+_AND = Pattern(r"(?:oh |yes |yeah |okay |ok )*and (?!(?:yes|yeah|no|so|then|that|this|it|he|she|they|i|we|you|there|what|why|how|who|when|where)\b)\S+(?: \S+){0,3}")  # "and milk too"
+_ALSO = Pattern(r"(?:oh |okay |ok )*and (?:also |then )?(?:remind me|put|add|set|invite|tell|write|send|call) .*\b(?:it|that|him|her|them|before|after|then|there)\b.*")  # "and remind me an hour before it"
+_INSTEAD = Pattern(r"(?:oh |no |sorry |wait )*(?:actually|i mean|i meant|no wait|correction)(?: \S+){3,}")  # "actually her birthday is the sixth"
+AMENDS = Pattern(
     r"(?:(?:move|push|shift|bring|put) (?:it|that|this) (?:to|by|forward|back|on)|at|on|for|to|with|in|by|not (?:at|on|for|to|with|in|the|today|tomorrow)|only|just|also|plus|(?:take|leave) (?:out .+|.+ (?:off|out)(?: again)?)$|remove|drop|make (?:it|that|them)|change|call it|name it|without|add|it'?s|it is|it should|(?:it|that) (?:was|got|has been|will be)\b(?=.*(?:\d|\bmoved|\bchanged|\binstead|\bcancell?ed|day\b|\btomorrow|\bhundred|\bthousand))|today|tomorrow|tonight|next|the (?:next|other|first|second|last)"
     r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d[\d:.,]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|fifteen|twenty|thirty|forty|fifty|a hundred|half|quarter)\b.*")
 # A no with something after it that was not understood, such as "no, it can" for "no, at ten". "No, thanks" is only a no.
-NOT_THIS = re.compile(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
-_REWORDED = re.compile(r"(?:(?:now|please|and|but|no|okay|ok|can you|could you) )*(?:(?:make|write|put|translate|say|change|rewrite|turn|do|try|shorten|give|add|leave) (?:me )?(?:it|that|this|them)\b|(?:a (?:bit|little) )?(?:shorter|longer|again|more|less|simpler|nicer|friendlier)\b|in (?:nepali|english)\b)")
+NOT_THIS = Pattern(r"(?:oh )?(?:no|nope|nah)(?: no)* (?!no\b|yes\b|thanks?\b|stop\b|cancel\b|leave\b|forget\b|never ?mind\b|don'?t\b|do not\b|not now\b|later\b|please\b|it'?s (?:fine|ok|okay|good)\b|sakura\b).+|(?:no )?(?:that'?s|that is|it'?s) (?:wrong|not right|not it|not what i (?:said|meant))|wrong")
+_REWORDED = Pattern(r"(?:(?:now|please|and|but|no|okay|ok|can you|could you) )*(?:(?:make|write|put|translate|say|change|rewrite|turn|do|try|shorten|give|add|leave) (?:me )?(?:it|that|this|them)\b|(?:a (?:bit|little) )?(?:shorter|longer|again|more|less|simpler|nicer|friendlier)\b|in (?:nepali|english)\b)")
 GO_ON = "The rest is on the screen. Say go on, and I read it."
 STILL_MORE = "Shall I go on?"
 # While she waits for a yes: all of it once more, and not "yes, or no?".
-READS_IT = re.compile(r"(?:please |can you |could you )?read (?:it|that|this)(?: out)?(?: (?:aloud|loud|out loud))?(?: to me)?(?: again| once more)?(?: please)?|what (?:does it say|is in it|is the text|will it say)|who is (?:it|that) (?:to|for)|when is (?:it|that)(?: for)?")
-WHAT = re.compile(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| it)?|once more|again|what was that|what did you say|come again)(?: please)?")
+READS_IT = Pattern(r"(?:please |can you |could you )?read (?:it|that|this)(?: out)?(?: (?:aloud|loud|out loud))?(?: to me)?(?: again| once more)?(?: please)?|what (?:does it say|is in it|is the text|will it say)|who is (?:it|that) (?:to|for)|when is (?:it|that)(?: for)?")
+WHAT = Pattern(r"(?:sorry|what|pardon|say (?:that|it) again|repeat(?: that| it)?|once more|again|what was that|what did you say|come again)(?: please)?")
 
 
 # What somebody can or cannot do, said while a plan waits for a yes: "I only have time in the afternoon". A yes after it would be to the wrong plan.
-CONSTRAINT = re.compile(
+CONSTRAINT = Pattern(
     r"(?:but |well |hmm |oh |sorry )*(?:i (?:only|just) (?:have|want|need|work|meant)\b.*|(?:i|we) (?:(?:can't|cannot|can not)(?! make it)|won't be|am not|are not|am busy|don't have (?:time|that)|do not have time|have to be|need to be|would rather|prefer|have no time|already have)\b.*"
     r"|(?:i'd|we'd) rather\b.*|(?:i'm|we're) (?:not (?!sure)|busy|only|away|at work|asleep)\b.*|(?:that's|that is|it's|it is|this is)? ?(?:way |a bit |much |far )?too (?:early|late|long|short|soon|much|many|expensive|loud|quiet)\b.*"
     r"|not (?:so|that|too) (?:early|late|long|short|soon|much|many|loud)\b.*|(?:the |in the )?(?:mornings?|afternoons?|evenings?) (?:is|are|would be|works?|suits?)\b.*)")
 # Without the words of the question: they would be looked up, too.
 NOT_DECLINED = "(What you proposed before this has no answer from me: I neither declined it nor agreed, and nothing of it is done. You will be asked to propose it again, so leave it out here.)"
-TOO_LOUD = re.compile(r"(?:that is|that's|it's|it is|this is|you're|you are|the (?:music|sound|video|volume) is)(?: way| a bit| much| far)? too (?P<how>loud|quiet|silent|low)(?: now)?")
+TOO_LOUD = Pattern(r"(?:that is|that's|it's|it is|this is|you're|you are|the (?:music|sound|video|volume) is)(?: way| a bit| much| far)? too (?P<how>loud|quiet|silent|low)(?: now)?")
 
 
 def said_events(text: str) -> bool:
@@ -404,9 +405,9 @@ def said_events(text: str) -> bool:
     return said.event(text, now) is not None or said.events(text, now) is not None
 
 
-OFF_THE_LIST = re.compile(r"(?:please )?(?:delete|cancel|remove|clear|turn off|switch off|drop) (?:(?:all of (?:them|those)|them all|all of it|everything)|(?P<named>(?:all (?:of )?(?:my |the )?|my )(?:reminders|alarms))|the (?P<nth>first|second|third|fourth|last)(?: one| alarm| reminder)?)(?: please)?")
-WHICH_REMINDERS = re.compile(r"(?:what|which) (?:reminders|alarms) (?:do i have|are set|are on|have i set)(?: now)?|(?:show|list|read)(?: me)? my (?:reminders|alarms)")
-HE_OWES = re.compile(r"(?:how much|what) does (?:he|she)(?: still)? owe me(?: now| still)?|does (?:he|she) still owe me(?: anything| money| something)?")
+OFF_THE_LIST = Pattern(r"(?:please )?(?:delete|cancel|remove|clear|turn off|switch off|drop) (?:(?:all of (?:them|those)|them all|all of it|everything)|(?P<named>(?:all (?:of )?(?:my |the )?|my )(?:reminders|alarms))|the (?P<nth>first|second|third|fourth|last)(?: one| alarm| reminder)?)(?: please)?")
+WHICH_REMINDERS = Pattern(r"(?:what|which) (?:reminders|alarms) (?:do i have|are set|are on|have i set)(?: now)?|(?:show|list|read)(?: me)? my (?:reminders|alarms)")
+HE_OWES = Pattern(r"(?:how much|what) does (?:he|she)(?: still)? owe me(?: now| still)?|does (?:he|she) still owe me(?: anything| money| something)?")
 
 
 def amends(text: str) -> bool:
@@ -421,14 +422,14 @@ def amends(text: str) -> bool:
     return bool(AMENDS.fullmatch(_LEADS.sub("", said))) and not YES.fullmatch(said)
 
 
-REQUESTS = re.compile(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell \w+ |invite |give me|email |mail |message |pick a|flip a|roll a|recommend |suggest |explain |calculate |summari[sz]e |log |order |book |look up |look for |change (?:the|my) |buy |check (?:my|the|if|whether) |i need an? |print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |remember (?:that|to|my|the|where|when) |every (?:day|morning|evening|week\w*|\w+day) |stop (?:telling|showing) me |stop the )")
-IT = re.compile(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?|(?:please )?(?:undo|take back) (?:it|that)(?: please)?")  # short, and still a request of its own
-MUSIC_OFF = re.compile(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
+REQUESTS = Pattern(r"(?:do i |did i |am i |have i |is there |are there |does \w+ owe |what|when|where|who|which|how|remind me|set an? |add |put |open |play |pause |cancel |delete |show me|read (?:me|my|the)|tell \w+ |invite |give me|email |mail |message |pick a|flip a|roll a|recommend |suggest |explain |calculate |summari[sz]e |log |order |book |look up |look for |change (?:the|my) |buy |check (?:my|the|if|whether) |i need an? |print |translate |convert |maximi[sz]e |minimi[sz]e |call |write |send |find |search |b?lock |knock |mute |unmute |turn |switch |start |close |wake me|shut |restart |schedule |save |take (?:a|an|another) |make (?:an?|the|my|this) |move (?:the|my) |rename |copy |remove |write down |note (?:down|that) |remember (?:that|to|my|the|where|when) |every (?:day|morning|evening|week\w*|\w+day) |stop (?:telling|showing) me |stop the )")
+IT = Pattern(r"(?:please )?(?:close|print|open|play|translate|copy|minimi[sz]e|maximi[sz]e) (?:it|this|that|them)(?: please| now)?|(?:please )?(?:un)?mute(?: please| now)?|(?:please )?(?:undo|take back) (?:it|that)(?: please)?")  # short, and still a request of its own
+MUSIC_OFF = Pattern(r"(?:please )?(?:stop|pause|stopped|paused|turn off) (?:the |this |that )?(?:music|song|video)(?: please| now)?")
 # What somebody did, for the records. "I think so" is none of these.
-TELLS = re.compile(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:called|texted|emailed|met|visited|cleaned|watered|washed|cooked|booked|ordered|sold|renewed|fixed|sent|returned|picked up)\b(?: \S+)+|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
-NEW = re.compile(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
-QUESTION = re.compile(r"(?:and |but |so )?(?:what|when|where|who|whose|which|why|how|is|are|was|were|do|does|did|am|have i|has)\b")
-ANSWERS = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i(?! need an?\b)|that|it)\b")  # somebody who begins like this speaks about the question
+TELLS = Pattern(r"i (?:must|can't make it|cannot make it|won't make it)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:read|spent|lent|took|paid|bought|finished|borrowed|owe|weigh|drank|ate|slept|went|did|ran|walked|need to|want to|have to)\b(?: \S+){2,}|i (?:just |also |have |already )*(?:called|texted|emailed|met|visited|cleaned|watered|washed|cooked|booked|ordered|sold|renewed|fixed|sent|returned|picked up)\b(?: \S+)+|(?:he|she|they) (?:has |have |just |also )*(?:gave|paid|returned|lent|owes?|borrowed)\b(?: \S+)+")
+NEW = Pattern(f"(?:{REQUESTS.pattern}|{TELLS.pattern})")
+QUESTION = Pattern(r"(?:and |but |so )?(?:what|when|where|who|whose|which|why|how|is|are|was|were|do|does|did|am|have i|has)\b")
+ANSWERS = Pattern(r"(?:yes|yeah|yep|yup|sure|ok|okay|no|nope|not|do(?! i\b)|don't|go|please|fine|right|correct|wait|well|i(?! need an?\b)|that|it)\b")  # somebody who begins like this speaks about the question
 
 
 def answer_of(text: str) -> bool | None:
@@ -439,33 +440,33 @@ def answer_of(text: str) -> bool | None:
     return True if YES.fullmatch(said) else None
 
 
-KEEPS = re.compile(r"(?:please )?(?:save|keep|store|put|write) (?:that|it|this|the (?:list|text|recipe|answer|plan|message|letter|poem)) (?:down )?(?:as|in|into|to) (?:a |an? new |the )?(?:text )?(?:file|document)(?: (?:called|named) (?P<name>[\w' -]{1,60}?))?(?: please)?")
-ALL_ON_LIST = re.compile(r"(?:please )?(?:put|add|write) (?:that|them|those|these|it|all(?: of (?:it|that|them|those))?|everything|(?:all )?the (?:ingredients|items|things))(?: all)? (?:on|to|onto) (?:my |the )?(?P<name>[\w' -]{2,40}?)(?: list)(?: please)?")
-NEEDED = re.compile(r"\b(?:needs?|recipe|ingredients?|cook|bake|buy|pack|bring|take with me)\b", re.I)  # a sentence is taken apart only when it was asked what to get
-_ITEM = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)]|\[ \])\s+(?:\[ \]\s+)?(?P<thing>\S.*?)\s*$", re.M)
-_ASKED_FOR = re.compile(r"^(?:please |can you |could you |hey |ok(?:ay)? )*(?:write|make|give|draft|tell|create|show|list|suggest)?(?: me| us)?(?: (?:a|an|the|some))?(?: (?:short|quick|simple|little|nice|good))* ")
-MEMO = re.compile(r"(?:please )?(?:(?:record|take|make|start|leave)(?: down)? (?:a |an |of |of a |another |the )?(?:new )?(?:voice |audio |spoken )?(?:memo|voice note|voice message)|take (?:a |this )?note(?: for me)?|(?:let me|i want to) record (?:something|a memo|a voice memo))(?: please| now)?")
+KEEPS = Pattern(r"(?:please )?(?:save|keep|store|put|write) (?:that|it|this|the (?:list|text|recipe|answer|plan|message|letter|poem)) (?:down )?(?:as|in|into|to) (?:a |an? new |the )?(?:text )?(?:file|document)(?: (?:called|named) (?P<name>[\w' -]{1,60}?))?(?: please)?")
+ALL_ON_LIST = Pattern(r"(?:please )?(?:put|add|write) (?:that|them|those|these|it|all(?: of (?:it|that|them|those))?|everything|(?:all )?the (?:ingredients|items|things))(?: all)? (?:on|to|onto) (?:my |the )?(?P<name>[\w' -]{2,40}?)(?: list)(?: please)?")
+NEEDED = Pattern(r"\b(?:needs?|recipe|ingredients?|cook|bake|buy|pack|bring|take with me)\b", re.I)  # a sentence is taken apart only when it was asked what to get
+_ITEM = Pattern(r"^\s*(?:[-*•]|\d{1,2}[.)]|\[ \])\s+(?:\[ \]\s+)?(?P<thing>\S.*?)\s*$", re.M)
+_ASKED_FOR = Pattern(r"^(?:please |can you |could you |hey |ok(?:ay)? )*(?:write|make|give|draft|tell|create|show|list|suggest)?(?: me| us)?(?: (?:a|an|the|some))?(?: (?:short|quick|simple|little|nice|good))* ")
+MEMO = Pattern(r"(?:please )?(?:(?:record|take|make|start|leave)(?: down)? (?:a |an |of |of a |another |the )?(?:new )?(?:voice |audio |spoken )?(?:memo|voice note|voice message)|take (?:a |this )?note(?: for me)?|(?:let me|i want to) record (?:something|a memo|a voice memo))(?: please| now)?")
 # The end of a memo or of a dictation: a sentence of its own.
 _THE_END = r"(?:(?:ok(?:ay)?|and)[,.]? )?(?:that's (?:all|it)|that is (?:all|it)|(?:stop|end|finish)(?: the)? (?:recording|dictation|dictating|memo|typing|writing|note)|end of (?:the )?(?:memo|dictation|note)|i'?m (?:done|finished))"
-ENDS = re.compile(rf"(?P<rest>|.*?[.!?,]\s+){_THE_END}(?: now| for now| sakura|, sakura)?[.!]*", re.I | re.S)
-DROPS = re.compile(r"(?:cancel|forget|drop|discard|throw away|never ?mind)(?: (?:it|that|this|the (?:recording|memo|note|dictation)))?")
-NEW_LINE = re.compile(r"(?:new|next) (?:line|paragraph)|(?:press |hit )?enter")
+ENDS = Pattern(rf"(?P<rest>|.*?[.!?,]\s+){_THE_END}(?: now| for now| sakura|, sakura)?[.!]*", re.I | re.S)
+DROPS = Pattern(r"(?:cancel|forget|drop|discard|throw away|never ?mind)(?: (?:it|that|this|the (?:recording|memo|note|dictation)))?")
+NEW_LINE = Pattern(r"(?:new|next) (?:line|paragraph)|(?:press |hit )?enter")
 SILENT = 20.0  # somebody thinks before the next sentence
 
 
-JUST_DID = re.compile(r"(?:and |so |wait |hey )*(?:what (?:did you (?:just |last )(?:do|change|say you did)|did you (?:do|change) (?:just now|there|last)|have you just (?:done|changed)|was (?:the|your) last (?:thing you did|change))|which change was the last)")
-TAKES_BACK = re.compile(r"(?:no |oh |sorry |wait |please )*(?:cancel|delete|remove|scrap|drop|erase) (?:that|it)(?: one)?(?: again)?(?: please)?")
+JUST_DID = Pattern(r"(?:and |so |wait |hey )*(?:what (?:did you (?:just |last )(?:do|change|say you did)|did you (?:do|change) (?:just now|there|last)|have you just (?:done|changed)|was (?:the|your) last (?:thing you did|change))|which change was the last)")
+TAKES_BACK = Pattern(r"(?:no |oh |sorry |wait |please )*(?:cancel|delete|remove|scrap|drop|erase) (?:that|it)(?: one)?(?: again)?(?: please)?")
 _ON_DAY = r"(?:on |for )?(?P<{}>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?"
-NO_ALARM = re.compile(
+NO_ALARM = Pattern(
     rf"(?:please )?(?:(?:skip|cancel|drop|turn off|switch off) (?:my |the )?(?P<a>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?: morning)?(?:'?s)? (?P<one>alarms?)"
     rf"|(?:skip|cancel|turn off|switch off) (?:my |the |all )?(?P<one2>alarms?) {_ON_DAY.format('b')}|no alarms? {_ON_DAY.format('c')}|(?:don'?t|do not) wake me(?: up)? {_ON_DAY.format('d')})(?: please)?")
-DAY_OFF = re.compile(
+DAY_OFF = Pattern(
     rf"(?:please )?(?:cancel|delete|remove|clear|skip|drop) (?:all )?(?:of )?(?:my |the )?(?:reminders {_ON_DAY.format('a')}|(?P<b>today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)'?s reminders)(?: please)?")
-WHICH_TIMERS = re.compile(r"(?:which|what|how many) timers (?:are (?:there|running|set|on|going|left)|do i have|have i set)(?: (?:now|right now|running|at the moment))*|(?:list|show(?: me)?|read(?: me)?|tell me) (?:all )?(?:my|the) timers|(?:is|are) (?:there )?any timers? (?:running|on|set|left)")
-NOTED_TODAY = re.compile(r"(?:what (?:did i note|have i noted)(?: down)? today|(?:what are |read(?: me)? |show(?: me)? )?(?:my |the )?notes (?:from|of) today)")
-VERSES = re.compile(r"\b(?:write|tell|give|make|recite|sing|read|compose|invent|another|say|want|hear)\b.*\b(?:poem|limerick|haiku|rhyme|verses?|lullaby)\b(?! (?:to|on|in) (?:the|my) )|\b(?:write|sing|compose|invent)\b.*\bsong\b", re.I)
-JOBS_ON = re.compile(r"(?:(?<=[.!?])|(?<=\n)|^)[ \t]*[^.!?\n]*\bsakura jobs on\b[^.!?\n]*(?:[.!?]+[\"'”`)]*|$)", re.I)  # "The timer is off, so run sakura jobs on."
-_BUT_OFF = re.compile(r"\s*(?:[,;:—–]|\s-)\s*(?:but|though|although|however|only|and|just|note|one thing|so|run|the timer|the reminder timer|sakura)\b", re.I)
+WHICH_TIMERS = Pattern(r"(?:which|what|how many) timers (?:are (?:there|running|set|on|going|left)|do i have|have i set)(?: (?:now|right now|running|at the moment))*|(?:list|show(?: me)?|read(?: me)?|tell me) (?:all )?(?:my|the) timers|(?:is|are) (?:there )?any timers? (?:running|on|set|left)")
+NOTED_TODAY = Pattern(r"(?:what (?:did i note|have i noted)(?: down)? today|(?:what are |read(?: me)? |show(?: me)? )?(?:my |the )?notes (?:from|of) today)")
+VERSES = Pattern(r"\b(?:write|tell|give|make|recite|sing|read|compose|invent|another|say|want|hear)\b.*\b(?:poem|limerick|haiku|rhyme|verses?|lullaby)\b(?! (?:to|on|in) (?:the|my) )|\b(?:write|sing|compose|invent)\b.*\bsong\b", re.I)
+JOBS_ON = Pattern(r"(?:(?<=[.!?])|(?<=\n)|^)[ \t]*[^.!?\n]*\bsakura jobs on\b[^.!?\n]*(?:[.!?]+[\"'”`)]*|$)", re.I)  # "The timer is off, so run sakura jobs on."
+_BUT_OFF = Pattern(r"\s*(?:[,;:—–]|\s-)\s*(?:but|though|although|however|only|and|just|note|one thing|so|run|the timer|the reminder timer|sakura)\b", re.I)
 
 
 def _without_the_timer(sentence: re.Match[str]) -> str:
@@ -474,7 +475,7 @@ def _without_the_timer(sentence: re.Match[str]) -> str:
     return f"{first}." if first != sentence[0].rstrip() and re.search(r"\b(?:alarm|remind\w*|set|added|noted|saved|done)\b", first, re.I) and not re.search(r"\btimer\b.*\boff\b|\bone thing\b", first, re.I) else ""
 
 
-CANCELS = re.compile(r"(?:please )?(?:cancel|delete|stop) (?:the|my|all(?: the| my)?) (?P<what>.+?)(?: please)?")
+CANCELS = Pattern(r"(?:please )?(?:cancel|delete|stop) (?:the|my|all(?: the| my)?) (?P<what>.+?)(?: please)?")
 THIS_ONE = {"it", "that", "this", "thing", "whole", "request", "action", "question", "plan", "change", "last"}
 CALLED = {"reminder": {"alarm", "alarms", "timer", "timers", "reminder", "reminders"}, "calendar": {"meeting", "event", "appointment", "entry"}, "drafts": {"mail", "email", "draft", "letter", "message"}}
 
@@ -539,7 +540,7 @@ def _shorter(text: str) -> str:
     return text
 
 
-_LAKHS = re.compile(r"(?<![\d,.])(\d{1,2}(?:,\d\d)+,\d{3})(?:\.(\d+))?(?![\d,])")  # 12,34,567: a voice reads three numbers
+_LAKHS = Pattern(r"(?<![\d,.])(\d{1,2}(?:,\d\d)+,\d{3})(?:\.(\d+))?(?![\d,])")  # 12,34,567: a voice reads three numbers
 
 
 def spoken(text: str, *, whole: bool = False) -> str:
@@ -673,13 +674,13 @@ def by_voice(app: Any, payload: dict[str, Any]) -> tuple[bool, list[dict[str, An
 
 LETTERS = ("drafts.write", "drafts.change")
 NEW_FILES = {"files.write", "pictures.make", "files.copy", "files.to_pdf", "files.pack", "media.convert"}  # these made one new file, and taking them back only puts that in the trash
-KEEP_IT = re.compile(r"(?:yes |okay |ok |good |great |perfect |now |please )*(?:save|keep) (?:it|that|this)(?: please| now| like that| like this)?")  # a yes to a question about keeping a text
+KEEP_IT = Pattern(r"(?:yes |okay |ok |good |great |perfect |now |please )*(?:save|keep) (?:it|that|this)(?: please| now| like that| like this)?")  # a yes to a question about keeping a text
 # Said twice past the question, it is about something else: "I have a headache".
-ELSEWHERE = re.compile(r"(?!.*\b(?:think|guess|agree|said|say|mean|know|sure|suppose|believe|want|like|would|yes|no)\b)(?:i|i'm|i've|my|we|we're|he|she|they|there's|the)\b(?: \S+){2,}")
+ELSEWHERE = Pattern(r"(?!.*\b(?:think|guess|agree|said|say|mean|know|sure|suppose|believe|want|like|would|yes|no)\b)(?:i|i'm|i've|my|we|we're|he|she|they|there's|the)\b(?: \S+){2,}")
 # The effect of these is worked out from the thing itself and names its title, day and time. An ID on top says nothing to a listener; the screen shows it.
 SAYS_WHICH = {"calendar.move", "calendar.cancel", "reminder.move", "reminder.cancel"}
 _ID = r"(?:job[_ ])?[0-9a-f]{12,}(?:@[\w.-]+)?(?:#[^\s\]]+)?"
-MACHINE_ID = re.compile(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing shows it: Dentist, Monday 11:00 [ID]
+MACHINE_ID = Pattern(rf"{_ID}|[^\[\]]*\[{_ID}\]")  # alone, or as a listing shows it: Dentist, Monday 11:00 [ID]
 
 
 # These values are in the effect already, worked out: "Tuesday 29 December, 09:00" for "tomorrow 9am". What is read out is what will happen.
@@ -747,7 +748,7 @@ def _all_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = No
     return spoken(one(str(preview.get("effect") or payload.get("capability_id") or ""), payload.get("args") or {}, str(payload.get("capability_id")) if preview.get("effect") else ""), whole=True)
 
 
-_SAME_DAY = re.compile(r"\b(\w+day \d{1,2} \w+(?: \d{4})? at )(\d\d:\d\d) to \1(?=\d\d:\d\d)")
+_SAME_DAY = Pattern(r"\b(\w+day \d{1,2} \w+(?: \d{4})? at )(\d\d:\d\d) to \1(?=\d\d:\d\d)")
 
 
 def approval_words(payload: dict[str, Any], values: list[dict[str, Any]] | None = None) -> str:
@@ -769,7 +770,7 @@ def locked(run: Callable[..., Any] = subprocess.run) -> bool:
     return done.stdout.strip() == "b true"
 
 
-_DAYS = re.compile(r"(?:\w+\. )*(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d{1,2} \w+[^\n]*:")
+_DAYS = Pattern(r"(?:\w+\. )*(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d{1,2} \w+[^\n]*:")
 
 
 def names_to_expect(people: list[str], most: int = 200) -> list[str]:

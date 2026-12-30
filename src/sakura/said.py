@@ -8,6 +8,7 @@ from contextlib import suppress
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .later import Pattern
 from .amounts import SOUTH_ASIAN, lakhs, plain
 from .jobs import JobError, next_month, parse_when
 
@@ -18,7 +19,7 @@ SCALES = {"hundred": 100, "thousand": 1000, "lakh": 100_000, "lakhs": 100_000}
 WEEK = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _TO_DO = (r"(?:please )?(?:add|put|remind|set|open|play|pause|turn|send|write|text|schedule|cancel|move|delete|make|create|book|note|save|remember|find|read|draw|take|call|mail|close|start|stop|wake|lock|copy|translate|convert|show|tell|work out|calculate|look|check|"
           r"what|what's|when|where|who|how|is|are|do|does|did|can|will)\b")
-_NEXT_THING = re.compile(rf"(?:[,;.!?] ?(?:and |then |also )*|\b(?:and|then|also) (?:then |also )?)(?={_TO_DO})", re.I)
+_NEXT_THING = Pattern(rf"(?:[,;.!?] ?(?:and |then |also )*|\b(?:and|then|also) (?:then |also )?)(?={_TO_DO})", re.I)
 
 
 def figure(amount: Any, currency: str = "NPR") -> str:
@@ -33,11 +34,11 @@ def things(text: str) -> list[str]:
     return [each for each in parts if re.match(_TO_DO, each, re.I)]
 
 
-MORE_TO_DO = re.compile(r"\b(?:and|then|also) (?:please )?(?:add|put|remind|set|open|play|turn|send|write|text|schedule|cancel|move|delete|tell|show|spent|paid|i)\b|\bthen\b", re.I)
-REMIND = re.compile(r"(?:please )?(?:(?:can|could) you )?remind me (?P<rest>.+)", re.I)
-SPENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:spent|paid) (?P<n>.+?)(?: (?:rupees|rs|npr|nepali rupees))? (?:on|for) (?P<what>.+)", re.I)
-LIST = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:add|put) (?P<what>.+?) (?:to|on|onto|in) (?:my |the |our )?(?P<name>[\w' -]+?) list(?: please)?", re.I)
-OTHER_DAY = re.compile(r"\b(?:yesterday|today|tomorrow|last|ago|on|this|" + "|".join(WEEK) + r")\b", re.I)
+MORE_TO_DO = Pattern(r"\b(?:and|then|also) (?:please )?(?:add|put|remind|set|open|play|turn|send|write|text|schedule|cancel|move|delete|tell|show|spent|paid|i)\b|\bthen\b", re.I)
+REMIND = Pattern(r"(?:please )?(?:(?:can|could) you )?remind me (?P<rest>.+)", re.I)
+SPENT = Pattern(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:spent|paid) (?P<n>.+?)(?: (?:rupees|rs|npr|nepali rupees))? (?:on|for) (?P<what>.+)", re.I)
+LIST = Pattern(r"(?:please )?(?:(?:can|could) you )?(?:add|put) (?P<what>.+?) (?:to|on|onto|in) (?:my |the |our )?(?P<name>[\w' -]+?) list(?: please)?", re.I)
+OTHER_DAY = Pattern(r"\b(?:yesterday|today|tomorrow|last|ago|on|this|" + "|".join(WEEK) + r")\b", re.I)
 
 
 def number(text: str) -> int | None:
@@ -96,7 +97,7 @@ def _when(text: str) -> str | None:
 
 
 ORDINALS = {word: at for at, word in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth".split(), start=1)}
-OFTEN = re.compile(r"\b(?:every|each|daily|weekly|monthly|yearly|weekdays|weekends?|(?:on|by|until|till|from|after|before) the (?:\d+(?:st|nd|rd|th)|" + "|".join(ORDINALS) + r"|last))\b", re.I)
+OFTEN = Pattern(r"\b(?:every|each|daily|weekly|monthly|yearly|weekdays|weekends?|(?:on|by|until|till|from|after|before) the (?:\d+(?:st|nd|rd|th)|" + "|".join(ORDINALS) + r"|last))\b", re.I)
 
 
 def _monthly(text: str) -> tuple[str, str] | None:
@@ -117,7 +118,7 @@ def _monthly(text: str) -> tuple[str, str] | None:
 
 
 _DAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
-ON_DAYS = re.compile(rf"(?:every (?P<all>day|weekday|workday)(?: (?:except|but not)(?: on)?) (?P<no>{_DAY}s?(?:(?:, | and |, and | or ){_DAY}s?)*)|every (?P<yes>{_DAY}(?:(?:, | and |, and ){_DAY})+)) at (?P<clock>.+)")
+ON_DAYS = Pattern(rf"(?:every (?P<all>day|weekday|workday)(?: (?:except|but not)(?: on)?) (?P<no>{_DAY}s?(?:(?:, | and |, and | or ){_DAY}s?)*)|every (?P<yes>{_DAY}(?:(?:, | and |, and ){_DAY})+)) at (?P<clock>.+)")
 
 
 def _on_days(text: str) -> tuple[str, str] | None:
@@ -157,8 +158,8 @@ def _again(text: str) -> tuple[str, str] | None:
 
 
 _SHOWS = r"(?:tell|show|read|give)(?: me)?(?: out)?(?: about)?"
-_EACH_DAY = (re.compile(rf"(?P<often>every .+?),? (?:please )?{_SHOWS} (?P<what>.+)", re.I), re.compile(rf"(?:please )?{_SHOWS} (?P<what>.+?),? (?P<often>every .+)", re.I))
-_NO_LONGER = re.compile(r"(?:please )?(?:stop|don't|do not|no longer) (?:telling|showing|reading|giving|tell|show|read|give)(?: me)? (?P<what>.+?) (?:every .+|each .+|by yourself|any ?more)", re.I)
+_EACH_DAY = (Pattern(rf"(?P<often>every .+?),? (?:please )?{_SHOWS} (?P<what>.+)", re.I), Pattern(rf"(?:please )?{_SHOWS} (?P<what>.+?),? (?P<often>every .+)", re.I))
+_NO_LONGER = Pattern(r"(?:please )?(?:stop|don't|do not|no longer) (?:telling|showing|reading|giving|tell|show|read|give)(?: me)? (?P<what>.+?) (?:every .+|each .+|by yourself|any ?more)", re.I)
 
 
 def each_day(text: str) -> dict[str, Any] | None:
@@ -175,7 +176,7 @@ def each_day(text: str) -> dict[str, Any] | None:
     return None
 
 
-_ALSO_ON = re.compile(rf"(?P<first>(?:every .+?|{_SHOWS} .+?)),? (?:and|but) on (?P<day>(?:mon|tues|wednes|thurs|fri|satur|sun)day)s? also (?:{_SHOWS} )?(?P<what>.+)", re.I)
+_ALSO_ON = Pattern(rf"(?P<first>(?:every .+?|{_SHOWS} .+?)),? (?:and|but) on (?P<day>(?:mon|tues|wednes|thurs|fri|satur|sun)day)s? also (?:{_SHOWS} )?(?P<what>.+)", re.I)
 
 
 def each_day_and_also(text: str) -> list[dict[str, Any]] | None:
@@ -194,14 +195,14 @@ def no_longer(text: str) -> str | None:
     return match["what"] if match else None
 
 
-NOTE = re.compile(r"(?:please |can you |could you )?(?:(?:take|make|save|write down|write) (?:me )?a (?:quick )?note(?: that| saying(?: that)?|[:,])|note(?: down)?(?: that|:)) ?(?P<what>\S.{4,})", re.I | re.S)
+NOTE = Pattern(r"(?:please |can you |could you )?(?:(?:take|make|save|write down|write) (?:me )?a (?:quick )?note(?: that| saying(?: that)?|[:,])|note(?: down)?(?: that|:)) ?(?P<what>\S.{4,})", re.I | re.S)
 # These have a better place than a note: money, debts and what should ring.
-_NO_NOTE = re.compile(r"\b(?:spent|paid|owes?|owed|lent|borrowed|remind)\b", re.I)
+_NO_NOTE = Pattern(r"\b(?:spent|paid|owes?|owed|lent|borrowed|remind)\b", re.I)
 
 
 # "Remember that the spare key is with Hari." What has a day, a time or a number in it may belong into the calendar, a list or the contacts: that is for the model.
-KEEP = re.compile(r"(?:please |can you |could you )?(?:remember|keep in mind|don't forget)(?: that|:) ?(?P<what>\S.{4,300})", re.I)
-_ELSEWHERE = re.compile(r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|today|tonight|tomorrow|yesterday|every|weekly|daily|monthly|o'?clock|[ap]m|noon|january|february|march|april|june|july|august|september|october|november|december|"
+KEEP = Pattern(r"(?:please |can you |could you )?(?:remember|keep in mind|don't forget)(?: that|:) ?(?P<what>\S.{4,300})", re.I)
+_ELSEWHERE = Pattern(r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|today|tonight|tomorrow|yesterday|every|weekly|daily|monthly|o'?clock|[ap]m|noon|january|february|march|april|june|july|august|september|october|november|december|"
                         r"birthday|phone|bill|due|meeting|appointment|have to|need to|must|should|password|pin|code|it|this|these|those|he|she|they|him|them)\b|\d:\d\d|\d{7,}", re.I)
 
 
@@ -217,18 +218,18 @@ def note(text: str) -> str | None:
 
 
 _HOUR = r"(?:\d{1,2}(?::\d{2})?|(?:half|quarter) past [a-z]+|(?:" + "|".join(sorted((word for word, value in ONES.items() if 1 <= value <= 12), key=len, reverse=True)) + r")(?:[ -](?:oh[ -])?(?:" + "|".join(sorted((*ONES, *TENS), key=len, reverse=True)) + r")(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?)?)"
-AT_ON = re.compile(rf"(?P<what>.+) (?:at|by|around) (?P<clock>{_HOUR})(?: o'?clock)?(?: (?P<half>[ap]m))?,? (?P<day>today|tomorrow|(?:(?:on|this|next) )?{_DAY})(?: (?P<part>morning|afternoon|evening|night))?", re.I)
-MAKE_IT = re.compile(rf"(?:(?:no|wait|sorry|actually|oh) )*(?:make|change|set|move) (?:it|that)(?: to| for| at)? (?P<clock>{_HOUR})(?: o'?clock)?(?: (?P<half>[ap]m))?(?: instead)?(?: please)?", re.I)
+AT_ON = Pattern(rf"(?P<what>.+) (?:at|by|around) (?P<clock>{_HOUR})(?: o'?clock)?(?: (?P<half>[ap]m))?,? (?P<day>today|tomorrow|(?:(?:on|this|next) )?{_DAY})(?: (?P<part>morning|afternoon|evening|night))?", re.I)
+MAKE_IT = Pattern(rf"(?:(?:no|wait|sorry|actually|oh) )*(?:make|change|set|move) (?:it|that)(?: to| for| at)? (?P<clock>{_HOUR})(?: o'?clock)?(?: (?P<half>[ap]m))?(?: instead)?(?: please)?", re.I)
 
 
 _ONE_TO_TWELVE = "|".join(sorted((word for word, value in ONES.items() if 1 <= value <= 12), key=len, reverse=True)) + r"|1[0-2]|[1-9]"
 _COUNT = r"an?|\d{1,2}|" + "|".join(sorted((word for word, value in ONES.items() if value), key=len, reverse=True))
-PAST = re.compile(rf"\b(?P<at>at|for|by|before|until|till|around|make it|to|up) (?:a )?(?:(?P<part>half|quarter|five|ten|twenty(?:[ -]five)?) (?P<way>past|to)) (?P<hour>{_ONE_TO_TWELVE})\b", re.I)
-HALVES = re.compile(rf"\b(?P<lead>in|for|another|add|of) (?:(?P<n>{_COUNT}) hours? and (?:(?P<half>a half)|(?P<m>[\w-]+(?: [a-z]+)?) minutes?)|(?P<n2>{_COUNT}) and a half hours?)\b", re.I)
-RUN_UP = re.compile(r"(?<=alarm for )(1[0-2]|[1-9])([0-5]\d)(?= tomorrow| in the | ?[ap]\.?m|[.!]?$)", re.I)
+PAST = Pattern(rf"\b(?P<at>at|for|by|before|until|till|around|make it|to|up) (?:a )?(?:(?P<part>half|quarter|five|ten|twenty(?:[ -]five)?) (?P<way>past|to)) (?P<hour>{_ONE_TO_TWELVE})\b", re.I)
+HALVES = Pattern(rf"\b(?P<lead>in|for|another|add|of) (?:(?P<n>{_COUNT}) hours? and (?:(?P<half>a half)|(?P<m>[\w-]+(?: [a-z]+)?) minutes?)|(?P<n2>{_COUNT}) and a half hours?)\b", re.I)
+RUN_UP = Pattern(r"(?<=alarm for )(1[0-2]|[1-9])([0-5]\d)(?= tomorrow| in the | ?[ap]\.?m|[.!]?$)", re.I)
 
 
-_THE_NTH = re.compile(r"\bon the (?P<d>(?:\d{1,2}(?:st|nd|rd|th)|(?:(?:twenty|thirty)[ -])?(?:" + "|".join(ORDINALS) + r")|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))(?=(?: (?:at|to|from|in the (?:morning|afternoon|evening))\b|,? please\b|[.?!,]|$))", re.I)
+_THE_NTH = Pattern(r"\bon the (?P<d>(?:\d{1,2}(?:st|nd|rd|th)|(?:(?:twenty|thirty)[ -])?(?:" + "|".join(ORDINALS) + r")|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))(?=(?: (?:at|to|from|in the (?:morning|afternoon|evening))\b|,? please\b|[.?!,]|$))", re.I)
 
 
 def nth_day(text: str, today: date) -> str:
@@ -344,7 +345,7 @@ def _next_named(match: re.Match[str]) -> str:
     return f"on {_MONTHS_SAID[day.month - 1].capitalize()} {day.day}"
 
 
-_HOURS = re.compile(rf",? (?:between|from) (?P<a>{_HOUR})(?: (?P<ha>[ap]m))? (?:and|to|until|till) (?P<b>{_HOUR})(?: (?P<hb>[ap]m))?\b", re.I)
+_HOURS = Pattern(rf",? (?:between|from) (?P<a>{_HOUR})(?: (?P<ha>[ap]m))? (?:and|to|until|till) (?P<b>{_HOUR})(?: (?P<hb>[ap]m))?\b", re.I)
 
 
 def _day_hours(match: re.Match[str]) -> str | None:
@@ -366,13 +367,13 @@ def _names_a_day(what: str) -> bool:
                 or re.search(r"\bon (?:the )?[A-Z][\w']+(?: [A-Z]?[\w']+){0,2}$", what.strip(" ,.")))
 
 
-_REPEAT_END = re.compile(r",? (?:for (?:the next |another )?(?P<count>[\w-]+) (?P<unit>times|days?|weeks?|months?)|(?P<times>[\w-]+) times|(?:until|till) (?:next )?(?P<day>(?:mon|tues|wednes|thurs|fri|satur|sun)day))(?=$|,? to )", re.I)
+_REPEAT_END = Pattern(r",? (?:for (?:the next |another )?(?P<count>[\w-]+) (?P<unit>times|days?|weeks?|months?)|(?P<times>[\w-]+) times|(?:until|till) (?:next )?(?P<day>(?:mon|tues|wednes|thurs|fri|satur|sun)day))(?=$|,? to )", re.I)
 
 
-_ABOUT = re.compile(r"^(?P<lead>(?:please )?(?:(?:can|could) you )?remind me )(?P<when>(?:(?!to\b)[^ ]+ ){0,6}?)(?:about|(?<=remind me )of) (?!(?:it|that|this|them|those|these|him|her|how|what|when|why|who|where)\b)", re.I)
-_AGAIN_LATER = re.compile(r"(?:please )?(?:(?:remind|tell) me (?:again |about (?:it|that) (?:again )?|of (?:it|that) (?:again )?)|snooze (?:(?:it|that|the reminder) )?)(?P<when>(?:in|for|at|tomorrow|tonight) ?.*)", re.I)
-_REMINDER_WHEN = re.compile(r"(?:when|what time|what day) (?:is|are) (?:the |my )(?P<what>.+?) reminder(?: set)?(?: for)?|when (?:do|will|are) you (?:going to )?remind(?:ing)? me (?:about|of|to) (?P<what2>.+)", re.I)
-_REMIND_NO_MORE = re.compile(r"(?:please )?(?:stop reminding me|(?:don't|do not) remind me(?: any ?more)?|no longer remind me) (?:to|about|of) (?P<what>.+?)(?: any ?more| again)?", re.I)
+_ABOUT = Pattern(r"^(?P<lead>(?:please )?(?:(?:can|could) you )?remind me )(?P<when>(?:(?!to\b)[^ ]+ ){0,6}?)(?:about|(?<=remind me )of) (?!(?:it|that|this|them|those|these|him|her|how|what|when|why|who|where)\b)", re.I)
+_AGAIN_LATER = Pattern(r"(?:please )?(?:(?:remind|tell) me (?:again |about (?:it|that) (?:again )?|of (?:it|that) (?:again )?)|snooze (?:(?:it|that|the reminder) )?)(?P<when>(?:in|for|at|tomorrow|tonight) ?.*)", re.I)
+_REMINDER_WHEN = Pattern(r"(?:when|what time|what day) (?:is|are) (?:the |my )(?P<what>.+?) reminder(?: set)?(?: for)?|when (?:do|will|are) you (?:going to )?remind(?:ing)? me (?:about|of|to) (?P<what2>.+)", re.I)
+_REMIND_NO_MORE = Pattern(r"(?:please )?(?:stop reminding me|(?:don't|do not) remind me(?: any ?more)?|no longer remind me) (?:to|about|of) (?P<what>.+?)(?: any ?more| again)?", re.I)
 
 
 def again_later(text: str) -> str | None:
@@ -384,9 +385,9 @@ def again_later(text: str) -> str | None:
 
 _BEGINS = (r"(?:turn|switch|set|play|pause|stop|start|open|close|lock|mute|unmute|read|tell|show|remind|add|put|make|call off|cancel|write|give|check|dim|lower|raise|take|wake|send|note|log|skip|move|empty|clear|translate|look up|search|find"
            r"|do not disturb|what(?:'s| is| do| did| does)|how(?:'s| is| do| did| does| much| many| long)|(?:is|are) there|do i have|am i)")
-OWN_PHRASE = re.compile(rf"(?:please )?(?:from now on,? )?(?:when(?:ever)?|every time|each time|if) i say,? [\"'“]?(?P<phrase>(?!(?:something|anything|it|that|this|so)\b)[^,.\"“”]+?)[\"'”]?(?:(?:[,:.]| then| i(?: want|'d like| would like) you to| you(?: should| shall)?| please)+ (?P<does>.+)| (?P<does2>{_BEGINS}\b.+))", re.I)
-FORGET_PHRASE = re.compile(r"(?:please )?(?:forget|drop|delete|remove) (?:the|my) phrase,? [\"'“]?(?P<phrase>.+?)[\"'”]?", re.I)
-WHICH_PHRASES = re.compile(r"(?:what|which) (?:own )?phrases (?:do i have|have i (?:set|made)|do you know|are there)|(?:list|show(?: me)?|read(?: me)?) my phrases", re.I)
+OWN_PHRASE = Pattern(rf"(?:please )?(?:from now on,? )?(?:when(?:ever)?|every time|each time|if) i say,? [\"'“]?(?P<phrase>(?!(?:something|anything|it|that|this|so)\b)[^,.\"“”]+?)[\"'”]?(?:(?:[,:.]| then| i(?: want|'d like| would like) you to| you(?: should| shall)?| please)+ (?P<does>.+)| (?P<does2>{_BEGINS}\b.+))", re.I)
+FORGET_PHRASE = Pattern(r"(?:please )?(?:forget|drop|delete|remove) (?:the|my) phrase,? [\"'“]?(?P<phrase>.+?)[\"'”]?", re.I)
+WHICH_PHRASES = Pattern(r"(?:what|which) (?:own )?phrases (?:do i have|have i (?:set|made)|do you know|are there)|(?:list|show(?: me)?|read(?: me)?) my phrases", re.I)
 
 
 def own_phrase(text: str) -> tuple[str, str] | None:
@@ -397,7 +398,7 @@ def own_phrase(text: str) -> tuple[str, str] | None:
     return match["phrase"].strip(), (match["does"] or match["does2"]).strip()
 
 
-NO_HOLIDAYS = re.compile(r",? (?:but )?(?:not|never|except|apart from|without|other than)(?: (?:on|for|the))*(?: public| national)? holidays\b", re.I)
+NO_HOLIDAYS = Pattern(r",? (?:but )?(?:not|never|except|apart from|without|other than)(?: (?:on|for|the))*(?: public| national)? holidays\b", re.I)
 
 
 def reminder_when(text: str) -> str | None:
@@ -411,7 +412,7 @@ def remind_no_more(text: str) -> str | None:
     return match["what"] if match and not re.fullmatch(r"(?:it|that|this|anything|everything|them)", match["what"], re.I) else None
 
 
-_TIME_FIRST = re.compile(r"(?:please )?(?P<when>every .+?),? (?:please )?remind me to (?P<what>(?:(?!\b(?:at|every|on) ).)+)", re.I)
+_TIME_FIRST = Pattern(r"(?:please )?(?P<when>every .+?),? (?:please )?remind me to (?P<what>(?:(?!\b(?:at|every|on) ).)+)", re.I)
 
 
 def reminder(text: str) -> dict[str, Any] | None:
@@ -427,7 +428,7 @@ def reminder(text: str) -> dict[str, Any] | None:
 
 _VERBS = frozenset("call ring phone text message write email mail send ask tell visit meet see pay buy get pick fetch bring take drop return give go leave start stop finish check clean wash cook eat drink feed water walk run stretch exercise study read watch book order renew submit print charge turn close open lock put move prepare pack do make have wake sleep rest pray meditate join attend empty change replace fix update back".split())
 _AT_TIME = r"at (?:\d{1,2}(?::[0-5]\d)?|noon|midnight|[a-z]+(?:[ -](?:thirty|fifteen|forty[ -]five))?)(?: ?[ap]\.?m\.?)?(?: o'?clock)?"
-_TWO_TIMES = re.compile(rf"(?P<lead>(?:please )?(?:(?:can|could) you )?remind me )(?P<day>(?:today|tonight|tomorrow|on \w+day) )?to (?P<rest>.+ {_AT_TIME}(?:(?:,|,? (?:and then|and|then)) (?:to )?.+ {_AT_TIME})+)(?P<day2> (?:today|tonight|tomorrow|on \w+day))?", re.I)
+_TWO_TIMES = Pattern(rf"(?P<lead>(?:please )?(?:(?:can|could) you )?remind me )(?P<day>(?:today|tonight|tomorrow|on \w+day) )?to (?P<rest>.+ {_AT_TIME}(?:(?:,|,? (?:and then|and|then)) (?:to )?.+ {_AT_TIME})+)(?P<day2> (?:today|tonight|tomorrow|on \w+day))?", re.I)
 
 
 def reminders(text: str, now: datetime) -> list[dict[str, Any]] | None:
@@ -453,7 +454,7 @@ def reminders(text: str, now: datetime) -> list[dict[str, Any]] | None:
     return out
 
 
-_UNTIL_TIME = re.compile(rf",? (?:until|till) (?P<clock>{_HOUR}|noon)(?: o'?clock)?(?: (?P<half>[ap]m))?(?: (?:today|tonight|(?:this|in the) (?P<part>morning|afternoon|evening)))?(?=$|,? to )", re.I)
+_UNTIL_TIME = Pattern(rf",? (?:until|till) (?P<clock>{_HOUR}|noon)(?: o'?clock)?(?: (?P<half>[ap]m))?(?: (?:today|tonight|(?:this|in the) (?P<part>morning|afternoon|evening)))?(?=$|,? to )", re.I)
 
 
 def _until_time(end: re.Match[str], now: datetime) -> str | None:
@@ -539,7 +540,7 @@ def _reminder(text: str) -> dict[str, Any] | None:
 
 
 _HAPPENS = r"(?:when|whenever|as soon as|once|before|if)"
-_UNSEEN = re.compile(rf"(?P<how>{_HAPPENS}) (?P<it>.+?),? to (?P<what>.+)|to (?P<what2>.+?) (?P<how2>{_HAPPENS}) (?P<it2>(?:i|we)(?:'m| am| are| get| leave| arrive| come| go| reach|'re)\b.*)", re.I)
+_UNSEEN = Pattern(rf"(?P<how>{_HAPPENS}) (?P<it>.+?),? to (?P<what>.+)|to (?P<what2>.+?) (?P<how2>{_HAPPENS}) (?P<it2>(?:i|we)(?:'m| am| are| get| leave| arrive| come| go| reach|'re)\b.*)", re.I)
 _YOURS = {"i": "you", "i'm": "you are", "my": "your", "me": "you", "am": "are", "we": "you", "we're": "you are", "our": "your", "myself": "yourself"}
 
 
@@ -555,7 +556,7 @@ def unseen(text: str) -> tuple[str, str] | None:
     return found["what"] or found["what2"], f"{'when' if how in ('whenever', 'as soon as', 'once', 'before') else how} {said}"
 
 
-_BARE_HOUR = re.compile(r"\bat (?P<h>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?P<m>:[0-5]\d| thirty| fifteen| forty[ -]five)?(?: o'?clock)?(?=,? to |(?: please)?[.!]*$)", re.I)
+_BARE_HOUR = Pattern(r"\bat (?P<h>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?P<m>:[0-5]\d| thirty| fifteen| forty[ -]five)?(?: o'?clock)?(?=,? to |(?: please)?[.!]*$)", re.I)
 
 
 def next_hour(text: str, now: datetime) -> str:
@@ -580,10 +581,10 @@ def next_hour(text: str, now: datetime) -> str:
     return text
 
 
-WAKE = re.compile(r"(?:please )?(?:wake me(?: up)?|(?:set|make) (?:an|the|my) alarm(?: clock)?) (?P<when>.+?)(?: please)?", re.I)
+WAKE = Pattern(r"(?:please )?(?:wake me(?: up)?|(?:set|make) (?:an|the|my) alarm(?: clock)?) (?P<when>.+?)(?: please)?", re.I)
 
 
-_BARE_ALARM = re.compile(rf"(?:please )?(?:set|make) (?:an|the|my) alarm(?: clock)? (?:for|at) (?P<clock>{_HOUR})(?: o'?clock)?", re.I)
+_BARE_ALARM = Pattern(rf"(?:please )?(?:set|make) (?:an|the|my) alarm(?: clock)? (?:for|at) (?P<clock>{_HOUR})(?: o'?clock)?", re.I)
 
 
 def bare_alarm(text: str, now: datetime) -> list[tuple[str, datetime]]:
@@ -645,20 +646,20 @@ def alarm(text: str) -> dict[str, Any] | None:
 # An appointment, entered at once when its title, day and time are all plain.
 _KINDS = r"meeting|appointment|dentist|doctor|lunch|dinner|breakfast|brunch|coffee|drinks|haircut|interview|flight|party|class|lesson|exam|call(?= with)|movie|concert|wedding|workshop|conference|training|physio\w*|yoga|gym"
 _WHAT = rf"(?:(?:team|staff|family|business|project|doctor(?:'?s)?|dentist(?:'?s)?|school|parents?|birthday|driving|dance|english|job|video|phone) )?(?:{_KINDS})(?: (?:appointment|meeting|class|lesson|call|visit))?"
-_IN_CALENDAR = re.compile(r",? (?:in|into|on|to) (?:my|the|our) calendar\b", re.I)
-_PUTS = re.compile(r"(?:please )?(?:put|add|enter|schedule|plan|note)(?: in)? (?P<rest>.+)", re.I)
-_BARE = re.compile(rf"(?:(?:i have|i've got|there is|there's) )?(?:an? |my )?{_WHAT}\b.*", re.I)
+_IN_CALENDAR = Pattern(r",? (?:in|into|on|to) (?:my|the|our) calendar\b", re.I)
+_PUTS = Pattern(r"(?:please )?(?:put|add|enter|schedule|plan|note)(?: in)? (?P<rest>.+)", re.I)
+_BARE = Pattern(rf"(?:(?:i have|i've got|there is|there's) )?(?:an? |my )?{_WHAT}\b.*", re.I)
 # Without a verb in front only what is called like an appointment is one, with whom or where to behind it: "lunch was good" and "cancel lunch" are none.
-_TITLE = re.compile(rf"{_WHAT}(?: (?:with|for|about|to|and) \S.*)?", re.I)
-_NO_TITLE = re.compile(r"\b(?:is|was|were|are|will|be|been|has|have|had|no|not|never|cancel\w*|delete\w*|remove\w*|move[ds]?|postpone\w*|reschedule\w*|change\w*|reminder|alarm|timer|note|list|it|that|this|them|done|over|if|when|or)\b|\bto$", re.I)
+_TITLE = Pattern(rf"{_WHAT}(?: (?:with|for|about|to|and) \S.*)?", re.I)
+_NO_TITLE = Pattern(r"\b(?:is|was|were|are|will|be|been|has|have|had|no|not|never|cancel\w*|delete\w*|remove\w*|move[ds]?|postpone\w*|reschedule\w*|change\w*|reminder|alarm|timer|note|list|it|that|this|them|done|over|if|when|or)\b|\bto$", re.I)
 _MONTH = "|".join(_MONTHS_SAID := "january february march april may june july august september october november december".split())
 _ORDINAL = r"(?:\d{1,2}(?:st|nd|rd|th)?|(?:(?:twenty|thirty)[ -])?(?:" + "|".join(ORDINALS) + r"|sixteenth|seventeenth|eighteenth|nineteenth)|twentieth|thirtieth)"
 _ENDS = {
-    "date": re.compile(rf",? (?:on )?(?:(?P<w>{_DAY}),? )?(?:the )?(?:(?P<d>{_ORDINAL})(?: of)? (?P<m>{_MONTH})|(?P<m2>{_MONTH}) (?:the )?(?P<d2>{_ORDINAL}))$", re.I),
-    "day": re.compile(rf",? (?:(?P<near>today|tomorrow)|(?:on |this |coming )?(?P<name>{_DAY}))(?: (?P<part>morning|afternoon|evening))?$", re.I),
-    "span": re.compile(rf",? (?:from|between) (?P<a>{_HOUR})(?: (?P<ha>[ap]m))? (?:to|till|until|and) (?P<b>{_HOUR})(?: (?P<hb>[ap]m))?$", re.I),
-    "clock": re.compile(rf",? at (?P<a>(?:1[3-9]|2[0-3]):[0-5]\d|noon|{_HOUR})(?: o'?clock)?(?: (?P<ha>[ap]m)| in the (?P<part>morning|afternoon|evening))?$", re.I),
-    "long": re.compile(r",? for (?P<n>an?|half an|[\w-]+(?: [a-z]+)?) (?P<u>hour|minute)s?$", re.I),
+    "date": Pattern(rf",? (?:on )?(?:(?P<w>{_DAY}),? )?(?:the )?(?:(?P<d>{_ORDINAL})(?: of)? (?P<m>{_MONTH})|(?P<m2>{_MONTH}) (?:the )?(?P<d2>{_ORDINAL}))$", re.I),
+    "day": Pattern(rf",? (?:(?P<near>today|tomorrow)|(?:on |this |coming )?(?P<name>{_DAY}))(?: (?P<part>morning|afternoon|evening))?$", re.I),
+    "span": Pattern(rf",? (?:from|between) (?P<a>{_HOUR})(?: (?P<ha>[ap]m))? (?:to|till|until|and) (?P<b>{_HOUR})(?: (?P<hb>[ap]m))?$", re.I),
+    "clock": Pattern(rf",? at (?P<a>(?:1[3-9]|2[0-3]):[0-5]\d|noon|{_HOUR})(?: o'?clock)?(?: (?P<ha>[ap]m)| in the (?P<part>morning|afternoon|evening))?$", re.I),
+    "long": Pattern(r",? for (?P<n>an?|half an|[\w-]+(?: [a-z]+)?) (?P<u>hour|minute)s?$", re.I),
 }
 
 
@@ -675,7 +676,7 @@ def _pm(hour: int, title: str) -> bool | None:
     return True if hour <= 5 else False if hour >= 8 else None
 
 
-_OTHER_WORDS = tuple((re.compile(rf"(?:please )?(?:{asked})[.!?]*", re.I), plain) for asked, plain in (
+_OTHER_WORDS = tuple((Pattern(rf"(?:please )?(?:{asked})[.!?]*", re.I), plain) for asked, plain in (
     (r"(?:don'?t|do not) let me forget (?P<x>to .+?)", "Remind me {x}"),
     (r"remind me in the evening (?P<x>to .+?)", "Remind me this evening {x}"),
     (r"it(?:'?s| is) (?P<who>[^\W\d_][\w -]{0,40}?)'s birthday (?P<x>on .+?)", "{who}'s birthday is {x}"),
@@ -704,7 +705,7 @@ def in_other_words(text: str) -> str:
     return text
 
 
-OWN_NOTE = re.compile(r"(?:please )?(?:(?:take|make|save|write) (?:a|this) note(?: that|:|,)|(?:write down|remember) that|(?:a )?note to (?:self|myself)(?::|,)?|save this(?::|,)) (?P<what>.{4,400})", re.I)
+OWN_NOTE = Pattern(r"(?:please )?(?:(?:take|make|save|write) (?:a|this) note(?: that|:|,)|(?:write down|remember) that|(?:a )?note to (?:self|myself)(?::|,)?|save this(?::|,)) (?P<what>.{4,400})", re.I)
 
 
 def own_note(text: str) -> str | None:
@@ -715,8 +716,8 @@ def own_note(text: str) -> str | None:
     return match["what"].strip()[:1].upper() + match["what"].strip()[1:]
 
 
-_WEEKDAY_OF = re.compile(rf"(?:what|which) (?:day|weekday|day of the week) (?:is|was|will) (?:the )?(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m>{_MONTH}),? (?P<y>\d{{4}})(?: be)?", re.I)
-_DATE_OF = re.compile(rf"what(?:'?s| is) the date (?:on |of )?(?P<next>next |this )?(?P<day>{_DAY})|what date is (?P<next2>next |this )?(?P<day2>{_DAY})", re.I)
+_WEEKDAY_OF = Pattern(rf"(?:what|which) (?:day|weekday|day of the week) (?:is|was|will) (?:the )?(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m>{_MONTH}),? (?P<y>\d{{4}})(?: be)?", re.I)
+_DATE_OF = Pattern(rf"what(?:'?s| is) the date (?:on |of )?(?P<next>next |this )?(?P<day>{_DAY})|what date is (?P<next2>next |this )?(?P<day2>{_DAY})", re.I)
 
 
 def which_day(text: str, today: date) -> str | None:
@@ -818,9 +819,9 @@ def event(text: str, now: datetime) -> dict[str, str] | None:
     return {"summary": title[:1].upper() + title[1:], "start": start.isoformat(timespec="minutes"), "end": end.isoformat(timespec="minutes")}
 
 
-_MOVES = re.compile(r"(?:please )?(?:(?:move|push|shift|reschedule|postpone) (?P<what>.+?)|(?:change|put) (?P<what2>(?:the|my|our) .+?)) (?:to|until|till|for|on) (?P<when>.+)", re.I)
-_CANCELS = re.compile(r"(?:please )?(?:(?:cancel|call off) (?P<what>.+)|(?:delete|remove|drop) (?P<what2>(?:the|my|our) .*\b(?:reminder|meeting|appointment|event)\b.*))", re.I)
-_NOT_ONE = re.compile(r"\b(?:every|each|all|next|last|other|timers?|alarms?|list|lists|note|file|folder|contact|memo|everything|both|it|that|this|them|and|or|if|from)\b", re.I)
+_MOVES = Pattern(r"(?:please )?(?:(?:move|push|shift|reschedule|postpone) (?P<what>.+?)|(?:change|put) (?P<what2>(?:the|my|our) .+?)) (?:to|until|till|for|on) (?P<when>.+)", re.I)
+_CANCELS = Pattern(r"(?:please )?(?:(?:cancel|call off) (?P<what>.+)|(?:delete|remove|drop) (?P<what2>(?:the|my|our) .*\b(?:reminder|meeting|appointment|event)\b.*))", re.I)
+_NOT_ONE = Pattern(r"\b(?:every|each|all|next|last|other|timers?|alarms?|list|lists|note|file|folder|contact|memo|everything|both|it|that|this|them|and|or|if|from)\b", re.I)
 
 
 def cancels(text: str) -> str | None:
@@ -830,8 +831,8 @@ def cancels(text: str) -> str | None:
     return what if what and not _NOT_ONE.search(what) and len(what.split()) <= 9 else None
 
 
-_SEVERAL = re.compile(rf"(?:please )?(?:(?:put|add|enter|schedule|plan)(?: in)?|i(?:'ve got| have got| have|'ve)) (?P<rest>.+)", re.I)
-_THAT_DAY = re.compile(rf",? (?P<day>(?:on )?(?:today|tomorrow|(?:this |coming )?{_DAY}))$", re.I)
+_SEVERAL = Pattern(rf"(?:please )?(?:(?:put|add|enter|schedule|plan)(?: in)?|i(?:'ve got| have got| have|'ve)) (?P<rest>.+)", re.I)
+_THAT_DAY = Pattern(rf",? (?P<day>(?:on )?(?:today|tomorrow|(?:this |coming )?{_DAY}))$", re.I)
 
 
 def events(text: str, now: datetime) -> list[dict[str, str]] | None:
@@ -896,9 +897,9 @@ def moves(text: str, now: datetime) -> tuple[str, date | None, tuple[int, int, s
     return (what, day, (*at, half)) if (at := clock(each["a"])) else None
 
 
-THE_ALARM = re.compile(r"(?:my|the) alarm(?: (?:for|on|of) (?P<day>.+))?", re.I)
-_ALARM_OFF = re.compile(r"(?:please )?(?:(?:turn|switch) off|cancel|delete|remove|stop) (?P<what>(?:my|the) alarm(?: (?:for|on) (?:today|tomorrow|" + _DAY + r"))?)|(?:please )?(?:turn|switch) (?P<what2>(?:my|the) alarm) off", re.I)
-_ALARM_TO = re.compile(r"(?:please )?(?:move|change|set|push|put|shift) (?:my|the) alarm (?P<when>(?:to|for|on) .+)", re.I)
+THE_ALARM = Pattern(r"(?:my|the) alarm(?: (?:for|on|of) (?P<day>.+))?", re.I)
+_ALARM_OFF = Pattern(r"(?:please )?(?:(?:turn|switch) off|cancel|delete|remove|stop) (?P<what>(?:my|the) alarm(?: (?:for|on) (?:today|tomorrow|" + _DAY + r"))?)|(?:please )?(?:turn|switch) (?P<what2>(?:my|the) alarm) off", re.I)
+_ALARM_TO = Pattern(r"(?:please )?(?:move|change|set|push|put|shift) (?:my|the) alarm (?P<when>(?:to|for|on) .+)", re.I)
 
 
 def alarm_off(text: str) -> str | None:
@@ -913,8 +914,8 @@ def alarm_to(text: str, now: datetime) -> tuple[date | None, tuple[int, int, str
 
 
 _LENGTH = r"(?P<n>half an|an?|[\w-]+(?: [a-z]+)?) (?P<u>hour|minute)s?"
-_LONGER = re.compile(rf"(?:please )?(?:make (?P<what>(?:the|my|our) .+?|it|that) {_LENGTH} (?P<way>longer|shorter)|extend (?P<what2>(?:the|my|our) .+?|it|that) by {_LENGTH.replace('?P<n>', '?P<n2>').replace('?P<u>', '?P<u2>')})", re.I)
-_BLOCKS = re.compile(rf"(?:please )?(?:book|block|reserve)(?: me| out| off)? (?P<long>{_LENGTH}) (?:for|of) (?P<rest>.+)", re.I)
+_LONGER = Pattern(rf"(?:please )?(?:make (?P<what>(?:the|my|our) .+?|it|that) {_LENGTH} (?P<way>longer|shorter)|extend (?P<what2>(?:the|my|our) .+?|it|that) by {_LENGTH.replace('?P<n>', '?P<n2>').replace('?P<u>', '?P<u2>')})", re.I)
+_BLOCKS = Pattern(rf"(?:please )?(?:book|block|reserve)(?: me| out| off)? (?P<long>{_LENGTH}) (?:for|of) (?P<rest>.+)", re.I)
 
 
 def _minutes(count: str, unit: str) -> int | None:
@@ -936,7 +937,7 @@ def longer(text: str) -> tuple[str, int] | None:
 
 
 _FIGURE = rf"half an|an?|\d{{1,3}}|(?:{'|'.join([*TENS, *ONES])})(?:[ -](?:{'|'.join(ONES)}))?"
-_PUSHED = re.compile(rf"(?:please )?(?P<do>move|push|shift|postpone|delay|bring|put|make) (?P<what>.+?)(?: (?P<back>back|forward|earlier))?(?: by)? (?P<n>{_FIGURE}) (?P<u>hour|minute)s?(?: (?P<way>later|earlier|back|forward))?", re.I)
+_PUSHED = Pattern(rf"(?:please )?(?P<do>move|push|shift|postpone|delay|bring|put|make) (?P<what>.+?)(?: (?P<back>back|forward|earlier))?(?: by)? (?P<n>{_FIGURE}) (?P<u>hour|minute)s?(?: (?P<way>later|earlier|back|forward))?", re.I)
 
 
 def pushed(text: str) -> tuple[str, int] | None:
@@ -956,7 +957,7 @@ def blocks(text: str, now: datetime) -> dict[str, str] | None:
     return event(f"Put {match['rest']} for {match['long']} in my calendar", now) if match else None
 
 
-_MEANS_IT = re.compile(r"\b(?:yes|yeah|yep|ok|okay|sure|it|that|this|them|those|again|anyway|after all|go ahead|please do|instead)\b", re.I)
+_MEANS_IT = Pattern(r"\b(?:yes|yeah|yep|ok|okay|sure|it|that|this|them|those|again|anyway|after all|go ahead|please do|instead)\b", re.I)
 _SMALL = set("a an the and or but is are was were be on in at to of for from with my your our me you i we do does did can will would what when where who which how there not no by as about have has".split())
 
 
@@ -969,7 +970,7 @@ def refused_already(text: str, args: dict[str, Any], refused: list[dict[str, Any
     return "the user declined exactly this a moment ago and does not ask for it now. Leave it. Answer only the newest message"
 
 
-_CORRECTS = re.compile(r"(?:oh |sorry |wait )*(?:no|actually|i meant?|make (?:it|that)|rather|not that|sorry|wait)(?:,? (?:no|sorry|wait|actually|i meant?|i said|make (?:it|that)|rather))*,? (?P<rest>(?:(?:at|on|to|for|the) )?\S.*)", re.I)
+_CORRECTS = Pattern(r"(?:oh |sorry |wait )*(?:no|actually|i meant?|make (?:it|that)|rather|not that|sorry|wait)(?:,? (?:no|sorry|wait|actually|i meant?|i said|make (?:it|that)|rather))*,? (?P<rest>(?:(?:at|on|to|for|the) )?\S.*)", re.I)
 
 
 def corrects(text: str, now: datetime) -> tuple[date | None, tuple[int, int, str] | None] | None:
@@ -979,7 +980,7 @@ def corrects(text: str, now: datetime) -> tuple[date | None, tuple[int, int, str
     return found[1:] if found and found[0] == "the thing" else None
 
 
-_EVERY = re.compile(rf",? (?:every|each) (?P<days>{_DAY}(?:(?:, | and |, and ){_DAY})*)\b", re.I)
+_EVERY = Pattern(rf",? (?:every|each) (?P<days>{_DAY}(?:(?:, | and |, and ){_DAY})*)\b", re.I)
 
 
 def repeating(text: str, now: datetime) -> dict[str, str] | None:
@@ -1009,7 +1010,7 @@ def _ordinal(text: str) -> int:
     return {"twenty": 20, "thirty": 30}.get(ten, 0) + ORDINALS.get(one, 0)
 
 
-LATER = re.compile(r"(?:please |can you |could you )?(?:(?P<lock>(?:b?lock|knock) (?:the |my )?(?:screen|computer))|(?P<pause>(?:pause|stop) (?:the |my )?(?:music|video|player|song))|(?P<mute>mute (?:the |my )?(?:sound|computer|volume))|(?P<sleep>put (?:the |my |this )?(?:computer|laptop) to sleep|(?:go to )?sleep)) (?P<when>(?:in|at|tonight|tomorrow)\b.+?)(?: please)?", re.I)
+LATER = Pattern(r"(?:please |can you |could you )?(?:(?P<lock>(?:b?lock|knock) (?:the |my )?(?:screen|computer))|(?P<pause>(?:pause|stop) (?:the |my )?(?:music|video|player|song))|(?P<mute>mute (?:the |my )?(?:sound|computer|volume))|(?P<sleep>put (?:the |my |this )?(?:computer|laptop) to sleep|(?:go to )?sleep)) (?P<when>(?:in|at|tonight|tomorrow)\b.+?)(?: please)?", re.I)
 
 
 def later(text: str) -> dict[str, Any] | None:
@@ -1035,12 +1036,12 @@ def expense(text: str) -> dict[str, Any] | None:
     return {"amount": str(amount), "what": match["what"].strip()} if amount else None
 
 
-LENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:lent (?P<who>[^\W\d_]+) (?P<n>.+?)|borrowed (?P<n2>.+?) from (?P<who2>[^\W\d_]+))(?P<day> today| yesterday)?", re.I)
-LENT_ME = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?P<who>[^\W\d_]+) (?:has |just )*(?:lent|loaned) me (?P<n>.+?)(?P<day> today| yesterday)?", re.I)
-_BACK_BY = re.compile(rf"(?:,? and|,|\.|;)? (?:(?:(?:i|he|she|they)(?:'ll|'ve)? )?(?:(?:have|has|need|needs|must|should|will|want|wants|got|promised)(?: to)? )?(?:give|gives|pay|pays|return|returns)(?: (?:it|that|them|him|her|me))*(?: back)?|due|to be paid back|back)(?: by| on| until)? (?P<day>tomorrow|(?:next |this )?{_DAY})", re.I)
+LENT = Pattern(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:lent (?P<who>[^\W\d_]+) (?P<n>.+?)|borrowed (?P<n2>.+?) from (?P<who2>[^\W\d_]+))(?P<day> today| yesterday)?", re.I)
+LENT_ME = Pattern(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?P<who>[^\W\d_]+) (?:has |just )*(?:lent|loaned) me (?P<n>.+?)(?P<day> today| yesterday)?", re.I)
+_BACK_BY = Pattern(rf"(?:,? and|,|\.|;)? (?:(?:(?:i|he|she|they)(?:'ll|'ve)? )?(?:(?:have|has|need|needs|must|should|will|want|wants|got|promised)(?: to)? )?(?:give|gives|pay|pays|return|returns)(?: (?:it|that|them|him|her|me))*(?: back)?|due|to be paid back|back)(?: by| on| until)? (?P<day>tomorrow|(?:next |this )?{_DAY})", re.I)
 
 
-OWED = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?:i (?:still )?owe (?P<who2>[^\W\d_]+) (?P<n2>.+?)|(?P<who>[^\W\d_]+) (?:still )?owes me (?P<n>.+?))(?: (?:for|from) (?P<what>[^\d]+))?", re.I)
+OWED = Pattern(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?:i (?:still )?owe (?P<who2>[^\W\d_]+) (?P<n2>.+?)|(?P<who>[^\W\d_]+) (?:still )?owes me (?P<n>.+?))(?: (?:for|from) (?P<what>[^\d]+))?", re.I)
 
 
 def debts(text: str) -> list[dict[str, Any]]:
@@ -1075,10 +1076,10 @@ def lent(text: str) -> dict[str, Any] | None:
     return {"kind": "owed", "title": who[:1].upper() + who[1:], "fields": {"who": who[:1].upper() + who[1:], "direction": "to me" if match["who"] else "by me", "amount": amount, "currency": "NPR"}, **note}
 
 
-PAID_BACK = re.compile(r"(?:(?P<who>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|given) me back (?P<n>.+)|(?P<who2>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|returned|given) me (?P<n2>.+) back|i(?:'ve| have)? (?:just )?(?:gave|paid|given) (?P<who3>[^\W\d_]+) back (?P<n3>.+))", re.I)
+PAID_BACK = Pattern(r"(?:(?P<who>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|given) me back (?P<n>.+)|(?P<who2>[^\W\d_]+) (?:has |have |just )*(?:gave|paid|returned|given) me (?P<n2>.+) back|i(?:'ve| have)? (?:just )?(?:gave|paid|given) (?P<who3>[^\W\d_]+) back (?P<n3>.+))", re.I)
 
 
-ALL_BACK = re.compile(r"(?P<who>[^\W\d_]+) (?:has |have |just )*(?:paid|gave|given) me back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:paid|gave|given) (?P<who2>[^\W\d_]+) back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:gave|given|returned) (?P<who3>[^\W\d_]+) (?:his|her|their|the) money back", re.I)
+ALL_BACK = Pattern(r"(?P<who>[^\W\d_]+) (?:has |have |just )*(?:paid|gave|given) me back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:paid|gave|given) (?P<who2>[^\W\d_]+) back(?: (?:everything|all of it|the money|in full|it all))?|i(?:'ve| have)? (?:just )?(?:gave|given|returned) (?P<who3>[^\W\d_]+) (?:his|her|their|the) money back", re.I)
 NOBODY = ("you", "i", "it", "nobody", "who", "somebody", "someone", "and", "they", "bank", "never", "not", "hasn't")
 
 
@@ -1096,7 +1097,7 @@ def paid_back(text: str) -> tuple[str, str, int] | None:
     return "" if who.lower() in ("he", "she", "him", "her") else who, "by me" if match["who3"] else "to me", amount
 
 
-SPELL = re.compile(r"(?:please |can you |could you )*(?:how (?:do|would) (?:you|i) spell|how is|spell)(?: out)?(?: the word)? (?P<word>[^\W\d_]{2,30})(?P<end> spelled| spelt)?(?: please)?", re.I)
+SPELL = Pattern(r"(?:please |can you |could you )*(?:how (?:do|would) (?:you|i) spell|how is|spell)(?: out)?(?: the word)? (?P<word>[^\W\d_]{2,30})(?P<end> spelled| spelt)?(?: please)?", re.I)
 
 
 def spelling(text: str) -> str:
@@ -1108,7 +1109,7 @@ def spelling(text: str) -> str:
 
 
 FOREIGN = {"dollar": "USD", "us dollar": "USD", "euro": "EUR", "pound": "GBP", "indian rupee": "INR", "$": "USD", "€": "EUR", "£": "GBP"}
-ABROAD = re.compile(r"(?:what(?:'s| is| are)|how much (?:is|are)|convert) (?:(?P<sign>[$€£]) ?)?(?P<n>[\w,. ]+?)(?: (?P<name>us dollar|dollar|euro|pound|indian rupee)s?)?(?: (?:in|to|into) (?:nepali |nepalese )?(?:rupees|npr|nrs))?", re.I)
+ABROAD = Pattern(r"(?:what(?:'s| is| are)|how much (?:is|are)|convert) (?:(?P<sign>[$€£]) ?)?(?P<n>[\w,. ]+?)(?: (?P<name>us dollar|dollar|euro|pound|indian rupee)s?)?(?: (?:in|to|into) (?:nepali |nepalese )?(?:rupees|npr|nrs))?", re.I)
 
 
 def foreign_money(text: str) -> str:
@@ -1130,10 +1131,10 @@ def expenses(text: str) -> list[dict[str, Any]]:
     return [each for each in found if each] if len(found) > 1 and all(found) else []
 
 
-OFF = re.compile(r"(?:please )?(?:take|cross|tick|scratch|remove) (?:the |my )?(?P<what>[\w' -]+?)(?: (?:off|from)(?: (?:my |the |our )?(?!the list)(?P<name>[\w' -]+?) list| the list| (?:it|there|that))?(?: again)?)(?: please)?|(?:please )?(?:take|cross|tick) off (?:the |my )?(?P<what2>[\w' -]+?)(?: again)?(?: please)?|(?:please )?(?:remove|delete) (?:the |my )?(?P<what3>[\w' -]+?)(?: again)?(?: please)?", re.I)
+OFF = Pattern(r"(?:please )?(?:take|cross|tick|scratch|remove) (?:the |my )?(?P<what>[\w' -]+?)(?: (?:off|from)(?: (?:my |the |our )?(?!the list)(?P<name>[\w' -]+?) list| the list| (?:it|there|that))?(?: again)?)(?: please)?|(?:please )?(?:take|cross|tick) off (?:the |my )?(?P<what2>[\w' -]+?)(?: again)?(?: please)?|(?:please )?(?:remove|delete) (?:the |my )?(?P<what3>[\w' -]+?)(?: again)?(?: please)?", re.I)
 
 
-GOT = re.compile(r"(?:i(?:'ve| have)? )?(?:just )?(?:got|bought) (?P<what>.+?)(?: (?:now|already|today))?", re.I)
+GOT = Pattern(r"(?:i(?:'ve| have)? )?(?:just )?(?:got|bought) (?P<what>.+?)(?: (?:now|already|today))?", re.I)
 
 
 def got(text: str) -> list[str]:
@@ -1150,19 +1151,19 @@ def off_a_list(text: str) -> tuple[str, str] | None:
     return "" if name.lower() in ("the", "my", "our") else name, (match["what"] or match["what2"] or match["what3"]).strip()
 
 
-CLEARED = re.compile(r"(?:please )?(?:(?:clear|empty|wipe)(?: out)? (?:the|my|our)(?P<name>(?: [\w-]+){0,3}?) list|(?:tick|take|cross) (?:everything|all of it) off (?:the|my|our)(?P<name2>(?: [\w-]+){0,3}?) list)(?: please)?", re.I)
-BEGUN = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin|write)(?: me)? (?:a|my|the)(?: new)? (?P<name>[\w-]+(?: [\w-]+)?) list with[: ]+(?P<what>.+)", re.I)
+CLEARED = Pattern(r"(?:please )?(?:(?:clear|empty|wipe)(?: out)? (?:the|my|our)(?P<name>(?: [\w-]+){0,3}?) list|(?:tick|take|cross) (?:everything|all of it) off (?:the|my|our)(?P<name2>(?: [\w-]+){0,3}?) list)(?: please)?", re.I)
+BEGUN = Pattern(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin|write)(?: me)? (?:a|my|the)(?: new)? (?P<name>[\w-]+(?: [\w-]+)?) list with[: ]+(?P<what>.+)", re.I)
 
 
-_OUT_OF = re.compile(r"(?:(?:we|i)(?:'re| are|'m| am)(?: all| almost| nearly)? out of|(?:we|i)(?:'ve| have)? (?:just |almost |nearly )?(?:ran|run) out of|(?:we|i) need (?:some )?more|we(?: still)? need(?: some)?|(?:we|i)(?: still)? (?:need|have) to (?:buy|get)(?: some| an?)?|(?:please )?(?:get|buy)(?: me| us)? some) (?P<what>[a-z]+(?: [a-z]+){0,2})(?: again)?", re.I)
-_GOODS = re.compile(r"i need (?:some )?(?P<what>(?:(?:aa|aaa|new|fresh|light|toilet|paper|dish|laundry|trash|garbage|olive|cooking|tooth) ?)?(?:batter(?:y|ies)|bulbs?|paper|towels?|soap|shampoo|tooth(?:paste|brush(?:es)?)|detergent|bags|milk|bread|eggs|butter|cheese|rice|flour|sugar|salt|tea|coffee|oil|onions|potatoes|tomatoes|vegetables|fruits?|apples|bananas|lentils|tissues|groceries))", re.I)
-_NOT_BOUGHT = re.compile(r"\b(?:the|my|our|your|this|that|time|luck|town|here|there|ideas?|office|money|cash|control|options|danger|sync|order|reach|sight|breath|patience|work|bed|space|memory|disk|battery|power|energy|sleep|help|people|information|details|practice|date|focus|petrol|fuel|gas|medicine|pills?|insulin|than|to|for|on|in|at|a|an|it|them|you|him|her|us|and|or|by|with|from|of|rest|air|fresh air|break|change|changes|plan|talk|rain|answers?|music|tickets?|up|out|ready|home|married|started|going|today|tomorrow|tonight|now|soon|\w+ing|house|car|flat|visa|passport)\b", re.I)
-_IN_A_SHOP = re.compile(r"(?:^| )(?:milk|bread|eggs?|butter|ghee|cheese|paneer|yog(?:h)?urt|curd|cream|rice|flour|atta|sugar|salt|pepper|spices?|turmeric|cumin|masala|tea|coffee|juice|water|soda|beer|wine|oil|vinegar|honey|jam|sauce|ketchup|noodles|pasta|cereal|oats|biscuits?|cookies?|crisps|chips|snacks|chocolates?|"
+_OUT_OF = Pattern(r"(?:(?:we|i)(?:'re| are|'m| am)(?: all| almost| nearly)? out of|(?:we|i)(?:'ve| have)? (?:just |almost |nearly )?(?:ran|run) out of|(?:we|i) need (?:some )?more|we(?: still)? need(?: some)?|(?:we|i)(?: still)? (?:need|have) to (?:buy|get)(?: some| an?)?|(?:please )?(?:get|buy)(?: me| us)? some) (?P<what>[a-z]+(?: [a-z]+){0,2})(?: again)?", re.I)
+_GOODS = Pattern(r"i need (?:some )?(?P<what>(?:(?:aa|aaa|new|fresh|light|toilet|paper|dish|laundry|trash|garbage|olive|cooking|tooth) ?)?(?:batter(?:y|ies)|bulbs?|paper|towels?|soap|shampoo|tooth(?:paste|brush(?:es)?)|detergent|bags|milk|bread|eggs|butter|cheese|rice|flour|sugar|salt|tea|coffee|oil|onions|potatoes|tomatoes|vegetables|fruits?|apples|bananas|lentils|tissues|groceries))", re.I)
+_NOT_BOUGHT = Pattern(r"\b(?:the|my|our|your|this|that|time|luck|town|here|there|ideas?|office|money|cash|control|options|danger|sync|order|reach|sight|breath|patience|work|bed|space|memory|disk|battery|power|energy|sleep|help|people|information|details|practice|date|focus|petrol|fuel|gas|medicine|pills?|insulin|than|to|for|on|in|at|a|an|it|them|you|him|her|us|and|or|by|with|from|of|rest|air|fresh air|break|change|changes|plan|talk|rain|answers?|music|tickets?|up|out|ready|home|married|started|going|today|tomorrow|tonight|now|soon|\w+ing|house|car|flat|visa|passport)\b", re.I)
+_IN_A_SHOP = Pattern(r"(?:^| )(?:milk|bread|eggs?|butter|ghee|cheese|paneer|yog(?:h)?urt|curd|cream|rice|flour|atta|sugar|salt|pepper|spices?|turmeric|cumin|masala|tea|coffee|juice|water|soda|beer|wine|oil|vinegar|honey|jam|sauce|ketchup|noodles|pasta|cereal|oats|biscuits?|cookies?|crisps|chips|snacks|chocolates?|"
                        r"lentils|dal|beans|nuts|onions?|garlic|ginger|potato(?:es)?|tomato(?:es)?|carrots?|cabbage|cauliflower|spinach|cucumbers?|chill?ies|lemons?|limes?|apples?|bananas?|oranges?|mango(?:es)?|grapes?|fruits?|vegetables|veggies|salad|meat|chicken|fish|mutton|buff|pork|sausages?|momos?|"
                        r"soap|shampoo|conditioner|toothpaste|tooth ?brush(?:es)?|razors?|deodorant|tissues?|toilet (?:paper|rolls?)|paper towels?|napkins?|diapers?|nappies|detergent|dish ?soap|washing powder|bleach|sponges?|(?:trash|garbage|bin|rubbish) bags|foil|candles?|matches|light ?bulbs?|batter(?:y|ies)|"
                        r"tape|glue|pens?|pencils?|notebooks?|envelopes?|stamps?|printer (?:ink|paper)|ink|(?:cat|dog|pet) food|groceries)$", re.I)
-_EMPTY_LIST = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin)(?: me)? (?:a|another)(?: new)? (?:list (?:called|named|for) (?:my |the |our )?(?P<name>[\w-]+(?: [\w-]+)?)|(?P<name2>[\w-]+(?: [\w-]+)?) list)(?: please)?", re.I)
-_IS_DONE = re.compile(r"(?:please )?(?:mark|tick|check) (?:off )?(?P<what>.+?) (?:as )?(?:done|finished|complete|completed|off)|(?:okay |ok |so )?i(?:'m| am) (?:done|finished) with (?P<what2>(?:the|my|our) .+)|(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |finally )*(?:finished|completed|did|done) (?P<what3>.+ (?:thing|task))|(?P<what4>(?:the|my|our) .+) is (?:done|finished)(?: now)?", re.I)
+_EMPTY_LIST = Pattern(r"(?:please )?(?:(?:can|could) you )?(?:start|make|create|begin)(?: me)? (?:a|another)(?: new)? (?:list (?:called|named|for) (?:my |the |our )?(?P<name>[\w-]+(?: [\w-]+)?)|(?P<name2>[\w-]+(?: [\w-]+)?) list)(?: please)?", re.I)
+_IS_DONE = Pattern(r"(?:please )?(?:mark|tick|check) (?:off )?(?P<what>.+?) (?:as )?(?:done|finished|complete|completed|off)|(?:okay |ok |so )?i(?:'m| am) (?:done|finished) with (?P<what2>(?:the|my|our) .+)|(?:okay |ok |so )?i(?:'ve| have)? (?:just |already |finally )*(?:finished|completed|did|done) (?P<what3>.+ (?:thing|task))|(?P<what4>(?:the|my|our) .+) is (?:done|finished)(?: now)?", re.I)
 
 
 def ran_out(text: str) -> str | None:
@@ -1229,17 +1230,17 @@ def for_a_list(text: str) -> tuple[str, list[str]] | None:
     return (match["name"].strip(), things) if things and len(things) <= 12 and all(len(each.split()) <= 8 for each in things) else None
 
 
-TO_DO = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:add|put) (?P<what>.+?) (?:to|on|onto) (?:my |the )?(?:to[ -]?do|task)s?(?: list)?(?: please)?", re.I)
+TO_DO = Pattern(r"(?:please )?(?:(?:can|could) you )?(?:add|put) (?P<what>.+?) (?:to|on|onto) (?:my |the )?(?:to[ -]?do|task)s?(?: list)?(?: please)?", re.I)
 AMOUNT = r"(?P<n>\d{1,3}(?:[.,]\d{1,2})?|[a-z]+(?:[ -][a-z]+){0,4}?)(?P<half> and a half)?"
-SLEPT = re.compile(rf"i(?:'ve| have)? (?:only |just )?slept (?:for )?(?:only |about |around )?{AMOUNT} hours?(?: last night| tonight| today)?")
-WEIGH = re.compile(rf"(?:i(?: now)? weigh|my weight is)(?: now)? (?:about |exactly )?{AMOUNT} ?(?:kg|kgs|kilos?|kilograms?)(?: now| today| this morning)?")
-WEIGHED = re.compile(r"(?:what (?:was|is) my (?:last )?weight(?: last time| now)?|(?:how much|what) (?:do|did) i weigh(?: last time| now| last)?)")
-TOOK = re.compile(r"i(?:'ve| have)? (?:just |already )*(?:took|taken) (?:my |the )?(?P<what>[a-z][\w -]*?)(?: (?:already|now|just now|today|this morning|tonight|this evening))?")
+SLEPT = Pattern(rf"i(?:'ve| have)? (?:only |just )?slept (?:for )?(?:only |about |around )?{AMOUNT} hours?(?: last night| tonight| today)?")
+WEIGH = Pattern(rf"(?:i(?: now)? weigh|my weight is)(?: now)? (?:about |exactly )?{AMOUNT} ?(?:kg|kgs|kilos?|kilograms?)(?: now| today| this morning)?")
+WEIGHED = Pattern(r"(?:what (?:was|is) my (?:last )?weight(?: last time| now)?|(?:how much|what) (?:do|did) i weigh(?: last time| now| last)?)")
+TOOK = Pattern(r"i(?:'ve| have)? (?:just |already )*(?:took|taken) (?:my |the )?(?P<what>[a-z][\w -]*?)(?: (?:already|now|just now|today|this morning|tonight|this evening))?")
 
 
-_COMMANDS = re.compile(r"\s*,? (?:and|then|and then|and also)(?: please)? (?=(?:add|put|remind|set|start|turn|switch|mute|unmute|play|pause|stop|open|lock|take|make|wake|i spent|skip)\b)", re.I)
-_ENDS_WITH_TIME = re.compile(r"\b(?:(?:at|by|until) [\w:]+(?: thirty| fifteen| [ap]\.?m| o'?clock)?|in (?:\w+ ){1,3}(?:minute|hour|day|week)s?|on \w+day|today|tonight|(?:tomorrow|\w+day)(?: morning| evening| afternoon| night)?)$", re.I)
-_GOES_ON = re.compile(r"(?:please )?(?:remind|tell|note|write|remember|wake|i need|i have|i must|i want|say|send|call|dictate|type)\b", re.I)
+_COMMANDS = Pattern(r"\s*,? (?:and|then|and then|and also)(?: please)? (?=(?:add|put|remind|set|start|turn|switch|mute|unmute|play|pause|stop|open|lock|take|make|wake|i spent|skip)\b)", re.I)
+_ENDS_WITH_TIME = Pattern(r"\b(?:(?:at|by|until) [\w:]+(?: thirty| fifteen| [ap]\.?m| o'?clock)?|in (?:\w+ ){1,3}(?:minute|hour|day|week)s?|on \w+day|today|tonight|(?:tomorrow|\w+day)(?: morning| evening| afternoon| night)?)$", re.I)
+_GOES_ON = Pattern(r"(?:please )?(?:remind|tell|note|write|remember|wake|i need|i have|i must|i want|say|send|call|dictate|type)\b", re.I)
 
 
 def two_things(text: str) -> list[tuple[str, str]]:
@@ -1333,10 +1334,10 @@ def wrong_day(text: str, args: dict[str, Any], today: date) -> str:
 
 
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
-_IN_WORDS = re.compile(rf"\b(?:(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m1>{'|'.join(_MONTHS)})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?)\b", re.I)
+_IN_WORDS = Pattern(rf"\b(?:(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m1>{'|'.join(_MONTHS)})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?)\b", re.I)
 
 
-IT_WAS = re.compile(r"\b(?:last|past|ago|yesterday|since|was|were|did|had|spent|paid|bought|met|went|took|got|gave|saw|visited|finished|sent|called|wrote|made|happened|born|birthday|anniversary|happen)\b", re.I)
+IT_WAS = Pattern(r"\b(?:last|past|ago|yesterday|since|was|were|did|had|spent|paid|bought|met|went|took|got|gave|saw|visited|finished|sent|called|wrote|made|happened|born|birthday|anniversary|happen)\b", re.I)
 
 
 def _dates_named(text: str) -> list[tuple[int, int]]:
@@ -1407,8 +1408,8 @@ def mail_names_another_day(args: dict[str, Any], today: date) -> str:
 
 
 # What somebody has done before they write, and what lies in the envelope. A model likes to fill a letter with it.
-CLAIMED = re.compile(r"[^.!?\n]*\b(?:(?:I|we)(?:['’]ve| have)(?: (?:also|already|since|now))* (?P<did>tried|checked|enclosed|attached|paid|called|contacted|informed|spoken|reported|asked|visited|included|restarted|reset|tested|returned|signed|waited|sent)|(?P<with>enclosed|attached) (?:is|are|you))\b[^.!?\n]*[.!?]?", re.I)
-_LETTER = re.compile(r"\b(?:dear|hi|hello|regards|sincerely|yours)\b", re.I)
+CLAIMED = Pattern(r"[^.!?\n]*\b(?:(?:I|we)(?:['’]ve| have)(?: (?:also|already|since|now))* (?P<did>tried|checked|enclosed|attached|paid|called|contacted|informed|spoken|reported|asked|visited|included|restarted|reset|tested|returned|signed|waited|sent)|(?P<with>enclosed|attached) (?:is|are|you))\b[^.!?\n]*[.!?]?", re.I)
+_LETTER = Pattern(r"\b(?:dear|hi|hello|regards|sincerely|yours)\b", re.I)
 
 
 def made_up(heard: str, args: dict[str, Any]) -> str:
@@ -1424,7 +1425,7 @@ def made_up(heard: str, args: dict[str, Any]) -> str:
     return ""
 
 
-WAS_ON = re.compile(r"\b(?:i|we|he|she|they)(?:'ve| have| has)? (?:just |already )?(?:paid|spent|bought|sent|called|met|went|did|had|was|were|took|got|gave|saw|visited|finished|slept|lent|borrowed|ordered|booked|signed|moved|renewed)\b[^.!?]*?\b(?:on|last) (?P<day>" + "|".join(WEEK) + r")\b", re.I)
+WAS_ON = Pattern(r"\b(?:i|we|he|she|they)(?:'ve| have| has)? (?:just |already )?(?:paid|spent|bought|sent|called|met|went|did|had|was|were|took|got|gave|saw|visited|finished|slept|lent|borrowed|ordered|booked|signed|moved|renewed)\b[^.!?]*?\b(?:on|last) (?P<day>" + "|".join(WEEK) + r")\b", re.I)
 
 
 def _day_gone(text: str, today: date) -> date | None:

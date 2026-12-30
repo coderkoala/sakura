@@ -5,19 +5,20 @@ import re
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 
+from .later import Pattern
 from .records import RecordError, parse_day
 from .said import _on_date, _plain, figure, moves, number
 
 _WHO = r"(?P<who>(?!(?:my|his|her|their|our|your|the|its|today|tomorrow|what|that|this|it|there|here|who|when|where)\b)[^\W\d_][\w-]*(?: [^\W\d_][\w-]*){0,2})"
 _POSSESSIVE = rf"(?:(?P<her>her|his|their)|(?:my )?{_WHO}(?:'s|s'))"
 _NUMBER = r"(?P<number>(?:\+|plus )?\d[\d ,-]{5,22}\d)"  # said in one go it is written 9,841,234,567
-_PHONE = (re.compile(rf"(?:please )?(?:save |note |add |store )?{_POSSESSIVE} (?:new )?(?:(?:phone|mobile|cell|telephone) )?number(?:,? (?:is|as|now is|is now))?:?,? {_NUMBER}"),
-          re.compile(rf"(?:please )?(?:save|note|add|store) (?P<her>(?!))?{_WHO},? (?:(?:with )?(?:the )?)?(?:(?:phone|mobile|cell|telephone)(?: number)?|number):?,? {_NUMBER}"),
-          re.compile(rf"(?:please )?(?:save|note|add|store) {_NUMBER} (?:as|for) (?:(?:my )?{_WHO}(?:'s)?|(?P<her>her|his|their))(?: (?:(?:phone|mobile) )?number)?"))
-_BIRTHDAY = re.compile(rf"(?:please )?(?:save |note |remember )?(?:that )?{_POSSESSIVE} birthday(?: is|,)? (?:on )?(?P<day>.+)")
-_BILL = (re.compile(r"(?:please )?(?:(?:add|note|save) )?(?:the |my |our |an? )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:of|for|is|over)(?: (?:about|now))? (?P<amount>\d[\d,.]*)(?: (?:rupees|rs|npr))?)?(?:,? (?:and )?(?:it )?is|,)? due (?:on |by )?(?P<day>.+)"),
-         re.compile(r"i (?:have|need|must|got) (?:to )?pay (?:the |my |our )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:of|for|over) (?P<amount>\d[\d,.]*)(?: (?:rupees|rs|npr))?)? (?:on|by|until) (?P<day>.+)"))
-_PAID = re.compile(r"(?:i(?:'ve| have)? (?:just |already )?paid|we(?:'ve| have)? paid) (?:the |my |our )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:today|now|already|just now))?")
+_PHONE = (Pattern(rf"(?:please )?(?:save |note |add |store )?{_POSSESSIVE} (?:new )?(?:(?:phone|mobile|cell|telephone) )?number(?:,? (?:is|as|now is|is now))?:?,? {_NUMBER}"),
+          Pattern(rf"(?:please )?(?:save|note|add|store) (?P<her>(?!))?{_WHO},? (?:(?:with )?(?:the )?)?(?:(?:phone|mobile|cell|telephone)(?: number)?|number):?,? {_NUMBER}"),
+          Pattern(rf"(?:please )?(?:save|note|add|store) {_NUMBER} (?:as|for) (?:(?:my )?{_WHO}(?:'s)?|(?P<her>her|his|their))(?: (?:(?:phone|mobile) )?number)?"))
+_BIRTHDAY = Pattern(rf"(?:please )?(?:save |note |remember )?(?:that )?{_POSSESSIVE} birthday(?: is|,)? (?:on )?(?P<day>.+)")
+_BILL = (Pattern(r"(?:please )?(?:(?:add|note|save) )?(?:the |my |our |an? )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:of|for|is|over)(?: (?:about|now))? (?P<amount>\d[\d,.]*)(?: (?:rupees|rs|npr))?)?(?:,? (?:and )?(?:it )?is|,)? due (?:on |by )?(?P<day>.+)"),
+         Pattern(r"i (?:have|need|must|got) (?:to )?pay (?:the |my |our )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:of|for|over) (?P<amount>\d[\d,.]*)(?: (?:rupees|rs|npr))?)? (?:on|by|until) (?P<day>.+)"))
+_PAID = Pattern(r"(?:i(?:'ve| have)? (?:just |already )?paid|we(?:'ve| have)? paid) (?:the |my |our )?(?P<what>[a-z][\w-]*(?: [\w-]+){0,2}?) bill(?: (?:today|now|already|just now))?")
 
 
 def day_told(text: str, today: date) -> date | None:
@@ -59,9 +60,9 @@ def birthday(text: str, today: date) -> tuple[str, date] | None:
 
 
 _FOR = r"(?:a |an |the |my |our )?(?:new )?(?P<{}>[^\d,]+?)"
-SAVE_UP = re.compile(rf"(?:please )?(?:i(?:'d like| would like| want| need| have)|help me|let me|we want) to save(?: up)? (?P<n>.+?) for {_FOR.format('what')}(?: (?:by|until|till) (?P<day>[\w ]+))?", re.I)
-ASIDE = re.compile(rf"i(?:'ve| have)?(?: just)? (?:(?:put|set) (?:aside )?(?P<n>.+?)(?: (?:aside|away))? (?:for|towards) {_FOR.format('what')}|saved (?:another )?(?P<n2>.+?) (?:for|towards) {_FOR.format('what2')})", re.I)
-SAVED = re.compile(rf"(?:how much (?:have i|did i|do i have) (?:saved|put aside)(?: up)?(?: so far)? for|how far am i (?:with|on) (?:saving for )?|how much (?:is missing|do i still need|is left to save) for) ?{_FOR.format('what')}(?: so far| already)?", re.I)
+SAVE_UP = Pattern(rf"(?:please )?(?:i(?:'d like| would like| want| need| have)|help me|let me|we want) to save(?: up)? (?P<n>.+?) for {_FOR.format('what')}(?: (?:by|until|till) (?P<day>[\w ]+))?", re.I)
+ASIDE = Pattern(rf"i(?:'ve| have)?(?: just)? (?:(?:put|set) (?:aside )?(?P<n>.+?)(?: (?:aside|away))? (?:for|towards) {_FOR.format('what')}|saved (?:another )?(?P<n2>.+?) (?:for|towards) {_FOR.format('what2')})", re.I)
+SAVED = Pattern(rf"(?:how much (?:have i|did i|do i have) (?:saved|put aside)(?: up)?(?: so far)? for|how far am i (?:with|on) (?:saving for )?|how much (?:is missing|do i still need|is left to save) for) ?{_FOR.format('what')}(?: so far| already)?", re.I)
 
 
 def _rupees(said: str) -> int | None:
@@ -109,12 +110,12 @@ def paid(text: str) -> str | None:
 
 
 _COUNT = r"(?P<n>\d{1,3}(?:\.\d)?|an?|another|one|two|three|four|five|six|seven|eight|nine|ten)"
-_DRANK = re.compile(rf"i(?:'ve| have)? (?:just |already )?(?:drank|drunk|had) {_COUNT} (?:more )?(?P<unit>glass|cup|bottle)(?:es|s)? of (?P<what>water|coffee|tea|juice|milk)(?: today| just now| now| already)?")
-_MOVED = (re.compile(rf"i(?:'ve| have)? (?:just )?(?P<did>ran|run|walked|swam|swum|cycled|biked) {_COUNT} ?(?:km|kms|kilomet(?:er|re)s?)(?: today| this morning| just now)?"),
-          re.compile(rf"i (?:just )?went for an? {_COUNT} ?-?(?:km|kms|kilomet(?:er|re)s?) (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| just now)?"))
-_STEPS = re.compile(r"i(?:'ve| have)? (?:just |already )?(?:walked|did|done|took|made|taken) (?:about |around )?(?P<n>\d{1,3}(?:,\d{3})|\d{3,6}|[a-z]+(?: [a-z]+)? thousand(?: [a-z]+ hundred)?) steps(?: today)?")  # "so far" may be the sum of the day: that is for the model
-_HOW_MUCH = re.compile(r"how (?:much|many (?:glasses|cups|bottles) of) (?P<what>water|coffee|tea|juice|milk) (?:did i (?:drink|have)|have i (?:drunk|had|drank))(?: so far)?(?: today)?(?: so far)?")
-_HOW_FAR = re.compile(r"how (?:far|much|many (?:km|kilomet(?:er|re)s)) (?:did i|have i) (?P<did>run|walk|walked|swim|swum|cycle|cycled)(?: so far)?(?: today)?")
+_DRANK = Pattern(rf"i(?:'ve| have)? (?:just |already )?(?:drank|drunk|had) {_COUNT} (?:more )?(?P<unit>glass|cup|bottle)(?:es|s)? of (?P<what>water|coffee|tea|juice|milk)(?: today| just now| now| already)?")
+_MOVED = (Pattern(rf"i(?:'ve| have)? (?:just )?(?P<did>ran|run|walked|swam|swum|cycled|biked) {_COUNT} ?(?:km|kms|kilomet(?:er|re)s?)(?: today| this morning| just now)?"),
+          Pattern(rf"i (?:just )?went for an? {_COUNT} ?-?(?:km|kms|kilomet(?:er|re)s?) (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| just now)?"))
+_STEPS = Pattern(r"i(?:'ve| have)? (?:just |already )?(?:walked|did|done|took|made|taken) (?:about |around )?(?P<n>\d{1,3}(?:,\d{3})|\d{3,6}|[a-z]+(?: [a-z]+)? thousand(?: [a-z]+ hundred)?) steps(?: today)?")  # "so far" may be the sum of the day: that is for the model
+_HOW_MUCH = Pattern(r"how (?:much|many (?:glasses|cups|bottles) of) (?P<what>water|coffee|tea|juice|milk) (?:did i (?:drink|have)|have i (?:drunk|had|drank))(?: so far)?(?: today)?(?: so far)?")
+_HOW_FAR = Pattern(r"how (?:far|much|many (?:km|kilomet(?:er|re)s)) (?:did i|have i) (?P<did>run|walk|walked|swim|swum|cycle|cycled)(?: so far)?(?: today)?")
 EXAMPLE = {"Run": "I ran five kilometres", "Walk": "I walked three kilometres", "Swim": "I swam one kilometre", "Cycling": "I cycled ten kilometres"}
 _WAY = {"ran": "Run", "run": "Run", "walked": "Walk", "walk": "Walk", "swam": "Swim", "swum": "Swim", "swim": "Swim"}
 
@@ -149,13 +150,13 @@ def units(count: float, unit: str) -> str:
 
 
 MY_NAME = "The user's name is "  # how the note begins that keeps it
-_IS_MY_NAME = re.compile(r"(?:(?:hi|hello|hey|by the way|and),? )*(?:my (?:full )?name is|my name's) (?P<name>[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,3})[.!]?", re.S)
-_HABIT = re.compile(r"i(?:'ve| have)? (?:just |already )?(?P<did>meditated|exercised|worked out|stretched|journaled|did (?:my |some )?(?:yoga|exercises?|meditation|stretching|a workout|my workout))(?: today| this morning| this evening| tonight| just now| again)*")
+_IS_MY_NAME = Pattern(r"(?:(?:hi|hello|hey|by the way|and),? )*(?:my (?:full )?name is|my name's) (?P<name>[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,3})[.!]?", re.S)
+_HABIT = Pattern(r"i(?:'ve| have)? (?:just |already )?(?P<did>meditated|exercised|worked out|stretched|journaled|did (?:my |some )?(?:yoga|exercises?|meditation|stretching|a workout|my workout))(?: today| this morning| this evening| tonight| just now| again)*")
 _HABITS = {"meditated": "Meditation", "exercised": "Exercise", "worked out": "Workout", "stretched": "Stretching", "journaled": "Journal"}
-_HOW_OFTEN = re.compile(r"how (?:often|many times) (?:did i|have i) (?P<do>[a-z]+(?: (?:out|yoga|my exercises))?) (?P<when>this week|this month|last week)")
+_HOW_OFTEN = Pattern(r"how (?:often|many times) (?:did i|have i) (?P<do>[a-z]+(?: (?:out|yoga|my exercises))?) (?P<when>this week|this month|last week)")
 _DO = {"meditate": "Meditation", "meditated": "Meditation", "exercise": "Exercise", "exercised": "Exercise", "work out": "Workout", "worked out": "Workout", "stretch": "Stretching", "stretched": "Stretching", "journal": "Journal", "do yoga": "Yoga", "done yoga": "Yoga",
        "run": "Run", "walk": "Walk", "walked": "Walk", "swim": "Swim", "swum": "Swim"}
-_MAIL = re.compile(rf"(?:please )?(?:save |note |add )?{_POSSESSIVE} (?:new )?(?:e-?mail|mail)(?: address)?(?:,? is|:|,)? (?P<mail>[^ @]+@[^ @]+\.[a-z]{{2,10}}|[a-z0-9][a-z0-9 ]*? at [a-z0-9-]+(?: dot [a-z0-9]+){{1,3}})")
+_MAIL = Pattern(rf"(?:please )?(?:save |note |add )?{_POSSESSIVE} (?:new )?(?:e-?mail|mail)(?: address)?(?:,? is|:|,)? (?P<mail>[^ @]+@[^ @]+\.[a-z]{{2,10}}|[a-z0-9][a-z0-9 ]*? at [a-z0-9-]+(?: dot [a-z0-9]+){{1,3}})")
 
 
 def habit(text: str) -> str | None:
@@ -181,7 +182,7 @@ def mail(text: str) -> tuple[str, str] | None:
     return (name, address) if re.fullmatch(r"[a-z0-9][\w.+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)+", address) else None
 
 
-_WENT = re.compile(r"i(?:'ve| have)? (?:just )?(?:went|been|gone) for an? (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| this evening| just now)?")
+_WENT = Pattern(r"i(?:'ve| have)? (?:just )?(?:went|been|gone) for an? (?P<did>run|walk|swim|bike ride|ride)(?: today| this morning| this evening| just now)?")
 
 
 def own_name(text: str) -> str | None:
@@ -201,8 +202,8 @@ def went(text: str) -> str | None:
     return _WAY.get(match["did"], "Cycling") if match else None
 
 
-_SPELLED = re.compile(r"(?:(?:no|sorry|actually|wait) )*(?:(?:(?P<whose>my|her|his|their|the) (?:(?:first|last|full) ?)?name(?:'s| is)?|it(?:'s| is)?|that(?:'s| is)?|this is) )?(?:spelled|spelt|written)(?P<as> as)?(?: like this| with)? (?P<letters>[a-z](?:[ -]+[a-z]{1,2}){1,17})")
-_CONTACT = re.compile(rf"(?:please )?(?:(?:add|make|create|save|begin) (?:an? )?(?:new )?contact(?: (?:named|called|for|with the name))? {_WHO}|(?:add|save) (?P<who2>[^\W\d_]\S*(?: [^\W\d_]\S*)?) (?:to|in|as) (?:my |a )?(?:new )?contacts?)", re.I)
+_SPELLED = Pattern(r"(?:(?:no|sorry|actually|wait) )*(?:(?:(?P<whose>my|her|his|their|the) (?:(?:first|last|full) ?)?name(?:'s| is)?|it(?:'s| is)?|that(?:'s| is)?|this is) )?(?:spelled|spelt|written)(?P<as> as)?(?: like this| with)? (?P<letters>[a-z](?:[ -]+[a-z]{1,2}){1,17})")
+_CONTACT = Pattern(rf"(?:please )?(?:(?:add|make|create|save|begin) (?:an? )?(?:new )?contact(?: (?:named|called|for|with the name))? {_WHO}|(?:add|save) (?P<who2>[^\W\d_]\S*(?: [^\W\d_]\S*)?) (?:to|in|as) (?:my |a )?(?:new )?contacts?)", re.I)
 
 
 def spelled(text: str) -> tuple[str, str] | None:
@@ -232,10 +233,10 @@ def new_contact(text: str) -> str | None:
     return name if name and name[0].isupper() and " and " not in name else None
 
 
-_FIGURE = re.compile(r"(?:please )?(?:remember|keep|save|note) (?:the |a |this |my )?(?:figure|character)(?: called| named)? (?P<name>[^\W\d_][\w-]*(?: [A-Z][\w-]*)?)(?::|,| is| looks like| as)+ (?:(?:it|he|she) (?:is|looks like) )?(?P<looks>.{12,900})", re.I)
+_FIGURE = Pattern(r"(?:please )?(?:remember|keep|save|note) (?:the |a |this |my )?(?:figure|character)(?: called| named)? (?P<name>[^\W\d_][\w-]*(?: [A-Z][\w-]*)?)(?::|,| is| looks like| as)+ (?:(?:it|he|she) (?:is|looks like) )?(?P<looks>.{12,900})", re.I)
 
 
-_FIGURE_CALLED = re.compile(r"(?:please )?(?:i (?:want|need|would like|'d like)|make|create|keep|remember|let'?s (?:make|have)) (?:me )?(?:a|this|my) (?:new |own )?(?:figure|character)(?: for (?:my |the )?(?:pictures|drawings|stories))?(?:,|:| that is| who is|\.)+ (?P<looks>.{12,900}?)(?:[.,;] (?:and )?| and )(?:call|name) (?:him|her|it|them) (?P<name>[^\W\d_][\w-]*(?: [A-Z][\w-]*)?)", re.I)
+_FIGURE_CALLED = Pattern(r"(?:please )?(?:i (?:want|need|would like|'d like)|make|create|keep|remember|let'?s (?:make|have)) (?:me )?(?:a|this|my) (?:new |own )?(?:figure|character)(?: for (?:my |the )?(?:pictures|drawings|stories))?(?:,|:| that is| who is|\.)+ (?P<looks>.{12,900}?)(?:[.,;] (?:and )?| and )(?:call|name) (?:him|her|it|them) (?P<name>[^\W\d_][\w-]*(?: [A-Z][\w-]*)?)", re.I)
 
 
 def made_up(text: str) -> tuple[str, str] | None:
@@ -246,9 +247,9 @@ def made_up(text: str) -> tuple[str, str] | None:
 
 
 _CHORES = "go to|water|clean|change|wash|feed|call|visit|check|charge|replace|vacuum|mow|sweep|mop|dust|empty|refill|cut|trim|descale|defrost|service|test|bathe|bath|groom|back up|take out|wipe|oil|rotate|iron"
-_EVERY = re.compile(rf"(?:please )?(?:i (?:have|need|want|should|must) (?:to )?|note (?:that i )?)?(?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?) (?:every|once (?:a|every)) (?:(?P<n>other|second|{_COUNT[4:-1]}) )?(?P<unit>day|week|month|year)s?")
-_LAST_DONE = re.compile(rf"when did i last (?P<what>(?:{_CHORES}) [\w' -]{{2,50}})|when was the last time (?:that )?i (?P<past>[a-z]+ (?:out |up )?[\w' -]{{2,50}})")
-_NEXT_DUE = re.compile(rf"when (?:do i (?:have|need) to|should i|must i|do i) (?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?)(?: again| next| the next time)?")
+_EVERY = Pattern(rf"(?:please )?(?:i (?:have|need|want|should|must) (?:to )?|note (?:that i )?)?(?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?) (?:every|once (?:a|every)) (?:(?P<n>other|second|{_COUNT[4:-1]}) )?(?P<unit>day|week|month|year)s?")
+_LAST_DONE = Pattern(rf"when did i last (?P<what>(?:{_CHORES}) [\w' -]{{2,50}})|when was the last time (?:that )?i (?P<past>[a-z]+ (?:out |up )?[\w' -]{{2,50}})")
+_NEXT_DUE = Pattern(rf"when (?:do i (?:have|need) to|should i|must i|do i) (?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?)(?: again| next| the next time)?")
 
 
 def chore(text: str) -> tuple[str, str] | None:
@@ -263,7 +264,7 @@ def chore(text: str) -> tuple[str, str] | None:
 
 
 _TOUCH = {"called": "call", "phoned": "call", "rang": "call", "visited": "visit", "texted": "text", "messaged": "text", "emailed": "email"}
-_IN_TOUCH = re.compile(rf"i(?:'ve| have)?(?P<just> just)? (?P<did>{'|'.join(_TOUCH)}) (?P<who>(?:my |the )?[^\W\d_][\w'-]*(?: [^\W\d_][\w'-]*)??)(?P<day> today| just now| this (?:morning|afternoon|evening)| tonight| yesterday(?: (?:morning|afternoon|evening))?| last night)?", re.I)
+_IN_TOUCH = Pattern(rf"i(?:'ve| have)?(?P<just> just)? (?P<did>{'|'.join(_TOUCH)}) (?P<who>(?:my |the )?[^\W\d_][\w'-]*(?: [^\W\d_][\w'-]*)??)(?P<day> today| just now| this (?:morning|afternoon|evening)| tonight| yesterday(?: (?:morning|afternoon|evening))?| last night)?", re.I)
 
 
 def in_touch(text: str) -> tuple[str, str, bool] | None:
@@ -299,8 +300,8 @@ def the_chore(what: str, titles: list[str]) -> str | None:
 
 
 _MEDICINES = r"paracetamol|ibuprofen|aspirin|cetirizine|antibiotics?|omeprazole|pantoprazole|metformin|loratadine|naproxen|cetamol|flexon|vitamin [a-z]\d*|vitamins?|painkillers?|cough syrup|antacids?"
-_TOOK = re.compile(rf"i(?:'ve| have)? (?:just |already )?(?:took|taken|had) (?:(?P<n>{_COUNT[4:-1]}) |my |the |some )?(?:more )?(?P<what>[a-z][\w -]*?)(?: (?:tablet|pill|capsule)s?)?(?: (?:today|now|just now|this morning))?")
-_DOSE = re.compile(rf"when did i (?:last )?(?:take|have) (?:(?:an?|my|the|some) )?(?P<what>[a-z][\w -]*?)(?: (?:tablet|pill)s?)?(?: last)?")
+_TOOK = Pattern(rf"i(?:'ve| have)? (?:just |already )?(?:took|taken|had) (?:(?P<n>{_COUNT[4:-1]}) |my |the |some )?(?:more )?(?P<what>[a-z][\w -]*?)(?: (?:tablet|pill|capsule)s?)?(?: (?:today|now|just now|this morning))?")
+_DOSE = Pattern(rf"when did i (?:last )?(?:take|have) (?:(?:an?|my|the|some) )?(?P<what>[a-z][\w -]*?)(?: (?:tablet|pill)s?)?(?: last)?")
 
 
 def _medicine(what: str, kept: set[str]) -> str | None:
@@ -324,9 +325,9 @@ def last_dose(text: str, kept: set[str]) -> str | None:
     return _medicine(match["what"], kept) if match else None
 
 
-_UNTIL = re.compile(r"how (?:long|much time|many (?:hours|days))(?: is it| do i have| is there| are there| is| are)?(?: left)? (?:until|till|to|before) (?P<rest>.+)", re.I)
-_OF_MINE = re.compile(r"(?:my|the|our) (?P<what>[a-z][\w' -]{1,40}?)(?: is)? (?P<when>(?:on|at|today|tomorrow|this|next) .+)", re.I)
-_BEFORE_THAT = re.compile(r"(?:and )?(?:also )?(?:please )?remind me (?P<n>an?|half an|[\w-]+) (?P<unit>minute|hour|day)s? (?:before(?: (?:that|it|then))?|earlier)", re.I)
+_UNTIL = Pattern(r"how (?:long|much time|many (?:hours|days))(?: is it| do i have| is there| are there| is| are)?(?: left)? (?:until|till|to|before) (?P<rest>.+)", re.I)
+_OF_MINE = Pattern(r"(?:my|the|our) (?P<what>[a-z][\w' -]{1,40}?)(?: is)? (?P<when>(?:on|at|today|tomorrow|this|next) .+)", re.I)
+_BEFORE_THAT = Pattern(r"(?:and )?(?:also )?(?:please )?remind me (?P<n>an?|half an|[\w-]+) (?P<unit>minute|hour|day)s? (?:before(?: (?:that|it|then))?|earlier)", re.I)
 
 
 def until(text: str, now: datetime) -> tuple[str, datetime, bool] | None:
@@ -371,7 +372,7 @@ def before_that(text: str) -> timedelta | None:
     return timedelta(**{f"{match['unit'].lower()}s": float(count)}) if count else None
 
 
-_PAID_NOW = re.compile(r"i(?:'ve| have)?(?: just)? paid (?:the |my |our )(?P<what>[a-z][a-z' -]{1,30}?)(?: today)?,? (?:(?:it was|that was|of|for) )?(?:rs\.? ?|npr )?(?P<n>\d[\d,]*)(?P<unit> (?:rupees|rs|npr))?(?: today)?", re.I)
+_PAID_NOW = Pattern(r"i(?:'ve| have)?(?: just)? paid (?:the |my |our )(?P<what>[a-z][a-z' -]{1,30}?)(?: today)?,? (?:(?:it was|that was|of|for) )?(?:rs\.? ?|npr )?(?P<n>\d[\d,]*)(?P<unit> (?:rupees|rs|npr))?(?: today)?", re.I)
 
 
 def paid_now(text: str) -> tuple[str, str] | None:
@@ -382,7 +383,7 @@ def paid_now(text: str) -> tuple[str, str] | None:
     return match["what"], match["n"].replace(",", "")
 
 
-_MOST = re.compile(r"what (?:did i spend|have i spent|do i spend)(?: the)? most(?: money)? on(?: (?P<when>today|this week|this month))?|what was my (?:biggest|largest) expense(?: (?P<when2>today|this week|this month))?", re.I)
+_MOST = Pattern(r"what (?:did i spend|have i spent|do i spend)(?: the)? most(?: money)? on(?: (?P<when>today|this week|this month))?|what was my (?:biggest|largest) expense(?: (?P<when2>today|this week|this month))?", re.I)
 
 
 def most(text: str, rows: list[dict], today: date) -> str | None:
@@ -407,8 +408,8 @@ def most(text: str, rows: list[dict], today: date) -> str | None:
     return " ".join(told)
 
 
-_IN_OTHER = (re.compile(r"how many (?P<to>[a-z]+)(?: are| is)?(?: there)? in (?P<n>an?|half an?|[\w. -]+?) (?P<of>[a-z]+)", re.I), re.compile(r"how many (?P<to>[a-z]+) (?:is|are|does) (?P<n>[\w. -]+?) (?P<of>[a-z]+)(?: make)?", re.I),
-             re.compile(r"how (?:tall|long|far|heavy|much|big|hot|warm|cold) (?:is|are) (?P<n>[\w. -]+?) (?P<of>[a-z]+) in (?P<to>[a-z]+)", re.I))
+_IN_OTHER = (Pattern(r"how many (?P<to>[a-z]+)(?: are| is)?(?: there)? in (?P<n>an?|half an?|[\w. -]+?) (?P<of>[a-z]+)", re.I), Pattern(r"how many (?P<to>[a-z]+) (?:is|are|does) (?P<n>[\w. -]+?) (?P<of>[a-z]+)(?: make)?", re.I),
+             Pattern(r"how (?:tall|long|far|heavy|much|big|hot|warm|cold) (?:is|are) (?P<n>[\w. -]+?) (?P<of>[a-z]+) in (?P<to>[a-z]+)", re.I))
 
 
 def measures(text: str) -> str | None:
@@ -422,7 +423,7 @@ def measures(text: str) -> str | None:
     return None
 
 
-_ERRANDS = re.compile(r"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<verb>call|phone|ring|text|email|write to|visit|pay|thank) (?P<whom>[^\d?:;]+)", re.I)
+_ERRANDS = Pattern(r"(?:please )?i(?:'ve got| have got| still have| still need| have| need|'ve) to (?P<verb>call|phone|ring|text|email|write to|visit|pay|thank) (?P<whom>[^\d?:;]+)", re.I)
 
 
 def errands(text: str) -> list[str] | None:
@@ -438,8 +439,8 @@ def errands(text: str) -> list[str] | None:
 
 
 _LONG = r"(?P<n>an?|half an|[\w.]+(?: and a half)?) (?P<unit>minute|hour)s?"
-_WORKED = (re.compile(rf"i (?:have |just )?(?:worked|spent) {_LONG} (?:working )?on (?:the |my )?(?P<what>[a-z][\w' -]{{1,40}}?)(?: today)?", re.I),
-           re.compile(rf"(?:please )?(?:write down|note(?: down)?|log)(?: that)? (?:the |my )?(?P<what>[a-z][\w' -]{{1,40}}?) took(?: me)? {_LONG}(?: today)?", re.I))
+_WORKED = (Pattern(rf"i (?:have |just )?(?:worked|spent) {_LONG} (?:working )?on (?:the |my )?(?P<what>[a-z][\w' -]{{1,40}}?)(?: today)?", re.I),
+           Pattern(rf"(?:please )?(?:write down|note(?: down)?|log)(?: that)? (?:the |my )?(?P<what>[a-z][\w' -]{{1,40}}?) took(?: me)? {_LONG}(?: today)?", re.I))
 
 
 def worked(text: str) -> tuple[str, int] | None:
@@ -455,8 +456,8 @@ def worked(text: str) -> tuple[str, int] | None:
     return (match["what"][:1].upper() + match["what"][1:], minutes) if 1 <= minutes <= 960 else None
 
 
-_TRIP = re.compile(r"(?:[Ii](?:'m| am| will be|'ll be)|[Ww]e(?:'re| are| will be|'ll be)) (?:going|travell?ing|flying|driving|off) to (?P<where>[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,2}) from (?:the )?(?P<a>.+?) (?:to|until|till) (?:the )?(?P<b>.+)")
-_OF = re.compile(r"(?P<d>[\w -]+?)(?:st|nd|rd|th)?(?: of)? (?P<m>january|february|march|april|may|june|july|august|september|october|november|december)", re.I)
+_TRIP = Pattern(r"(?:[Ii](?:'m| am| will be|'ll be)|[Ww]e(?:'re| are| will be|'ll be)) (?:going|travell?ing|flying|driving|off) to (?P<where>[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,2}) from (?:the )?(?P<a>.+?) (?:to|until|till) (?:the )?(?P<b>.+)")
+_OF = Pattern(r"(?P<d>[\w -]+?)(?:st|nd|rd|th)?(?: of)? (?P<m>january|february|march|april|may|june|july|august|september|october|november|december)", re.I)
 
 
 def trip(text: str, today: date) -> tuple[str, date, date] | None:
@@ -473,9 +474,9 @@ def trip(text: str, today: date) -> tuple[str, date, date] | None:
     return (where, a, b) if a and b and today <= a <= b and (b - a).days <= 120 else None
 
 
-_NOTE_ABOUT = re.compile(r"(?:please )?(?:start|make|open|begin|create|write|take) (?:a |another )?(?:new )?note (?:about|on|for|called) (?:the |my )?(?P<what>[a-z][\w' -]{1,40})", re.I)
-_ADDS = re.compile(r"(?:and |also |please )*(?:add|write|note)(?: down)?(?: also)?(?: to (?:it|that|the note))? that (?P<what>\S.{3,300})", re.I)
-_READS_NOTE = re.compile(r"(?:read|show|tell)(?: me)? (?:my|the) (?P<what>[a-z][\w' -]{1,40}?) notes?|what (?:do|did) (?:my notes|i note(?: down)?) (?:say )?about (?:the |my )?(?P<what2>[a-z][\w' -]{1,40})", re.I)
+_NOTE_ABOUT = Pattern(r"(?:please )?(?:start|make|open|begin|create|write|take) (?:a |another )?(?:new )?note (?:about|on|for|called) (?:the |my )?(?P<what>[a-z][\w' -]{1,40})", re.I)
+_ADDS = Pattern(r"(?:and |also |please )*(?:add|write|note)(?: down)?(?: also)?(?: to (?:it|that|the note))? that (?P<what>\S.{3,300})", re.I)
+_READS_NOTE = Pattern(r"(?:read|show|tell)(?: me)? (?:my|the) (?P<what>[a-z][\w' -]{1,40}?) notes?|what (?:do|did) (?:my notes|i note(?: down)?) (?:say )?about (?:the |my )?(?P<what2>[a-z][\w' -]{1,40})", re.I)
 
 
 def note_about(text: str) -> str | None:

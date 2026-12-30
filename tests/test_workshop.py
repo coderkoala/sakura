@@ -36,7 +36,7 @@ class WorkshopTests(unittest.TestCase):
 
     def test_numbers_in_front_and_numbers_in_names(self):
         for text, meant in {"12 ESP32 boards": (12, "ESP32 boards"), "10k resistor": (1, "10k resistor"), "2 10k resistors": (2, "10k resistors"), "40x M3 screws": (40, "M3 screws"), "M3 screws x40": (40, "M3 screws"),
-                            "3 mm drill": (1, "3 mm drill"), "2 3 mm drills": (2, "3 mm drills"), "1N4007 diode": (1, "1N4007 diode"), "5 pcs 1N4007": (5, "1N4007"), "a pump": (1, "pump")}.items():
+                            "3 mm drill": (1, "3 mm drill"), "2 3 mm drills": (2, "3 mm drills"), "1N4007 diode": (1, "1N4007 diode"), "5 pcs 1N4007": (5, "1N4007"), "a pump": (1, "pump"), "two rolls of solder": (2, "rolls of solder")}.items():
             self.assertEqual(w.amount(text), meant, text)
 
     def test_parts_come_and_go(self):
@@ -79,6 +79,16 @@ class WorkshopTests(unittest.TestCase):
         self.assertEqual(w.stock(self.store, "servo")["parts"][0]["count"], 1)
         run("undo.last")
         self.assertEqual(w.stock(self.store, "servo")["parts"][0]["count"], 3)
+
+    def test_what_is_used_up_is_no_item(self):
+        run = lambda tool, **args: self.app.executor.execute(tool, args, actor="model", source="model", ctx=self.app.executor.context())
+        self.assertIn("records.stock_in", run("records.add", kind="item", title="Solder", note="quantity: 2").error)
+        self.assertIn("records.stock_in", run("records.add", kind="item", title="2 rolls of solder").error)
+        for fine in ("27 inch monitor", "Passport", "2 TB disk", "Bicycle"):
+            self.assertEqual(run("records.add", kind="item", title=fine).status, "approval_required", fine)
+        w.put_in(self.store, ["2 rolls of solder"], "toolbox", 1)
+        self.assertFalse(w.stock(self.store, "solder")["parts"][0]["short"])
+        self.assertTrue(w.take_out(self.store, ["one roll of solder"])[0][0]["short"], "down to one is when to buy")
 
     def test_a_cube(self):
         path = self.home / "cube.stl"
