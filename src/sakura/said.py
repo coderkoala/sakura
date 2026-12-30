@@ -642,6 +642,70 @@ def _pm(hour: int, title: str) -> bool | None:
     return True if hour <= 5 else False if hour >= 8 else None
 
 
+_OTHER_WORDS = tuple((re.compile(rf"(?:please )?(?:{asked})[.!?]*", re.I), plain) for asked, plain in (
+    (r"(?:don'?t|do not) let me forget (?P<x>to .+?)", "Remind me {x}"),
+    (r"remind me in the evening (?P<x>to .+?)", "Remind me this evening {x}"),
+    (r"it(?:'?s| is) (?P<who>[^\W\d_][\w -]{0,40}?)'s birthday (?P<x>on .+?)", "{who}'s birthday is {x}"),
+    (r"how much (?:is|are) (?P<x>\d+(?:[,.]\d+)* (?:times|plus|minus|divided by|multiplied by) \d+(?:[,.]\d+)*)", "What is {x}?"),
+    (r"how far (?:is|are) (?P<x>[\d.]+ (?:miles?|kilomet(?:er|re)s?|km|yards?|feet|met(?:er|re)s?)) in (?P<y>[a-z]+)", "Convert {x} to {y}"),
+    (r"(?:what|how much|how many \w+) (?:is|are) (?P<x>[\d.]+) (?:degrees? )?(?P<u>[a-z]+) (?:in|to) (?P<y>[a-z]+)", "Convert {x} {u} to {y}"),
+    (r"i (?:just )?(?:bought|got) (?P<what>[a-z][a-z' -]{1,40}?) for (?P<n>\d+(?:[,.]\d+)*)(?P<cur> rupees)?", "I spent {n}{cur} on {what}"),
+    (r"(?:my |the )?(?P<what>lunch|dinner|breakfast|groceries|petrol|the taxi|taxi|the bus|bus) (?:was|were|cost(?: me)?|came to) (?P<n>\d+(?:[,.]\d+)*)(?P<cur> rupees)?", "I spent {n}{cur} on {what}"),
+    (r"what(?:'?s| is) (?:still )?left to do today", "What do I need to do today?"),
+    (r"is (?:anything|something|any program) using (?:a lot of|too much|all my|much) memory|what(?:'?s| is) using (?:all )?(?:my |the )?memory", "Which programs use the most memory?"),
+    (r"how (?:warm|hot) is (?:the|my|this) (?:computer|laptop|machine|processor|cpu)|what(?:'?s| is) the temperature of (?:the|my|this) (?:computer|laptop|machine|processor|cpu)", "How hot is the computer?"),
+    (r"focus for (?P<x>\d+) minutes?", "Start a focus timer for {x} minutes"),
+    (r"(?:don'?t|do not) disturb me(?P<x> for .+?)?", "Turn on do not disturb{x}"),
+    (r"let (?:the |my )?notifications (?:through|in|come)(?: again)?", "Turn off do not disturb"),
+    (r"(?:is there |do i have |have i got )?any (?:new|unread) (?:mail|e-?mails?)|read(?: me)? my (?:new|unread) (?:mail|e-?mails?)", "Do I have unread mail?"),
+    (r"how (?:am i doing|are things) with my habits|how are my habits(?: going| doing)?", "Show my habits"),
+))
+
+
+def in_other_words(text: str) -> str:
+    """A sentence that means the same as one that is understood without the model. Only where nothing is lost."""
+    said = text.strip().replace("’", "'")
+    for asked, plain in _OTHER_WORDS:
+        if match := asked.fullmatch(said):
+            return plain.format(**{name: (value or "").lower() if name == "what" else value or "" for name, value in match.groupdict().items()})
+    return text
+
+
+OWN_NOTE = re.compile(r"(?:please )?(?:(?:take|make|save|write) (?:a|this) note(?: that|:|,)|(?:a )?note to (?:self|myself)(?::|,)?|save this(?::|,)) (?P<what>.{4,400})", re.I)
+
+
+def own_note(text: str) -> str | None:
+    """ "Take a note: the room code is 4412", word for word. What has a day or an hour in it may be meant as a reminder."""
+    match = OWN_NOTE.fullmatch(text.strip())
+    if not match or re.search(rf"\b(?:{_DAY}|{_MONTH}|today|tomorrow|tonight|yesterday|morning|evening|afternoon|noon|o'?clock|[ap]\.?m|week|month|remind|at \d+|and (?:then|remind|tell|set|add|send))\b", match["what"], re.I):
+        return None
+    return match["what"].strip()[:1].upper() + match["what"].strip()[1:]
+
+
+_WEEKDAY_OF = re.compile(rf"(?:what|which) (?:day|weekday|day of the week) (?:is|was|will) (?:the )?(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m>{_MONTH}),? (?P<y>\d{{4}})(?: be)?", re.I)
+_DATE_OF = re.compile(rf"what(?:'?s| is) the date (?:on |of )?(?P<next>next |this )?(?P<day>{_DAY})|what date is (?P<next2>next |this )?(?P<day2>{_DAY})", re.I)
+
+
+def which_day(text: str, today: date) -> str | None:
+    """The weekday of a date with its year, or the date of a weekday to come."""
+    plain = text.strip().rstrip("?.! ").replace("’", "'")
+    if match := _WEEKDAY_OF.fullmatch(plain):
+        month = _MONTHS_SAID.index(match["m"].lower()) + 1 if match["m"].lower() in _MONTHS_SAID else 0
+        with suppress(ValueError):
+            day = date(int(match["y"]), month, int(match["d"]))
+            return f"{day:%-d %B %Y} {'was' if day < today else 'is'} a {day:%A}."
+        return None
+    if match := _DATE_OF.fullmatch(plain):
+        name = (match["day"] or match["day2"]).lower()
+        index = next((at for at, each in enumerate(("mon", "tue", "wed", "thu", "fri", "sat", "sun")) if name.startswith(each)), None)
+        if index is None:
+            return None
+        day = today + timedelta(days=(index - today.weekday() - 1) % 7 + 1)
+        after = day + timedelta(days=7)
+        return f"The coming {day:%A} is {day:%-d %B %Y}" + (f", the one after it {after:%-d %B}." if (match["next"] or match["next2"] or "").strip().lower() == "next" else ".")
+    return None
+
+
 def event(text: str, now: datetime) -> dict[str, str] | None:
     """"Put lunch with Asha in my calendar on Friday at one" and "Dentist on 21 January at 10:30"."""
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)
@@ -661,7 +725,7 @@ def event(text: str, now: datetime) -> dict[str, str] | None:
     found: dict[str, re.Match[str]] = {}
     while hit := next(((name, match) for name, each in _ENDS.items() if name not in found and (match := each.search(rest))), None):
         found[hit[0]], rest = hit[1], rest[:hit[1].start()]
-    title = re.sub(r"^(?:an?|the|my|our) ", "", rest.strip(" ,"), flags=re.I)
+    title = re.sub(r"^(?:an?|the|my|our) ", "", re.sub(r" for$", "", rest.strip(" ,"), flags=re.I), flags=re.I)  # "a call with Mina for tomorrow"
     if not title or _NO_TITLE.search(title) or not puts and not _TITLE.fullmatch(title) or len(title.split()) > 8 or ("date" in found) + ("day" in found) != 1 or ("span" in found) + ("clock" in found) != 1 or "span" in found and "long" in found:
         return None
     if re.search(rf"\b(?:at|from|today|tomorrow|tonight|next|last|instead|not|{_DAY}|{_MONTH})\b|\d:\d", title, re.I):

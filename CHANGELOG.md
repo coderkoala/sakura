@@ -26,6 +26,11 @@
 - "Add Hari Rai to my contacts, his number is 984 123 4567" is understood at once.
 - "Mina lent me 500 rupees and I have to give it back next Tuesday" is noted at once, with the day. In other words it is right the first time more often: the model is told which way round a debt goes.
 - A weekday before a date is said once. It was "Sunday Sunday 3 January".
+- Other wordings are understood without the model: "don't let me forget to…", "I bought shoes for 3500", "lunch was 450", "how much is 45 times 12", "how far is 10 miles in kilometres", "don't disturb me for an hour", "any new mail?".
+- "Take a note: the room code is 4412" is kept word for word, after a yes. With a day or an hour in it the model still decides, because it may be a reminder.
+- "What day was the 3rd of June 2024?" and "what's the date next Friday?" are answered at once.
+- Temperatures in kelvin were not converted: 300 kelvin came back as 300 degrees celsius.
+- "What alarms do I have?" tells the alarms only, no reminders. "Schedule a call with Mina for tomorrow" is no longer called "Call with Mina for".
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from sakura import doing, instant, said, talk
+from sakura import doing, everyday, instant, said, talk
 from sakura.builtins import default_registry
 from sakura.instant import answer_now, find_match
 from support import make_app
@@ -443,6 +443,44 @@ class UndoTests(unittest.TestCase):
             for args, why in (({"every": "hour", "until": "14:00"}, "over before"), ({"every": "day", "until": "18:00"}, "every few hours")):
                 with self.assertRaisesRegex(doing.JobError, why):
                     doing.last_time_of({"when": "x", **args})
+
+    def test_in_other_words(self):
+        for text, plain in (("Don't let me forget to call the bank tomorrow at 10", "Remind me to call the bank tomorrow at 10"), ("How much is 45 times 12?", "What is 45 times 12?"), ("How far is 10 miles in kilometres?", "Convert 10 miles to kilometres"),
+                            ("What is 30 degrees celsius in fahrenheit?", "Convert 30 celsius to fahrenheit"), ("I bought shoes for 3500.", "I spent 3500 on shoes"), ("Lunch was 450 rupees.", "I spent 450 rupees on lunch"),
+                            ("It's Hari's birthday on the 5th of May", "Hari's birthday is on the 5th of May"), ("Don't disturb me for an hour.", "Turn on do not disturb for an hour"), ("Don't disturb me", "Turn on do not disturb"),
+                            ("Any new mail?", "Do I have unread mail?"), ("Let notifications through again", "Turn off do not disturb"), ("Focus for 25 minutes.", "Start a focus timer for 25 minutes")):
+            self.assertEqual(said.in_other_words(text), plain, text)
+        for text in ("I bought shoes for my sister", "Lunch was good", "Lunch was 450 and dinner 300", "How far is Pokhara?", "What is 45 in total?", "Don't let me forget the milk", "Focus on the second paragraph", "Do not disturb the cat"):
+            self.assertEqual(said.in_other_words(text), text)
+
+    def test_which_day_it_is(self):
+        today = date(2026, 12, 30)
+        for text, answer in (("What day was the 3rd of June 2024?", "3 June 2024 was a Monday."), ("Which day is the 15th of March 2027?", "15 March 2027 is a Monday."),
+                             ("What's the date next Friday?", "The coming Friday is 1 January 2027, the one after it 8 January."), ("What date is Sunday?", "The coming Sunday is 3 January 2027."), ("What day is the 31st of February 2027?", None), ("What day is it?", None)):
+            self.assertEqual(said.which_day(text, today), answer, text)
+
+    def test_a_note_word_for_word(self):
+        for text, what in (("Take a note: the room code is 4412", "The room code is 4412"), ("Note to self, ask Mina about the keys", "Ask Mina about the keys"), ("Make a note that the spare key is with Asha", "The spare key is with Asha")):
+            self.assertEqual(said.own_note(text), what)
+        for text in ("Take a note: call Ram tomorrow", "Note to self, meeting on Friday", "Take a note", "Make a note of what I spent"):
+            self.assertIsNone(said.own_note(text), text)
+
+    def test_the_title_ends_before_for(self):
+        self.assertEqual(said.event("Schedule a call with Mina for tomorrow at eleven", datetime(2026, 12, 30, 9))["summary"], "Call with Mina")
+
+    def test_alarms_are_what_rings(self):
+        self.ok("reminder.set", message="Call Ram", when="tomorrow 9am")
+        meant = everyday.meant("What alarms do I have?", date.today())
+        rows = self.app.executor.execute(meant.capability, meant.args, actor="user", source="cli", ctx=self.app.executor.context()).output
+        self.assertEqual(meant.say(rows), "No alarm is set. There are reminders, though.")
+        self.ok("reminder.set", message="Wake up", when="tomorrow 7am", alarm=True)
+        rows = self.app.executor.execute(meant.capability, meant.args, actor="user", source="cli", ctx=self.app.executor.context()).output
+        self.assertIn("07:00", meant.say(rows))
+        self.assertNotIn("09:00", meant.say(rows))
+
+    def test_kelvin_and_kilometres(self):
+        for amount, a, b, out in (("300", "kelvin", "celsius", "26.85"), ("0", "c", "k", "273.15"), ("32", "f", "c", "0"), ("212", "fahrenheit", "kelvin", "373.15"), ("5", "kilometres", "metres", "5000")):
+            self.assertEqual(self.ok("numbers.units", **{"amount": amount, "from": a, "to": b})["result"], out, (amount, a, b))
 
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")

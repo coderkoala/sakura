@@ -348,6 +348,14 @@ def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
+def _alarms(output: dict[str, Any]) -> str | None:
+    """Only what rings. A reminder is no alarm, and somebody who asks for alarms wants to know what will wake them."""
+    rows = [each for each in output["items"] if each.get("alarm")]
+    if not rows:
+        return "No alarm is set." + (" There are reminders, though." if output["items"] else "")
+    return ". ".join(f"{datetime.fromisoformat(each['at']).astimezone():%A %-d %B, %H:%M}" + (f", every {each['every']}" if each.get("every") else "") for each in rows) + "."
+
+
 def _alarm(output: dict[str, Any]) -> str:
     """The next one, and how long that is."""
     ringing = [each for each in output["items"] if each.get("alarm")]
@@ -684,7 +692,7 @@ def meant(text: str, today: date) -> Everyday | None:
     if match := PAGE.fullmatch(plain):
         return Everyday("records.last", {"what": match["what"] or match["what2"]}, _page)
     if REMINDERS.fullmatch(plain):
-        return Everyday("reminder.list", {})
+        return Everyday("reminder.list", {}, _alarms if "alarms" in plain else None)
     if match := WHO_HAS.fullmatch(plain):
         return Everyday("lookup.find", {"query": match["what"]}, lambda output: next((f"{each['text']}" for each in output["results"] if each["kind"] in ("note", "memory", "record")), None))
     if LAST_NOTE.fullmatch(plain):

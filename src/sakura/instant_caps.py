@@ -1116,7 +1116,7 @@ def _unit_table() -> dict[str, tuple[str, Decimal]]:
         }),
         "mass": ("kg", {
             "mg": "0.000001", "g": "0.001", "gram": "0.001", "grams": "0.001",
-            "kg": "1", "kilogram": "1", "kilograms": "1",
+            "kg": "1", "kilogram": "1", "kilograms": "1", "kilo": "1", "kilos": "1",
             "oz": "0.0283495", "ounce": "0.0283495", "ounces": "0.0283495",
             "lb": "0.453592", "lbs": "0.453592", "pound": "0.453592", "pounds": "0.453592",
         }),
@@ -1140,6 +1140,8 @@ def _unit_table() -> dict[str, tuple[str, Decimal]]:
     for group, (_base, table) in groups.items():
         for name, factor in table.items():
             UNITS[name] = (group, Decimal(factor))
+            if name.endswith(("meter", "meters", "liter", "liters")):  # a model of a recogniser may write it the British way
+                UNITS[re.sub(r"er(s?)$", r"re\1", name)] = UNITS[name]
     return UNITS
 
 
@@ -1150,11 +1152,8 @@ def _convert_units(amount: Decimal, source: str, target: str) -> Decimal | None:
         return None
     group = table[a][0]
     if group == "temperature":
-        if a.startswith("c") and b.startswith("f"):
-            return amount * Decimal(9) / Decimal(5) + Decimal(32)
-        if a.startswith("f") and b.startswith("c"):
-            return (amount - Decimal(32)) * Decimal(5) / Decimal(9)
-        return amount
+        celsius = {"c": amount, "f": (amount - Decimal(32)) * Decimal(5) / Decimal(9), "k": amount - Decimal("273.15")}[a[0]]
+        return amount if a[0] == b[0] else {"c": celsius, "f": celsius * Decimal(9) / Decimal(5) + Decimal(32), "k": celsius + Decimal("273.15")}[b[0]]
     return amount * table[a][1] / table[b][1]
 
 

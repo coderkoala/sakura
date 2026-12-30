@@ -114,6 +114,13 @@ WITHOUT_A_MODEL = {
 }
 
 
+def _reworded(text: str) -> str:
+    """Another wording of something that is understood at once. As it was said when there is none."""
+    figures = said.in_figures(text)
+    plain = said.in_other_words(figures)
+    return text if plain == figures else plain
+
+
 def _as_one(text: str) -> str:
     """ "Good night" is also heard as "goodnight"."""
     return words(text).replace(" ", "")
@@ -1360,6 +1367,7 @@ class Talk:
         try:
             done = self._first_aid(text)
             if done is None and danger(text) is None:  # "I took too many pills" is nothing to be noted down
+                text = _reworded(text)  # for the instant answers and the model too
                 done = self._at_once(text)
         except (EOFError, EarsError):
             raise
@@ -1426,6 +1434,9 @@ class Talk:
             self._did = []
             return self._remembered(text, kept)
         text = said.in_figures(text)
+        if (day := said.which_day(text, city_today())) is not None:
+            self._did = []
+            return self._remembered(text, day)
         before, self._did = self._did, []
         was_timer, self._timed = self._timed, False
         self._last_file, self._file = self._file, None
@@ -1598,6 +1609,8 @@ class Talk:
                 return None
             self._steps = 2 if new else 1
             return self._now("records.log", {"what": str(item["id"]), "value": str(minutes)}, f"Noted: {told.span(timedelta(minutes=minutes))} for {what[:1].lower()}{what[1:]}, today.")
+        if (own := said.own_note(text)) and has("memory.save"):
+            return self._write_note(f"{own.rstrip('.!')}.")
         if (about := told.note_about(text)) and has("memory.save"):
             heard = self._heard(f"What shall I write about {next((each for each in ('the ', 'my ') if f' {each}{about.lower()}' in text.lower()), '').replace('my ', 'your ')}{about[0].lower()}{about[1:]}?")
             if heard is None or answer_of(heard) is False:
@@ -2238,13 +2251,16 @@ class Talk:
 
     def _write_about(self, topic: str, what: str) -> str:
         """A note on something, after its own yes like every note. What comes next may be added to it."""
-        content = f"{topic}: {what[:1].upper()}{what[1:].rstrip('.!')}."
+        noted = self._write_note(f"{topic}: {what[:1].upper()}{what[1:].rstrip('.!')}.")
+        self._topic = topic
+        return noted
+
+    def _write_note(self, content: str) -> str:
         before, self._token = self._token, CancelToken()
         try:
             result = self.session.take_up("memory.save", {"content": content}, self._token, f"Noted: {content}")
         finally:
             self._token = before
-        self._topic = topic
         return result.answer if result.status == "succeeded" else "I did not note it."
 
     def _saving(self, text: str) -> str | None:
