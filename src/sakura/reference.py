@@ -48,9 +48,9 @@ CREATE INDEX IF NOT EXISTS names_slug ON names (slug);
 CREATE VIRTUAL TABLE IF NOT EXISTS texts USING fts5 (title, heading, body, tokenize = 'porter unicode61');
 """
 # Words of a question that say nothing about what to look for.
-EMPTY = frozenset("a an and are can do does for from get how i in into is it my of on or that the there this to use using what when where which why with you your me show tell about make someone somebody anyone person happens who whom whose".split())
+EMPTY = frozenset("a an and are can do does for from get how i in into is it my of on or that the there this to use using what when where which why with you your we me show tell about make someone somebody anyone person happens who whom whose".split())
 
-WHY = re.compile(r"\b(?:why|how come|how (?:do|does|did|can|could)|what makes)\b", re.I)
+WHY = re.compile(r"\b(?:why|how come|how (?:do|does|did|can|could|is|are) (?!(?:i|we|you|one|people)\b)|what makes)\b", re.I)
 TO_DO = re.compile(r"\bwhat (?:to do|(?:do|should|can|must) (?:I|we|you) do|helps)\b|\bhow (?:do|can|should) (?:I|we|you) (?:do|give|perform|help|treat|stop)\b|\bhow to (?:do|give|perform|help|treat|stop)\b", re.I)
 
 
@@ -325,6 +325,8 @@ class Reference:
         about_a_set = any(slug != MAN for word in telling for slug in self._which(self._slugs(), word))  # "python read a file"
         guide = [] if about_a_set or not telling else self.books.search(telling, ["repair"], 3) if "repair" in self.books.slugs() else []
         meant = [each for each in guide if each["full"]]
+        if WHY.search(query) and not guides.ASKED.search(query):  # how a heat pump works, and not how to replace one
+            guide = meant = []
         if meant and guides.ASKED.search(query):  # the guide itself: nothing that only has the same words
             return meant[:limit]
         if not shelves or not telling or about_a_set:
@@ -336,7 +338,7 @@ class Reference:
 
         # What is called so counts more. Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
         # Then the article with that title: the quarter of Paris is also found under "Eiffel Tower", but it is not the one that is meant.
-        ordered = sorted([*found, *self.books.search(telling, shelves, 3, bool(TO_DO.search(query)), bool(WHY.search(query)))], key=lambda each: (says(each), each.get("called", True)), reverse=True)
+        ordered = sorted([*found, *self.books.search(telling, shelves, 3, bool(TO_DO.search(query)), bool(WHY.search(query)))], key=lambda each: (says(each), each.get("explains", 0), each.get("called", True)), reverse=True)
         once: dict[Any, dict[str, Any]] = {}
         for each in ordered:  # two libraries can have the same article
             once.setdefault((each["title"], each["heading"]) if "called" in each else each["id"], each)
@@ -346,14 +348,14 @@ class Reference:
     def sure(self, question: str, limit: int = 2, alone: bool = False) -> list[dict[str, Any]]:
         """Passages that very likely answer this, or none: what the question names has an article or a manual page, and it speaks of most of the words."""
         telling = [word for word in dict.fromkeys(re.findall(r"\w+", question.lower().replace("_", " "))) if word not in EMPTY]
-        alone = alone or bool(TO_DO.search(question))
+        alone = alone or bool(TO_DO.search(question) or WHY.search(question))
         if not (1 if alone else 2) <= len(telling) <= 10:
             return []
 
         def speaks(each: dict[str, Any]) -> bool:
             text = f"{each['title']} {each['heading']} {each['text']}".lower()
             covered = each.get("covers", sum(1 for word in telling if re.search(rf"\b{_stem(word)}", text)))
-            return bool(each.get("named")) and covered >= max(1 if alone else 2, 0.6 * len(telling))
+            return bool(each.get("named")) and (bool(each.get("explains")) or covered >= max(1 if alone else 2, 0.6 * len(telling)))
 
         return [each for each in self.search(question, "", 4) if speaks(each)][:limit]
 

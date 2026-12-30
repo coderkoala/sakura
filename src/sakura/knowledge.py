@@ -364,6 +364,8 @@ def gather(
 
 ASKS = re.compile(r"\s*(?:what|how|which|who|when|where|why|is|are|do|does|did|can|could|should|may|must|tell me|explain|plan|suggest|recommend|symptoms|side effects|first aid)\b", re.I)
 WHAT_IS = re.compile(r"\s*(?:what(?:'s| is| are)|explain|tell me about) (?:an? |the )?[\w-]+(?: mean)?\s*[?.!]?\s*", re.I)
+WONDERS = re.compile(r"\s*(?:why\b|how come\b|how (?:do|does|did|is|are) (?!(?:i|we|you|one|people)\b))", re.I)
+ANYBODY = re.compile(r"\bmakes? (?:you|us)\b|\bdo we\b", re.I)  # "why do we yawn" is not about the owner
 TRIP = re.compile(r"\b(?:trip|visit|holiday|vacation|journey|weekend|itinerary|days?)\b.*?\b(?:to|in|for) (?P<place>(?!(?:the|a|my)\b)[^\W\d_][\w' -]+?)(?: (?:in|with|for|next|on)\b.*)?[?.!]?\s*$", re.I)
 OWN = re.compile(r"\b(?:my|mine|our|ours|we|today|tomorrow|yesterday|tonight|this week|you|your)\b", re.I)
 
@@ -383,7 +385,7 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
                 return [first, *({**_passage(each), "snippet": "Another guide. Its text: reference.read"} for each in meant[1:])]
             if near := [each for each in found if each["covers"] > 1]:
                 return [{**_passage(each), "snippet": "A guide that only comes near. If it may help, name it and read it with reference.read"} for each in near]
-    if reference is None or not (ASKS.match(question) or question.rstrip().endswith("?")) or OWN.search(question) or len(question) > 200:
+    if reference is None or not (ASKS.match(question) or question.rstrip().endswith("?")) or OWN.search(ANYBODY.sub(" ", question) if WONDERS.match(question) else question) or len(question) > 200:
         return []
     if trip := TRIP.search(question):
         question = f"see {trip['place']}"  # what a guide says about a place stands there
@@ -394,6 +396,8 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
         found = reference.sure(question, alone=bool(WHAT_IS.fullmatch(question)))
     except Exception:  # a broken library must not stand in the way of an answer
         return []
+    if WONDERS.match(question):  # the first words of an article on planes do not say why they fly
+        found = [each for each in found if each.get("explains", True)]
     return [_passage(each) for each in found]
 
 

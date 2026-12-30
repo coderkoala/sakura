@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Why do cats purr?", "Why is the sky blue?": Sakura looks for the passage that explains it. When the library only says what a cat is, she answers from memory and says so.
 - Repair questions are answered from the whole guide in the repair library: "my dishwasher is not draining", "how do I replace the battery of a ThinkPad T480". Before, spare parts and members of the site came up. Guides that iFixit did not check come later and say so.
 - Somebody with very little context left gets a short answer instead of an error.
 - "What is wrong with my shop-db container?" says why it stopped and what its log complains about, without its settings and passwords. "Restart the container shop-db" asks first. Also `sakura machine container NAME`.

@@ -123,6 +123,15 @@ class LookTests(Here):
         self.assertEqual(self.reference.search("why does a cat purr")[0]["heading"], "Voice")
         self.assertEqual(self.books.search(["cat", "height"], ["medicine"])[0]["heading"], "Cat", "a fact stands in the introduction")
 
+    def test_what_does_not_explain_is_not_given_to_somebody_who_wonders(self):
+        self.fill("wikipedia", pages=(
+            ("Airplane", "<h1>Airplane</h1><p>An airplane is a vehicle that can fly. Some are large.</p>"),
+            ("Onion", "<h1>Onion</h1><p>The onion is a vegetable.</p><h2>Kitchen</h2><p>Cut onions make people cry because a gas reaches the eyes.</p>"),
+            ("Blue", "<h1>Blue</h1><p>Blue is a colour. The sky is blue.</p>"), ("Rayleigh_scattering", "<h1>Rayleigh scattering</h1><p>Light is scattered by small particles.</p>")), leads=(("Onions", "Onions", 1),))
+        self.assertEqual(knowledge.from_reference("How does an airplane fly?", self.reference), [])
+        self.assertIn("gas", knowledge.from_reference("Why do onions make you cry?", self.reference)[0]["snippet"])
+        self.assertEqual(knowledge.from_reference("Why is the sky blue?", self.reference)[0]["title"], "Rayleigh scattering")
+
     def test_pages_that_only_list_others_are_left_out(self):
         self.fill(pages=(("Category:Burn_songs", "<html><body><h1>Category:Burn songs</h1><p>burn music burn music</p></body></html>"), ("Fire_music", "<html><body><h1>Fire music</h1><p>It is music to burn to.</p></body></html>")), leads=())
         self.assertEqual([each["title"] for each in self.books.search(["burn", "music"], ["medicine"])], ["Fire music"])

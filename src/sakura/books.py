@@ -134,6 +134,27 @@ AT_ONCE = re.compile(r"\b(?:first aid|general strategy|compressions?|removal|ble
 ASIDE = re.compile(r"\b(?:law|legal|epidemiology|history|etymology|culture|research|society|other animals|terminology)\b")
 
 
+CAUSE = re.compile(r"\b(?:because|due to|caus(?:e|es|ed|ing)|results? (?:of|from|in)|therefore|since|so that|in order to|by means of|(?:occurs?|happens?) (?:when|as)|works? by|produced? by|made (?:by|from)|reasons?|responsible for|leads? to|thus|hence|stimulat\w+|provides?|trains?)\b", re.I)
+# What people wonder about, and the article that explains it under another name.
+EXPLAINED = ((("sky", "blue"), "Rayleigh scattering"), (("sunset", "red"), "Rayleigh scattering"), (("sea", "salt"), "Seawater"), (("ocean", "salt"), "Seawater"), (("volcano", "erupt"), "Magma"), (("magnet",), "Magnetism"),
+             (("moon", "shape"), "Lunar phase"), (("vaccine",), "Vaccine"), (("continent", "move"), "Plate tectonics"), (("hair", "grey"), "Greying of hair"), (("hair", "gray"), "Greying of hair"),
+             (("chil", "hot"), "Capsaicin"), (("chil", "burn"), "Capsaicin"))
+
+
+VERBS = frozenset("make makes made making work works working happen happens cause causes caused come comes".split())  # they stand in the question, and the answer uses others
+TEARS = {"cry": r"(?:cry|cries|tears)\b", "crying": r"(?:cry|cries|tears)\b"}
+
+
+def explains(text: str, looks: list[re.Pattern[str]]) -> bool:
+    """Whether two sentences that follow each other speak of all this and say what it comes from."""
+    said = re.split(r"(?<=[.!?])\s+|\n", text.lower())
+    return any(CAUSE.search(two) and all(look.search(two) for look in looks) for two in (" ".join(said[at : at + 2]) for at in range(len(said))))
+
+
+def _telling(words: list[str]) -> list[re.Pattern[str]]:
+    return [re.compile(rf"\b{TEARS.get(word) or _stem(word)}") for word in words if word not in VERBS] or [re.compile(rf"\b{_stem(word)}") for word in words]
+
+
 def _best(parts: Passages, terms: list[str], intro: bool, why: bool = False) -> list[tuple[int, set[str]]]:
     """The passages that say most about these words, the best first and one below each heading, and which of the words they speak of. An article that is called so begins with what it is."""
     if intro or not terms:
@@ -155,6 +176,7 @@ def _best(parts: Passages, terms: list[str], intro: bool, why: bool = False) -> 
             total += 0 if why and spoken[number] < 2 and most >= 4 else 10  # but one that only touches on it leaves it to the section that is about it: the purring of the cat
         total -= number * 0.02 + 14 * bool(ASIDE.search(above) and not any(term in above for term in terms))
         total += 6 * bool(care and AT_ONCE.search(above))
+        total += 9 * bool(why and explains(text, _telling(terms)))
         if heading not in best or total > best[heading][0]:
             best[heading] = total, number, about
     return [(number, about) for _total, number, about in sorted(best.values(), key=lambda each: -each[0])[:2]]
@@ -299,7 +321,9 @@ class Books:
                 if to_do and slug == "medicine" and not any(CARE.fullmatch(each) for each in asked):
                     words = [*words, "treat"]
                 named = self._named(db, words)
-                docs = dict.fromkeys(named)
+                title = next((title for asked_for, title in EXPLAINED if len(asked_for) >= min(2, len(words)) and all(any(word.startswith(each) for word in words) for each in asked_for)), "") if why else ""
+                known = db.execute("SELECT doc FROM names WHERE name = ? ORDER BY doc LIMIT 1", (title,)).fetchone() if title else None
+                docs = dict.fromkeys([known[0], *named] if known else named)
                 for joined in (" AND ", " OR "):
                     if len(docs) < limit:
                         match = joined.join(f'"{word}"' for word in words)
@@ -312,10 +336,11 @@ class Books:
                         continue
                     name = named.get(doc, ())
                     rest = [word for word in words if word not in name]
+                    by_name = known is not None and doc == known[0]
                     several = 2 if name and any(HEADINGS[0][0].fullmatch(word) for word in rest) else 1  # what to do at once stands in the introduction of one article and below a heading of another
-                    for part, covered in _best(parts[:PARTS], rest, bool(name) and not rest, why)[:several]:
+                    for part, covered in _best(parts[:PARTS], (rest or words) if why else rest, by_name or bool(name) and not rest and not why, why)[:several]:
                         heading, _anchors, text = parts[part]
-                        found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(covered) + len(name), "named": bool(name),
+                        found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(words) if by_name else len({*covered, *name}), "explains": 2 * by_name or int(why and explains(text, _telling(words))), "named": by_name or bool(name),
                                       "called": bool(name) and set(name) <= set(re.findall(r"\w+", about["title"].lower()))})
         return found
 
