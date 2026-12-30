@@ -50,7 +50,7 @@ def missing() -> str:
     return "" if shutil.which("bwrap") else "bubblewrap is missing: sudo apt install bubblewrap"
 
 
-def sandbox(inner: list[str], out: str | None = None) -> list[str]:
+def sandbox(inner: list[str], out: str | None = None, loras: str = "") -> list[str]:
     argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr"]
     for name in ("/lib", "/lib64", "/bin"):
         argv += ["--symlink", os.readlink(name), name] if Path(name).is_symlink() else ["--ro-bind-try", name, name]
@@ -62,6 +62,8 @@ def sandbox(inner: list[str], out: str | None = None) -> list[str]:
     argv += ["--ro-bind", str(home()), "/models", "--setenv", "HOME", "/tmp", "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "LANG", "C.UTF-8", "--setenv", "LD_LIBRARY_PATH", "/models/engine"]
     if out:
         argv += ["--bind", out, "/out"]
+    if loras:
+        argv += ["--ro-bind", loras, "/loras"]
     return [*argv, "--chdir", "/tmp", "--", "/models/engine/sd-cli", *inner]
 
 
@@ -147,14 +149,27 @@ def with_figures(ctx: CapabilityContext, words: str) -> str:
     return words
 
 
+def in_full(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[str, str]:
+    """The words with figures and a trained portrait in place of their names, and the folder of the trained file, if one is wanted."""
+    words = with_figures(ctx, args["words"].strip())
+    if not args.get("portrait"):
+        return words, ""
+    from .portrait import PortraitError, in_words
+
+    try:
+        return in_words(args["portrait"], words)
+    except PortraitError as exc:
+        raise CapabilityError(str(exc)) from exc
+
+
 def _effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     if why := missing():
         raise CapabilityError(why)
     if not re.search(r"\w", args["words"]):
         raise CapabilityError("say what is to be seen in the picture")
     if args.get("like"):
-        return {"mutates": True, "effect": f"draw {_earlier(args['like'])[0].name} once more into a new file, with these words: {with_figures(ctx, args['words'].strip())}"}
-    return {"mutates": True, "effect": f"draw a {args['size']} {args['shape']} picture into Pictures/Sakura, in about {LASTS[args['size']]}: {with_figures(ctx, args['words'].strip())}"}
+        return {"mutates": True, "effect": f"draw {_earlier(args['like'])[0].name} once more into a new file, with these words: {in_full(ctx, args)[0]}"}
+    return {"mutates": True, "effect": f"draw a {args['size']} {args['shape']} picture into Pictures/Sakura, in about {LASTS[args['size']]}: {in_full(ctx, args)[0]}"}
 
 
 def _make(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -175,10 +190,10 @@ def _make(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             fcntl.flock(busy, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             raise CapabilityError("another picture is being drawn. Ask again when it is there") from exc
-        chip, started = _chip(ctx), datetime.now()
+        chip, started, (words, loras) = _chip(ctx), datetime.now(), in_full(ctx, args)
         done = run_process(sandbox([
             "--backend", chip.name, "--offload-to-cpu", "--attn-type", "flash", "--diffusion-model", "/models/draws.gguf", "--llm", "/models/words.gguf", "--vae", "/models/vae.safetensors",
-            "--cfg-scale", "1.0", "--steps", str(STEPS), "--seed", str(number), "-W", str(wide), "-H", str(high), "-o", "/out/picture.png", "-p", with_figures(ctx, args["words"].strip()).lstrip("-")], made),
+            "--cfg-scale", "1.0", "--steps", str(STEPS), "--seed", str(number), "-W", str(wide), "-H", str(high), "-o", "/out/picture.png", *(["--lora-model-dir", "/loras"] if loras else []), "-p", words.lstrip("-")], made, loras),
             timeout_s=MOST_SECONDS, cancel_token=ctx.cancel_token, max_output_chars=4000, tail_chars=4000)
         picture = Path(made) / "picture.png"
         if done.cancelled or done.timed_out or done.returncode or picture.is_symlink() or not picture.is_file():
@@ -206,13 +221,14 @@ def paint_capability() -> Capability:
     return Capability(
         id="pictures.make",
         description="Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. "
-                    "It cannot change a picture that is there, and it does not know what the user or their friends look like.",
+                    "It cannot change a picture that is there, and it does not know what the user or their friends look like, except for a portrait that the user trained.",
         args={
             "words": ArgSpec("text", "what is to be seen, in English and in one to three sentences: the thing, the place, the light, and the style, such as watercolour or photo. Text that shall be in it goes in quotes. A figure that is kept (records kind=figure) goes by its name alone, never described", required=True, max_length=2000),
             "shape": ArgSpec("str", "its shape", default="square", choices=tuple(SHAPES)),
             "size": ArgSpec("str", "small takes half a minute, large two minutes", default="medium", choices=tuple(SIZES)),
             "name": ArgSpec("str", "a short name for the file", max_length=60),
             "like": ArgSpec("str", "when the user wants a picture of before with something changed (\"now make it night\"): its file name, or last. Its shape, size and figures stay much the same; say all of it again in words, with only that changed", max_length=100),
+            "portrait": ArgSpec("str", "the name of a trained portrait (`sakura portrait list`), only when the user asks for a picture of that person by name", max_length=40),
             "number": ArgSpec("int", "the number of an earlier picture, to draw nearly the same one again with other words", min_value=0, max_value=2**31 - 1),
         },
         risk=frozenset({"modify"}),

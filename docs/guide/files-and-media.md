@@ -68,7 +68,32 @@ Or say it: "Make me a picture of a lighthouse in a storm". She asks first. Pictu
 - With only one graphics card, a picture needs 5.5 GB free on it. When the language model holds the card, she says so and draws nothing.
 - "Now make it night" draws the last picture again: the scene stays, and figures come out alike but not the same. In the terminal: `sakura paint "the same fox at night" --like last`, or the name of the picture.
 - The same made-up figure in many pictures: "Remember the figure Momo: a chubby orange cartoon cat with a blue scarf and a white belly", and then "draw Momo on a beach". In the terminal: `sakura records add figure Momo "looks=a chubby orange cartoon cat with a blue scarf"`, then `sakura paint "Momo on a beach"`. The more exact the words, the more alike it comes out. Small marks may be missing: a black spot over one ear was, in three of three pictures.
-- She does not know what you or your friends look like. The words you gave are written into the file, so look at that before you pass a picture on.
+- She does not know what you or your friends look like, unless you train a portrait (below). The words you gave are written into the file, so look at that before you pass a picture on.
+
+## A portrait of yourself
+
+She can learn what you look like from your own photos, and then draw you. This is a separate install of about 26 GB, and it
+needs an NVIDIA card with 8 GB. You start every step yourself, in the terminal; the model has no tool to train anything.
+
+```bash
+bash scripts/install-portrait.sh          # once, after install-paint.sh
+sakura portrait check ~/Pictures/me       # which photos are good enough; keeps nothing
+sakura portrait new Mira ~/Pictures/me --looks "short black hair, round glasses" --kind woman
+sakura portrait train mira                # 600 steps, about 40 minutes; do it again to go on
+sakura portrait try mira                  # nine pictures: three scenes at three strengths, about six minutes
+sakura portrait use mira --version 1800 --strength 1.1
+sakura paint "Mira on a mountain at sunrise, watercolour" --portrait mira
+sakura portrait forget mira               # deletes the copies of the photos and the training
+```
+
+- **Photos:** 15 to 40, with only you in them, near and far, in different light, clothes and places. Small, blurred and double ones are named.
+  They are copied without their data about camera and place, into a folder that only you can read. The programs that see them have no network.
+- **Text:** every photo gets a line of text beside it. Add what is *not* you ("wearing a red jacket, on a beach"), or it is learned as part of you.
+- **Training:** the language model rests meanwhile, so Sakura does not answer. A timer of the system starts it again even when the terminal is
+  closed. It is saved every 100 steps, and Ctrl+C keeps those. 1,500 to 3,000 steps in all are usual.
+- **How good it gets** is not known yet: it was tried with a made-up robot and 400 steps, where a description with `--looks` helped more than the training.
+- **Only of yourself, or of an adult who agreed.** You are asked once. Nothing sexual or degrading is drawn with a portrait, and a name in
+  the words alone does not call one up: it takes `--portrait`, or your yes to a question that names it.
 
 ## People in photos
 

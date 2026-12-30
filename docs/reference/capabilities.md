@@ -337,7 +337,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `pictures.make` | Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. It cannot change a picture that is there, and it does not know what the user or their friends look like. | `words`\*, `shape`, `size`, `name`, `like`, `number` | modify | model |
+| `pictures.make` | Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. It cannot change a picture that is there, and it does not know what the user or their friends look like, except for a portrait that the user trained. | `words`\*, `shape`, `size`, `name`, `like`, `portrait`, `number` | modify | model |
 
 ## plan
 

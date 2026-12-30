@@ -108,6 +108,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`paper`](#sakura-paper) | a question to a contract or policy, answered with the passages: sakura paper lease.pdf 'how much notice' |
 | [`permissions`](#sakura-permissions) | show policy/approval rules |
 | [`phone`](#sakura-phone) | alerts on your phone through KDE Connect, without a service in between |
+| [`portrait`](#sakura-portrait) | teach the picture program your looks from your own photos: check, new, train, try, use, list, forget |
 | [`preview`](#sakura-preview) | dry-run preview of a capability |
 | [`privacy`](#sakura-privacy) | read-only privacy and encryption boundaries: storage modes, egress, secrets, guardrails |
 | [`prompt`](#sakura-prompt) | a few words for the shell prompt: the timer, or an event within the hour |
@@ -2403,6 +2404,7 @@ Draw a new picture from words, on this computer, into Pictures/Sakura.
 | `--name NAME` | a short name for the file |
 | `--like PICTURE` | an earlier picture, by its name, or last: draws it again with these words, and the rest stays much the same |
 | `--number NUMBER` | the number of an earlier picture, to draw nearly the same one with other words (--json shows it) |
+| `--portrait PORTRAIT` | draw this trained portrait: sakura portrait list |
 
 ## `sakura palette`
 
@@ -2433,6 +2435,71 @@ Alerts on your phone through KDE Connect, without a service in between.
 | --- | --- |
 | `[show\|use\|off\|say\|inbox\|take\|order\|tell\|buttons]` |  |
 | `[TEXT] ...` | the name of the phone, what to say, or the folder for `inbox`, else off |
+
+## `sakura portrait`
+
+Teach the picture program your looks from your own photos: check, new, train, try, use, list, forget.
+
+### `sakura portrait check`
+
+Which photos of a folder are good enough; keeps nothing.
+
+| Argument | Meaning |
+| --- | --- |
+| `FOLDER` |  |
+
+### `sakura portrait new`
+
+Begin one: copies the usable photos, without their data about place and camera.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` | the name you will use in pictures |
+| `FOLDER` |  |
+| `--looks LOOKS` | in English and constant: hair, beard, glasses, build. No clothes and no place |
+| `--kind person\|man\|woman` |  |
+
+### `sakura portrait train`
+
+Learn for a while. The language model rests meanwhile. Do it again to go on.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+| `--steps STEPS` | 1500 to 3000 in all are usual |
+| `--minutes MINUTES` | the longest it may take |
+
+### `sakura portrait try`
+
+Nine pictures: three scenes at three strengths, to choose by eye.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+| `--version VERSION` | the step count, else the newest |
+
+### `sakura portrait use`
+
+Which version and strength pictures of it take; --off for none.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+| `--version VERSION` |  |
+| `--strength STRENGTH` |  |
+| `--off` |  |
+
+### `sakura portrait list`
+
+What there is.
+
+### `sakura portrait forget`
+
+Delete one for good, with its copies of the photos.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
 
 ## `sakura preview`
 

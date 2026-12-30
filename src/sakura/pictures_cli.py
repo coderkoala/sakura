@@ -47,7 +47,8 @@ def add_parser(sub: Any) -> None:
     sp.add_argument("--like", metavar="PICTURE", help="an earlier picture, by its name, or last: draws it again with these words, and the rest stays much the same")
     sp.add_argument("--number", type=int, help="the number of an earlier picture, to draw nearly the same one with other words (--json shows it)")
     _add_json(sp)
-    sp.set_defaults(func=lambda app, args: _run(app, args, "pictures.make", {name: getattr(args, name) for name in ("words", "shape", "size", "name", "like", "number")}))
+    sp.add_argument("--portrait", default=None, help="draw this trained portrait: sakura portrait list")
+    sp.set_defaults(func=lambda app, args: _run(app, args, "pictures.make", {name: getattr(args, name) for name in ("words", "shape", "size", "name", "like", "number", "portrait")}))
 
 
 def _cmd_scan(app: SakuraApp, args: Any) -> int:
