@@ -1798,6 +1798,13 @@ class Talk:
             done = self._now("records.add", {"kind": "routine", "title": again[0], "every": again[1]},
                              f"Noted: {again[0][:1].lower()}{again[0][1:]}, every {f'{count} {unit}s' if count != '1' else unit}. When it is done, tell me, and I count from there.")
             return self._offer_due(done) if done and done.startswith("Noted") else done
+        if (touch := told.in_touch(text)) and has("records.log"):
+            title, did, before = touch
+            same = [each for each in self.app.records.list("routine") if not each["closed_at"] and each["title"].casefold() == title.casefold()]
+            args = {"what": str(same[0]["id"]) if same else title, **({} if same else {"kind": "routine"}), **({"on": "yesterday"} if before else {})}
+            if (done := self._now("records.log", args, "")) != "":
+                return done
+            return f"Noted: you {did.replace(' my ', ' your ', 1)} {'yesterday' if before else 'today'}."
         if (ask := told.about_chore(text)) and (kept := self._chore(ask[1]) or self._chore(finished(f"I {ask[1]}", [each["title"] for each in self.app.records.list("routine")]) or "?")):
             return self._chore_told(kept, ask[0])
         if has("records.log") and (due := self.app.records.list("routine")) and (title := finished(text, [each["title"] for each in due if not each["closed_at"]])) and (kept := self._chore(title)):
@@ -1937,6 +1944,8 @@ class Talk:
 
     def _chore_told(self, kept: dict[str, Any], which: str) -> str:
         named = kept["last"]["on_date"] if which == "last" and kept["last"] else kept["next_due"] if which == "next" else None
+        if not named and which == "next" and kept["last"]:
+            return f"There is no fixed time for that. {self._chore_told(kept, 'last')}"
         if not named:
             return "Nothing is noted for that yet. When you have done it, just say so."
         day = date.fromisoformat(named)

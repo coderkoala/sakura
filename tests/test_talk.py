@@ -1417,6 +1417,19 @@ class AtOnceTests(TalkCase):
         for text in ("If I say so, it is true", "What happens when I say good night?", "When I say hello to people, they smile"):
             self.assertIsNone(said.own_phrase(text), text)
 
+    def test_when_somebody_was_called(self):
+        talking = self.talk(session=Session())
+        self.assertEqual(talking.answer("I called my mother yesterday."), "Noted: you called your mother yesterday.")
+        self.assertIn("yesterday", talking.answer("When was the last time I called my mother?").lower())
+        self.assertEqual(talking.answer("I just called my mother."), "Noted: you called your mother today.")
+        self.assertIn("today", talking.answer("When did I last call my mother?").lower())
+        [item] = self.app.records.list("routine")
+        self.assertEqual((item["title"], item["entries"], item["next_due"]), ("Call my mother", 2, None))  # nobody asked to be told in half a year
+        self.assertEqual(talking.answer("When do I have to call my mother again?"), "There is no fixed time for that. The last time was today.")
+        self.assertEqual(talking.session.asked, [])
+        for text in ("I called my mother", "I called him today", "I called off the meeting today", "I called the bank and they said no", "I visited"):
+            self.assertIsNone(told.in_touch(text), text)
+
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):
             with self.subTest(text):

@@ -382,8 +382,9 @@ def again_later(text: str) -> str | None:
     return re.sub(r"^for ", "in ", match["when"].lower())
 
 
-_BEGINS = r"(?:turn|switch|set|play|pause|stop|start|open|close|lock|mute|unmute|read|tell|show|remind|add|put|make|call off|cancel|write|give|check)"
-OWN_PHRASE = re.compile(rf"(?:please )?(?:from now on,? )?(?:when(?:ever)?|every time|each time|if) i say,? [\"'“]?(?P<phrase>[^,\"“”]+?)[\"'”]?(?:(?:,|:| then| you(?: should| shall)?| please)+ (?P<does>.+)| (?P<does2>{_BEGINS}\b.+))", re.I)
+_BEGINS = (r"(?:turn|switch|set|play|pause|stop|start|open|close|lock|mute|unmute|read|tell|show|remind|add|put|make|call off|cancel|write|give|check|dim|lower|raise|take|wake|send|note|log|skip|move|empty|clear|translate|look up|search|find"
+           r"|do not disturb|what(?:'s| is| do| did| does)|how(?:'s| is| do| did| does| much| many| long)|(?:is|are) there|do i have|am i)")
+OWN_PHRASE = re.compile(rf"(?:please )?(?:from now on,? )?(?:when(?:ever)?|every time|each time|if) i say,? [\"'“]?(?P<phrase>(?!(?:something|anything|it|that|this|so)\b)[^,.\"“”]+?)[\"'”]?(?:(?:[,:.]| then| i(?: want|'d like| would like) you to| you(?: should| shall)?| please)+ (?P<does>.+)| (?P<does2>{_BEGINS}\b.+))", re.I)
 FORGET_PHRASE = re.compile(r"(?:please )?(?:forget|drop|delete|remove) (?:the|my) phrase,? [\"'“]?(?P<phrase>.+?)[\"'”]?", re.I)
 WHICH_PHRASES = re.compile(r"(?:what|which) (?:own )?phrases (?:do i have|have i (?:set|made)|do you know|are there)|(?:list|show(?: me)?|read(?: me)?) my phrases", re.I)
 

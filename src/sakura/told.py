@@ -247,6 +247,18 @@ def chore(text: str) -> tuple[str, str] | None:
     return (match["what"][:1].upper() + match["what"][1:], every) if count and every != "1d" else None
 
 
+_TOUCH = {"called": "call", "phoned": "call", "rang": "call", "visited": "visit", "texted": "text", "messaged": "text", "emailed": "email"}
+_IN_TOUCH = re.compile(rf"i(?:'ve| have)?(?P<just> just)? (?P<did>{'|'.join(_TOUCH)}) (?P<who>(?:my |the )?[^\W\d_][\w'-]*(?: [^\W\d_][\w'-]*)??)(?P<day> today| just now| this (?:morning|afternoon|evening)| tonight| yesterday(?: (?:morning|afternoon|evening))?| last night)?", re.I)
+
+
+def in_touch(text: str) -> tuple[str, str, bool] | None:
+    """ "I called my mother today": what was done, as "Call my mother", in the past for telling it, and whether it was yesterday. With no day and no "just" it may be the begin of a story."""
+    match = _IN_TOUCH.fullmatch(text.strip().rstrip(".!").replace("’", "'"))
+    if not match or not (match["day"] or match["just"]) or re.fullmatch(r"(?:it|him|her|them|you|off|out|back|in|for|the|my|a|an|to|about|around|on|at|by|into|with|from|one|some|every\w*|no\w*)(?: .*)?|.* (?:twice|once|again|back|up|off|out|about|and|to|at|in|for|a|an|the|but|because)", re.sub(r"^my |^the ", "", match["who"].lower())):
+        return None
+    return f"{_TOUCH[match['did'].lower()].capitalize()} {match['who']}", f"{match['did'].lower()} {match['who']}", bool(re.search(r"yesterday|last night", match["day"] or "", re.I))
+
+
 def about_chore(text: str) -> tuple[str, str] | None:
     """("last" or "next", what): "when did I last water the plants?", "when do I have to water them again?"."""
     plain = _plain(text).rstrip("?")

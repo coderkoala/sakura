@@ -402,6 +402,15 @@ class UndoTests(unittest.TestCase):
         self.ok("reminder.set", message="Take the bus", when="tomorrow 8am", alarm=True)
         self.assertIn("no reminder fits", self.do("reminder.cancel", what="the alarm").error)
 
+    def test_a_phrase_without_a_comma(self):
+        for text, phrase, does in (("When I say good night turn on do not disturb", "good night", "turn on do not disturb"), ("When I say good night. Turn on do not disturb.", "good night", "Turn on do not disturb"),
+                                   ("When I say movie time dim the screen", "movie time", "dim the screen"), ("When I say good morning what's on today", "good morning", "what's on today"),
+                                   ("Whenever I say lunch take a break for thirty minutes", "lunch", "take a break for thirty minutes"), ("When I say good morning how did I sleep", "good morning", "how did I sleep"),
+                                   ("When I say work I want you to open Firefox", "work", "open Firefox"), ("When I say start work, open Firefox and play some music", "start work", "open Firefox and play some music")):
+            self.assertEqual(said.own_phrase(text), (phrase, does), text)
+        for text in ("What happens when I say good night", "When I say something wrong stop me", "When I say good night it is late", "If I say so, it is true", "When I say that, stop me"):
+            self.assertIsNone(said.own_phrase(text), text)
+
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")
         self.ok("todo.board_done", what="milk", name="Shopping")

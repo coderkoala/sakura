@@ -1080,8 +1080,8 @@ def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         if (new.id if new else found["kind"]) == "reading":
             args = _pages(args, found)
     if new:
-        # One paracetamol is no treatment: without a rhythm that was said, nobody is told tomorrow to take it again.
-        made = _guard(lambda: _store(ctx).add(new.id, args["what"], **({"every": "never"} if new.id == "medicine" else {})))
+        # One paracetamol is no treatment: without a rhythm that was said, nobody is told tomorrow to take it again. One call to the mother is none either.
+        made = _guard(lambda: _store(ctx).add(new.id, args["what"], **({"every": "never"} if new.id in ("medicine", "routine") else {})))
         try:
             return {"item": _guard(lambda: _store(ctx).log(made["id"], value=args.get("value"), on=args.get("on"), note=args.get("note") or ""))}
         except CapabilityError:
