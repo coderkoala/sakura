@@ -44,6 +44,7 @@ from .onpages_cli import add_parser as add_onpages_parser
 from .pictures_cli import add_parser as add_pictures_parser
 from .portrait_cli import add_parser as add_portrait_parser
 from .study_cli import add_parser as add_study_parser
+from .workshop_cli import add_parser as add_workshop_parser
 from .threads_cli import add_parser as add_threads_parser
 from .rounds_cli import add_parser as add_rounds_parser
 from .devices_cli import add_parser as add_devices_parser
@@ -232,6 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_pictures_parser(sub)
     add_portrait_parser(sub)
     add_study_parser(sub)
+    add_workshop_parser(sub)
     add_onpages_parser(sub)
     add_hints_parser(sub)
     add_steady_parser(sub)

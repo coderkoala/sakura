@@ -130,3 +130,24 @@ sakura sheet inventory                        # what you own, for the insurance
 
 `sakura claim "Washing machine" --reason "It leaks since Monday" --with photo.jpg` makes a folder for a warranty or insurance
 claim: the papers, a letter, and what is missing.
+
+## The workshop
+
+Your parts, what you build with them, and what a print will take. By voice or in writing: "I have 12 ESP32 boards and 40 10k resistors in the
+blue drawer", "do I have any 10k resistors, and where?", "I used 3 of the 10k resistors for the plant waterer", "what do I still need for the plant waterer?"
+
+```bash
+sakura parts add "12 ESP32 boards" "40 10k resistors" --in "blue drawer"
+sakura parts                              # everything, with its drawer
+sakura parts use "3 10k resistors" --for "plant waterer"
+sakura build new "plant waterer" --about "waters the basil" --needs "1 ESP32" "1 pump" "2 10k resistors"
+sakura build log "plant waterer" "soldered the pump driver, one leg smoked"
+sakura build show "plant waterer"         # what is there, what to buy, and the diary
+sakura build done "plant waterer"
+sakura filament bracket.stl --material petg --infill 30 --copies 4 --price 2500
+```
+
+- A number goes first: `40 10k resistors` are forty. What is used is taken from the drawer, never more than there is, and `sakura undo` puts it back.
+- To be told when something runs low: `sakura records edit "10k resistors" low=10`. She marks it "buy again".
+- `filament` reads STL and 3MF and estimates before slicing: a skin of 1 mm and the rest filled. It does not know supports, waste or time. It says so
+  when a model has holes in its surface, or is so small that it was probably drawn in inches.

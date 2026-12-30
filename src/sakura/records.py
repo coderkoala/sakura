@@ -114,6 +114,9 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     # things
     Kind("item", "things", "something you own, for the insurance or for finding it", (F("place", "where it is"), F("serial", "serial number"), F("price", "what it cost", "number"),
          F("currency", "such as NPR"), F("bought", "when", "date"), F("file", "photo or receipt")), settles=False),
+    Kind("part", "things", "a stock of parts or material that is used up: resistors, screws, filament. Its number comes from `records.stock_in` and `records.stock_out`", (F("place", "which drawer or box"), F("low", "buy again below this many", "number")),
+         settles=False, done="counted", unit="count"),
+    Kind("build", "things", "a project you make with your hands, with the parts it needs and a diary of it in its entries", (F("about", "what it will be"), F("needs", "the parts, each with its number: 2 10k resistors", "list"),), settles=False, done="worked on"),
     Kind("parcel", "things", "a delivery on its way, until it arrived", (F("number", "tracking number"), F("carrier", "who brings it"), F("shop", "where you ordered")), done="arrived"),
     Kind("detail", "things", "something forms ask for: your address, a passport number", (F("value", "what to write", required=True),), settles=False),
     Kind("backup", "things", "a backup, with where it is; an entry means one was read back", (F("path", "its folder or file", required=True), F("days", "how old it may get, else 2", "number")), rule="log", every="30d", lead_days=3, done="read back"),
@@ -442,6 +445,9 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         each_day = dose / max(1, (step(today, record["every"]) - today).days) if record["every"] else 0
         out["days_of_stock"] = int(out["left"] / each_day) if each_day else None
         out["refill"] = out["days_of_stock"] is not None and out["days_of_stock"] <= 7
+    if kind.id == "part":
+        out["count"] = round(sum(each["value"] for each in numbers), 3)
+        out["short"] = out["count"] < fields.get("low", 0) or out["count"] <= 0
     if kind.id == "reading" and numbers:
         out["page"] = max(each["value"] for each in numbers)
     if kind.id in ("owed", "invoice"):
@@ -507,6 +513,8 @@ def line(item: dict[str, Any], today: date) -> str:
         parts.append(f"streak {item['streak']}")
     if "left" in item:
         parts.append(f"{item['left']:g} left" + (f", enough for {item['days_of_stock']} days" if item["days_of_stock"] is not None else ""))
+    if item["kind"] == "part":
+        parts.append(f"{item['count']:g} there" + (f", in {fields['place']}" if fields.get("place") else "") + (", to buy again" if item["short"] else ""))
     if "page" in item:
         parts.append(f"page {item['page']:g}" + (f" of {fields['length']:g}" if fields.get("length") else ""))
     if "latest" in item:
@@ -864,7 +872,7 @@ def _looks(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
 
 # What a model calls a field, and what it is called here. Each refusal is seconds of silence for somebody who speaks.
 OTHER_NAMES = {
-    "who": ("person", "name", "contact", "friend", "lender", "borrower", "debtor", "creditor", "recipient", "whom"), "steps": ("items", "things", "contents", "list", "entries", "todo"),
+    "who": ("person", "name", "contact", "friend", "lender", "borrower", "debtor", "creditor", "recipient", "whom"), "needs": ("parts", "components", "materials", "material", "part list", "parts list", "bill of materials", "bom"), "steps": ("items", "things", "contents", "list", "entries", "todo"),
     "file": ("receipt", "document", "photo", "certificate", "paper", "invoice"), "bought": ("purchased", "purchase_date", "bought_on", "date_bought", "date"), "shop": ("store", "seller", "vendor", "retailer"),
     "place": ("location", "where", "room", "clinic", "destination", "city", "holder", "kept_by", "with"), "amount": ("price", "cost", "sum", "total", "value", "balance", "goal"), "price": ("cost", "amount", "value"), "client": ("customer", "who", "company"),
     "carrier": ("courier", "company"), "number": ("tracking", "tracking_number", "tracking_id"), "from": ("start", "start_date", "arrival", "begin"), "until": ("end", "end_date", "departure", "to"),

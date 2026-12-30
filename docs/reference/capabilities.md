@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 265 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 270 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -141,6 +141,7 @@ An argument with `*` is needed.
 | `files.checksum` | Show the SHA-256 checksum and size of a file | `path`\* | read | no |
 | `files.copy` | Copy a file or folder of the owner into another folder, or beside itself under another name. Nothing is overwritten. | `path`\*, `folder`, `name` | modify | model |
 | `files.duplicates` | Files that are there more than once, by their content, and the room that they take. | `path` | read | no |
+| `files.filament` | How much filament a 3D model (STL or 3MF) takes: grams, metres, size and cost, estimated before slicing. | `path`\*, `material`, `infill`, `copies`, `price` | read | no |
 | `files.folder` | Make a new, empty folder. To put a file into a new folder, files.move alone does both. | `path`\* | modify | model |
 | `files.kind` | Show what kind of file this is (its MIME type and size) | `path`\* | read | no |
 | `files.move` | Move a file or folder of the owner into another folder. The folder is made when it is not there. Nothing is overwritten. | `path`\*, `folder`\* | modify | model |
@@ -413,6 +414,10 @@ An argument with `*` is needed.
 | `records.last` | When something was last done, and when it is next: dentist, haircut, a bill, a backup. | `what`\* | read | no |
 | `records.list` | List records of one kind, or those with certain words in them. | `kind`, `words` | read | no |
 | `records.log` | Log that something was done, paid, taken or measured: "I paid the internet bill", "I weigh 71 kg". | `what`\*, `value`, `on`, `note`, `kind` | modify | model |
+| `records.needs` | Which parts of a project (a record of the kind build) are in the user's drawers and which are missing. Give `needs` for a list the user just named. | `build`, `needs` | read | no |
+| `records.stock` | The user's own parts and material in the workshop (resistors, boards, screws, filament): how many there are and in which drawer. | `words` | read | no |
+| `records.stock_in` | Write down parts or material that the user has or bought: "I have 12 ESP32 boards and 40 10k resistors in the blue drawer". All of them in one call. | `what`\*, `place` | modify | model |
+| `records.stock_out` | Write down parts that the user used up, and for which project: "I used 3 of the 10k resistors for the plant waterer". The number goes down. | `what`\*, `build` | modify | model |
 | `records.unlog` | Take back what was logged last for a medicine, bill, habit or other record: "I didn't take it after all", "I have not paid that". | `what`\* | irreversible, modify | always |
 
 ## reference

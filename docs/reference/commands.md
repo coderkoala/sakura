@@ -36,6 +36,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`brief`](#sakura-brief) | deterministic daily brief of calendar, reminders, commitments, goals, waiting, mail, captures, watchers and wellbeing |
 | [`browser`](#sakura-browser) | the browser window that you share with Sakura: set it up, open, pause, close |
 | [`buddy`](#sakura-buddy) | be asked about one goal again and again: sakura buddy 3 --every 7d |
+| [`build`](#sakura-build) | projects you make with your hands: parts they need, what is missing, a diary |
 | [`calendar`](#sakura-calendar) | local ICS calendar: list, free slots, add/edit/delete events |
 | [`capabilities`](#sakura-capabilities) | list, find or inspect what Sakura can do |
 | [`capture`](#sakura-capture) | unified capture inbox: quick-capture then triage into todo/reminder/note/event/expense |
@@ -66,6 +67,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`evidence`](#sakura-evidence) | what you did for your goals lately, from what is written down anyway |
 | [`faces`](#sakura-faces) | who is in which photo, on this computer only; nothing is looked at until you say so |
 | [`feeds`](#sakura-feeds) | weather, air, exchange rates, Ubuntu support: each off until you switch it on |
+| [`filament`](#sakura-filament) | how much filament an STL or 3MF file takes, before slicing |
 | [`file`](#sakura-file) | put papers where they belong: shows a plan, --yes does it, `sakura undo` takes it back |
 | [`focus`](#sakura-focus) | a timer for what you work on, and where the time went |
 | [`forms`](#sakura-forms) | your details for forms, and what is missing. To add: sakura records add detail "passport number" value=… |
@@ -106,6 +108,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`paint`](#sakura-paint) | draw a new picture from words, on this computer, into Pictures/Sakura |
 | [`palette`](#sakura-palette) | one window over all that is kept here and all commands |
 | [`paper`](#sakura-paper) | a question to a contract or policy, answered with the passages: sakura paper lease.pdf 'how much notice' |
+| [`parts`](#sakura-parts) | your parts and material: how many, in which drawer, what is used up |
 | [`permissions`](#sakura-permissions) | show policy/approval rules |
 | [`phone`](#sakura-phone) | alerts on your phone through KDE Connect, without a service in between |
 | [`portrait`](#sakura-portrait) | teach the picture program your looks from your own photos: check, new, train, try, use, list, forget |
@@ -348,6 +351,58 @@ Be asked about one goal again and again: sakura buddy 3 --every 7d.
 | `GOAL` |  |
 | `--every EVERY` |  |
 | `--off` |  |
+
+## `sakura build`
+
+Projects you make with your hands: parts they need, what is missing, a diary.
+
+### `sakura build new`
+
+Sakura build new "plant waterer" --about "waters the basil" --needs "1 ESP32" "2 10k resistors".
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+| `--about ABOUT` |  |
+| `--needs NEEDS ...` |  |
+
+### `sakura build needs`
+
+Write down more parts for one.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+| `PARTS ...` |  |
+
+### `sakura build log`
+
+A line for the diary: what worked, what smoked.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+| `TEXT ...` |  |
+
+### `sakura build show`
+
+Parts and diary.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+
+### `sakura build done`
+
+It is finished.
+
+| Argument | Meaning |
+| --- | --- |
+| `NAME` |  |
+
+### `sakura build list`
+
+All that are going on.
 
 ## `sakura calendar`
 
@@ -1186,6 +1241,18 @@ What a feed says now.
 | Argument | Meaning |
 | --- | --- |
 | `weather\|towns\|air\|rates\|support\|news\|world` |  |
+
+## `sakura filament`
+
+How much filament an STL or 3MF file takes, before slicing.
+
+| Argument | Meaning |
+| --- | --- |
+| `PATH` |  |
+| `--material pla\|petg\|abs\|asa\|tpu\|nylon\|pc` |  |
+| `--infill INFILL` | percent |
+| `--copies COPIES` |  |
+| `--price PRICE` | of one kilogram, for the cost |
 
 ## `sakura file`
 
@@ -2422,6 +2489,36 @@ A question to a contract or policy, answered with the passages: sakura paper lea
 | --- | --- |
 | `FILE` |  |
 | `QUESTION ...` |  |
+
+## `sakura parts`
+
+Your parts and material: how many, in which drawer, what is used up.
+
+### `sakura parts find`
+
+How many there are and where.
+
+| Argument | Meaning |
+| --- | --- |
+| `[WORDS] ...` |  |
+
+### `sakura parts add`
+
+Sakura parts add "12 ESP32 boards" "40 10k resistors" --in "blue drawer".
+
+| Argument | Meaning |
+| --- | --- |
+| `WHAT ...` |  |
+| `--in PLACE` | the drawer or box |
+
+### `sakura parts use`
+
+Sakura parts use "3 10k resistors" --for "plant waterer".
+
+| Argument | Meaning |
+| --- | --- |
+| `WHAT ...` |  |
+| `--for BUILD` | the project |
 
 ## `sakura permissions`
 
