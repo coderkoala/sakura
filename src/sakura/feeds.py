@@ -127,7 +127,7 @@ def _set(db: Any, key: str, value: Any) -> None:
 
 
 _ASKS = {
-    "weather": r"\b(?:" + WEATHER + r"|forecast|(?:need|take|bring|carry|pack) (?:an|my|the) umbrella|will it (?:rain|snow)|going to (?:rain|snow)|how (?:hot|cold|warm) (?:is|will))\b|मौसम|पानी पर्छ",
+    "weather": r"\b(?:" + WEATHER + r"|forecast|(?:need|take|bring|carry|pack) (?:an|my|the) umbrella|will it (?:rain|snow)|going to (?:rain|snow)(?! \w+ (?:next|this|on|in)\b)|how (?:hot|cold|warm) (?:is|will)(?! (?:my|the|your|our|this|that)\b))\b|मौसम|पानी पर्छ",
     "air": r"\b(?:air quality|aqi|smog|air pollution)\b", "rates": r"\b(?:exchange rates?|(?:dollar|euro|usd|eur|inr) (?:rate|price))\b",
 }
 

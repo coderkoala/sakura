@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "The price of milk went up", "the new version of my app crashes" and "what is the cost of my subscriptions?" reach the model again. With web search off they were answered with "Web search is off", because of a single word.
 - "I started a project: a weather station" and "it still needs a case and a battery" are written down at once, so that "what does it still need?" has an answer next week too.
 - "What is a penguin?" is about the animal, and not about the town in the travel guide.
 - A weather station, weather app or weather sensor of your own is a project, and no question about the weather. Before, every sentence with it was answered with the feed that is off.

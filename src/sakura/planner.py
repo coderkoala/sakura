@@ -59,6 +59,7 @@ from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
 from .suggestions import examples_for
 from .system import local_timezone_name
+from .words import asks, asks_the_world
 from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, doubts, may_be_outdated, month_name, search_words
 
 
@@ -757,14 +758,14 @@ class Planner:
         feed = feed_for(text)
         # With more in the same sentence the model does the rest, and says of this part that it is off. Before, the rest was dropped without a word.
         more = more_than_that(text)
-        if piped is None and feed and not more and self.db is not None and not is_on(self.db, feed):
+        if piped is None and feed and asks(text) and not more and self.db is not None and not is_on(self.db, feed):
             answer = f"{FEEDS[feed].about[0].upper()}{FEEDS[feed].about[1:]}: that feed is off. It sends nothing about you. To switch it on: sakura feeds on {feed}"
             if self.web is None or not self.web.enabled:
                 answer += "\nTo look up anything else: sakura web on"
                 if on_text is not None:
                     on_text(answer)
                 return PlanResult("succeeded", answer=answer, role=role, web_handoff=search_words(text))
-        if piped is None and not feed and not more and (self.web is None or not self.web.enabled) and may_be_outdated(text) and not weather_elsewhere(text):
+        if piped is None and not feed and not more and (self.web is None or not self.web.enabled) and asks_the_world(text) and may_be_outdated(text) and not weather_elsewhere(text):
             query = search_words(text)
             answer = (
                 f"Search words: {query}\n"

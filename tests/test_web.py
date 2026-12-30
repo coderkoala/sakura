@@ -19,6 +19,7 @@ from sakura.policy import Policy
 from sakura.proc import CancelToken
 from sakura.render import sources_and_doubts
 from sakura.web import LOOKUPS, Lookups, WebAccess, cited, may_be_outdated
+from sakura.words import asks, asks_the_world
 from sakura.webpage import Document, Original, WebError, is_public, names_site, normalize, page_text, read_page
 from support import make_app, make_config, make_paths
 
@@ -605,6 +606,19 @@ class AnswerTests(WebCase):
     def test_sources_are_those_the_answer_names(self):
         app = self.app([search("leader of Ruritania"), {"content": "Asha Rana [2]. In code, a[1] is no source."}])
         self.assertEqual([source["url"] for source in app.planner.ask("who leads Ruritania?").sources], [WIKI])
+
+    def test_only_a_question_about_the_world_is_stopped_when_the_web_is_off(self):
+        for question in ("who is the prime minister of nepal", "latest python version", "price of gold", "tell me the latest news", "how much is an iPhone now", "the current president of France", "Is Python 3.8 still supported?", "I am in Paris, who is the mayor?"):
+            self.assertTrue(asks(question), question)
+        for question in ("who is the president of the US", "who is the prime minister of nepal", "latest python version", "tell me the latest news"):
+            self.assertTrue(asks_the_world(question), question)
+        for question in ("The price of milk went up again", "The new version of my app crashes on start", "Our club has a new president", "What is the cost of my subscriptions?", "Who owns the drill I borrowed?", "How do I style headlines in CSS?",
+                         "Write a script that prints the exchange rate from a file", "Who won the second world war?", "What does share price mean?", "How much does the project cost so far?", "Help me write an essay on air pollution"):
+            self.assertFalse(asks_the_world(question), question)
+
+    def test_a_statement_reaches_the_model_with_the_web_off(self):
+        app = self.app([{"content": "That is annoying."}], mode="off")
+        self.assertEqual(app.planner.ask("The price of milk went up again").answer, "That is annoying.")
 
     def test_questions_about_a_changing_world(self):
         for question in ("who is the prime minister of nepal", "latest python version", "price of gold", "weather tomorrow", "who won", "who painted the portrait of the president of France", "tell me the latest news", "show me the price of a poster"):
