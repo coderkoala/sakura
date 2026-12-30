@@ -10,7 +10,7 @@ from math import acos, cos, degrees, isqrt, radians, sin, tan
 from typing import Any
 
 from .feeds import TOWNS
-from .said import number
+from .said import number, things
 
 _N = r"(?:\d[\d,]*(?:\.\d+)?|[a-z]+(?:[ -][a-z]+){0,5}?)"
 _LEAD = r"(?:(?:what is|how much is|calculate|work out|tell me) )?(?:the )?"
@@ -51,6 +51,66 @@ def _count(said: str | None) -> Fraction | None:
         return Fraction(said.replace(",", ""))
     whole = number(said.replace("-", " "))
     return None if whole is None else Fraction(whole)
+
+
+_WORDS = r"(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|and)(?:[ -]|\b))+(?<!and )"
+_AMOUNT = rf"(?:\d[\d,]*(?:\.\d+)?|{_WORDS}|nothing)"
+_PAID = re.compile(rf"\b(?P<who>(?:my )?[a-z]+?)(?: (?:who|has|have|had|already))* paid (?:the )?(?P<n>{_AMOUNT})")
+_DAY_OR_MONTH = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december|today|yesterday|tomorrow|dinner|lunch|taxi"
+_NO_NAME = {"who", "he", "she", "they", "we", "it", "that", "nobody", "everybody", "everyone", "each", "you", "one", "and", "is", "was", "be", "been", "already"}
+
+
+def settled(text: str) -> str | None:
+    """Who pays whom after "split 1950 between Hari who paid 1200, Mina who paid 450 and me who paid 300". A model gave the direction the wrong way round."""
+    plain = _plain(text)
+    if not re.search(r"\b(?:split|share|divide|settle|who owes|owes? who|pays? who)", plain) or "percent" in plain or "%" in plain:
+        return None
+    if any(not re.match(r"(?:please )?(?:split|share|divide|settle|tell|show|calculate|work out|who|how|what|can)\b", each, re.I) for each in things(text)):
+        return None  # and something else is to be done
+    paid: dict[str, Fraction] = {}
+    rest = plain
+    for match in _PAID.finditer(plain):
+        who = "you" if match["who"] in ("i", "me") else match["who"]
+        amount = Fraction(0) if match["n"] == "nothing" else _count(match["n"].strip())
+        if amount is None or who in paid or who in _NO_NAME - {"you"}:
+            return None
+        paid[who] = amount
+        rest = rest.replace(match[0], " ", 1)
+    if len(paid) < 2 and not (paid and re.search(r"\b(?:between|among)\b", rest)):
+        return None
+    if group := re.search(r"\b(?:between|among|with) (.+?)(?: and tell\b| and who\b| who owes\b| how much\b|$)", rest):  # who paid nothing is only named
+        named = [each for each in re.split(r"\s+(?:and )?|,", re.sub(r"\brupees\b|\bthe\b|\bof us\b|\bequally\b|\bevenly\b", " ", group[1])) if each]
+        for each in named:
+            each = "you" if each in ("me", "i", "myself") else each
+            if each in ("us", "them", "people", "friends") or re.search(r"\d", each) or number(each) is not None:
+                return None  # more people than are named: the model asks
+            if each not in _NO_NAME - {"you"} and each not in ("my",):
+                paid.setdefault(each, Fraction(0))
+    total = sum(paid.values(), Fraction(0))
+    said_total = re.search(rf"\b(?:split|share|divide)(?: the| a)?(?: bill of)? ({_AMOUNT})", rest)
+    if said_total and _count(said_total[1].strip()) != total or not total or len(paid) > 12:
+        return None
+    left = rest.replace(said_total[0], " ", 1) if said_total else rest
+    if re.search(r"\d", left) or any(re.search(rf"\b(?:{_DAY_OR_MONTH})\b", who) for who in paid):
+        return None  # a number that was not understood, or a day
+    if (ways := re.search(r"\b(two|three|four|five|six|seven|eight|nine|ten)\b", left)) and number(ways[1]) != len(paid):
+        return None
+    share = total / len(paid)
+    name = lambda who: who if who == "you" else f"your {who[3:]}" if who.startswith("my ") else who.title()  # noqa: E731
+    money_of = lambda value: _figure(value) if value.denominator == 1 else f"about {round(value):,}"  # noqa: E731
+    gets = sorted(((amount - share, who) for who, amount in paid.items() if amount > share), reverse=True)
+    gives = sorted(((share - amount, who) for who, amount in paid.items() if amount < share), reverse=True)
+    if not gives:
+        return f"Nobody owes anything: everyone paid {money_of(share)} rupees."
+    out = []
+    while gives and gets:
+        (less, giver), (more, getter) = gives[0], gets[0]
+        moved = min(less, more)
+        out.append(f"{name(giver)} {'pay' if giver == 'you' else 'pays'} {name(getter)} {money_of(moved)}")
+        gives = [(less - moved, giver), *gives[1:]] if less > moved else gives[1:]
+        gets = [(more - moved, getter), *gets[1:]] if more > moved else gets[1:]
+    told = out[0] if len(out) == 1 else f"{', '.join(out[:-1])} and {out[-1]}"
+    return f"Each share is {money_of(share)} rupees. {told[:1].upper()}{told[1:]}."
 
 
 def _figure(value: Fraction) -> str:

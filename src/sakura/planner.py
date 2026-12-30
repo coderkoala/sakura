@@ -1074,7 +1074,7 @@ class Planner:
                     timeout_s=call_timeout,
                     context_length=context_length,
                     tool_choice="none" if last else None,
-                    extra_body=self._request_extra(),
+                    extra_body=reasoning.with_an_end(self._request_extra(), resolved.provider_config, aloud),
                 )
                 if not stream:
                     return provider.complete(request)

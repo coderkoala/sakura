@@ -6,13 +6,14 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from support import make_app, write_executable
 from test_conversation import Model, answer, tool
 from test_streaming import stream_config, text_events
 
-from sakura import context
+from sakura import context, reasoning
 from sakura.planner import MORE_ROUNDS
 
 
@@ -155,6 +156,20 @@ class LoopTests(LoopCase):
         self.assertEqual((self.ask(app, "Tell me the weather and remind me to call Hari at five").answer, len(self.model.requests)), ("Noted. The weather feed is off.", 1))
         self.assertIn("that feed is off", self.ask(app, "How is the weather?").answer)
         self.assertEqual(len(self.model.requests), 1)
+
+    def test_thinking_has_an_end(self):
+        """Once the model thought for 97 seconds, and nobody who speaks waits that long."""
+        app = self.start(answer("Yes."))
+        for provider in app.config.providers.values():
+            object.__setattr__(provider, "type", "llama_cpp")
+        for aloud, most in ((True, 700), (False, 1800)):
+            self.ask(app, aloud=aloud)
+            self.assertEqual(self.model.requests[-1].get("reasoning_budget_tokens"), most)
+        reasoning.set_effort(app.db, "high")  # the owner wants more of it
+        self.ask(app, aloud=True)
+        self.assertNotIn("reasoning_budget_tokens", self.model.requests[-1])
+        for kind, body in (("openai_compatible", {}), ("llama_cpp", {"reasoning_budget_tokens": 50})):  # another server may not know the word, and a limit of the owner's stays
+            self.assertIsNone(reasoning.with_an_end(None, SimpleNamespace(type=kind, extra_body=body), True))
 
     def test_a_second_plan_after_a_yes(self):
         """The first plan ran, and the next one ended the conversation with a fault inside."""

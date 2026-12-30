@@ -109,6 +109,17 @@ def cycle_effort(current: str) -> str:
         return "default"
 
 
+MOST_THINKING = {True: 700, False: 1800}  # tokens, for an answer that is spoken and for one that is read. One call in a hundred needs more than 800 with its answer; one ran on for 97 seconds
+ENOUGH = "\n\nThat is enough thinking. I go on with what I have. Whatever I have not checked to the end, I call unsure in my answer.\n"
+
+
+def with_an_end(extra: dict[str, Any] | None, provider: Any, aloud: bool) -> dict[str, Any] | None:
+    """An end to the thinking before one answer, for our own model server. Not where the owner chose an effort or a limit."""
+    if provider.type != "llama_cpp" or extra is not None or any("budget" in name for name in provider.extra_body):
+        return extra
+    return {"reasoning_budget_tokens": MOST_THINKING[aloud], "reasoning_budget_message": ENOUGH}
+
+
 def request_extra(db: Any, config: Any) -> dict[str, Any] | None:
     """The request body override for this ask, or None to keep the provider's configured value."""
     effort = effort_name(db, config)

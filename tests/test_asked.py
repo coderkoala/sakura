@@ -86,6 +86,14 @@ class Said(unittest.TestCase):
         self.assertIsNone(said.alarm("Set an alarm for three on weekdays"))
         self.assertEqual(said.paid_back("I gave Hari his money back"), ("Hari", "by me", 0))
 
+    def test_who_owes_whom(self):
+        for text, told in (("I paid 900 for dinner, split it between Hari, Mina and me", "Each share is 300 rupees. Mina pays you 300 and Hari pays you 300."), ("Asha paid one thousand two hundred and I paid 600, how do we split that?", "Each share is 900 rupees. You pay Asha 300."),
+                           ("Hari paid 500 and I paid 500, who owes who?", "Nobody owes anything: everyone paid 500 rupees."), ("My brother paid 800 and I paid 200. Who owes whom?", "Each share is 500 rupees. You pay your brother 300.")):
+            self.assertEqual(asked.settled(text), told, text)
+        for text in ("Split 2000 between Hari who paid 1200 and me who paid 300", "I paid 1000 and Hari paid nothing, split it three ways", "Who paid 500 for the taxi?", "Hari owes me 500", "Split 3400 between four people",
+                     "I paid 1200 between monday and friday, who owes me money", "Hari paid 1200 and I paid 300, split it and remind me to ask Hari at five", "Hari paid 500 and Mina paid 300"):
+            self.assertIsNone(asked.settled(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()

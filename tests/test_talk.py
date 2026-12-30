@@ -1233,6 +1233,20 @@ class AtOnceTests(TalkCase):
                            ("Done. One thing: the reminder timer is off, so run sakura jobs on or it won't fire.", "Done.")):
             self.assertEqual(talk.JOBS_ON.sub(talk._without_the_timer, text), rest)
 
+    def test_a_poem_is_heard_to_its_end(self):
+        poem = "A cat in Kathmandu, all spry —\nshe naps on a temple, then spies\na momo for sale,\nflicks the tip of her tail,\nand steals it with innocent eyes."
+        session = Session()
+        session.ask = lambda text, cancel_token=None: PlanResult("succeeded", answer=poem)
+        self.talk("Write a limerick about a cat in Kathmandu.", "Goodbye.", session=session).converse()
+        self.assertEqual(" ".join(self.mouth.spoken[:-1]), "A cat in Kathmandu, all spry, she naps on a temple, then spies, a momo for sale, flicks the tip of her tail, and steals it with innocent eyes.")
+        for text, verses in (("Tell me a poem", True), ("Sing me a lullaby", True), ("Write a song about rain", True), ("Play a song", False), ("Tell me a story", False), ("Add poem to my list", False)):
+            self.assertEqual(talk.VERSES.search(text) is not None, verses, text)
+
+    def test_shared_costs_are_worked_out(self):
+        session = Session()
+        self.talk("Split 1950 rupees between Hari who paid 1200, Mina who paid 450 and me who paid 300, and tell me who owes whom.", "Goodbye.", session=session).converse()
+        self.assertEqual((session.asked, " ".join(self.mouth.spoken[:-1])), ([], "Each share is 650 rupees. You pay Hari 350 and Mina pays Hari 200."))
+
     def test_small_talk_needs_no_model(self):
         session = Session()
         self.talk("Thank you.", "Who are you?", "Good morning.", "Goodbye.", session=session).converse()

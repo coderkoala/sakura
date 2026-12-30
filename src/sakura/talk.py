@@ -436,6 +436,7 @@ NEW_LINE = re.compile(r"(?:new|next) (?:line|paragraph)|(?:press |hit )?enter")
 SILENT = 20.0  # somebody thinks before the next sentence
 
 
+VERSES = re.compile(r"\b(?:write|tell|give|make|recite|sing|read|compose|invent|another|say|want|hear)\b.*\b(?:poem|limerick|haiku|rhyme|verses?|lullaby)\b(?! (?:to|on|in) (?:the|my) )|\b(?:write|sing|compose|invent)\b.*\bsong\b", re.I)
 JOBS_ON = re.compile(r"(?:(?<=[.!?])|(?<=\n)|^)[ \t]*[^.!?\n]*\bsakura jobs on\b[^.!?\n]*(?:[.!?]+[\"'”`)]*|$)", re.I)  # "The timer is off, so run sakura jobs on."
 _BUT_OFF = re.compile(r"\s*(?:[,;:—–]|\s-)\s*(?:but|though|although|however|only|and|just|note|one thing|so|run|the timer|the reminder timer|sakura)\b", re.I)
 
@@ -817,6 +818,7 @@ class Talk:
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
         self._good_night = False
         self._newest_before = 0  # the newest reminder before this turn
+        self._verses = False  # a poem was asked for
         self._offered = False  # to switch on what makes reminders come
         self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
         self._dealt = -1.0  # when the last speech began that was dealt with beside the conversation
@@ -981,6 +983,10 @@ class Talk:
     def _portions(self, text: str, most: int = MOST_WORDS) -> tuple[list[str], list[str]]:
         if self._urgent:  # nobody whose hands are busy with that says "go on"
             return portion(pieces(spoken(text)), 400)
+        if self._verses:  # a poem is heard to its end. A story begins while it is written, and "go on" tells the rest
+            text = re.sub(r"(?m)[ \t]*[—–][ \t]*$", ",", text)
+            text = re.sub(r"(?m)(?<=[\w'’\"”])[ \t]*\n(?=[ \t]*\w)", ",\n", text)
+            return portion(pieces(" ".join(spoken(text).split())), 400)
         text = in_a_row(text)
         if not self._offered and JOBS_ON.search(text) and self._newest_reminder() > self._newest_before:  # she asks about that herself, right after this
             text = JOBS_ON.sub(_without_the_timer, text).strip() or text
@@ -1221,6 +1227,7 @@ class Talk:
         """Do one thing that was said. What Sakura answered."""
         before, rules = self._newest_reminder(), len(self.app.rules.rules)
         self._newest_before = before
+        self._verses = VERSES.search(text) is not None
         said = self._answer(text)
         self._tuned()
         if not self._offered and self._next is None and (self._newest_reminder() > before or len(self.app.rules.rules) > rules) and (why := timer_is_off(self.app)):
@@ -1838,7 +1845,7 @@ class Talk:
 
     def _asked(self, text: str) -> str | None:
         """What is only counted, or looked up in what is kept here."""
-        if (counted := asked.reckoned(text, date.today()) or asked.sunset(text, date.today())) is not None:
+        if (counted := asked.settled(text) or asked.reckoned(text, date.today()) or asked.sunset(text, date.today())) is not None:
             return counted
         if self.app.captures is not None and (spent := asked.spent(text, self.app.captures.export_expenses(), date.today())):
             return spent
