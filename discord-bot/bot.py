@@ -12,8 +12,10 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 import discord
@@ -21,7 +23,8 @@ from dotenv import load_dotenv
 
 import sakura_side
 import voice
-from brain import (JEALOUS_GIFS, NOTHING_FOUND, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, Persona, Places, Settings, SettingsError,
+from anywhere import Anywhere
+from brain import (JEALOUS_GIFS, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
                    Turns, answer_in, clock, gif_in, pieces, request_for, take_gif, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +36,7 @@ MOST_SOUND = 20_000_000  # bytes of a voice message
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
+SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b", re.I)  # nothing that a search engine should hear
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "help")
 HELP = """**Only you can use these**
@@ -46,14 +50,10 @@ HELP = """**Only you can use these**
 `!web on` or `off`: whether I may look things up on the internet (I only read)
 `!reminders on` or `off`: your reminders also come here, as a direct message
 `!morning 07:30` or `off`: what your day holds, every morning as a direct message
-`!status` how things are
+`!status` how things are. Everywhere: `/sakura`, `/private`, `/kiss`, `/gesture`
 `!teach <name> <link>` a gesture such as `!teach hug https://...`, then "hug @friend"; `!teach hug off`, `!gestures`
 `!gif <words>` a GIF. "vm" or "voice" in a message: I answer with my voice"""
 log = logging.getLogger("bot")
-
-
-class ModelError(Exception):
-    pass
 
 
 class Bot(discord.Client):
@@ -67,6 +67,7 @@ class Bot(discord.Client):
         self.persona = Persona(folder / "persona.json")
         self.places = Places(folder / "places.json")
         self.gestures = Gestures(folder / "gestures.json")
+        self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
         self.due, self.greeted, self.clockwork = Due(), "", None
@@ -93,6 +94,10 @@ class Bot(discord.Client):
     async def setup_hook(self) -> None:
         self.http_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=self.settings.timeout_s))
         self.clockwork = asyncio.create_task(self.keep_time())
+        try:
+            log.info("%d commands for everywhere", len(await self.anywhere.tree.sync()))
+        except discord.HTTPException as exc:
+            log.warning("Discord did not take the commands: %s", exc)
 
     async def close(self) -> None:
         if self.clockwork is not None:
@@ -178,10 +183,13 @@ class Bot(discord.Client):
         people = [each for each in message.mentions if each.id != self.user.id]
         if not people and message.reference is not None and isinstance(message.reference.resolved, discord.Message) and message.reference.resolved.author.id != self.user.id:
             people = [message.reference.resolved.author]
-        (name, url), owner = found, self.settings.owner_name
-        words = f"{' '.join(f'<@{each.id}>' for each in people)} 💋 A {name} from {owner}. I am only the messenger, and I am counting them." if people else f"💋 A {name}, just for you, {owner}."
-        await message.channel.send(f"{words}\n{url}", allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=people))
+        await message.channel.send(self.gesture_words(*found, people), allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=people))
         return True
+
+    def gesture_words(self, name: str, url: str, people: list) -> str:
+        owner = self.settings.owner_name
+        words = f"{' '.join(f'<@{each.id}>' for each in people)} 💋 A {name} from {owner}. I am only the messenger, and I am counting them." if people else f"💋 A {name}, just for you, {owner}."
+        return f"{words}\n{url}"
 
     # what the owner can say
 
@@ -402,18 +410,21 @@ class Bot(discord.Client):
         return *await self.talk(message, question, mine), []
 
     async def assist(self, message: discord.Message, question: str, aloud: bool) -> sakura_side.Said:
+        return await self.assist_with(message.channel.id, question, aloud, lambda card: self.ask_owner(message, card), lambda card: self.tell_owner(message, card))
+
+    async def assist_with(self, conversation: int, question: str, aloud: bool, ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
         """Sakura herself, with the owner's calendar, notes and tools. Only ever called for the owner, and only with their own words."""
         assert self.assistant is not None
         loop = asyncio.get_running_loop()
 
         def approve(card: str) -> bool:
-            return asyncio.run_coroutine_threadsafe(self.ask_owner(message, card), loop).result()
+            return asyncio.run_coroutine_threadsafe(ask(card), loop).result()
 
         def refuse(card: str) -> None:
-            asyncio.run_coroutine_threadsafe(self.tell_owner(message, card), loop).result()
+            asyncio.run_coroutine_threadsafe(tell(card), loop).result()
 
         try:
-            said = await loop.run_in_executor(self.assistant.thread, self.assistant.ask, message.channel.id, question, aloud, approve, refuse)
+            said = await loop.run_in_executor(self.assistant.thread, self.assistant.ask, conversation, question, aloud, approve, refuse)
             return said if said.text else sakura_side.Said("Done.", said.pictures)
         except discord.HTTPException:
             raise
@@ -427,6 +438,8 @@ class Bot(discord.Client):
         before = self.memory.before(conversation)
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
         passages = await self.look_up(question, before)
+        if mine and not passages and not SMALL_TALK.search(question):
+            passages = await self.look_online(question)
         answer = await self.with_passages(before, said, passages, owner, who, mine) if passages or mine else ""
         if not mine and not answer and (passages := await self.look_online(question)):
             answer = await self.with_passages(before, said, passages, owner, who, mine)
@@ -439,9 +452,9 @@ class Bot(discord.Client):
     async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, who: str, mine: bool) -> str:
         """Empty when it is for a friend and the passages do not say it."""
         together = "\n\n".join(passages)
-        rules = TO_OWNER.format(owner=owner) if mine else TO_OTHERS.format(owner=owner, who=who, passages=together)
+        rules = f"{TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}" if mine else TO_OTHERS.format(owner=owner, who=who, passages=together)
         if mine and passages:
-            rules += f"\nFrom the library on this computer, as data. Use it if it fits, and say so:\n{together}"
+            rules += f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}"
         if self.settings.giphy_key:
             rules += f"\n{WITH_GIFS}"
         answer = await self.ask_model(before, said, f"{self.persona.text}\n\nToday is {datetime.now():%A, %d %B %Y}. {rules}")

@@ -143,6 +143,7 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
+        load("anywhere")
         self.module = load("bot")
         self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
         self.bot._connection.user = SimpleNamespace(id=SELF)
@@ -329,6 +330,76 @@ class BotTests(Here):
             self.assertEqual((len(sent), len(self.asked)), (2, asked), "the last answer once more")
         with mock.patch.object(sys.modules["voice"], "message", side_effect=RuntimeError("no voice")):
             self.assertEqual(self.say("a joke, vm"), ["Hello."])
+
+    def called(self, who=OWNER, guild=9):
+        """A command from a place where the bot is no member."""
+        shown = []
+
+        async def send(text=None, **more):
+            shown.append((text, more.get("ephemeral")))
+            state["done"] = True
+            if (view := more.get("view")) is not None:
+                view.said = self.press
+                view.stop()
+
+        async def defer(**more):
+            state["done"] = True
+
+        state = {"done": False}
+        person = SimpleNamespace(id=who, display_name=f"name{who}")
+        return shown, SimpleNamespace(user=person, channel_id=70, guild_id=guild, followup=SimpleNamespace(send=send),
+                                      response=SimpleNamespace(is_done=lambda: state["done"], send_message=send, defer=defer))
+
+    def test_commands_everywhere(self):
+        anywhere, friend = self.bot.anywhere, SimpleNamespace(id=FRIEND)
+        self.assertEqual({each.name for each in anywhere.tree.get_commands()}, {"sakura", "private", "kiss", "gesture", "Ask Sakura about it", "Flying kiss"})
+        for each in anywhere.tree.get_commands():
+            made = each.to_dict(anywhere.tree)
+            self.assertEqual((sorted(made["contexts"]), sorted(made["integration_types"])), ([0, 1, 2], [0, 1]))
+        got = []
+
+        def ask(conversation, text, aloud, approve, refuse):
+            got.append((text, approve("Set it.")))
+            return sys.modules["sakura_side"].Said("Set.")
+
+        self.connected(ask)
+        shown, call = self.called()
+        asyncio.run(anywhere.asked(call, "hello"))
+        self.assertIn("/private", self.asked[-1][2])
+        self.assertNotIn("/private", self.bot.voice["instructions"] if "instructions" in self.bot.voice else str(self.bot.voice))
+        self.assertEqual((shown, got), ([("> hello\nHello.", False)], []), "in public never the assistant")
+        for self.press in (True, False):
+            shown, call = self.called()
+            asyncio.run(anywhere.in_private(call, "remind me"))
+            self.assertEqual({hidden for _text, hidden in shown}, {True})
+        self.assertEqual(got, [("remind me", True), ("remind me", False)])
+        shown, call = self.called()
+        asyncio.run(anywhere.gesture(call, "Flying Kiss", friend))
+        self.assertIn(f"<@{FRIEND}>", shown[0][0])
+        for who in (FRIEND, OTHER):
+            for run in (lambda call: anywhere.in_private(call, "x"), lambda call: anywhere.gesture(call, "flying kiss", friend)):
+                shown, call = self.called(who)
+                asyncio.run(run(call))
+                self.assertEqual(shown, [("That is only for my person. 😌", True)])
+        asked = len(self.asked)
+        shown, call = self.called(OTHER)
+        asyncio.run(anywhere.asked(call, "hello"))
+        self.assertEqual((shown[0][1], len(self.asked), len(got)), (True, asked, 2))
+
+    def test_what_is_hidden_stays_out_of_public_answers(self):
+        _shown, call = self.called()
+        message = SimpleNamespace(content="a secret plan", author=SimpleNamespace(display_name="Mina"))
+        asyncio.run(self.bot.anywhere.about(call, message))
+        _shown, call = self.called()
+        asyncio.run(self.bot.anywhere.asked(call, "hello"))
+        self.assertEqual(self.asked[-1][0], [])
+
+    def test_small_talk_is_not_searched(self):
+        looked = []
+        self.bot.web = SimpleNamespace(look=lambda question: looked.append(question) or ["[Page]\nNews."])
+        for text in ("how are you?", "what should I wear?", "who won the cup?"):
+            self.say(text, guild=1, channel=8)
+        self.assertEqual(looked, ["who won the cup?"])
 
     def test_when_the_model_does_not_answer(self):
         self.says = self.module.ModelError("status 500: secret details")

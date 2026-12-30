@@ -12,7 +12,7 @@ A bot on your own computer. For you it is Sakura herself: warm, always answering
    ```
 
    It asks for the token without showing it. Then it installs the packages, finds your user ID, switches on the **Message Content Intent**, picks the model that is running, writes `.env`, and starts the bot as a service.
-3. Open the invitation that it prints and choose a server.
+3. Open the first address that it prints and add her **to your account**: her commands then work wherever you are. With the second she joins a server of yours and reads along there.
 
 Run it again at any time; what is there stays.
 
@@ -56,6 +56,20 @@ The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER
 | `!morning 07:30`, `off` | what your day holds, every morning |
 | `!teach <name> <link>`, `!gestures` | gestures for `<name> @friend` |
 | `!status`, `!help` | |
+
+## Take her along
+
+Added to your account, she comes with you into every server, group and direct message, also where nobody invited her. She cannot read along there; you call her:
+
+| | Who sees it |
+| --- | --- |
+| `/sakura` what you want to know or say | everybody. Your calendar and notes stay out of it |
+| `/private` anything for the whole assistant | only you, with **Yes** and **No** before a change |
+| `/kiss`, `/gesture` | everybody, and it tags the person |
+| Right-click a message, **Apps**, **Ask Sakura about it** | only you |
+| Right-click a person, **Apps**, **Flying kiss** | everybody |
+
+A server can forbid such apps to answer in public; then only you see the answer. She cannot be an ordinary user account: Discord forbids programs to run those, and closes them.
 
 ## What friends get
 
