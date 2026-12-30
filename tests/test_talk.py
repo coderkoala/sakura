@@ -1456,6 +1456,18 @@ class AtOnceTests(TalkCase):
         for text in ("Mina lent me her umbrella", "He lent me 500", "I lent Ram a book and he gives it back on Friday"):
             self.assertIsNone(said.lent(text), text)
 
+    def test_a_figure_for_pictures(self):
+        talking = self.talk(session=Session())
+        self.assertIn("From now on Tiko looks the same", talking.answer("Remember the figure Tiko: a small round teal robot with one orange eye."))
+        [item] = self.app.records.list("figure")
+        self.assertEqual((item["title"], item["fields"]["looks"]), ("Tiko", "a small round teal robot with one orange eye"))
+        self.assertIn("Undone", talking.answer("Undo that."))
+        self.assertEqual(self.app.records.list("figure"), [])
+        self.assertEqual(told.made_up("Remember the character Old Ben, he is a grey cat with a torn ear"), ("Old Ben", "a grey cat with a torn ear"))
+        self.assertEqual(told.made_up("I want a figure for my pictures, a tiny wizard mouse with a purple hat, a grey beard and a wooden staff. Call him Pip."), ("Pip", "a tiny wizard mouse with a purple hat, a grey beard and a wooden staff"))
+        for text in ("Remember the figure 4500", "Remember the figure Tiko", "Keep the figure as it is"):
+            self.assertIsNone(told.made_up(text), text)
+
     def test_a_call_is_on_the_card_too(self):
         contacts, today = self.app.contacts, talk.city_today()
         ram = contacts.add("Ram Thapa", cadence_weeks=2)["id"]

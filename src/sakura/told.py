@@ -232,6 +232,19 @@ def new_contact(text: str) -> str | None:
     return name if name and name[0].isupper() and " and " not in name else None
 
 
+_FIGURE = re.compile(r"(?:please )?(?:remember|keep|save|note) (?:the |a |this |my )?(?:figure|character)(?: called| named)? (?P<name>[^\W\d_][\w-]*(?: [A-Z][\w-]*)?)(?::|,| is| looks like| as)+ (?:(?:it|he|she) (?:is|looks like) )?(?P<looks>.{12,900})", re.I)
+
+
+_FIGURE_CALLED = re.compile(r"(?:please )?(?:i (?:want|need|would like|'d like)|make|create|keep|remember|let'?s (?:make|have)) (?:me )?(?:a|this|my) (?:new |own )?(?:figure|character)(?: for (?:my |the )?(?:pictures|drawings|stories))?(?:,|:| that is| who is|\.)+ (?P<looks>.{12,900}?)(?:[.,;] (?:and )?| and )(?:call|name) (?:him|her|it|them) (?P<name>[^\W\d_][\w-]*(?: [A-Z][\w-]*)?)", re.I)
+
+
+def made_up(text: str) -> tuple[str, str] | None:
+    """ "Remember the figure Tiko: a small round teal robot with one orange eye": the name, and what it looks like."""
+    plain = " ".join(text.split()).rstrip(".! ")
+    match = _FIGURE.fullmatch(plain) or _FIGURE_CALLED.fullmatch(plain)
+    return (match["name"][:1].upper() + match["name"][1:], match["looks"]) if match and len(match["looks"].split()) >= 3 else None
+
+
 _CHORES = "water|clean|change|wash|feed|call|visit|check|charge|replace|vacuum|mow|sweep|mop|dust|empty|refill|cut|trim|descale|defrost|service|test|bathe|bath|groom|back up|take out|wipe|oil|rotate|iron"
 _EVERY = re.compile(rf"(?:please )?(?:i (?:have|need|want|should|must) (?:to )?|note (?:that i )?)?(?P<what>(?:{_CHORES}) [\w' -]{{2,50}}?) (?:every|once (?:a|every)) (?:(?P<n>other|second|{_COUNT[4:-1]}) )?(?P<unit>day|week|month|year)s?")
 _LAST_DONE = re.compile(rf"when did i last (?P<what>(?:{_CHORES}) [\w' -]{{2,50}})|when was the last time (?:that )?i (?P<past>[a-z]+ (?:out |up )?[\w' -]{{2,50}})")

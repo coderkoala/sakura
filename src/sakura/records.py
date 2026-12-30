@@ -123,6 +123,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
          rule="log", every="1y", lead_days=30, unit="km"),
     Kind("key", "things", "a digital token, key or password to change now and then, never the secret itself. The key of a door is an item", (F("project", "where it is used"),),
          rule="log", every="6m", lead_days=14, done="changed"),
+    Kind("figure", "things", "a made-up figure for pictures, never a real person: it is drawn alike whenever its name is in the words for `pictures.make`",
+         (F("looks", "exactly what it looks like, in English: what it is, shape, colours, marks. No place and no action", required=True),), settles=False),
     # mind
     Kind("decision", "mind", "what you decided and why, to look at again", (F("why", "the reasons", required=True), F("project", "which project")), first_after="90d", done="looked at"),
     Kind("lesson", "mind", "something learned, or a mistake and what it taught", (F("lesson", "what to do next time", required=True), F("about", "a few key words")), settles=False),

@@ -128,14 +128,33 @@ def _free(target: Path) -> Path:
     return next(each for each in (target, *(target.with_stem(f"{target.stem}-{number}") for number in range(2, 10_000))) if not each.exists() and not each.is_symlink())
 
 
+def with_figures(ctx: CapabilityContext, words: str) -> str:
+    """The words with what each figure of the owner's looks like in place of its name, so that it comes out alike in every picture."""
+    for each in ctx.records.list("figure") if ctx.records is not None else []:
+        name, looks = re.escape(each["title"].strip()), each["fields"]["looks"].strip().rstrip(".")
+        if each["closed_at"] or not re.search(rf"\b{name}\b", words, re.I):
+            continue
+        words = re.sub(rf"(?<=\w)?,? *{re.escape(looks)}(?=[,. ]|$)", "", words, flags=re.I).strip(" ,") or each["title"]  # described as well as named: once is enough
+        if not re.search(rf"\b{name}\b", words, re.I):
+            words = f"{each['title']} {words}"
+        plain = re.search(rf"(?<!['\"])\b(?:the )?{name}\b(?!['’]s\b)(?!['\"])", words, re.I)
+        if plain is None:  # only "Tiko's house", or a sign that says "Tiko"
+            words = f"{words.rstrip()} {each['title']} is {looks}."
+            continue
+        rest = re.sub(rf"\b{name}['’]s\b", "its", words[plain.end():], flags=re.I)
+        rest = re.sub(rf"(?<!['\"])\b{name}\b(?!['\"])", "it", rest, flags=re.I)
+        words = f"{words[:plain.start()]}{looks}{',' if re.match(r' (?!is |are |was )[a-z]', rest) else ''}{rest}"
+    return words
+
+
 def _effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     if why := missing():
         raise CapabilityError(why)
     if not re.search(r"\w", args["words"]):
         raise CapabilityError("say what is to be seen in the picture")
     if args.get("like"):
-        return {"mutates": True, "effect": f"draw {_earlier(args['like'])[0].name} once more into a new file, with these words: {args['words'].strip()}"}
-    return {"mutates": True, "effect": f"draw a {args['size']} {args['shape']} picture into Pictures/Sakura, in about {LASTS[args['size']]}: {args['words'].strip()}"}
+        return {"mutates": True, "effect": f"draw {_earlier(args['like'])[0].name} once more into a new file, with these words: {with_figures(ctx, args['words'].strip())}"}
+    return {"mutates": True, "effect": f"draw a {args['size']} {args['shape']} picture into Pictures/Sakura, in about {LASTS[args['size']]}: {with_figures(ctx, args['words'].strip())}"}
 
 
 def _make(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -159,7 +178,7 @@ def _make(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         chip, started = _chip(ctx), datetime.now()
         done = run_process(sandbox([
             "--backend", chip.name, "--offload-to-cpu", "--attn-type", "flash", "--diffusion-model", "/models/draws.gguf", "--llm", "/models/words.gguf", "--vae", "/models/vae.safetensors",
-            "--cfg-scale", "1.0", "--steps", str(STEPS), "--seed", str(number), "-W", str(wide), "-H", str(high), "-o", "/out/picture.png", "-p", args["words"].strip().lstrip("-")], made),
+            "--cfg-scale", "1.0", "--steps", str(STEPS), "--seed", str(number), "-W", str(wide), "-H", str(high), "-o", "/out/picture.png", "-p", with_figures(ctx, args["words"].strip()).lstrip("-")], made),
             timeout_s=MOST_SECONDS, cancel_token=ctx.cancel_token, max_output_chars=4000, tail_chars=4000)
         picture = Path(made) / "picture.png"
         if done.cancelled or done.timed_out or done.returncode or picture.is_symlink() or not picture.is_file():
@@ -189,7 +208,7 @@ def paint_capability() -> Capability:
         description="Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. "
                     "It cannot change a picture that is there, and it does not know what the user or their friends look like.",
         args={
-            "words": ArgSpec("text", "what is to be seen, in English and in one to three sentences: the thing, the place, the light, and the style, such as watercolour or photo. Text that shall be in it goes in quotes", required=True, max_length=2000),
+            "words": ArgSpec("text", "what is to be seen, in English and in one to three sentences: the thing, the place, the light, and the style, such as watercolour or photo. Text that shall be in it goes in quotes. A figure that is kept (records kind=figure) goes by its name alone, never described", required=True, max_length=2000),
             "shape": ArgSpec("str", "its shape", default="square", choices=tuple(SHAPES)),
             "size": ArgSpec("str", "small takes half a minute, large two minutes", default="medium", choices=tuple(SIZES)),
             "name": ArgSpec("str", "a short name for the file", max_length=60),

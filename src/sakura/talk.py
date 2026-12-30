@@ -1762,6 +1762,8 @@ class Talk:
                     return f"{f'Only the first {len(noted)} of {len(several_debts)} are noted. ' if noted else ''}{answer or 'The next one needs a yes on the screen.'}" if noted or answer else None
                 noted.append(f"{name} owes you {fields['amount']}" if fields["direction"] == "to me" else f"you owe {name} {fields['amount']}")
             return f"Noted: {' and '.join([', '.join(noted[:-1]), noted[-1]])} rupees."
+        if (drawn := told.made_up(text)) and has("records.add"):
+            return self._now("records.add", {"kind": "figure", "title": drawn[0], "fields": json.dumps({"looks": drawn[1]})}, f"Noted. From now on {drawn[0]} looks the same in every picture. Say, for example: draw {drawn[0]} on a beach.")
         if (args := said.lent(text)) and has("records.add"):
             name = self._as_known(args["title"])
             self._debtor = name if args["fields"]["direction"] == "to me" else ""

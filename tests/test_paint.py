@@ -77,6 +77,22 @@ class PaintTests(unittest.TestCase):
         (self.home / "Pictures/Sakura/photo.png").write_bytes(paint.PNG + b"x" * 40)
         self.assertIn("does not say", self.make(like="photo").error)
 
+    def test_a_figure_looks_the_same_by_its_name(self):
+        looks = "a small round teal robot with one orange eye"
+        self.app.records.add("figure", "Tiko", fields={"looks": looks + "."})
+        drawn = lambda words: (self.make(words=words), self.ran[-1][self.ran[-1].index("-p") + 1])[1]
+        self.assertEqual(drawn("Tiko on a beach. Tiko waves with Tiko's arm."), f"{looks}, on a beach. it waves with its arm.")
+        self.assertEqual(drawn("A photo of tiko, evening light"), f"A photo of {looks}, evening light")
+        self.assertEqual(drawn("A shop sign that says 'Tiko'"), f"A shop sign that says 'Tiko' Tiko is {looks}.")
+        self.assertEqual(drawn(f"Tiko, {looks}, on a beach"), f"{looks}, on a beach")
+        self.assertEqual(drawn(f"Tiko on a beach, {looks}"), f"{looks}, on a beach")
+        self.assertEqual(drawn("Tikometer on a desk"), "Tikometer on a desk")
+        asked = self.make(actor="model", words="Tiko in the snow")
+        self.assertEqual(asked.status, "approval_required")
+        self.assertIn(looks, paint.with_figures(self.app.executor.context(), "Tiko in the snow"))
+        self.app.records.close(self.app.records.list("figure")[0]["id"])
+        self.assertEqual(drawn("Tiko on a beach"), "Tiko on a beach")
+
     def test_the_chip_that_shares_the_memory_is_taken_first(self):
         self.assertEqual([(each.name, each.title, each.shares) for each in paint.chips_in(LAPTOP)], [("Vulkan0", "NVIDIA GeForce RTX 4060 Laptop GPU", False), ("Vulkan1", "AMD Radeon 780M Graphics", True)])
         self.make()

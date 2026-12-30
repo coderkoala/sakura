@@ -31,6 +31,7 @@
 - "What day was the 3rd of June 2024?" and "what's the date next Friday?" are answered at once.
 - Temperatures in kelvin were not converted: 300 kelvin came back as 300 degrees celsius.
 - "What alarms do I have?" tells the alarms only, no reminders. "Schedule a call with Mina for tomorrow" is no longer called "Call with Mina for".
+- The same figure in many pictures: "Remember the figure Momo: a chubby orange cat with a blue scarf", then "draw Momo on a beach". It is a new kind of record, `figure`.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.
