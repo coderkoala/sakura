@@ -133,7 +133,7 @@ AT_ONCE = re.compile(r"\b(?:first aid|general strategy|compressions?|removal|ble
 ASIDE = re.compile(r"\b(?:law|legal|epidemiology|history|etymology|culture|research|society|other animals|terminology)\b")
 
 
-def _best(parts: Passages, terms: list[str], intro: bool) -> list[tuple[int, set[str]]]:
+def _best(parts: Passages, terms: list[str], intro: bool, why: bool = False) -> list[tuple[int, set[str]]]:
     """The passages that say most about these words, the best first and one below each heading, and which of the words they speak of. An article that is called so begins with what it is."""
     if intro or not terms:
         return [(0, set())]
@@ -141,15 +141,17 @@ def _best(parts: Passages, terms: list[str], intro: bool) -> list[tuple[int, set
     care = any(HEADINGS[0][0].fullmatch(term) for term in terms)
     best: dict[str, tuple[float, int, set[str]]] = {}
     begins = None if any(DOSE.fullmatch(term) for term in terms) else parts[0][0]  # how much is safe is not a matter for an introduction
+    spoken = [sum(min(len(like.findall(text.lower())), 8) for _term, like, _same, _titles in looks) for _heading, _anchors, text in parts]
+    most = max(spoken)
     for number, (heading, _anchors, text) in enumerate(parts):
         inside, above, total, about = text.lower(), heading.lower(), 0.0, set()
         for term, like, same, titles in looks:
             count, over = len(like.findall(inside)), bool(like.search(above) or any(title.search(above) for title in titles))
             if count or over:
                 about.add(term)
-            total += 10 * bool(count or over) + 8 * over + 3 * bool(same.search(inside) or same.search(above)) + min(count, 4) * 0.5
+            total += 10 * bool(count or over) + 8 * over + 3 * bool(same.search(inside) or same.search(above)) + min(count, 8) * 0.5
         if about and heading == begins and number < 6:  # the beginning of an article says it in plain words, and what follows is for those who know more
-            total += 10
+            total += 0 if why and spoken[number] < 2 and most >= 4 else 10  # but one that only touches on it leaves it to the section that is about it: the purring of the cat
         total -= number * 0.02 + 14 * bool(ASIDE.search(above) and not any(term in above for term in terms))
         total += 6 * bool(care and AT_ONCE.search(above))
         if heading not in best or total > best[heading][0]:
@@ -281,8 +283,8 @@ class Books:
 
     # ---- looking up -----------------------------------------------------------
 
-    def search(self, words: list[str], within: list[str], limit: int = 3, to_do: bool = False) -> list[dict[str, Any]]:
-        """The best passage of each of the best articles. `words` are those that say what is looked for. `to_do`: somebody asks what to do about it."""
+    def search(self, words: list[str], within: list[str], limit: int = 3, to_do: bool = False, why: bool = False) -> list[dict[str, Any]]:
+        """The best passage of each of the best articles. `words` are those that say what is looked for. `to_do`: somebody asks what to do about it. `why`: they ask for an explanation and not for a fact."""
         found, asked = [], words
         for slug in within:
             with closing(self._index(slug)) as db, Zim(self.folder / f"{slug}.zim") as book:
@@ -295,7 +297,8 @@ class Books:
                 for joined in (" AND ", " OR "):
                     if len(docs) < limit:
                         match = joined.join(f'"{word}"' for word in words)
-                        docs.update(dict.fromkeys(row[0] for row in db.execute("SELECT rowid FROM texts WHERE texts MATCH ? ORDER BY bm25(texts, 8.0, 4.0, 1.0) LIMIT ?", (match, limit)) if row[0] not in docs))
+                        rows = db.execute("SELECT rowid FROM texts WHERE texts MATCH ? ORDER BY bm25(texts, 8.0, 4.0, 1.0) LIMIT ?", (match, limit * 6)).fetchall()
+                        docs.update(dict.fromkeys([row[0] for row in rows if row[0] not in docs and not self._a_list(db, row[0])][:limit]))
                 for doc in list(docs)[:limit]:
                     about = db.execute("SELECT * FROM docs WHERE id = ?", (doc,)).fetchone()
                     parts = _article(book.blob(about["cluster"], about["blob"]))
@@ -304,11 +307,16 @@ class Books:
                     name = named.get(doc, ())
                     rest = [word for word in words if word not in name]
                     several = 2 if name and any(HEADINGS[0][0].fullmatch(word) for word in rest) else 1  # what to do at once stands in the introduction of one article and below a heading of another
-                    for part, covered in _best(parts[:PARTS], rest, bool(name) and not rest)[:several]:
+                    for part, covered in _best(parts[:PARTS], rest, bool(name) and not rest, why)[:several]:
                         heading, _anchors, text = parts[part]
                         found.append({"id": number * FIRST + doc * PARTS + part, "set": slug, "page": about["title"], "title": about["title"], "heading": heading, "text": text, "covers": len(covered) + len(name), "named": bool(name),
                                       "called": bool(name) and set(name) <= set(re.findall(r"\w+", about["title"].lower()))})
         return found
+
+    @staticmethod
+    def _a_list(db: sqlite3.Connection, doc: int) -> bool:
+        """Pages that only list the names of other pages."""
+        return db.execute("SELECT title FROM docs WHERE id = ?", (doc,)).fetchone()[0].startswith(("Category:", "Portal:", "Template:"))
 
     @staticmethod
     def _named(db: sqlite3.Connection, words: list[str]) -> dict[int, tuple[str, ...]]:

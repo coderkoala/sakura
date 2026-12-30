@@ -116,6 +116,17 @@ class LookTests(Here):
         self.assertIn("cool running water", first["text"])
         self.assertNotIn("[12]", self.reference.search("burn")[0]["text"])
 
+    def test_why_is_answered_by_the_section_about_it(self):
+        cat = "<html><body><h1>Cat</h1><p>The cat is a small animal that can purr. Its height is 25 cm.</p><h2>Voice</h2><p>Cats purr when content. The purr comes from the larynx, and a purr may also soothe: kittens purr early. Height of the purr varies.</p></body></html>"
+        self.fill(pages=(("Cat", cat),), leads=())
+        self.assertEqual(self.books.search(["cat", "purr"], ["medicine"], why=True)[0]["heading"], "Voice")
+        self.assertEqual(self.reference.search("why does a cat purr")[0]["heading"], "Voice")
+        self.assertEqual(self.books.search(["cat", "height"], ["medicine"])[0]["heading"], "Cat", "a fact stands in the introduction")
+
+    def test_pages_that_only_list_others_are_left_out(self):
+        self.fill(pages=(("Category:Burn_songs", "<html><body><h1>Category:Burn songs</h1><p>burn music burn music</p></body></html>"), ("Fire_music", "<html><body><h1>Fire music</h1><p>It is music to burn to.</p></body></html>")), leads=())
+        self.assertEqual([each["title"] for each in self.books.search(["burn", "music"], ["medicine"])], ["Fire music"])
+
     def test_another_name_leads_there(self):
         self.fill()
         first = self.reference.search("symptoms of a heart attack")[0]
