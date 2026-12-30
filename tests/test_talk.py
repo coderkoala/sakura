@@ -1307,6 +1307,22 @@ class AtOnceTests(TalkCase):
         self.assertEqual(talking.answer("No alarm tomorrow."), f"No alarm tomorrow, {tomorrow:%A}: 06:00 and 07:00 are off. No other alarm is set.")
         self.assertEqual(self.app.jobs.list("scheduled"), [])
 
+    def test_undo_brings_every_skipped_alarm_back(self):
+        tomorrow = city_today() + timedelta(days=1)
+        ring = lambda: sorted((each["due_at"], each["interval_seconds"], each["payload"].get("skip")) for each in self.app.jobs.list("scheduled"))
+        for times in (("06:00",), ("06:00", "07:00")):
+            for every in ({}, {"every": "day"}):
+                for undo in ("Undo that.", "Cancel that."):
+                    with self.subTest(times=times, every=every, undo=undo):
+                        for each in self.app.jobs.list("scheduled"):
+                            self.app.jobs.cancel(each["id"])
+                        for at in times:
+                            self.app.executor.execute("reminder.set", {"message": "Wake up", "when": f"{tomorrow} {at}", "alarm": True, **every}, actor="user", source="cli", ctx=self.app.executor.context())
+                        before, session = ring(), Session()
+                        self.assertEqual(len(before), len(times))
+                        self.talk("No alarm tomorrow.", undo, "Goodbye.", session=session).converse()
+                        self.assertEqual((ring(), session.asked), (before, []), self.mouth.spoken)
+
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):
             with self.subTest(text):

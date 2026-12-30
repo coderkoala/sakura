@@ -826,7 +826,7 @@ class Talk:
         self._next: str | None = None  # asked while Sakura was still speaking
         self._changes, self._wanted = False, ""  # whether that changes the request before it, which is not done yet, and what that was
         self._agreed = ""  # what the last yes was for
-        self._turn = self._before = self._last_change()  # what could be undone when this request began, and when the one before it began
+        self._turn = self._before = self._since = self._last_change()  # what could be undone when this request began, and when the one before it began
         self._made = ""  # a file that was made without the model, for what is said next
         self._after: list[str] = []  # said while Sakura was thinking or asking, about something else: each waits its turn
         self._music_off = False  # said while a question for a yes was open: it is no answer to that
@@ -1386,7 +1386,7 @@ class Talk:
             if self._ahead is not None and (history := getattr(self.session, "history", None)) is not None:  # "how old do they get?" is about what was heard
                 history.append(self.session.conversation_id, "assistant", f"{said} (The user broke in here.)", {})
             said = "Stopped."
-        self._steps = max(self._steps, self.app.db.conn.execute("SELECT count(*) FROM undo_records WHERE id > ? AND state = 'active'", (self._turn,)).fetchone()[0])  # three pictures that were moved in one plan go back together
+        self._steps = max(self._steps, self._made_after(self._turn))  # three pictures that were moved in one plan go back together
         note = truth.correction(self.app, since, text, result.answer or said, result.steps) if result.status == "succeeded" and danger(text) is None else ""
         aloud = result.answer or said
         if note:
@@ -1410,6 +1410,7 @@ class Talk:
 
     def _at_once(self, text: str) -> str | None:
         """Do what needs no thinking and no yes. None when this is something else."""
+        self._since = self._last_change()
         text = re.sub(r"^(stop|pause)p?e?d(?= the (?:music|song|video)[.!]?$)", r"\1", text, flags=re.IGNORECASE)  # over music "stop the" is easily "stopped the"
         if (plain := ASKS_NICELY.sub("", text)) != text:
             text = plain.rstrip(" ?")
@@ -1521,6 +1522,8 @@ class Talk:
 
     def _remembered(self, text: str, done: str) -> str:
         """The model hears of it with the next question, so that "make it an hour instead" can be understood."""
+        if "undo.last" not in self._did:  # two alarms that were skipped with one sentence come back together
+            self._steps = max(self._steps, self._made_after(self._since))
         if (history := getattr(self.session, "history", None)) is not None:
             history.append(self.session.conversation_id, "user", text)
             made, self._made = self._made, ""  # "show it to me" is about this very file
@@ -2438,6 +2441,10 @@ class Talk:
 
     def _last_change(self) -> int:
         return self.app.db.conn.execute("SELECT coalesce(max(id), 0) FROM undo_records").fetchone()[0]
+
+    def _made_after(self, change: int) -> int:
+        """How many changes were made since then that can be taken back."""
+        return self.app.db.conn.execute("SELECT count(*) FROM undo_records WHERE id > ? AND state = 'active'", (change,)).fetchone()[0]
 
     def _means_that(self, summary: str) -> bool:
         """Nothing was changed just now, so "that" may be something else than what would be taken back."""

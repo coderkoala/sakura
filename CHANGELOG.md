@@ -7,6 +7,7 @@
 - When somebody may be in danger ("my son is choking", "she's not breathing", "somebody drank bleach"), Sakura says at once to call an ambulance and what to do until it comes, to the end and without the language model. The number is told where it is known: Nepal 102, most of Europe 112, and some more.
 - "Remind me when I leave the house to take the umbrella": Sakura says that she cannot tell when that is, and asks for a time. It was answered with the weather.
 - "No alarm tomorrow", "don't wake me tomorrow" and "skip Friday's alarm" work at once. One that repeats comes again the day after, and she says when the next one rings.
+- "Undo that" takes back everything that one sentence changed. After "no alarm tomorrow" with two alarms only one of them had come back.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.
