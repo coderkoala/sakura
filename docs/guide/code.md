@@ -14,6 +14,8 @@ sakura repos release atlas                # release notes since the last tag
 sakura repos tidy atlas                   # delete finished branches, after your yes
 ```
 
+Or say "keep an eye on my repository ~/code/atlas".
+
 These read git and never go over the network. Making a release:
 
 ```bash

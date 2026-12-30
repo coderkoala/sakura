@@ -4,13 +4,13 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from datetime import date
 from pathlib import Path
 from unittest import mock
 
 from support import make_app
 
 from sakura.instant import answer_now
+from sakura import repos as r
 from sakura.repos import review_lines, solved_before
 
 
@@ -183,6 +183,31 @@ class ReposCase(unittest.TestCase):
         self.app.records.add("fix", "Missing wheel", fields={"error": "ModuleNotFoundError: No module named wheel", "fix": "pip install wheel"})
         self.assertEqual(solved_before(self.app, "/usr/lib/x.py:12 ModuleNotFoundError: No module named 'wheel'")[0]["title"], "Missing wheel")
         self.assertEqual(solved_before(self.app, "disk quota exceeded"), [])
+
+    def test_a_long_title_does_not_hide_a_known_error(self):
+        self.app.records.add("fix", "Shop db refuses connections when postgres is not started", fields={"error": "db: connection refused (127.0.0.1:5432)", "fix": "systemctl start postgresql"})
+        self.assertEqual([each["fix"] for each in r.solved_before(self.app, "connection refused 127.0.0.1:5432")], ["systemctl start postgresql"])
+        self.assertEqual(r.solved_before(self.app, "permission denied (publickey)"), [])
+
+    def test_a_folder_is_found_by_its_name(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(r.Path, "home", return_value=Path(home)):
+            for place in ("code/shop", "code/plain", "src/twice", "projects/twice"):
+                Path(home, place).mkdir(parents=True)
+                if "plain" not in place:
+                    subprocess.run(["git", "init", "-q", str(Path(home, place))], check=True)
+            self.assertEqual(r.by_name("Shop"), [Path(home, "code/shop")])
+            self.assertEqual(r.by_name("plain"), [])
+            followed = self.run_it("repos.follow", repo="shop")
+            self.assertEqual((followed["name"], self.app.records.get(followed["id"])["fields"]["path"]), ("shop", str(Path(home, "code/shop").resolve())))
+            for again in ("shop", str(Path(home, "code/shop")), "plain"):
+                self.assertEqual(self.app.executor.execute("repos.follow", {"repo": again}).status, "denied", again)
+            with self.assertRaisesRegex(r.RecordError, "several"):
+                r.find_repo(self.app.executor.context(), "twice")
+
+    def test_a_week_without_a_named_repository_says_so(self):
+        for each in self.app.records.list("repo"):
+            self.app.records.delete(each["id"])
+        self.assertIn("not named a repository", r.week_lines(r.week(self.app.executor.context(), r.city_today(), 7))[0])
 
     def test_benchmarks_say_when_they_slide(self):
         self.app.records.add("benchmark", "Start", fields={"unit": "ms"})

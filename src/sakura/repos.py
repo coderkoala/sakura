@@ -19,6 +19,7 @@ from .proc import run_process
 from .records import RecordError
 from .verify import VerificationResult
 
+PLACES = ("code", "Code", "projects", "Projects", "src", "dev", "git", "repos", "work", "Documents")  # where people keep code
 STALE_DAYS = 60
 LASTING = {"main", "master", "develop", "dev", "trunk", "staging", "production", "gh-pages"}  # never listed as finished
 MARK = re.compile(r"\b(?:TODO|FIXME|XXX)\b")
@@ -42,11 +43,28 @@ def find_repo(ctx: Any, what: str | None) -> tuple[Path, dict[str, Any] | None]:
     if what:
         known = next((item for item in ctx.records.list("repo") if item["title"].lower() == what.lower()), None)
     root = resolve_path(known["fields"]["path"] if known else what or ".", ctx.cwd)
+    if what and not known and not root.is_dir() and re.fullmatch(r"[\w.-]+", what):
+        there = by_name(what)
+        if len(there) > 1:
+            raise RecordError(f"there are several called {what}: {', '.join(map(str, there))}. Give the folder")
+        root = there[0] if there else root
     check_sensitive_path(root)
     top = git(ctx, root, "rev-parse", "--show-toplevel") if root.is_dir() else None
     if not top:
         raise RecordError(f"{what or root} is not a git repository. To name one: sakura records add repo NAME path=FOLDER")
     return Path(top.strip()), known
+
+
+def by_name(name: str) -> list[Path]:
+    """Repositories with this folder name, right in the home folder or in one of the folders where people keep code. So "the tests of atlas" works before anybody named it."""
+    places = [Path.home(), *(Path.home() / each for each in PLACES)]
+    found = {}
+    for place in places:
+        try:
+            found.update({each.resolve(): each for each in place.iterdir() if each.name.lower() == name.lower() and (each / ".git").exists()})
+        except OSError:
+            continue
+    return list(found.values())
 
 
 def main_branch(ctx: Any, root: Path, known: dict[str, Any] | None = None) -> str:
@@ -112,7 +130,7 @@ def week(ctx: Any, today: date, days: int) -> dict[str, Any]:
         commits = [dict(zip(("id", "day", "subject"), line.split("\t", 2))) for line in _mine(ctx, root, first, today)]
         if commits:
             repos.append({"name": item["title"], "count": len(commits), "days": len({each["day"] for each in commits}), "commits": commits[:15]})
-    return {"from": first.isoformat(), "to": today.isoformat(), "repos": sorted(repos, key=lambda each: -each["count"])}
+    return {"from": first.isoformat(), "to": today.isoformat(), "named": len(ctx.records.list("repo")), "repos": sorted(repos, key=lambda each: -each["count"])}
 
 
 def release_notes(ctx: Any, root: Path) -> dict[str, Any]:
@@ -258,8 +276,8 @@ def solved_before(ctx: Any, error: str) -> list[dict[str, Any]]:
         return {word for word in re.findall(r"[a-z_]{3,}", re.sub(r"0x[0-9a-f]+|(?:/[\w.-]+)+|\d+", " ", text.lower())) if word not in {"the", "and", "for", "with", "line", "file", "error"}}
     wanted, found = words(error), []
     for item in ctx.records.list("fix"):
-        known = words(item["fields"]["error"] + " " + item["title"])
-        share = len(wanted & known) / len(wanted | known) if wanted and known else 0
+        known, more = words(item["fields"]["error"]), words(item["fields"]["error"] + " " + item["title"])
+        share = max(len(wanted & each) / len(wanted | each) if wanted and each else 0 for each in (known, more))  # a long title is no reason to miss it
         if share >= 0.3 or (known and known <= wanted):
             found.append((share, item))
     return [{"id": item["id"], "title": item["title"], "fix": item["fields"]["fix"], "alike": round(share, 2)} for share, item in sorted(found, key=lambda each: -each[0])[:5]]
@@ -283,8 +301,10 @@ def overview_lines(output: dict[str, Any]) -> list[str]:
 def week_lines(output: dict[str, Any]) -> list[str]:
     lines = []
     for each in output["repos"]:
-        lines += [f"{each['name']}: {each['count']} commits on {each['days']} days", *(f"- {commit['day']} {commit['subject']}" for commit in each["commits"])]
-    return lines or [f"No commits of yours from {output['from']} to {output['to']} in the repositories you named."]
+        lines += [f"{each['name']}: {each['count']} commit{'s' if each['count'] != 1 else ''}" + (f" on {each['days']} days" if each["days"] > 1 else ""), *(f"- {commit['day']} {commit['subject']}" for commit in each["commits"])]
+    if not lines and not output["named"]:
+        return ["You have not named a repository yet. Say: keep an eye on my repository ~/code/atlas"]
+    return lines or [f"No commits of yours {'on' if output['from'] == output['to'] else 'from'} {output['from']}{'' if output['from'] == output['to'] else ' to ' + output['to']} in the repositories you named."]
 
 
 def notes_lines(output: dict[str, Any]) -> list[str]:
@@ -354,6 +374,27 @@ def _tidy_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     return VerificationResult(not left and not output["kept"], "the branches are gone" if not left and not output["kept"] else f"still there: {', '.join([*left, *output['kept']])}")
 
 
+def _to_follow(args: dict[str, Any], ctx: CapabilityContext) -> tuple[str, Path]:
+    if ctx.records is None:
+        raise CapabilityError("your local records are not available here")
+    try:
+        root, known = find_repo(ctx, args["repo"])
+    except RecordError as exc:
+        raise CapabilityError(str(exc).partition(". To name one")[0]) from exc
+    known = known or next((each for each in ctx.records.list("repo") if Path(each["fields"]["path"]).expanduser() == root), None)
+    if known:
+        raise CapabilityError(f"I keep an eye on it already, as {known['title']}. `repos.overview` says how it stands")
+    return " ".join((args.get("name") or root.name).split()), root
+
+
+def _follow_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    name, root = _to_follow(args, ctx)
+    try:
+        return {"id": ctx.records.add("repo", name, fields={"path": str(root)})["id"], "name": name, "path": str(root)}
+    except RecordError as exc:
+        raise CapabilityError(str(exc)) from exc
+
+
 def repo_capabilities() -> list[Capability]:
     which = {"repo": ArgSpec("str", "a repository by its name or folder, else the one you are in", max_length=500)}
 
@@ -390,6 +431,12 @@ def repo_capabilities() -> list[Capability]:
              lambda output: [f"#{each['id']} {each['title']}: {each['fix']}" for each in output["items"]] or ["Nothing like it is written down. To keep one: sakura records add fix TITLE error='...' fix='...'"],
              {"error": ArgSpec("text", "the error as it was printed", required=True, max_length=4000)}, (("have I seen the error no module named requests", {"error": "no module named requests"}),),
              ("known error", "seen before")),
+        Capability(id="repos.follow", description="Keep an eye on one of the user's git repositories from now on: \"keep an eye on my repository ~/code/atlas\". Then its commits, branches and tests are found by its name, in the brief and the standup too.",
+                   args={"repo": ArgSpec("str", "its folder as the user said it, or only its name", required=True, max_length=500), "name": ArgSpec("str", "a short name, else that of the folder", max_length=100)}, risk=frozenset({"modify"}),
+                   permission="write down the name and folder of a repository", idempotency="a repository is followed once", rollback="sakura undo",
+                   preview_fn=lambda args, ctx: {"mutates": True, "effect": "keep an eye on the repository {} in {}".format(*_to_follow(args, ctx))}, run_fn=_follow_run,
+                   verify_fn=lambda ctx, args, output: VerificationResult(ctx.records.get(output["id"])["fields"]["path"] == output["path"], "it is written down"),
+                   answer_fn=lambda ctx, args, output: f"I keep an eye on {output['name']} now. Ask: how are my repos?", phrases=("watch my repository", "keep an eye on", "add my repo", "track this repository"), timeout_s=20.0, on_shelf=True, log_fn=_quiet),
         Capability(id="repos.tidy", description="Delete local git branches whose commits are all in the main branch.", args=which, risk=frozenset({"modify", "destructive"}),
                    permission="delete finished branches in one repository", idempotency="not safe to repeat", rollback="git branch NAME COMMIT, with the commits from the preview",
                    preview_fn=_tidy_preview, run_fn=_tidy_run, verify_fn=_tidy_verify, binding_fn=lambda args, ctx: "|".join(f"{name}:{commit}" for name, commit in sorted(_chosen(ctx, args)[1].items())),

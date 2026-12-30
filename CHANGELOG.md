@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Keep an eye on my repository ~/code/atlas" works, "the tests of atlas" finds the folder by its name, and an error that was solved before is recognised with other brackets and a long title.
 - Recipes: "save this recipe", "my dal for six people", "what can I cook with eggs and spinach?" (`sakura cook`, step by step with `--go`). She reminds you of what you noted that a guest cannot eat.
 - The offline library answers "why do cats purr?" from the section about purring instead of the introduction, "how old is ..." looks for the age, and pages that only list other pages no longer take up results.
 - "Show me the photos from Pokhara in March" and "make an album of them": `sakura photos`. An album is a page with smaller copies that do not say where they were taken.

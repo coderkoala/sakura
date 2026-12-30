@@ -84,7 +84,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
          F("project", "which project"), F("waiting", "who or what it waits for"), F("from", "not before this day", "date"), F("someday", "yes when it has no hurry"), F("only", "a network or computer: hidden until you are there")),
          lead_days=3, closes=True),
     Kind("time", "work", "time worked on something, written by `sakura focus`", (F("project", "which project"),), settles=False, done="worked", unit="minutes"),
-    Kind("repo", "work", "a git repository to keep an eye on", (F("path", "its folder", required=True), F("main", "its main branch, when it is not main or master"), F("test", "the command that runs its tests, when it is not found by itself")), settles=False),
+    Kind("repo", "work", "a git repository of the user to keep an eye on: \"keep an eye on my repository ~/code/atlas\". Its title is a short name", (F("path", "its folder", required=True), F("main", "its main branch, when it is not main or master"), F("test", "the command that runs its tests, when it is not found by itself")), settles=False),
     Kind("fix", "work", "an error and what solved it", (F("error", "the error as it was printed", required=True), F("fix", "what solved it", required=True), F("project", "which project")),
          settles=False, done="seen again"),
     Kind("benchmark", "work", "a number to compare with the last run", (F("unit", "its unit"), F("better", "lower or higher"), F("project", "which project")),

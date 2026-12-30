@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 276 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 277 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -455,6 +455,7 @@ An argument with `*` is needed.
 | `repos.broke` | Find the commit since which a test fails: runs the tests at older commits, in a sandbox, like git bisect. Needs no approval and touches no file. | `repo`, `test` | read | no |
 | `repos.deploys` | What was changed on other computers and when. | `days` | read | no |
 | `repos.fixes` | Whether an error was solved before, and how. | `error`\* | read | no |
+| `repos.follow` | Keep an eye on one of the user's git repositories from now on: "keep an eye on my repository ~/code/atlas". Then its commits, branches and tests are found by its name, in the brief and the standup too. | `repo`\*, `name` | modify | model |
 | `repos.handover` | A page for somebody who goes on with a repository. | `repo` | read | no |
 | `repos.overview` | How all named git repositories stand: branch, changes, to push, old branches, TODO. |  | read | no |
 | `repos.release` | What a release contains: the commits since the last tag, sorted, and files that need care. | `repo` | read | no |

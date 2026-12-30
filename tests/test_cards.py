@@ -95,6 +95,7 @@ ASKED = {
     "reminder.set": {"message": "tea", "when": "in 2 hours"},
     "renewals.add": {"item": "passport", "expires_on": "2031-05-01", "kind": "passport"},
     "repos.tidy": {"repo": "Atlas"},
+    "repos.follow": {"repo": "~/second"},
     "screen.copy": {"text": "some words"},
     "screen.lock": {},
     "screen.set_brightness": {"percent": 40},
@@ -190,6 +191,7 @@ class CardTests(LibraryCase):
         (load / "people.vcf").write_text("BEGIN:VCARD\nVERSION:3.0\nFN:Hari Thapa\nTEL:+9779800000001\nEND:VCARD\n")
         (load / "trip.ics").write_text(f"BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:t1\nDTSTART:{DAY.replace('-', '')}T100000Z\nDTEND:{DAY.replace('-', '')}T110000Z\nSUMMARY:Trip\nEND:VEVENT\nEND:VCALENDAR\n")
         (load / "bank.csv").write_text("Date,Description,Debit\n2026-12-01,Grocery,450\n2026-12-02,Taxi,300\n")
+        subprocess.run(["git", "init", "-q", str(self.home / "second")], check=True)
         for argv in (["init", "-qb", "main"], ["commit", "-q", "--allow-empty", "-m", "one"], ["branch", "done"]):
             subprocess.run(["git", *argv], cwd=repo, check=True)
         app = self.app

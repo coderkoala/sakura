@@ -39,6 +39,7 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\bquiz me\b|\btest me on\b|\b(?:stop|end|finish) the quiz\b", ("review.cards", "review.answered")),
     (r"\b(?:make|create|add|write)\b.*\b(?:flash ?)?cards?\b(?=.*(?:\?|\babout\b|\bfrom\b|\bfor\b))", ("records.add", "review.cards")),
     (r"^(?!.*\?)(?!(?:what|who|can|does|is)\b).*\b(?:can(?:no|')t eat|cannot eat|(?:does not|doesn't|don't) eat|allergic to|(?:is|am|are) (?:a )?(?:vegan|vegetarian))\b", ("records.add",)),
+    (r"\b(?:keep (?:an eye|track)|watch|follow|add|register)\b.*\b(?:repo|repos|repository|repositories)\b", ("repos.follow",)),
     (r"\brecipes?\b|\b(?:cook|bake)\b|\bhow (?:do|can|should) i make (?:my|our|the)\b|\bcan \w+ eat\b|\bmy \w+(?: \w+)? for (?:\d+|two|three|four|five|six|seven|eight|nine|ten|twelve)\b|\bwhat\b.*\b(?:for (?:dinner|lunch|breakfast)|eat (?:today|tonight|tomorrow))\b(?!.*\b(?:cost|spen[dt]|paid)\b)", ("records.cook", "records.recipe", "records.add")),
     (r"\b(?:shopping|to buy|grocer|we're out of|we are out of|run out of)", ("todo.board_add", "todo.board")),
     (r"\b(?:what does|what is in|what's in|summari[sz]e|read(?: me)?|sum up)\b.*\b(?:file|document|pdf|contract|letter|invoice|paper|report)\b", ("files.read",)),
