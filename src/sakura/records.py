@@ -76,6 +76,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("routine", "life", "something done every so often: dentist, haircut, calling home, a backup", rule="log", every="6m", lead_days=7),
     Kind("habit", "life", "a daily or weekly habit with a streak", rule="log", every="1d"),
     Kind("checklist", "life", "steps to tick off: a trip, a move, a release", (F("steps", "the steps", "list", True),), settles=False),
+    Kind("recipe", "life", "a recipe of the user, whose title is only the name of the dish; an entry says that it was cooked. `records.recipe` works it out for a number of people",
+         (F("ingredients", "each with its amount, as it was said: 200 g lentils", "list", True), F("steps", "what to do, one step each", "list"), F("serves", "for how many people, only when it was said", "number"), F("minutes", "how long it takes", "number"), F("source", "where it is from")), settles=False, done="cooked"),
     Kind("capsule", "life", "a note to yourself, shown on its date", (F("text", "the note", required=True),), needs_date=True, done="read"),
     # work
     Kind("task", "work", "something to do", (F("minutes", "how long it may take", "number"), F("context", "where or with what: computer, phone, errands, home"),
@@ -148,7 +150,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("word", "mind", "how you write a name or a word", (F("not", "other spellings, to be put right", "list"), F("means", "what it means")), settles=False),
     Kind("place", "travel", "a place you go to, and how long the way takes", (F("minutes", "the way in minutes, rather too long", "number", True), F("spare", "minutes to spare, else 10", "number")), settles=False),
     # people
-    Kind("gift", "people", "ideas, sizes, tastes and what someone cannot eat", (F("who", "the person", required=True), F("note", "idea, size or dislike", required=True)), settles=False, done="given"),
+    Kind("gift", "people", "ideas, sizes, tastes, and what someone cannot eat or is allergic to, also without a contact card", (F("who", "the person", required=True), F("note", "idea, size or dislike", required=True)), settles=False, done="given"),
     Kind("intro", "people", "two people you introduced, to ask how it went", (F("who", "both names", required=True),), first_after="30d", done="asked"),
     # travel
     Kind("stay", "travel", "days in another country, against what a visa allows", (F("country", "which country", required=True), F("arrived", "first day", "date", True), F("left", "last day", "date"),
@@ -883,7 +885,7 @@ def _looks(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
 
 # What a model calls a field, and what it is called here. Each refusal is seconds of silence for somebody who speaks.
 OTHER_NAMES = {
-    "who": ("person", "name", "contact", "friend", "lender", "borrower", "debtor", "creditor", "recipient", "whom"), "needs": ("parts", "components", "materials", "material", "part list", "parts list", "bill of materials", "bom"), "steps": ("topics", "topic", "chapters", "subjects", "syllabus", "items", "things", "contents", "list", "entries", "todo"),
+    "who": ("person", "name", "contact", "friend", "lender", "borrower", "debtor", "creditor", "recipient", "whom"), "needs": ("parts", "components", "materials", "material", "part list", "parts list", "bill of materials", "bom"), "ingredients": ("needs", "contents", "what goes in", "items", "ingredient"), "serves": ("servings", "people", "portions", "serving", "yield"), "steps": ("instructions", "method", "directions", "preparation", "topics", "topic", "chapters", "subjects", "syllabus", "items", "things", "contents", "list", "entries", "todo"),
     "file": ("receipt", "document", "photo", "certificate", "paper", "invoice"), "bought": ("purchased", "purchase_date", "bought_on", "date_bought", "date"), "shop": ("store", "seller", "vendor", "retailer"),
     "place": ("location", "where", "room", "clinic", "destination", "city", "holder", "kept_by", "with"), "amount": ("price", "cost", "sum", "total", "value", "balance", "goal"), "price": ("cost", "amount", "value"), "client": ("customer", "who", "company"),
     "carrier": ("courier", "company"), "number": ("tracking", "tracking_number", "tracking_id"), "from": ("start", "start_date", "arrival", "begin"), "until": ("end", "end_date", "departure", "to"),

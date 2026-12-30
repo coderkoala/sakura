@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recipes: "save this recipe", "my dal for six people", "what can I cook with eggs and spinach?" (`sakura cook`, step by step with `--go`). She reminds you of what you noted that a guest cannot eat.
 - The offline library answers "why do cats purr?" from the section about purring instead of the introduction, "how old is ..." looks for the age, and pages that only list other pages no longer take up results.
 - "Show me the photos from Pokhara in March" and "make an album of them": `sakura photos`. An album is a page with smaller copies that do not say where they were taken.
 - "I have a chemistry exam on 20 January: acids, salts and metals" makes a study plan that stays, in the brief too, and spreads itself anew when you miss a day. `sakura study explain notes.pdf` shows what you leave out when you explain a subject. A quiz in a conversation now counts for your cards.

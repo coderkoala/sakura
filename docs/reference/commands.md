@@ -49,6 +49,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`config`](#sakura-config) | configuration helpers |
 | [`contacts`](#sakura-contacts) | local people: contact cards, notes and reach-out cadence |
 | [`conversations`](#sakura-conversations) | inspect/delete/export/prune local conversations |
+| [`cook`](#sakura-cook) | what to cook, or one of your recipes for as many as come: `sakura cook dal --for 6 --guest Asha`; --go leads through it step by step |
 | [`dash`](#sakura-dash) | one small screen: today, next, due |
 | [`data`](#sakura-data) | private data export/restore/delete/prune/verify |
 | [`deadlines`](#sakura-deadlines) | everything with a deadline in one dated list, also days read in mail, notes and documents |
@@ -878,6 +879,19 @@ Inspect/delete/export/prune local conversations.
 | `--older-than OLDER_THAN` | delete messages older than a duration such as 30d or 12h (required) |
 | `--apply` |  |
 | `--dry-run` |  |
+
+## `sakura cook`
+
+What to cook, or one of your recipes for as many as come: `sakura cook dal --for 6 --guest Asha`; --go leads through it step by step.
+
+| Argument | Meaning |
+| --- | --- |
+| `[NAME] ...` | which recipe; without one, what you could cook |
+| `--for N` | for how many people |
+| `--guest NAME` | who eats; shows what they cannot eat |
+| `--have HAVE` | what is there: "eggs, spinach, rice" |
+| `--minutes MINUTES` | the time there is |
+| `--go` | one step after the other, with a timer |
 
 ## `sakura dash`
 

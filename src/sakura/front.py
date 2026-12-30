@@ -24,7 +24,7 @@ EVERY_DAY = (
 )
 
 GROUPS = {
-    "Your day": "todo remind calendar brief dash ahead deadlines missed evening top slot whatif focus rounds quiet mute sick goals buddy evidence wellbeing review template board tuning every",
+    "Your day": "todo remind calendar brief dash ahead cook deadlines missed evening top slot whatif focus rounds quiet mute sick goals buddy evidence wellbeing review template board tuning every",
     "Asking and finding": "ask chat reference history everywhere about again lasttime links palette docs paper",
     "Notes": "study memory capture journal pages bookmarks voice seal unseal scan keep conversations",
     "Workshop": "parts build filament",

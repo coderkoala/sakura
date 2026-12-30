@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 274 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 276 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -411,12 +411,14 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `records.add` | Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones. | `kind`\*, `title`\*, `fields`, `due`, `every`, `note` | modify | model |
 | `records.close` | End a record without its being done: a task that is deleted or dropped, a cancelled subscription, a habit that is given up, something sold. What was done or paid is records.log. | `what`\* | modify | model |
+| `records.cook` | Which of the user's own recipes to cook: with what is in the kitchen, in the time there is, else what was not cooked for longest. | `have`, `minutes` | read | no |
 | `records.due` | What is late, due or coming up: bills, habits, medicine, warranties, promises, renewals. | `days` | read | no |
 | `records.edit` | Change a record: move a task or bill to another day, a new title, amount or place. | `what`\*, `due`, `title`, `fields` | modify | model |
 | `records.last` | When something was last done, and when it is next: dentist, haircut, a bill, a backup. | `what`\* | read | no |
 | `records.list` | List records of one kind, or those with certain words in them. | `kind`, `words` | read | no |
 | `records.log` | Log that something was done, paid, taken or measured: "I paid the internet bill", "I weigh 71 kg". | `what`\*, `value`, `on`, `note`, `kind` | modify | model |
 | `records.needs` | Which parts of a project (a record of the kind build) are in the user's drawers and which are missing. Give `needs` for a list the user just named. | `build`, `needs` | read | no |
+| `records.recipe` | One of the user's own recipes with its amounts worked out for a number of people, and what named guests cannot eat. Look here first when the user asks how they make a dish or whether somebody can eat it. Never work out the amounts yourself. A new recipe: `records.add`, kind recipe. | `name`\*, `people`, `guests` | read | no |
 | `records.stock` | The user's own parts and material in the workshop (resistors, boards, screws, solder, filament): how many there are, in which drawer, and which have to be bought again. | `words` | read | no |
 | `records.stock_in` | Write down parts or material that the user has or bought: "I have 12 ESP32 boards and 40 10k resistors in the blue drawer". All of them in one call. | `what`\*, `place`, `low` | modify | model |
 | `records.stock_out` | Write down parts that the user used up, and for which project: "I used 3 of the 10k resistors for the plant waterer". The number goes down. | `what`\*, `build` | modify | model |

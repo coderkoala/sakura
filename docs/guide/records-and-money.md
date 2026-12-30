@@ -151,3 +151,18 @@ sakura filament bracket.stl --material petg --infill 30 --copies 4 --price 2500
 - To be told when something runs low: `sakura records edit "10k resistors" low=10`, or say "tell me to buy more when I'm down to ten". From then on it is marked "buy again".
 - `filament` reads STL and 3MF and estimates before slicing: a skin of 1 mm and the rest filled. It does not know supports, waste or time. It says so
   when a model has holes in its surface, or is so small that it was probably drawn in inches.
+
+## Recipes
+
+```bash
+sakura cook                                   # what you could cook: what was not on the table for longest
+sakura cook --have "eggs, spinach, rice" --minutes 30
+sakura cook dal --for 6 --guest Asha          # the amounts for six, and what Asha cannot eat
+sakura cook dal --for 6 --go                  # step by step; t starts a timer for a step that names a time
+```
+
+Or say "save this recipe: ...", "how do I make my dal for six people?" and "what can I cook with eggs and spinach?".
+
+Amounts are worked out by the program, not by the language model. They grow evenly, so use your own judgement for salt, spices and baking powder. The time a step takes does not change with the amount either.
+
+**What a guest cannot eat** comes from your own notes: say "Asha cannot eat peanuts" once. For you yourself (`--guest me`) your emergency card counts. Sakura then marks the ingredients whose names match, and knows a few groups such as nuts, dairy, gluten and meat. She does not know what is inside a sauce or a spice mix. With an allergy, read the labels and ask.
