@@ -161,6 +161,7 @@ class BotTests(Here):
         load("twenty")
         load("duel")
         load("anywhere")
+        self.cards = load("cards")
         self.module = load("bot")
         self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
         self.bot._connection.user = SimpleNamespace(id=SELF)
@@ -294,6 +295,107 @@ class BotTests(Here):
         thread = ThreadPoolExecutor(1)
         self.addCleanup(thread.shutdown)
         self.bot.assistant = SimpleNamespace(thread=thread, ask=ask, forget=lambda which=None: None, web=True)
+
+    def on_computer(self, work, *given):
+        return self.bot.assistant.thread.submit(work, *given).result()
+
+    def learns(self, *cards):
+        """The owner's cards, in a store of their own."""
+        from sakura.db import Database
+        from sakura.records import RecordStore
+        from sakura.study import add
+
+        side = sys.modules["sakura_side"]
+        self.connected(lambda conversation, text, *_: side.Said(f"About {text}"))
+        db = self.on_computer(lambda: Database(self.folder / "records.db"))
+        self.addCleanup(lambda: self.on_computer(db.close))
+        store, helper = RecordStore(db), side.Assistant(lambda: None, {})
+        self.addCleanup(helper.close)
+        helper.ready = lambda: SimpleNamespace(records=store)
+        self.kept = []
+
+        def keep(conversation, knew, missed, approve, refuse):
+            self.kept.append((knew, missed))
+            return side.Said("Written down: each card comes back on its day. 🌸" if approve("card") else "All right, I leave it.")
+
+        self.bot.assistant.cards, self.bot.assistant.keep_quiz, self.bot.assistant.aware = helper.cards, keep, lambda channel, note: self.asked.append(note)
+
+        async def yes(message, card):
+            return self.press
+
+        self.bot.ask_owner = yes
+        for question, answer in cards:
+            self.on_computer(add, store, question, answer, "Biology")
+        return store
+
+    def test_cards_come_one_at_a_time(self):
+        self.learns(("What do mitochondria make?", "ATP"), ("Where are the genes?", "In the DNA"), ("Which year?", "1953"))
+        first = self.say("quiz me on biology")
+        self.assertEqual(("Card 1 of 3" in first[0], "mitochondria" in first[0], "ATP" in first[0]), (True, True, False))
+        self.assertIn("Card 2 of 3", self.say("atp!")[0])
+        self.assertEqual(self.asked, [], "the same words need no model")
+        between = self.say("what is a cell?")
+        self.assertEqual((between[0], "Card 2 of 3" in between[1]), ("About what is a cell?", True))
+        self.assertIn("Where are the genes?", self.asked[-1])
+        self.assertNotIn("In the DNA", self.asked[-1])
+        self.says = "OTHER - no try"
+        self.assertEqual(self.say("add milk to my list, my dear")[0], "About add milk to my list, my dear")
+        self.says = "RIGHT - It is in the DNA, clever you"
+        said = self.say("inside the double helix")[0]
+        self.assertEqual(("Right" in said, "clever you" in said, "Card 3 of 3" in said), (True, False, True), "a remark that repeats the answer is left out")
+        self.assertIn("Once more", self.say("1954")[0])
+        self.assertIn("Then it counts", (last := self.say("I knew it"))[0])
+        self.assertEqual(("3 of 3" in last[0], "2 questions in between" in last[0], last[1][:12]), (True, True, "Written down"))
+        self.assertEqual((self.kept, self.bot.learning.rounds, self.bot.learning.done), ([(["1", "2", "3"], [])], {}, {}))
+
+    def test_a_quiz_without_a_yes_can_be_written_down_later(self):
+        self.learns(("Which year?", "1953"), ("Where?", "Here"))
+        self.says, self.press = brain.ModelError("away"), False
+        self.say("quiz me")
+        said = self.say("in the fifties")[0]
+        self.assertEqual(("cannot judge" in said, "1953" in said), (True, True))
+        self.assertIn("write it down", self.say("stop")[-1])
+        self.press = True
+        self.assertIn("Written down", self.say("write it down")[0])
+        self.assertEqual(self.kept, [([], ["1"])] * 2)
+
+    def test_cards_are_only_for_the_owner_and_only_where_all_of_her_is(self):
+        self.learns(("Which year?", "1953"))
+        self.knows("Something.")
+        self.assertEqual(self.say("sakura, quiz me on biology", guild=1), ["Hello."], "nobody asked for them here")
+        self.say("!assistant on", guild=1, channel=8, mentions=[self.bot.user])
+        self.assertEqual(self.say("sakura, quiz me on biology", FRIEND, guild=1, channel=8), ["Hello."])
+        self.assertEqual(self.bot.learning.rounds, {})
+        self.assertIn("Which year?", self.say("sakura, quiz me on biology", guild=1, channel=8)[0])
+        self.assertEqual(self.say("1953", guild=1, channel=8), [], "said to somebody else")
+        self.assertEqual(self.say("1953", FRIEND, guild=1, channel=8, reply_to=SELF), ["Hello."], "a friend does not answer for the owner")
+        self.assertIn("Right", self.say("1953", guild=1, channel=8, reply_to=SELF)[0], "a reply needs no name")
+
+    def test_a_yes_to_her_offer_begins_the_quiz(self):
+        self.learns(("Which year?", "1953"))
+        self.bot.last[5] = "All in the deck. Want me to quiz you on them now?"
+        self.assertIn("Which year?", self.say("yes please")[0])
+        self.assertIn("All right, no cards today", self.say("stop")[0])
+
+    def test_the_result_counts_first_tries_and_knows_the_exam(self):
+        store = self.learns(("One?", "1"), ("Two?", "2"), ("Three?", "3"))
+        self.on_computer(lambda: store.add("exam", "Biology exam", due=(datetime.now().date() + timedelta(days=9)).isoformat()))
+        self.say("quiz me on biology")
+        self.say("1")
+        self.say("no idea")
+        self.say("3")
+        said = "\n".join(self.say("2"))
+        for part in ("School report", "2 of 3 at the first try", "no questions in between", "Biology exam: in "):
+            self.assertIn(part, said)
+        self.assertEqual(self.kept, [(["1", "3"], ["2"])])
+
+    def test_no_cards_no_quiz(self):
+        store = self.learns(("Which year?", "1953"))
+        self.assertEqual(self.say("quiz me on chemistry"), ["About quiz me on chemistry"])
+        self.on_computer(lambda: store.log(1, value=1))
+        self.assertIn("Nothing is due", self.say("quiz me")[0])
+        self.assertIn("every card today", self.say("quiz me on all my cards")[0])
+        self.assertEqual(self.say("quiz me about the news and the weather"), ["About quiz me about the news and the weather"])
 
     def test_the_whole_assistant_is_for_the_owner_in_direct_messages(self):
         got = []
@@ -2196,14 +2298,28 @@ class BotTests(Here):
 
 class SmallThingsTests(Here):
     def test_the_card_keeps_every_argument(self):
-        from sakura.hotkey import approval_text
-
         side = sys.modules["sakura_side"]
-        payload = {"capability_id": "note.add", "preview": {"effect": "save a note"}, "args": {"text": "tea", "tags": ["a"]}, "reasons": ["modify"], "args_digest": "abc"}
-        card = side.short(approval_text(payload))
-        for part in ("Save a note.", "Reasons: modify", '"text": "tea"', '"tags"'):
-            self.assertIn(part, card)
-        self.assertNotIn("Digest", card)
+        payload = {"capability_id": "note.add", "preview": {"effect": "save the note tea"}, "args": {"text": "tea", "tags": ["a"], "again": "true"}, "reasons": ["external (it acts outside this computer)", "modify (a model asked for the change)"], "args_digest": "abc"}
+        self.assertEqual(side.short(payload).splitlines(), ["Save the note tea.", "Why I ask: external (it acts outside this computer)", "", "text: tea", 'tags: ["a"]', 'again: "true"'])
+
+    def test_the_first_line_says_what_will_happen(self):
+        side = sys.modules["sakura_side"]
+        shell = {"capability_id": "shell.run", "preview": {"effect": "run a free-form shell command on this computer (exact approval for this command and folder)"}, "args": {"command": "rm -r old", "cwd": "/home/me"}}
+        self.assertEqual(side.short(shell).splitlines()[0], "Run a free-form shell command on this computer: rm -r old.")
+        steps = ["reminder.set 'message=buy tea' 'when=tomorrow 9am'", "memory.save 'content=one\ntwo'"]
+        plan = {"capability_id": "plan.run", "args": {"steps": steps}, "preview": {"effect": "run 2 steps", "steps": [{"step": steps[0], "effect": "remind you tomorrow: buy tea"}, {"step": steps[1], "effect": "save a note"}]}}
+        lines = side.short(plan).splitlines()
+        self.assertEqual(lines[0], "2 steps: Remind you tomorrow: buy tea; Save a note.")
+        for part in ("   message: buy tea", "   when: tomorrow 9am", "     | one", "     | two"):
+            self.assertIn(part, lines)
+        fewer = {**plan, "preview": {"effect": "run 2 steps", "steps": plan["preview"]["steps"][:1]}}
+        self.assertIn("memory.save", side.short(fewer), "when the two do not fit together, what was asked for is shown as it is")
+
+    def test_a_value_cannot_look_like_another_argument(self):
+        side = sys.modules["sakura_side"]
+        for sign in ("\n", "\r", "\u2028", "\x0b", "\x85"):
+            lines = side.short({"capability_id": "x", "preview": {"effect": f"write{sign}to: a"}, "args": {"body": f"Hello{sign}to: other"}}).splitlines()
+            self.assertEqual([each for each in lines if each.startswith("to:")], [], repr(sign))
 
     def test_a_picture_she_drew_comes_along(self):
         side = sys.modules["sakura_side"]

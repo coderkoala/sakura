@@ -1,6 +1,8 @@
 """The two things the bot takes from Sakura: the assistant, for the owner alone, and the libraries, for everybody who is approved."""
 
+import json
 import re
+import shlex
 import sys
 import time
 from collections.abc import Callable
@@ -28,6 +30,8 @@ def _like(word: str) -> str:
 
 SINGLE = re.compile(r"(?<=\d)\s*([*+x])\s*(?=\d)", re.I)  # 12*7
 ONE_SIGN = re.compile(r"\d (?:plus|minus|times|multiplied by|divided by|[*+x/-]) \d", re.I)
+LEAD = 200  # letters of the first line of a plan; all of it stands below
+USUAL = re.compile(r"modify [(]a model asked|requires the user's approval")  # true of every card
 PICTURES = Path.home() / "Pictures" / "Sakura"
 
 
@@ -110,13 +114,59 @@ class Said:
     pictures: list[Path] = field(default_factory=list)
 
 
-def short(card: str) -> str:
-    """The card for a small screen: what will happen, why she asks, and every argument. Numbers and checksums stay on the computer."""
-    lead, _mark, rest = card.partition("\n\nPreview:")[0].partition("In full:\n")
-    facts, _mark, arguments = rest.partition("\nArguments:\n")
-    if not arguments:
-        return card
-    return "\n".join([lead.strip(), *(line for line in facts.splitlines() if line.startswith("Reasons: ")), "", "Exactly:", arguments]).strip()
+def _sentence(text: str) -> str:
+    text = " ".join(clean_text(text).split()).rstrip(".")
+    return text[:1].upper() + text[1:]
+
+
+def clean_text(text: str) -> str:
+    from sakura.terminal import clean
+
+    return clean(text)
+
+
+def _exactly(args: dict[str, Any], indent: str = "") -> list[str]:
+    """Every argument, one to a line. What could be taken for something else, such as a second line, is indented or in quotes."""
+    out = []
+    for name, value in args.items():
+        if isinstance(value, str) and len(value.splitlines()) > 1:
+            out += [f"{indent}{name}:", *(f"{indent}  | {line}" for line in value.splitlines())]
+        elif isinstance(value, str) and value == value.strip() and value and not re.fullmatch(r"true|false|null|-?[\d.]+", value):
+            out.append(f"{indent}{name}: {value}")
+        else:
+            out.append(f"{indent}{name}: {json.dumps(value, ensure_ascii=False, default=str)}")
+    return [clean_text(line) for line in out]
+
+
+def _parts(step: str) -> dict[str, Any]:
+    """The arguments of one step of a plan, as they stand in it."""
+    words = shlex.split(step)[1:]
+    if not all("=" in word for word in words):
+        raise ValueError(step)
+    return dict(word.split("=", 1) for word in words)
+
+
+def short(payload: dict[str, Any]) -> str:
+    """The card for a small screen. The first line says what will happen, and then comes every argument; numbers and checksums stay on the computer."""
+    preview, args = payload.get("preview") or {}, payload.get("args") or {}
+    tool, steps = str(payload.get("capability_id") or preview.get("capability") or "?"), preview.get("steps") or []
+    lead, body = _sentence(str(preview.get("effect") or "")) or f"Use {tool}", _exactly(args)
+    if steps and len(steps) == len(args.get("steps") or []) and all(isinstance(each, dict) for each in steps):
+        does, body = [_sentence(str(each.get("effect") or "")) or str(text).partition(" ")[0] for each, text in zip(steps, args["steps"])], []
+        lead = f"{len(does)} steps: {'; '.join(does)}" if len(does) > 1 else does[0]
+        lead = lead if len(lead) <= LEAD else f"{lead[:LEAD].rstrip()} ..."
+        for number, (what, text) in enumerate(zip(does, args["steps"]), 1):
+            try:
+                exact = _exactly(_parts(str(text)), "   ")
+            except ValueError:
+                exact = [f"   {clean_text(str(text))}"]
+            body += [f"{number}. {what}", *exact]
+        body.append("It stops at the first step that fails.")
+    elif words := [each for each in args.values() if isinstance(each, str) and each.strip()]:
+        if not any(each.replace("_", " ").lower() in lead.lower() for each in words):  # "run a shell command", but which?
+            lead = _sentence(f"{re.sub(r' [(]exact approval[^)]*[)]', '', lead)}: {words[0]}")
+    reasons = [clean_text(str(each)) for each in payload.get("reasons") or [] if not USUAL.match(str(each))]
+    return "\n".join([lead + ("" if lead.endswith("...") else "."), *(["Why I ask: " + "; ".join(reasons)] if reasons else []), "", *body]).strip()
 
 
 class Assistant:
@@ -131,31 +181,74 @@ class Assistant:
 
     def ask(self, conversation: int, text: str, aloud: bool, approve: Callable[[str], bool], refuse: Callable[[str], None]) -> Said:
         """Call it in `self.thread`. `approve` gets the exact words of what would be done, and waits for the owner."""
-        from sakura.hotkey import HotkeySession, approval_text
-        from sakura.talk import by_voice
-        from sakura.web import LOOKUP_IDS
-
         app, began, drawing = self.ready(), time.time(), [False]
         if app.web.enabled != self.web:
             app.set_web("on" if self.web else "off")  # in this process only
 
         def decide(payload: dict[str, Any]) -> bool:
-            card = short(approval_text(payload))
-            # The same rule as for a spoken yes: it can be undone. A search only reads, and its words are on the card.
-            if by_voice(app, payload)[0] or payload.get("capability_id") in LOOKUP_IDS:
-                said_yes = approve(card)
-                drawing[0] |= said_yes and "pictures.make" in str(payload)  # alone, or as a step of a plan
-                return said_yes
-            refuse(card)
-            return False
+            said_yes = self.decide(payload, approve, refuse)
+            drawing[0] |= said_yes and "pictures.make" in str(payload)  # alone, or as a step of a plan
+            return said_yes
 
-        session = self.sessions.setdefault(conversation, HotkeySession(app))
+        session = self.session(conversation)
         session.approval_callback, session.aloud = decide, aloud
         result = session.ask(text)
         if result.error == "approval declined by user":
             return Said("All right, I leave it.")
         new = [each for each in PICTURES.glob("*.png") if not each.is_symlink() and each.stat().st_mtime >= began] if drawing[0] else []
         return Said((result.answer or result.error or "").strip(), sorted(new)[:4])
+
+    def session(self, conversation: int) -> Any:
+        from sakura.hotkey import HotkeySession
+
+        return self.sessions.setdefault(conversation, HotkeySession(self.ready()))
+
+    def decide(self, payload: dict[str, Any], approve: Callable[[str], bool], refuse: Callable[[str], None]) -> bool:
+        """The same rule as for a spoken yes: it can be undone. A search only reads, and its words are on the card."""
+        from sakura.talk import by_voice
+        from sakura.web import LOOKUP_IDS
+
+        card = short(payload)
+        if by_voice(self.ready(), payload)[0] or payload.get("capability_id") in LOOKUP_IDS:
+            return approve(card)
+        refuse(card)
+        return False
+
+    def cards(self, deck: str, everything: bool, most: int) -> dict[str, Any] | None:
+        """The cards to ask now, and when the next one comes. Nothing when the owner has no cards of that name."""
+        from sakura.contacts import city_today
+        from sakura.exams import exams
+        from sakura.study import cards, decks, due
+
+        store, today = self.ready().records, city_today()
+        wanted, names = set(re.findall(r"\w+", deck.lower())), [each["deck"] for each in decks(store, today)]
+        named = [each for each in names if each.lower() == deck.lower()] or [each for each in names if wanted and wanted <= set(re.findall(r"\w+", each.lower()))]
+        if not names or deck and len(named) != 1:
+            return None
+        one = named[0] if deck else ""
+        mine = cards(store, one, today)
+        now = due(store, one, today)
+        waiting = now + [each for each in mine if each not in now and not any(log["on_date"] == today.isoformat() for log in each["log"])] if everything else now
+        days = min((each["days_left"] for each in mine if each["days_left"] and each["days_left"] > 0), default=0)
+        ahead = next((each for each in exams(store, today) if one and set(re.findall(r"\w+", one.lower())) <= set(re.findall(r"\w+", each["exam"].lower()))), None)
+        return {"deck": one, "cards": [{"card": each["id"], "question": each["title"], "answer": str(each["fields"].get("answer") or ""), "due": each in now} for each in waiting[:most]], "left": max(0, len(waiting) - most),
+                "next": f"The next card comes {'tomorrow' if days == 1 else f'in {days} days'}." if days else "", "exam": f"🗓️ {ahead['exam']}: {'today. You know what you know. Good luck!' if ahead['days'] == 0 else 'tomorrow' if ahead['days'] == 1 else 'in ' + str(ahead['days']) + ' days'}" if ahead else ""}
+
+    def keep_quiz(self, conversation: int, knew: list[str], missed: list[str], approve: Callable[[str], bool], refuse: Callable[[str], None]) -> Said:
+        from sakura.proc import CancelToken
+
+        session, done = self.session(conversation), "Written down: each card comes back on its day. 🌸"
+        session.approval_callback = lambda payload: self.decide(payload, approve, refuse)
+        result = session.take_up("review.answered", {name: numbers for name, numbers in (("knew", knew), ("missed", missed)) if numbers}, CancelToken(), done)
+        return Said("All right, I leave it." if result.error == "approval declined by user" else (result.answer or result.error or "It was not written down.").strip())
+
+    def aware(self, conversation: int, note: str) -> None:
+        """Something that goes on beside the talk, for her alone."""
+        def tell() -> None:
+            session = self.session(conversation)
+            session.history.append(session.conversation_id, "assistant", note)
+
+        self.thread.submit(tell)
 
     def do(self, capability: str, args: dict[str, Any]) -> dict[str, Any]:
         """One thing that the owner ordered by a command of its own, so that no model decides anything about it."""

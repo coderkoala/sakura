@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 
 import box
 import capsule
+import cards
 import daily
 import garden
 import january
@@ -73,7 +74,7 @@ _ALL = r"(?:sakura|everybody|everyone|all|you|guys|friends|folks|to (?:you|all|u
 NEW_YEAR = re.compile(rf"\W*(?:hey|hi|hello)?\W*(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*\W*", re.I)
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
-HELP = """**Talk.** In direct messages just write. In a server say my name; anywhere else `/sakura`, or `/private` with your calendar. "vm": I use my voice
+HELP = """**Talk.** In direct messages just write. In a server say my name; anywhere else `/sakura`, or `/private` with your calendar. "Quiz me": your own cards. "vm": I use my voice
 **Remember.** "remind me in 10 minutes to stretch" or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
 **Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`. Quick: `/decide`, `/roll`, `/ask8`
 **For somebody.** `/kiss`, `/gesture`, `/tease`, `/friend` (what I know about them), `/draw`
@@ -111,7 +112,7 @@ class Bot(discord.Client):
         self.post = post.Post(folder / "post.json")
         self.january = january.January(folder / "january.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
-        self.anywhere = Anywhere(self)
+        self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
         self.limits = True  # whether the model server takes an end to the thinking
@@ -216,6 +217,8 @@ class Bot(discord.Client):
                 return
             if not self.places.has("listen", message.channel.id) and not await self.is_for_me(message):
                 return
+            if self.has_all_of_her(message) and await self.learning.heard(message):
+                return
             if FINISHED.fullmatch(self.without_me(message.content)) and (one := self.pings.seen()):
                 await self.reply(message, self.praise(one, message.guild is None))
                 return
@@ -247,6 +250,10 @@ class Bot(discord.Client):
             except discord.HTTPException:
                 return False
         return isinstance(earlier, discord.Message) and earlier.author.id == self.user.id
+
+    def has_all_of_her(self, message: discord.Message) -> bool:
+        """Whether the owner has the whole assistant here. Only ever asked about the owner's messages."""
+        return self.assistant is not None and (message.guild is None or self.places.has("assistant", message.channel.id))
 
     # who is not on the list
 
@@ -320,10 +327,10 @@ class Bot(discord.Client):
 
     async def ask_owner(self, message: discord.Message, card: str) -> bool:
         channel, fenced = message.channel, card.replace("```", "'''")
-        how = "Write `yes` or `no`." if message.guild is None else "Reply to this with `yes` or `no`."
+        how = "Shall I? Write `yes` or `no`." if message.guild is None else "Shall I? Reply to this with `yes` or `no`."
         waits = self.waiting[channel.id] = asyncio.get_running_loop().create_future()
         try:
-            for piece in pieces(f"Shall I do this?\n```\n{fenced}\n```\n{how}"):
+            for piece in pieces(f"```\n{fenced}\n```\n{how}"):
                 await channel.send(piece)
             return await asyncio.wait_for(waits, WAITS_FOR_A_YES)
         except asyncio.TimeoutError:
@@ -647,6 +654,7 @@ class Bot(discord.Client):
             self.day.clear()
         if self.assistant is not None:
             self.assistant.thread.submit(self.assistant.forget, which)
+        self.learning.drop(which)
         return "Every conversation is forgotten." if rest else "This conversation is forgotten."
 
     def whole_assistant(self, rest: str, conversation: int) -> str:
@@ -1152,7 +1160,7 @@ class Bot(discord.Client):
         if mine and (words := wanted_gif(question)):
             gif = await self.find_gif(words)
             return "" if gif else "I found no GIF for that." if self.settings.giphy_key else "For GIFs I need a GIPHY_API_KEY in .env.", gif, []
-        if mine and self.assistant is not None and (message.guild is None or self.places.has("assistant", message.channel.id)):
+        if mine and self.has_all_of_her(message):
             said = await self.assist(message, question, aloud)
             return said.text, "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
         return *await self.talk(message, question, mine), []
@@ -1162,6 +1170,12 @@ class Bot(discord.Client):
 
     async def assist_with(self, conversation: int, question: str, aloud: bool, ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
         """Sakura herself, with the owner's calendar, notes and tools. Only ever called for the owner, and only with their own words."""
+        helper = self.assistant
+        assert helper is not None
+        return await self.on_thread(lambda approve, refuse: helper.ask(conversation, question, aloud, approve, refuse), ask, tell)
+
+    async def on_thread(self, work: Callable[..., sakura_side.Said], ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
+        """Work for the owner in the thread of the assistant. What it wants to change is asked here."""
         assert self.assistant is not None
         loop = asyncio.get_running_loop()
 
@@ -1172,7 +1186,7 @@ class Bot(discord.Client):
             asyncio.run_coroutine_threadsafe(tell(card), loop).result()
 
         try:
-            said = await loop.run_in_executor(self.assistant.thread, self.assistant.ask, conversation, question, aloud, approve, refuse)
+            said = await loop.run_in_executor(self.assistant.thread, work, approve, refuse)
             return said if said.text else sakura_side.Said("Done.", said.pictures)
         except discord.HTTPException:
             raise

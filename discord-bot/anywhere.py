@@ -709,7 +709,7 @@ class Anywhere:
 
         async def ask(card: str) -> bool:
             view = YesNo(self.bot.settings.owner)
-            parts = pieces("Shall I do this?\n```\n" + card.replace("```", "'''") + "\n```")
+            parts = pieces("```\n" + card.replace("```", "'''") + "\n```\nShall I?")
             if len(parts) > 2:
                 await self.send(interaction, "That is too long to show here. Say it in our direct messages.", hidden=True)
                 return False
