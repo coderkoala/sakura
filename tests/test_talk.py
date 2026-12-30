@@ -2000,6 +2000,68 @@ class ApprovalTests(TalkCase):
         self.assertIsNone(told.mail("Hari's email is broken"))
         self.assertEqual(said.moves("Move lunch to the sixth at one", now), ("lunch", date(2027, 1, 6), (1, 0, "")))
 
+    def test_the_reminder_goes_with_its_appointment(self):
+        talking = self.talk(session=Session())
+        day = (datetime.now() + timedelta(days=9)).date()
+        at = lambda day_, clock: datetime.fromisoformat(f"{day_}T{clock}").astimezone()
+        self.app.calendar.add_event("Dentist", at(day, "15:00").isoformat(), end=at(day, "16:00").isoformat())
+        for text, clock in ((f"Dentist, {day:%A} at 15:00", "14:00"), ("Call the dentist about the bill", "10:00"), ("Dentist in the phone book", "09:00")):
+            self.app.jobs.submit_reminder(text, due_at=at(day, clock).astimezone(timezone.utc).isoformat(timespec="seconds"))
+        rings = lambda: sorted((each["payload"]["message"], f"{datetime.fromisoformat(each['due_at']).astimezone():%F %H:%M}") for each in self.app.jobs.list("scheduled"))
+        before, later = rings(), day + timedelta(days=1)
+        run = lambda tool, **args: self.app.executor.execute(tool, args, actor="user", source="cli", ctx=self.app.executor.context())
+        moved = run("calendar.move", what="dentist", day=later.isoformat(), time="16:30")
+        self.assertEqual(moved.status, "succeeded", moved.error)
+        self.assertEqual(rings(), [("Call the dentist about the bill", f"{day} 10:00"), ("Dentist in the phone book", f"{day} 09:00"), (f"Dentist, {later:%A} at 16:30", f"{later} 15:30")])
+        self.assertIn("undone", talking.answer("Undo that.").lower())
+        self.assertEqual(rings(), before)
+        shown = self.app.registry.get("calendar.cancel").preview({"what": "dentist"}, self.app.executor.context())
+        self.assertIn("Its reminder of", shown["effect"])
+        self.assertEqual(run("calendar.cancel", what="dentist").status, "succeeded")
+        self.assertEqual([each[0] for each in rings()], ["Call the dentist about the bill", "Dentist in the phone book"])
+        talking.answer("Undo that.")
+        self.assertEqual((rings(), len(self.app.calendar.list_events())), (before, 1))
+
+    def test_an_appointment_with_a_reminder_is_still_one_thing(self):
+        monday = date.today() + timedelta(days=7 - date.today().weekday() or 7)
+        talking = self.talk("Yes.", session=Session())
+        self.assertIn("Dentist", talking.answer(f"Book the dentist on {monday:%A} at three."))
+        self.app.calendar.add_event("Dentist checkup", f"{monday + timedelta(days=2)}T10:00", end=f"{monday + timedelta(days=2)}T11:00")
+        self.assertIn("I will remind you", talking.answer("And remind me an hour before."))
+        self.assertIn("Its reminder moved with it.", talking.answer("Move the dentist to Tuesday at four."))
+        ring, = self.app.jobs.list("scheduled")
+        self.assertEqual((ring["payload"]["message"], f"{datetime.fromisoformat(ring['due_at']).astimezone():%a %H:%M}"), ("Dentist, Tuesday at 16:00", "Tue 15:00"))
+        self.assertRegex(talking.answer("Cancel the dentist."), "^Cancelled: Dentist, .*and its reminder.$")
+        self.assertEqual(([each["summary"] for each in self.app.calendar.list_events()], self.app.jobs.list("scheduled"), talking.session.asked), (["Dentist checkup"], [], []))
+        talking.answer("Undo that.")
+        self.assertEqual((len(self.app.calendar.list_events()), len(self.app.jobs.list("scheduled"))), (2, 1))
+
+    def test_two_reminders_in_one_sentence(self):
+        now = datetime(2026, 12, 30, 12)
+        for text, told_ in (("Remind me to call Hari at five and Asha at six.", [("Call Hari", "at 5:00 pm"), ("Call Asha", "at 6:00 pm")]), ("remind me to take my pills at 9 pm and to lock the door at ten", [("Take my pills", "at 9 pm"), ("Lock the door", "at 10:00 pm")]),
+                            ("remind me tomorrow to call Hari at nine and pay rent at 11", [("Call Hari", "tomorrow at 9 am"), ("Pay rent", "tomorrow at 11 am")]), ("remind me to call Hari at five, Asha at six and Ram at seven", [("Call Hari", "at 5:00 pm"), ("Call Asha", "at 6:00 pm"), ("Call Ram", "at 7:00 pm")])):
+            with self.subTest(text):
+                self.assertEqual([(each["message"], each["when"]) for each in said.reminders(text, now) or []], told_)
+        self.assertEqual(said.reminders("remind me to be at the office at five and home at six", now), [])  # "be home": the model puts that better, and one reminder would be wrong
+        for text in ("Remind me to buy milk and eggs at five", "remind me to call Hari and Asha at six", "remind me to call Hari at five and tell Asha at the office"):
+            self.assertIsNone(said.reminders(text, now), text)
+        talking = self.talk(session=Session())
+        self.assertRegex(talking.answer("Remind me to call Hari at 5 pm and Asha at 6 pm."), "^I will remind you .* at 5 PM: Call Hari. I will remind you .* at 6 PM: Call Asha.$")
+        self.assertEqual(sorted(each["payload"]["message"] for each in self.app.jobs.list("scheduled")), ["Call Asha", "Call Hari"])
+        talking.answer("Undo that.")
+        self.assertEqual((self.app.jobs.list("scheduled"), talking.session.asked), ([], []))
+
+    def test_a_report_with_more_on_one_day(self):
+        self.assertEqual(said.each_day_and_also("Every weekday at eight tell me what I have today, and on Fridays also what I spent this week."),
+                         [{"wants": ["what I have today"], "at": "08:00", "days": "weekday"}, {"wants": ["what I spent this week"], "at": "08:00", "days": "friday"}])
+        self.assertEqual((said.each_day("every evening at eight tell me the news") or {}).get("at"), "20:00")
+        self.assertIsNone(said.each_day("every day at three tell me the news"))
+        talking = self.talk(session=Session())
+        answer = talking.answer("Every weekday at eight tell me what I have today, and on Fridays also what I spent this week.")
+        self.assertEqual(talking.session.asked, [])
+        self.assertIn("your day", answer)
+        self.assertIn("what you spent", answer)
+
     def test_off_a_list_by_a_part_of_its_name(self):
         for each in ("Balloons and decorations", "Party hats", "Paper plates", "Paper cups"):
             talk.board(self.app, "Party", add=[each])

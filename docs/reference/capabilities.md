@@ -54,7 +54,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `calendar.add_event` | Add a local ICS calendar event (no invitations, preview and undo). | `summary`\*, `start`\*, `end`, `description`, `location`, `timezone`, `repeats` | modify | model |
 | `calendar.available` | Find free slots in the local calendar inside working hours, respecting events and a buffer. One slot for each free stretch; free_until says how long it goes on. | `duration_minutes`, `period`, `from_date`, `to_date`, `timezone`, `work_start`, `work_end`, `buffer_minutes`, `max_results`, `include_weekends` | read | no |
-| `calendar.cancel` | Take an event out of the calendar. | `what`\*, `all` | modify | model |
+| `calendar.cancel` | Take an event out of the calendar, and its own reminders with it. | `what`\*, `all` | modify | model |
 | `calendar.check` | What is wrong or old in the calendar file: doubles, events that cannot be read, series that ended. |  | read | no |
 | `calendar.delete_event` | Delete a local ICS calendar event by UID (preview and undo). | `uid`\* | modify | model |
 | `calendar.edit_event` | Edit a local ICS calendar event by UID (preview and undo). | `uid`\*, `summary`, `start`, `end`, `description`, `location`, `timezone` | modify | model |
@@ -62,7 +62,7 @@ An argument with `*` is needed.
 | `calendar.leave` | When to leave for the next events, by the known way to their place. |  | read | no |
 | `calendar.list` | The events in the calendar with their titles and times: a day, this week, or between two days. | `from_day`, `to_day` | read | no |
 | `calendar.load` | Overlapping events, long runs without a pause and days without lunch, for seven days. | `week` | read | no |
-| `calendar.move` | Change an event in the calendar: another day, time, length, place or title. What is not said stays as it is. | `what`\*, `day`, `time`, `minutes`, `place`, `title`, `all` | modify | model |
+| `calendar.move` | Change an event in the calendar: another day, time, length, place or title. What is not said stays as it is. Its own reminders move with it. | `what`\*, `day`, `time`, `minutes`, `place`, `title`, `all` | modify | model |
 | `calendar.next` | The next event, with what is known about the people in it. |  | read | no |
 | `calendar.slot` | The first free times for a task before a day, within working hours. Writes nothing. | `minutes`\*, `by` | read | no |
 | `calendar.together` | Times that suit you and people in other time zones. | `people`\*, `minutes`, `days` | read | no |

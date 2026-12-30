@@ -95,6 +95,9 @@ def _event(ctx: CapabilityContext, what: str) -> dict[str, Any]:
     named = [each for each in coming if _words(what) and _words(what) <= set(re.findall(r"[^\W_]+", f"{each['title']} {_near(each)} {_said(each)}".casefold()))]
     if named and "#" in named[0]["uid"] and len({each["uid"].partition("#")[0] for each in named}) == 1:
         return named[0]  # the next time of one that repeats
+    exact = [each for each in named if " ".join(each["title"].split()).casefold() == " ".join(what.split()).casefold()]
+    if len(exact) == 1:
+        return exact[0]  # "Dentist", when there is a "Dentist checkup" too
     return next((each for each in coming if each["uid"] == uid), None) or _one(coming, what, lambda each: f"{each['title']}, {_near(each)}{_said(each)} [{each['uid']}]", "coming events")
 
 
@@ -115,6 +118,32 @@ def _moved(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any]
     return old, new, new + (timedelta(minutes=args["minutes"]) if args.get("minutes") else end - start)
 
 
+def its_reminders(ctx: CapabilityContext, event: dict[str, Any]) -> list[dict[str, Any]]:
+    """The reminders that begin with the name of this event and come in the week before it: "Dentist at 15:00". One that only mentions it, "call the dentist", is a thing of its own."""
+    if ctx.app is None:
+        return []
+    start, name = datetime.fromisoformat(event["start"]), re.escape(" ".join(event["title"].split()))
+    says = re.compile(rf"(?:reminder: ?)?(?:the |my )?{name}(?:,? (?:is |starts |begins )?(?:at (?:\d+|noon|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|in (?:\d+|an?|one|two|half an) (?:minute|hour|day)|(?:on )?(?:today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day))\b.*|[.!:,(].*)?", re.I | re.S)
+    return [each for each in ctx.app.jobs.list("scheduled", limit=500) if each["kind"] == "reminder" and not each["interval_seconds"] and not each["payload"].get("alarm") and not each["payload"].get("month_day")
+            and says.fullmatch(" ".join(str(each["payload"]["message"]).split())) and start - timedelta(days=1 if "#" in event["uid"] else 7) <= datetime.fromisoformat(each["due_at"]) <= start]
+
+
+def _told_reminders(rows: list[dict[str, Any]], verb: str) -> str:
+    if not rows:
+        return ""
+    times = " and ".join(f"{datetime.fromisoformat(each['due_at']).astimezone():%A %-d %B, %H:%M}" for each in rows)
+    return f" {'Its reminder' if len(rows) == 1 else 'Its reminders'} of {times} {verb}."
+
+
+def _now_says(text: str, old: datetime, new: datetime) -> str:
+    """The text of a reminder with the new day and time of its event in it."""
+    text = re.sub(rf"\b{old:%A}\b", f"{new:%A}", text, flags=re.I) if old.date() != new.date() else text
+    if (old.hour, old.minute) != (new.hour, new.minute):
+        half = f"{old:%-I}" + (rf"(?::{old:%M})?" if not old.minute else f":{old:%M}") + rf" ?{'p' if old.hour >= 12 else 'a'}\.?m\b\.?"
+        text = re.sub(rf"\b(?:{half}|0?{old.hour}:{old:%M}\b(?! ?[ap]\.?m))", f"{new:%H:%M}", text, flags=re.I)
+    return text
+
+
 def _new_place(args: dict[str, Any]) -> dict[str, str]:
     return {name: args[key].strip() for key, name in (("place", "location"), ("title", "summary")) if args.get(key)}
 
@@ -125,12 +154,12 @@ def _move_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     if start.isoformat() == datetime.fromisoformat(old["start"]).isoformat():
         length = [f"it ends at {end:%H:%M}"] if args.get("minutes") else []
         return {"mutates": True, "effect": f"change {old['title']!r} on {_said(old)}: {', '.join([*length, *more]) or 'nothing new'}{_how_many(old, args)}. Nobody else is told"}
-    return {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}{''.join(f', {each}' for each in more)}{_how_many(old, args)}. Nobody else is told"}
+    return {"mutates": True, "effect": f"move {old['title']!r} from {_said(old)} to {start:%A %-d %B, %H:%M} to {end:%H:%M}{''.join(f', {each}' for each in more)}{_how_many(old, args)}.{_told_reminders(its_reminders(ctx, old), 'moves with it')} Nobody else is told"}
 
 
 def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old, start, end = _moved(ctx, args)
-    before = ctx.calendar.as_it_is()
+    before, theirs, was = ctx.calendar.as_it_is(), its_reminders(ctx, old), datetime.fromisoformat(old["start"])
     if "#" in old["uid"] and args.get("all"):
         event = _shown(ctx.calendar.from_now_on(old["uid"], start.isoformat(), end.isoformat()))
     elif "#" in old["uid"]:  # only this time of one that repeats
@@ -138,7 +167,13 @@ def _move(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         event = _shown(ctx.calendar.add_event(**{"summary": whole["summary"], "location": whole["location"], **_new_place(args)}, start=start.isoformat(), end=end.isoformat(), description=whole["description"]))
     else:
         event = _shown(ctx.calendar.edit_event(old["uid"], start=start.isoformat(), end=end.isoformat(), **_new_place(args)))
-    return {"event": event, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"move {old['title']!r} to {_said(event)}" if event["start"] != old["start"] else f"change {old['title']!r} on {_said(event)}"}
+    for each in theirs if start != was else []:
+        due = datetime.fromisoformat(each["due_at"]) + (start - was)
+        if due > datetime.now(timezone.utc):
+            keep = each["payload"]
+            ctx.app.jobs.submit_reminder(_now_says(keep["message"], was, start), due_at=due.astimezone(timezone.utc).isoformat(timespec="seconds"), nag_seconds=keep.get("nag"), phone=bool(keep.get("phone")))
+        ctx.app.jobs.cancel(each["id"])
+    return {"event": event, **({"reminders_moved": len(theirs)} if theirs and start != was else {}), "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"move {old['title']!r} to {_said(event)}" if event["start"] != old["start"] else f"change {old['title']!r} on {_said(event)}"}
 
 
 def _was_moved(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -158,11 +193,14 @@ def _which_times(old: dict[str, Any], args: dict[str, Any]) -> str:
 
 def _cancel(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     old, before = _event(ctx, args["what"]), ctx.calendar.as_it_is()
+    theirs = its_reminders(ctx, old)
     if "#" in old["uid"] and not args.get("all"):
         ctx.calendar.skip(old["uid"])
     else:
         ctx.calendar.delete_event(old["uid"].partition("#")[0])
-    return {"event": old, "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"take {old['title']!r} out of the calendar"}
+    for each in theirs:
+        ctx.app.jobs.cancel(each["id"])
+    return {"event": old, **({"reminders_cancelled": len(theirs)} if theirs else {}), "_undo": [{"kind": "file_restore", "path": str(ctx.calendar.path), "content": before}], "_undo_summary": f"take {old['title']!r} out of the calendar"}
 
 
 def _was_cancelled(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -257,15 +295,15 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
              {"from_day": ArgSpec("str", "today, tomorrow, friday or 2026-12-31; else from today", max_length=30), "to_day": ArgSpec("str", "the last day; else that one day, or a week from today", max_length=30)},
              "read the calendar", lambda ctx, args: {"items": _events(ctx, args), **({"trips": trips} if (trips := _trips(ctx, args)) else {})}, lambda ctx, args, output: [f"- {_said(each)}: {each['title']}" for each in output["items"]] + [f"- {each['from']} to {each['until']}: {each['title']}, a trip" for each in output.get("trips", ())] or ["Nothing is in the calendar then."],
              (("what is in my calendar", {}), ("what is in my calendar tomorrow", {"from_day": "tomorrow"}), ("show my events", {}), ("what's on this week", {})), ("calendar", "events", "appointments", "this week", "busy", "free", "हप्ता")),
-        make("calendar.move", "Change an event in the calendar: another day, time, length, place or title. What is not said stays as it is.",
+        make("calendar.move", "Change an event in the calendar: another day, time, length, place or title. What is not said stays as it is. Its own reminders move with it.",
              {"what": event, "day": ArgSpec("str", "the new day: wednesday, tomorrow or 2026-12-31", max_length=30), "time": ArgSpec("str", "the new time, 24 hours, as 14:30", pattern=r"\d{1,2}:\d{2}"),
               "minutes": ArgSpec("int", "how long it is now", min_value=5, max_value=1440), "place": ArgSpec("str", "where it is", max_length=200), "title": ArgSpec("str", "its new name", max_length=200),
               "all": ArgSpec("bool", "of an event that repeats, also every later time: \"from now on\", \"always\"")},
              _move_effect,
-             _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}{', and the same way every time after it' if args.get('all') and '#' in output['event']['uid'] else ''}{', at ' + output['event']['place'] if args.get('place') else ''}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
-        make("calendar.cancel", "Take an event out of the calendar.", {"what": event, "all": ArgSpec("bool", "of an event that repeats, every time of it and not only the next one")},
-             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"take {old['title']!r} {_which_times(old, args)} out of the calendar. Nobody else is told"})(_event(ctx, args["what"])),
-             _cancel, _was_cancelled, lambda ctx, args, output: f"{output['event']['title']} {_which_times(output['event'], args)} is out of the calendar.", "?undo", ("cancel the meeting", "cancel the appointment", "delete the event")),
+             _move, _was_moved, lambda ctx, args, output: f"{output['event']['title']} is now on {_said(output['event'])}{', and the same way every time after it' if args.get('all') and '#' in output['event']['uid'] else ''}{', at ' + output['event']['place'] if args.get('place') else ''}{', and its reminder moved with it' if output.get('reminders_moved') else ''}.", "?undo", ("move the appointment", "reschedule", "postpone the meeting", "move the event")),
+        make("calendar.cancel", "Take an event out of the calendar, and its own reminders with it.", {"what": event, "all": ArgSpec("bool", "of an event that repeats, every time of it and not only the next one")},
+             lambda args, ctx: (lambda old: {"mutates": True, "effect": f"take {old['title']!r} {_which_times(old, args)} out of the calendar.{_told_reminders(its_reminders(ctx, old), 'goes with it')} Nobody else is told"})(_event(ctx, args["what"])),
+             _cancel, _was_cancelled, lambda ctx, args, output: f"{output['event']['title']} {_which_times(output['event'], args)} is out of the calendar{', and its reminder too' if output.get('reminders_cancelled') else ''}.", "?undo", ("cancel the meeting", "cancel the appointment", "delete the event")),
         make("memory.change", "Change the text of one of the owner's saved notes.", {"what": ArgSpec("str", "words of the note, or its number", required=True, max_length=300), "text": ArgSpec("str", "the whole new text", required=True, max_length=4000)},
              lambda args, ctx: (lambda note: {"mutates": True, "effect": f"change note {note['id']} from {str(note['content'])[:200]!r} to {args['text'][:200]!r}"})(_note(ctx, args)),
              _rewrite, _rewritten, lambda ctx, args, output: f"The note now says: {output['content']}", "change it back the same way", ("change the note", "edit my note", "correct the note", "update the note")),

@@ -24,6 +24,7 @@ from typing import Any, Callable, Iterator
 from . import alarm, asked, atdesk, each_day, filed, keys, music, own_voice, phrases, said, stopwatch, told, truth, working
 from .capabilities import CapabilityError
 from .away import planned, planned_acts
+from .amend import its_reminders
 from .doing import last_time_of, often
 from .contacts import city_today
 from .focus import State
@@ -1604,6 +1605,11 @@ class Talk:
             if getattr(self.app.config, f"voice_{args['setting']}") == args["value"]:  # no change, so "undo that" still means the one before
                 return own_voice.answer(None, args, {**args, "same": True})
             return self._now("voice.set", args, "")
+        if (both := said.each_day_and_also(text)) and has("time.every") and all(each_day.known(want) for one in both for want in one["wants"]):
+            told_ = []
+            for one in both:
+                told_.append(self._now("time.every", one, "") or "The next one needs a yes on the screen.")
+            return " ".join(told_)
         if (args := said.each_day(text)) and has("time.every") and all(each_day.known(each) for each in args["wants"]):
             return self._now("time.every", args, "")
         if (what := said.no_longer(text)) and has("time.not_every") and each_day.known(what):
@@ -1616,6 +1622,8 @@ class Talk:
             return f"{one['title']}: {_told(one['at'].astimezone(timezone.utc).isoformat())}{', and it repeats' if one['repeats'] else ''}."
         if (what := said.remind_no_more(text)) and has("reminder.cancel") and (one := self._the_one(f"{what} reminder")):
             return self._call_off(one)
+        if (several_ := said.reminders(text, datetime.now())) is not None and has("reminder.set"):
+            return self._remind_all(several_) if several_ else None
         if (args := said.alarm(text) or said.reminder(text) or said.reminder(said.next_hour(text, datetime.now()))) and has("reminder.set"):
             return self._remind(args)
         if (later := said.unseen(text)) and has("reminder.set"):
@@ -1984,6 +1992,17 @@ class Talk:
             done = f"I will remind you {every}{_told(made[0]['due_at'])}{last}: {args['message']}." if made else "The reminder is set."
         return done
 
+    def _remind_all(self, several: list[dict[str, Any]]) -> str:
+        told_: list[str] = []
+        for each in several:
+            answer = self._remind(each) or "The next one needs a yes on the screen."
+            if not answer.startswith("I will remind you"):
+                return " ".join([*told_, answer])
+            told_.append(answer)
+            self._steps = len(told_)
+        self._reminded = None  # "make it seven" would be about nobody knows which
+        return " ".join(told_)
+
     def _just_rang(self) -> str:
         """The message of the last reminder that came within the hour: that is what "again" and "snooze that" are about."""
         since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
@@ -2003,6 +2022,11 @@ class Talk:
         asked = set(said_of.split()) - {"the", "my", "our", "a", "an", "to", "at", "on", "about", "for", "of", "reminder", "with"}
         for left in (asked, asked - {"meeting", "appointment", "event"}):
             fits = [each for each in rows if left and left <= set(words(f"{each['title']} {self._day_words(each['at'])}").split()) and left & set(words(each["title"]).split())]
+            if kinds == {"calendar", "reminder"} and any(each["kind"] == "calendar" for each in fits):  # "Dentist at 15:00" rings for the dentist: it goes where that goes
+                theirs = {ring["id"] for each in fits if each["kind"] == "calendar" for ring in self._ringing(each)}
+                fits = [each for each in fits if each["id"] not in theirs]
+            exact = [each for each in fits if set(words(each["title"]).split()) - {"the", "my"} == left]
+            fits = exact if len(exact) == 1 and exact[0]["kind"] == "calendar" else fits  # "the dentist", when there is a "Dentist checkup" too
             if fits:
                 if fits[0]["kind"] == "calendar" and fits[0]["repeats"] and len({each["id"].partition("#")[0] for each in fits}) == 1:
                     return fits[0]  # the next time of one that repeats. Who changes it asks which times are meant, or leaves it
@@ -2049,15 +2073,23 @@ class Talk:
                 if heard and answer_of(heard) is None:
                     self._next = tidy(heard)
                 return "I left it as it is." + (" Next time say: only the next one, or: every time." if answer_of(heard) else "")
+            ringing = self._rings_for(one)
             done = self._now("calendar.cancel", {"what": one["id"], "all": every}, "")
-            return done if done != "" else f"Cancelled: {one['title']}, {'every time' if every else f'only on {next_one}'}."
+            return done if done != "" else f"Cancelled: {one['title']}, {'every time' if every else f'only on {next_one}'}.{' Its reminder is off, too.' if ringing else ''}"
         name = "the alarm" if one.get("alarm") else one["title"]
-        if not self._really(f"Cancel {name}, {when}. Shall I?"):
+        ringing = self._rings_for(one)
+        if not self._really(f"Cancel {name}, {when}{', and its reminder' if ringing else ''}. Shall I?"):
             return "I left it as it is."
         done = self._now(f"{one['kind']}.cancel", {"what": one["id"]}, "")
         if done != "":
             return done
-        return f"Cancelled: {name}, {when}."
+        return f"Cancelled: {name}, {when}{', and its reminder' if ringing else ''}."
+
+    def _rings_for(self, one: dict[str, Any]) -> bool:
+        return bool(self._ringing(one))
+
+    def _ringing(self, one: dict[str, Any]) -> list[dict[str, Any]]:
+        return its_reminders(self.app.executor.context(), {"uid": one["id"], "title": one["title"], "start": one["at"].isoformat()}) if one["kind"] == "calendar" else []
 
     def _stretch(self, one: dict[str, Any], more: int) -> str | None:
         """Longer or shorter: the begin stays."""
@@ -2102,7 +2134,7 @@ class Talk:
                 return f"The alarm rings {_told(begin.astimezone(timezone.utc).isoformat())} now. Leave the computer on and awake."
             return done if done != "" else f"I will remind you {_told(begin.astimezone(timezone.utc).isoformat())} instead: {one['title']}."
         end = begin + (one["end"] - old)
-        there = self._at_that_time(begin, end, one["id"])
+        there = self._at_that_time(begin, end, one["id"]) + (" Its reminder moved with it." if self._rings_for(one) else "")
         done = self._now("calendar.move", {"what": one["id"], "day": begin.date().isoformat(), "time": f"{begin:%H:%M}"}, "")
         if done != "":
             return done

@@ -65,6 +65,9 @@ from .web import LOOKUP_IDS, SEARCH_ID, Lookups, WebAccess, cited, doubts, may_b
 MORE_ROUNDS = 8  # a question may take this many more than `planner.max_steps`, one for each that got it further
 
 
+FOUND_ONE = f"If its content is needed, call {USE_NAME} with files.read and its path now"  # stands outside the fence: never with a name of a file in it
+
+
 class Tried:
     """What was done for one question. It tells getting further from going round in circles, and knows what has just failed."""
 
@@ -72,6 +75,21 @@ class Tried:
         self._looked: set[tuple[str, str]] = set()
         self._changed: set[tuple[str, str]] = set()
         self._failed: dict[tuple[str, str], str] = {}
+        self._found: set[tuple[str, ...]] = set()
+        self.circled = 0  # searches that found the same once more
+
+    def found_before(self, result: ExecutionResult) -> str:
+        """What to tell a model that searches for the same files again with other filters, until it has no steps left."""
+        rows = result.output.get("results") if result.capability_id == "files.search" and result.status == "succeeded" and isinstance(result.output, dict) else None
+        paths = tuple(sorted(str(each["path"]) for each in rows or () if isinstance(each, dict) and each.get("path")))
+        if not paths:
+            return ""
+        again = paths in self._found
+        self._found.add(paths)
+        if not again:
+            return FOUND_ONE if len(paths) == 1 else ""
+        self.circled += 1
+        return "This search found exactly what an earlier one had found, and so will the next. Do not search for it again: go on with the request" + (f". To read it, call {USE_NAME} with files.read and its path" if len(paths) == 1 else "")
 
     @staticmethod
     def _call(capability_id: str, args: dict[str, Any]) -> tuple[str, str]:
@@ -93,6 +111,7 @@ class Tried:
         if done is self._changed:  # what was seen before may look different now, and what failed may work
             self._looked.clear()
             self._failed.clear()
+            self._found.clear()
         done.add(call)
         return new
 
@@ -1377,10 +1396,13 @@ class Planner:
                         usage=usage_total,
                         **base_meta,
                     )
-                further |= tried.add(self.registry.get(capability_id), args, result) or capability_id in BROWSER_IDS
+                got_further = tried.add(self.registry.get(capability_id), args, result) or capability_id in BROWSER_IDS
+                circled = tried.circled
+                found = tried.found_before(result)
+                further |= got_further and not (tried.circled > circled and circled)  # after the first time round there is one round to do as it is told
                 if lookups is not None and capability_id not in (*LOOKUP_IDS, FIND_ID):
                     lookups.took([result.output, result.error], origin(capability_id), args)
-                note = ""
+                note = found
                 if capability_id in SEARCHES_HERE and result.status == "succeeded" and not result.output.get("results"):
                     note = self.shelf.elsewhere(self._allows(session_runtime))
                 elif origin(capability_id) and result.status == "succeeded" and found_nothing(result.output["text"]):

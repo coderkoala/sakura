@@ -146,6 +146,8 @@ _NO_LONGER = re.compile(r"(?:please )?(?:stop|don't|do not|no longer) (?:telling
 def each_day(text: str) -> dict[str, Any] | None:
     """What is to be looked up and shown again and again: "every morning at eight tell me the weather and my appointments"."""
     plain = re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I)
+    if not re.search(r"\b(?:evening|night|afternoon|[ap]\.?m)\b", plain, re.I):  # a working day begins in the morning. "Every day at nine" may be either
+        plain = re.sub(r"\b(every (?:weekday|work ?day|working day)) at (6|7|8|9|10|six|seven|eight|nine|ten)(:\d\d| thirty)?(?=,? (?:please )?(?:tell|show|read|give)\b|$)", r"\1 at \2\3 am", plain, flags=re.I)
     for says in _EACH_DAY:
         if (match := says.fullmatch(plain)) and (found := _again(match["often"])) and (clock := re.search(r"(\d{1,2})(?::(\d{2}))? ([ap])m$", found[0])):
             first, often = found
@@ -153,6 +155,19 @@ def each_day(text: str) -> dict[str, Any] | None:
             wants = [re.sub(r"^(?:and|about) ", "", each.strip(), flags=re.I) for each in re.split(r",\s*|\s+and\s+", match["what"]) if each.strip()]
             return {"wants": wants, "at": f"{int(clock[1]) % 12 + (12 if clock[3] == 'p' else 0):02d}:{clock[2] or '00'}", "days": days.replace(",", " ")} if days and 1 <= len(wants) <= 6 else None
     return None
+
+
+_ALSO_ON = re.compile(rf"(?P<first>(?:every .+?|{_SHOWS} .+?)),? (?:and|but) on (?P<day>(?:mon|tues|wednes|thurs|fri|satur|sun)day)s? also (?:{_SHOWS} )?(?P<what>.+)", re.I)
+
+
+def each_day_and_also(text: str) -> list[dict[str, Any]] | None:
+    """The two reports of "every weekday at eight tell me what I have today, and on Fridays also what I spent this week"."""
+    match = _ALSO_ON.fullmatch(re.sub(r"(?:,? please)?[.!]*$", "", text.strip(), flags=re.I))
+    if not match or not (first := each_day(match["first"])):
+        return None
+    hour, minute = map(int, first["at"].split(":"))
+    also = each_day(f"every {match['day'].lower()} at {hour % 12 or 12}:{minute:02d} {'pm' if hour >= 12 else 'am'} tell me {match['what']}")
+    return [first, also] if also else None
 
 
 def no_longer(text: str) -> str | None:
@@ -369,6 +384,34 @@ def reminder(text: str) -> dict[str, Any] | None:
     return {**found, "message": what[:1].upper() + what[1:]} if found and what else None
 
 
+_VERBS = frozenset("call ring phone text message write email mail send ask tell visit meet see pay buy get pick fetch bring take drop return give go leave start stop finish check clean wash cook eat drink feed water walk run stretch exercise study read watch book order renew submit print charge turn close open lock put move prepare pack do make have wake sleep rest pray meditate join attend empty change replace fix update back".split())
+_AT_TIME = r"at (?:\d{1,2}(?::[0-5]\d)?|noon|midnight|[a-z]+(?:[ -](?:thirty|fifteen|forty[ -]five))?)(?: ?[ap]\.?m\.?)?(?: o'?clock)?"
+_TWO_TIMES = re.compile(rf"(?P<lead>(?:please )?(?:(?:can|could) you )?remind me )(?P<day>(?:today|tonight|tomorrow|on \w+day) )?to (?P<rest>.+ {_AT_TIME}(?:(?:,|,? (?:and then|and|then)) (?:to )?.+ {_AT_TIME})+)(?P<day2> (?:today|tonight|tomorrow|on \w+day))?", re.I)
+
+
+def reminders(text: str, now: datetime) -> list[dict[str, Any]] | None:
+    """Each of "remind me to call Hari at five and Asha at six". [] when there are several and one of them is not plain: then it is no single reminder either. None when it is about one."""
+    match = _TWO_TIMES.fullmatch(re.sub(r"(?:,? please)?[.!?]*$", "", text.strip(), flags=re.I))
+    if not match:
+        return None
+    parts = re.split(rf"(?<=[\w.])(?:,? (?:and then|and|then)|,) (?:to )?(?=(?:(?! {_AT_TIME}\b).)+ {_AT_TIME}(?:,|,? (?:and|then)\b|$))", match["rest"], flags=re.I)
+    if len(parts) < 2 or any(len(re.findall(rf"\b{_AT_TIME}(?=$|,| and\b| then\b)", each, re.I)) != 1 for each in parts):
+        return []
+    out, verb, day = [], parts[0].split()[0], (match["day"] or match["day2"] or "").strip()
+    for each in parts:
+        first = each.split()[0]
+        if first.lower() not in _VERBS:
+            if each is parts[0] or verb.lower() not in _VERBS:
+                return []
+            each = f"{verb} {each}"
+        what, _at, when = each.rpartition(" at ")
+        one = f"remind me {day + ' ' if day else ''}at {when} to {what}"
+        if not (found := reminder(one) or reminder(next_hour(one, now))) or re.search(rf"\b{_AT_TIME}$", found["message"], re.I):
+            return []
+        out.append(found)
+    return out
+
+
 def _with_an_end(text: str) -> dict[str, Any] | None:
     """One reminder, also one that repeats and has an end: "every day at eight for two weeks"."""
     plain = re.sub(r"(?:,? please)?[.!?]*$", "", text.strip(), flags=re.I)
@@ -542,7 +585,7 @@ def event(text: str, now: datetime) -> dict[str, str] | None:
     """"Put lunch with Asha in my calendar on Friday at one" and "Dentist on 21 January at 10:30"."""
     said = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", re.sub(r"(?:,? please)?[.!]*$", "", _in_two_days(text).strip(), flags=re.I), flags=re.I)
     said = nth_day(re.sub(r"(?<=\d)(?=[ap]m\b)", " ", said, flags=re.I), now.date())
-    said = re.sub(rf"^(?:please )?book (?=(?:an? |the |my )?(?:dentist|doctor|haircut|meeting|appointment|interview|physio)\b)(.+?) for (?=(?:today|tomorrow|(?:this |next )?(?:{_DAY}))\b)", r"put \1 ", said, flags=re.I)
+    said = re.sub(rf"^(?:please )?book (?=(?:an? |the |my )?(?:dentist|doctor|haircut|meeting|appointment|interview|physio)\b)(.+?) (?:for|on) (?=(?:today|tomorrow|(?:this |next )?(?:{_DAY}))\b)", r"put \1 ", said, flags=re.I)
     said = re.sub(r"^put (?:the|my) (?=dentist|doctor|haircut)", "put ", said, flags=re.I)
     plain = _IN_CALENDAR.sub("", said)
     puts = _PUTS.fullmatch(plain)

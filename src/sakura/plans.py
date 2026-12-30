@@ -8,6 +8,7 @@ A model may ask for a plan like it asks for any other capability, but it never r
 out is made after the user approved it.
 """
 
+import json
 import re
 import shlex
 from typing import Any, Iterable
@@ -46,7 +47,23 @@ def _typed(spec: ArgSpec, name: str, text: str) -> Any:
     return text
 
 
+def _whole_json(text: str) -> str:
+    """fields={"amount": 1500} as one word with its quotes: a model does not write them the way a shell wants it."""
+    out, at = "", 0
+    for match in re.finditer(r"(?<=\s)\w+=(?=[{\[])", text):
+        if match.start() < at:
+            continue
+        try:
+            _value, end = json.JSONDecoder().raw_decode(text, match.end())
+        except ValueError:
+            continue
+        if end == len(text) or text[end].isspace():
+            out, at = out + text[at : match.start()] + shlex.quote(text[match.start() : end]), end
+    return out + text[at:]
+
+
 def _split(text: str) -> list[str]:
+    text = _whole_json(text)
     try:
         return shlex.split(text)
     except ValueError:  # an apostrophe, as in message=Don't forget
@@ -69,7 +86,13 @@ def parse_step(text: str, registry: CapabilityRegistry) -> tuple[Capability, dic
             raise ArgValidationError(f"{capability.id} is not for plans. Call it by itself, one step at a time")
         given: list[str] = []
         for word in words[1:]:  # a model writes message=Go shopping, without quotes. What the yes is about is shown with them
+            if word.endswith(":") and word[:-1] in capability.args and capability.args[word[:-1]].required and not any(each.startswith(f"{word[:-1]}=") for each in (*given, *words[1:])):
+                given.append(f"{word[:-1]}=")  # when: 2027-01-10
+                continue
             name = given[-1].partition("=")[0] if given else ""
+            if given and given[-1] == f"{name}=" and "=" not in word:
+                given[-1] += word
+                continue
             if "=" not in word and name in capability.args and capability.args[name].type in ("str", "text"):
                 given[-1] += f" {word}"
             else:
@@ -123,10 +146,15 @@ def plan_capability(registry: CapabilityRegistry, tasks: TaskManager) -> Capabil
             raise ArgValidationError(f"{exc}. No step of this plan ran") from exc
 
     def preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
-        shown = [
-            {"step": text.replace("\n", " ⏎ "), **capability.preview(values, ctx)}
-            for text, (capability, values) in zip(args["steps"], steps(args, ctx))
-        ]
+        shown: list[dict[str, Any]] = []
+        for text, (capability, values) in zip(args["steps"], steps(args, ctx)):
+            try:
+                shown.append({"step": text.replace("\n", " ⏎ "), **capability.preview(values, ctx)})
+            except CapabilityError as exc:
+                if not any(facts.get("mutates") for facts in shown):
+                    raise
+                raise CapabilityError(f"step {len(shown) + 1}, {capability.id}: {exc}. Every step is looked at before the first one runs, so none can use what an earlier step only makes or moves. "
+                                      "Nothing ran. Call plan.run with the steps before this one, and this one by itself afterwards") from exc
         # A line break within a step is shown as a sign: it could look like one more step.
         names = sorted({facts["confirm"] for facts in shown if facts.get("confirm")})
         return {

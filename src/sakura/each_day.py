@@ -16,11 +16,13 @@ from .verify import VerificationResult
 # What people call it, what it is called back, and the tool that looks it up.
 KNOWN: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     (r"(?:the )?(?:weather|forecast|weather forecast)", "the weather", "nepal.weather", {}),
-    (r"(?:my |the |today's |our )*(?:appointments?|calendar|agenda|meetings?|schedule|plans?|events?|day)(?: (?:for|of) (?:the day|today))?|what(?:'s| is) on(?: today)?", "your day", "brief.ahead", {"days": 1}),
+    (r"(?:my |the |today's |our )*(?:appointments?|calendar|agenda|meetings?|schedule|plans?|events?|day)(?: (?:for|of) (?:the day|today))?|what(?:'s| is) on(?: today| my calendar(?: today)?)?|what (?:i have|do i have|i've got)(?: on| planned)?(?: today)?", "your day", "brief.ahead", {"days": 1}),
     (r"(?:my |the |open )*(?:tasks?|to[ -]?dos?|to[ -]?do list|task list)", "your tasks", "todo.next", {}),
     (r"(?:my |the )*(?:bills?|due bills?|deadlines?)|what(?:'s| is) due(?: today| this week)?", "what is due", "records.due", {"days": 7}),
     (r"(?:the )?(?:latest )?(?:news|headlines)", "the news", "nepal.news", {}),
     (r"(?:my |the |any )*(?:new |unread )?(?:e-?mails?|mails?|messages)", "your unread mail", "mail.unread", {}),
+    (r"(?:what|how much)(?: money)? i(?:'ve| have)? spent(?: (?:this|in the last) week)?|my (?:spending|expenses)(?: (?:of|for|this) (?:the )?week)?", "what you spent", "spending.summary", {"days": 7}),
+    (r"(?:what|how much)(?: money)? i(?:'ve| have)? spent(?: (?:this|in the last) month)|my (?:spending|expenses)(?: (?:of|for|this) (?:the )?month)", "what you spent in thirty days", "spending.summary", {"days": 30}),
     (r"(?:the )?(?:dollar|exchange|currency) rates?", "the exchange rates", "money.rates", {}),
 )
 FEEDS_SAID = {"the weather": "weather", "the news": "news"}

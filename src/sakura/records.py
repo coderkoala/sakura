@@ -304,6 +304,8 @@ def clean_fields(kind: Kind, given: Any, today: date) -> dict[str, Any]:
     for name, field in known.items():
         value = given.get(name)
         if value in (None, "", []):
+            if field.required and kind.id == "invoice" and name == "client":
+                raise RecordError("an invoice here is one that the owner sent, and it needs client: who has to pay. One that came to the owner is kind=bill")
             if field.required:
                 raise RecordError(f"a {kind.id} needs {name}: {field.about}")
             continue
@@ -919,9 +921,15 @@ def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
         return args
     if kind.id == "key" and re.search(r"\b(?:spare|house|home|door|car|front|office|bike|room|locker|cabin|flat)\b", str(args["title"]), re.I):
         kind, args = KINDS["item"], {**args, "kind": "item"}  # one of metal, that is somewhere, and not one to change every six months
+    if kind.id == "invoice" and not fields.get("client") and any(fields.get(name) for name in ("from", "sender", "supplier", "vendor", "issuer", "company", "seller")):
+        kind, args = KINDS["bill"], {**args, "kind": "bill"}  # one that came to the owner, who has to pay it
     known = {field.name for field in kind.fields} | {"note"}
     if kind.id == "medicine":
         fields = _medicine(fields, known)
+    for name in ("due", "due_date", "due_on", "every"):  # these have a place of their own
+        if name not in known and isinstance(fields.get(name), str) and fields[name].strip():
+            args = {"every" if name == "every" else "due": fields[name].strip(), **args}
+            del fields[name]
     fields = _by_name(kind, fields)
     if isinstance(steps := fields.get("steps"), str) and not re.search(r"[\n;]", steps):
         fields["steps"] = [each for each in re.split(r",\s*(?:and\s+)?|\s+and\s+", steps) if each.strip()]
@@ -968,6 +976,10 @@ def _whose_debt(title: str, fields: dict[str, Any]) -> str:
 
 def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     kind, fields = _guard(lambda: _add_values(ctx, args))
+    if kind.needs_date and not kind.first_after and not args.get("due"):  # nobody is asked for a yes to what cannot be done
+        raise CapabilityError(f"a {kind.id} needs its date: due=YYYY-MM-DD")
+    if twin := next((each for each in _store(ctx).list(kind.id) if each["title"].lower() == " ".join(args["title"].split()).lower()), None):
+        raise CapabilityError(f"there is already an open {kind.id} {args['title']!r}: #{twin['id']}")
     if kind.id == "owed":
         effect, said = _whose_debt(args["title"], fields), {name: value for name, value in fields.items() if name not in ("who", "direction", "amount", "currency")}
         return {"mutates": True, "effect": effect, "title": args["title"], **said, "due": args.get("due") or "", "every": args.get("every") or kind.every}

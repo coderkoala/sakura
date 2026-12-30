@@ -248,4 +248,4 @@ class CardTests(LibraryCase):
         for kind in KINDS.values():
             with self.subTest(kind.id):
                 fields = {each.name: NAMED.get(each.name) or FIELD.get(each.type, "something") for each in kind.fields}
-                self.assertIn("Test", self.cards("records.add", {"kind": kind.id, "title": "Test", "fields": json.dumps(fields)}))
+                self.assertIn("Test", self.cards("records.add", {"kind": kind.id, "title": "Test", "fields": json.dumps(fields), **({"due": "2031-01-15"} if kind.needs_date and not kind.first_after else {})}))

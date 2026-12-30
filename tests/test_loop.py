@@ -143,6 +143,18 @@ class LoopTests(LoopCase):
         self.assertIn("the user declined exactly this", self.told())
         self.assertEqual(self.ask(app, "Save the wifi note after all.").status, "approval_required")
 
+    def test_the_same_files_again_are_no_step_forward(self):
+        """The real model added one filter after the other to a search that had found the one file, until it had no steps left."""
+        folder = Path(self.folder())
+        (folder / "invoice.txt").write_text("due on January 12")
+        searches = [call("files.search", root=str(folder), name_contains="invoice", **more) for more in ({}, {"max_depth": 1}, {"max_depth": 1, "limit": 10})]
+        app = self.start(*searches, answer("It is there."))
+        self.assertEqual(self.ask(app).status, "succeeded")
+        self.assertIn("To read it, call cap_use with files.read and its path", self.told())
+        self.assertNotIn("Do not search for it again", self.model.requests[1]["messages"][-1]["content"])
+        app = self.start(*[call("files.search", root=str(folder), name_contains="invoice", limit=each) for each in range(1, 30)])
+        self.assertEqual((self.ask(app).status, len(self.model.requests)), ("max_steps_exceeded", app.config.planner_max_steps + 2))
+
     def test_a_call_that_failed_is_not_run_again(self):
         gone = call("files.search", root="gone")
         app = self.start(gone, gone, answer("There is no such folder."))

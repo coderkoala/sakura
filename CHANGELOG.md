@@ -6,6 +6,11 @@
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.
 - When somebody may be in danger ("my son is choking", "she's not breathing", "somebody drank bleach"), Sakura says at once to call an ambulance and what to do until it comes, to the end and without the language model. The number is told where it is known: Nepal 102, most of Europe 112, and some more.
 - "Remind me when I leave the house to take the umbrella": Sakura says that she cannot tell when that is, and asks for a time. It was answered with the weather.
+- An appointment and its reminder belong together: "move the dentist to Tuesday at four" and "cancel the dentist" take the reminder along, and "undo that" brings back both. Before, the reminder stayed and rang for an appointment that was off. The question for a yes names it.
+- "Remind me to call Hari at five and Asha at six" sets two reminders. It was one, at six, for "Hari at five and Asha".
+- "Every weekday at eight tell me what I have today, and on Fridays also what I spent this week" needs no model.
+- Several things in one sentence end better: a plan keeps the quotes of its fields, a date among the fields is the date, an invoice that came to you is noted as a bill, and nobody is asked for a yes to what cannot be done.
+- Sakura no longer searches for the same file until she has no steps left: "read the invoice in my downloads, note when it is due, and remind me two days before".
 - Windows by the name of their program, at once: "switch to the terminal", "minimize Firefox", "bring back the file manager", "make this full screen". Before, it had to be "the Firefox window", and "terminal" was no program. "Close Firefox" and "shut down the computer at eleven" ask first, on the screen as before.
 - "Which apps are open" needs no model.
 - "What time is it in India", "in Boston", "in Pokhara" and "in Germany" are answered. Before, only the names of zones were known, and the answer was "unknown time zone". A country with several times asks for a city.
