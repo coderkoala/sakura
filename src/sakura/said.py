@@ -892,6 +892,13 @@ LENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have
 OWED = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?(?:i (?:still )?owe (?P<who2>[^\W\d_]+) (?P<n2>.+?)|(?P<who>[^\W\d_]+) (?:still )?owes me (?P<n>.+?))(?: (?:for|from) (?P<what>[^\d]+))?", re.I)
 
 
+def debts(text: str) -> list[dict[str, Any]]:
+    """ "Hari owes me 500 and Mina owes me 200", when each of them is plain. Else nothing."""
+    parts = re.split(r",? and (?:also )?|, ", text.strip().rstrip(".!"))
+    out = [lent(each) for each in parts]
+    return [each for each in out if each] if len(out) > 1 and all(out) else []
+
+
 def lent(text: str) -> dict[str, Any] | None:
     """"I lent Bikash 500 rupees yesterday", "I borrowed 2000 from Asha"."""
     plain = text.strip().rstrip(".!").replace("’", "'")

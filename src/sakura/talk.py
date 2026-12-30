@@ -1721,6 +1721,15 @@ class Talk:
             return done
         if (args := said.expense(text)) and has("money.spent"):
             return self._now("money.spent", args, f"Noted: {args['amount']} rupees for {args['what']}.")
+        if (several_debts := said.debts(text)) and has("records.add"):
+            noted = []
+            for each in several_debts:
+                name = self._as_known(each["title"])
+                fields = {**each["fields"], "who": name}
+                if (answer := self._now("records.add", {**each, "title": name, "fields": json.dumps(fields)}, "")) != "":
+                    return f"{f'Only the first {len(noted)} of {len(several_debts)} are noted. ' if noted else ''}{answer or 'The next one needs a yes on the screen.'}" if noted or answer else None
+                noted.append(f"{name} owes you {fields['amount']}" if fields["direction"] == "to me" else f"you owe {name} {fields['amount']}")
+            return f"Noted: {' and '.join([', '.join(noted[:-1]), noted[-1]])} rupees."
         if (args := said.lent(text)) and has("records.add"):
             name = self._as_known(args["title"])
             self._debtor = name if args["fields"]["direction"] == "to me" else ""

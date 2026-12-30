@@ -11,6 +11,8 @@
 - "Cancel my reminders for tomorrow" names them and asks once. One that repeats only skips that day.
 - "Take bread and eggs off the shopping list" takes off both, at once.
 - Fixed: with two reminders of the same words in one sentence, she could tell the time of the other one.
+- "Hari owes me 500 and Mina owes me 200" is noted at once, both of them.
+- A record that lacks something names all that is missing, and "daily 8am" is understood beside "every day": fewer attempts of the model.
 - "Is there a conflict on Friday?" and "do any of my appointments overlap this week?" are answered at once.
 - "Delete Bikash from my contacts": there was no way to do that. It is for good, so it takes a yes on the screen, and every word has to fit the name.
 - "Delete the first one", after the to do list, drops the task. It was marked as done.

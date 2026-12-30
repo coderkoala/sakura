@@ -146,7 +146,10 @@ def name_of(interval: int | None, months: int | None) -> str:
 
 
 def _due(args: dict[str, Any]) -> str:
-    due = parse_when(args["when"])
+    when = args["when"]
+    if args.get("every"):  # "daily 8am", with every=day beside it
+        when = re.sub(r"^\s*(?:daily|every ?day|each day)(?: at)?,? +(?=\d)", "at ", when, flags=re.I)
+    due = parse_when(when)
     if (every := _seconds(args.get("every", ""))) and datetime.fromisoformat(due) <= datetime.now(timezone.utc):  # eight is over today, so it begins tomorrow
         first = datetime.fromisoformat(due)
         due = (next_month(first, first.astimezone().day, months) if (months := months_of(args["every"])) else first + timedelta(seconds=every)).isoformat(timespec="seconds")

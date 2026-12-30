@@ -306,8 +306,8 @@ def clean_fields(kind: Kind, given: Any, today: date) -> dict[str, Any]:
         if value in (None, "", []):
             if field.required and kind.id == "invoice" and name == "client":
                 raise RecordError("an invoice here is one that the owner sent, and it needs client: who has to pay. One that came to the owner is kind=bill")
-            if field.required:
-                raise RecordError(f"a {kind.id} needs {name}: {field.about}")
+            if field.required:  # all that is missing at once, so that nobody has to ask twice
+                raise RecordError(f"a {kind.id} needs " + "; and ".join(f"{each.name}: {each.about}" for each in known.values() if each.required and given.get(each.name) in (None, "", [])))
             continue
         if field.type == "number":
             out[name] = _number(value, name)
@@ -911,6 +911,18 @@ def _plain_note(args: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in args.items() if name != "note" or not PADDING.search(str(value))}
 
 
+def _debt(title: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """Who and which way round, when the title says it plainly: "Hari owes me"."""
+    fields = dict(fields)
+    if not fields.get("direction") and (match := re.match(r"(?P<who>[^\W\d_]+) owes me\b|I owe (?P<who2>[^\W\d_]+)\b", title.strip(), re.I)):
+        fields["direction"] = "to me" if match["who"] else "by me"
+        named = match["who"] or match["who2"]
+        for other in ("from", "to", "person", "name"):
+            if not fields.get("who") and str(fields.get(other) or "").strip().casefold() == named.casefold():
+                fields["who"] = fields.pop(other)
+    return fields
+
+
 def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
     """What a model gives for a new record, in the names and places that are right here. The question for a yes shows the result."""
     try:
@@ -930,6 +942,8 @@ def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
         if name not in known and isinstance(fields.get(name), str) and fields[name].strip():
             args = {"every" if name == "every" else "due": fields[name].strip(), **args}
             del fields[name]
+    if kind.id == "owed":
+        fields = _debt(str(args["title"]), fields)
     fields = _by_name(kind, fields)
     if isinstance(steps := fields.get("steps"), str) and not re.search(r"[\n;]", steps):
         fields["steps"] = [each for each in re.split(r",\s*(?:and\s+)?|\s+and\s+", steps) if each.strip()]

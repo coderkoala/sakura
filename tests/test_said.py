@@ -323,6 +323,17 @@ class UndoTests(unittest.TestCase):
         self.ok("money.forget", what="the 450 for lunch")
         self.assertEqual([each["amount"] for each in self.app.captures.expenses()], ["450"])
 
+    def test_what_a_model_gives_for_a_debt_and_a_daily_time(self):
+        self.ok("records.add", kind="owed", title="Hari owes me", fields='{"amount": 500, "currency": "NPR", "from": "Hari"}')
+        [item] = self.app.records.list("owed")
+        self.assertEqual((item["fields"]["who"], item["fields"]["direction"]), ("Hari", "to me"))
+        error = self.do("records.add", kind="owed", title="A loan", fields='{"amount": 500}').error
+        self.assertTrue("who: " in error and "direction: " in error, error)
+        self.ok("reminder.set", message="Take your medicine", when="daily 8am", every="day")
+        [job] = self.app.jobs.list("scheduled")
+        self.assertEqual(datetime.fromisoformat(job["due_at"]).astimezone().strftime("%H:%M"), "08:00")
+        self.assertIn("invalid time", self.do("reminder.set", message="x", when="daily 8am").error)
+
     def test_the_list_goes_back(self):
         self.ok("todo.board_add", what="milk", name="Shopping")
         self.ok("todo.board_done", what="milk", name="Shopping")

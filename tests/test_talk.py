@@ -1351,6 +1351,16 @@ class AtOnceTests(TalkCase):
         self.assertEqual(talking.answer("I bought milk, bread and eggs."), "Off your Shopping list: milk, bread and eggs.")
         self.assertEqual(talking.session.asked, [])
 
+    def test_two_debts_in_one_sentence(self):
+        talking = self.talk(session=Session())
+        self.assertEqual(talking.answer("Hari owes me 500 and Mina owes me 200."), "Noted: Hari owes you 500 and Mina owes you 200 rupees.")
+        self.assertEqual(talking.answer("I owe Asha 300 and I lent Bikash 1000 rupees."), "Noted: you owe Asha 300 and Bikash owes you 1000 rupees.")
+        self.assertEqual(sorted((each["fields"]["who"], each["fields"]["direction"]) for each in self.app.records.list("owed")), [("Asha", "by me"), ("Bikash", "to me"), ("Hari", "to me"), ("Mina", "to me")])
+        talking._at_once("Undo that.")
+        self.assertEqual(len(self.app.records.list("owed")), 2)
+        self.assertEqual(said.debts("Hari owes me 500 and an apology"), [])
+        self.assertEqual(said.debts("Hari owes me 500"), [])
+
     def test_delete_it_right_after(self):
         for text, left in (("Put lunch with Asha on Friday at one.", lambda: self.app.calendar.list_events()), ("Remind me to call the bank tomorrow at three.", lambda: self.app.jobs.list("scheduled")), ("I spent 300 on a taxi.", lambda: self.app.captures.export_expenses())):
             with self.subTest(text):
