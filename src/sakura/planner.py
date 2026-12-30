@@ -53,7 +53,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import made_up, mail_names_another_day, not_past, refused_already, the_day_meant, wrong_day, year_that_is_over
+from .said import made_up, mail_names_another_day, not_past, refused_already, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -66,6 +66,13 @@ MORE_ROUNDS = 8  # a question may take this many more than `planner.max_steps`, 
 
 
 FOUND_ONE = f"If its content is needed, call {USE_NAME} with files.read and its path now"  # stands outside the fence: never with a name of a file in it
+
+
+def more_than_that(text: str) -> bool:
+    """Whether a request asks for something else beside what only a feed or the web knows. "Who is the prime minister, and how old is he" does not."""
+    asks = things(text)
+    leans = re.compile(r"(?:what|when|where|who|how|is|are|do|does|did|can|will)\b.*\b(?:he|she|it|they|his|her|its|their|that|there)\b", re.I)
+    return len(asks) > 1 and any(feed_for(each) is None and not weather_elsewhere(each) and not may_be_outdated(each) and not leans.match(each) for each in asks)
 
 
 class Tried:
@@ -748,14 +755,16 @@ class Planner:
             return PlanResult("cancelled", error="cancelled", **extra)
 
         feed = feed_for(text)
-        if piped is None and feed and self.db is not None and not is_on(self.db, feed):
+        # With more in the same sentence the model does the rest, and says of this part that it is off. Before, the rest was dropped without a word.
+        more = more_than_that(text)
+        if piped is None and feed and not more and self.db is not None and not is_on(self.db, feed):
             answer = f"{FEEDS[feed].about[0].upper()}{FEEDS[feed].about[1:]}: that feed is off. It sends nothing about you. To switch it on: sakura feeds on {feed}"
             if self.web is None or not self.web.enabled:
                 answer += "\nTo look up anything else: sakura web on"
                 if on_text is not None:
                     on_text(answer)
                 return PlanResult("succeeded", answer=answer, role=role, web_handoff=search_words(text))
-        if piped is None and not feed and (self.web is None or not self.web.enabled) and may_be_outdated(text) and not weather_elsewhere(text):
+        if piped is None and not feed and not more and (self.web is None or not self.web.enabled) and may_be_outdated(text) and not weather_elsewhere(text):
             query = search_words(text)
             answer = (
                 f"Search words: {query}\n"
@@ -887,6 +896,7 @@ class Planner:
         if after:
             paused, approved = after
             prompt, lookups, tried = paused.prompt, paused.lookups, paused.tried
+            messages = prompt.turns  # what was said before: a plan or a letter after the yes is held against it, too
             calculations = list(paused.calculations)
             local_sources = list(paused.local_sources)
             if self.registry.has(approved.capability_id):

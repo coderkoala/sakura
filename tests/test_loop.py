@@ -143,6 +143,32 @@ class LoopTests(LoopCase):
         self.assertIn("the user declined exactly this", self.told())
         self.assertEqual(self.ask(app, "Save the wifi note after all.").status, "approval_required")
 
+    def test_the_weather_does_not_swallow_the_rest(self):
+        """"That feed is off" was the whole answer to a request with three more things in it."""
+        from sakura.planner import more_than_that
+
+        for text in ("I'm leaving on Friday, remind me to pack, make a packing list with a jacket, and tell me the weather there", "What's the weather in Pokhara and remind me to pack an umbrella", "How is the weather and what is on my shopping list"):
+            self.assertTrue(more_than_that(text), text)
+        for text in ("How is the weather in Pokhara and will it rain on Friday", "Who is the prime minister of Nepal and how old is he", "What is the weather today, and do I need an umbrella?", "Remind me to call Hari and to tell Asha"):
+            self.assertFalse(more_than_that(text), text)
+        app = self.start(answer("Noted. The weather feed is off."))
+        self.assertEqual((self.ask(app, "Tell me the weather and remind me to call Hari at five").answer, len(self.model.requests)), ("Noted. The weather feed is off.", 1))
+        self.assertIn("that feed is off", self.ask(app, "How is the weather?").answer)
+        self.assertEqual(len(self.model.requests), 1)
+
+    def test_a_second_plan_after_a_yes(self):
+        """The first plan ran, and the next one ended the conversation with a fault inside."""
+        plan = lambda *steps: call("plan.run", steps=list(steps))  # noqa: E731
+        app = self.start(plan("memory.save content=one", "memory.save content=two"), plan("memory.save content=three", "memory.save content=four"), answer("All four are kept."))
+        _, second = self.approve(app, self.ask(app, "Keep one and two, then three and four."))
+        self.assertEqual(second.status, "approval_required", second.error)
+        _, done = self.approve(app, second)
+        self.assertEqual((done.status, done.answer), ("succeeded", "All four are kept."))
+        for tool_, args in (("files.write", {"path": "note.txt", "text": "hello"}), ("drafts.write", {"to": "a@example.org", "subject": "Hi", "body": "Hello"})):
+            app = self.start(call("memory.save", content="one"), call(tool_, **args), answer("Done."))
+            _, second = self.approve(app, self.ask(app, "Keep that, then write it."))
+            self.assertIn(second.status, ("approval_required", "succeeded"), second.error)
+
     def test_the_same_files_again_are_no_step_forward(self):
         """The real model added one filter after the other to a search that had found the one file, until it had no steps left."""
         folder = Path(self.folder())

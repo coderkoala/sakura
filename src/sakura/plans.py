@@ -43,7 +43,15 @@ def _typed(spec: ArgSpec, name: str, text: str) -> Any:
             raise ArgValidationError(f"argument {name!r} must be true or false")
         return text.lower() == "true"
     if spec.type == "list[str]":
-        return text.split(",")
+        plain = text.strip()
+        if plain.startswith("[") and plain.endswith("]"):  # as JSON, or as a model writes it: [rice, two pens]
+            try:
+                given = json.loads(plain)
+            except ValueError:
+                given = [each.strip(" \"'") for each in plain[1:-1].split(",")]
+            if isinstance(given, list) and all(isinstance(each, str) for each in given):
+                return [each for each in given if each.strip()]
+        return [each.strip() for each in text.split(",")]
     return text
 
 
@@ -93,7 +101,7 @@ def parse_step(text: str, registry: CapabilityRegistry) -> tuple[Capability, dic
             if given and given[-1] == f"{name}=" and "=" not in word:
                 given[-1] += word
                 continue
-            if "=" not in word and name in capability.args and capability.args[name].type in ("str", "text"):
+            if "=" not in word and name in capability.args and capability.args[name].type in ("str", "text", "list[str]"):
                 given[-1] += f" {word}"
             else:
                 given.append(word)
@@ -117,7 +125,7 @@ def format_step(capability: Capability, args: dict[str, Any]) -> str:
     for name, value in sorted(args.items()):
         if value == capability.args[name].default:
             continue
-        text = ",".join(value) if isinstance(value, (list, tuple)) else str(value).lower() if isinstance(value, bool) else str(value)
+        text = (json.dumps(list(value), ensure_ascii=False) if any("," in each or each.startswith("[") for each in value) else ",".join(value)) if isinstance(value, (list, tuple)) else str(value).lower() if isinstance(value, bool) else str(value)
         words.append(shlex.quote(f"{name}={text}"))
     return " ".join(words)
 

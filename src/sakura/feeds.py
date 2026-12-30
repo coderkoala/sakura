@@ -132,9 +132,13 @@ _ASKS = {
 }
 
 
+def _asks_nothing(question: str) -> bool:
+    return bool(re.match(r"(?:please |can you |could you )*(?:remind|add|put|buy|note|write|save|tell \w+ that)\b", question.strip(), re.I)) and not re.search(r"\b(?:weather|forecast)\b", question, re.I)
+
+
 def feed_for(question: str) -> str | None:
     """The feed that answers it. A place that no feed knows gets none."""
-    if re.match(r"(?:please |can you |could you )*(?:remind|add|put|buy|note|write|save|tell \w+ that)\b", question.strip(), re.I) and not re.search(r"\b(?:weather|forecast)\b", question, re.I):
+    if _asks_nothing(question):
         return None  # "remind me to take the umbrella" asks nothing
     found = next((name for name, words in _ASKS.items() if re.search(words, question, re.I)), None)
     if found == "weather" and any(re.search(rf"\b{town}\b", question, re.I) for town in TOWNS if town != "Kathmandu"):
@@ -146,7 +150,7 @@ def feed_for(question: str) -> str | None:
 
 def weather_elsewhere(question: str) -> bool:
     """The weather of a place that no feed has: `nepal.abroad` asks the owner first."""
-    return feed_for(question) is None and bool(re.search(_ASKS["weather"], question, re.I))
+    return feed_for(question) is None and not _asks_nothing(question) and bool(re.search(_ASKS["weather"], question, re.I))
 
 
 def is_on(db: Any, name: str) -> bool:

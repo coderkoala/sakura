@@ -6,6 +6,10 @@
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.
 - When somebody may be in danger ("my son is choking", "she's not breathing", "somebody drank bleach"), Sakura says at once to call an ambulance and what to do until it comes, to the end and without the language model. The number is told where it is known: Nepal 102, most of Europe 112, and some more.
 - "Remind me when I leave the house to take the umbrella": Sakura says that she cannot tell when that is, and asks for a time. It was answered with the weather.
+- Fixed: after a yes, a second plan, letter or file for the same request ended with "Something went wrong inside me".
+- Fixed: a request with several things in it that also asked for the weather was answered with "that feed is off", and the rest was dropped without a word. The same with what only the web knows. Now the rest is done.
+- Lists in a plan are read as a model writes them: "more=[rice]" had put "[rice]" on the shopping list. "2027-01-10 9am" is a time.
+- That reminders are switched off is said once, as a question, and not twice.
 - An appointment and its reminder belong together: "move the dentist to Tuesday at four" and "cancel the dentist" take the reminder along, and "undo that" brings back both. Before, the reminder stayed and rang for an appointment that was off. The question for a yes names it.
 - "Remind me to call Hari at five and Asha at six" sets two reminders. It was one, at six, for "Hari at five and Asha".
 - "Every weekday at eight tell me what I have today, and on Fridays also what I spent this week" needs no model.

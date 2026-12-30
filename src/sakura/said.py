@@ -15,6 +15,17 @@ ONES = {word: number for number, word in enumerate(
 TENS = {word: number * 10 for number, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), start=2)}
 SCALES = {"hundred": 100, "thousand": 1000, "lakh": 100_000, "lakhs": 100_000}
 WEEK = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_TO_DO = (r"(?:please )?(?:add|put|remind|set|open|play|pause|turn|send|write|text|schedule|cancel|move|delete|make|create|book|note|save|remember|find|read|draw|take|call|mail|close|start|stop|wake|lock|copy|translate|convert|show|tell|work out|calculate|look|check|"
+          r"what|what's|when|where|who|how|is|are|do|does|did|can|will)\b")
+_NEXT_THING = re.compile(rf"(?:[,;.!?] ?(?:and |then |also )*|\b(?:and|then|also) (?:then |also )?)(?={_TO_DO})", re.I)
+
+
+def things(text: str) -> list[str]:
+    """The parts of a request that each ask for something: ["remind me to pack", "tell me the weather there"]. One that begins otherwise, "I'm leaving on Friday", is none."""
+    parts = [each.strip(" ,;.!?") for each in _NEXT_THING.split(text)]
+    return [each for each in parts if re.match(_TO_DO, each, re.I)]
+
+
 MORE_TO_DO = re.compile(r"\b(?:and|then|also) (?:please )?(?:add|put|remind|set|open|play|turn|send|write|text|schedule|cancel|move|delete|tell|show|spent|paid|i)\b|\bthen\b", re.I)
 REMIND = re.compile(r"(?:please )?(?:(?:can|could) you )?remind me (?P<rest>.+)", re.I)
 SPENT = re.compile(r"(?:please )?(?:(?:note|write down) (?:that )?)?i(?:'ve| have)?(?: just)? (?:spent|paid) (?P<n>.+?)(?: (?:rupees|rs|npr|nepali rupees))? (?:on|for) (?P<what>.+)", re.I)

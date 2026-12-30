@@ -1215,6 +1215,24 @@ class AtOnceTests(TalkCase):
             self.talk("Wake me up at six.", "What is due this week?", "Goodbye.", session=session).converse()
         self.assertEqual((switch.call_count, session.asked), (0, ["What is due this week?"]))
 
+    def test_that_nothing_would_wake_her_is_said_once(self):
+        text = 'Coffee is on the list, and I remind you at 18:00. One thing: the reminder timer is off, so run "sakura jobs on" or it won\'t fire.'
+
+        def ask(asked, sets=True):
+            if sets:
+                self.app.jobs.submit_reminder("Call Mina", due_at="2099-01-01T10:00:00+00:00")
+            return PlanResult("succeeded", answer=text if sets else 'The timer looks for them each minute. To switch it on: "sakura jobs on".')
+
+        for there in (False, True):
+            session = Session()
+            session.ask = lambda asked, cancel_token=None, there=there: ask(asked, not there)
+            with self.subTest(there), mock.patch.object(talk, "timer_is_off", return_value="the timer is off"):
+                self.talk("Put coffee down somewhere, and the call with Mina.", "No.", "Goodbye.", session=session).converse()
+                self.assertEqual(("jobs on" in self.mouth.spoken[0], "Shall I switch" in " ".join(self.mouth.spoken)), (there, not there))
+        for text, rest in (("Gym is off. The alarm is set for 7:00, but the timer is off, so run \"sakura jobs on\".", "Gym is off. The alarm is set for 7:00."), ("Set. The timer is still off, so run sakura jobs on. Coffee is on the list.", "Set. Coffee is on the list."),
+                           ("Done. One thing: the reminder timer is off, so run sakura jobs on or it won't fire.", "Done.")):
+            self.assertEqual(talk.JOBS_ON.sub(talk._without_the_timer, text), rest)
+
     def test_small_talk_needs_no_model(self):
         session = Session()
         self.talk("Thank you.", "Who are you?", "Good morning.", "Goodbye.", session=session).converse()

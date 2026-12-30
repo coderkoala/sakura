@@ -174,6 +174,9 @@ def parse_when(value: str | None, now: datetime | None = None) -> str:
             candidate += timedelta(days=1)
         return candidate.astimezone(timezone.utc).isoformat(timespec="seconds")
     candidate = text[:-1] + "+00:00" if text.endswith("Z") else text
+    dated = re.fullmatch(r"(\d{4}-\d\d-\d\d)(?:,? at|,|t)? ?(\d{1,2})(?::([0-5]\d))? ?([ap])\.?m\.?", lowered)
+    if dated and 1 <= int(dated[2]) <= 12:  # 2027-01-10 9am
+        candidate = f"{dated[1]}T{int(dated[2]) % 12 + (12 if dated[4] == 'p' else 0):02d}:{dated[3] or '00'}"
     try:
         parsed = datetime.fromisoformat(candidate)
     except ValueError as exc:

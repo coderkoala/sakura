@@ -436,6 +436,16 @@ NEW_LINE = re.compile(r"(?:new|next) (?:line|paragraph)|(?:press |hit )?enter")
 SILENT = 20.0  # somebody thinks before the next sentence
 
 
+JOBS_ON = re.compile(r"(?:(?<=[.!?])|(?<=\n)|^)[ \t]*[^.!?\n]*\bsakura jobs on\b[^.!?\n]*(?:[.!?]+[\"'”`)]*|$)", re.I)  # "The timer is off, so run sakura jobs on."
+_BUT_OFF = re.compile(r"\s*(?:[,;:—–]|\s-)\s*(?:but|though|although|however|only|and|just|note|one thing|so|run|the timer|the reminder timer|sakura)\b", re.I)
+
+
+def _without_the_timer(sentence: re.Match[str]) -> str:
+    """"The alarm is set for seven, but the timer is off, so run sakura jobs on" says one thing that has to be heard."""
+    first = _BUT_OFF.split(sentence[0], maxsplit=1)[0].rstrip()
+    return f"{first}." if first != sentence[0].rstrip() and re.search(r"\b(?:alarm|remind\w*|set|added|noted|saved|done)\b", first, re.I) and not re.search(r"\btimer\b.*\boff\b|\bone thing\b", first, re.I) else ""
+
+
 CANCELS = re.compile(r"(?:please )?(?:cancel|delete|stop) (?:the|my|all(?: the| my)?) (?P<what>.+?)(?: please)?")
 THIS_ONE = {"it", "that", "this", "thing", "whole", "request", "action", "question", "plan", "change", "last"}
 CALLED = {"reminder": {"alarm", "alarms", "timer", "timers", "reminder", "reminders"}, "calendar": {"meeting", "event", "appointment", "entry"}, "drafts": {"mail", "email", "draft", "letter", "message"}}
@@ -806,6 +816,7 @@ class Talk:
         self._music_off = False  # said while a question for a yes was open: it is no answer to that
         self._asking = self._early = False  # a question for a yes is being read out; and somebody said yes before its end
         self._good_night = False
+        self._newest_before = 0  # the newest reminder before this turn
         self._offered = False  # to switch on what makes reminders come
         self._near: float | None = None  # how loud, in decibels, the voice is that speaks with her
         self._dealt = -1.0  # when the last speech began that was dealt with beside the conversation
@@ -971,6 +982,8 @@ class Talk:
         if self._urgent:  # nobody whose hands are busy with that says "go on"
             return portion(pieces(spoken(text)), 400)
         text = in_a_row(text)
+        if not self._offered and JOBS_ON.search(text) and self._newest_reminder() > self._newest_before:  # she asks about that herself, right after this
+            text = JOBS_ON.sub(_without_the_timer, text).strip() or text
         lines = [each for each in text.splitlines() if spoken(each)]
         days = len(lines) > 2 and _DAYS.match(lines[0]) is not None  # a day or a week is told to its end where it can be
         most = max(most, 90) if days else most
@@ -1207,6 +1220,7 @@ class Talk:
     def answer(self, text: str) -> str:
         """Do one thing that was said. What Sakura answered."""
         before, rules = self._newest_reminder(), len(self.app.rules.rules)
+        self._newest_before = before
         said = self._answer(text)
         self._tuned()
         if not self._offered and self._next is None and (self._newest_reminder() > before or len(self.app.rules.rules) > rules) and (why := timer_is_off(self.app)):
