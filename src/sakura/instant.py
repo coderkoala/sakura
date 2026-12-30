@@ -543,6 +543,8 @@ def _matched(app: Any, text: str, started: float) -> InstantAnswer | None:
     )
     if capability.id == "nepal.calendar" and match.args.get("query") and not (result.output or {}).get("count") and not (result.output or {}).get("today"):
         return None  # "when is my dentist appointment" is not about a festival
+    if result.status != "succeeded" and (result.error or "").startswith("give a date as"):
+        return None  # "what did I do on the shed today" names no day after "on"
     if capability.id == "records.last" and "no open record" in (result.error or ""):
         return None  # "when is my next appointment" is about the calendar
     if result.status == "succeeded":

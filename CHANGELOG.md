@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A weather station, weather app or weather sensor of your own is a project, and no question about the weather. Before, every sentence with it was answered with the feed that is off.
+- "I bought the latest model for 900" tells something, and is no longer answered with a web search.
 - "I have a biology exam on 14 January" is written down at once. Its topics can come later, and then they are spread over the days.
 - "Write a message to my landlord" is written at once, and she no longer asks first who the landlord is.
 - Friends on Discord get percentages and conversions at once.

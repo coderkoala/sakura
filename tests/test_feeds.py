@@ -11,6 +11,7 @@ from support import make_app
 from sakura import feeds, pages
 from sakura.capabilities import Capability
 from sakura.records import RecordError
+from sakura.web import may_be_outdated
 from sakura.webpage import Arrived, Document, WebError
 
 NOW = datetime(2026, 12, 26, 8, 0, tzinfo=timezone.utc)
@@ -88,6 +89,13 @@ class FeedTests(FeedCase):
         self.assertIn("hill roads", " ".join(feeds.town_lines(pokhara.output)))
         self.assertEqual((feeds.feed_for("weather in Pokhara"), feeds.feed_for("weather in Paris"), feeds.feed_for("weather in Kathmandu")), ("towns", None, "weather"))
         self.assertEqual(feeds.feed_for("I'm driving to Pokhara tomorrow, how will the weather be?"), "towns")
+        for project in ("I started a project: a weather station with an ESP32", "What does the weather station still need?", "Which weather app is best?", "Note for the weather station: the sensor is on pin 21"):
+            self.assertIsNone(feeds.feed_for(project), project)
+            self.assertFalse(feeds.weather_elsewhere(project), project)
+            self.assertFalse(may_be_outdated(project), project)
+        self.assertFalse(may_be_outdated("I bought the latest model for 900"))
+        self.assertTrue(may_be_outdated("What is the latest model?"))
+        self.assertEqual(feeds.feed_for("What does my weather station say, and how is the weather?"), "weather")
 
     def test_off_means_that_nothing_is_asked(self):
         with mock.patch("sakura.feeds.fetch", side_effect=self.send("air")):

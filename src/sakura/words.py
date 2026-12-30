@@ -5,6 +5,8 @@ import sqlite3
 import unicodedata
 from collections import Counter
 
+WEATHER = r"weather(?![ -](?:stations?|balloons?|apps?|widgets?|sensors?|vanes?|box|shield|project|script|bot|dashboard|displays?|clock|api|proof|records?|data)\b)"  # a weather station that somebody builds is no weather
+
 STOP_WORDS = frozenset(
     "a about again all also am an and any are as at be been but by can could do does for from get give has have hello hey hi how i if in is it "
     "its just let like make me more most much my new no not now of off on only or other out please same show so some tell than that the their them "

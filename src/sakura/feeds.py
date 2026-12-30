@@ -18,7 +18,7 @@ from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityErro
 from .contacts import city_today
 from .instant_caps import CURRENCY
 from .verify import VerificationResult
-from .words import visible
+from .words import WEATHER, visible
 from .webpage import WebError, fetch, site_of
 
 ON = "feeds.on"
@@ -127,13 +127,13 @@ def _set(db: Any, key: str, value: Any) -> None:
 
 
 _ASKS = {
-    "weather": r"\b(?:weather|forecast|(?:need|take|bring|carry|pack) (?:an|my|the) umbrella|will it (?:rain|snow)|going to (?:rain|snow)|how (?:hot|cold|warm) (?:is|will))\b|मौसम|पानी पर्छ",
+    "weather": r"\b(?:" + WEATHER + r"|forecast|(?:need|take|bring|carry|pack) (?:an|my|the) umbrella|will it (?:rain|snow)|going to (?:rain|snow)|how (?:hot|cold|warm) (?:is|will))\b|मौसम|पानी पर्छ",
     "air": r"\b(?:air quality|aqi|smog|air pollution)\b", "rates": r"\b(?:exchange rates?|(?:dollar|euro|usd|eur|inr) (?:rate|price))\b",
 }
 
 
 def _asks_nothing(question: str) -> bool:
-    return bool(re.match(r"(?:please |can you |could you )*(?:remind|add|put|buy|note|write|save|tell \w+ that)\b", question.strip(), re.I)) and not re.search(r"\b(?:weather|forecast)\b", question, re.I)
+    return bool(re.match(r"(?:please |can you |could you )*(?:remind|add|put|buy|note|write|save|tell \w+ that)\b", question.strip(), re.I)) and not re.search(r"\b(?:" + WEATHER + r"|forecast)\b", question, re.I)
 
 
 def feed_for(question: str) -> str | None:

@@ -28,6 +28,7 @@ from .net import open_url
 from .privacy import redact_secrets
 from .proc import CancelToken
 from .verify import VerificationResult
+from .words import WEATHER
 from .webpage import (
     PAGE_TIMEOUT_S,
     Document,
@@ -501,7 +502,7 @@ CHANGES = re.compile(
     r"(?:pm|president|prime minister|chancellor|ceo|mayor|governor|population) of|"
     r"who (?:won|runs|leads|owns)|(?:latest|newest) (?:stable )?\w+ (?:version|release|model|phone|news)|latest news|headlines|"
     r"(?:price|cost|value) of|how much (?:is|are|does|do)\b.{0,60}\b(?:cost|worth|now|today)|exchange rate|stock price|share price|"
-    r"weather|forecast|(?:just|yet|been|already) released|release date|out yet|still (?:alive|open|supported|maintained|available|the))\b", re.I
+    + WEATHER + r"|forecast|(?:just|yet|been|already) released|release date|out yet|still (?:alive|open|supported|maintained|available|the))\b", re.I
 )
 UNSURE = re.compile(
     r"\b((?:my|training|own) (?:knowledge|training|data)|knowledge cut-?off|as of my|(?:can't|cannot|can not|couldn't|could not) (?:verify|check|confirm)|"
@@ -517,9 +518,13 @@ MAKES = re.compile(
     r"(?:write|make up|invent|compose|tell) (?:me |us )?(?:an?|another|some) (?:[\w-]+ ){0,3}?(?:poems?|stor(?:y|ies)|songs?|jokes?|limericks?|satires?|sketch|parod(?:y|ies)|haikus?)\b)", re.I)
 
 
+# Somebody tells what they did, and asks nothing: "I bought the latest model for 900".
+TELLS = re.compile(r"\s*(?:(?:i|we)(?:'ve| have)? (?:just )?(?:bought|started|paid|spent|finished|made|built|sold|got|used|fixed)\b|(?:note|remember|write down|log)\b)(?!.*\?)", re.I)
+
+
 def may_be_outdated(question: str, answer: str = "") -> bool:
     """Whether an answer given from memory needs a warning. The user is told so by Sakura, whatever the model says."""
-    if MAKES.match(question):
+    if MAKES.match(question) or not answer and TELLS.match(question):
         return False
     if (years := re.findall(r"\b(?:19|20)\d\d\b", question)) and max(map(int, years)) <= date.today().year - 3 and re.search(r"\bwho won\b", question, re.I):
         return bool(UNSURE.search(answer))  # who won in a year long gone does not change any more
