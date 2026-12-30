@@ -21,13 +21,16 @@ import aiohttp
 import discord
 from dotenv import load_dotenv
 
+import capsule
 import garden
 import play
 import reminders
 import sakura_side
+import story
+import together
 import voice
 from anywhere import Anywhere
-from brain import (JEALOUS_GIFS, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
+from brain import (JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
                    Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, thinks_for, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
@@ -61,7 +64,7 @@ In servers I answer when you say my name, tag me or reply to me. `!listen` in th
 `!web on` or `off`: whether I may look things up on the internet (I only read)
 `!reminders on` or `off`: the reminders of your computer also come here, as a direct message
 `!morning 07:30` or `off`: what your day holds, every morning as a direct message
-`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, `/quiz`, `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown`, `/focus`, `/mood`, `/friend`, `/birthday`, `/scores`, `/tree`, `/duel`, `/diary` (no, not that one), `/note`, `/today`, and right-click a message
+`!status` how things are. `/settings` has switches for it. Everywhere: `/sakura`, `/private`, `/draw`, `/tease`, `/kiss`, `/gesture`, `/catchup`, `/quiz`, `/poll`, `/decide`, `/roll`, `/ask8`, `/countdown`, `/focus`, `/mood`, `/friend`, `/birthday`, `/scores`, `/tree`, `/duel`, `/story`, `/title`, `/capsule`, `/diary` (no, not that one), `/note`, `/today`, and right-click a message
 `!teach <name> <link>` a gesture such as `!teach hug https://...`, then "hug @friend"; `!teach hug off`, `!gestures`
 `!gif <words>` a GIF. "vm" or "voice" in a message: I answer with my voice"""
 log = logging.getLogger("bot")
@@ -82,6 +85,7 @@ class Bot(discord.Client):
         self.focus: tuple[float, str] | None = None  # until when, and on what
         self.focus_ping = ""  # the reminder that ends it
         self.trees, self.day = garden.Trees(folder / "garden.json"), play.Day()
+        self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
         self.anywhere = Anywhere(self)
         self.memory = Memory(settings.history)
         self.asked = Turns(settings.per_hour)
@@ -228,7 +232,7 @@ class Bot(discord.Client):
             return False  # the owner said "hug" to somebody else
         if not people and re.search(rf"(?:<@!?{self.user.id}>|\b(?:to|for) sakura)[\s.!]*$", message.content, re.I):
             people = [self.user]
-        self.saw_gesture(message.guild, found[0], people)
+        self.saw_gesture((message.guild, message.channel.id), found[0], people)
         await message.channel.send(self.gesture_words(*found, people), allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=people))
         return True
 
@@ -245,23 +249,37 @@ class Bot(discord.Client):
 
     # what goes on around her
 
-    def saw(self, server: Any, what: str) -> None:
-        """For her diary: only what happened in servers, before everybody. Direct messages stay out of it."""
-        if server is not None:
-            self.day.add(time.time(), what)
+    def saw(self, where: tuple[Any, Any], what: str, people: list) -> None:
+        """For her diary and for titles: only what happened in servers. Direct messages stay out of it. `where`: server and channel."""
+        if where[0] is not None:
+            self.day.add(time.time(), where[1], what, {each.id: each.display_name for each in people if each.id != self.user.id})
 
-    def saw_gesture(self, server: Any, name: str, people: list) -> None:
+    def saw_talk(self, where: tuple[Any, Any], who: Any, question: str, answer: str) -> None:
+        """What somebody said to her, and truthfully what came of it."""
+        name, asked = who.display_name, " ".join(question.split())
+        asked = f"“{asked[:120]}{'…' if len(asked) > 120 else ''}”"
+        if who.id == self.settings.owner:
+            what = f"{name} talked to me: {asked}"
+        elif play.small_talk(question, name, ""):
+            what = f"{name} was polite to me."
+        elif answer in [each.format(owner=self.settings.owner_name) for each in NOTHING_FOUND]:
+            what = f"{name} asked me {asked} There was nothing about it in my books."
+        else:
+            what = f"{name} asked me {asked} I looked it up."
+        self.saw(where, what, [who])
+
+    def saw_gesture(self, where: tuple[Any, Any], name: str, people: list) -> None:
         for each in people:
-            self.saw(server, f"{self.settings.owner_name} sent a {name} to {'ME' if each.id == self.user.id else each.display_name + ', not to me'}")
+            self.saw(where, f"{self.settings.owner_name} sent {'me a ' + name + '. ME.' if each.id == self.user.id else each.display_name + ' a ' + name + '. Not me.'}", [each])
 
     def door(self) -> str:
         assert self.focus is not None
         return f"{self.settings.owner_name} is busy until <t:{int(self.focus[0])}:t>, and I am guarding the door. 😤 Ask me again then."
 
-    def water(self, place: int, who: Any, server: Any) -> tuple[bool, str]:
+    def water(self, place: int, who: Any, where: tuple[Any, Any]) -> tuple[bool, str]:
         found = self.trees.water(place, who.id, datetime.now().date())
         if found["done"]:
-            self.saw(server, f"{who.display_name} watered our cherry tree" + (", and it is in full bloom now" if found["bloomed"] else ""))
+            self.saw(where, f"{who.display_name} watered our cherry tree" + (", and now it is in full bloom." if found["bloomed"] else "."), [who])
         if found.get("bloomed"):
             for each in found["by"]:
                 self.friends.count("petal", each)
@@ -280,7 +298,7 @@ class Bot(discord.Client):
         if (asked := TREE.fullmatch(self.without_me(message.content))) is None:
             return False
         place = message.guild.id if message.guild is not None else message.channel.id
-        said = self.water(place, message.author, message.guild)[1] if asked["water"] else ""
+        said = self.water(place, message.author, (message.guild, message.channel.id))[1] if asked["water"] else ""
         await message.channel.send(f"{self.trees.show(place, datetime.now().hour)}\n{said}"[:2000], view=self.can())
         return True
 
@@ -425,7 +443,10 @@ class Bot(discord.Client):
         await self.wait_until_ready()
         while not self.is_closed():
             try:
-                await self.ring(datetime.now())
+                try:
+                    await self.ring(datetime.now())
+                finally:  # a reminder in trouble is no reason to leave a capsule shut
+                    await self.anywhere.together.open(time.time())
             except Exception as exc:  # what did not go out rings at the next look
                 log.warning("A reminder did not go out: %s: %s", type(exc).__name__, exc)
                 await asyncio.sleep(30)
@@ -493,6 +514,10 @@ class Bot(discord.Client):
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         if interaction.type is discord.InteractionType.component and (interaction.data or {}).get("custom_id") == "tree:water":
             await self.anywhere.water(interaction)
+            return
+        what, which = together.named(str((interaction.data or {}).get("custom_id") or ""))
+        if interaction.type is discord.InteractionType.component and what:
+            await (self.anywhere.together.write(interaction) if what == "story" else self.anywhere.together.letter(interaction, which))
             return
         match = re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is not discord.InteractionType.component or match is None:
@@ -573,8 +598,6 @@ class Bot(discord.Client):
         async with self.turns[message.channel.id]:  # one after the other, or the answers get mixed up
             if not self.allowlist.allows(message.author.id):  # revoked while waiting
                 return
-            if question and called and not (mine and self.places.has("assistant", message.channel.id)):
-                self.saw(message.guild, f"{message.author.display_name} {'talked to me' if mine else 'asked me'}: {question[:120]}")
             gif, files = "", []
             try:
                 async with message.channel.typing():
@@ -583,6 +606,8 @@ class Bot(discord.Client):
                         aloud, question = True, heard  # who speaks wants to hear
                     if question:
                         answer, gif, files = await self.answer(message, question, mine, aloud)
+                        if called and not (mine and self.places.has("assistant", message.channel.id)):
+                            self.saw_talk((message.guild, message.channel.id), message.author, question, answer)
                     elif aloud and message.channel.id in self.last:
                         answer = self.last[message.channel.id]
                     elif not called:
@@ -673,7 +698,8 @@ class Bot(discord.Client):
     async def talk(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
         """Conversation for the owner. For friends only what the libraries say."""
         conversation, owner, who = message.channel.id, self.settings.owner_name, message.author.display_name
-        if not mine and (said := play.small_talk(question, who, owner)):
+        titled = self.friends.styled(message.author.id, who)
+        if not mine and (said := play.small_talk(question, titled if random.random() < 0.5 else who, owner)):
             return said, ""
         before = self.memory.before(conversation)
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
@@ -687,6 +713,8 @@ class Bot(discord.Client):
             return await self.nothing()
         answer, words = take_gif(answer)
         self.memory.add(conversation, said, answer)
+        if not mine and (joke := self.friends.joke(message.author.id)):
+            answer += f"\n*{joke}*"
         return answer, await self.find_gif(words) if words else ""
 
     async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, who: str, mine: bool) -> str:
@@ -697,7 +725,7 @@ class Bot(discord.Client):
             rules += f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}"
         if self.settings.giphy_key:
             rules += f"\n{WITH_GIFS}"
-        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(datetime.now())} {rules}")
+        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(datetime.now())} {NO_GUESSES} {rules}")
         return "" if not mine and re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) else answer
 
     async def nothing(self) -> tuple[str, str]:

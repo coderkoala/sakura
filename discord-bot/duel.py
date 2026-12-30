@@ -73,10 +73,14 @@ async def referee(anywhere: Any, duel: Duel) -> tuple[str, Any]:
         said, failed = await anywhere.quick(play.REFEREE, f"The task: {duel.task}\nA: {duel.lines[sides[0].id]}\nB: {duel.lines[sides[1].id]}")
         if failed or (found := play.judged(said)):
             break
-    found = found or {**{each: random.randint(4, 9) for each in "ab"}, "about_a": "I was not listening. These points come from a petal.", "about_b": "The same petal, other side."}
+    if not found:  # better no verdict than an invented one
+        lines = [f"<@{each.id}>: “{duel.lines[each.id]}”" for each in (duel.first, duel.second)]
+        return "\n\n".join([*lines, "👓 The referee has lost her glasses: no points, and nobody lost. Fight again, I will be ready."]), None
     points, parts = {}, []
     for letter, who in zip("ab", sides):
         more, why = play.bias(who.id, bot.settings.owner, herself)
+        if found[letter] > (most := play.most_points(duel.lines[who.id], duel.task)):
+            found[letter], found[f"about_{letter}"] = most, random.choice(play.YAWNS)
         points[who.id] = found[letter] + more
         extra = f" {more:+d}" if more else ""
         parts.append(f"<@{who.id}>: “{duel.lines[who.id]}”\n**{found[letter]}{extra}** · {found['about_' + letter]} *(Bias: {why.format(owner=bot.settings.owner_name)})*")
@@ -99,7 +103,8 @@ async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, to
         await interaction.response.send_message(refused, ephemeral=True)
         return
     duel = Duel(bot, first, second, " ".join(topic.split())[:150] or random.choice(play.DUELS))
-    head = f"⚔️ <@{first.id}> challenges {'me' if second.id == herself else f'<@{second.id}>'}!\nThe task: **{duel.task}**"
+    styled = bot.friends.styled
+    head = f"⚔️ {styled(first.id, f'<@{first.id}>')} challenges {'me' if second.id == herself else styled(second.id, f'<@{second.id}>')}!\nThe task: **{duel.task}**"
     anywhere.duels.add(here)
     try:
         ends = int(discord.utils.utcnow().timestamp() + SECONDS)
@@ -117,7 +122,7 @@ async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, to
         await interaction.edit_original_response(content=f"{head}\nBoth lines are in. The referee puts on her glasses. 👓", view=None, allowed_mentions=none)
         verdict, won = await referee(anywhere, duel)
         await interaction.followup.send(verdict[:2000], allowed_mentions=none)
-        bot.saw(interaction.guild_id, f"{first.display_name} and {'I' if second.id == herself else second.display_name} fought a duel about {duel.task}, and I was the referee. " + ("A draw" if won is None else f"{'I' if won.id == herself else won.display_name} won"))
+        bot.saw((interaction.guild_id, interaction.channel_id), f"{first.display_name} and {'I' if second.id == herself else second.display_name} fought a duel about “{duel.task}”. I was the referee. " + ("Nobody won." if won is None else f"{'I' if won.id == herself else won.display_name} won."), [first, second])
     except asyncio.CancelledError:
         duel.stop()
         raise

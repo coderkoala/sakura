@@ -32,6 +32,7 @@ brain = load("brain")
 reminders = load("reminders")
 play = load("play")
 garden = load("garden")
+story, capsule = load("story"), load("capsule")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
@@ -149,6 +150,7 @@ class BotTests(Here):
     def setUp(self):
         super().setUp()
         load("duel")
+        load("together")
         load("anywhere")
         self.module = load("bot")
         self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
@@ -365,7 +367,7 @@ class BotTests(Here):
     def test_commands_everywhere(self):
         anywhere, friend = self.bot.anywhere, SimpleNamespace(id=FRIEND, display_name="Mina")
         self.assertEqual({each.name for each in anywhere.tree.get_commands()}, {"sakura", "private", "kiss", "gesture", "draw", "tease", "catchup", "settings", "remind", "reminders", "quiz", "poll", "decide", "roll", "ask8", "countdown", "focus",
-                                                                              "mood", "friend", "birthday", "scores", "note", "today", "tree", "duel", "diary",
+                                                                              "mood", "friend", "birthday", "scores", "note", "today", "tree", "duel", "diary", "story", "title", "capsule",
                                                                               "Ask Sakura about it", "Translate", "Draft a reply", "Save to my notes", "Remind me about it", "Flying kiss"})
         for each in anywhere.tree.get_commands():
             made = each.to_dict(anywhere.tree)
@@ -579,7 +581,7 @@ class BotTests(Here):
         self.assertIn("a sprout", press(FRIEND)[1][1]["content"])
         self.assertIn("tomorrow", press(FRIEND)[0][0][0])
         self.assertIn("💧 2 of", press(OWNER)[1][1]["content"])
-        self.assertEqual(self.bot.day.page(time.time()).count("watered"), 2)
+        self.assertEqual(len(self.bot.day.page(time.time())[0]), 2)
         shown, call = self.called(FRIEND)
         asyncio.run(anywhere.show_tree(call, "My tree"))
         self.assertEqual(shown, [("That is only for my person. 😌", True)])
@@ -631,6 +633,7 @@ class BotTests(Here):
         self.assertIn(f"<@{OWNER}> wins", shown[1][0], "equal points, and she is biased")
         self.assertEqual(self.bot.friends.best("duel"), [(OWNER, 1)])
         [(before, question, rules)] = self.asked
+        self.assertNotIn("glasses", shown[1][0])
         self.assertIn("excuses", question)
         self.assertNotIn("Tokyo", rules, "what people write is data")
         shown, edits, _hidden = self.fight(mina, [(OWNER, "x")])
@@ -646,8 +649,119 @@ class BotTests(Here):
         self.says = self.module.ModelError("away")
         shown, _edits, _hidden = self.fight(self.bot.user, [(FRIEND, "A dragon, part time.")], who=FRIEND)
         self.assertIn("challenges me", shown[0][0])
-        self.assertIn("moved by her own work", shown[1][0])
+        self.assertIn("lost her glasses", shown[1][0], "no invented points")
         self.assertIn("My brush broke", shown[1][0])
+        self.assertEqual(self.bot.friends.best("duel"), [])
+        self.says = '{"a": 9, "b": 9, "about_a": "Profound.", "about_b": "Profound."}'
+        with mock.patch.object(play, "BIAS", ((0, "none"),)):
+            verdict = self.fight(SimpleNamespace(id=FRIEND, display_name="Mina"), [(OWNER, "idk"), (FRIEND, "A dragon, part time.")])[0][1][0]
+        self.assertIn(f"<@{FRIEND}> wins", verdict)
+        self.assertEqual(verdict.count("Profound."), 1, "a line without an idea is not praised")
+
+    def test_a_story(self):
+        together, mina = self.bot.anywhere.together, "Then the soup spoke."
+        self.says = "But it was only the moon."
+        shown, call = self.called(FRIEND)
+        asyncio.run(together.story(call, "", False, False))
+        self.assertIn(self.bot.stories.at(70)[0]["text"], story.OPENINGS)
+        for number, text in enumerate((mina, "Nobody ate.", "The end was near."), 1):
+            shown, call = self.called(FRIEND)
+            asyncio.run(together.go_on(call, text))
+            self.assertEqual("🌸" in shown[0][0], number == 2, "her twist comes after two lines of others")
+        self.assertIn(mina, self.asked[0][1])
+        self.assertNotIn(mina, self.asked[0][2], "what people write is data")
+        for more in ((True, False), (False, True)):
+            shown, call = self.called(FRIEND)
+            asyncio.run(together.story(call, "", *more))
+            self.assertEqual(shown, [("That is only for my person. 😌", True)])
+        shown, call = self.called(OTHER)
+        asyncio.run(together.go_on(call, "me too"))
+        self.assertTrue(shown[0][1], "a hidden refusal")
+        shown, call = self.called()
+        asyncio.run(together.story(call, "", False, True))
+        self.assertIn("The end was near.", shown[0][0])
+        self.says = "**The Soup**\nAnd it was warm."
+        shown, call = self.called()
+        files = []
+
+        async def send(text, file=None, **_more):
+            files.append((text, file.fp.read().decode()))
+
+        call.followup.send = send
+        asyncio.run(together.story(call, "", True, False))
+        self.assertIn("**The Soup**", files[0][0])
+        self.assertIn(mina, files[0][1])
+        self.assertIn(f"name{FRIEND}, Sakura", files[0][1])
+        self.assertEqual(self.bot.stories.kept, {})
+
+    def test_a_time_capsule(self):
+        together, place, now = self.bot.anywhere.together, SimpleNamespace(send=mock.AsyncMock()), time.time()
+        shown, call = self.called(FRIEND)
+        asyncio.run(together.capsule(call, "in 30 days", "Hopes"))
+        self.assertEqual(shown, [("That is only for my person. 😌", True)])
+        shown, call = self.called()
+        asyncio.run(together.capsule(call, "in 30 days", "Hopes"))
+        self.assertIn("where I am a member", shown[0][0])
+        with mock.patch.object(self.bot, "get_channel", lambda which: place if which == 70 else None):
+            asyncio.run(together.capsule(self.called()[1], "in 30 days", "Hopes"))
+            [one] = self.bot.capsules.coming()
+
+            def press(who):
+                shown, call = self.called(who)
+                call.response.send_modal, call.response.edit_message = mock.AsyncMock(), mock.AsyncMock()
+                call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": f"capsule:{one['id']}"}
+
+                async def both():
+                    await self.bot.on_interaction(call)
+                    if call.response.send_modal.await_args:
+                        await call.response.send_modal.await_args[0][0].then(call, f"I am {who}")
+
+                asyncio.run(both())
+                return call.response.edit_message.await_args
+
+            self.assertIsNone(press(OTHER))
+            for who in (FRIEND, OWNER, FRIEND):
+                lid = press(who)[1]["content"]
+                self.assertNotIn("I am", lid)
+            self.assertIn("Letters: 2", lid)
+            asyncio.run(together.open(now + 29 * 86400))
+            place.send.assert_not_awaited()
+            self.bot.allowlist.revoke(FRIEND)
+            place.send.side_effect = [self.refuses(503), None]
+            asyncio.run(together.open(now + 31 * 86400))
+            self.assertEqual(len(self.bot.capsules.kept), 1, "nothing is lost when Discord is away")
+            asyncio.run(together.open(now + 32 * 86400))
+        self.assertIn(f"I am {FRIEND}", place.send.await_args[0][0])
+        self.assertEqual([each.id for each in place.send.await_args[1]["allowed_mentions"].users], [OWNER], "who was sent away is not rung")
+        self.assertEqual(self.bot.capsules.kept, {})
+
+    def test_titles_and_running_jokes(self):
+        together, mina = self.bot.anywhere.together, SimpleNamespace(id=FRIEND, display_name="Mina")
+
+        def ask(who, *more, channel=70):
+            shown, call = self.called(who)
+            call.channel_id = channel
+            asyncio.run(together.title(call, *more))
+            return shown[0]
+
+        self.assertIn("must be earned", ask(OWNER, mina, False, False)[0])
+        self.bot.saw((1, 70), "Mina asked me “how many hearts?” I looked it up.", [mina])
+        self.assertIn("must be earned", ask(OWNER, mina, False, False, channel=71)[0], "what was said elsewhere is not repeated")
+        self.says = '{"number": 1, "title": "Keeper of Hearts", "joke": "The octopus sends regards"}'
+        self.assertIn("Rise as **Keeper of Hearts**.\nFor the record: Mina asked me", ask(FRIEND, None, False, False)[0])
+        self.assertNotIn("asked me", ask(FRIEND, None, False, False, channel=71)[0])
+        self.assertIn("One title a week", ask(FRIEND, None, True, False)[0])
+        self.assertIn("Only your own", ask(FRIEND, SimpleNamespace(id=OWNER, display_name="Kai"), False, True)[0])
+        self.knows("Tea is a drink.")
+        self.says = "Tea."
+        with mock.patch.object(play.random, "random", lambda: 0.0):
+            self.assertEqual(self.say("what is tea?", FRIEND), ["Tea.\n*The octopus sends regards.*"])
+            self.assertEqual(play.Friends(self.folder / "friends.json").styled(FRIEND, "Mina"), "Mina, Keeper of Hearts")
+        shown, call = self.called()
+        asyncio.run(self.bot.anywhere.friend(call, mina, "", False))
+        self.assertIn("The octopus sends regards.", shown[0][0], "the owner sees what she keeps")
+        self.assertIn("forgotten", ask(OWNER, mina, False, True)[0])
+        self.assertEqual(play.Friends(self.folder / "friends.json").titles, {})
 
     def test_her_diary(self):
         self.knows("Something.")
@@ -661,9 +775,10 @@ class BotTests(Here):
             self.assertEqual(shown, [("Hands off my diary. 😤", True)])
         shown, call = self.called()
         asyncio.run(self.bot.anywhere.diary(call))
-        self.assertEqual(self.asked[-1][1], "- name2 asked me: what is an octopus?", "nothing from direct messages")
+        self.assertEqual(self.asked[-1][1], "1. name2 asked me “what is an octopus?” I looked it up.", "nothing from direct messages")
+        self.assertIn("I looked it up. *", shown[0][0])
         self.assertTrue(shown[0][1], "hidden")
-        self.assertEqual(self.bot.day.page(time.time() + 90000), "")
+        self.assertEqual(self.bot.day.page(time.time() + 90000), ([], []))
 
     def test_one_good_morning_a_day(self):
         self.connected(None)
@@ -832,6 +947,50 @@ class SmallThingsTests(Here):
         self.assertEqual((found["a"], found["b"], found["about_a"], found["about_b"]), (10, 3, "two lines", ""))
         for text in ("no", "{}", '{"a": "many", "b": 1}', '{"a": 1e999, "b": 1}', '{"a": NaN, "b": 1}'):
             self.assertIsNone(play.judged(text), text)
+
+    def test_the_diary_keeps_to_what_happened(self):
+        events, names = ["Mina asked me “x” I looked it up.", "Kai sent me a hug. ME."], ["Kai", "Mina"]
+        said = json.dumps({"1": "I did not answer.", "2": "I am keeping this one.", "end": "She will never know."})
+        page = play.diary_page(events, said, names)
+        self.assertIn("ME. *I am keeping this one.*", page)
+        self.assertNotIn("not answer", page)
+        self.assertNotIn("She", page)
+        for text in ("Mina is a menace.", "I counted 3 of them.", "", None, "x" * 200):
+            self.assertEqual(play.feeling(text, names, ("sigh",)), "sigh", text)
+        for broken in ("", "[1]", "{", '{"1": {"a": 1}}'):
+            self.assertIn(events[0], play.diary_page(events, broken, names))
+        day = play.Day()
+        for number in range(9):
+            day.add(100 + number, 5, f"Mina watered {number}." if number else "Kai sent me a flying kiss. ME.", {FRIEND: "Mina"} if number else {OWNER: "Kai"})
+        self.assertEqual((len(day.page(200)[0]), day.page(200)[0][0]), (5, "Kai sent me a flying kiss. ME."))
+        day.add(110, 5, "Kai sent Mina a hug. Not me.", {FRIEND: "Mina"})
+        self.assertNotIn("Kai sent Mina a hug. Not me.", day.about(FRIEND, 5, 200), "a title is for what somebody did themselves")
+        self.assertEqual(day.about(FRIEND, 5, 200)[-1], "Mina watered 8.")
+
+    def test_what_a_dull_line_can_get(self):
+        for line, most in (("idk", 2), ("Hello!", 2), ("...", 2), ("aaaa", 2), ("no idea lol", 2), ("Traffic.", 4), ("I was early for tomorrow.", 10), ("the task", 2)):
+            self.assertEqual(play.most_points(line, "The task"), most, line)
+
+    def test_titles_that_cannot_be_used(self):
+        good = {"number": 1, "title": "Envoy of Tea", "joke": "The kettle waves."}
+        self.assertEqual(play.title_in(json.dumps(good), ["Mina drank tea."]), ("Envoy of Tea", "Mina drank tea.", "The kettle waves."))
+        for wrong in ({"number": 0}, {"number": 7}, {"title": "x" * 80}, {"title": "Her Highness"}, {"title": "Duke of Tea"}, {"joke": "see https://x.example"}, {"joke": ""}):
+            self.assertIsNone(play.title_in(json.dumps({**good, **wrong}), ["Mina drank tea."]), wrong)
+
+    def test_the_end_of_a_story(self):
+        self.assertEqual(story.ending_in("**The Cat**\n\nIt slept."), ("The Cat", "It slept."))
+        self.assertEqual(story.ending_in("nonsense")[1], story.LAST_WORDS)
+
+    def test_a_capsule_is_no_drawer(self):
+        kept = capsule.Capsules(self.folder / "capsules.json")
+        with self.assertRaises(ValueError):
+            kept.bury(60, 0, 1, "x")
+        one = kept.bury(1000, 0, 1, "x")
+        self.assertIsNone(kept.put("ffffffff", FRIEND, "Mina", "hi"))
+        for who in range(capsule.MOST_LETTERS):
+            self.assertEqual(kept.put(one["id"], who, "n", "hi"), who + 1)
+        self.assertIsNone(kept.put(one["id"], 99, "n", "hi"))
+        self.assertEqual(len(capsule.Capsules(self.folder / "capsules.json").due(1000)), 1)
 
     def test_birthdays(self):
         for text, day in (("5 march", (3, 5)), ("March 5th, 1999", (3, 5)), ("29 february", (2, 29)), ("sept 1", (9, 1)), ("30 february", None), ("friday", None), ("5 marching", None)):
