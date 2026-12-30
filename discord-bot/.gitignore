@@ -23,3 +23,4 @@ capsules.json
 capsules.json.new
 questions.json
 questions.json.new
+*.json.broken

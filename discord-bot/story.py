@@ -5,7 +5,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from brain import read_json, write_json
+from brain import read_games, write_json
 
 MOST_LINES = 40
 TWIST_AFTER = 2  # lines of people since her last one
@@ -31,7 +31,7 @@ class Stories:
 
     def __init__(self, path: Path):
         self.path = path
-        self.kept: dict[str, list[dict[str, Any]]] = read_json(path)
+        self.kept: dict[str, list[dict[str, Any]]] = read_games(path, lambda _name, lines: lines and all(isinstance(each["text"], str) and (_name.startswith("done-") or each["name"] and each["who"] >= 0) for each in lines))
 
     def at(self, channel: int) -> list[dict[str, Any]]:
         return list(self.kept.get(str(channel), ()))
@@ -44,7 +44,7 @@ class Stories:
         self.kept = new
 
     def add(self, channel: int, who: int, name: str, text: str) -> list[dict[str, Any]]:
-        lines = [*self.at(channel), {"who": who, "name": name[:40], "text": " ".join(text.split())[:300]}]
+        lines = [*self.at(channel), {"who": who, "name": name[:40], "text": " ".join(text.split())[: 300 if who else 600]}]
         self.keep(channel, lines)
         return lines
 

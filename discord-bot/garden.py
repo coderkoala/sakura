@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from brain import read_json, write_json
+from brain import read_games, write_json
 
 FULL = 24  # waterings until it blooms
 BLOOMS = timedelta(days=3)
@@ -27,12 +27,18 @@ LEAVES_OWNER = ("It leaned towards you. So did I.", "It grew a little, just to i
 LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. You may come back tomorrow, under supervision.", "It said thank you. I am only translating.", "Not bad. {owner} still has the best watering can, but not bad.")
 
 
+def sound(place: str, tree: dict[str, Any]) -> bool:
+    if tree.get("since") or tree.get("water", 0) >= FULL:
+        date.fromisoformat(tree["since"])
+    return int(place) > 0 and tree.get("water", 0) >= 0 and isinstance(tree.get("guests", []), list) and all(int(who) and many > 0 for who, many in tree.get("by", {}).items()) and isinstance(tree.get("last", {}), dict)
+
+
 class Trees:
     """One tree for each server or conversation."""
 
     def __init__(self, path: Path):
         self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_json(path)
+        self.kept: dict[str, dict[str, Any]] = read_games(path, sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return {"water": 0, "last": {}, "by": {}, "guests": [], "bloomed": 0, "since": "", "name": "", **self.kept.get(str(place), {})}

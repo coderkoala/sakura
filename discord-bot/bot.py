@@ -31,7 +31,7 @@ import story
 import together
 import voice
 from anywhere import Anywhere
-from brain import (GAMES, JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
+from brain import (BROKEN, GAMES, JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, RECORD, THINKS, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
                    Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, thinks_for, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
@@ -50,6 +50,7 @@ YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
 SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b", re.I)  # nothing that a search engine should hear
+LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|explain|teach|remind) (?:to )?(?:me|us)\b|^do you know\b|^what do you know\b|\bfor me\b", re.I)
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
@@ -246,10 +247,10 @@ class Bot(discord.Client):
 
     # what goes on around her
 
-    def saw(self, where: tuple[Any, Any], what: str, people: list) -> None:
+    def saw(self, where: tuple[Any, Any], what: str, people: list, more: str = "") -> None:
         """For her diary and for titles: only what happened in servers. Direct messages stay out of it. `where`: server and channel."""
         if where[0] is not None:
-            self.day.add(time.time(), where[1], what, {each.id: each.display_name for each in people if each.id != self.user.id})
+            self.day.add(time.time(), where[1], what, {each.id: each.display_name for each in people if each.id != self.user.id}, more)
 
     def saw_talk(self, where: tuple[Any, Any], who: Any, question: str, answer: str) -> None:
         """What somebody said to her, and truthfully what came of it."""
@@ -285,10 +286,7 @@ class Bot(discord.Client):
     @staticmethod
     def can() -> discord.ui.View:
         """The watering can: a button that `on_interaction` knows, so it works after a restart."""
-        view = discord.ui.View(timeout=None)
-        view.add_item(discord.ui.Button(label="Water it", emoji="💧", custom_id="tree:water", style=discord.ButtonStyle.primary))
-        view.stop()
-        return view
+        return together.button("Water it", "💧", "tree:water")
 
     async def about_the_tree(self, message: discord.Message) -> bool:
         """ "Sakura, water the tree"."""
@@ -413,7 +411,8 @@ class Bot(discord.Client):
         return "\n".join([
             f"Sakura: {'connected' if self.assistant else 'not found, plain conversation only'}", f"Model: `{self.settings.model}` at {self.settings.base_url}",
             f"Internet: {'on, reading only' if kept['web'] else 'off'}. GIFs: {'on' if self.settings.giphy_key else 'off, no key'}",
-            f"Reminders of the computer: {'on' if kept['reminders'] else 'off'}. Good morning: {kept['morning'] or 'off'}. Mood: {kept['mood']}. Asking again when you ignore a reminder: {'on' if kept['nag'] else 'off'}", f"Friends: {len(self.allowlist.everybody())}, up to {self.settings.per_hour} questions an hour each"])
+            f"Reminders of the computer: {'on' if kept['reminders'] else 'off'}. Good morning: {kept['morning'] or 'off'}. Mood: {kept['mood']}. Asking again when you ignore a reminder: {'on' if kept['nag'] else 'off'}", f"Friends: {len(self.allowlist.everybody())}, up to {self.settings.per_hour} questions an hour each",
+            *([f"Damaged files that I put aside: {', '.join(BROKEN)}"] if BROKEN else [])])
 
     def speak_like(self, rest: str) -> str:
         if not rest:
@@ -533,6 +532,10 @@ class Bot(discord.Client):
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         if interaction.type is discord.InteractionType.component and (interaction.data or {}).get("custom_id") == "tree:water":
             await self.anywhere.water(interaction)
+            return
+        if interaction.type is discord.InteractionType.component and (stale := re.fullmatch(r"(duel|quiz):([0-9a-f]{8}):\w+", str((interaction.data or {}).get("custom_id") or ""))):
+            if stale[2] not in self.anywhere.live:
+                await self.anywhere.gone(interaction, stale[1])
             return
         what, which = together.named(str((interaction.data or {}).get("custom_id") or ""))
         if interaction.type is discord.InteractionType.component and what:
@@ -723,7 +726,13 @@ class Bot(discord.Client):
             return said, ""
         before = self.memory.before(conversation)
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
-        passages = [] if mine and play.OURS.search(question) and SMALL_TALK.search(question) else await self.look_up(question, before)
+        games = bool(play.OURS.search(question)) and not play.GENERAL.fullmatch(question)
+        record = self.record(message, games) if games or play.ASKS_GAMES.search(question) and not play.GENERAL.fullmatch(question) else ""
+        plain = LEADS_IN.sub("", question)
+        # The library knows nothing about "I am bored" but a page on boredom, which only makes her long-winded.
+        passages = [] if mine and SMALL_TALK.search(plain) else await self.look_up(question, before)
+        if record and (mine or games or not passages):
+            passages = [*([] if games else passages), record]
         if mine and not passages and not SMALL_TALK.search(question):
             passages = await self.look_online(question)
         answer = await self.with_passages(before, said, passages, owner, who, mine) if passages or mine else ""
@@ -743,10 +752,21 @@ class Bot(discord.Client):
         rules = f"{TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}" if mine else TO_OTHERS.format(owner=owner, who=who, passages=together)
         if mine and passages:
             rules += f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}"
+        now = datetime.now()
         if self.settings.giphy_key:
             rules += f"\n{WITH_GIFS}"
-        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(datetime.now())} {NO_GUESSES} {GAMES} {rules}")
+        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {rules}\n{NO_GUESSES}")
         return "" if not mine and re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) else answer
+
+    def record(self, message: discord.Message, sure: bool) -> str:
+        """What she saw of the games in this channel, and the titles she gave: the same for everybody, because all of it happened there."""
+        if message.guild is None:
+            return ""
+        titles = "\n".join(f"- {each['name']} has the title {each['title']}." for each in self.friends.titles.values() if each.get("name") and each["channel"] == message.channel.id)
+        seen = self.day.games(message.channel.id, time.time())
+        if not seen and not titles and not sure:
+            return ""
+        return f"[my own memory of this channel: {RECORD}]\n{seen or '- Nothing that I remember.'}\n{titles}".strip()
 
     async def nothing(self) -> tuple[str, str]:
         gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if random.random() < 0.3 else ""
@@ -787,11 +807,11 @@ class Bot(discord.Client):
             log.warning("No GIF: %s", type(exc).__name__)  # the message itself could hold the key
             return ""
 
-    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str) -> str:
+    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str, think: int = THINKS) -> str:
         """One answer. An empty one is asked for once more: some models think until there is no room left for the answer."""
         wanted = request_for(self.settings, persona, before, question)
         for _try in range(2):
-            status, body = await self.post_to_model({**wanted, **(thinks_for(self.settings) if self.limits else {})})
+            status, body = await self.post_to_model({**wanted, **(thinks_for(self.settings, think) if self.limits else {})})
             if status == 400 and self.limits:  # another server than Sakura's, which knows no such limit
                 self.limits = False
                 status, body = await self.post_to_model(wanted)

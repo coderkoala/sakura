@@ -149,15 +149,15 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
-        load("duel")
         load("together")
+        load("duel")
         load("anywhere")
         self.module = load("bot")
         self.bot = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
         self.bot._connection.user = SimpleNamespace(id=SELF)
         self.asked, self.sent, self.typed, self.says, self.press = [], [], 0, "Hello.", True
 
-        async def model(before, question, persona):
+        async def model(before, question, persona, think=0):
             self.asked.append(([each["content"] for each in before], question, persona))
             if isinstance(self.says, Exception):
                 raise self.says
@@ -504,7 +504,7 @@ class BotTests(Here):
 
     def test_a_friend_may_be_polite(self):
         self.bot.library = SimpleNamespace(look=lambda question: self.fail("no encyclopedia for this"))
-        for text in ("hi Sakura", "Sakura", "thanks Sakura! 🌸", "Sakura good night", "how are you?", "do you like me?", "who are you?"):
+        for text in ("hi Sakura", "Sakura", "thanks Sakura! 🌸", "Sakura good night", "how are you?", "do you like me?", "who are you?", "what can we play?", "I'm bored", "Sakura you are cute", "sorry!", "tell me a joke", "where is my person?"):
             [said] = self.say(text, FRIEND)
             self.assertNotIn(said, [each.format(owner="my person") for each in brain.NOTHING_FOUND], text)
         self.assertEqual(self.asked, [])
@@ -592,7 +592,7 @@ class BotTests(Here):
         self.assertIn("💧 1 of", said, "another server has its own tree")
         self.assertEqual(self.say("water the tree", FRIEND, guild=SimpleNamespace(id=4)), [], "she was not called")
 
-    def fight(self, second, lines, task="", who=OWNER, leave=None):
+    def fight(self, second, lines, task="", who=OWNER, leave=None, edit_fails=None):
         """A duel in which each of `lines` (who, text) is written in turn. Gives what was shown, and what the message became."""
         module, shown, edits, hidden = sys.modules["duel"], [], [], []
 
@@ -615,6 +615,8 @@ class BotTests(Here):
 
             async def edit(content, **more):
                 edits.append(content)
+                if edit_fails:
+                    raise edit_fails
 
             call.response.send_message, call.followup.send, call.edit_original_response = write, write, edit
             await module.fight(self.bot.anywhere, call, second, task)
@@ -657,6 +659,82 @@ class BotTests(Here):
             verdict = self.fight(SimpleNamespace(id=FRIEND, display_name="Mina"), [(OWNER, "idk"), (FRIEND, "A dragon, part time.")])[0][1][0]
         self.assertIn(f"<@{FRIEND}> wins", verdict)
         self.assertEqual(verdict.count("Profound."), 1, "a line without an idea is not praised")
+
+    def test_she_remembers_what_happened_and_nothing_else(self):
+        mina = SimpleNamespace(id=FRIEND, display_name="Mina")
+        self.bot.library = SimpleNamespace(look=lambda question: ["[wikipedia: Duel]\nA fight."])
+
+        def asks(text, who=OWNER, channel=70):
+            self.say(text, who, guild=1, channel=channel, mentions=[self.bot.user])
+            return self.asked[-1][2]
+
+        self.assertIn("Nothing that I remember", asks("who won the duel?"))
+        self.says = '{"a": 5, "b": 5, "about_a": "Fine.", "about_b": "Fine."}'
+        self.fight(mina, [(OWNER, "The cat ate my watch."), (FRIEND, "A goose had a badge.")], "excuses")
+        self.says = "Hello."
+        for who in (OWNER, FRIEND):
+            said = asks("what did Mina write in the duel?", who)
+            self.assertIn("Mina wrote: “A goose had a badge.”", said)
+            self.assertNotIn("A fight.", said)
+        self.assertNotIn("goose", asks("who won the duel?", channel=71), "what happened elsewhere is not told here")
+        self.assertIn("A fight.", asks("what is a duel?"))
+        self.bot.library = SimpleNamespace(look=lambda question: self.fail("not for the library"))
+        self.say("Sakura, I am bored", guild=1, channel=71)
+        self.knows("Something.")
+        self.assertIn("Something.", asks("can you tell me about octopuses?"))
+
+    def test_buttons_after_a_restart(self):
+        for name in ("duel:0123abcd:line", "quiz:0123abcd:2"):
+            for known in (False, True):
+                shown, call = self.called(FRIEND)
+                call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": name}
+                call.response.edit_message = mock.AsyncMock()
+                self.bot.anywhere.live = {"0123abcd"} if known else set()
+                asyncio.run(self.bot.on_interaction(call))
+                self.assertEqual(len(shown), 0 if known else 1, name)
+                self.assertEqual(call.response.edit_message.await_count, 0 if known else 1)
+
+    def test_a_duel_when_things_go_wrong(self):
+        mina = SimpleNamespace(id=FRIEND, display_name="Mina")
+        self.says = '{"a": 5, "b": 5, "about_a": "Fine.", "about_b": "Fine."}'
+        gone = self.module.discord.NotFound(SimpleNamespace(status=404, reason="x"), "deleted")
+        shown = self.fight(mina, [(OWNER, "The cat ate my watch."), (FRIEND, "A goose had a badge.")], edit_fails=gone)[0]
+        self.assertIn("goose", shown[1][0], "the verdict comes although somebody deleted the message")
+        fight = sys.modules["duel"]
+
+        async def late():
+            one = fight.Duel(self.bot, SimpleNamespace(id=OWNER), mina, "x")
+            self.bot.allowlist.revoke(FRIEND)
+            press = SimpleNamespace(user=mina, response=SimpleNamespace(send_message=mock.AsyncMock()))
+            await one.put(press, "I am still here")
+            return one.lines
+
+        self.assertEqual(asyncio.run(late()), {}, "revoked while the form was open")
+
+    def test_two_people_write_at_the_same_time(self):
+        together = self.bot.anywhere.together
+        self.says = "But it was only the moon."
+        self.bot.stories.add(70, 0, "Sakura", "Once.")
+
+        async def both():
+            await asyncio.gather(*(together.go_on(self.called(who)[1], f"{who} ran.") for who in (OWNER, FRIEND)))
+            ending = self.called()[1]
+            ending.followup.send = mock.AsyncMock()
+            late, call = self.called(FRIEND)
+            await asyncio.gather(together.story(ending, "", True, False), together.go_on(call, "Wait!"))
+            return late
+
+        shown = asyncio.run(both())
+        self.assertIn("Too late", shown[0][0])
+        self.assertEqual((len(self.asked), self.bot.stories.at(70)), (2, []), "one twist and one ending")
+
+    def test_very_long_lines_fit(self):
+        for number in range(12):
+            self.bot.stories.add(70, FRIEND if number % 3 else 0, "n" * 200, f"{number} " + "x" * 900)
+        shown, call = self.called(FRIEND)
+        asyncio.run(self.bot.anywhere.together.story(call, "", False, False))
+        self.assertLessEqual(len(shown[0][0]), 2000)
+        self.assertTrue(shown[0][0].endswith("x" * 200), "the newest line is there")
 
     def test_a_story(self):
         together, mina = self.bot.anywhere.together, "Then the soup spoke."
@@ -962,7 +1040,7 @@ class BotTests(Here):
     def test_what_discord_gets_of_the_games_is_valid(self):
         async def run():
             fight = sys.modules["duel"].Duel(self.bot, SimpleNamespace(id=OWNER), SimpleNamespace(id=FRIEND), "x" * 150)
-            return fight.to_components(), sys.modules["duel"].MyLine(fight).to_dict(), self.bot.can().to_components()
+            return fight.to_components(), sys.modules["together"].OneText("One line. Make it count", fight.task, fight.put).to_dict(), self.bot.can().to_components()
 
         buttons, form, can = asyncio.run(run())
         self.assertEqual(len(buttons[0]["components"]), 2)
@@ -1076,6 +1154,30 @@ class SmallThingsTests(Here):
         self.assertEqual(play.title_in(json.dumps(good), ["Mina drank tea."]), ("Envoy of Tea", "Mina drank tea.", "The kettle waves."))
         for wrong in ({"number": 0}, {"number": 7}, {"title": "x" * 80}, {"title": "Her Highness"}, {"title": "Duke of Tea"}, {"joke": "see https://x.example"}, {"joke": ""}):
             self.assertIsNone(play.title_in(json.dumps({**good, **wrong}), ["Mina drank tea."]), wrong)
+
+    def test_damaged_files_do_not_stop_her(self):
+        good = {
+            "garden.json": ({"5": {"water": 3, "by": {str(OWNER): 3}, "last": {}, "guests": []}}, {"6": {"water": "many"}, "7": 5, "8": {"water": 99, "since": "soon"}}, garden.Trees),
+            "stories.json": ({"5": [{"who": 0, "name": "Sakura", "text": "Once."}]}, {"6": "x", "7": [{"text": 5}], "8": [None]}, story.Stories),
+            "capsules.json": ({"aa": {"id": "aa", "at": 9, "since": 1, "channel": 5, "name": "", "letters": {}}}, {"bb": {"id": "bb"}, "cc": []}, capsule.Capsules),
+            "questions.json": ({"5": {"at": "18:00", "last": "", "ignored": 0, "message": 0, "question": "", "asked": [], "answers": {}}}, {"6": {"at": "late"}, "x": 1}, daily.Questions),
+        }
+        self.addCleanup(brain.BROKEN.clear)
+        quiet = mock.patch.object(brain.log, "warning")
+        quiet.start()
+        self.addCleanup(quiet.stop)
+        for name, (fine, bad, make) in good.items():
+            path = self.folder / name
+            for text, kept in ((json.dumps(fine), fine), (json.dumps({**fine, **bad}), fine), ("{", {}), ("[]", {})):
+                path.write_text(text)
+                self.assertEqual(make(path).kept, kept, (name, text))
+            self.assertEqual((self.folder / f"{name}.broken").read_text(), "[]", "nothing is thrown away")
+            self.assertEqual(make(path).kept, {})
+        self.assertIn("garden.json.broken", brain.BROKEN)
+        path = self.folder / "friends.json"
+        path.write_text(json.dumps({"facts": {str(FRIEND): ["is late"]}, "titles": {str(FRIEND): "Duke"}}))
+        kept = play.Friends(path)
+        self.assertEqual((kept.about(FRIEND), kept.titles), (["is late"], {}))
 
     def test_nobody_dictates_a_title(self):
         def given(title, *wrote, joke="The kettle waves.", name="Mina"):

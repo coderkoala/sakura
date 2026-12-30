@@ -1,26 +1,17 @@
 """Two people, one silly task, one line each, and a referee who is not neutral."""
 
 import asyncio
+import contextlib
 import random
+import secrets
 from typing import Any
 
 import discord
 
 import play
+from together import OneText
 
 SECONDS = 300.0  # an answer to a command can be changed for 15 minutes
-
-
-class MyLine(discord.ui.Modal, title="One line. Make it count"):
-    line = discord.ui.TextInput(label="Your line", style=discord.TextStyle.paragraph, max_length=200)
-
-    def __init__(self, duel: "Duel"):
-        super().__init__()
-        self.duel = duel
-        self.line.placeholder = duel.task[:100]
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await self.duel.put(interaction, self.line.value)
 
 
 class Duel(discord.ui.View):
@@ -32,6 +23,10 @@ class Duel(discord.ui.View):
         self.lines: dict[int, str] = {}
         self.wanted = {each.id for each in (first, second)} - {bot.user.id}
         self.declined = False
+        self.number = secrets.token_hex(4)
+        for each, what in ((self.write, "line"), (self.leave, "leave")):  # after a restart `on_interaction` knows by this name that the duel is gone
+            each.custom_id = f"duel:{self.number}:{what}"
+        self.hers: asyncio.Task[tuple[str, bool]] | None = None
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id in self.wanted and self.bot.allowlist.allows(interaction.user.id):
@@ -41,7 +36,7 @@ class Duel(discord.ui.View):
 
     @discord.ui.button(label="My line", emoji="✍️", style=discord.ButtonStyle.primary)
     async def write(self, interaction: discord.Interaction, _button: Any) -> None:
-        await interaction.response.send_modal(MyLine(self))
+        await interaction.response.send_modal(OneText("One line. Make it count", self.task, self.put))
 
     @discord.ui.button(label="No, thanks", style=discord.ButtonStyle.secondary)
     async def leave(self, interaction: discord.Interaction, _button: Any) -> None:
@@ -50,7 +45,7 @@ class Duel(discord.ui.View):
         await interaction.response.defer()
 
     async def put(self, interaction: discord.Interaction, line: str) -> None:
-        if self.is_finished():
+        if not self.bot.allowlist.allows(interaction.user.id) or self.is_finished():
             await interaction.response.send_message("Too late, the swords are put away. ⚔️", ephemeral=True)
             return
         self.lines[interaction.user.id] = " ".join(line.split())[:200]
@@ -65,7 +60,7 @@ async def referee(anywhere: Any, duel: Duel) -> tuple[str, Any]:
     bot, sides = anywhere.bot, [duel.first, duel.second]
     herself = bot.user.id
     if herself in (each.id for each in sides):
-        said, failed = await anywhere.quick(play.HER_LINE, f"The task: {duel.task}")
+        said, failed = await duel.hers if duel.hers else ("", True)
         duel.lines[herself] = "My brush broke. Pretend that this was brilliant." if failed else " ".join(said.split())[:300]
     random.shuffle(sides)  # models like the first one better
     found = None
@@ -106,25 +101,37 @@ async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, to
     styled = bot.friends.styled
     head = f"⚔️ {styled(first.id, f'<@{first.id}>')} challenges {'me' if second.id == herself else styled(second.id, f'<@{second.id}>')}!\nThe task: **{duel.task}**"
     anywhere.duels.add(here)
+    anywhere.live.add(duel.number)
+    if second.id == herself:  # she writes while the other one does, and never sees that line
+        duel.hers = asyncio.create_task(anywhere.quick(play.HER_LINE, f"The task: {duel.task}"))
     try:
         ends = int(discord.utils.utcnow().timestamp() + SECONDS)
         await interaction.response.send_message(f"{head}\nOne line each, until <t:{ends}:t>. I am the referee. I am not neutral.", view=duel,
                                                 allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[] if second.id == herself else [second]))
         await duel.wait()
         none = discord.AllowedMentions.none()
+
+        async def becomes(words: str) -> None:
+            with contextlib.suppress(discord.NotFound):  # somebody deleted the message; the duel goes on
+                await interaction.edit_original_response(content=f"{head}\n{words}", view=None, allowed_mentions=none)
+
         if duel.declined:
-            await interaction.edit_original_response(content=f"{head}\n🕊️ Called off. Nobody lost, I wrote that down.", view=None, allowed_mentions=none)
+            await becomes("🕊️ Called off. Nobody lost, I wrote that down.")
             return
         if missing := duel.wanted - set(duel.lines):
             said = "Nobody wrote a line. The swords go back into the umbrella stand." if missing == duel.wanted else f"Only <@{next(iter(duel.lines))}> wrote something: “{next(iter(duel.lines.values()))}”\nA win by default, and those I do not count."
-            await interaction.edit_original_response(content=f"{head}\n⏳ {said}", view=None, allowed_mentions=none)
+            await becomes(f"⏳ {said}")
             return
-        await interaction.edit_original_response(content=f"{head}\nBoth lines are in. The referee puts on her glasses. 👓", view=None, allowed_mentions=none)
+        await becomes("Both lines are in. The referee puts on her glasses. 👓")
         verdict, won = await referee(anywhere, duel)
         await interaction.followup.send(verdict[:2000], allowed_mentions=none)
-        bot.saw((interaction.guild_id, interaction.channel_id), f"{first.display_name} and {'I' if second.id == herself else second.display_name} fought a duel about “{duel.task}”. I was the referee. " + ("Nobody won." if won is None else f"{'I' if won.id == herself else won.display_name} won."), [first, second])
+        bot.saw((interaction.guild_id, interaction.channel_id), f"{first.display_name} and {'I' if second.id == herself else second.display_name} fought a duel about “{duel.task}”. I was the referee. " + ("Nobody won." if won is None else f"{'I' if won.id == herself else won.display_name} won."), [first, second],
+                " ".join(f"{'I' if each.id == herself else each.display_name} wrote: “{duel.lines[each.id]}”." for each in (first, second)))
     except asyncio.CancelledError:
         duel.stop()
         raise
     finally:
         anywhere.duels.discard(here)
+        anywhere.live.discard(duel.number)
+        if duel.hers:
+            duel.hers.cancel()

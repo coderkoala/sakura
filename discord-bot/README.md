@@ -120,6 +120,8 @@ Whoever gets into your Discord account can ask Sakura what you can ask her. Use 
 
 `allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json`, `garden.json`, `stories.json`, `capsules.json`, `questions.json` and `gestures.json` keep what you said with commands. Git ignores them, and `.env`. Conversations and her diary are in memory only and end with a restart. A title is kept with the thing it was given for, and that can be a question somebody asked in that channel.
 
+A damaged file of the games does not stop her: she keeps what can be read, puts the old file aside as `*.json.broken`, and `/settings` names it. A damaged `allowlist.json` does stop her, so that nobody gets in by mistake.
+
 ## When something is wrong
 
 `sakura discord log` shows what the bot says.

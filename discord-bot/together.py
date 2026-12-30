@@ -35,6 +35,9 @@ class OneText(discord.ui.Modal):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.then(interaction, self.text.value)
 
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        await interaction.client.anywhere.failed(interaction, error)
+
 
 def button(label: str, emoji: str, name: str) -> discord.ui.View:
     """A button that works after a restart too: `on_interaction` reads its name."""
@@ -104,8 +107,8 @@ class Together:
         if not lines:
             mine = not begin.strip()
             lines = stories.add(here, 0 if mine else interaction.user.id, "Sakura" if mine else interaction.user.display_name, begin if begin.strip() else random.choice(story.OPENINGS))
-        told = "\n".join(each["text"] for each in lines[-6:])
-        await interaction.response.send_message(f"📖 **Our story**, line {len(lines)}\n{'…' if len(lines) > 6 else ''}{told}"[:2000], view=self.pen(), allowed_mentions=NOBODY)
+        told = story.so_far(lines[-6:], 1800)
+        await interaction.response.send_message(f"📖 **Our story**, line {len(lines)}\n{'…' if len(lines) > 6 else ''}{told}", view=self.pen(), allowed_mentions=NOBODY)
 
     @staticmethod
     def pen() -> discord.ui.View:
@@ -131,7 +134,7 @@ class Together:
                 return
             lines = stories.add(here, who.id, who.display_name, text)
             shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}"]
-            self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} wrote a line of our story.", [who])
+            self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} wrote a line of our story.", [who], f"It was: “{lines[-1]['text'][:200]}”")
             if len(lines) < story.MOST_LINES and story.wants_twist(lines):
                 said, failed = await self.anywhere.quick(story.TWIST, story.so_far(lines))
                 lines = stories.add(here, 0, "Sakura", random.choice(story.HER_TWISTS) if failed else said)
@@ -352,7 +355,7 @@ class Together:
             if failed or (found := play.title_in(answer, seen, whom.display_name)):
                 break
         title, why, joke = found or (lambda usual: (usual[0], seen[-1], usual[1]))(random.choice(play.TITLES))
-        kept.entitle(whom.id, title, why, joke, interaction.channel_id, now)
+        kept.entitle(whom.id, whom.display_name[:40], title, why, joke, interaction.channel_id, now)
         await interaction.followup.send(f"🎖️ Kneel, <@{whom.id}>{', ' + old['title'] if old else ''}. Rise as **{title}**.\nFor the record: {why}", allowed_mentions=NOBODY)
         self.bot.saw((interaction.guild_id, interaction.channel_id), f"I gave {whom.display_name} the title {title}.", [whom])
 

@@ -4,7 +4,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from brain import read_json, write_json
+from brain import read_games, write_json
 
 MOST, MOST_LETTERS = 20, 25
 SHORTEST = 600  # seconds
@@ -13,7 +13,7 @@ SHORTEST = 600  # seconds
 class Capsules:
     def __init__(self, path: Path):
         self.path = path
-        self.kept: dict[str, dict[str, Any]] = read_json(path)
+        self.kept: dict[str, dict[str, Any]] = read_games(path, lambda name, one: one["id"] == name and one["at"] > one["since"] >= 0 and one["channel"] and isinstance(one["name"], str) and all(int(who) >= 0 and each["text"] and each["name"] for who, each in one["letters"].items()))
 
     def keep(self, new: dict[str, dict[str, Any]]) -> None:
         write_json(self.path, new)

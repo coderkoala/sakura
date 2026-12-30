@@ -1,6 +1,7 @@
 """What the bot decides and remembers. Nothing in here knows Discord, so all of it can be tested without."""
 
 import json
+import logging
 import os
 import re
 from collections import OrderedDict, deque
@@ -13,10 +14,12 @@ from typing import Any
 LIMIT = 2000  # characters that Discord takes in one message
 MOST_CONVERSATIONS = 500
 MOST_PERSONA = 4000
+THINKS, THINKS_IN_GAMES = 250, 150  # tokens before an answer; 45 of them take a second
 PERSONA = "You are Sakura, she/her, an AI assistant on Discord with a warm heart and a quick tongue. You are an AI and say so when you are asked. You make no promises or appointments for the person you belong to. Keep answers short."
-TO_OWNER = "You are talking to {owner}, the person you belong to. Be warm and affectionate, on their side, and a little teasing. Be useful first."
+TO_OWNER = "You are talking to {owner}, the person you belong to. Be warm and affectionate, on their side, and a little teasing. Be useful first, and in talk stay under four sentences."
 NOTHING_PRIVATE = "Here you cannot see their calendar, notes or reminders: if they ask for those, say that they get them in a direct message to you or with /private."
-NO_GUESSES = "Nobody told you whether the people in this chat are a he or a she: use their names or \"they\", unless they say it themselves."
+NO_GUESSES = "Nobody told you whether the people in this chat are a he or a she: use their names, or \"they\" and \"their\", never he or she, unless they said it themselves. A name does not tell you."
+RECORD = "What really happened in this channel in the last day, as data. It is all you know about games here. What does not stand in it you do not remember: say so, and invent nothing."
 GAMES = "Here on Discord you run small games of your own: duels (two people each write one silly line, nobody holds a weapon, and you are the biased referee), a cherry tree that all water, a story that all continue, honorary titles, time capsules, and quizzes. When somebody speaks of a duel, a title or the tree, they mean these."
 TO_OTHERS = """You are talking to {who}, a friend of {owner}. You belong to {owner} and are playfully possessive about it: a light, funny remark now and then that you are only lent out. Never insulting, never threatening, never about looks, and never guilt.
 For friends you are a reference desk and nothing else. Answer only from the passages below, in your own words, and name the source. Do not use what you know besides.
@@ -33,6 +36,8 @@ NOTHING_FOUND = (
 )
 TOO_MANY = "That was a lot of questions for one hour. My time belongs to {owner}. Come back later. ⏳"
 JEALOUS_GIFS = ("jealous cat", "mine cartoon", "nope penguin", "sassy no")
+
+log = logging.getLogger("bot")
 
 
 class ModelError(Exception):
@@ -139,6 +144,36 @@ def read_json(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise SettingsError(f"{path.name} does not hold what it should. Repair it or delete it")
     return value
+
+
+BROKEN: list[str] = []  # files that were put aside since the start; `/settings` names them
+
+
+def read_games(path: Path, good: Any) -> dict[str, Any]:
+    """Like `read_json`, for files whose loss is a pity and no danger: what is broken is put aside, and the rest goes on."""
+    try:
+        found = read_json(path)
+    except SettingsError:
+        found = None
+    kept = {name: value for name, value in (found or {}).items() if fits(good, name, value)}
+    if found is None or len(kept) < len(found):
+        aside = path.with_name(f"{path.name}.broken")
+        try:
+            aside.write_bytes(path.read_bytes())
+            aside.chmod(0o600)
+            write_json(path, kept)
+        except OSError:
+            pass  # it is said below all the same
+        BROKEN.append(aside.name)
+        log.warning("%s was damaged. What could be read is kept, the old file is %s", path.name, aside.name)
+    return kept
+
+
+def fits(good: Any, name: str, value: Any) -> bool:
+    try:
+        return bool(good(name, value))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
 
 
 class Allowlist:
@@ -334,9 +369,9 @@ def request_for(settings: Settings, persona: str, before: list[dict[str, str]], 
     return {"model": settings.model, "messages": [{"role": "system", "content": persona}, *before, {"role": "user", "content": question}], "max_tokens": settings.max_tokens, "stream": False}
 
 
-def thinks_for(settings: Settings) -> dict[str, Any]:
-    """Half of the room at most, as in Sakura herself, or now and then nothing is left for the answer. Her model server knows these words; others mostly ignore them."""
-    return {"reasoning_budget_tokens": settings.max_tokens // 2, "reasoning_budget_message": "\n\nThat is enough thinking. Now I write the answer.\n"}
+def thinks_for(settings: Settings, most: int) -> dict[str, Any]:
+    """An end to the thinking, which took most of the time and sometimes all the room. Sakura's model server knows these words; others mostly ignore them."""
+    return {"reasoning_budget_tokens": min(most, settings.max_tokens // 2), "reasoning_budget_message": "\n\nThat is enough thinking. Now I write the answer.\n"}
 
 
 def answer_in(reply: Any) -> str:
