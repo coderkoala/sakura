@@ -136,8 +136,8 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
     Kind("decision", "mind", "what you decided and why, to look at again", (F("why", "the reasons", required=True), F("project", "which project")), first_after="90d", done="looked at"),
     Kind("lesson", "mind", "something learned, or a mistake and what it taught", (F("lesson", "what to do next time", required=True), F("about", "a few key words")), settles=False),
     Kind("fact", "mind", "something to remember for good", (F("answer", "the answer", required=True), F("deck", "which cards it belongs to, such as biology"), F("source", "where it is from")), rule="ladder", done="answered", unit="1 when you knew it, 0 when not"),
-    Kind("exam", "mind", "an exam or test to study for, on its date. Its steps are the topics to learn, spread over the days by `review.plan`; an entry ticks one off. The brief names the topic of the day, so it needs no reminder unless the user asks for one",
-         (F("steps", "the topics", "list", True), F("minutes", "how long to study each day", "number"), F("deck", "its cards")), settles=False, needs_date=True, done="learned"),
+    Kind("exam", "mind", "an exam or test to study for, on its date. Write it down at once, also when no topics were told: they can come later. Its steps are the topics to learn, spread over the days by `review.plan`; an entry ticks one off. The brief names the topic of the day, so it needs no reminder unless the user asks for one",
+         (F("steps", "the topics, when they are known", "list"), F("minutes", "how long to study each day", "number"), F("deck", "its cards")), settles=False, needs_date=True, done="learned"),
     Kind("highlight", "mind", "a passage worth seeing again", (F("text", "the passage", required=True), F("source", "where it is from")), rule="ladder", done="seen"),
     Kind("reading", "mind", "a book, paper, article or course", (F("author", "by whom"), F("link", "address or file"), F("length", "pages or parts", "number"), F("summary", "in short")), settles=False, done="read up to", unit="page"),
     Kind("journal", "mind", "your days in your own words, written by `sakura journal`", settles=False, done="written"),
@@ -249,7 +249,9 @@ def _text(value: Any, name: str, most: int, *, required: bool = False, one_line:
 
 def step_of(item: dict[str, Any], said: str) -> int:
     """Which step of a checklist or a packing list is meant: by its number or by its words."""
-    steps, plain = item["fields"]["steps"], str(said or "").strip()
+    steps, plain = item["fields"].get("steps") or [], str(said or "").strip()
+    if not steps:
+        raise RecordError(f"{item['title']} has no topics yet, so none can be ticked off. Add them with records.edit and fields={{\"steps\": [\"...\"]}}, or log the time as a habit such as {item['title']} study")
     if re.fullmatch(r"\d+(?:\.0)?", plain) and 1 <= int(float(plain)) <= len(steps):
         return int(float(plain))
     def words(text: str) -> set[str]:
@@ -472,7 +474,7 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         out["worse"] = (change if fields.get("better", "lower").lower() != "higher" else -change) > 5
     if kind.id in STEPS:
         ticked = {int(each["value"]) for each in numbers}
-        out["steps_left"] = [f"{number}. {text}" for number, text in enumerate(fields["steps"], 1) if number not in ticked]
+        out["steps_left"] = [f"{number}. {text}" for number, text in enumerate(fields.get("steps") or [], 1) if number not in ticked]
     if kind.id == "stay":
         last = min(today, date.fromisoformat(fields["left"])) if fields.get("left") else today
         out["days_there"] = max(0, (last - date.fromisoformat(fields["arrived"])).days + 1)  # both the first and the last day count

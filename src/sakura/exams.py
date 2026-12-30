@@ -40,7 +40,7 @@ def spread(topics: list[Any], today: date, exam: date) -> list[dict[str, Any]]:
 
 def look(store: Any, exam: dict[str, Any], today: date) -> dict[str, Any]:
     """Where the owner stands with one exam, and what is for today."""
-    log, topics, day = store.log_of(exam["id"]), exam["fields"]["steps"], today.isoformat()
+    log, topics, day = store.log_of(exam["id"]), exam["fields"].get("steps") or [], today.isoformat()
     ticked = {int(each["value"]): each["on_date"] for each in reversed(log) if each["value"] is not None}
     before = {number for number, on in ticked.items() if on < day}
     end = date.fromisoformat(exam["due_on"])
@@ -70,6 +70,8 @@ def for_today(each: dict[str, Any]) -> str:
     name = f"{each['exam']} {when(each['days'])}"
     if each["days"] == 0:
         return f"{name}. You know what you know. Good luck!"
+    if not each["topics"]:
+        return f"{name}: go over your notes and cards"
     if each["today"]:
         return f"{name}: {', '.join(each['today'])}" + (f", {each['minutes']:g} minutes" if each["minutes"] else "")
     return f"{name}: " + ("go over it again" if each["done"] == each["topics"] else "done for today")
@@ -80,7 +82,7 @@ def exam_lines(output: dict[str, Any]) -> list[str]:
         return ["No exam is written down. Say: I have a chemistry exam on 20 January, with acids, salts and metals."]
     lines = []
     for each in output["exams"]:
-        lines += [for_today(each), f"  {each['done']} of {each['topics']} topics done"]
+        lines += [for_today(each), f"  {each['done']} of {each['topics']} topics done" if each["topics"] else "  Tell me its topics, and I spread them over the days."]
         for step in each["plan"]:
             first, last = date.fromisoformat(step["from"]), date.fromisoformat(step["until"])
             lines.append(f"  {first:%a %-d %b}{f' to {last:%a %-d %b}' if last > first else ''}: {step['topic']}")

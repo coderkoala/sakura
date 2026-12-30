@@ -45,6 +45,19 @@ class ExamTests(LibraryCase):
             self.assertLess(plan[-1]["until"], exam.isoformat())
             self.assertEqual(plan, sorted(plan, key=lambda each: each["from"]))
 
+    def test_an_exam_whose_topics_are_not_known_yet(self):
+        today = city_today()
+        kept = self.store.add("exam", "Biology", due=(today + timedelta(days=14)).isoformat())
+        found = e.exams(self.store, today)
+        self.assertEqual((found[0]["topics"], found[0]["today"], found[0]["plan"]), (0, [], []))
+        said = "\n".join(e.exam_lines({"exams": found}))
+        self.assertIn("go over your notes and cards", said)
+        self.assertIn("Tell me its topics", said)
+        with self.assertRaisesRegex(RecordError, "no topics yet"):
+            self.store.log(kept["id"], value="1")
+        self.store.edit(kept["id"], fields={"steps": ["Cells", "Genes"]})
+        self.assertEqual(e.exams(self.store, today)[0]["today"], ["Cells"])
+
     def test_a_missed_day_and_a_done_one(self):
         made = self.exam(["acids", "salts", "metals", "gases"], "2027-01-06")
         first = e.exams(self.store, TODAY)[0]

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "I have a biology exam on 14 January" is written down at once. Its topics can come later, and then they are spread over the days.
 - "Write a message to my landlord" is written at once, and she no longer asks first who the landlord is.
 - Friends on Discord get percentages and conversions at once.
 - What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
