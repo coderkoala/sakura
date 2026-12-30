@@ -62,7 +62,7 @@ class Trees:
             if today < date.fromisoformat(tree["since"]) + BLOOMS:
                 return {"done": False, "why": "It is in full bloom. Now you only have to look at it. 🌸"}
             tree |= {"water": 0, "by": {}, "guests": [], "since": "", "lanterns": 0}  # the petals fell, and a new stone lies in the ground
-        tree["last"], tree["by"] = {**tree["last"], me: today.isoformat()}, {**tree["by"], me: tree["by"].get(me, 0) + 1}
+        tree["last"], tree["by"] = {**{each: day for each, day in tree["last"].items() if day == today.isoformat()}, me: today.isoformat()}, {**tree["by"], me: tree["by"].get(me, 0) + 1}
         tree["water"] += 1
         left = [each for each in GUESTS if each not in tree["guests"]]
         guest = random.choice(left) if left and tree["water"] >= 7 and random.random() < 0.25 else ""
@@ -108,7 +108,7 @@ class Trees:
             grid[row][column] = "🏮"
         ground = ["🟩"] * 7 if tree["water"] else ["🟫", "🟫", "🟫", "🌰", "🟫", "🟫", "🟫"]
         best = sorted(tree["by"].items(), key=lambda each: -each[1])[:5]
-        lines = [f"**{tree['name'] or 'Our cherry tree'}**: {what}.", *("".join(row) for row in (*grid, ground)), f"💧 {min(tree['water'], FULL)} of {FULL}" + (f", bloomed {tree['bloomed']} times" if tree["bloomed"] > 1 else "")]
+        lines = [f"**{tree['name'] or 'Our cherry tree'}**: {what}.", *("".join(row) for row in (*(grid if tree["water"] >= 7 or tree["lanterns"] > 2 else grid[2:]), ground)), f"💧 {min(tree['water'], FULL)} of {FULL}" + (f", bloomed {tree['bloomed']} times" if tree["bloomed"] > 1 else "")]
         if best:
             lines.append("Gardeners: " + ", ".join(f"<@{who}> {many}" for who, many in best))
         return "\n".join(lines)

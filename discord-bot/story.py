@@ -22,7 +22,7 @@ STYLE = "Storybook illustration in watercolour, soft light"
 PEOPLE = re.compile(r"\b(?:\w*(?:man|men|woman|women|person|people)|humans?|girls?|boys?|child(?:ren)?|kids?|bab(?:y|ies)|lad(?:y|ies)|he|she|him|her|his|hers|nude|naked|portraits?|faces?|crowds?|passengers?|somebody|someone|figures?|"
                     r"\w*coats?|hats?|suits?|dress(?:es)?|cloaks?|jackets?|uniforms?|scar(?:f|ves)|gloves?|boots|shoes?|hands?|"  # clothes: the picture program puts somebody into them
                     r"mayors?|presidents?|ministers?|kings?|queens?|princes?|princess(?:es)?|actors?|actress(?:es)?|singers?|lawyers?|doctors?|nurses?|teachers?|bakers?|celebrit(?:y|ies)|\w*(?:mother|father|sister|brother)s?)\b", re.I)
-MOST_DONE = 20
+MOST_DONE = 5
 LAST_WORDS = "And if nobody has turned off the light, it is still on. The end."
 
 

@@ -2,12 +2,14 @@
 
 import re
 import secrets
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from brain import read_json, write_json
 
+KEPT = 7 * 86400  # seconds that a reminder can still be put off after it rang
 WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 PARTS = {"morning": 9, "noon": 12, "afternoon": 15, "evening": 19, "tonight": 20, "night": 21, "midnight": 24}
@@ -195,8 +197,8 @@ def understood(rest: str, now: datetime) -> tuple[datetime, dict[str, Any] | Non
     """The moment and the words of "in 10 minutes to stretch" or "to call Mina tomorrow at 9". None when no time is found at one of the two ends."""
     words = rest.split()
     for size in range(min(len(words), 9), 0, -1):
-        for time, left in ((words[:size], words[size:]), (words[-size:], words[:-size])):
-            if (found := when(" ".join(time), now)) and (left or size == len(words)):
+        for start, left in ((words[:size], words[size:]), (words[-size:], words[:-size])):
+            if (found := when(" ".join(start), now)) and (left or size == len(words)):
                 what = re.sub(r"^(?:to|about|that|of)\b\s*", "", " ".join(left), flags=re.I).strip(" ,.")
                 return *found, what
     return None
@@ -212,7 +214,7 @@ class Reminders:
         self.rang: dict[str, dict[str, Any]] = kept.get("rang") or {}
 
     def keep(self) -> None:
-        self.rang = dict(list(self.rang.items())[-50:])
+        self.rang = {which: one for which, one in list(self.rang.items())[-50:] if one["at"] > time.time() - KEPT}
         write_json(self.path, {"set": self.set, "rang": self.rang})
 
     def add(self, at: float, words: str, channel: int, people: list[int], every: dict[str, Any] | None = None) -> dict[str, Any]:

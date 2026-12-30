@@ -398,13 +398,13 @@ class Anywhere:
     async def gone(self, interaction: discord.Interaction, what: str) -> None:
         """A button of a duel or a quiz that ended with a restart."""
         await interaction.response.edit_message(view=None)
-        await interaction.followup.send(f"I was restarted in the middle of this {what}, and it is gone. Begin a new one? I will act surprised.", ephemeral=True)
+        await interaction.followup.send(f"I was restarted in the middle of this {what}, and it is gone. Begin a new one?", ephemeral=True)
 
     async def is_known(self, interaction: discord.Interaction) -> bool:
-        """The owner and approved friends: for games that reach nothing."""
+        """The owner and approved friends."""
         if self.bot.allowlist.allows(interaction.user.id):
             return True
-        await interaction.response.send_message("I only play with my person and the people they trust. 😌", ephemeral=True)
+        await interaction.response.send_message("I am only for my person and the people they trust. 😌", ephemeral=True)
         await self.bot.knocked(interaction.user, interaction.guild or interaction.guild_id, interaction.channel_id)
         return False
 
@@ -580,11 +580,7 @@ class Anywhere:
     async def asked(self, interaction: discord.Interaction, text: str, aloud: bool = False, hidden: bool = False) -> None:
         """Before other people: conversation, the libraries and the web. The calendar and the notes stay out of it."""
         bot, mine = self.bot, self.is_owner(interaction)
-        if not bot.allowlist.allows(interaction.user.id):
-            await interaction.response.send_message("I only talk to my person and the people they trust. 😌", ephemeral=True)
-            await bot.knocked(interaction.user, interaction.guild or interaction.guild_id, interaction.channel_id)
-            return
-        if not await self.may_ask(interaction):
+        if not await self.is_known(interaction) or not await self.may_ask(interaction):
             return
         await interaction.response.defer(thinking=True, ephemeral=hidden)
         # What only one person sees must not come back in an answer that everybody sees.

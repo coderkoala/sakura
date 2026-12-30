@@ -33,7 +33,7 @@ import together
 import voice
 import year
 from anywhere import Anywhere
-from brain import (BROKEN, GAMES, JEALOUS_GIFS, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, RECORD, THINKS, THINKS_IN_BANTER, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
+from brain import (BROKEN, GAMES, JEALOUS_GIFS, LENT, NO_GUESSES, NOTHING_FOUND, NOTHING_PRIVATE, RECORD, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TO_OTHERS, TO_OWNER, TOO_MANY, WITH_GIFS, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError,
                    Turns, answer_in, clock, days, gif_in, pieces, request_for, take_gif, thinks_for, user_id, wanted_gif)
 
 HERE = Path(__file__).resolve().parent
@@ -58,14 +58,17 @@ FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|i
 NEW_YEAR = re.compile(r"\W*(?:(?:(?:a )?(?:very )?(?:happy|merry|good) )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{4})(?:,? (?:everybody|everyone|all|to (?:you|all|us|everybody|everyone)(?: all)?|\d{4}))*\W*", re.I)
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
-HELP = """**Talk.** Here in direct messages just write. In a server say my name, tag me or reply; anywhere else `/sakura`. `/private` has your calendar and notes, and only you see it. "vm" in a message: I answer with my voice
+HELP = """**Talk.** In direct messages just write. In a server say my name; anywhere else `/sakura`, or `/private` with your calendar. "vm": I use my voice
 **Remember.** "remind me in 10 minutes to stretch" or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
 **Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`. Quick: `/decide`, `/roll`, `/ask8`
 **For somebody.** `/kiss`, `/gesture`, `/tease`, `/friend` (what I know about them), `/draw`
 **Read for you.** `/catchup`, or right-click a message, Apps: translate, draft a reply, save, remind
 **Only mine.** `/diary`. No.
-**Set me up.** `/settings` and `/mood`. Written: `!approve @friend`, `!revoke`, `!allowed` · in this channel `!listen` or `!quiet`, `!question 18:00` or `off`, `!assistant on` or `off` · `!web`, `!reminders`, `!morning 07:30` · `!persona` · `!teach hug https://...`, `!gestures` · `!clear` · `!status`
-What your friends see: `!help friends`"""
+**Set me up.** `/settings`, `/mood`, `!approve @friend`. The rest: `!help setup`, `!help friends`"""
+HELP_SETUP = """**People:** `!approve @friend`, `!revoke`, `!allowed`
+**This channel:** `!listen` or `!quiet`, `!question 18:00`, `!assistant on`
+**Me:** `!persona`, `!teach hug https://...`, `!gestures`, `!clear`
+**The rest:** `!web`, `!reminders`, `!morning 07:30`, `!status`"""
 log = logging.getLogger("bot")
 
 
@@ -225,7 +228,7 @@ class Bot(discord.Client):
             else:
                 known = getattr(guild, "name", None)
                 where = "in a private chat" if guild is None else f"in <#{channel}>" + (f" on {knocks.plain(known)}" if known else "")
-                words, view = f"🚪 {knocks.plain(who.display_name)} (<@{who.id}>, account {knocks.plain(who.name)}, ID `{who.id}`) called me {where}. They are not on my list, so I said nothing. Shall I answer them from now on?", self.let_them(who.id)
+                words, view = f"🚪 {knocks.plain(who.display_name)} (<@{who.id}>, account {knocks.plain(who.name)}, ID `{who.id}`) called me {where}. They are not on my list, so I said nothing. Shall I answer them?", self.let_them(who.id)
             await self.to_owner(words, **({"view": view} if view else {}), allowed_mentions=discord.AllowedMentions.none(), silent=self.focus is not None)
         except (discord.HTTPException, OSError) as exc:
             log.warning("I could not tell you that somebody called me: %s. `!allowed` shows who.", exc)
@@ -244,7 +247,7 @@ class Bot(discord.Client):
             return
         try:
             if yes:
-                said = f"{self.let_in('approve', str(who))} They know nothing of it yet: tell them to say my name again, and I welcome them."
+                said = f"{self.let_in('approve', str(who))} Tell them to say my name again."
             elif self.allowlist.allows(who):
                 said = "They are on my list already. `!revoke` takes them off it."
             else:
@@ -347,7 +350,7 @@ class Bot(discord.Client):
         elif play.ODD.search(question) or play.personal(question, self.settings.owner_name):
             what = f"{name} asked me {asked} I gave my opinion."
         elif self.is_talk(question):
-            what = f"{name} told me {asked}"
+            what = f"{name} told me something, and I listened."  # what they told is nothing for a diary
         else:
             what = f"{name} asked me {asked} I looked it up."
         self.saw(where, what, [who])
@@ -372,28 +375,28 @@ class Bot(discord.Client):
     def petal(self, who: int) -> str:
         """A small prophecy for whoever waters the tree, once a day. She notices when it comes true."""
         said = self.day.petal(who, time.time(), who == self.settings.owner)
-        return f"🌸 A petal lands on your hand. It says: *{said}*" if said else ""
+        return f"🌸 Your petal says: *{said}*" if said else ""
 
     def came_true(self, who: int, kind: str) -> str:
         if not (said := self.day.came_true(who, kind, time.time())):
             return ""
         self.friends.count("true", who)
-        return f"\n-# The petal said: “{said}” {random.choice(play.FULFILLED)}"
+        return f"\n-# 🔮 “{said}” {random.choice(play.FULFILLED)}"
 
     def halves(self, place: int, who: int) -> str:
         """Two people who water the tree on the same day can get one petal together. It comes true when they do something together."""
         others = [each for each in self.trees.today(place, datetime.now().date()) if self.allowlist.allows(each)]
         if not (found := self.day.halves(who, others, place, time.time())):
             return ""
-        return f"🌸 One petal, torn in two. <@{found[0]}> and <@{who}>, your halves fit: *{found[1]}*\n-# It only works together: fight a `/duel` with each other, or each write a line of our `/story`, before this time tomorrow. I will be watching. Jealously."
+        return f"🌸 One petal, torn in two, for <@{found[0]}> and <@{who}>: *{found[1]}*\n-# Fight a `/duel` with each other, or each write a line of our `/story` within a day, and it comes true."
 
     def fits(self, place: int, people: set[int], wrote: bool = False) -> str:
         if not (one := self.day.fits(place, people, time.time(), wrote)):
             return ""
         for each in one["who"]:
             self.friends.count("true", each)
-        hung = " A lantern hangs in our tree for you two. 🏮" if self.trees.lantern(place) else ""
-        return f"\n-# The two halves said: “{one['text']}” {random.choice(play.FULFILLED)}{hung}"
+        hung = " 🏮 A lantern for you two in our tree." if self.trees.lantern(place) else ""
+        return f"\n-# 🔮 “{one['text']}” {random.choice(play.FULFILLED)}{hung}"
 
     def can(self, place: int) -> discord.ui.View:
         """The watering can: a button that `on_interaction` knows, so it works after a restart."""
@@ -412,7 +415,7 @@ class Bot(discord.Client):
         if words:
             await message.channel.send(words, view=view)
         else:
-            await message.channel.send("Happy new year to you too! 🎆 Call me on 31 December or on the first of January, then there is a fire and a tree full of wishes.")
+            await message.channel.send("Happy new year to you too! 🎆 On 31 December I light a fire, and on 1 January I hang up wishes. Call me then.")
         return True
 
     async def about_the_tree(self, message: discord.Message) -> bool:
@@ -474,7 +477,7 @@ class Bot(discord.Client):
             return f"Nothing has changed: {exc}."
         except OSError as exc:
             return f"Nothing has changed: it could not be written down ({exc.strerror})."
-        return play.HELP_FRIENDS.format(owner=self.settings.owner_name) if rest.lower().startswith("friend") else HELP
+        return play.HELP_FRIENDS.format(owner=self.settings.owner_name) if rest.lower().startswith("friend") else HELP_SETUP if rest.lower().startswith("set") else HELP
 
     def help_for(self, who: int) -> str:
         return HELP if who == self.settings.owner else play.HELP_FRIENDS.format(owner=self.settings.owner_name)
@@ -497,6 +500,7 @@ class Bot(discord.Client):
             return "`!clear` forgets the conversation here, `!clear all` every one."
         which = None if rest else conversation
         self.memory.clear(which)
+        self.last = {} if rest else {each: said for each, said in self.last.items() if each != conversation}
         if rest:
             self.day.clear()
         if self.assistant is not None:
@@ -676,23 +680,23 @@ class Bot(discord.Client):
         return view
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:
-        if interaction.type is discord.InteractionType.component and (interaction.data or {}).get("custom_id") == "tree:water":
-            await self.anywhere.water(interaction)
+        if interaction.type is not discord.InteractionType.component:
             return
-        if interaction.type is discord.InteractionType.component and (stale := re.fullmatch(r"(duel|quiz):([0-9a-f]{8}):\w+", str((interaction.data or {}).get("custom_id") or ""))):
+        pressed, games = str((interaction.data or {}).get("custom_id") or ""), self.anywhere.together
+        if stale := re.fullmatch(r"(duel|quiz):([0-9a-f]{8}):\w+", pressed):
             if stale[2] not in self.anywhere.live:
-                await self.anywhere.gone(interaction, stale[1])
+                await self.anywhere.gone(interaction, "duel" if stale[1] == "duel" else "game")
             return
-        what, which = together.named(str((interaction.data or {}).get("custom_id") or ""))
-        if interaction.type is discord.InteractionType.component and what:
-            games = self.anywhere.together
-            await {"story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction), "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "tree": lambda: games.tree_picture(interaction)}.get(what, lambda: games.new_year(interaction, what))()
+        what, which = together.named(pressed)
+        if what:
+            then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
+                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which)}
+            await then.get(what, lambda: games.new_year(interaction, what))()
             return
-        if interaction.type is discord.InteractionType.component and (knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", str((interaction.data or {}).get("custom_id") or ""))):
+        if knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):
             await self.answer_knock(interaction, int(knock[1]), knock[2] == "yes")
             return
-        match = re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", str((interaction.data or {}).get("custom_id") or ""))
-        if interaction.type is not discord.InteractionType.component or match is None:
+        if (match := re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", pressed)) is None:
             return
         old = self.pings.rang.get(match[1])
         if interaction.user.id != self.settings.owner and interaction.user.id not in (old or {}).get("people", ()):
@@ -883,6 +887,8 @@ class Bot(discord.Client):
             if said := await self.banter(question):
                 return said, ""
         before = self.memory.before(conversation)
+        if not mine and len(question.split()) > 3 and not POINTS_BACK.search(question):
+            before = []  # a new question: what was said before only takes time, and confuses her
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
         games = bool(play.OURS.search(question)) and not play.GENERAL.fullmatch(question)
         record = self.record(message, games) if games or play.ASKS_GAMES.search(question) and not play.GENERAL.fullmatch(question) else ""
@@ -908,15 +914,14 @@ class Bot(discord.Client):
 
     async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, who: str, mine: bool) -> str:
         """Empty when it is for a friend and the passages do not say it."""
-        together = "\n\n".join(passages)
-        rules = f"{TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}" if mine else TO_OTHERS.format(owner=owner, who=who, passages=together)
-        if mine and passages:
-            rules += f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}"
-        now = datetime.now()
-        if self.settings.giphy_key:
-            rules += f"\n{WITH_GIFS}"
-        answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {rules}\n{NO_GUESSES}")
-        return "" if not mine and re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) else answer
+        together, now = "\n\n".join(passages), datetime.now()
+        gifs = f"\n{WITH_GIFS}" if self.settings.giphy_key else ""
+        if mine:
+            library = f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}" if passages else ""
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{library}{gifs}\n{NO_GUESSES}")
+        else:  # what is always the same comes first: the model server reads it only once
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {LENT.format(owner=owner) if random.random() < 0.2 else ''}\n\n{together}", THINKS_FOR_FRIENDS)
+        return "" if not mine and (re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
 
     def record(self, message: discord.Message, sure: bool) -> str:
         """What she saw of the games in this channel, and the titles she gave: the same for everybody, because all of it happened there."""

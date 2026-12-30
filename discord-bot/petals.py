@@ -70,7 +70,7 @@ class Word(discord.ui.View):
             await self.end(interaction, random.choice(LOST))
         else:
             right = said in self.word
-            self.last = f"{who}: {said.upper()}. " + (f"Yes, {self.word.count(said)} of them." if right else "No. A petal falls.")
+            self.last = f"{who}: {said.upper()}. " + ((f"Yes, {many} of them." if (many := self.word.count(said)) > 1 else "Yes!") if right else "No. A petal falls.")
             await interaction.response.edit_message(content=self.show(), view=self, allowed_mentions=NOBODY)
 
     async def end(self, interaction: discord.Interaction, words: str, winner: Any = None) -> None:

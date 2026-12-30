@@ -15,7 +15,7 @@ PASSAGES = 4
 NUMBERED = 1_000_000_000  # from here on a number is that of an article: its passages have the last three digits
 WHY = re.compile(r"\W*(?:why|how come|how (?:do|does|did|can)|what makes)\b", re.I)
 EMPTY = frozenset("a an the why how come what makes make made do does did can could is are was were be it its of in on to for from and or so when if we i you us me they them their our your my people always sometimes really get gets like work works have has need there that this not".split())
-ALSO = {"cry": "tears?", "sing": "songs?|birdsong", "leaves": "leaf", "planes": "air(?:planes?|craft)", "twinkle": "scintillation"}  # what an article calls it
+ALSO = {"cry": "tears?", "sing": "songs?", "leaves": "leaf", "planes": "air(?:planes?|craft)"}  # what an article calls it
 
 
 def _like(word: str) -> str:
@@ -36,49 +36,33 @@ class Library:
 
     def look(self, question: str) -> list[str]:
         """Passages that speak of it, each with where it is from. Empty when nothing does."""
-        sure = self.from_reference(question, self.reference)
-        found = [f"[{each['set']}: {each['title']}]\n{each['snippet']}" for each in sure]
-        if WHY.match(question) and (deep := self.deeper(question)):
-            return [deep, *(each for each in found[:1] if each.partition("\n")[0] != deep.partition("\n")[0])]
-        if sure:
-            return [*found, *self.beginning(sure[0])]
-        if not re.search(r"\w{3}", question):
-            return []
-        return [f"[{each['set']}: {each['title']}]\n{each['text'][:1200]}" for each in self.reference.search(question, "", PASSAGES) if each.get("named")]
-
-    def deeper(self, question: str) -> str:
-        """The section that speaks most of what is asked. The search prefers the beginning of an article, and there "why do cats purr" finds the cat, but not the purring, which has its own section further down."""
+        why = WHY.match(question)
+        found = self.from_reference(question, self.reference)
+        if not found and re.search(r"\w{3}", question):
+            found = [{**each, "snippet": each["text"][:1200]} for each in self.reference.search(question, "", PASSAGES) if each.get("named")]
+        said = [f"[{each['set']}: {each['title']}]\n{each['snippet']}" for each in found if not (why and each["set"] == "travel")]  # a guide knows where, not why
+        if not why:
+            return said
         asked = [word for word in dict.fromkeys(re.findall(r"[^\W\d_]+", question.lower())) if word not in EMPTY]
-        best: tuple[Any, str] = ((), "")
-        for each in self.reference.search(question, "", 6) if len(asked) > 1 else ():
-            if not each.get("named") or each["id"] < NUMBERED or each["set"] == "travel":  # manuals are not made of articles, and a guide knows where, not why
-                continue
-            title = str(each["title"]).lower()
-            rest = [word for word in asked if not re.search(_like(word), title)]
-            try:
-                text = self.reference.page(each["id"] - each["id"] % 1000, 200_000)["text"] if rest else ""
-            except Exception:  # not every library numbers them like this
-                continue
-            for part in re.split(r"\n(?=## )", text):
-                spoken = [len(re.findall(_like(word), part, re.I)) for word in rest]
-                heading = part.partition("\n")[0]
-                score = sum(map(bool, spoken)), sum(min(many, 4) for many in spoken) + 3 * sum(bool(re.search(_like(word), heading, re.I)) for word in rest)
-                if score[0] and score[1] > 1 and (not best[0] or score > best[0]):
-                    first = min(found.start() for word in rest if (found := re.search(_like(word), part, re.I)))
-                    begin = max(0, part.rfind("\n", 0, max(0, first - 300)))  # a long section is cut where it gets to the point
-                    best = score, f"[{each['set']}: {each['title']}, {heading.strip('# ')}]\n{part[begin:begin + 1500].strip()}"
-        return best[1]
+        if best := self.section(question, asked):
+            said = [best, *(each for each in said[:1] if each.partition("\n")[0] != best.partition("\n")[0])]
+        everything = "\n".join(said)
+        return said if sum(not re.search(_like(word), everything, re.I) for word in asked) <= len(asked) // 3 else []  # cats, but no word of boxes: no need to ask the model
 
-    def beginning(self, one: dict[str, Any]) -> list[str]:
-        """How the article of a passage begins. The best passage about "how old is the universe" may be one on hadrons, and the first lines of the article say it."""
-        first = one["id"] - one["id"] % 1000  # the passages of an article are numbered from here
-        if one["id"] == first:
-            return []
-        try:
-            page = self.reference.page(first, 1500)
-        except Exception:  # not every library numbers them like this
-            return []
-        return [f"[{page['set']}: {page['title']}]\n{page['text'][:1500]}"] if page["set"] == one["set"] and str(one["title"]).startswith(str(page["title"])) else []
+    def section(self, question: str, asked: list[str]) -> str:
+        """The part of an article that speaks most of what is asked: of "why is the sky blue", what the article on blue says about the sky."""
+        best: tuple[int, str] = (1, "")
+        for each in self.reference.search(question, "", 6):
+            rest = [word for word in asked if not re.search(_like(word), each["title"], re.I)]
+            if not rest or not each.get("named") or each["id"] < NUMBERED or each["set"] == "travel":
+                continue
+            for part in re.split(r"\n(?=## )", self.reference.page(each["id"] - each["id"] % 1000, 200_000)["text"]):
+                heading, places = part.partition("\n")[0].strip("# "), [[found.start() for found in re.finditer(_like(word), part, re.I)] for word in rest]
+                score = 100 * sum(map(bool, places)) + sum(min(len(each), 4) for each in places) + 3 * sum(bool(re.search(_like(word), heading, re.I)) for word in rest) if any(places) else 0
+                if score > max(best[0], 101):  # said more than once
+                    begin = max(0, part.rfind("\n", 0, max(0, min(each[0] for each in places if each) - 300)))  # a long one is cut where it gets to the point
+                    best = score, f"[{each['set']}: {each['title']}, {heading}]\n{part[begin:begin + 1500].strip()}"
+        return best[1]
 
 
 class Web:

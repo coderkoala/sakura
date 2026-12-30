@@ -56,10 +56,10 @@ class Turns:
             grown = f"\n🌸 Our tree has {tree['water']} watering{'' if tree['water'] == 1 else 's'}" + (f" and has bloomed {tree['bloomed']} time{'' if tree['bloomed'] == 1 else 's'}." if tree["bloomed"] else ".") if tree["water"] else ""
             many = one["burned"].get(str(today.year), 0)
             fire = f"\n{'🔥' * min(many, 10)} {many} thing{'' if many == 1 else 's'} will not come along." if many else ""
-            wished = f"\n**On the first of January you hung these in the tree:**{hung}\nWell?" if hung else ""
-            return f"🎆 **The last day of {today.year}.** The new year comes <t:{midnight}:R>.{grown}{wished}\n\nIs there something that shall stay in the old year? Write it down, and I burn it. I show it to nobody and keep nothing of it.{fire}"
+            wished = f"\n**On the first of January you hung these in the tree:**{hung}" if hung else ""
+            return f"🎆 **The last day of {today.year}.** The new year comes <t:{midnight}:R>.{grown}{wished}\n\nWhat shall stay in the old year? Write it down, and I burn it. Nobody sees it, and I keep nothing.{fire}"
         if when == "first":
             many = one["burned"].get(str(today.year - 1), 0)
             left = f" {many} thing{'' if many == 1 else 's'} stayed behind in the fire. I checked, nothing followed us." if many else ""
-            return f"🌅 **Happy {today.year}!**{left}\n\nWhat do you wish for? One line. I hang it in the tree where everybody here can read it, and on 31 December I show it to you again.{hung}"
+            return f"🌅 **Happy {today.year}!**{left}\n\nWhat do you wish for? I hang it in our tree, where everybody here can read it, and show it again on 31 December.{hung}"
         return ""

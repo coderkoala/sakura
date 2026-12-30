@@ -272,7 +272,7 @@ class Together:
             return
         place, now = interaction.guild_id or interaction.channel_id, year.phase(datetime.now().date())
         if not now or what == "year:burn" and now != "last" or what == "year:wish" and now != "first":
-            await interaction.response.send_message("That fire is out, and the old year with it. Say: Sakura, happy new year!" if now == "first" else "This is not the day for it. I will be here for the next one: 31 December for the fire, the first of January for the wishes. 🎆", ephemeral=True)
+            await interaction.response.send_message("That fire is out, and the old year with it. Say: Sakura, happy new year!" if now == "first" else "Too late, or too early. The fire is on 31 December, the wishes are on 1 January. 🎆", ephemeral=True)
             return
         if what == "year:show":
             words, view = self.turn(place)
@@ -420,5 +420,8 @@ class Together:
 
 def named(custom_id: str) -> tuple[str, str]:
     """What a button of this file is for, and which one it means."""
-    match = re.fullmatch(r"(story):add|(daily):answer|(tree):draw|(year):(?:show|burn|wish)|(capsule|cover):([0-9a-f]{8})", custom_id)
-    return (match[1] or match[2] or match[3] or (match[4] and custom_id) or match[5], match[6] or "") if match else ("", "")
+    if match := re.fullmatch(r"(capsule|cover):([0-9a-f]{8})", custom_id):
+        return match[1], match[2]
+    if re.fullmatch(r"tree:(?:draw|water)|year:(?:show|burn|wish)", custom_id):
+        return custom_id, ""
+    return {"story:add": "story", "daily:answer": "daily"}.get(custom_id, ""), ""

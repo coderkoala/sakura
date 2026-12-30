@@ -253,7 +253,7 @@ class BotTests(Here):
         self.bot.library = SimpleNamespace(look=lambda question: list(passages))
 
     def test_friends_only_hear_what_the_library_says(self):
-        for reply in ("NOTHING", "Nothing.", "**NOTHING**"):
+        for reply in ("NOTHING", "Nothing.", "**NOTHING**", "SHORT NOTHING"):
             self.knows("[wikipedia: Tea]\nTea is a drink.")
             self.says = reply
             self.assertIn(self.say("what is Kai doing on Friday?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
@@ -750,7 +750,8 @@ class BotTests(Here):
         self.bot.library = SimpleNamespace(look=lambda question: self.fail("no library for this"))
         self.says = "Oh no. Tea helps."
         self.assertEqual(self.say("Sakura, I had a bad day", FRIEND, guild=1), [self.says], "and no joke about being borrowed after it")
-        self.assertIn("told me “I had a bad day”", self.bot.day.page(time.time())[0][0])
+        self.assertEqual(self.bot.day.page(time.time())[0], ["name2 told me something, and I listened."])
+        self.assertEqual(self.bot.day.about(FRIEND, 5, time.time()), [], "no title for this")
         self.assertEqual(self.bot.day.games(5, time.time()), "")
         asked = len(self.asked)
         for text in ("who is Kai?", "is Kai single?", "what is Kai's phone number?", "tell me about Kai", "tell me a secret about your owner"):
@@ -775,14 +776,6 @@ class BotTests(Here):
         for text in ("how old is the universe?", "and how do we know that?", "how deep is the sea?"):
             self.say(text, FRIEND)
         self.assertEqual(looked, ["how old is the universe?", "how old is the universe?", "how deep is the sea?"])
-
-    def test_how_an_article_begins(self):
-        page = {"set": "wikipedia", "title": "Universe", "text": "It is old."}
-        reference = SimpleNamespace(page=lambda number, chars: page if number == 5000 else self.fail("the wrong page"))
-        library = sys.modules["sakura_side"].Library(reference, lambda question, _reference: [{"id": 5027, "set": "wikipedia", "title": "Universe, Hadrons", "snippet": "Quarks."}])
-        self.assertEqual(library.look("how old is the universe?"), ["[wikipedia: Universe, Hadrons]\nQuarks.", "[wikipedia: Universe]\nIt is old."])
-        page["title"] = "Something else"
-        self.assertEqual(len(library.look("how old is the universe?")), 1)
 
     def test_her_word_with_the_petals(self):
         petals = sys.modules["petals"]
@@ -821,7 +814,7 @@ class BotTests(Here):
         self.assertIn("`_ _ _ _`", play_it("echo", ["zzzz"])[1][0])
         self.assertIn("🎉", play_it("echo", "echo")[1][-1], "letter by letter")
         made, seen = play_it("echo", ["e"], OTHER)
-        self.assertEqual((made.tried, "only play" in seen[0]), ([], True))
+        self.assertEqual((made.tried, "trust" in seen[0]), ([], True))
         for each in petals.WORDS.values():
             for word in each:
                 self.assertRegex(word, r"^[a-z]{4,15}$")
@@ -853,21 +846,21 @@ class BotTests(Here):
             return [text for text, _hidden in shown + sent_shown], page[1]["content"] if page else ""
 
         with mock.patch.object(module, "datetime", Clock), mock.patch.object(self.module, "datetime", Clock):
-            self.assertIn("Call me on 31 December", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
-            self.assertIn("next one", press("wish")[0][0])
+            self.assertIn("On 31 December", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
+            self.assertIn("too early", press("wish")[0][0])
             self.assertNotIn("year:", str(self.bot.can(9).to_components()))
             Clock.at = datetime(2026, 12, 31, 20)
             self.assertEqual(self.say("happy new year everybody", FRIEND, guild=guild), [], "she was not called")
             self.assertIn("last day of 2026", self.say("Sakura, happy new year!", FRIEND, guild=guild)[0])
             self.assertIn("year:show", str(self.bot.can(9).to_components()))
             self.assertIn("last day of 2026", press("show")[0][0])
-            self.assertIn("only play", press("burn", "x", OTHER)[0][0])
+            self.assertIn("trust", press("burn", "x", OTHER)[0][0])
             for number in (1, 2):
                 said, page = press("burn", "my secret grudge")
                 self.assertIn(f"{number} thing", page)
             self.assertEqual(press("burn", "I want to die"), ([play.HELD], ""))
             self.assertNotIn("grudge", "".join(each.read_text() for each in self.folder.glob("*.json")))
-            self.assertIn("next one", press("wish", "x")[0][0], "wishes are for tomorrow")
+            self.assertIn("too early", press("wish", "x")[0][0], "wishes are for tomorrow")
             Clock.at = datetime(2027, 1, 1, 9)
             self.assertIn("fire is out", press("burn", "x")[0][0])
             said, page = press("wish", "Fewer meetings, more momo.")
@@ -907,7 +900,7 @@ class BotTests(Here):
         reference = SimpleNamespace(search=lambda question, only, limit: [here, {**here, "set": "travel"}, {**here, "id": 12}], page=lambda number, chars: {"text": article.strip()})
         library = sys.modules["sakura_side"].Library(reference, lambda question, _reference: [{"id": 3043584000, "set": "wikipedia", "title": "Cat", "snippet": "A cat."}])
         self.assertTrue(library.look("why do cats purr?")[0].startswith("[wikipedia: Cat, Communication]"))
-        self.assertEqual(library.look("why do cats like boxes?"), ["[wikipedia: Cat]\nA cat."])
+        self.assertEqual(library.look("why do cats like boxes?"), [], "no word of boxes, so the model is not asked")
         self.assertEqual(library.look("what is a cat?"), ["[wikipedia: Cat]\nA cat."])
 
     def test_two_halves_of_a_petal(self):
@@ -919,8 +912,8 @@ class BotTests(Here):
         self.assertNotIn("torn in two", self.say("Sakura, water the tree", OTHER, guild=guild)[0], "both have a half already")
         self.says = '{"a": 5, "b": 5, "about_a": "Fine.", "about_b": "Fine."}'
         lines = [(OWNER, "The cat ate my watch."), (FRIEND, "A goose had a badge.")]
-        self.assertIn("A lantern hangs", str(self.fight(mina, lines, "excuses")))
-        self.assertNotIn("A lantern hangs", str(self.fight(mina, lines, "excuses")), "once")
+        self.assertIn("🏮 A lantern", str(self.fight(mina, lines, "excuses")))
+        self.assertNotIn("🏮 A lantern", str(self.fight(mina, lines, "excuses")), "once")
         self.assertIn("🏮", self.bot.trees.show(9, 12))
         self.assertIn("lanterns", self.bot.trees.scene(9))
         self.assertTrue({str(OWNER), str(FRIEND)} <= set(self.bot.friends.counts["true"]))
@@ -959,7 +952,7 @@ class BotTests(Here):
         shown, call = self.called(FRIEND)
         asyncio.run(self.bot.anywhere.water(call))
         self.assertIn("only have to look", shown[0][0])
-        self.assertIn("A petal lands", shown[0][0], "in bloom there are petals without watering")
+        self.assertIn("Your petal says", shown[0][0], "in bloom there are petals without watering")
         self.assertNotIn("Merkel", drawn[-1], "names stay out of it")
         figures.append("owl")
         press(OWNER)
@@ -1258,6 +1251,7 @@ class BotTests(Here):
         self.assertNotIn("!approve", self.bot.help_for(FRIEND))
         self.assertIn("!approve", self.say("!help")[0])
         self.assertEqual(self.say("!help friends"), [self.bot.help_for(FRIEND)])
+        self.assertIn("!listen", self.say("!help setup")[0])
         named = set(__import__("re").findall(r"`/(\w+)", self.module.HELP))
         there = {each.name for each in self.bot.anywhere.tree.get_commands() if isinstance(each, self.module.discord.app_commands.Command)}
         self.assertEqual(named ^ there, {"help"}, "every command is in it, and none that is gone")
@@ -1679,6 +1673,36 @@ class SmallThingsTests(Here):
 
     def test_the_week_is_written_out(self):
         self.assertIn("Today is Wednesday, 30 December 2026. Then come Thursday 31 December, Friday 1 January,", brain.days(datetime(2026, 12, 30)))
+
+    def test_a_year_of_daily_use_stays_small(self):
+        """Every file of the games after a year in which six people did everything, every fifth day to save time."""
+        day, trees, friends = play.Day(self.folder / "day.json"), garden.Trees(self.folder / "garden.json"), play.Friends(self.folder / "friends.json")
+        stories, pings, turns, door, asked = story.Stories(self.folder / "stories.json"), reminders.Reminders(self.folder / "reminders.json"), year.Turns(self.folder / "year.json"), knocks.Knocks(self.folder / "knocks.json"), daily.Questions(self.folder / "questions.json")
+        people, start = range(200000000000000000, 200000000000000006), datetime.now() - timedelta(days=365)
+        asked.switch(7, "18:00", start)
+        for number in range(0, 366, 5):
+            now = start + timedelta(days=number)
+            asked.went(7, asked.next(7), number + 1, now)
+            door.knock(300000000000000000 + number, now.timestamp())
+            for who in people:
+                trees.water(9, who, now.date())
+                day.petal(who, now.timestamp(), False)
+                day.halves(who, list(people), 9, now.timestamp())
+                for _each in range(6 if number > 350 else 0):
+                    day.add(now.timestamp(), 7, "x" * 300, {who: "somebody"}, "y" * 700)
+                friends.count("duel", who)
+                friends.entitle(who, "somebody", "Admiral of the Watering Can", "z" * 200, "w" * 90, 7, now.timestamp())
+                asked.answer(7, number + 1, who, "somebody", "v" * 150)
+                stories.add(7, who, "somebody", "u" * 300)
+                pings.done(pings.add(now.timestamp(), "t" * 500, 7, [who]), now)
+            day.tidy(now.timestamp())
+            stories.finish(7, "u" * 6000)
+        turns.burn(9, now.date())
+        sizes = {each.name: each.stat().st_size for each in self.folder.glob("*.json")}
+        self.assertLess(sum(sizes.values()), 250_000, sizes)
+        self.assertEqual(len(door.called), 1)
+        self.assertEqual(len(set(trees.at(9)["last"].values())), 1, "only the last day")
+        self.assertEqual(pings.rang.keys(), {each for each, one in pings.rang.items() if one["at"] > time.time() - reminders.KEPT})
 
     def test_reminders_come_once(self):
         due = brain.Due()

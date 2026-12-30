@@ -74,7 +74,7 @@ The settings in `.env`: `DISCORD_TOKEN`, `OWNER_ID`, `OWNER_NAME`, `ALLOWED_USER
 | `!morning 07:30`, `off` | what your day holds, every morning |
 | `!teach <name> <link>`, `!gestures` | gestures for `<name> @friend` |
 | `!question 18:00`, `off` | a question of the day in this channel |
-| `!status`, `!help` | how things are, and what there is. `/help` shows everybody what is for them |
+| `!status`, `!help`, `!help setup` | how things are, what there is, and what you can set. `/help` shows everybody what is for them |
 
 ## Take her along
 
@@ -114,7 +114,7 @@ By hand: `!approve @friend` in a server where she is, or `!approve` with their u
 
 ## What friends get
 
-They say her name, tag her, reply to her, or write to her directly. The first time that you have let somebody in, she welcomes them and says what to try. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. When she finds nothing, she says so. Questions about you she does not answer. When somebody just talks, she is kind, and when it sounds like real danger, she sends them to people who can help; that is kept nowhere. An odd question like "bear or shark?" gets an opinion, not a fact: for that the model sees only the question. When they say hello, thank you or good night, she is polite. They can also use `/help`, `/tree`, `/duel`, `/story`, `/title`, `/roll`, `/ask8`, `/countdown` and `/scores`. Each friend has 30 questions, duels and story lines an hour (`FRIEND_QUESTIONS_PER_HOUR`).
+They say her name, tag her, reply to her, or write to her directly. The first time that you have let somebody in, she welcomes them and says what to try. She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. When she finds nothing, she says so. Questions about you she does not answer. When somebody just talks, she is kind, and her diary only notes that she listened; and when it sounds like real danger, she sends them to people who can help; that is kept nowhere. An odd question like "bear or shark?" gets an opinion, not a fact: for that the model sees only the question. When they say hello, thank you or good night, she is polite. They can also use `/help`, `/tree`, `/duel`, `/story`, `/title`, `/roll`, `/ask8`, `/countdown` and `/scores`. Each friend has 30 questions, duels and story lines an hour (`FRIEND_QUESTIONS_PER_HOUR`).
 
 Nothing of yours is within their reach: for them the program that knows your calendar and notes is never called.
 
@@ -129,7 +129,7 @@ Whoever gets into your Discord account can ask Sakura what you can ask her. Use 
 
 ## Files
 
-`allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json`, `garden.json`, `stories.json`, `capsules.json`, `questions.json` and `gestures.json` keep what you said with commands and what the games need. `day.json` holds what she saw in servers in the last 24 hours, the petals, and until when she guards your door, so a restart forgets none of it. What is older than a day is deleted from the file. `year.json` holds the wishes for the new year for a year, and how many things were burned. `knocks.json` holds the numbers of people who called her in vain, and of those she has welcomed. Git ignores them all, and `.env`. Conversations are in memory only and end with a restart. A title is kept with the thing it was given for, and that can be a question somebody asked in that channel.
+`allowlist.json`, `persona.json`, `places.json`, `reminders.json`, `friends.json`, `garden.json`, `stories.json`, `capsules.json`, `questions.json` and `gestures.json` keep what you said with commands and what the games need. `day.json` holds what she saw in servers in the last 24 hours, the petals, and until when she guards your door, so a restart forgets none of it. What is older than a day is deleted from the file. `year.json` holds the wishes for the new year for a year, and how many things were burned. `knocks.json` holds the numbers of people who called her in vain, and of those she has welcomed. Git ignores them all, and `.env`. Conversations are in memory only and end with a restart. After a year of daily use all of these files together stay below a quarter of a megabyte. A title is kept with the thing it was given for, and that can be a question somebody asked in that channel.
 
 A damaged file of the games does not stop her: she keeps what can be read, puts the old file aside as `*.json.broken`, and `/settings` names it. A damaged `allowlist.json` does stop her, so that nobody gets in by mistake.
 
