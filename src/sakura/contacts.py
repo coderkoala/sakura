@@ -457,7 +457,7 @@ class ContactStore:
         return [self.get(item["id"]) for item in self.list(limit=100000)]
 
     def resolve(self, ref: str | int) -> dict[str, Any]:
-        text = str(ref).strip()
+        text = re.sub(r"^(?:my|our) (?=\w)", "", str(ref).strip(), flags=re.I)
         if not text:
             raise ContactNotFound("no contact was named")
         if text.isdigit():

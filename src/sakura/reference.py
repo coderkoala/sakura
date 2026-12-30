@@ -325,9 +325,9 @@ class Reference:
         about_a_set = any(slug != MAN for word in telling for slug in self._which(self._slugs(), word))  # "python read a file"
         guide = [] if about_a_set or not telling else self.books.search(telling, ["repair"], 3) if "repair" in self.books.slugs() else []
         meant = [each for each in guide if each["full"]]
-        if WHY.search(query) and not guides.ASKED.search(query):  # how a heat pump works, and not how to replace one
+        if WHY.search(query) and not guides.asked(query):  # how a heat pump works, and not how to replace one
             guide = meant = []
-        if meant and guides.ASKED.search(query):  # the guide itself: nothing that only has the same words
+        if meant and guides.asked(query):  # the guide itself: nothing that only has the same words
             return meant[:limit]
         if not shelves or not telling or about_a_set:
             return [*found, *guide][:limit]
@@ -343,7 +343,7 @@ class Reference:
         for each in ordered:  # two libraries can have the same article
             once.setdefault((each["title"], each["heading"]) if "called" in each else each["id"], each)
         rest = list(once.values())
-        return ([*guide, *rest] if guide and guides.ASKED.search(query) and len(guides.telling(telling)) > 1 else [*rest[: max(1, limit - len(meant))], *meant])[:limit]
+        return ([*guide, *rest] if guide and guides.asked(query) and len(guides.telling(telling)) > 1 else [*rest[: max(1, limit - len(meant))], *meant])[:limit]
 
     def sure(self, question: str, limit: int = 2, alone: bool = False) -> list[dict[str, Any]]:
         """Passages that very likely answer this, or none: what the question names has an article or a manual page, and it speaks of most of the words."""

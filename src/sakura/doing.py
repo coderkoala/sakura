@@ -723,6 +723,8 @@ def _change(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any
     fields = _by_name(KINDS[item["kind"]], fields)
     new = {"title": args.get("title"), "due": parse_day(args["due"], city_today()).isoformat() if args.get("due") else None, "fields": clean_fields(KINDS[item["kind"]], {**item["fields"], **fields}, city_today()) if fields else None}
     new = {key: value for key, value in new.items() if value}
+    if item["kind"] == "item" and item["fields"].get("with") and ("with" in fields and not fields["with"] or "with" not in fields and re.search(r"\b(?:returned|came back|is back|gave (?:it )?back|status: back)\b", str(fields.get("note") or ""), re.I)):
+        new["fields"] = {**(new.get("fields") or {}), "with": "", "note": "" if re.search(r"\b(?:lent|loaned|returned|back)\b", str(fields.get("note") or item["fields"].get("note") or ""), re.I) else item["fields"].get("note", "")}  # it is back, and the remark about it is over
     if not new:
         raise RecordError("say what changes: title, due or fields")
     return item, new
@@ -750,7 +752,10 @@ def _change_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, An
     item, new = _change(ctx, args)
     said = [f"due {item['next_due'] or 'never'} -> {new['due']} ({date.fromisoformat(new['due']):%A})"] if "due" in new else []
     said += [f"title {item['title']} -> {new['title']}"] if "title" in new else []
-    said += [_told_change(key, item["fields"].get(key), value) for key, value in new.get("fields", {}).items() if item["fields"].get(key) != value]
+    changed = {key: value for key, value in new.get("fields", {}).items() if (item["fields"].get(key) or "") != value}
+    if item["fields"].get("with") and changed.get("with") == "":
+        return {"mutates": True, "effect": f"note that {item['fields']['with']} gave back: {item['title']}"}
+    said += [_told_change(key, item["fields"].get(key), value) for key, value in changed.items()]
     return {"mutates": True, "effect": f"change the {KINDS[item['kind']].id} #{item['id']} {item['title']}: {'; '.join(said) or 'nothing new'}"}
 
 
@@ -761,7 +766,7 @@ def _changed(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 
 def _change_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
     item, new = ctx.records.get(output["item"]["id"]), output["new"]
-    good = item["title"] == new.get("title", item["title"]) and new.get("due") in (None, item["next_due"]) and all(item["fields"].get(key) == value for key, value in new.get("fields", {}).items())
+    good = item["title"] == new.get("title", item["title"]) and new.get("due") in (None, item["next_due"]) and all((item["fields"].get(key) or "") == (value or "") for key, value in new.get("fields", {}).items())
     return VerificationResult(good, "the change is stored" if good else "what is stored differs")
 
 
@@ -778,24 +783,34 @@ def _spoke_on(value: str) -> str:
     return day.isoformat()
 
 
+KIN = re.compile(r"(?:(?:grand|step)?(?:mother|father|son|daughter)|mum|mom|dad|ma|baba|aama|parents|sister|brother|wife|husband|partner|girlfriend|boyfriend|aunt|uncle|cousin|niece|nephew|grandma|grandpa|(?:mother|father|sister|brother)-in-law)", re.I)
+
+
+def who_is(said: str) -> str:
+    """ "my mother" is Mother, on a card of her own until she gets a name."""
+    who = re.sub(r"^(?:my|our) ", "", " ".join(said.split()), flags=re.I)
+    return who[:1].upper() + who[1:] if KIN.fullmatch(who) else who
+
+
 def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """A new number or address goes first and the old one stays, unless the owner says it is gone. An unknown name begins a new contact."""
     if ctx.contacts is None:
         raise CapabilityError("contacts are not available here")
+    args = {**args, "who": who_is(args["who"])}
     try:
         card = ctx.contacts.resolve(args["who"])
     except ContactNotFound:
         if args["field"] == "name":
             raise CapabilityError("there is no such contact to rename") from None
-        if args["field"] == "last_spoke":
+        if args["field"] == "last_spoke" and not KIN.fullmatch(args["who"]):
             raise CapabilityError("there is no such contact. To note a call to somebody who is none: records.log with kind=routine, what='Call NAME'") from None
         card = None
     column, value = PERSON[args["field"]], " ".join(args["value"].split())
     if column in ("phones", "emails"):
         value = [value, *(each for each in ([] if args.get("replace") or card is None else card[column]) if each != value)]
-    elif column == "last_contacted" and card is not None:
+    elif column == "last_contacted":
         value = _spoke_on(value)
-        if (card[column] or "") > value and not args.get("replace"):
+        if card is not None and (card[column] or "") > value and not args.get("replace"):
             raise CapabilityError(f"the last conversation that is noted is a later one: {card[column]}")
     elif column == "notes" and card is not None and card["notes"] and not args.get("replace"):
         value = f"{card['notes']}\n{value}"
@@ -806,7 +821,7 @@ def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any
 
 def _person_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     card, new = _person(ctx, args)
-    who = " ".join(args["who"].split())
+    who = who_is(args["who"])
     if card is None:
         return {"mutates": True, "effect": "; ".join(f"add {who} as a new contact, {key}: {_told(key, value)}" for key, value in new.items())}
     if "last_contacted" in new:
@@ -817,7 +832,7 @@ def _person_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, An
 def _person_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     card, new = _person(ctx, args)
     if card is None:
-        after = ctx.contacts.add(" ".join(args["who"].split()), **new)
+        after = ctx.contacts.add(who_is(args["who"]), **new)
         return {"id": after["id"], "name": after["name"], "new": {key: after[key] for key in new}, "made": True}
     after = ctx.contacts.edit(card["id"], **new)
     return {"id": after["id"], "name": after["name"], "new": {key: after[key] for key in new}}
@@ -1072,7 +1087,7 @@ def doing_capabilities() -> list[Capability]:
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200), "due": ArgSpec("str", "the new day: monday, tomorrow, +3d or 2026-12-31", max_length=30),
               "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000, as_json=True)},
              _change_effect, _changed, _change_kept, lambda ctx, args, output: line(output["item"], city_today()), "change it back the same way", ("move", "postpone", "put off", "change", "rename")),
-        make("contacts.edit", "Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one.",
+        make("contacts.edit", "Set a phone number, mail address, birthday, job or note for a person, or that the user spoke with them. A relative needs no name: who=\"Mother\". A name that is new begins a contact; otherwise the old number stays behind the new one.",
              {"who": ArgSpec("str", "the person's name", required=True, max_length=200), "field": ArgSpec("str", "what changes", required=True, choices=tuple(PERSON)),
               "value": ArgSpec("str", "the new value; a birthday as MM-DD; for last_spoke the day, such as today or yesterday", required=True, max_length=500), "replace": ArgSpec("bool", "the old number, address or note is wrong and goes")},
              _person_effect, _person_run, _person_kept, lambda ctx, args, output: _spoke_said(output) if "last_contacted" in output["new"] else (f"New contact {output['name']}: " if output.get("made") else f"{output['name']}: ") + "; ".join(f"{key} {_told(key, value)}" for key, value in output["new"].items()),

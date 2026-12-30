@@ -42,6 +42,7 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\b(?:keep (?:an eye|track)|watch|follow|add|register)\b.*\b(?:repo|repos|repository|repositories)\b", ("repos.follow",)),
     (r"\b(?:restart|start|reboot)\b.*\bcontainer\b", ("programs.container_restart", "programs.container")),
     (r"\bcontainer\b|\bdocker\b.*\blogs?\b", ("programs.container",)),
+    (r"\b(?:gave|given|brought|got|has|have)\b.*\bback\b|\breturned (?:my|the)\b", ("records.edit",)),
     (r"\brecipes?\b|\b(?:cook|bake)\b|\bhow (?:do|can|should) i make (?:my|our|the)\b|\bcan \w+ eat\b|\bmy \w+(?: \w+)? for (?:\d+|two|three|four|five|six|seven|eight|nine|ten|twelve)\b|\bwhat\b.*\b(?:for (?:dinner|lunch|breakfast)|eat (?:today|tonight|tomorrow))\b(?!.*\b(?:cost|spen[dt]|paid)\b)", ("records.cook", "records.recipe", "records.add")),
     (r"\b(?:shopping|to buy|grocer|we're out of|we are out of|run out of)", ("todo.board_add", "todo.board")),
     (r"\b(?:what does|what is in|what's in|summari[sz]e|read(?: me)?|sum up)\b.*\b(?:file|document|pdf|contract|letter|invoice|paper|report)\b", ("files.read",)),

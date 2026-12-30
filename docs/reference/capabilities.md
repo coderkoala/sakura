@@ -105,7 +105,7 @@ An argument with `*` is needed.
 | `contacts.birthdays` | Whose birthday is near. | `days` | read | no |
 | `contacts.card` | Show the local contact card for a person: contact details, last spoke, timezone, language and things to remember. | `name`\* | read | no |
 | `contacts.due` | List local contacts whose reach-out cadence is due or coming due soon. | `within_days` | read | no |
-| `contacts.edit` | Set a phone number, mail address, birthday, job or note for a person. A name that is new begins a contact; otherwise the old number stays behind the new one. | `who`\*, `field`\*, `value`\*, `replace` | modify | model |
+| `contacts.edit` | Set a phone number, mail address, birthday, job or note for a person, or that the user spoke with them. A relative needs no name: who="Mother". A name that is new begins a contact; otherwise the old number stays behind the new one. | `who`\*, `field`\*, `value`\*, `replace` | modify | model |
 | `contacts.find` | Search the owner's local contacts by name, email, phone, organisation or private details. | `query`\*, `limit` | read | no |
 | `contacts.import` | Import people from a contacts file (vCard, .vcf), as a phone or Google exports them. | `path` | modify | model |
 | `contacts.remove` | Delete a person from the owner's contacts for good, with number, mail address and notes. | `who`\* | irreversible, modify | always |

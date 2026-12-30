@@ -334,6 +334,19 @@ WHO_HAS = Pattern(r"who has (?:the|my|our) (?P<what>[\w' -]{2,40})")
 LAST_NOTE = Pattern(r"(?:read|show|tell)(?: me)? (?:my|the) (?:last|latest|newest|most recent) note|what (?:was|is) (?:my|the) (?:last|latest|newest|most recent) note")
 
 
+def _who_has(output: dict[str, Any]) -> str | None:
+    """One thing, and who has it or where it is. What is only in a note, the model finds."""
+    if len(output["items"]) != 1:
+        return None
+    item = output["items"][0]
+    fields = item["fields"]
+    if fields.get("with"):
+        return f"{fields['with']} has it: {item['title']}."
+    if re.search(r"\b(?:lent|loaned)\b", fields.get("note") or "", re.I):
+        return None
+    return f"You do, as far as I know{': ' + fields['place'] if fields.get('place') else ''}."
+
+
 def _spent(when: str) -> Callable[[dict[str, Any]], str | None]:
     def say(output: dict[str, Any]) -> str | None:
         if output["not_counted_yet_in_capture_inbox"] or any(each["currency"] != "NPR" and each["count"] for each in output["currencies"]):
@@ -709,7 +722,7 @@ def meant(text: str, today: date) -> Everyday | None:
     if REMINDERS.fullmatch(plain):
         return Everyday("reminder.list", {}, _alarms if "alarms" in plain else None)
     if match := WHO_HAS.fullmatch(plain):
-        return Everyday("lookup.find", {"query": match["what"]}, lambda output: next((f"{each['text']}" for each in output["results"] if each["kind"] in ("note", "memory", "record")), None))
+        return Everyday("records.list", {"kind": "item", "words": match["what"]}, _who_has)
     if LAST_NOTE.fullmatch(plain):
         return Everyday("memory.saved", {}, lambda output: f"Your last note: {output['notes'][0]['content']}" if output["notes"] else None)
     if BUY.fullmatch(plain):

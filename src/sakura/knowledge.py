@@ -377,13 +377,13 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
         with suppress(Exception):
             return [_passage(each) for each in reference.search(f"what to do {urgent[0]}", "medicine", 2)[:2] if each.get("named")] if "medicine" in reference.books.slugs() else []
         return []
-    if reference is not None and len(question) <= 200 and guides.ASKED.search(question) and not guides.NOT_ASKED.search(question):  # "my washing machine does not drain"
+    if reference is not None and len(question) <= 200 and guides.asked(question) and not guides.NOT_ASKED.search(question):  # "my washing machine does not drain"
         with suppress(Exception):
             found = reference.search(question, "repair", 3) if "repair" in reference.books.slugs() else []
             if meant := [each for each in found if each["full"]]:
                 first = {**_passage(meant[0]), "snippet": meant[0]["text"]}
                 return [first, *({**_passage(each), "snippet": "Another guide. Its text: reference.read"} for each in meant[1:])]
-            if near := [each for each in found if each["covers"] > 1]:
+            if near := [each for each in found if each["covers"] > 1 or len(guides.telling(re.findall(r"\w+", question.lower()))) < 5]:
                 return [{**_passage(each), "snippet": "A guide that only comes near. If it may help, name it and read it with reference.read"} for each in near]
     if reference is None or not (ASKS.match(question) or question.rstrip().endswith("?")) or OWN.search(ANYBODY.sub(" ", question) if WONDERS.match(question) else question) or len(question) > 200:
         return []

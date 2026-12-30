@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "I lent my drill to Bikash", "Who has my drill?" and "I called my mother today" work: a relative needs no name.
+- "My zipper is stuck" finds the zipper guides, and a long introduction no longer hides the steps.
 - "Why do cats purr?", "Why is the sky blue?": Sakura looks for the passage that explains it. When the library only says what a cat is, she answers from memory and says so.
 - Repair questions are answered from the whole guide in the repair library: "my dishwasher is not draining", "how do I replace the battery of a ThinkPad T480". Before, spare parts and members of the site came up. Guides that iFixit did not check come later and say so.
 - Somebody with very little context left gets a short answer instead of an error.

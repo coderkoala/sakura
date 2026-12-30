@@ -116,7 +116,7 @@ KINDS: dict[str, Kind] = {kind.id: kind for kind in (
          lead_days=3, settles=False, needs_date=True, done="paid", unit="amount"),
     Kind("account", "money", "an account or a thing of value, with its balance over time", (F("currency", "such as NPR"),), settles=False, done="balance", unit="balance"),
     # things
-    Kind("item", "things", "something you own, for the insurance or for finding it", (F("place", "where it is"), F("serial", "serial number"), F("price", "what it cost", "number"),
+    Kind("item", "things", "something you own, for the insurance or for finding it, or that you lent to somebody", (F("with", "who has it now, when it is lent out"), F("place", "where it is"), F("serial", "serial number"), F("price", "what it cost", "number"),
          F("currency", "such as NPR"), F("bought", "when", "date"), F("file", "photo or receipt")), settles=False),
     Kind("part", "things", "a stock of parts or material that is used up: resistors, screws, filament. Its number comes from `records.stock_in` and `records.stock_out`", (F("place", "which drawer or box"), F("low", "buy again when only this many are left", "number")),
          settles=False, done="counted", unit="count"),
@@ -1025,7 +1025,14 @@ def _add_values(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Kind, dic
         raise RecordError("fields has to be a JSON object") from exc
     if args.get("note") and isinstance(fields, dict) and not fields.get("note"):
         fields = {**fields, "note": args["note"]}
+    if kind.id == "item" and isinstance(fields, dict) and not fields.get("with") and (lent := LENT.search(f"{args['title']}. {fields.get('note') or ''}")):
+        fields = {**fields, "with": lent["who"]}  # who has it is asked for later, and must not hide in a remark
+    if kind.id == "owed" and isinstance(fields, dict) and str(fields.get("amount") or "").strip() in ("", "0", "1", "1.0") and not fields.get("currency") and not re.search(r"\d", args["title"]):
+        raise RecordError('owed is for money and needs its amount. A thing that was lent: kind=item with its name as the title and fields={"with": "the person who has it"}')
     return kind, clean_fields(kind, fields, city_today())
+
+
+LENT = re.compile(r"\b(?i:lent|loaned|given|borrowed|out)(?: out)? (?i:to|by|with):? (?P<who>[^\W\d_][\w'-]*(?: [A-Z][\w'-]+)?)")
 
 
 def _whose_debt(title: str, fields: dict[str, Any]) -> str:
@@ -1083,6 +1090,8 @@ def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
         _guard(lambda: _number(args["value"], "the number") if args.get("value") else None)
         return {"mutates": True, "effect": f"begin the {new.id} {args['what']} and log its first entry", "on": args.get("on") or "today", "number": args.get("value") or "", "note": args.get("note") or ""}
     item = _guard(lambda: _store(ctx).find(args["what"]))
+    if item["kind"] == "item" and item["fields"].get("with"):
+        raise CapabilityError(f"{item['fields']['with']} has the {item['title']}. When it came back: records.edit with what='{item['title']}' and fields={{\"with\": \"\", \"note\": \"\"}}")
     if item["kind"] == "reading" and args.get("value"):
         args = _pages(args, item)
         return {"mutates": True, "effect": f"note that you are on page {args['value']} of {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
@@ -1182,7 +1191,7 @@ def record_capabilities() -> list[Capability]:
                       ("when was the last backup", {"what": "backup"}), ("when is my next dentist", {"what": "dentist"})), **read),
         Capability(
             id="records.add", description="Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones.",
-            args={"kind": ArgSpec("str", "which kind", required=True, choices=tuple(KINDS)), "title": ArgSpec("str", "a short name", required=True, max_length=MAX_TITLE),
+            args={"kind": ArgSpec("str", "which kind. Money that was lent is `owed`; a thing that was lent, such as a drill, is an `item` with fields {\"with\": \"Mina\"}", required=True, choices=tuple(KINDS)), "title": ArgSpec("str", "a short name", required=True, max_length=MAX_TITLE),
                   "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}; for owed {"who": "Ram", "direction": "by me" when the owner owes, else "to me", "amount": 300}', max_length=MAX_TEXT, as_json=True),
                   "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d; for owed only a day that was said for paying back", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
                   "note": ArgSpec("text", "seldom: only what the owner said that no other field holds. Never the request again", max_length=MAX_TEXT)},

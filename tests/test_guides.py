@@ -57,8 +57,20 @@ class GuideTests(Here):
             page = self.reference.page(page["next"])
         self.assertEqual(steps, 80)
 
+    def test_how_it_is_matters_less_than_what_it_is(self):
+        self.assertIn("Dishwasher Not Draining", self.titles("my dishwasher is stuck"))
+
+    def test_the_steps_are_not_pushed_out_by_a_long_introduction(self):
+        long = [("Introduction", (), "\n".join(["Some words about it. " * 10] * 30 + ["Warning: discharge the battery first."])), ("Step 1", (), "Open it.")]
+        text = guides.in_order(long, "A Replacement")
+        self.assertLess(len(text), 2000)
+        self.assertIn("discharge the battery", text)
+        self.assertIn("Open it.", text)
+
     def test_what_is_no_repair(self):
         self.assertEqual(self.titles("my relationship is broken"), [])
+        self.assertFalse(guides.asked("My friend is stuck"))
+        self.assertTrue(guides.asked("My zipper is stuck"))
         for text in ("Remind me to replace the Acme Phone 6 battery", "When did I replace the Acme Phone 6 battery?", "I replaced the Acme Phone 6 battery"):
             self.assertEqual(knowledge.from_reference(text, self.reference), [], text)
 

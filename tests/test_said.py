@@ -411,6 +411,15 @@ class UndoTests(unittest.TestCase):
         for text in ("What happens when I say good night", "When I say something wrong stop me", "When I say good night it is late", "If I say so, it is true", "When I say that, stop me"):
             self.assertIsNone(said.own_phrase(text), text)
 
+    def test_who_has_my_things(self):
+        self.ok("records.add", kind="item", title="Ladder", fields='{"note": "Lent to Bikash on 31 December"}')
+        listed = self.ok("records.list", kind="item", words="ladder")
+        self.assertEqual(everyday._who_has(listed), "Bikash has it: Ladder.")
+        self.assertIn("records.edit", self.do("records.log", what="Ladder").error)
+        self.ok("records.edit", what="Ladder", fields='{"with": "", "note": ""}')
+        self.assertEqual(everyday._who_has(self.ok("records.list", kind="item", words="ladder")), "You do, as far as I know.")
+        self.assertIsNone(everyday._who_has({"items": []}))
+
     def test_when_somebody_was_spoken_to(self):
         self.app.contacts.add("Ram Thapa")
         self.ok("contacts.edit", who="Ram Thapa", field="last_spoke", value="yesterday")
@@ -419,6 +428,8 @@ class UndoTests(unittest.TestCase):
             result = self.do("contacts.edit", who="Ram Thapa", field="last_spoke", value=value)
             self.assertFalse(result.ok, value)
             self.assertIn(why, result.error)
+        self.ok("contacts.edit", who="my mother", field="last_spoke", value="today")
+        self.assertEqual(self.app.contacts.resolve("my mother")["name"], "Mother")
         self.assertIn("kind=routine", self.do("contacts.edit", who="Zorblax", field="last_spoke", value="today").error)
 
     def test_every_hour_until_six(self):
