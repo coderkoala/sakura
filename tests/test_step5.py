@@ -206,6 +206,7 @@ class CheckupTests(Step5Case):
         lines = checkups._checkup_answer(None, {}, fake)
         self.assertEqual(sum(line.startswith("Finding:") for line in lines), 5)
 
+    @mock.patch.object(checkups, "_thermal_readings", new=lambda: [])  # the full check itself heats this computer
     def test_gateway_and_dispatch_checkup_routes_give_the_short_verdict(self):
         self.failed_file.write_text("broken@1.service loaded failed failed broken\n")
         self.journal_file.write_text("2026-12-25T10:00:00+0000 host kernel: ERROR disk refused write\n")

@@ -157,7 +157,10 @@ def about(ctx: Any, name: str) -> dict[str, Any]:
 
 
 def one_day(ctx: Any, day: date) -> dict[str, Any]:
+    from .repos import commits_on
+
     items = [item for item in everything(ctx) if item["day"] == day.isoformat() and item["kind"] != "contact"]
+    items += [{"kind": "commit", "ref": f"commit {each['id']}", "day": day.isoformat(), "text": f"{each['repo']}: {each['subject']}", "more": "", "open": False, "done": True} for each in commits_on(ctx, day)]
     return {"day": day.isoformat(), "count": len(items), "items": [_shown(item) for item in sorted(items, key=lambda item: item["ref"])[:50]]}
 
 
@@ -383,7 +386,7 @@ def history_capabilities() -> list[Capability]:
         make("history.about", "All that is kept about a person, project or topic, what is still open first.",
              lambda ctx, given: about(ctx, given["name"]), about_lines, {"name": ArgSpec("str", "a person, project or topic", required=True, max_length=200)},
              (("what do I know about Priya", {"name": "priya"}), ("what is open with Priya", {"name": "priya"})), ("open loops", "know about")),
-        make("history.day", "What happened on one day, from everything kept here.",
+        make("history.day", "What the user did and what happened on one day, from everything kept here and their git commits.",
              lambda ctx, given: one_day(ctx, parse_day(given.get("day", "today"), city_today())), day_lines, {"day": ArgSpec("str", "YYYY-MM-DD, today or yesterday", max_length=30)},
              (("what did I do today", {}), ("what did I do yesterday", {"day": "yesterday"})), ("journal", "yesterday")),
         make("history.years", "What happened around this day in the years before.",

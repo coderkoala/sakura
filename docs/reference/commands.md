@@ -120,7 +120,7 @@ The [guides](../README.md#guides) show what to use them for.
 | [`remind`](#sakura-remind) | remind me: sakura remind "call home" at 18:00, in 20m, tomorrow 9:30; without words, what is coming |
 | [`remote`](#sakura-remote) | other computers: what Sakura may run there (remote.toml) |
 | [`renewals`](#sakura-renewals) | renewals and document-expiry radar from explicit local metadata (never reads documents) |
-| [`repos`](#sakura-repos) | your git repositories: how they stand, your week, release notes, review, handover, finished branches |
+| [`repos`](#sakura-repos) | your git repositories: how they stand, their tests, your week, release notes, review, handover, finished branches |
 | [`retire`](#sakura-retire) | files that nobody changed for years, to the trash; shows them first, and undo brings them back |
 | [`review`](#sakura-review) | deterministic local reviews from your Sakura data |
 | [`rounds`](#sakura-rounds) | focus in rounds with pauses: sakura rounds start WHAT, then stop to log the time |
@@ -2816,7 +2816,7 @@ Delete a renewal record.
 
 ## `sakura repos`
 
-Your git repositories: how they stand, your week, release notes, review, handover, finished branches.
+Your git repositories: how they stand, their tests, your week, release notes, review, handover, finished branches.
 
 ### `sakura repos overview`
 
@@ -2839,6 +2839,23 @@ Your own commits.
 | Argument | Meaning |
 | --- | --- |
 | `--days DAYS` |  |
+
+### `sakura repos test`
+
+Run its tests on a copy, in a sandbox, and say what fails.
+
+| Argument | Meaning |
+| --- | --- |
+| `[REPO]` | name or folder, else the one you are in |
+
+### `sakura repos broke`
+
+The commit since which a test fails.
+
+| Argument | Meaning |
+| --- | --- |
+| `[REPO]` | name or folder, else the one you are in |
+| `--test TEST` | a part of the name of the test, else the first that fails |
 
 ### `sakura repos release`
 

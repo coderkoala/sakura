@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: "run the tests in atlas" says what fails, why and where, and "which commit broke the tests?" finds the commit (`sakura repos test`, `sakura repos broke`). Both run on a copy in a sandbox without a network, so they need no yes. "What did I do yesterday?" now names your commits too.
 - New: `sakura portrait` teaches the picture program your looks from your own photos: it checks them, trains while the language model rests, and shows versions to choose from. Set up once with `scripts/install-portrait.sh`, 26 GB, NVIDIA only. You start it yourself, and it needs your word that the photos show you or an adult who agreed.
 - New: whole libraries for the time without internet, in the same search as the manuals: Wikipedia, medicine, travel, repair, cooking (`sakura reference add travel`). "Do I have to tip in Berlin?" is answered from there, with its source. When somebody is hurt, the answer begins with calling for help. In a spoken or typed conversation Sakura looks there by herself before the model answers, and says so.
 - New: Sakura draws pictures from words, on this computer (`sakura paint`, or "make me a picture of a lighthouse in a storm"). Set up once with `scripts/install-paint.sh`, 6.6 GB. The language model keeps answering meanwhile on a computer with two graphics chips. "Now make it night" draws the last one again: the scene stays, and figures come out alike.

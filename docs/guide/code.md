@@ -6,6 +6,8 @@
 sakura repos add ~/code/atlas             # name a repository once
 sakura repos                              # branch, changes, what to push, old branches
 sakura repos week                         # your own commits
+sakura repos test atlas                   # run its tests: what fails, why and where
+sakura repos broke atlas                  # the commit since which a test fails
 sakura repos review                       # this branch, before somebody else looks at it
 sakura repos handover atlas               # a page for whoever takes over
 sakura repos release atlas                # release notes since the last tag
@@ -29,6 +31,17 @@ sakura records add benchmark "Cold start" unit=ms
 sakura log "Cold start" 420               # says how it compares with the last run
 sakura try make test                      # when it fails: why, what to try, how it was solved before
 ```
+
+### Tests
+
+Or say it: "run the tests in atlas", "which commit broke the discount test?", "what did I do yesterday?" (your commits are part of the day).
+
+- Tests run on a copy, in a sandbox without a network and without your home folder. Your files are not touched, so she does not ask first.
+  Files that git ignores and files that look like secrets (`.env`, keys) are not copied. `.venv` and `node_modules` are there, read-only.
+- She finds pytest, unittest, the `test` script of `package.json`, `make test`, and cargo or go when they are installed under `/usr`.
+  For anything else: `sakura records edit atlas "test=./run-tests.sh"`.
+- `broke` looks at older commits in growing steps and then halves the gap. It says so when the change is not committed yet, when the test never
+  passed, or when older commits cannot run. One run may take 2 minutes and the search 5. A test that fails only now and then misleads it.
 
 ## GitHub
 

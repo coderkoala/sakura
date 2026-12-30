@@ -36,7 +36,8 @@ def usable() -> bool:
     return _works
 
 
-def sandbox(inner: list[str], file: Path | None = None, node: Path | None = None) -> list[str]:
+def sandbox(inner: list[str], file: Path | None = None, node: Path | None = None, more: tuple[str, ...] = (), folder: str = "/work", seconds: int = SECONDS, memory: int = MEMORY) -> list[str]:
+    """`more` are further mounts of bubblewrap; the program begins in `folder`."""
     argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--hostname", "try", "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev"]
     for name in ("bin", "sbin", "lib", "lib64"):
         path = Path("/", name)
@@ -55,7 +56,7 @@ def sandbox(inner: list[str], file: Path | None = None, node: Path | None = None
         argv += ["--ro-bind", str(file), f"/data/{file.name}", "--symlink", f"/data/{file.name}", f"/work/{file.name}"]  # also by its bare name
     for name, value in {"PATH": path, "HOME": "/work", "TMPDIR": "/tmp", "LANG": "C.UTF-8", "TERM": "dumb"}.items():
         argv += ["--setenv", name, value]
-    return [*argv, "--remount-ro", "/", "--chdir", "/work", "--", "prlimit", f"--as={MEMORY if not node else 'unlimited'}", f"--cpu={SECONDS}", "--nproc=512", "--core=0", "--", *inner]
+    return [*argv, *more, "--remount-ro", "/", "--chdir", folder, "--", "prlimit", f"--as={memory if not node else 'unlimited'}", f"--cpu={seconds}", "--nproc=512", "--core=0", "--", *inner]
 
 
 def _file(args: dict[str, Any]) -> Path | None:

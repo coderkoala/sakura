@@ -13,7 +13,7 @@ from .contacts import city_today
 
 
 def add_parser(sub: Any) -> None:
-    repos = sub.add_parser("repos", help="your git repositories: how they stand, your week, release notes, review, handover, finished branches")
+    repos = sub.add_parser("repos", help="your git repositories: how they stand, their tests, your week, release notes, review, handover, finished branches")
     commands = repos.add_subparsers(dest="repos_command")
     _add_json(commands.add_parser("overview", help="how all named repositories stand"))
     sp = commands.add_parser("add", help="name a repository: sakura repos add [FOLDER] [--name NAME]")
@@ -24,10 +24,12 @@ def add_parser(sub: Any) -> None:
     sp = commands.add_parser("week", help="your own commits")
     sp.add_argument("--days", type=int, default=7)
     _add_json(sp)
-    for name, about in (("release", "what changed since the last tag"), ("review", "this branch before a review"), ("handover", "a page for somebody who goes on with it"),
+    for name, about in (("test", "run its tests on a copy, in a sandbox, and say what fails"), ("broke", "the commit since which a test fails"), ("release", "what changed since the last tag"), ("review", "this branch before a review"), ("handover", "a page for somebody who goes on with it"),
                         ("tidy", "delete branches whose commits are all in the main branch, after you said yes")):
         sp = commands.add_parser(name, help=about)
         sp.add_argument("repo", nargs="?", help="name or folder, else the one you are in")
+        if name == "broke":
+            sp.add_argument("--test", help="a part of the name of the test, else the first that fails")
         _add_json(sp)
     sp = commands.add_parser("tag", help="make a release here: version, commit and tag; pushed only with --push. sakura repos tag minor")
     sp.add_argument("version", help="1.2.0, or major, minor, patch")
@@ -106,4 +108,5 @@ def _cmd_repos(app: SakuraApp, args: Any) -> int:
     if command == "tidy":
         given = {"repo": args.repo} if args.repo else {}
         return _print_execution(app.executor.execute("repos.tidy", given, actor="user", source="cli", interactive_approver=_interactive_approver(as_json)), as_json)
-    return _run(app, args, f"repos.{command}", {"repo": getattr(args, "repo", None)})
+    given = {"repo": getattr(args, "repo", None), **({"test": args.test} if command == "broke" else {})}
+    return _run(app, args, f"repos.{command}", {name: value for name, value in given.items() if value})

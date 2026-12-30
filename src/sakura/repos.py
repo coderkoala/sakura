@@ -90,6 +90,18 @@ def _mine(ctx: Any, root: Path, first: date, last: date) -> list[str]:
     return _lines(git(ctx, root, "log", "--all", "--no-merges", "--fixed-strings", f"--author=<{email}>", f"--since={first}T00:00:00", f"--until={last}T23:59:59", "--format=%h%x09%cs%x09%s"))
 
 
+def commits_on(ctx: Any, day: date) -> list[dict[str, str]]:
+    """The owner's commits of one day in all named repositories."""
+    found = []
+    for item in ctx.records.list("repo") if getattr(ctx, "records", None) is not None else []:
+        try:
+            root, _ = find_repo(ctx, item["title"])
+        except (RecordError, CapabilityError):
+            continue
+        found += [{"repo": item["title"], **dict(zip(("id", "day", "subject"), line.split("\t", 2)))} for line in reversed(_mine(ctx, root, day, day))]
+    return found
+
+
 def week(ctx: Any, today: date, days: int) -> dict[str, Any]:
     first, repos = today - timedelta(days=days - 1), []
     for item in ctx.records.list("repo"):

@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 263 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 265 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -187,7 +187,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `history.about` | All that is kept about a person, project or topic, what is still open first. | `name`\* | read | no |
 | `history.again` | What the owner learned, decided or noted before on a subject. | `about`\* | read | no |
-| `history.day` | What happened on one day, from everything kept here. | `day` | read | no |
+| `history.day` | What the user did and what happened on one day, from everything kept here and their git commits. | `day` | read | no |
 | `history.how` | Look here first for how the owner did or set up something before: the steps from lessons, notes, finished tasks, documents and jobs. | `what`\* | read | no |
 | `history.pages` | Search web pages that the user kept to read later. | `words`\* | read | no |
 | `history.review` | A month or year in review: finished, decided, learned, spent, worked, mood, against the time before. | `period` | read | no |
@@ -443,12 +443,14 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `repos.broke` | Find the commit since which a test fails: runs the tests at older commits, in a sandbox, like git bisect. Needs no approval and touches no file. | `repo`, `test` | read | no |
 | `repos.deploys` | What was changed on other computers and when. | `days` | read | no |
 | `repos.fixes` | Whether an error was solved before, and how. | `error`\* | read | no |
 | `repos.handover` | A page for somebody who goes on with a repository. | `repo` | read | no |
 | `repos.overview` | How all named git repositories stand: branch, changes, to push, old branches, TODO. |  | read | no |
 | `repos.release` | What a release contains: the commits since the last tag, sorted, and files that need care. | `repo` | read | no |
 | `repos.review` | This branch before a review: size, files without tests, leftovers. | `repo` | read | no |
+| `repos.test` | Run the tests of a git repository and say which fail and why. On a copy, in a sandbox without a network; needs no approval. For this always better than a shell command. | `repo` | read | no |
 | `repos.tidy` | Delete local git branches whose commits are all in the main branch. | `repo` | destructive, modify | always |
 | `repos.week` | Your own commits of the last days in all named repositories. | `days` | read | no |
 
