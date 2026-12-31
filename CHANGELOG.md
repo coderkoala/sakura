@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "I have a biology exam on 8 January, plan my evenings" becomes one entry with topics out of your notes, spread over the days. It no longer tries a reminder for every evening.
+- "Can I get it back?" and "that was a mistake" take back the last change, whatever it was.
 - "Undo my last commit" takes it back after a yes (`repos.uncommit`). The changes stay in your files. "Undo that" brings the commit back, as long as nothing new was committed. A commit that was pushed or tagged stays, and so do merges.
 - Read aloud, signs and units are words: "about 6 to 7 milliamperes", "24 euros", "20 kilometres an hour". Telephone numbers come digit by digit, and a commit's number stays on the screen.
 - "Can I afford a phone for 40000 rupees?" is worked out: the price, what you have, and what is due in the next 30 days (`money.afford`). When Sakura does not know how much you have, she asks.

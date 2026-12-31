@@ -442,6 +442,10 @@ class UndoTests(unittest.TestCase):
         today = date(2026, 12, 31)
         for text in ("My biology exam is on January 15, and I have four topics: cells, genetics, evolution, ecology", "I have a chemistry test on Friday", "I've got my math final tomorrow"):
             self.assertIn("kind=exam", said.date_meant(text, today), text)
+        planned = said.date_meant("I have a biology exam on 8 January. Plan my evenings until then, one hour each", today)
+        self.assertIn("review.plan", planned)
+        self.assertIn("no reminders", planned)
+        self.assertNotIn("review.plan", said.date_meant("I have a chemistry test on Friday", today))
         for text in ("I have to hand in the history essay on January 8", "I need to submit my report by Friday", "My thesis draft is due on 20 January"):
             self.assertIn("kind=task", said.date_meant(text, today), text)
         for text in ("When is my exam on January 15?", "I have a blood test on Friday", "I have an exam", "The test is failing since Friday", "My exam was on Friday", "I have to hand in the essay"):

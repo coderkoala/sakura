@@ -1465,11 +1465,17 @@ NO_EXAM = re.compile(r"\b(?:blood|covid|driving|unit|eye|hearing|pregnancy|test 
 TO_HAND_IN = re.compile(r"\W*(?:(?:i|we) (?:have to|need to|must|should|'ve got to) (?:hand in|submit|turn in|deliver|finish|send in) (?P<what>[^?]+?)|(?P<what2>(?:my|our|the) [^?]{2,60}?) is due) (?:on|by|before|until) [^?]+", re.I)
 
 
+A_PLAN = re.compile(r"\b(?:plan|schedule|spread|split|divide|organi[sz]e)\b", re.I)
+
+
 def date_meant(text: str, today: date) -> str:
     """An exam or something to hand in, told with its day. It is lost when the model only offers to keep it, and "what should I study today?" then knows of none."""
     if not (_dates_named(text) or re.search(r"\b(?:" + "|".join(WEEK) + r"|tomorrow|20\d\d-\d\d-\d\d)\b", text, re.I)) or IT_WAS.search(re.sub(r"(?i)\bi've got\b", "i have", text)):
         return ""
     if AN_EXAM.fullmatch(text) and not NO_EXAM.search(text):
+        if A_PLAN.search(text):
+            return ("Sakura: write this exam down now with ONE records.add, kind=exam, its date in due, in fields.steps the topics (those that were named; else read the user's notes on the subject FIRST and take only what stands there; without notes, a few usual ones, and say that they are your guess), and in fields.minutes how long a day if it was said. "
+                    "That is the whole plan: she spreads the topics over the days and the brief names the one of the day. Make no reminders and no events for it. Then call review.plan and tell the days from there.")
         return "Sakura: write this exam down now with records.add, kind=exam, its date in due, and in fields.steps the topics if any were named. Do not offer it: call it. Then say in one or two sentences what comes next."
     if found := TO_HAND_IN.fullmatch(text):
         return f"Sakura: write this down now with records.add, kind=task, a short title for {(found['what'] or found['what2'])!r}, and its date in due. Do not offer it: call it."
