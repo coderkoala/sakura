@@ -407,6 +407,10 @@ def build_daily_brief(
         focus.append(f"Renewal {item['status']}: {item['item']} ({item['expires_on']})")
     for item in reminders_section["overdue"]:
         focus.append(f"Reminder overdue: {item['message']} (due {item['due_date']})")
+    if record_store is not None:  # only those with a number that the owner has set: a drawer that is empty for good is no news
+        short = [f"{each['title']}: {each['count']:g} left" for each in record_store.list("part", today=today) if each.get("short") and "low" in (each.get("fields") or {})]
+        if short:
+            records_section["running_out"] = _capped(short)
     for item in records_section["items"]:
         if item["state"] in ("overdue", "today"):
             focus.append(item["line"])
@@ -669,6 +673,9 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
         lines += [f"- {item['line']}" for item in records["items"]]
         if records["health_total"]:
             lines.append(f"- {records['health_total']} about health: sakura records due")
+
+    if records.get("running_out"):
+        lines.append(f"Running out: {', '.join(records['running_out'])}")
 
     approvals = output.get("approvals") or {}
     if approvals.get("pending"):

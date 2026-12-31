@@ -235,6 +235,17 @@ class RecordsCase(unittest.TestCase):
         self.assertTrue(any("Rent" in each for each in brief["focus"]))
         self.assertNotIn("Lithium", json.dumps(brief))
 
+    def test_brief_names_parts_that_run_out(self):
+        from sakura.brief import brief_lines
+
+        for title, fields, count in (("Servos", {"low": 2}, 2), ("LEDs", {"low": 2}, 9), ("Odd screws", {}, 0)):
+            part = self.add("part", title, fields=fields)
+            if count:
+                self.log(part["id"], count)
+        brief = build_daily_brief(self.app, DAY)
+        self.assertEqual(brief["records"]["running_out"], ["Servos: 2 left"], "one without a limit is no news")
+        self.assertIn("Running out: Servos: 2 left", brief_lines(brief))
+
 
 if __name__ == "__main__":
     unittest.main()

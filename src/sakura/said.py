@@ -1391,7 +1391,8 @@ def letter_meant(text: str) -> str:
 
 
 BEGINS = re.compile(r"\W*(?:(?:today|yesterday) )?(?:i|we)(?:'ve| have|'m| am| are|'re)? (?:just )?(?:start(?:ed|ing)|beg[au]n|beginning|building|making) (?:(?:a|an|my|on|with|to build) )*(?:new )*(?:hobby )?(?:project|build)\b(?!.*\?)"
-                    r"|\W*(?:i'm|i am|we're|we are) (?:now |currently )?building (?:a|an|my|our) (?!.*\b(?:docker|image|app|website|site|api|package|release|team|case|career|habit|routine|list|house|kernel|binary)\b)[^?]+$", re.I)
+                    r"|\W*(?:i'm|i am|we're|we are) (?:now |currently )?building (?:a|an|my|our) (?!.*\b(?:docker|image|app|website|site|api|package|release|team|case|career|habit|routine|list|house|kernel|binary)\b)[^?]+$"
+                    r"|\W*(?:please )?(?:(?:start|begin|create|add|open|make) )?(?:a |my )?(?:new )?(?:hobby )?project(?: (?:called|named|for)\b|:) ?[^?]+$", re.I)
 _PART = (r"(?:resistors?|capacitors?|leds?|diodes?|transistors?|screws?|bolts?|washers?|dowels?|boards?|esp32s?|arduinos?|raspberry pis?|sensors?|servos?|motors?|relays?|switches|switch|connectors?|headers?|jumper wires?|magnets?|bearings?|breadboards?|potentiometers?"
          r"|(?:rolls?|spools?) of (?:solder|filament|pla|petg|abs|wire))")
 _SO_MANY = r"(?:\d{1,5}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|a dozen|a hundred)"
@@ -1568,16 +1569,45 @@ def parts_meant(text: str) -> str:
     return ""
 
 
+# "Journal for the plant lamp: the first LED stays dark", "Note for the bird box: …", "Plant lamp log: …"
+FOR_THE_JOURNAL = re.compile(r"\W*(?:please )?(?:(?:add|write|put)(?: this| it)?(?: in| into| to)? )?(?:(?:the |my |a )?(?:project )?(?:journal|log|diary|note|entry|update)(?: entry)? (?:for|on|about|of) (?:the |my )?(?P<one>[^:\n]{2,60})|(?:the |my )?(?P<other>[^:\n]{2,60}?) (?:project )?(?:journal|log|diary|update)(?: entry)?)\s*:\s*(?P<what>\S.*)", re.I | re.S)
+
+
 def project_meant(text: str, builds: list[str]) -> str:
     """A project somebody tells of is kept at once, and so is what it still needs. Else it is forgotten with the conversation."""
     if BEGINS.match(text):
-        return "Sakura: keep this project now with records.add, kind=build, a short title and what it will be in fields.about. Do not offer it: call it."
+        return "Sakura: keep this project now with records.add, kind=build, a short title and what it will be in fields.about. Do not offer it: call it. Only what the user has just said goes in: no `note` about parts, places or plans from before."
+    if entry := FOR_THE_JOURNAL.match(text):
+        asked = set(re.findall(r"\w+", (entry["one"] or entry["other"]).lower())) - {"the", "my", "project"}
+        about = [title for title in builds if asked and asked <= set(re.findall(r"\w+", title.lower()))]
+        if len(about) == 1:
+            return f"Sakura: this belongs into the journal of the project {about[0]!r}. Call records.log with what={about[0]!r} and as note exactly these words of the user, and nothing else: {' '.join(entry['what'].split())[:1500]}"
     found = STILL_NEEDS.match(text)
     said = set(re.findall(r"\w+", found["what"].lower())) - {"the", "my", "our", "project"} if found else set()
     fits = [title for title in builds if said and said <= set(re.findall(r"\w+", title.lower()))]
     if len(fits) != 1:
         return ""
     return f"Sakura: this is about the project {fits[0]!r}. Add the parts to its list now with records.edit, what={fits[0]!r} and fields={{\"needs\": [...]}}, with those that stand there already."
+
+
+# "Tell me when only 6 servos are left", "Warn me when I am down to 2 rolls of solder"
+RUNS_LOW = re.compile(r"\W*(?:please )?(?:tell|warn|remind|alert|notify) me (?:when|if|once|as soon as) (?:(?:there (?:are|is) )?(?:only|just|fewer than|less than) (?P<a>\d{1,5}) (?P<what>[\w /-]{2,50}?) (?:is|are|remain|stay)?(?: ?left)?|i(?:'m| am)? (?:only |just )?(?:down to|have only|only have) (?P<b>\d{1,5}) (?P<thing>[\w /-]{2,50}?)(?: left)?)\W*", re.I)
+A_BRIEF = re.compile(r"(?i)\W*(?:please )?(?:(?:give|read|show|tell) me |what(?:'s| is) )?(?:my |the |a )?(?:morning |daily |today's )?brief(?:ing)?(?: for today| please)?\W*")
+
+
+def low_meant(text: str, parts: list[str]) -> str:
+    """A limit for a part that is counted. She asked back what the number meant when fewer were left already."""
+    if not (found := RUNS_LOW.fullmatch(text)):
+        return ""
+    count, said = found["a"] or found["b"], {word.rstrip("s") for word in re.findall(r"\w+", (found["what"] or found["thing"]).lower())} - {"the", "my", "of"}
+    fits = [title for title in parts if said and said <= {word.rstrip("s") for word in re.findall(r"\w+", title.lower())}]
+    if len(fits) != 1:
+        return ""
+    return f"Sakura: set this limit now, also when fewer are left already: records.edit with what={fits[0]!r} and fields={{\"low\": {count}}}. The brief then names it. Do not ask back."
+
+
+def brief_meant(text: str) -> str:
+    return "Sakura: tell of this brief only what there is. Leave out every part that is empty or zero. When all is empty, one short sentence is enough, without an offer." if A_BRIEF.fullmatch(text) else ""
 
 
 def the_day_meant(text: str, today: date) -> str:

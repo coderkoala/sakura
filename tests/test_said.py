@@ -422,6 +422,20 @@ class UndoTests(unittest.TestCase):
         self.assertIn("kind=build", said.project_meant("I started a project: a weather station with an ESP32", []))
         self.assertIn("'Weather station'", said.project_meant("The weather station still needs a case and a battery", builds))
         self.assertIn("'Bird box'", said.project_meant("For the bird box I still need screws", builds))
+        for text in ("Start a project called plant lamp", "New project: plant lamp"):
+            self.assertIn("kind=build", said.project_meant(text, builds), text)
+        for text in ("Journal for the weather station: soldered the sensor, LED 1 stays dark", "Weather station log: soldered the sensor, LED 1 stays dark"):
+            meant = said.project_meant(text, builds)
+            self.assertIn("records.log", meant, text)
+            self.assertTrue(meant.endswith(": soldered the sensor, LED 1 stays dark"), meant)
+        for text in ("Tell me when only 6 servos are left", "warn me when I'm down to 6 servos", "Remind me when there are fewer than 6 servos left"):
+            self.assertIn('what=\'Micro servos\' and fields={"low": 6}', said.low_meant(text, ["Micro servos", "LEDs"]), text)
+        for text in ("Tell me when only 6 days are left", "Tell me when 6 servos are ordered"):
+            self.assertEqual(said.low_meant(text, ["Micro servos"]), "", text)
+        self.assertTrue(said.brief_meant("Give me my morning brief"))
+        self.assertEqual(said.brief_meant("Write a brief about the plant lamp"), "")
+        for text in ("Note for tomorrow: buy milk", "Log for the web server: error 500", "What is in the journal for the weather station?", "Start the project timer"):
+            self.assertEqual(said.project_meant(text, builds), "", text)
         for text in ("What does the weather station still need?", "My mother needs a rest", "The weather station needs to be tested", "Did I start a project?", "I started a book"):
             self.assertEqual(said.project_meant(text, builds), "", text)
 

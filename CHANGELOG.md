@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The brief names parts that run out: "tell me when only 2 servos are left". Parts without such a limit are not mentioned.
+- A brief on a quiet day is one sentence and no longer a list of everything that is empty.
+- "Journal for the plant lamp: the first LED stays dark" goes into the journal of that project, in your words. "Start a project called plant lamp" keeps only what you said.
 - The question before a calendar entry is added, changed or deleted says "Friday 1 January 2027, 10:00 to 11:00" and no longer `2027-01-01T10:00+05:45`. On Discord a long note stands on its card once and not three times.
 - A search of the library with only small words, such as "who are the who", takes a tenth of a second and no longer more than one.
 - A question about a long file is answered from the passages that speak of it, and not by reading all of it again. A long Markdown text comes with its chapters and their length, so that a summary keeps them apart.
