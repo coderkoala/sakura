@@ -749,6 +749,9 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("history.day", {"day": match["when"]})
     if WEIGHT_GOES.fullmatch(plain):
         return Everyday("records.list", {"kind": "measure", "words": "weight"}, _weight_goes)
+    if match := TIME_ON.fullmatch(plain):
+        days = {"today": 1, "this week": today.weekday() + 1, "this month": today.day}[match["when"]]
+        return Everyday("focus.spent", {"days": days}, _time_on((match["what"] or "").strip(), match["when"]))
     if match := STILL_TO_BUY.fullmatch(plain):
         return Everyday("records.needs", {"build": match["what"] or match["what2"]})
     if match := DID_FOR.fullmatch(plain):
@@ -883,6 +886,23 @@ def _weight_goes(output: dict[str, Any]) -> str | None:
 
 
 CHART = re.compile(r"\W*(?:please )?(?:(?:can|could) you )?(?:(?:make|draw|show|give|create)(?: me)? (?:a |the )?(?P<kind>line |bar )?(?:chart|graph|plot|diagram|curve) (?:of|for|with|from) |(?:plot|chart|graph) )(?:the )?(?:(?P<column>[\w %°/-]{1,40}?) (?:in|from|of) (?:the )?)?(?P<path>'[^']+\.(?:csv|tsv)'|\"[^\"]+\.(?:csv|tsv)\"|[^\s'\"]+\.(?:csv|tsv))(?: please)?\W*", re.I)
+TIME_ON = Pattern(r"how (?:long|much|many hours) (?:did i|have i) (?:stud(?:y|ied)|work(?:ed)?|practi[cs]ed?|learn(?:ed)?)(?: (?:on |for )?(?:the |my )?(?P<what>(?!today|this)[\w-]+(?: (?!today|this)[\w-]+){0,3}))? (?P<when>today|this week|this month)(?: so far)?")
+
+
+def _time_on(what: str, when: str) -> Callable[[dict[str, Any]], str | None]:
+    """The minutes of today or this week, with what they were for."""
+    def say(output: dict[str, Any]) -> str | None:
+        words = {each for each in re.findall(r"\w{3,}", what.lower()) if each not in ("the", "for")}
+        rows = {title: minutes for title, minutes in output["by_title"].items() if words <= set(re.findall(r"\w+", title.lower()))}
+        if not rows:
+            return f"Nothing is noted for {when} yet. Tell me, for example: I studied for the exam for 45 minutes." if not what else None
+        long = lambda many: " ".join(part for part in (f"{int(many // 60)} hour{'' if many // 60 == 1 else 's'}" if many >= 60 else "", f"{round(many % 60)} minute{'' if round(many % 60) == 1 else 's'}" if many % 60 else "") if part)  # noqa: E731
+        if len(rows) == 1:
+            return f"{long(sum(rows.values()))} {when}, on {next(iter(rows))}."
+        return "\n".join([f"{long(sum(rows.values()))} {when}:", *(f"- {title}: {long(minutes)}" for title, minutes in rows.items())])
+    return say
+
+
 STILL_TO_BUY = Pattern(r"(?:what|which parts) (?:do i|do we) (?:still )?(?:need|have) (?:to (?:buy|get|order) )?for (?:the |my |our )(?P<what>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?|what (?:is|are) (?:still )?missing for (?:the |my |our )(?P<what2>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?")
 DID_FOR = Pattern(r"what (?:did i do|have i done|did we do)(?: so far)? (?:for|on|with) (?:the |my |our )(?P<what>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?(?: so far)?")
 

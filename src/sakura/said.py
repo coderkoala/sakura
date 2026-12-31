@@ -1499,6 +1499,18 @@ HIDDEN_IN = {  # where it is found without being looked for. None of these is ev
 }
 
 
+SOURCES = re.compile(r"\b(?:cite|citations?|bibliography|references? (?:for|on|about)|(?:which|what|any|good|name|find|give me|need|some|scientific) (?:\w+ ){0,2}(?:sources?|papers?|literature)\b(?! code)|who (?:first )?(?:wrote|published) (?:the|a) (?:paper|article|book|rfc))\b", re.I)
+
+
+def sources_meant(text: str) -> str:
+    """A source to cite. One was made up: an RFC of another subject, as "the original description", with a wrong year."""
+    if not SOURCES.search(text) or re.search(r"\bopen source\b|\bpaper (?:for|in) (?:the|my) printer\b", text, re.I):
+        return ""
+    return ("Sakura: the user wants a source that they can cite, so a wrong one does harm. Files or library articles that were read in this conversation may be named as they are. Everything else comes from your memory: "
+            "name at most two works, only the best known on exactly this subject, by author and title. No page, no DOI, no link, and a number or a year only when you are certain that it belongs to this work. Never say which was the first or the original. "
+            "Say in one sentence that these are from memory and that they have to open each one and check it before they cite it. When you are not certain of any, say so, and give words to search for in a library catalogue or Google Scholar.")
+
+
 NEXT_YEAR = re.compile(r"\b(?:resolutions?|goals?|(?:want|plan|hope|going) to|will)\b(?=.*\b(?:next|new|coming) year\b)|\b(?:next|new|coming) year\b(?=.*\b(?:resolutions?|goals?|(?:want|plan|hope|going) to|will)\b)|\bmy (?:new year'?s )?resolutions? (?:is|are)\b", re.I | re.S)
 
 
@@ -1548,6 +1560,7 @@ JUST_SPOKE = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:called|phoned|rang|vi
 _WHEN = r"(?: (?P<when>today|yesterday|just now|now|this (?:morning|afternoon|evening)|last night|on (?:mon|tues|wednes|thurs|fri|satur|sun)day))?"
 DID_IT = re.compile(rf"\W*i(?:'ve| have)?(?: just| finally)? (?P<verb>changed|cleaned|replaced|watered|washed|serviced|descaled|refilled|vacuumed|mowed|oiled|charged|flushed|defrosted|dusted) (?!(?:the |my |our )?(?:up|mind|names?|jobs?|subject|passwords?|clothes|plans?|over|off|out|code)\b)(?:the |my |our )?(?P<what>[\w][\w '-]{{1,50}}?){_WHEN}\W*", re.I)
 WORKED = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:spent|worked|studied|practi[cs]ed)(?: for)? (?P<n>\d+(?:[.,]\d+)?|half an|an?|one|two|three|four|five|six|seven|eight|nine|ten)(?P<half> and a half)? ?(?P<unit>hours?|hrs?|h|minutes?|mins?)(?P<half2> and a half)? (?:on|with|at|for|working on) (?:the |my |our )?(?P<what>[\w][\w '-]{{1,60}}?){_WHEN}\W*", re.I)
+WORKED_FOR = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:worked on|studied|practi[cs]ed) (?!for\b)(?:the |my |our )?(?P<what>[\w][\w '-]{{1,60}}?) for (?P<n>\d+(?:[.,]\d+)?|half an|an?|one|two|three|four|five|six|seven|eight|nine|ten)(?P<half> and a half)? ?(?P<unit>hours?|hrs?|h|minutes?|mins?)(?P<half2> and a half)?{_WHEN}\W*", re.I)
 LAST_ONE = re.compile(r"\bevery (?:\d+ |two |three |four |six |other )?(?:day|week|month|year)s?\b.*\b(?:last (?:one|time|change|service|visit)?|(?:was|were) (?:last )?(?:done|changed))\b", re.I | re.S)
 _WORDS = {"half an": 0.5, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
@@ -1555,10 +1568,10 @@ _WORDS = {"half an": 0.5, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four
 def done_meant(text: str) -> str:
     """What was done is an entry with its day. As a new record it was due today, and the two hours on the thesis were lost."""
     on = lambda found: f", on={found['when'].lower().removeprefix('on ')}" if (found["when"] or "").lower().startswith(("yesterday", "on ")) else ""  # noqa: E731
-    if found := WORKED.fullmatch(text):
+    if found := WORKED.fullmatch(text) or WORKED_FOR.fullmatch(text):
         count = _WORDS.get(found["n"].lower()) or float(found["n"].replace(",", "."))
         minutes = round((count + (0.5 if found["half"] or found["half2"] else 0)) * (60 if found["unit"].lower().startswith("h") else 1))
-        return f"Sakura: the user tells how long they worked on something. Call records.log now with kind=time, what={found['what'][:1].upper() + found['what'][1:]!r} and value={minutes}, which are minutes{on(found)}. Not records.add: that would keep no time. Do not offer it: call it."
+        return f"Sakura: the user tells how long they worked on something. Call records.log now with kind=time, what={found['what'][:1].upper() + found['what'][1:]!r} and value={minutes}, which are minutes{on(found)}. No note that they did not say. Not records.add: that would keep no time. Do not offer it: call it."
     if found := DID_IT.fullmatch(text):
         return f"Sakura: the user tells that they have done this. Call records.log now: with the title of the record that is there for it, else with kind=routine, what={found['what'][:1].upper() + found['what'][1:]!r} and note={found['verb'].lower()!r}{on(found)}. Not records.add: that would make it due. Do not offer it: call it."
     if LAST_ONE.search(text) and "?" not in text:

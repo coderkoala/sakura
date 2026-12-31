@@ -388,6 +388,23 @@ class PlanStepTests(unittest.TestCase):
         today = date.today()
         self.assertEqual(sorted(answer_now(self.app, "What did I do for the weather station?").answer.splitlines()), sorted(["Weather station:", f"- {today.day} {today:%B}: soldered the sensor", f"- {today.day} {today:%B}: drilled the case"]))
 
+    def test_time_for_studying_at_once(self):
+        from sakura.instant import answer_now
+        from sakura.said import done_meant, sources_meant
+
+        self.assertIn("what='Networks' and value=45", done_meant("I studied networks for 45 minutes"))
+        self.assertIn("Nothing is noted for this week", answer_now(self.app, "How long did I study this week?").answer)
+        run = lambda **args: self.app.executor.execute("records.log", args, interactive_approver=lambda _payload: True)
+        run(kind="time", what="Networks", value="45")
+        self.assertEqual(answer_now(self.app, "How long did I study today?").answer, "45 minutes today, on Networks.")
+        run(kind="time", what="Thesis", value="120")
+        self.assertEqual(answer_now(self.app, "How long did I study this week?").answer, "2 hours 45 minutes this week:\n- Thesis: 2 hours\n- Networks: 45 minutes")
+        self.assertEqual(answer_now(self.app, "How long did I work on the thesis this week?").answer, "2 hours this week, on Thesis.")
+        for text in ("Which source could I cite for TCP congestion control?", "I need three papers about coral reefs", "Give me some scientific literature on sleep"):
+            self.assertIn("open each one and check it", sources_meant(text), text)
+        for text in ("Where is the source code?", "Is it open source?", "The printer is out of paper"):
+            self.assertEqual(sources_meant(text), "", text)
+
     def test_my_projects_at_once(self):
         from sakura import everyday
         asked = everyday.meant("What are my projects?", date(2026, 12, 31))
