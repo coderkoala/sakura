@@ -41,6 +41,56 @@ def outline(text: str) -> list[tuple[int, str]]:
     return out
 
 
+NUMBERED = re.compile(r"(?:(?:chapter|part|unit|lecture|section|module|lesson|appendix|week) (?:\d{1,2}|[ivxl]{1,6}|[a-h])\b[.:]?(?: *[-\u2013\u2014:]? *\S.*)?|\d{1,2}(?:\.\d{1,2}){0,2}[.)]? +[A-Z\u0900-\u097f].*)", re.I)
+
+
+def printed(text: str) -> list[tuple[int, str]]:
+    """The chapters of a PDF, by the way they are written: "Chapter 3: Waves" or "3.1 Standing waves" alone on a line.
+
+    Not a line of the table of contents, which ends in its page, no sentence and no entry of a numbered list. What stands at the head of every page counts once."""
+    lines, found, at = text.split("\n"), [], 0
+    for number, line in enumerate(lines):
+        said, before = line.strip(), lines[number - 1].strip() if number else ""
+        after = lines[number + 1].strip() if number + 1 < len(lines) else ""
+        lonely = (not before or before.isdigit() or (number < 4 and len(before) < 80 and not NUMBERED.fullmatch(before))) and not NUMBERED.fullmatch(after)
+        named = bool(re.match(r"[a-z]", said, re.I))
+        if lonely and 3 <= len(said) <= 80 and NUMBERED.fullmatch(said) and (named or re.match(r"[\d.)]+ +[A-Z\u0900-\u097f]", said)) and not re.search(r"\.{3,}|[.;,?!]$", said) and not (re.search(r"\D \d{1,3}$", said) and not re.fullmatch(r"\w+ \d{1,2}", said)):
+            if said.casefold() not in {name.casefold() for _, name in found}:
+                found.append((at, said))
+        at += len(line) + 1
+    return found
+
+
+def styled(path: Path, text: str) -> list[tuple[int, str]]:
+    """The headings of a Word, OpenDocument or EPUB file, from their styles, and where each stands in the plain text."""
+    import shutil
+
+    from .documents import _run_extractor
+
+    if not (binary := shutil.which("pandoc")):
+        return []
+    try:
+        marked = _run_extractor([binary, "-t", "gfm", "--wrap=none", str(path)], "")[0]
+    except _Skip:
+        return []
+    out, begin, plain = [], 0, "\n" + text + "\n"
+    for _, name in outline(marked):
+        name = " ".join(re.sub(r"<[^>]+>|[*_`\\]", "", name).split())
+        if name and (there := plain.find(f"\n{name}", begin)) >= 0:  # a very long heading was cut, so its end is not asked for
+            out.append((there, name))
+            begin = there + len(name)
+    return out
+
+
+def chapters_of(path: Path, text: str) -> list[tuple[int, str]]:
+    kind = path.suffix.lower()
+    if kind in (".md", ".markdown"):
+        return outline(text)
+    if len(text) <= PART:
+        return []
+    return printed(text) if kind == ".pdf" else styled(path, text) or printed(text) if kind in (".docx", ".odt", ".epub") else []
+
+
 def passages(text: str, words: str, chapters: list[tuple[int, str]]) -> list[str]:
     """The paragraphs that speak of these words, those with all of them first, each with its chapter."""
     wanted = [each.lower()[:-1] if len(each) > 4 and each.endswith("s") else each.lower() for each in re.findall(r"\w+", words) if len(each) > 2] or [words.lower().strip()]
@@ -71,7 +121,7 @@ def _read(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     lines = [line.rstrip() if plain else " ".join(line.split()) for line in text.splitlines()]
     text = "\n".join(line for at, line in enumerate(lines) if line or (at and lines[at - 1]))
     parts = max(1, -(-len(text) // PART))
-    chapters = outline(text) if path.suffix.lower() in (".md", ".markdown") else []
+    chapters = chapters_of(path, text)
     if args.get("find"):
         there = passages(text, args["find"], chapters)
         if not there:

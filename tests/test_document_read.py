@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from support import make_app
+from sakura.document_read import printed, styled
 
 
 def pdf(text):
@@ -59,6 +60,13 @@ class ReadingTests(unittest.TestCase):
         self.assertTrue(found.startswith("[The flood, part 2]\nThe flood of 1931"), found[:80])
         self.assertIn("closed in 1987", self.read("Documents/town.md", find="bridges").output["text"])
         self.assertIn("says nothing", self.read("Documents/town.md", find="dragon").error)
+
+    def test_the_chapters_of_a_pdf_and_of_a_word_file(self):
+        text = ("Physics\n1. Waves\nThe speed is 3 m/s.\n\nContents\n\n2. Sound 14\n\n3. Light ...... 20\n\n2. Sound\nIt travels.\n\n1. First wash it.\n\n1. Take a cup\n2. Fill it\n\n2.1 Echo\nWalls.\n\n"
+                "Chapter 3: Light\nFast.\n\n2. Sound\nAgain at the head of a page.\n\n3 May was a warm day and we went out, all of us, for the first time.\n\nLecture 4\nHeat.")
+        self.assertEqual([name for _, name in printed(text)], ["1. Waves", "2. Sound", "2.1 Echo", "Chapter 3: Light", "Lecture 4"])
+        with mock.patch("sakura.documents._run_extractor", return_value=("# Waves {#x}\n\ntext\n\n## The *long* way\n\ntext", "")), mock.patch("shutil.which", return_value="/usr/bin/pandoc"):
+            self.assertEqual([name for _, name in styled(Path("a.docx"), "Waves {#x}\n\ntext\n\nThe long way\n\ntext")], ["Waves {#x}", "The long way"])
 
     def test_a_configuration_keeps_its_indentation_and_not_its_passwords(self):
         text = "services:\n  pihole:\n    ports: ['8096:80']\n    environment:\n      WEBPASSWORD: hunter2\n      TZ: Asia/Kathmandu\n"
