@@ -40,6 +40,7 @@ import january
 import jar
 import knocks
 import lamp
+import minds
 import museum
 import night
 import parcel
@@ -140,6 +141,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.unpacks: dict[int, tuple[float, int]] = {}  # when the parcel was last spoken of in a channel, and the server
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.evenings, self.lamp = lamp.Evenings(folder / "evenings.json"), 0.0  # until when she waits for the line about the day
+        self.minds = minds.Minds()  # in memory only
         self.fibs = fibs.Fibs(folder / "fibs.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
         self.bingo = bingo.Bingo(folder / "bingo.json")
@@ -406,6 +408,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_fire,  # "read it to us"
             self.about_the_letter,  # "a letter from the future"
             self.about_the_crosses,  # "noughts and crosses"
+            self.about_one_thought,  # "one thought", "mind meld"
             self.about_the_fibs,  # "the hat of fibs"
             self.about_the_poem,  # "a poem for two", "read our poem"
             self.about_the_night,  # "keep watch tonight", "how was the night?"
@@ -788,7 +791,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.evenings, self.canvas, self.parcels, self.nights, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.minds, self.poems, self.jar, self.evenings, self.canvas, self.parcels, self.nights, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -852,6 +855,17 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         if await self.only_in_a_server(message, "That takes two of you. Say it in a server, and whoever presses first begins. 🌸"):
             return True
         words, view = self.anywhere.together.crosses_page(self.crosses.begin(message.channel.id, time.time()))
+        await message.channel.send(words, view=view, allowed_mentions=NOBODY)
+        return True
+
+    async def about_one_thought(self, message: discord.Message) -> bool:
+        """ "Sakura, one thought": the game that goes on here, or a new one."""
+        if not minds.ASKED.fullmatch(self.without_me(message.content)):
+            return False
+        if await self.only_in_a_server(message, minds.IN_A_SERVER):
+            return True
+        old = self.minds.rounds.get(message.channel.id)
+        words, view = self.anywhere.together.mind_page(old if old is not None and not old.over else self.minds.begin(message.channel.id))
         await message.channel.send(words, view=view, allowed_mentions=NOBODY)
         return True
 
@@ -922,6 +936,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             await games.bingo_button(interaction, play_bingo[1] or play_bingo[2], play_bingo[3] or "")
         elif hat := re.fullmatch(r"fib:([0-9a-f]{8}):(put|read|guess|tell|next)", pressed):
             await games.fibs_button(interaction, hat[1], hat[2])
+        elif mind := re.fullmatch(r"mind:([0-9a-f]{8}):(word|show|next)", pressed):
+            await games.mind_button(interaction, mind[1], mind[2])
         elif thing := re.fullmatch(r"lost:(\d{4}-\d\d-\d\d):([0-2])", pressed):
             await games.lost_button(interaction, thing[1], int(thing[2]))
         elif paper := re.fullmatch(r"parcel:(\d{1,6}):(open|guess)", pressed):

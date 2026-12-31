@@ -115,7 +115,7 @@ jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load
 canvas = load("canvas")
 hints, firsts, lost, lamp = load("hints"), load("firsts"), load("lost"), load("lamp")
 parcel, night = load("parcel"), load("night")
-fibs = load("fibs")
+fibs, minds = load("fibs"), load("minds")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
@@ -2700,6 +2700,7 @@ class BotTests(Here):
             "about_the_museum": ("my excuse: the bus was a swan", "the excuse museum", "show us the museum", "where is the museum of excuses", "the excuses"),
             "about_the_night": ("keep watch tonight", "good night, keep watch over me please", "will you watch over my dreams?", "the night watch", "can you keep watch too?", "keep watch over me too", "stand guard while I sleep", "the night report", "read me the night report"),
             "about_the_parcel": ("the parcel", "our parcel", "where is the parcel?", "unwrap the parcel", "open the parcel please", "take off a layer of the parcel", "shake the parcel", "my guess for the parcel: a cat", "i think it's a clock in the parcel"),
+            "about_one_thought": ("one thought", "let's play one thought", "mind meld", "can we play mind reading?", "think of the same word"),
             "about_the_jar": ("for the jar: we laughed all evening", "a good moment: the sun came out", "open the jar", "the jar of good moments", "take that out of the jar"),
             "about_our_picture": ("our picture", "show us our picture", "let's paint a picture together", "for our picture: a fox at night", "add a whale to our picture", "a picture by all of us"),
             "about_the_island": ("the island", "show us our island", "map of the island", "let's explore the island"),
@@ -5304,6 +5305,124 @@ class BotTests(Here):
         for text in ("find a recipe for me", "is there coffee in Nepal?"):
             self.assertFalse(play.ODD.search(text) or play.small_talk(text, "Mina", "Kai"), text)
 
+    def test_one_thought_in_two_heads(self):
+        self.bot.allowlist.approve(OTHER)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        self.assertEqual(self.say("one thought", FRIEND), [minds.IN_A_SERVER])
+        self.assertIn("in secret", self.in_garden("one thought")[0])
+        one = self.bot.minds.rounds[5]
+
+        def press(who, what, text=None, late=None):
+            done, call = self.pressing(who, f"mind:{one.id}:{what}")
+            call.channel_id = 5
+
+            async def all_of_it():
+                await self.bot.on_interaction(call)
+                if text is None:
+                    return done[-1]
+                sent = self.pressing(who)
+                sent[1].channel_id = 5
+                if late:
+                    late()
+                await done[-1][1].then(sent[1], text)
+                return sent[0][-1]
+            return asyncio.run(all_of_it())
+
+        for text, why in (("name3", minds.NO_PEOPLE), ("my person", minds.NO_PEOPLE), ("x" * 31, minds.A_WORD), ("a long walk by the sea", minds.A_WORD), ("evil.com", minds.A_WORD), ("!?", minds.A_WORD)):
+            self.assertEqual(press(OTHER, "word", text)[1:], (why, True), text)
+        self.assertEqual(press(FRIEND, "show")[1:], (minds.IT_IS_YOU, True))
+        first = press(FRIEND, "word", "snow")[1]
+        self.assertNotIn("snow", first, "nobody sees a word before all are shown")
+        self.assertIn("In already", first)
+        self.assertEqual(press(FRIEND, "show")[1:], (minds.TOO_FEW, True))
+        self.assertEqual(press(OTHER, "word", "name2")[1:], (minds.NO_PEOPLE, True))
+        self.assertNotIn("beach", press(OTHER, "word", "beach")[1])
+        self.assertIn("**snow** and **beach**", press(FRIEND, "show")[1])
+        self.assertEqual(press(OTHER, "word", "The Snow!")[1:], (minds.USED, True))
+        press(FRIEND, "word", "holiday")
+        self.assertIn("2. ", press(OTHER, "word", "sand")[1], "both have written, so nobody has to press")
+        self.assertEqual(press(FRIEND, "word", "sea", late=lambda: (one.words.update({FRIEND: ("a", "x"), OTHER: ("b", "y")}), self.bot.minds.show(one)))[1:], (minds.TOO_LATE, True))
+        press(FRIEND, "word", "winter holidays")
+        page = press(OTHER, "word", "the winter holiday")[1]
+        self.assertIn("One thought!", page)
+        self.assertIn("both wrote", page)
+        self.assertIn("in round 4", page)
+        self.assertTrue(any("had the same thought" in each[2] for each in self.bot.day.seen))
+        self.assertEqual(press(FRIEND, "word")[1:], (minds.GONE, True))
+        self.assertIn("in secret", press(FRIEND, "next")[1])
+        self.assertEqual(press(FRIEND, "next")[1:], (minds.GONE, True), "that one has begun already")
+        self.assertFalse(any("winter" in each.read_text() for each in self.folder.iterdir() if each.name != "day.json"), "only in memory")
+
+    def test_one_thought_among_many(self):
+        game = minds.Minds()
+        one = game.begin(5)
+        for who in range(1, 9):
+            self.assertEqual(game.put(one, who, f"n{who}", f"word{who}"), "")
+        self.assertEqual(game.put(one, 9, "n9", "tree"), minds.FULL)
+        self.assertEqual(game.put(one, 1, "n1", "a boat"), "", "a second thought is allowed")
+        game.leave(8)
+        self.assertNotIn("n8", minds.page(one))
+        self.assertTrue(game.show(one))
+        for who, word in ((1, "tree"), (2, "trees"), (3, "Tree!"), (4, "a tree"), (5, "cake"), (6, "moon"), (7, "owl")):
+            self.assertEqual(one.over, "")
+            game.put(one, who, f"n{who}", word)
+        self.assertEqual(one.over, "one", "more than half of them are enough")
+        self.assertIn("n1, n2, n3 and n4 all wrote **tree**", minds.page(one))
+        for who in range(1, 8):
+            game.leave(who)
+            self.assertNotIn(f"n{who}:", minds.page(one))
+        one = game.begin(5)
+        for number in range(minds.ROUNDS):
+            self.assertEqual(one.over, "")
+            for who in (1, 2):
+                game.put(one, who, "n", f"word {number} {who}")
+            game.show(one) if one.words else None
+        self.assertIn(minds.NEVER, minds.page(one))
+        self.assertLess(len(minds.page(one)), 2000)
+        for text, same in (("cherries", "a cherry"), ("Boxes", "box"), ("ice cream", "ice-cream"), ("the sea", "Sea"), ("glasses", "glass")):
+            self.assertEqual(minds.plain(text), minds.plain(same))
+        for text, other in (("glass", "glas"), ("bus", "bu"), ("tree", "tea")):
+            self.assertNotEqual(minds.plain(text), minds.plain(other))
+        for text in ("I had one thought about dinner", "great minds think alike", "what do you think?", "he reads my mind", "a thought"):
+            self.assertFalse(minds.ASKED.fullmatch(text), text)
+
+    def test_what_nobody_asks_for_any_more_goes(self):
+        """The files whose end came only with the next game: now it also comes without one."""
+        now = datetime(2027, 3, 1, 12)
+        bot, at = self.bot, now.timestamp()
+        bot.years.write({"9": {"burned": {"2024": 2, "2026": 1}, "wishes": {"2024": {"7": {"name": "Mina", "text": "tea"}}, "2027": {"7": {"name": "Mina", "text": "rain"}}}}, "8": {"burned": {"2023": 1}, "wishes": {}}})
+        bot.post.hand_in(9, FRIEND, "Mina", "An old line", at - 61 * 86400)
+        bot.post.hand_in(9, OTHER, "Tom", "A new line", at - 86400)
+        bot.post.leave(12)
+        for channel, day in ((5, "2027-02-10"), (6, "2027-02-27")):
+            bot.questions.switch(channel, "9:00", now)
+            bot.questions.went(channel, 0, 77, now)
+            bot.questions.answer(channel, 77, FRIEND, "Mina", "Soup")
+            bot.questions.keep(channel, {**bot.questions.kept[str(channel)], "last": day})
+        bot.knocks.called = {"50": {"at": at - 90000, "until": at - 10}, "51": {"at": at, "until": at + 10}}
+        bot.knocks.keep()
+        for _ in range(2):
+            for kept, moment in ((bot.years, now), (bot.post, at), (bot.questions, now.date()), (bot.knocks, at)):
+                kept.tidy(moment)
+            self.assertEqual({place: (list(one["burned"]), list(one["wishes"])) for place, one in bot.years.kept.items()}, {"9": (["2026"], ["2027"])})
+            self.assertEqual([each["text"] for each in bot.post.at(9)["lines"].values()], ["A new line"])
+            self.assertTrue(bot.post.out(12), "who wants to be left out is left out for good")
+            self.assertEqual([len(bot.questions.kept[each]["answers"]) for each in ("5", "6")], [0, 1])
+            self.assertEqual(list(bot.knocks.called), ["51"])
+        with mock.patch.object(brain, "write_json", side_effect=AssertionError("nothing to write")):
+            for kept, moment in ((bot.years, now), (bot.post, at), (bot.questions, now.date())):
+                kept.tidy(moment)
+        self.new_bot()
+        self.assertEqual((list(self.bot.years.kept), list(self.bot.knocks.called), brain.BROKEN), (["9"], ["51"], []))
+
+    def test_a_hat_has_a_brim(self):
+        today = datetime(2027, 1, 4).date()
+        self.bot.parcels.here(9, today)
+        for who in range(100, 100 + parcel.MOST):
+            self.assertTrue(self.bot.parcels.guess(9, who, "n", "a cat", 1.0))
+        self.assertEqual(self.bot.anywhere.together.into_the_hat(9, SimpleNamespace(id=FRIEND, display_name="Mina"), "a clock"), parcel.FULL)
+        self.assertTrue(self.bot.parcels.guess(9, 100, "n", "a dog", 2.0), "who is in it may change their mind")
+
     def test_the_hat_of_fibs(self):
         self.bot.allowlist.approve(OTHER)
         self.bot.knocks.welcomed |= {FRIEND, OTHER}
@@ -6312,6 +6431,9 @@ class BotTests(Here):
         hat = bot.fibs.begin(9, 70)
         bot.fibs.put(hat, 12, "Tom", "a hat")
         bot.fibs.put(hat, FRIEND, "Mina", "a boat")
+        heads = bot.minds.begin(70)
+        for who, name, word in ((12, "Tom", "tea"), (FRIEND, "Mina", "rain")):
+            bot.minds.put(heads, who, name, word)
         verses = bot.poems.begin(70, now)["id"]
         bot.poems.add(70, verses, 12, "The snow came early", now)
         bot.poems.add(70, verses, FRIEND, "and stayed for tea", now)
@@ -6338,6 +6460,7 @@ class BotTests(Here):
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
         names |= {f"lost:{day}:{number}": both for number in range(3)}
         names |= {f"parcel:{box_}:{what}": both for what in ("open", "guess")}
+        names |= {f"mind:{heads.id}:{what}": both for what in ("word", "show", "next")}
         names |= {f"fib:{hat.id}:{what}": both for what in ("put", "read", "guess", "tell", "next")}
         names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:old", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
         names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}
@@ -6621,6 +6744,57 @@ class SmallThingsTests(Here):
         side = sys.modules["sakura_side"]
         payload = {"capability_id": "note.add", "preview": {"effect": "save the note tea"}, "args": {"text": "tea", "tags": ["a"], "again": "true"}, "reasons": ["external (it acts outside this computer)", "modify (a model asked for the change)"], "args_digest": "abc"}
         self.assertEqual(side.short(payload).splitlines(), ["Save the note tea.", "Why I ask: external (it acts outside this computer)", "", "text: tea", 'tags: ["a"]', 'again: "true"'])
+
+    def test_a_long_list_on_a_card(self):
+        songs = [f"song {number}, a rather long title" for number in range(40)]
+        songs[3], songs[4], songs[5] = "two\nlines", " space", "12"
+        lines = side_.short({"capability_id": "player.playlist", "preview": {"effect": "make a playlist"}, "args": {"name": "Rain", "songs": songs}}).splitlines()
+        self.assertEqual(lines[2:5], ["name: Rain", "songs (40):", "  1. song 0, a rather long title"])
+        self.assertEqual(lines[7:10], ['  4. "two\\nlines"', '  5. " space"', '  6. "12"'])
+        self.assertEqual(len(lines), 44, "nothing is left out")
+
+    def test_what_a_tool_says_on_a_phone(self):
+        home = str(Path.home())
+        for text, shown in ((f"The album is ready, with 12 pictures: {home}/Albums/My trip/index.html", "The album is ready, with 12 pictures: `~/Albums/My trip/index.html`"),
+                            (f"2 smaller copies, 1 MB in all instead of 9 MB: {home}/A b. 3 could not be read.", "2 smaller copies, 1 MB in all instead of 9 MB: `~/A b`. 3 could not be read."),
+                            (f"There: {home}else/x", f"There: `{home}else/x`"), ("- 12 May: tea  [journal #12]\n- rent  [decision #3]", "- 12 May: tea\n- rent"),
+                            ("- The Lamps_of*Kathmandu by A", "- The Lamps\\_of\\*Kathmandu by A"), (f"```\nx: {home}/a\n```", f"```\nx: {home}/a\n```"), ("At 9: tea [1]", "At 9: tea [1]")):
+            self.assertEqual(side_.for_a_phone(text, True), shown)
+        self.assertEqual(side_.for_a_phone("- **bold**", False), "- **bold**")
+
+    def test_the_rest_of_a_long_list(self):
+        text = "\n".join(["You have 72 songs.", *(f"- Song {number}" for number in range(60)), "and 12 more"])
+        asked = []
+
+        def answers(question):
+            asked.append(question)
+            usual = {"status": "succeeded", "answer": text, "error": "", "model": "", "provider_id": "", "steps": [], "approval": None, "sources": [], "local_sources": [], "web_handoff": None, "unchecked": False, "truncated": False}
+            return SimpleNamespace(**usual)
+
+        helper = side_.Assistant(lambda: None, {})
+        self.addCleanup(helper.close)
+        helper.app = SimpleNamespace(web=SimpleNamespace(enabled=True))
+        helper.sessions = {1: SimpleNamespace(ask=answers), 2: SimpleNamespace(ask=answers)}
+        ask = lambda which, words, aloud=False: helper.ask(which, words, aloud, lambda card: False, print).text
+        first = ask(1, "which songs do I have?")
+        self.assertEqual((first.count("- Song"), "40 more lines" in first), (20, True))
+        ask(2, "the rest")
+        self.assertEqual(len(asked), 2, "another conversation has a list of its own")
+        rest = ask(1, "Show me the rest, please")
+        self.assertTrue(rest.startswith("- Song 20\n") and rest.endswith("and 12 more"), rest)
+        self.assertEqual(first.split("\n-# ")[0] + "\n" + rest, text, "nothing is lost")
+        ask(1, "the rest")
+        self.assertEqual(len(asked), 3, "once")
+        ask(1, "songs", True)
+        self.assertNotIn(1, helper.rests, "aloud it is whole")
+        ask(1, "songs")
+        helper.forget(1)
+        self.assertNotIn(1, helper.rests)
+        helper.sessions[1] = SimpleNamespace(ask=answers)
+        ask(1, "songs")
+        helper.rests[1] = time.time() - side_.REST_WAITS - 1, "old"
+        self.assertNotEqual(ask(1, "more"), "old")
+        self.assertEqual(side_.cut("\n".join(["- a"] * 25)), ("\n".join(["- a"] * 25), ""))
 
     def test_the_first_line_says_what_will_happen(self):
         side = sys.modules["sakura_side"]

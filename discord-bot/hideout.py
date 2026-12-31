@@ -2,6 +2,7 @@
 
 import time
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 import discord
@@ -10,8 +11,10 @@ import crosses
 import fibs
 import gnome
 import guard
+import minds
 import parcel
 import play
+import post
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
 
@@ -89,6 +92,52 @@ class Hideout:
         words, view = self.fibs_page(one)
         await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
 
+    def mind_page(self, one: minds.Thought) -> tuple[str, discord.ui.View]:
+        words = minds.page(one, discord.utils.escape_markdown)[:2000]
+        if one.over:
+            return words, buttons(("Another one", "🧠", f"mind:{one.id}:next", BLUE))
+        return words, buttons(("My word", "✍️", f"mind:{one.id}:word", BLUE), *([("Show them", "👀", f"mind:{one.id}:show", GREY)] if len(one.words) > 1 else []))
+
+    @for_friends
+    async def mind_button(self, interaction: discord.Interaction, which: str, what: str) -> None:
+        kept, here = self.bot.minds, interaction.channel_id
+        if what == "next":
+            old = kept.rounds.get(here)
+            if old is None or old.id != which or not old.over:
+                return await whisper(interaction, minds.GONE)
+            words, view = self.mind_page(kept.begin(here))  # a page of its own: what was thought before stays readable
+            return await interaction.response.send_message(words, view=view, allowed_mentions=NOBODY)
+        if (one := kept.at(here, which)) is None:
+            return await whisper(interaction, minds.GONE)
+        if what == "word":
+            number, last = len(one.before), [word for _name, word in one.before[-1].values()] if one.before else []
+            hint = f"Between {', '.join(last)}"[:100] if last else "Any word. A thing, an animal, a place"
+            return await interaction.response.send_modal(OneText("My word", hint, lambda sent, text: self.word_goes_in(sent, which, number, text)))
+        if interaction.user.id not in one.words:
+            return await whisper(interaction, minds.IT_IS_YOU)
+        if not kept.show(one):
+            return await whisper(interaction, minds.TOO_FEW)
+        await self.shows_minds(interaction, one)
+
+    async def word_goes_in(self, sent: discord.Interaction, which: str, number: int, text: str) -> None:
+        kept, name, text = self.bot.minds, guard.name(sent.user.display_name), " ".join(text.split()).strip(" .!?…\"“”*")
+        if (one := kept.at(sent.channel_id, which)) is None:
+            return await whisper(sent, minds.GONE)
+        others = {self.bot.settings.owner_name, name, *(each for seen in self.bot.day.seen for each in seen[3].values()), *(each for shown in (one.words, *one.before) for each, _word in shown.values())}
+        if len(one.before) != number:
+            return await whisper(sent, minds.TOO_LATE)
+        if why := minds.refused(text, others) or kept.put(one, sent.user.id, name, text):
+            return await whisper(sent, why)
+        await self.shows_minds(sent, one)
+
+    async def shows_minds(self, interaction: discord.Interaction, one: minds.Thought) -> None:
+        if one.over == "one":
+            names, word = minds.winners(one)
+            same = [SimpleNamespace(id=who, display_name=name) for who, (name, said) in one.before[-1].items() if minds.plain(said) == minds.plain(word)]
+            self.bot.saw((interaction.guild_id, interaction.channel_id), f"{post.and_all(names)} had the same thought: {word}.", same)
+        words, view = self.mind_page(one)
+        await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+
     def parcel_page(self, one: dict[str, Any]) -> tuple[str, discord.ui.View]:
         today = datetime.now().date()
         layer = [("Take a layer off", "📦", f"parcel:{one['number']}:open", BLUE)] if self.bot.parcels.may_open(one, today) else []
@@ -108,9 +157,9 @@ class Hideout:
         """Nothing when the guess is in, or else why not."""
         text, name = " ".join(text.split()).strip(" \"“”"), guard.name(who.display_name)
         others = {self.bot.settings.owner_name, *(each for seen in self.bot.day.seen for number, each in seen[3].items() if number != who.id)} - {name}
-        if not (why := parcel.refused(text, others)):
-            self.bot.parcels.guess(place, who.id, name, text, time.time())
-        return why
+        if why := parcel.refused(text, others):
+            return why
+        return "" if self.bot.parcels.guess(place, who.id, name, text, time.time()) else parcel.FULL
 
     @for_friends
     async def parcel_button(self, interaction: discord.Interaction, number: int, what: str) -> None:

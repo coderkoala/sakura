@@ -35,6 +35,12 @@ class Knocks:
     def keep(self) -> None:
         write_json(self.path, {"called": self.called, "welcomed": [str(each) for each in sorted(self.welcomed)]})
 
+    def tidy(self, now: float) -> None:
+        """Strangers whose day is over."""
+        if len(left := {who: one for who, one in self.called.items() if now < one["until"]}) < len(self.called):
+            self.called = left
+            self.keep()
+
     def lately(self, now: float) -> list[int]:
         """Who called in the last day, the newest first."""
         return [int(who) for who, one in sorted(self.called.items(), key=lambda each: -each[1]["at"]) if now - one["at"] < DAY]

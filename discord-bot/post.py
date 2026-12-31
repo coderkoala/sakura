@@ -13,6 +13,7 @@ from nudges import many
 
 WEEK, WAITS = 7 * 86400, 12 * 3600  # seconds until there is a new edition; that a line waits, so that the owner can strike it
 MOST_LINES, LONGEST, MOST_HEADLINES = 6, 120, 7
+OLD = 60 * 86400  # seconds that a line waits for a newspaper that nobody asks for
 ASKED = re.compile(r"\W*(?:(?:please|can (?:i|we) (?:see|read|have)|show(?: me| us)?|read(?: me| us)?|print|bring(?: me| us)?|give (?:me|us)|i want|we want|what(?: is|'?s) in) )*(?:(?:the|our|your|this week'?s|today'?s) )*(?:petal post|news ?paper)(?: (?:of the week|please|now|today))*\W*", re.I)
 LEAVE = re.compile(r"\W*(?:please )?(?:(?:leave|keep|take) me out of (?:the |your )?(?:petal post|news ?paper)|(?:do not|don'?t) (?:write|print|put) (?:anything )?about me(?: in the (?:petal post|news ?paper))?|forget (?:about )?me)(?: please)?\W*", re.I)
 BACK = re.compile(r"\W*(?:please )?(?:(?:put|let|take) me (?:back )?in(?:to)? (?:the |your )?(?:petal post|news ?paper)(?: again)?|(?:you (?:may|can) )?write about me again)(?: please)?\W*", re.I)
@@ -61,6 +62,10 @@ class Post(Kept):
 
     def back(self, who: int) -> None:
         self.write({**self.kept, "out": {each: True for each in self.kept.get("out", {}) if each != str(who)}})
+
+    def tidy(self, now: float) -> None:
+        """Lines for a newspaper that nobody asks for any more, and those in an old edition."""
+        self.only({place: one if place == "out" else {**one, "lines": {which: each for which, each in one.get("lines", {}).items() if now - each["at"] < OLD}, **({"printed": {}} if one.get("printed") and now - one.get("at", 0) >= OLD else {})} for place, one in self.kept.items()})
 
     def edition(self, place: int, now: float, tree: dict[str, Any], owner: int) -> dict[str, Any]:
         """The edition of this week. A new one takes the lines that have waited long enough."""

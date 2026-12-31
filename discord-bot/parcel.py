@@ -12,7 +12,8 @@ import post
 
 from brain import Kept
 
-LAYERS, LONGEST, RESTS = 5, 40, 21  # layers of paper, letters of a guess, days after which a parcel that nobody touches goes back
+LAYERS, LONGEST, RESTS, MOST = 5, 40, 21, 40  # layers of paper, letters of a guess, days after which a parcel that nobody touches goes back, guesses in a hat
+FULL = "The hat is full to the brim. Keep your guess in your pocket until the last layer is off. 🎩"
 _MORE = r"(?: (?:please|now|today|then|again|for (?:us|today)))*\W*"
 ASKED = re.compile(r"\W*(?:please |so |and |ok )*(?:(?:pass|show(?: me| us)?|look at|bring(?: me| us)?|get|fetch|see|how is|how'?s|where is|where'?s|what about|do we have|is there|let'?s (?:look at|see)) )?(?:the|our|your|a) (?:secret |mystery )?parcel(?: (?:without (?:a )?sender|game))?" + _MORE, re.I)
 OPEN = re.compile(r"\W*(?:please |let'?s |let us |can we |can i |we |i )*(?:(?:want to )?(?:open|unwrap|unpack|tear open)|(?:take|tear|pull) (?:off )?(?:a|one|another|the next) layer (?:off|of|from)(?: of)?) (?:the|our) parcel(?: of paper)?" + _MORE, re.I)
@@ -110,10 +111,13 @@ class Parcels(Kept):
         self.write({**self.kept, str(place): {**new, "hat": {}} if new["done"] else new})
         return new
 
-    def guess(self, place: int, who: int, name: str, text: str, now: float) -> None:
-        """One for each. A new one takes the place of the old one, and its time."""
+    def guess(self, place: int, who: int, name: str, text: str, now: float) -> bool:
+        """One for each. A new one takes the place of the old one, and its time. False when the hat is full."""
         one = self.kept[str(place)]
+        if str(who) not in one["hat"] and len(one["hat"]) >= MOST:
+            return False
         self.write({**self.kept, str(place): {**one, "hat": {**one["hat"], str(who): {"name": name[:40] or "?", "text": text, "at": now}}}})
+        return True
 
     def tidy(self, today: date) -> None:
         """A parcel that nobody has touched for three weeks goes back. After an open one only the number stays as long, so that the next one is another."""

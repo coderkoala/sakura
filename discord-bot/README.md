@@ -52,6 +52,7 @@ Start with "Sakura, what now?": she picks one. Or say one of these, with her nam
 
 | Say or type | What happens |
 | --- | --- |
+| "one thought", "mind meld" | Three minutes for two or more: each writes a word in secret, and she shows them all at once. Then everybody looks for the word that lies between them, until you write the same. Nothing of it is kept |
 | "the hat of fibs" | A true, odd sentence without its end. Everybody writes one that sounds true, and then you guess. A point for the truth, and one for each who falls for yours |
 | "a story with holes" | Each of you gives a word, and nobody knows what for until she reads the story out |
 | "read it to us" | You sit down by the fire, and she reads your last story, or one of her own, with her voice |
@@ -106,6 +107,7 @@ At most once a day in a server she mentions a game that fits, first those that a
 - **She asks before she changes something,** and shows exactly what will happen. Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back needs a yes at your computer.
 - **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7". Afterwards "snooze for an hour", "move it to seven" or "cancel it". She pings you where you asked, and once more after ten minutes. A doctor or a medicine she only mentions to you alone. `/reminders` shows them all.
 - **Reminders for others.** "Remind @friend at 8 to join". They hear that it comes from you, and can stop it for good with one press; then you are told. At most one ping a day for each and five reminders, silent between 23:00 and 7:00. Whom you have not let in she reminds only once.
+- **Long lists.** Of more than 25 lines she shows 20. "The rest", within a quarter of an hour, brings the others. She names files, and never uploads them by herself.
 - **Close the day.** "Close the day with me", in a direct message. She asks for one line about today, keeps it, and gives you an old one back. "Our evenings" shows the last seven, "take that evening out" removes the last. When you say good night she may remind you of it, once a week at most; "no more tips" ends that.
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due. "I knew it" and "that was a guess" correct her, "stop" ends it, and after your yes she writes down how it went.
 - **Pictures.** `/draw`, or "draw a cat with a hat". It takes about a minute. Nothing sexual or cruel, and nobody real, unless you have trained a portrait of them, and then only in direct messages. In a server, "our picture" can be painted after three wishes.
@@ -167,7 +169,7 @@ The second address of the setup asks for these. To answer: **View Channels**, **
 
 ## What she keeps, and for how long
 
-All of it lies in this folder as small files, which Git ignores. Only in memory, and gone after a restart: the conversations (of a hundred she forgets the oldest), that somebody is in distress (half an hour), the last story with holes (a day), who sat at the breakfast of 1 January, and who took what out of the box of lost things. "Sakura, forget me" takes a name out of the last two at once.
+All of it lies in this folder as small files, which Git ignores. Only in memory, and gone after a restart: the conversations (of a hundred she forgets the oldest), that somebody is in distress (half an hour), the last story with holes (a day), the words of "one thought", the end of a long list for you (15 minutes), who sat at the breakfast of 1 January, and who took what out of the box of lost things. "Sakura, forget me" takes a name out of the last two at once.
 
 | File | What is in it | How long | "Sakura, forget me" |
 | --- | --- | --- | --- |
@@ -182,8 +184,8 @@ All of it lies in this folder as small files, which Git ignores. Only in memory,
 | `garden.json`, `boxes.json` | the trees and who watered them, what was found under them, and who knows which sign | the trees stay. Who watered: until the tree has bloomed. The signs: until the box is open | who watered goes, the water stays |
 | `stories.json` | the open stories, and the last five that ended | until pushed out by newer ones | the lines stay, without their name |
 | `capsules.json` | the time capsules and their lines | until opened or thrown away | their lines go |
-| `questions.json` | the question of the day and its answers | until the next question | their answer goes |
-| `post.json` | lines for the newspaper, and who wants to be left out | lines: until the edition after theirs. Who is left out: until they want back in | their lines go. That they want to be left out stays |
+| `questions.json` | the question of the day and its answers | until the next question, or two weeks when none comes | their answer goes |
+| `post.json` | lines for the newspaper, and who wants to be left out | lines: until the edition after theirs, or 60 days when nobody asks for one. Who is left out: until they want back in | their lines go. That they want to be left out stays |
 | `january.json` | promises, and the word for the year | a promise: until it is answered, four weeks at most. Votes: until they are counted, 1 February at the latest. The word: until 7 January of the next year | their promise, word and vote go |
 | `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move | boards with them go |
 | `fibs.json` | which odd sentences had their turn in the hat of fibs. What you wrote and your points are only in memory | until all had their turn | nothing of anybody stands in it |
@@ -197,7 +199,7 @@ All of it lies in this folder as small files, which Git ignores. Only in memory,
 | `evenings.json` | your lines about the day, from "close the day with me" | a year, at most 400 | they go |
 | `museum.json` | the excuses, who said them, and the plates | 90 days, at most 24 in a server | their excuses go |
 | `gnome.json` | where the gnome is, the note, who hid, looked and found last, and his name | the note: until he is hidden again, or for two weeks. His name stays | they are taken out. When they had hidden him, he comes home |
-| `year.json` | wishes for the new year, how many things were burned, and who has drawn a slip on New Year's Day (not what was on it) | shown again a year later, then deleted with the next wish or fire | their wishes go. That somebody drew a slip stays, without who |
+| `year.json` | wishes for the new year, how many things were burned, and who has drawn a slip on New Year's Day (not what was on it) | shown again a year later, then deleted when the next year turns | their wishes go. That somebody drew a slip stays, without who |
 | `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, and until the next one calls. Friends: until `!revoke` | that they were welcomed stays, until `!revoke` |
 | `*.json.broken` | the old copy of a file that was damaged, one for each file | until you delete it, or the same file is damaged again. The one of `day.json` goes at the next start | does not reach it: delete it yourself, `/settings` names it |
 

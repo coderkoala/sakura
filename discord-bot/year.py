@@ -212,6 +212,11 @@ class Turns(Kept):
         fresh = {name: {year: each for year, each in one.get(name, {}).items() if int(year) >= new_one(now) - 1} for name in ("burned", "wishes", "slips")}
         self.write({**self.kept, str(place): fresh})
 
+    def tidy(self, now: datetime) -> None:
+        """What is older than last year goes, also where nobody has wished for anything since."""
+        new = {place: {name: {year: each for year, each in part.items() if int(year) >= new_one(now) - 1} for name, part in one.items()} for place, one in self.kept.items()}
+        self.only({place: one for place, one in new.items() if any(one.values())})
+
     def burn(self, place: int, now: datetime) -> None:
         one, year = self.at(place), str(new_one(now) - 1)
         self.keep(place, {**one, "burned": {**one["burned"], year: one["burned"].get(year, 0) + 1}}, now)

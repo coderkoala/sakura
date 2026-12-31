@@ -1,12 +1,12 @@
 """The question of the day, only in channels where the owner switched it on. When nobody answers two of them, she is quiet until somebody does."""
 
 import random
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from brain import Kept, clock
 
-MOST_ANSWERS, IGNORED, LATE = 10, 2, 60  # answers shown; questions without an answer; minutes after which she waits for the next day
+MOST_ANSWERS, IGNORED, LATE, OLD = 10, 2, 60, 14  # answers shown; questions without an answer; minutes after which she waits for the next day; days that the last answers stay when no new question comes
 QUESTIONS = (
     "Which smell takes you straight back to being nine years old?", "What would the museum of your life sell in its gift shop?", "Which small thing are you unreasonably proud of?", "If your week were a weather report, what would it say?",
     "Which food do you defend although nobody asked?", "What is the most useless thing you know by heart?", "Which animal would be the worst flatmate, and which the best?", "What would you do with one extra hour that nobody else gets?",
@@ -63,6 +63,10 @@ class Questions(Kept):
         answers = {**one["answers"], str(who): {"name": name[:40], "text": " ".join(text.split())[:150]}}
         self.keep(channel, {**one, "answers": answers, "ignored": 0})
         return True
+
+    def tidy(self, today: date) -> None:
+        """Where no question has come for two weeks, the last answers go."""
+        self.only({channel: {**one, "message": 0, "answers": {}} if one["answers"] and one["last"] and (today - date.fromisoformat(one["last"])).days >= OLD else one for channel, one in self.kept.items()})
 
     def leave(self, who: int) -> None:
         self.only({channel: {**one, "answers": {each: said for each, said in one["answers"].items() if each != str(who)}} for channel, one in self.kept.items()})
