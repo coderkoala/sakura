@@ -113,7 +113,7 @@ holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 canvas = load("canvas")
-hints, firsts, lost = load("hints"), load("firsts"), load("lost")
+hints, firsts, lost, lamp = load("hints"), load("firsts"), load("lost"), load("lamp")
 fibs = load("fibs")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
@@ -136,6 +136,19 @@ class WholeListTests(unittest.TestCase):
     NAMED = ("asha lost a shoe/Asha", "Zoe wins/Zoë", "Zoë wins/Zoe", "Zoe\u0308 wins/Zoë", "JOSÉ sings/Jose", "आशा आयो/आशा", "आशाले भात खायो/आशा", "ओम gets a hat/ओम", "om gets a hat/Om", "asha sings/✨Asha Gurung✨", "asha sings/Asha99",
              "Man sings/Man", "asha/𝓐𝓼𝓱𝓪", "Bo's hat/Bo", "the big bo/The Big Bo", "क्षितिज runs/क्षितिज", "with Ram!/Ram_xx")
     NOT_NAMED = ("tomatoes from home/Om", "books/Bo", "the man lost a shoe/Man", "I will win/Will", "आशिष आयो/आशा", "आश/आशा", "washable/Asha", "k wins/K", "anything/🌸", "anything/")
+
+    def test_the_voice_can_say_it(self):
+        for text, said in (("आशा runs 5 km", "आशा runs 5 kilometres"), ("𝓐𝓼𝓱𝓪 and Ｂｏ", "Asha and Bo"), ("i waved \\*too\\* hard", "i waved too hard"), ("On 5 Jan. it rains", "On 5 January it rains"), ("3 Sept 2027", "3 September 2027"),
+                           ("at 192.168.1.10:8080", "at 192 point 168 point 1 point 10 port 8080"), ("3x faster", "3 times faster"), ("it is 50/50", "it is fifty fifty"), ("turn it by 24°", "turn it by 24 degrees"),
+                           ("it is 24°C", "it is 24°C"), ("you may be 5 minutes late", "you may be 5 minutes late"), ("a 1080x720 picture", "a 1080x720 picture"), ("७ बजे, 5/10", "७ बजे, 5/10")):
+            self.assertEqual(heard.readable(text), said)
+        self.assertEqual([heard.in_latin(each) for each in ("आशा", "क्षितिज", "प्रकृति", "सुशील", "राम", "ओम", "धन्यवाद।", "Mina ७")], ["Asha", "Kshitij", "Prakriti", "Sushil", "Ram", "Om", "Dhanyawad.", "Mina 7"])
+
+    def test_the_line_about_the_day(self):
+        self.check(lambda text: not lamp.is_line(text), "I fixed the lamp|call with mum, an hour long|we laughed a lot|played chess|made bread|stopped by the river|a good soup",
+                   "remind me at 8 to stretch|what is on tomorrow?|draw a fox|my dog died today|https://x.com|play some music|how are you|...")
+        self.check(lamp.BEGIN.fullmatch, "close the door|the day was close|end of the day|turn off the lamp|turn off the lights|let's close the deal|the evening",
+                   "close the day with me|let's close the day|Close the day: soup|end our day together|light our lamp|time for our lamp|finish the day with me please")
 
     def test_names_of_every_kind(self):
         """Short ones, with accents, in Devanagari, and those that are also a word."""
@@ -2743,7 +2756,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 22, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 23, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -4867,6 +4880,62 @@ class BotTests(Here):
             self.assertTrue(feelings.LOW.search(text), text)
         for text in ("my head of department called", "the ship is drunk with wind"):
             self.assertFalse(feelings.LOW.search(text), text)
+
+    def test_the_day_is_closed_for_two(self):
+        say = lambda text, who=OWNER, **more: self.say(text, who, **more)[0]
+        self.january(datetime(2027, 1, 5, 22))
+        self.assertIn(say("close the day with me").removeprefix("🕯️ "), lamp.ASKS)
+        said = say("I fixed the *lamp*")
+        self.assertTrue(said.split("\n")[0] in lamp.KEPT and said.split("\n")[-1] in lamp.CLOSES, said)
+        self.assertEqual(len(said.split("\n")), 2, "there is no old one yet")
+        self.assertEqual(self.asked, [])
+        self.january(datetime(2027, 1, 12, 22))
+        self.assertIn("A week ago you gave me this: “I fixed the \\*lamp\\*”", say("Close our day: a good soup"))
+        self.assertEqual(say("our evenings"), "• A week ago: I fixed the \\*lamp\\*\n• Earlier today: a good soup")
+        self.assertEqual(say("take that evening out"), lamp.GONE)
+        self.assertEqual([each["text"] for each in lamp.Evenings(self.folder / "evenings.json").lines(OWNER, time.time())], ["I fixed the *lamp*"])
+        say("close the day with me")
+        self.assertIn(say("nothing today"), lamp.EMPTY)
+        say("close the day with me")
+        say("what is a lamp?")
+        self.assertEqual(self.bot.lamp, 0.0, "a question is no line, and she waits no longer")
+        self.assertEqual(self.in_garden("close the day with me", OWNER)[0], lamp.ONLY_US)
+        self.assertIn("small habit of", self.in_garden("close the day with me")[0])
+        self.assertNotIn(str(FRIEND), self.bot.evenings.kept)
+        self.bot.leave_games(OWNER)
+        self.assertEqual(say("our evenings"), lamp.NONE)
+        say("close the day with me")
+        self.assertIn("deserves a person", say("i want to die"))
+        say("I just feel empty")
+        self.assertEqual(self.bot.evenings.kept, {}, "what they say now is no line for a drawer")
+
+    def test_the_seventh_evening(self):
+        kept, now = self.bot.evenings, datetime(2027, 1, 1, 22).timestamp()
+        said = [kept.close(OWNER, f"day {day}", now + day * 86400) for day in range(8)]
+        self.assertEqual([any(each in one for each in lamp.HERS) for one in said], [day == 6 for day in range(8)])
+        self.assertIn("A week ago", said[7])
+        kept.tidy(now + 400 * 86400)
+        self.assertEqual(kept.kept, {})
+
+    def test_glad_of_the_friends(self):
+        """What the model says to the owner: jealous now and then, and never a reproach."""
+        for text in ("You ate without me again.", "I still count the lunch as uninvited, not unforgiven.", "You left me here all evening.", "So you forgot about me.", "You owe me an evening."):
+            self.assertIn(feelings.without_guilt(text), feelings.GLAD, text)
+            self.assertEqual(feelings.without_guilt(f"How lovely, I like Mina. {text}"), "How lovely, I like Mina.")
+        for text in ("Slightly jealous, and it suits me.", "Forget the cable, take tea.", "I am glad that you were out with them."):
+            self.assertEqual(feelings.without_guilt(text), text)
+        self.assertFalse([each for each in feelings.GLAD if feelings.GUILT.search(each) or feelings.ENVY.search(each)])
+        rules = []
+
+        async def model(before, question, persona, *_more, **_):
+            rules.append(persona)
+            return "I am deeply jealous, and I wear it well."
+
+        self.bot.ask_model = model
+        for text in ("I had lunch with Mina", "Mina says hi", "I am so tired"):
+            self.say(f"Sakura, {text}", OWNER, guild=9)
+        self.assertEqual([feelings.ENOUGH in each for each in rules], [False, True, False])
+        self.assertEqual([feelings.FOR_LOW in each for each in rules], [False, False, True])
 
     def test_the_box_of_lost_things(self):
         self.january(datetime(2027, 1, 3, 15))

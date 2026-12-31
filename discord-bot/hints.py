@@ -9,7 +9,7 @@ from brain import Kept
 
 REST = 7  # days that a game rests after it was played or mentioned
 GAMES = {  # when it fits, and what she says
-    "museum": (r"\b(?:late|overslept|excuse|sorry|traffic|missed the (?:bus|train)|forgot|alarm clock|deadline)\b", "🖼️ For such cases we have a museum. Say \"Sakura, my excuse: the bus was a swan\"."),
+    "museum": (r"\b(?:late|overslept|excuse|traffic|missed the (?:bus|train)|forgot|alarm clock|deadline)\b", "🖼️ For such cases we have a museum. Say \"Sakura, my excuse: the bus was a swan\"."),
     "jar": (r"\b(?:we had (?:so much )?fun|best (?:day|evening)|good news|so happy|made my day|we laughed|proud|i (?:passed|won|did it|got the job)|finally (?:done|finished))\b", "🫙 That belongs in our jar of good moments. Say \"Sakura, for the jar: …\"."),
     "tree": (r"\b(?:trees?|flowers?|garden|spring|plants?|forest|blossoms?|leaves|rain)\b", "🌱 We could grow a cherry tree here, one watering a day from each of you. Say \"Sakura, water the tree\"."),
     "island": (r"\b(?:travel\w*|trip|holidays?|vacation|sea|beach|ocean|maps?|islands?|mountains?|abroad|flight)\b", "🗺️ There is an island that nobody has a map of yet. Say \"Sakura, the island\"."),

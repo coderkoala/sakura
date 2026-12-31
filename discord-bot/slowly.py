@@ -17,6 +17,7 @@ import gnome
 import guard
 import island
 import jar
+import lamp
 import lost
 import play
 import poem
@@ -181,6 +182,38 @@ class Slowly:
         if not self.post.out(who.id):  # who wants to stand in no newspaper eats in peace
             table[who.id] = (name, dish)
         await self.reply(message, year.table(name, sit, dish, now.year), allowed_mentions=NOBODY)
+        return True
+
+    async def about_our_lamp(self, message: discord.Message) -> bool:
+        """ "Close the day with me": the owner's own small ritual. She asks for one line, keeps it, and gives an old one back. With "vm" she says the good night."""
+        aloud, said = voice.wanted(self.without_me(message.content))
+        mine, now = message.author.id == self.settings.owner, time.time()
+        waits, self.lamp = mine and message.guild is None and now < self.lamp, 0.0 if mine and message.guild is None else self.lamp
+        begins, private = lamp.BEGIN.fullmatch(said), message.guild is None
+        clean = discord.utils.escape_markdown
+        if begins and not mine:
+            words = lamp.NOT_YOURS.format(owner=self.settings.owner_name, who=guard.name(message.author.display_name))
+        elif mine and not private and (begins or lamp.READ.fullmatch(said) or lamp.OUT.fullmatch(said)):
+            words = lamp.ONLY_US
+        elif not mine or not private or play.HEAVY.search(said):
+            return False
+        elif begins and not begins["text"]:
+            if self.lately.is_sad(message.channel.id, message.author.id, now):  # no ritual over a sorrow
+                return False
+            self.lamp, words = now + lamp.WAITS, f"🕯️ {play.pick(lamp.ASKS)}"
+        elif lamp.READ.fullmatch(said):
+            words = clean(self.evenings.last(message.author.id, now)) or lamp.NONE
+        elif lamp.OUT.fullmatch(said):
+            words = lamp.GONE if self.evenings.out(message.author.id, now) else lamp.NONE
+        elif waits and lamp.NOTHING.fullmatch(said):
+            words = play.pick(lamp.EMPTY)
+        elif (begins or waits) and lamp.is_line(line := begins["text"] if begins else said):
+            words = clean(self.evenings.close(message.author.id, line, now))
+        else:
+            return False
+        await self.reply(message, words, allowed_mentions=NOBODY)
+        if aloud and (problem := await self.say(message, words)):
+            await self.reply(message, f"-# {problem}")
         return True
 
     async def about_the_lost(self, message: discord.Message) -> bool:

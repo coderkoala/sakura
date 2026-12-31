@@ -39,6 +39,7 @@ import island
 import january
 import jar
 import knocks
+import lamp
 import museum
 import play
 import poem
@@ -133,6 +134,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.lost_things: dict[tuple[int, str], dict[int, tuple[int, str, str]]] = Few()  # server and day -> which of the three went back, to whom, and how it was lost
         self.canvas = canvas.Canvas(folder / "canvas.json")
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
+        self.evenings, self.lamp = lamp.Evenings(folder / "evenings.json"), 0.0  # until when she waits for the line about the day
         self.fibs = fibs.Fibs(folder / "fibs.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
         self.bingo = bingo.Bingo(folder / "bingo.json")
@@ -377,6 +379,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_our_picture,  # "for our picture: a fox at night"
             self.about_the_jar,  # "for the jar: we laughed all evening", "open the jar"
             self.about_the_island,  # "the island"
+            self.about_our_lamp,  # "close the day with me", from the owner
             self.about_the_firsts,  # "the firsts of the year"
             self.about_the_people,  # "who are these people?", from the owner
             self.about_the_scores,  # "who is winning?"
@@ -765,7 +768,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.evenings, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:

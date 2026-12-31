@@ -114,6 +114,11 @@ def _numbers(text: str) -> str:
     text = re.sub(r"(?<![\d./])(?P<day>\d{1,2})(?P<dot>[./])(?P<month>\d{1,2})(?P=dot)(?P<year>20\d\d|19\d\d|(?<=/)\d\d)(?![\d/]|\.\d)", _date, text)
     text = re.sub(r"(?P<sign>[$€£₹]|\b(?:Rs\.?|NPR)) ?(?P<many>\d[\d,]*(?:\.\d+)?) ?(?P<how>thousand|million|billion|lakh|crore)\b", lambda each: f"{each['many']} {each['how']} {MONEY[each['sign'].rstrip('.')]}", text)
     text = re.sub(r"\b(\d{1,2}) ?h ?(\d{1,2}) ?(?:min(?:utes|s)?|m)?\b(?![.:]\d)", lambda each: f"{each[1]} hour{'' if each[1] == '1' else 's'} {int(each[2])} minutes", text)
+    text = re.sub(rf"(?<=\d )({'|'.join(each[:3] for each in MONTHS)}|Sept)\b\.?(?! \w+ \d{{4}}\b)", lambda each: next(full for full in MONTHS if full.startswith(each[1][:3])), text)
+    text = re.sub(r"(?<![\w.,])(\d+)x\b(?= [a-z])", r"\1 times", text)
+    text = re.sub(r"(?<![\d/])50/50(?![\d/])", "fifty fifty", text)
+    text = re.sub(r"(?<=\d)°(?![CFK\w])", " degrees", text)
+    text = re.sub(r"(?<=\d\.\d):(?=\d{2,5}\b)", " port ", re.sub(r"(?<=\.\d\d):(?=\d{2,5}\b)", " port ", text))
     text = re.sub(r"(?<![\w./])(\d{1,2}(?:\.\d)?)/(5|10|100)(?![\w/]|\.\d)", lambda each: f"{each[1]} out of {each[2]}" if 1 < float(each[1]) <= int(each[2]) else each[0], text)
     text = re.sub(r"(?<=\d [AP]M) ?[–-] ?(?=\d)", " to ", text)
     text = re.sub(r"(?<=\d)([⁻]?[⁰¹⁴⁵⁶⁷⁸⁹]|[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]{2,})", lambda each: "^" + each[1].translate(RAISED), text)
@@ -166,6 +171,8 @@ def _words(line: str) -> str:
 def readable(text: str, now: float = 0) -> str:
     """The text as it is said. A word stands in the place of a table or of code, also where the code never ends."""
     text = re.sub(r"```.*?(?:```|\Z)", "\nThere is code in the text.\n", TABLE.sub("There is a table in the text.", text), flags=re.S)
+    text = re.sub("[\U0001d400-\U0001d7ff\uff01-\uff5e]+", lambda each: unicodedata.normalize("NFKC", each[0]), text)  # letters in costume
+    text = re.sub(r"\\(?=[*_~|`>#\\-])", "", text)  # what kept a star from being a sign
     text = _links(_of_discord(text, now or time.time()))
     text = re.sub(r"\|\|.+?\|\|", "something that is hidden in the text", text, flags=re.S)
     text = re.sub(r"~~[^~\n]+~~", "", text)
@@ -184,10 +191,34 @@ def readable(text: str, now: float = 0) -> str:
         line = SIGNS.sub("", SMILEYS.sub("", re.sub(r"(?<=\w) ?(?:→|⇒|->|=>) ?(?=\w)", " to ", line)))
         line = re.sub(r"[←→↑↓⇒⇐↔]|(?<!\S)[•|\\]+(?!\S)", " ", line)
         line = re.sub(r"रु\.? ?([\d०-९][\d०-९,]*)", r"\1 रुपैयाँ", line)
-        if not NEPALI.search(line):
+        if len(re.findall(r"[A-Za-z]+", line)) > len(re.findall(r"[\u0900-\u097f]+", line)) or not NEPALI.search(line):  # "आशा pays Rs. 500" is an English line
             line = _words(line)
         line = re.sub(r"\s+([.,;:!?।])(?!\S)", r"\1", re.sub(r"[ \t]{2,}", " ", line)).rstrip()
         line = re.sub(r"([,;])(?:\s*[,;])+", r"\1", line)
         line = re.sub(r":(?:,| and| or)*(?=[.!?]|$)|(?<=:),", lambda each: "." if each[0] != "," and each.end() == len(line) else "", line) if SIGNS.search(before) else line
         lines.append(line if re.search(r"\w", line) else "")
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
+
+
+_LETTERS = dict(zip("अआइईउऊऋएऐओऔकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह", "a a i i u u ri e ai o au k kh g gh ng ch chh j jh ny t th d dh n t th d dh n p ph b bh m y r l w sh sh s h".split()))
+_VOWELS = dict(zip("ािीुूृेैोौ", "a i i u u ri e ai o au".split()))
+
+
+def in_latin(text: str) -> str:
+    """Nepali words as an English voice can say them: आशा is Asha. For a computer on which only the English voice is installed."""
+    def word(found: re.Match[str]) -> str:
+        out, bare = [], False  # `bare`: the last consonant has no vowel yet
+        for sign in found[0].replace("क्ष", "\ue000").replace("ज्ञ", "\ue001"):
+            if sign in _VOWELS:
+                out, bare = [*out, _VOWELS[sign]], False
+            elif sign == "्":
+                bare = False
+            elif sign in "\ue000\ue001" or sign in _LETTERS:
+                out, bare = [*out, *(["a"] if bare else []), {"\ue000": "ksh", "\ue001": "gy"}.get(sign) or _LETTERS[sign]], sign > "औ"
+            elif sign in "ंँ":
+                out, bare = [*out, *(["a"] if bare else []), "n"], False
+            elif "०" <= sign <= "९":
+                out, bare = [*out, str(ord(sign) - ord("०"))], False
+        return "".join([*out, *(["a"] if bare and len(out) == 1 else [])]).capitalize()
+
+    return re.sub(r"[\u0900-\u0963\u0966-\u097f]+", word, text).replace("।", ".")

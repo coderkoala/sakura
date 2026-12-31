@@ -84,7 +84,7 @@ def sound_of(text: str) -> tuple[bytes, int]:
         raise NotInstalled("Sakura's voice is not installed: bash scripts/install-voice.sh")
     config = load_config(RuntimePaths.from_env().config_file, missing_ok=True)
     pieces = [each for each in re.split(r"(?<=[.!?…।])\s+|\n+", shortened(spoken(heard.readable(text)))) if re.search(r"\w", each)]
-    parts = by_language(pieces) if (home() / "voice-ne").is_dir() else [("en", each) for each in pieces]
+    parts = by_language(pieces) if (home() / "voice-ne").is_dir() else [("en", heard.in_latin(each)) for each in pieces]
     if not parts:
         raise NothingToSay("there is nothing to say")
     order = json.dumps({"do": "say", "number": 1, "pieces": [for_the_voice(each) if language == "en" else each for language, each in parts],

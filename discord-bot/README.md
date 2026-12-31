@@ -89,6 +89,7 @@ With "vm" she reads the jar, the poem and the letter aloud. At most once a day i
 - **She asks before she changes something,** and shows exactly what will happen. Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back needs a yes at your computer.
 - **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7", "set a timer for 10 minutes". Afterwards "snooze for an hour", "move it to seven" or "cancel it". She pings you where you asked, and once more after ten minutes. A doctor, a medicine or a funeral she only tells you alone, and without a joke. `/reminders` shows them all.
 - **Reminders for others.** "Remind @friend at 8 to join". They hear that it comes from you. **No more of these** stops one for good, "Sakura, stop reminding me" stops all, and you are told. Others are pinged once a day at most, silently between 23:00 and 7:00, with no more than five reminders each. Whom you have not let in she reminds only once.
+- **Close the day.** Say "close the day with me" in a direct message, with "vm" if you want to hear it. She asks for one line about today, keeps it, and gives you an old one back. "Our evenings" shows the last seven, "take that evening out" removes the last. She never starts it herself.
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due. "I knew it" and "that was a guess" correct her, "stop" ends it, and after your yes she writes down how it went.
 - **Pictures.** `/draw`, or "Sakura, draw a cat with a hat". It takes about a minute. Nothing sexual or cruel, and nobody real, unless you have trained a portrait of them, and then only in direct messages.
 - **Voice.** Send her a voice message, or write "vm". Speaking takes her a few seconds, listening ten to twenty.
@@ -174,6 +175,7 @@ All of it lies in this folder as small files, which Git ignores. Conversations a
 | `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server | their moments go |
 | `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins | their names go, the land stays |
 | `firsts.json` | the firsts of the year: which one, whose, and on which day. Not what was said | until the year ends | their name goes |
+| `evenings.json` | your lines about the day, from "close the day with me" | a year, at most 400 | they go |
 | `museum.json` | the excuses, who said them, and the plates | 90 days, at most 24 in a server | their excuses go |
 | `gnome.json` | where the gnome is, the note, who hid, looked and found last, and his name | the note: until he is hidden again, or for two weeks. His name stays | they are taken out. When they had hidden him, he comes home |
 | `year.json` | wishes for the new year, how many things were burned, and who has drawn a slip on New Year's Day (not what was on it) | shown again a year later, then deleted with the next wish or fire | their wishes go. That somebody drew a slip stays, without who |

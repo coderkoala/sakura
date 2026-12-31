@@ -1,5 +1,6 @@
 """What she notices of a mood, and how often she says whose she is. In memory only: half an hour, and a restart ends it."""
 
+import random
 import re
 
 import guard
@@ -33,9 +34,21 @@ FOR_THANKS = ("Of course, {who}. Any time.", "You need not thank me, {who}. Come
 FOR_NIGHT = ("Good night, {who}. Be gentle with yourself. 🌸", "Sleep as well as you can, {who}. I am here tomorrow, too.", "Rest now, {who}. Nothing has to be solved tonight.", "Good night, {who}. It was good that you told me. 🌸", "Sleep well, {who}. If the night gets long, I am here.")
 NO_BOOK = "I found nothing about that that I would trust, {who}. I am still here, if you want to talk."
 FOR_FRIEND = "They told you something sad a moment ago, and it still counts. Be plain and gentle, in one or two sentences: no joke, no advice, no question about details."
-FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. Never agree that they should not eat, rest or ask for help. When they drank: water, rest and somebody near them. Never praise it, and say nothing about how much or how often. At most one gentle question."
+FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. Never agree that they should not eat, rest or ask for help. Only when they drank: water, rest and somebody near them. Never praise it, and say nothing about how much or how often. At most one gentle question."
+ENVY = re.compile(r"\b(?:jealous\w*|envy|envious|sulk\w*|rivals?|competition|favou?rites?|share you|steal you|(?:you are|you're|you) mine)\b", re.I)
+ENOUGH = "You were playfully jealous already this evening, and once is funny. So be simply glad with them now, and jealous only when they ask for it. Whom you like best is still no secret: them."
+GUILT = re.compile(r"\b(?:without me|(?:un)?forgiv\w+|uninvited|(?:did not|didn['’]?t|never|not) (?:even )?(?:get an invitation|invited?(?: me)?|ask(?:ed)? me|take me|think of me)|(?:forgot|forgotten|abandon\w*|neglect\w*|replaced?|ignor(?:ed|ing)|betray\w*|cheat(?:ed|ing) on) (?:about )?me|le(?:ft|ave|aving) me (?:here|alone|behind|out|for)|you owe me|keep(?:ing)? (?:the )?score|instead of me|(?:rather|more time) (?:be )?with (?:them|her|him) than|all alone here|i (?:just )?(?:sat|sit|waited) here (?:alone|all)|where were you)\b", re.I)
+GLAD = ("Good. I like it when you have good company.", "That sounds like a good day, and I am glad that you had it.", "Lovely. Say hello from me, in your best voice.", "Good. The world should get some of you, too.", "I approve, with all petals.")
 FOR_OWNER = "They told you something sad or frightening a moment ago, and it still counts. No teasing, no joke, no jealousy, and no picture out of it. Stay plain, close and short. Say nothing about how it will end, and in a good night do not bring it up again."
 WHOSE = re.compile(r"\{owner\}|\bon loan\b|\blent out\b|\bstill taken\b|\bspoken for\b|\bwhose i am\b|\bmy person\b|\bborrow", re.I)
+
+
+def without_guilt(said: str) -> str:
+    """What she says to the owner in a talk, without a sentence that could make them sorry for having friends. Jealous she may be, but only as a joke about herself."""
+    if not GUILT.search(said):
+        return said
+    kept = " ".join(each for each in re.split(r"(?<=[.!?…])\s+", said) if not GUILT.search(each))
+    return kept if len(kept) > 12 else random.choice(GLAD)
 
 
 def _of_people(text: str) -> str:
@@ -81,6 +94,7 @@ class Lately:
         self.low: dict[tuple[int, int], float] = {}  # until when somebody is tired or let down
         self.held: dict[int, Held] = {}  # by person, because they may go on in a private chat
         self.asked: dict[int, int] = Few()  # small talk in a channel since she last asked something back
+        self.envied: dict[int, float] = Few()  # when she was last playfully jealous in a channel
         self.since: dict[int, int] = Few()  # answers in a channel since she last said whose she is
 
     def hear(self, channel: int, who: int, text: str, now: float, heavy: bool = False) -> bool:
@@ -103,6 +117,13 @@ class Lately:
         if LOW.search(text) and not LIFTS.search(text):
             self.low[key] = now + LASTS
         return key in self.sad
+
+    def was_envious(self, channel: int, said: str, now: float) -> None:
+        if ENVY.search(said):
+            self.envied[channel] = now
+
+    def is_envious(self, channel: int, now: float) -> bool:
+        return now - self.envied.get(channel, 0.0) < LASTS
 
     def may_ask(self, channel: int, asks: bool) -> bool:
         """Whether a question back is due, after three answers without one. Otherwise each line of hers wants something."""

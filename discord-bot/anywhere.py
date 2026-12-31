@@ -159,7 +159,7 @@ class Coming(Shelf):
 MOODS = {
     "compliment": "Pay them a warm and original compliment.",
     "roast": "Roast them playfully, as friends do. Never about looks, origin, faith or anything that could really hurt.",
-    "jealous": "Be playfully jealous of the attention they get from your person. Funny, never mean.",
+    "jealous": "Be playfully jealous of the attention they get from your person. Funny, never mean. The joke is on you: never tell them to keep away, and never that they take something.",
 }
 READS = 12_000  # characters of a channel
 

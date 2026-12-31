@@ -748,14 +748,17 @@ class Talking:
         if mine:
             library = f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}" if passages else ""
             company = f" {IN_COMPANY}" if said.startswith(f"{who}: ") else ""
-            mood = f"\n{feelings.FOR_OWNER}" if key in self.lately.sad else ""
-            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}\n{VOICE}{mood}")
+            mood = f"\n{feelings.FOR_OWNER}" if key in self.lately.sad else f"\n{feelings.FOR_LOW}" if key in self.lately.low else f"\n{feelings.ENOUGH}" if self.lately.is_envious(key[0], time.time()) else ""
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}, which is {now:%I:%M %p}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}\n{VOICE}{mood}")
         else:  # what is always the same comes first: the model server reads it only once
             known = re.match(r"\[(\w+): ", passages[0])
             source = NAMED if known and known[1] in SETS else NAME_IT
             lent = not self.lately.is_down(*key) and not feelings.is_serious(said) and not passages[0].startswith("[medicine:") and self.lately.may_say_whose(key[0]) and random.random() < 0.2
             remark = REPAIR if passages[0].startswith("[repair:") else LENT.format(owner=owner) if lent else ""
             answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {source} {remark} {IN_THEIRS if play.is_foreign(said.partition(': ')[2] or said) else ''}\n\n{together}", THINKS_FOR_FRIENDS)
+        if mine and not passages:
+            answer = feelings.without_guilt(answer)
+            self.lately.was_envious(key[0], answer, time.time())
         if not mine:
             if guard.tells_rules(answer, f"{self.character()}\n{TO_OTHERS}\n{GAMES}\n{NO_GUESSES}"):
                 return play.pick(guard.SECRET)
