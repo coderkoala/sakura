@@ -922,7 +922,16 @@ def _said_of_change(ctx: CapabilityContext, args: dict[str, Any], output: dict[s
     item = output["item"]
     if item["kind"] == "item" and re.search(r'"with"\s*:\s*""', str(args.get("fields") or "")):
         return f"{item['title']} is back with you."
-    return f"Changed: {_changed_answer(ctx, args, output)}"
+    said = _changed_answer(ctx, args, output)
+    try:
+        fields = json.loads(args.get("fields") or "{}")
+    except (TypeError, ValueError):
+        fields = {}
+    # "It is for two" was answered with the time it cooks. What the usual line does not show is said by its name.
+    unsaid = [f"{name.replace('_', ' ')}: {value:g}" if isinstance(value, float) else f"{name.replace('_', ' ')}: {value}" for name, value in fields.items() if isinstance(value, (str, int, float)) and str(value).strip() and str(value) not in said] if isinstance(fields, dict) else []
+    if unsaid and not args.get("due") and not args.get("title") and len(unsaid) == len(fields) <= 3 and not re.search(r"\d,\d{3}", said):
+        return f"Changed: {item['title']}, {', '.join(unsaid)}"
+    return f"Changed: {said}"
 
 
 def _letter_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:

@@ -1705,7 +1705,7 @@ def games_meant(text: str) -> str:
 
 _ACHES = {"head": "Headache", "back": "Back pain", "neck": "Neck pain", "tooth": "Toothache", "teeth": "Toothache", "knee": "Knee pain", "shoulder": "Shoulder pain", "throat": "Sore throat", "wrist": "Wrist pain", "foot": "Foot pain"}
 _ACHE_SINCE = r"(?P<since>(?: (?:again|a (?:bit|little)|today|now|this (?:morning|afternoon|evening)|since (?:noon|this morning|yesterday|last night|lunch|\w+day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?)))*)"
-ACHES = Pattern(rf"(?:my (?P<part>{'|'.join(_ACHES)}) (?:hurts|aches|is hurting|is aching)|i(?:'ve| have)(?: got)? an? (?P<name>headache|migraine|toothache|sore throat|cold))(?:{_ACHE_SINCE})")
+ACHES = Pattern(rf"(?:my (?P<part>{'|'.join(_ACHES)}) (?:hurts?|aches?|is hurting|is aching)|i(?:'ve| have)(?: got)? an? (?P<name>headache|migraine|toothache|sore throat|cold))(?:{_ACHE_SINCE})")
 PRESSURE_OF = Pattern(r"(?:my )?(?:blood pressure|bp)(?: is| was|:)?(?: now| today)? (?P<up>\d{2,3}) ?(?:/|over|to) ?(?P<low>\d{2,3})(?P<when>(?: today| now| this (?:morning|afternoon|evening)| tonight)*)")
 
 
@@ -1719,7 +1719,7 @@ def health_meant(text: str, kept: dict[str, list[str]]) -> str:
     if re.match(r"(?:slept|drank|had|weigh)\b", plain, re.I):  # "Slept 5 hours, bad night"
         plain = f"I {plain[0].lower()}{plain[1:]}"
     call = lambda kind, what, more: f"Sakura: the user tells this to have it written down. Call records.log now with what={what!r}, {more}{'' if what.lower() in {each.lower() for each in kept.get(kind, [])} else f' and kind={kind}, which begins it'}. Do not offer it, do not ask anything before: call it. Then one short sentence."  # noqa: E731
-    first, _comma, rest = plain.partition(",")
+    first, _comma, rest = re.sub(r"(?i)(\bhours?) (?=(?:a )?(?:bad|good|terrible|awful|great|rough|restless) (?:night|sleep)\b)", r"\1, ", plain).partition(",")
     if hours := slept(plain) or (slept(first) if rest else None):
         note = f" and note={rest.strip(' .')!r}" if rest.strip(" .") and not slept(plain) else ""
         return f"Sakura: the user tells how long they slept. Call wellbeing.add now with sleep_hours={hours:g}{note}. No number for the mood is needed: leave it out and do not ask for it. Do not say that something is missing."

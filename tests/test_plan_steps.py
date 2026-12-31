@@ -278,7 +278,7 @@ class PlanStepTests(unittest.TestCase):
     def test_health_told_in_passing(self):
         from sakura.said import health_meant, took_meant
 
-        for text, wanted in (("I slept six and a half hours", "wellbeing.add now with sleep_hours=6.5."), ("Slept 5 hours, bad night", "sleep_hours=5 and note='bad night'"), ("I drank 3 glasses of water", "what='Water', value=3 and note='glass', exactly so and kind=measure"),
+        for text, wanted in (("I slept six and a half hours", "wellbeing.add now with sleep_hours=6.5."), ("Slept 5 hours, bad night", "sleep_hours=5 and note='bad night'"), ("I slept five hours bad night.", "sleep_hours=5 and note='bad night'"), ("My head hurt since noon.", "note='since noon'"), ("I drank 3 glasses of water", "what='Water', value=3 and note='glass', exactly so and kind=measure"),
                              ("I weigh 74.2 kg today", "what='Weight', value=74.2. "), ("Blood pressure 128 over 84 this morning", "value=128 and note='128/84'"), ("My head hurts since noon", "what='Headache', no value and note='since noon' and kind=symptom")):
             self.assertIn(wanted, health_meant(text, {"measure": ["Weight"]}), text)
         for text in ("My chest hurts", "I have the worst headache of my life", "My back hurts, what can I do?", "I have a cold drink", "Had lunch with Asha"):
@@ -354,6 +354,8 @@ class PlanStepTests(unittest.TestCase):
         run = lambda **fields: self.app.executor.execute("records.add", {"kind": "recipe", "title": f"Soup {len(fields)}", "fields": json.dumps({"ingredients": ["1 kg tomatoes"], **fields})}, interactive_approver=lambda _payload: True)  # noqa: E731
         self.assertIn("for how many people", run().output["note"])
         self.assertNotIn("note", run(serves=4).output)
+        changed = self.app.executor.execute("records.edit", {"what": "Soup 0", "fields": '{"serves": 2}'}, interactive_approver=lambda _payload: True)
+        self.assertEqual(self.app.registry.get("records.edit").answer_fn(self.app.executor.context(), changed.args, changed.output), "Changed: Soup 0, serves: 2")
 
     def test_what_is_planned_was_not_done(self):
         run = lambda tool, **args: self.app.executor.execute(tool, args, interactive_approver=lambda _payload: True)
@@ -375,7 +377,7 @@ class PlanStepTests(unittest.TestCase):
         self.assertIsNone(asked.say({"items": []}))  # then it may be about code, and the model has it
 
     def test_petg_as_it_is_heard(self):
-        for heard, right in (("How much peck is left?", "How much PETG is left?"), ("How much black pig do I have?", "How much black PETG do I have?"), ("I bought a spool of Black Pet for 2,400.", "I bought a spool of Black PETG for 2,400."),
+        for heard, right in (("How much peck is left?", "How much PETG is left?"), ("How much water did I drink to day?", "How much water did I drink today?"), ("How much black pig do I have?", "How much black PETG do I have?"), ("I bought a spool of Black Pet for 2,400.", "I bought a spool of Black PETG for 2,400."),
                              ("I printed a bracket. It took 34 grams of the pec.", "I printed a bracket. It took 34 grams of the PETG."), ("What temperature does Peck need?", "What temperature does PETG need?"), ("I have a kilo of pet.", "I have a kilo of PETG.")):
             self.assertEqual(tidy(heard), right)
         for text in ("I bought 2 kg of pet food", "How much is a pet?", "I have a pet", "Pick a card", "How much pet food do I have?", "A pig weighs 100 kg"):

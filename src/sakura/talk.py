@@ -143,6 +143,7 @@ SLIPS = tuple((Pattern(pattern, re.I), right) for pattern, right in (
     (rf"\b(how much {_HUE}?){_PETG}(?= (?:is (?:still )?left|do i (?:still )?have|have i got)\b)", r"\1PETG"),
     (r"\b(temperature (?:does|for|did i use for) (?:the )?)(?:pet[ -]?g|peck|pec|petk)\b", r"\1PETG"),
     (r"\bto morrow\b", "tomorrow"),
+    (r"(?<!day )\bto day(?=[?.!]*$)", "today"),
     (r"^say it's (?:slower|lower)(?=[.!]?$)", "Say it slower"),
     (r"^how long\? until\b", "How long until"),
     (r"(?:, ?|(?<= )|^)(?:let'?s say|let us say|shall we say|you know), ?", " "),  # "for, let's say, ten minutes"; not "let's say ten"
