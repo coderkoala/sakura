@@ -31,6 +31,7 @@ TROUBLES = (  # what the program says, and how she says it
     ("too long", "I painted for ten minutes, and it would not get done. Ask me for something simpler, with fewer things in it."),
     ("stopped", "All right, I put the brush down. Nothing was drawn."),
     ("your own figures", "The words name one of your own made-up figures, and their looks are not for a text by others. I leave this one."),
+    ("nothing sexual|naked or degrading", "In my pictures everybody keeps their coat on. 🧥 Ask me for something else, and I start at once."),
     ("not on this computer", "My paint box is with the rest of Sakura, and I cannot find her on this computer."),
 )
 TROUBLE = "The picture slid off the canvas. That happens to the best, and to me. Try it once more, or say it in other words."

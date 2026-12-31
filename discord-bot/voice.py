@@ -14,7 +14,7 @@ import heard
 LONGEST = 1800  # characters; about two minutes
 SECONDS = 180
 _NAMES = r"(?:vm|voice(?: ?(?:message|msg|note|memo|mail|reply))?)"
-_ASKS = re.compile(rf"\b{_NAMES}s?\b|\b(?:say|read) (?:it|that|this)(?: out)?(?: loud| aloud)?\b|\bout loud\b", re.I)
+_ASKS = re.compile(rf"\b{_NAMES}s?\b|\b(?:say|read) (?:it|that|this)(?: (?:out(?: loud)?|loud|aloud)\b|(?: please)?[\s.!?]*$)|\bout loud\b", re.I)
 _LEAD = re.compile(rf"\s*(?:(?:please )?(?:send|give|reply|answer|respond)(?: to)?(?: me| us)?(?: with| in| by| as| via)? ?)?(?:an? |your )?{_NAMES}(?: please)?\s*[:,;.–-]+\s*|\s*vm\s+", re.I)
 _TAIL = re.compile(rf"(?<![\s,;.(–-])[\s,;.(–-]*(?:(?:and )?(?:please )?(?:send|give|reply|answer|say|tell|respond)(?: it| that| this| me| us)*)?(?:[\s(]*(?:as|in|by|with|via|over))?(?: an?| your)? ?(?:{_NAMES})(?: please)?[\s).!?]*$", re.I)
 

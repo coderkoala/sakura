@@ -16,6 +16,7 @@ import box
 import capsule
 import daily
 import drawing
+import guard
 import play
 import reminders
 import story
@@ -90,6 +91,8 @@ class Together(NewYear, Newsroom, Hideout, Paths):
 
     async def go_on(self, interaction: discord.Interaction, text: str) -> None:
         here, stories, who = interaction.channel_id, self.bot.stories, interaction.user
+        if guard.SLURS.search(text) and await self.anywhere.is_known(interaction):
+            return await whisper(interaction, guard.NOT_HERE)
         if not text.strip() or not await self.anywhere.is_known(interaction) or not await self.anywhere.may_ask(interaction):
             return
         await interaction.response.defer(thinking=True)
@@ -196,6 +199,8 @@ class Together(NewYear, Newsroom, Hideout, Paths):
         async def put(sent: discord.Interaction, text: str) -> None:
             if not text.strip() or not await self.anywhere.is_known(sent):
                 return
+            if guard.is_mean(text):
+                return await whisper(sent, guard.NOT_HERE)
             if not self.bot.questions.answer(sent.channel_id, message, sent.user.id, sent.user.display_name, text):
                 return await whisper(sent, "The page is full, or the question is over.")
             await sent.response.edit_message(content=self.bot.questions.show(sent.channel_id)[:2000], allowed_mentions=NOBODY)
@@ -205,7 +210,7 @@ class Together(NewYear, Newsroom, Hideout, Paths):
     async def replied(self, message: discord.Message) -> bool:
         """An answer written as a plain reply to the question. She puts it on the page, and does not take it for a question to her."""
         reference = message.reference
-        if message.guild is None or reference is None or not message.content.strip():
+        if message.guild is None or reference is None or not message.content.strip() or guard.is_mean(message.content):
             return False
         if (put := self.bot.questions.answer(message.channel.id, reference.message_id or 0, message.author.id, message.author.display_name, message.content)) is None:
             return False
@@ -282,6 +287,8 @@ class Together(NewYear, Newsroom, Hideout, Paths):
         async def put(sent: discord.Interaction, text: str) -> None:
             if not text.strip() or not await self.anywhere.is_known(sent):
                 return
+            if guard.is_mean(text):
+                return await whisper(sent, guard.NOT_HERE)
             many = self.bot.capsules.put(which, sent.user.id, sent.user.display_name, text)
             if many is None:
                 return await whisper(sent, "It is full, or open already.")

@@ -10,6 +10,7 @@ from typing import Any
 import discord
 
 import feelings
+import guard
 import january
 import play
 import year
@@ -146,7 +147,7 @@ class NewYear:
         async def put(sent: discord.Interaction, text: str) -> None:
             if not await self.anywhere.is_known(sent):
                 return
-            why = "The first week is over, and the list is closed." if not year.can_wish(datetime.now()) else kept.vote(place, sent.user.id, text) if what == "word:vote" else kept.give(place, sent.user.id, sent.user.display_name, text)
+            why = guard.NOT_HERE if what != "word:vote" and (guard.is_mean(text) or guard.BAD.search(text)) else "The first week is over, and the list is closed." if not year.can_wish(datetime.now()) else kept.vote(place, sent.user.id, text) if what == "word:vote" else kept.give(place, sent.user.id, sent.user.display_name, text)
             if why:
                 return await whisper(sent, why)
             words, view = await self.word_page(place)
@@ -176,6 +177,8 @@ class NewYear:
                 return await whisper(sent, "The year was faster than you.")
             if play.HEAVY.search(text):
                 return await whisper(sent, play.HELD)
+            if not burns and guard.is_mean(text):
+                return await whisper(sent, guard.NOT_HERE)
             if burns:
                 self.bot.years.burn(place, now)
                 self.bot.saw(where, f"{sent.user.display_name} left something behind in the old year. I did not look.", [sent.user])

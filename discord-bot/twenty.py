@@ -12,6 +12,7 @@ from typing import Any
 
 import discord
 
+import guard
 from brain import ModelError, answer_in, request_for, thinks_for
 from play import pick
 from things import THINGS
@@ -179,7 +180,7 @@ class Twenty(discord.ui.View):
         self.over, self.last = True, f"{words}\n*{THINGS[self.thing][2]}*"
         self.stop()
         self.bot.anywhere.live.discard(self.number)
-        what = f"{winner.display_name} found out in {len(self.asked)} questions that I was thinking of “{self.thing}”." if winner else f"Nobody found out that I was thinking of “{self.thing}”."
+        what = f"{guard.name(winner.display_name)} found out in {len(self.asked)} questions that I was thinking of “{self.thing}”." if winner else f"Nobody found out that I was thinking of “{self.thing}”."
         guild, channel = getattr(where, "guild_id", None) or getattr(getattr(where, "guild", None), "id", None), channel_of(where)
         forget(self.bot, channel)
         self.bot.saw((guild, channel), what, [winner] if winner else [])

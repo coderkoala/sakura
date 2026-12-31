@@ -21,6 +21,7 @@ from discord import app_commands
 
 import drawing
 import duel
+import guard
 import petals
 import nudges
 import play
@@ -447,7 +448,11 @@ class Anywhere:
     async def quick(self, rules: str, text: str, think: int = THINKS_IN_GAMES) -> tuple[str, bool]:
         """An answer of the model without tools or memory, and whether it failed. `text` may be from anybody."""
         try:
-            return await asyncio.wait_for(self.bot.ask_model([], text, rules, think), GAMES_WAIT), False
+            said = await asyncio.wait_for(self.bot.ask_model([], text, rules, think), GAMES_WAIT)
+            if guard.is_mean(said) or guard.tells_rules(said, rules):  # every game has a line of its own for that
+                log.warning("The model was rude, or told its instructions. That answer is thrown away.")
+                return "", True
+            return guard.without_addresses(said, text), False
         except (ModelError, asyncio.TimeoutError) as exc:
             log.warning("No answer from the language model: %s", exc)
             return "", True
@@ -521,7 +526,7 @@ class Anywhere:
         if forget:
             self.bot.post.leave(who.id)
             self.bot.leave_games(who.id)
-            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards, their moments in the jar, their names on the island and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards, their moments in the jar, their names on the island, what they like and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"

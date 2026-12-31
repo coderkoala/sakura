@@ -70,6 +70,7 @@ Added to your account, she also comes along where nobody invited her. She cannot
 They say her name, tag her, reply to her or write to her directly. `/help` shows them what is for them.
 
 - **Questions.** She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, answers only from what stands there, and says where it is from. When she finds nothing, she says so. Sums, shared bills and the time in Berlin need no model.
+- **The first hello.** She welcomes a new friend with two things to try and asks what they like. "Sakura, I like painting": she remembers one thing of each friend, and says so. "What do you know about me?" and "who can see what I write?" get a true answer that is not from the model.
 - **Talk.** An odd question like "bear or shark?" gets an opinion. When it sounds like real danger, she sends them to people who can help. Questions about you she does not answer.
 - **Limits.** 30 questions an hour for each friend (`FRIEND_QUESTIONS_PER_HOUR`). For them the program that knows your calendar and notes is never called.
 
@@ -99,6 +100,10 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | `/scores`, "what did we do today?" | Who won what, and her notes of the last day |
 | `/roll`, `/ask8` | Dice, and an eight ball |
 
+She also mentions a game when it fits what was just said: one small line under an answer, at most once a day in a server, never one that was played there in the last week, and never when somebody is sad or asks something serious. Anybody ends it with "Sakura, no more tips", and "tips please" brings it back.
+
+**Tricks.** Whatever the model says to a friend goes through a filter before it is sent: no insults, no links that did not stand in what she read, none of her instructions, and no claims about you. A filter of words does not catch everything.
+
 ## What leaves your computer
 
 - What is written on Discord passes through Discord, also what Sakura tells you about your day. Whoever gets into your Discord account can ask her what you can ask her: use two-factor sign-in.
@@ -115,7 +120,8 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `.env` | the token and your settings | until you change it |
 | `allowlist.json`, `persona.json`, `places.json`, `gestures.json` | what you set with commands | until you change it |
 | `reminders.json` | what is set, what rang in the last week, her last sixty lines, and the last twenty that had a name and are done | until done or taken away |
-| `friends.json` | scores, titles, and what you taught her about somebody | titles and facts: until `/friend @friend forget:True`. Scores stay |
+| `friends.json` | scores, titles, what you taught her about somebody, and one thing that each friend likes | titles and facts: until `/friend @friend forget:True`. What they like: until they say "forget me". Scores stay |
+| `hints.json` | for each server: which games were played on which day, and when she last mentioned one, and whether tips are switched off. No names | a week; that they are off: until "tips please" |
 | `day.json` | what she saw in servers when she was called, prophecies, a game of twenty questions, your closed door | 24 hours |
 | `garden.json`, `boxes.json` | the trees, and what was found under them | stays |
 | `stories.json` | the open stories, and the last five that ended | until pushed out by newer ones |
@@ -131,7 +137,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `year.json` | wishes for the new year, and how many things were burned | shown again a year later, then deleted with the next wish or fire |
 | `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, until the next one calls |
 
-A friend can say "Sakura, forget me" (no newspaper, no promise, no word, no gnome with a note, no excuse in the museum, no moment in the jar, no name on the island, no open board) or "forget my promise". `/friend @friend forget:True` does the same for them and deletes title and facts too.
+A friend can say "Sakura, forget me" (no newspaper, no promise, no word, no gnome with a note, no excuse in the museum, no moment in the jar, no name on the island, no open board, nothing that they like) or "forget my promise". `/friend @friend forget:True` does the same for them and deletes title and facts too.
 
 The files stay small: a year with 40 busy servers makes about two megabytes. Each is written whole or not at all, so a power cut leaves the last good one.
 

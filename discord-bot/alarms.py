@@ -127,6 +127,7 @@ class Alarms:
         self.museum.tidy(now.timestamp())
         self.crosses.tidy(now.timestamp())
         self.jar.tidy(now.timestamp())
+        self.hints.tidy(now.date())
         if self.focus is not None and self.focus[0] <= now.timestamp():
             await self.open_door()
         due = self.pings.due(now.timestamp())

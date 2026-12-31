@@ -8,6 +8,7 @@ from typing import Any
 
 import discord
 
+import guard
 from widgets import NOBODY, OneText, whisper
 
 MOST, GROWS_OLD = 7, 1800.0  # petals; seconds after which a forgotten word makes room for another
@@ -75,7 +76,7 @@ class Word(discord.ui.View):
     async def end(self, interaction: discord.Interaction, words: str, winner: Any = None) -> None:
         self.over, self.last = True, words
         self.close()
-        what = f"{winner.display_name} guessed my word, “{self.word}”." if winner else f"Nobody guessed my word, “{self.word}”."
+        what = f"{guard.name(winner.display_name)} guessed my word, “{self.word}”." if winner else f"Nobody guessed my word, “{self.word}”."
         self.bot.saw((interaction.guild_id, interaction.channel_id), what, [winner] if winner else [])
         await interaction.response.edit_message(content=self.show(), view=None, allowed_mentions=NOBODY)
 

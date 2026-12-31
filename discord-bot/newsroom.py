@@ -10,6 +10,7 @@ import discord
 
 import box
 import garden
+import guard
 import play
 import post
 import year
@@ -102,6 +103,8 @@ class Newsroom:
                 return
             if not text.strip() or play.HEAVY.search(text):
                 return await whisper(sent, play.HELD if text.strip() else "An empty line. Bold, but no.")
+            if guard.is_mean(text):
+                return await whisper(sent, guard.NOT_HERE)
             if kept.out(sent.user.id):
                 return await whisper(sent, "You asked me to leave you out of the paper. Say \"Sakura, put me back in the newspaper\" first.")
             now = time.time()

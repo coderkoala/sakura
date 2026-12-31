@@ -22,7 +22,7 @@ STYLE = "Storybook illustration in watercolour, soft light"
 PEOPLE = re.compile(r"\b(?:\w*(?:man|men|woman|women|person|people)|humans?|girls?|boys?|child(?:ren)?|kids?|bab(?:y|ies)|lad(?:y|ies)|he|she|him|her|his|hers|nude|naked|portraits?|faces?|crowds?|passengers?|somebody|someone|figures?|"
                     r"\w*coats?|hats?|suits?|dress(?:es)?|cloaks?|jackets?|uniforms?|scar(?:f|ves)|gloves?|boots|shoes?|hands?|"  # clothes: the picture program puts somebody into them
                     r"mayors?|presidents?|ministers?|kings?|queens?|princes?|princess(?:es)?|actors?|actress(?:es)?|singers?|lawyers?|doctors?|nurses?|teachers?|bakers?|celebrit(?:y|ies)|\w*(?:mother|father|sister|brother)s?)\b", re.I)
-MOST_DONE = 5
+MOST_DONE, MOST_OPEN = 5, 60  # stories that ended, for their covers; and open ones, or somebody fills the disk with one in every thread
 LAST_WORDS = "And if nobody has turned off the light, it is still on. The end."
 
 
@@ -39,6 +39,8 @@ class Stories(Kept):
         new = {**self.kept, str(channel): lines}
         if not lines:
             new.pop(str(channel))
+        for old in [each for each in new if not each.startswith("done-") and each != str(channel)][:1 - MOST_OPEN]:
+            new.pop(old)
         self.write(new)
 
     def add(self, channel: int, who: int, name: str, text: str) -> list[dict[str, Any]]:

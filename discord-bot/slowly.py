@@ -8,6 +8,7 @@ from typing import Any
 import discord
 
 import feelings
+import guard
 import island
 import jar
 import museum
@@ -50,8 +51,8 @@ class Slowly:
         if play.HEAVY.search(text):
             return play.HELD
         if feelings.is_sad(text) or museum.REAL.search(text) and not re.search(r"\b(?:better|healthy|well again|over|cured|recovered|home again|passed|back home)\b", text, re.I):
-            return jar.SOFT.format(who=who.display_name)
-        if play.TOUCHY.search(text):
+            return jar.SOFT.format(who=guard.name(who.display_name))
+        if play.TOUCHY.search(text) or guard.is_mean(text):
             return jar.NOT_IN_HERE
         if self.jar.is_full_of(place, who.id, now):
             return jar.FULL
@@ -111,7 +112,7 @@ class Paths:
                 return
             if play.HEAVY.search(text):
                 return await whisper(sent, play.HELD)
-            name = "" if play.TOUCHY.search(text) else island.a_name(text)
+            name = "" if play.TOUCHY.search(text) or guard.is_mean(text) or guard.BAD.search(text) else island.a_name(text)
             if not name:
                 return await whisper(sent, f"{island.NOT_A_NAME} You wrote: {discord.utils.escape_markdown(text[:200])}")
             why, new = kept.discover(place, sent.user.id, field, name, datetime.now().date())

@@ -8,6 +8,7 @@ import discord
 
 import crosses
 import gnome
+import guard
 import play
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, for_friends, whisper
 
@@ -74,6 +75,8 @@ class Hideout:
                 return
             if play.HEAVY.search(text):
                 return await whisper(sent, play.HELD)
+            if guard.is_mean(text):
+                return await whisper(sent, guard.NOT_HERE)
             place = sent.guild_id or sent.channel_id
             if why := self.bot.gnome.hide(place, sent.user.id, int(spot), text, time.time()):
                 return await whisper(sent, why)

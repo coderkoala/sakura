@@ -25,6 +25,8 @@ import daily
 import feelings
 import garden
 import gnome
+import guard
+import hints
 import holidays
 import island
 import january
@@ -43,7 +45,7 @@ from anywhere import WAITS_FOR_A_YES, Anywhere
 from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
 from slowly import Slowly
-from talking import Talking, Waiting
+from talking import PRIVATE, Talking, Waiting
 from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
 
 HERE = Path(__file__).resolve().parent
@@ -89,6 +91,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         self.museum = museum.Museum(folder / "museum.json")
         self.crosses = crosses.Crosses(folder / "crosses.json")
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
+        self.hints = hints.Hints(folder / "hints.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
         self.memory, self.lately = Memory(settings.history), feelings.Lately()
@@ -223,8 +226,48 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
                 return
         for means in self.meanings():
             if await means(message):
+                self.was_played(getattr(message.guild, "id", 0), hints.MEANS.get(means.__name__, ""))
                 return
         await self.converse(message)
+
+    def was_played(self, place: int, game: str) -> None:
+        """So that she does not advertise what they are playing anyway. Only games and days, and only from servers."""
+        if place and game:
+            with contextlib.suppress(OSError):
+                self.write_down(place, game)
+
+    def write_down(self, place: int, game: str) -> None:
+        if str(place) not in self.hints.kept:  # what was there before she began to count
+            there = {"tree": self.trees.kept, "gnome": self.gnome.kept, "museum": self.museum.kept, "jar": self.jar.kept, "island": self.island.kept}
+            self.hints.played(place, [each for each, kept in there.items() if str(place) in kept], datetime.now().date())
+        self.hints.played(place, [game], datetime.now().date())
+
+    def a_hint(self, message: discord.Message, question: str, answer: str) -> str:
+        """A line about a game that fits what was just said. Not when somebody here is sad, or asked something serious."""
+        place = getattr(message.guild, "id", 0)
+        if not place or not question or not answer or len(answer) > 1500 or "```" in answer or answer.count("\n") > 4 or "-# I remember" in answer:
+            return ""
+        now, here = time.time(), message.channel.id
+        if any(channel == here and self.lately.is_sad(channel, who, now) for channel, who in self.lately.sad) or feelings.is_serious(question) or hints.SERIOUS.search(question) or play.HEAVY.search(question) or play.TOUCHY.search(question) or guard.is_mean(question):
+            return ""
+        if message.author.id == self.settings.owner and PRIVATE.search(question):
+            return ""
+        try:
+            self.was_played(place, "seen")
+            return self.hints.fitting(place, question, datetime.now().date())
+        except OSError as exc:  # a full disk is no reason to keep the answer back
+            log.warning("No hint: %s", exc)
+            return ""
+
+    async def about_the_hints(self, message: discord.Message) -> bool:
+        """ "Sakura, no more tips", for the whole server, and "tips please"."""
+        said = self.without_me(message.content)
+        off = bool(hints.OFF.fullmatch(said))
+        if not (place := getattr(message.guild, "id", 0)) or not off and not hints.ON.fullmatch(said):
+            return False
+        self.hints.switch(place, not off, datetime.now().date())
+        await self.reply(message, "Then I keep my games to myself here. \"What games are there?\" still finds them. 🌸" if off else "Good. Once a day at most, and only when it fits. 🌸")
+        return True
 
     def meanings(self) -> tuple[Any, ...]:
         """What a message can be besides talk. The first that knows it answers, the others never see it, and what nobody here knows is talk."""
@@ -240,6 +283,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             self.about_the_paper,  # "the newspaper", "forget me"
             self.about_the_year_ahead,  # "the word of the year", "a small promise"
             self.about_the_clock,  # "how long until midnight?"
+            self.about_the_hints,  # "no more tips"
             self.about_twenty_questions,  # "twenty questions", and every question while a game runs
             self.for_you_alone,  # the owner asks for something private in a server
         )
@@ -303,7 +347,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         await interaction.response.edit_message(content=f"{interaction.message.content}\n{said}"[:2000], view=None, allowed_mentions=NOBODY)
 
     def welcome(self, who: Any) -> str:
-        return play.WELCOME.format(who=who.display_name, owner=self.settings.owner_name)
+        return play.WELCOME.format(who=guard.name(who.display_name), owner=self.settings.owner_name)
 
     def without_me(self, text: str) -> str:
         for mention in (f"<@{self.user.id}>", f"<@!{self.user.id}>"):
@@ -377,7 +421,9 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
     def saw(self, where: tuple[Any, Any], what: str, people: list, more: str = "") -> None:
         """For her diary and for titles: only what happened in servers. Direct messages stay out of it. `where`: server and channel."""
         if where[0] is not None:
-            self.day.add(time.time(), where[1], what, {each.id: each.display_name for each in people if each.id != self.user.id}, more)
+            for each in (one for one in people if one.id != self.user.id):
+                what, more = (text.replace(each.display_name, guard.name(each.display_name)) for text in (what, more))
+            self.day.add(time.time(), where[1], what, {each.id: guard.name(each.display_name) for each in people if each.id != self.user.id}, more)
 
     def saw_talk(self, where: tuple[Any, Any], who: Any, question: str, answer: str) -> None:
         """What somebody said to her, and truthfully what came of it."""
@@ -465,10 +511,10 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         when, coming = year.phase(now.date()), year.new_one(now)
         if not when:
             late = now.month == 1
-            await message.channel.send(play.pick(year.LATE).format(who=message.author.display_name, day=year.nth(now.day)) if late else "Happy new year to you too! 🎆 Say it again on 31 December, and I light a fire.")
+            await message.channel.send(play.pick(year.LATE).format(who=guard.name(message.author.display_name), day=year.nth(now.day)) if late else "Happy new year to you too! 🎆 Say it again on 31 December, and I light a fire.")
             return True
         lines = year.NOT_YET if when == "last" else year.MINE if mine else year.HAPPY
-        line = play.pick(lines).format(who=message.author.display_name, year=coming, at=int(datetime(coming, 1, 1).timestamp()))
+        line = play.pick(lines).format(who=guard.name(message.author.display_name), year=coming, at=int(datetime(coming, 1, 1).timestamp()))
         words, view = self.anywhere.together.turn(place)
         fresh = self.day.turned.get(str(place), ("", 0.0))
         if fresh[0] == when and now.timestamp() - fresh[1] < year.GREETED:  # eight friends greet her, and one page is enough
@@ -486,7 +532,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
                 self.leave_games(who)
-            await self.reply(message, "Done: you are in no newspaper of mine, and what you gave to my games is gone: lines, promise, word for the year, excuses, open boards, the note with the gnome, your moments in the jar and the names you gave on the island. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
+            await self.reply(message, "Done: you are in no newspaper of mine, and what you gave to my games is gone: lines, promise, word for the year, excuses, open boards, the note with the gnome, your moments in the jar, the names you gave on the island, and what you told me that you like. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -507,7 +553,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             return False
         if promises := RESOLUTION.search(said):
             hers = re.search(r"\byours?\b|\bdo you\b|\bhave you\b", said, re.I)
-            words = play.pick(year.HERS if hers else year.FOR_THEM).format(owner=self.settings.owner_name, who=message.author.display_name, year=year.new_one(now))
+            words = play.pick(year.HERS if hers else year.FOR_THEM).format(owner=self.settings.owner_name, who=guard.name(message.author.display_name), year=year.new_one(now))
         elif TIME_IS.fullmatch(said):
             words = f"On your clock it is <t:{int(now.timestamp())}:F>. On mine it is always time for {self.settings.owner_name}."
         elif (there := IN_TOWN.fullmatch(said)) and (zone := year.zone_of(there["town"])):
@@ -556,7 +602,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
 
     def leave_games(self, who: int) -> None:
         """What somebody put into the games goes, in every server."""
-        for each in (self.january, self.gnome, self.museum, self.crosses, self.jar, self.island, self.lately):
+        for each in (self.january, self.gnome, self.museum, self.crosses, self.jar, self.island, self.friends, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -578,8 +624,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         if play.HEAVY.search(text):
             await self.reply(message, play.HELD)
         elif feelings.is_sad(text) or museum.REAL.search(text):
-            await self.reply(message, museum.REASON.format(who=who.display_name))
-        elif play.TOUCHY.search(text):
+            await self.reply(message, museum.REASON.format(who=guard.name(who.display_name)))
+        elif play.TOUCHY.search(text) or guard.is_mean(text):
             await self.reply(message, museum.DODGE)
         elif self.museum.is_full_of(message.guild.id, who.id, now):
             await self.reply(message, "Three excuses a day are the limit. Come back tomorrow, late if you like.")
@@ -638,6 +684,9 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         return True
 
     async def on_interaction(self, interaction: discord.Interaction) -> None:
+        if getattr(interaction, "guild_id", None) and self.allowlist.allows(interaction.user.id):
+            pressed = str((interaction.data or {}).get("name") or (interaction.data or {}).get("custom_id") or "")
+            self.was_played(interaction.guild_id, hints.PRESSED.get(pressed.partition(":")[0], "") if pressed != "tree:draw" else "")
         if interaction.type is discord.InteractionType.modal_submit and is_old(str((interaction.data or {}).get("custom_id") or "")):
             if not await self.anywhere.is_known(interaction):
                 return
