@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Asha has a new number 98..." begins a card for her when there is none, and "I finished The Hobbit, 9 of 10" closes the book with your words. Before, Sakura asked back both times.
 - What you have done is kept with its day and time: "I spent 2 hours on the thesis", "I changed the water filter", "The car needs an oil change every 6 months, the last one was in October". Before, the filter was due the same day and the two hours were lost.
 - Fixed: "I slept 6 hours", typed, was answered with "Noted" and not saved. Now she asks how you feel and keeps both. An answer that begins with "Noted" though nothing was kept is marked as such.
 - No number is made up for a pain, and "I took my vitamin D" is kept the first time, too.

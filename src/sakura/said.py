@@ -1535,6 +1535,32 @@ def done_meant(text: str) -> str:
     return ""
 
 
+NEWS_OF = re.compile(r"\W*(?:my (?:friend|colleague|neighbou?r|cousin|brother|sister|boss|teacher|landlord) )?(?P<who>[A-Z][\w'-]+(?: [A-Z][\w'-]+)?) (?:has |have |just |now |'s )*(?:moved (?:to|in|out)|got (?:married|engaged|a (?:new )?(?:job|number|phone|dog|cat|baby))|(?:has )?a new (?:number|job|mail|e-?mail|address|phone)|new (?:number|job)|works (?:at|for|as)|lives in|started (?:at|working)|changed (?:her|his|their) (?:number|job|name|address|mail)|had a baby)\b[^?]*")
+NO_PERSON = {"I", "It", "We", "He", "She", "They", "You", "This", "That", "The", "There", "What", "Who", "Somebody", "Someone", "Everybody", "Sakura", "Windows", "Linux", "Google", "Apple", "Microsoft", "Firefox", "Python", "Our", "My"}
+FINISHED = re.compile(r"\W*i(?:'ve| have)?(?: just| finally)? (?:finished|read)(?: reading)? (?P<what>.+)", re.I | re.S)
+
+
+def person_meant(text: str) -> str:
+    """ "Asha has a new number": kept on her card, which begins with it. She asked whether to make one, and the number was lost."""
+    found = NEWS_OF.fullmatch(text)
+    if not found or found["who"].split()[0] in NO_PERSON:
+        return ""
+    return (f"Sakura: this is news about {found['who']}. Keep it now on the card of {found['who']} with contacts.edit, one call for each thing that was said: field=phone, email, org, role or birthday where it fits, else field=notes. "
+            "Without a card the first call begins one: do not ask about that. Do not offer it: call it.")
+
+
+def finished_meant(text: str, readings: list[str]) -> str:
+    """ "I finished The Hobbit, 9 of 10": the book is closed, with what was said about it. She wanted a page number."""
+    if not (found := FINISHED.fullmatch(text)) or text.rstrip().endswith("?"):
+        return ""
+    said = found["what"].lower()
+    fits = [title for title in readings if re.search(rf"\b{re.escape(title.lower().removeprefix('the '))}\b", said)]
+    if len(fits) != 1:
+        return ""
+    return (f"Sakura: the user has finished {fits[0]!r}. Call plan.run now with two steps: records.log what={fits[0]!r} and note='Finished', with what the user said about it behind that, in their words; then records.close what={fits[0]!r}. "
+            "No page number is needed: do not ask for one.")
+
+
 def number_unsaid(said: str, capability_id: str, args: dict[str, Any]) -> str:
     """ "I have a headache" names no number, and a model wrote down a three."""
     if capability_id != "records.log" or args.get("kind") != "symptom" or args.get("value") in (None, "") or re.search(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b", said, re.I):

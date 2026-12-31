@@ -15,7 +15,7 @@ from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
 from sakura.history import about_lines
 from sakura.hotkey import ALREADY
-from sakura.said import done_meant, filament_meant, number_unsaid, project_meant, redraft_meant, took_meant
+from sakura.said import done_meant, filament_meant, finished_meant, number_unsaid, person_meant, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
 from sakura.workshop import amount
 from support import make_app
@@ -168,6 +168,17 @@ class PlanStepTests(unittest.TestCase):
             self.assertTrue(ALREADY.search(text), text)
         for text in ("Netflix costs 1200 a month", "I want to save 80000 for a laptop", "Pay the water bill by January 9"):
             self.assertFalse(ALREADY.search(text), text)
+
+    def test_news_about_somebody_begins_their_card(self):
+        for text in ("Bikash moved to Pokhara", "Asha has a new number 9841234567 and a new job at the museum", "Mina Rai works at the library now", "Ramesh got a new job"):
+            self.assertIn("contacts.edit", person_meant(text), text)
+        for text in ("Has Bikash moved to Pokhara?", "I moved to Pokhara", "Windows has a new number format", "The shop moved to Thamel", "Bikash owes me 500", "Asha moved to Pokhara, right?"):
+            self.assertEqual(person_meant(text), "", text)
+
+    def test_a_finished_book_is_closed(self):
+        self.assertIn("records.close what='The Hobbit'", finished_meant("I finished The Hobbit, it was great, 9 of 10", ["The Hobbit", "Dune"]))
+        for text in ("I finished the dishes", "I finished The Hobbit?", "I read the news"):
+            self.assertEqual(finished_meant(text, ["The Hobbit"]), "", text)
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")
