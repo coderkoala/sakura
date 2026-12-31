@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Run the tests again" uses the tests in the sandbox and needs no yes.
 - Food for somebody with an allergy: Sakura no longer calls a dish "almost always nut-free". She names what is safe by itself, says where nuts, milk, egg, wheat or fish hide, and looks up what you noted about the guest.
 - "I just called my grandmother, she wants pictures of the garden" keeps the call and the wish.
 - "How long does bracket.gcode take, and what does it cost?" is read from what the slicer wrote into the file: time, grams, metres, temperatures, retraction.

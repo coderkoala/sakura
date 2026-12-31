@@ -55,7 +55,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import A_MEAL, allergy_meant, back_meant, date_meant, led_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, the_day_meant, things, wrong_day, year_that_is_over
+from .said import A_MEAL, allergy_meant, back_meant, date_meant, led_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -719,6 +719,7 @@ class Planner:
             allergy_meant(text, before, [note for each in (guests(context, names, []) if names else []) for note in each["notes"]]),
             spoke_meant(text) if allows("contacts.edit") else "",
             quiz_meant(text),
+            tests_meant(text) if allows("repos.test") else "",
             led_meant(text),
             the_day_meant(text, today),
             papers,

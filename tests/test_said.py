@@ -451,6 +451,12 @@ class UndoTests(unittest.TestCase):
         for text in ("When is my exam on January 15?", "I have a blood test on Friday", "I have an exam", "The test is failing since Friday", "My exam was on Friday", "I have to hand in the essay"):
             self.assertEqual(said.date_meant(text, today), "", text)
 
+    def test_running_tests_needs_no_shell(self):
+        for text in ("Run the tests again", "please rerun all the tests", "Do the tests pass now?", "run tests"):
+            self.assertIn("repos.test", said.tests_meant(text), text)
+        for text in ("Why do the tests fail?", "Write a test for total", "Run the backup"):
+            self.assertEqual(said.tests_meant(text), "", text)
+
     def test_food_for_somebody_with_an_allergy(self):
         told = "Asha wrote: Bring dessert. Oh and Rohan is allergic to nuts."
         found = said.allergy_meant("What dessert can I bring that is safe for Rohan?", told, [])

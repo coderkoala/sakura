@@ -1465,6 +1465,15 @@ NO_EXAM = re.compile(r"\b(?:blood|covid|driving|unit|eye|hearing|pregnancy|test 
 TO_HAND_IN = re.compile(r"\W*(?:(?:i|we) (?:have to|need to|must|should|'ve got to) (?:hand in|submit|turn in|deliver|finish|send in) (?P<what>[^?]+?)|(?P<what2>(?:my|our|the) [^?]{2,60}?) is due) (?:on|by|before|until) [^?]+", re.I)
 
 
+TESTS_RUN = re.compile(r"\W*(?:(?:please|now|ok|okay|and|can you|could you) )*(?:re-?run|run|repeat|try) (?:(?:the|all|my|our|its|those|these|unit)\s)*tests?\b[^.?!]{0,40}[.?!]*|\W*(?:do|are) (?:(?:the|all|my|our) )*tests (?:pass|green|ok|okay)(?: now| again)?\W*", re.I)
+
+
+def tests_meant(text: str) -> str:
+    """ "Run the tests again" after a change. The shell would need a yes, and her own tool does not."""
+    return ("Sakura: call repos.test for this, with the project that this conversation is about, or else the one the user is in. It takes what is not committed yet, too, and needs no approval. "
+            "Not the shell, unless repos.test says that it cannot run them.") if TESTS_RUN.fullmatch(text) else ""
+
+
 ALLERGIC = re.compile(r"\b(?:allerg(?:ic|y|ies)|c(?:o)?eliac|intoleran(?:t|ce)|anaphyla\w+)\b", re.I)
 A_MEAL = re.compile(r"\b(?:desserts?|cook\w*|eat\w*|dish(?:es)?|recipes?|snacks?|bak(?:e|ed|ing)|food|dinner|lunch|breakfast|cakes?|cookies|biscuits|sweets?|chocolates?|serve|menu|meals?|treats?|order|ice ?creams?|sorbet|kulfi|kheer|momos?|bread|cheese|sauces?|soups?|curry|drinks?)\b|^\W*(?:(?:and|so|ok|okay|then),? )*(?:what|how) about\b|\b(?:is|are|would|will) \w+(?: \w+){0,3} (?:safe|okay|ok|fine)\b", re.I)
 HIDDEN_IN = {  # where it is found without being looked for. None of these is ever "usually free of it"
