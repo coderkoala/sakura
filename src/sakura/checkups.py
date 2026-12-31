@@ -1317,6 +1317,29 @@ def _read_journal(unit: str, env: dict[str, str], cancel_token: Any) -> dict[str
     return {"lines": lines, "unit": unit, "truncated": len(lines) >= 200}
 
 
+def _troubles(lines: list[str]) -> dict[str, Any]:
+    """The errors and warnings of a log, the same one only once, and what stood around them: the cause is often the line before the first."""
+    samples: list[dict[str, Any]] = []
+    errors = warnings = first = last = 0
+    alike: dict[str, dict[str, Any]] = {}
+    for number, line in enumerate(map(str.strip, lines), 1):
+        if TROUBLE_RE.search(line):
+            errors, severity = errors + 1, "error"
+            first, last = first or number, number
+        elif WARNING_RE.search(line):
+            warnings, severity = warnings + 1, "warning"
+        else:
+            continue
+        shape = re.sub(r"\d+", "0", line)[:240]
+        if shape in alike:
+            alike[shape].update(times=alike[shape].get("times", 1) + 1, last_line=number, last_text=line[:60])
+        elif len(samples) < LOG_SAMPLE_LINES:
+            alike[shape] = {"line": number, "severity": severity, "text": line[:240]}
+            samples.append(alike[shape])
+    around = {"before_first_error": [line.strip()[:240] for line in lines[max(0, first - 4) : first - 1]], "after_last_error": [line.strip()[:240] for line in lines[last : last + 2]]} if first else {}
+    return {"errors": errors, "warnings": warnings, "samples": samples, **around}
+
+
 def _log_file_result(path: Path) -> dict[str, Any]:
     check_sensitive_path(path)
     try:
@@ -1334,21 +1357,6 @@ def _log_file_result(path: Path) -> dict[str, Any]:
     lines = text.splitlines()
     if start > 0 and lines:
         lines = lines[1:]
-    samples: list[dict[str, Any]] = []
-    errors = warnings = 0
-    for number, line in enumerate(lines, 1):
-        is_warning = bool(WARNING_RE.search(line))
-        is_error = bool(TROUBLE_RE.search(line))
-        if is_warning and not is_error:
-            warnings += 1
-            severity = "warning"
-        elif is_error:
-            errors += 1
-            severity = "error"
-        else:
-            continue
-        if len(samples) < LOG_SAMPLE_LINES:
-            samples.append({"line": number, "severity": severity, "text": line.strip()[:240]})
     return {
         "kind": "file",
         "source": str(path),
@@ -1356,9 +1364,7 @@ def _log_file_result(path: Path) -> dict[str, Any]:
         "lines_checked": len(lines),
         "truncated": start > 0,
         "size_bytes": info.st_size,
-        "errors": errors,
-        "warnings": warnings,
-        "samples": samples,
+        **_troubles(lines),
         "modified_at": datetime.fromtimestamp(info.st_mtime, timezone.utc).astimezone().isoformat(timespec="seconds"),
     }
 
@@ -1407,21 +1413,6 @@ def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         raise CapabilityError(f"no log file or systemd service named {raw!r} was found")
     journal = _read_journal(unit, ctx.env, ctx.cancel_token)
     lines = journal["lines"]
-    samples = []
-    errors = warnings = 0
-    for number, line in enumerate(lines, 1):
-        is_warning = bool(WARNING_RE.search(line))
-        is_error = bool(TROUBLE_RE.search(line))
-        if is_warning and not is_error:
-            warnings += 1
-            severity = "warning"
-        elif is_error:
-            errors += 1
-            severity = "error"
-        else:
-            continue
-        if len(samples) < LOG_SAMPLE_LINES:
-            samples.append({"line": number, "severity": severity, "text": line[:240]})
     return {
         "kind": "journal",
         "source": f"systemd unit {unit}",
@@ -1429,9 +1420,7 @@ def _log_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         "unit": unit,
         "lines_checked": len(lines),
         "truncated": journal["truncated"],
-        "errors": errors,
-        "warnings": warnings,
-        "samples": samples,
+        **_troubles(lines),
     }
 
 
@@ -1454,11 +1443,12 @@ def _log_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, 
     warning_noun = "warning" if warnings == 1 else "warnings"
     lines = [f"Log {output['source']}: {errors} {noun}, {warnings} {warning_noun} in {scope} ({checked} lines checked)."]
     for item in output.get("samples") or []:
-        lines.append(f"  {item['severity']} line {item['line']}: {item['text']}")
-    if len(output.get("samples") or []) < errors + warnings:
-        hidden = errors + warnings - len(output.get("samples") or [])
+        again = f" ({item['times']} times, the last in line {item['last_line']})" if item.get("times") else ""
+        lines.append(f"  {item['severity']} line {item['line']}: {item['text']}{again}")
+    if hidden := errors + warnings - sum(item.get("times", 1) for item in output.get("samples") or []):
         lines.append(f"  ... and {hidden} more.")
-    lines.append("Next step: open the first error line in context before changing anything.")
+    if output.get("before_first_error"):
+        lines += ["Before the first error:", *(f"  {each}" for each in output["before_first_error"])]
     lines.append("Nothing was changed.")
     return lines
 

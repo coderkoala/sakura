@@ -1419,6 +1419,9 @@ THE_LOG = Pattern(r"(?i)\b(?:what does|what do|what's in|what is in|show(?: me)?
 
 def log_meant(text: str, here: Path) -> str:
     """The newest log of the project the user stands in. "The log" is that one, and nobody wants to be asked which."""
+    if (named := re.search(r"(?<![\w/.~-])((?:~?/|\./)?[\w./-]{1,150}\.log)\b(?!/)", text)) and (path := here / Path(named[1]).expanduser()).is_file() and not re.search(r"\b(?:delete|remove|move|rename|copy|write|create|open)\b", text, re.I):
+        return (f"Sakura: begin with ONE log.check, target={str(path)!r}: it goes through the file and gives the trouble, how often it came, and the lines before the first and after the last error. The cause often stands in the lines before. "
+                "Answer from that, and do not read the file part by part, unless what they ask is not in it.")
     if not THE_LOG.search(text):
         return ""
     top = next((each for each in (here, *here.parents) if (each / ".git").exists()), None)
