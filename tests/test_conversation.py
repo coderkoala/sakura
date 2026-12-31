@@ -429,6 +429,16 @@ class CarryOnTests(ConversationTestCase):
         self.assertEqual(shown[2]["content"], "Restarted at noon.")
         self.assertEqual(app.conversations.recent_questions(), ["check, restart nginx, then tell me the time", "thanks"])
 
+    def test_a_second_call_after_the_yes_in_a_talk_that_has_a_past(self):
+        """What was said before is held against the call. It lay there in turns, and she fell over it."""
+        replies = [answer("Hello Asha."), self.two_calls(), tool("cap_service__restart", {"service": "Ashwa"}), tool("cap_time__now", {}), answer("Done.")]
+        app, model = self.start(lambda body, n: replies[min(n, 5) - 1])
+        self.ask(app, "Say hello to Asha")
+        asked = self.ask(app, "restart nginx, then tell me the time")
+        finished = app.planner.carry_on(asked.paused, self.approve(app, asked))
+        self.assertEqual((finished.status, finished.answer), ("succeeded", "Done."))
+        self.assertIn("the user said 'Asha'", model.requests[3]["messages"][-1]["content"], "also a name from before the yes")
+
     def test_a_failure_is_passed_on_and_a_second_request_waits_too(self):
         redis = tool("cap_service__restart", {"service": "redis"})
         app, model = self.start(lambda body, n: [self.two_calls(), redis, answer("It keeps failing.")][min(n, 3) - 1])

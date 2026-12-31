@@ -935,7 +935,7 @@ class Planner:
         if after:
             paused, approved = after
             prompt, lookups, tried = paused.prompt, paused.lookups, paused.tried
-            messages = prompt.turns  # what was said before: a plan or a letter after the yes is held against it, too
+            messages = [each for turn in prompt.turns for each in turn]  # what was said before: a plan or a letter after the yes is held against it, too
             calculations = list(paused.calculations)
             local_sources = list(paused.local_sources)
             if self.registry.has(approved.capability_id):

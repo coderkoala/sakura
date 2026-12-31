@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: when a request needed a second step after a yes, Sakura could stop with an error in a conversation that had already begun.
+- A quiz that is stopped counts only the questions that were answered.
 - "What are my errands?" is answered at once.
 - "How was my year?" begins with what was special: the longest streak, each project with its latest entry, trips, the best month, and the first and the latest line of the journal. All of it is counted from what is kept. Health is left out. In the first two weeks of January it means the year that has just ended.
 - Sakura can change one passage of a file that is there: "Fix the port conflict in the compose file". The question shows the line before and after, nothing else in the file is touched, `?undo` puts it back, and a password in the file is neither shown nor kept anywhere.

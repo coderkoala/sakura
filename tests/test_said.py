@@ -517,6 +517,7 @@ class UndoTests(unittest.TestCase):
             self.assertEqual(said.led_meant(text), "", text)
 
     def test_a_quiz_has_as_many_questions_as_were_asked_for(self):
+        self.assertIn("only the questions that the user has answered", said.quiz_meant("Stop the quiz"))
         for text, number in (("Quiz me on them, one question", "one"), ("quiz me on biology with three quick questions", "three"), ("ask me 5 cards", "5")):
             self.assertIn(f"wants {number} in this quiz", said.quiz_meant(text), text)
         for text in ("Quiz me on biology", "Ask me anything", "I have one question"):
