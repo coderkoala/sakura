@@ -1,11 +1,8 @@
 """A story with holes: whoever presses gives one word without knowing what for, and after three minutes at most she reads the story out. Only in memory: nothing of it is kept."""
 
 import asyncio
-import contextlib
-import logging
 import random
 import re
-import secrets
 import time
 from typing import Any
 
@@ -14,9 +11,8 @@ import discord
 import bingo
 import guard
 import play
-from widgets import NOBODY, ForFriends, OneText, whisper
+from widgets import NOBODY, Gathering, OneText, whisper
 
-log = logging.getLogger("bot")
 SECONDS, BEAT, EACH = 180.0, 5.0, 3  # how long she waits for words, how long between two parts of the story, words from one person
 ASKS = re.compile(r"\W*(?:(?:please |can we |let'?s |i want to |we want to )?(?:start|play|begin|do|(?:tell|give) (?:me|us)|write) )?(?:a |the |another |one more )?(?:(?:story|stories) with (?:the )?(?:holes|gaps|blanks)|(?:fill|fill in) the (?:holes|gaps|blanks)|mad ?libs?)(?: (?:please|again|with us|now))*\W*", re.I)
 IN_A_SERVER = "For that I need several people who do not know what the others wrote. Ask me in a server. 🕳️"
@@ -92,26 +88,22 @@ def plain(kind: str, text: str) -> str:
     return text if len(text) <= 30 and len(text.split()) <= 4 else ""
 
 
-class Holes(ForFriends):
+class Holes(Gathering):
     """One story in one channel. Everybody known may press, nobody sees the story or a word of the others."""
 
     def __init__(self, bot: Any, place: int, channel: int = 0):
-        super().__init__(bot)
-        self.place, self.channel, self.story = place, channel, play.pick(STORIES)
+        super().__init__(bot, channel, bot.holes)
+        self.place, self.story = place, play.pick(STORIES)
         self.open, self.words, self.asked = names_in(self.story), {}, {}  # words: hole -> who, their name, the word. asked: who -> hole
         random.shuffle(self.open)
-        self.number, self.ends = secrets.token_hex(4), int(discord.utils.utcnow().timestamp() + SECONDS)
-        self.page: Any = None
+        self.until = int(time.time() + SECONDS)
         self.give.custom_id = f"holes:{self.number}:word"  # after a restart `on_interaction` knows by this name that the story is gone
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception, _item: Any) -> None:
-        await self.bot.anywhere.failed(interaction, error)
 
     def text(self) -> str:
         full = len(self.words)
         who = dict.fromkeys(name for _who, name, _word in self.words.values())
         return (f"🕳️ **A story with holes.** I have written one, and {len(self.open)} words are missing. Press, and give me one. What for? You will see.\n"
-                f"{'🟣' * full}{'⚪' * (len(self.open) - full)}{' ' + ', '.join(who) if who else ''}\n-# I read it out when all are in, or <t:{self.ends}:R>")
+                f"{'🟣' * full}{'⚪' * (len(self.open) - full)}{' ' + ', '.join(who) if who else ''}\n-# I read it out when all are in, or <t:{self.until}:R>")
 
     def hole_for(self, who: int) -> str:
         """The same one until they have filled it, and if possible none that somebody else is thinking about."""
@@ -180,31 +172,15 @@ class Holes(ForFriends):
             thanks.setdefault(clean(given[hole][1]) if hole in given else "me", []).append(clean(words[hole]))
         return [f"📖 **{title}**\n{parts[0]}", *parts[1:], "-# With words from " + " · ".join(f"{who}: {', '.join(each)}" for who, each in thanks.items()) + "\n-# \"Sakura, read it to us\", and I read it by the fire, with my voice 🔥"]
 
-    async def run(self, channel: Any) -> None:
-        """Waits for the words, and reads the story out in parts, so that it is fun for whoever only reads."""
-        try:
-            try:
-                await asyncio.wait_for(self.wait(), SECONDS)
-            except asyncio.TimeoutError:
-                self.stop()
-            if not self.words:
-                return await self.becomes("🕳️ Nobody gave me a word, so the story has gone to bed. It was tired anyway.")
-            await self.becomes(f"🕳️ The holes are full. {'🟣' * len(self.open)}")
-            *parts, thanks = self.told()
-            sent = await channel.send(parts[0], allowed_mentions=NOBODY)
-            for number in range(2, len(parts) + 1):
-                await asyncio.sleep(BEAT)
-                await sent.edit(content="\n\n".join([*parts[:number], *([thanks] if number == len(parts) else [])])[:2000], allowed_mentions=NOBODY)
-            people = {who: name for who, name, _word in self.words.values()}
-            self.bot.day.add(time.time(), channel.id, f"{' and '.join(people.values())} gave me words for a story with holes, “{self.story[0]}”.", people)
-        except discord.HTTPException as exc:  # somebody deleted it, or she may not write here any more
-            log.warning("The story with holes could not be read out: %s", exc)
-        finally:
-            self.stop()
-            self.bot.anywhere.live.discard(self.number)
-            self.bot.holes.pop(channel.id, None)
-
-    async def becomes(self, words: str) -> None:
-        if self.page is not None:
-            with contextlib.suppress(discord.HTTPException):  # the page is gone, the story is not
-                await self.page.edit(content=words, view=None, allowed_mentions=NOBODY)
+    async def tells(self, channel: Any) -> None:
+        """Reads the story out in parts, so that it is fun for whoever only reads."""
+        if not self.words:
+            return await self.becomes("🕳️ Nobody gave me a word, so the story has gone to bed. It was tired anyway.")
+        await self.becomes(f"🕳️ The holes are full. {'🟣' * len(self.open)}")
+        *parts, thanks = self.told()
+        sent = await channel.send(parts[0], allowed_mentions=NOBODY)
+        for number in range(2, len(parts) + 1):
+            await asyncio.sleep(BEAT)
+            await sent.edit(content="\n\n".join([*parts[:number], *([thanks] if number == len(parts) else [])])[:2000], allowed_mentions=NOBODY)
+        people = {who: name for who, name, _word in self.words.values()}
+        self.bot.day.add(time.time(), channel.id, f"{' and '.join(people.values())} gave me words for a story with holes, “{self.story[0]}”.", people)

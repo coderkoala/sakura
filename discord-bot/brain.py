@@ -158,6 +158,9 @@ def read_json(path: Path) -> dict[str, Any]:
     return value
 
 
+NO_MODEL = "The language model does not answer right now. Try again in a while."
+NOT_YOU = "Something went wrong inside me, and it was not you. Try it once more."
+AT_THE_COMPUTER = "This cannot be taken back, so I only accept a yes for it at your computer: "
 BROKEN: list[str] = []  # files that were put aside since the start; `/settings` names them
 
 
@@ -197,6 +200,9 @@ class Kept:
     def change(self, place: Any, **new: Any) -> None:
         """For files with an `at`, which says what is known of a server."""
         self.write({**self.kept, str(place): {**self.at(place), **new}})  # type: ignore[attr-defined]
+
+    def put_away(self, place: Any) -> None:
+        self.write({each: one for each, one in self.kept.items() if each != str(place)})
 
 
 def json_in(text: str) -> Any:

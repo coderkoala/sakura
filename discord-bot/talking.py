@@ -29,7 +29,7 @@ import play
 import reminders
 import sakura_side
 import voice
-from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, VOICE, WITH_GIFS, answer_in, days, gif_in, papers, pieces, request_for, take_gif, thinks_for, wanted_gif, without_tables
+from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, NO_MODEL, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, VOICE, WITH_GIFS, answer_in, days, gif_in, papers, pieces, request_for, take_gif, thinks_for, wanted_gif, without_tables
 from widgets import NOBODY
 
 log = logging.getLogger("bot")
@@ -215,7 +215,7 @@ class Talking:
                     answer = f"{written}\n-# {problem}".strip() if problem else written if problem == "" else ""
             except ModelError as exc:
                 log.warning("No answer from the language model: %s", exc)
-                await self.reply(message, "The language model does not answer right now. Try again in a while." if mine else crowd.NO_TURN if isinstance(exc, crowd.NoTurn) else "My head does not answer right now. Try again in a few minutes.")
+                await self.reply(message, NO_MODEL if mine else crowd.NO_TURN if isinstance(exc, crowd.NoTurn) else "My head does not answer right now. Try again in a few minutes.")
                 return False
             if self.taken_back(message):
                 if line is not None:
@@ -370,7 +370,7 @@ class Talking:
             log.warning("The voice message could not be understood: %s", exc)
         finally:
             await line.gone()
-        if self.taken_back(message):
+        if self.taken_back(message) or not self.allowlist.allows(message.author.id):  # deleted, or taken off the list while she listened
             return False
         if not re.search(r"\w", said):
             await self.reply(message, voice.NOT_HEARD)

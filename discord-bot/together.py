@@ -44,7 +44,7 @@ class DigUp(Shelf):
         return [(each["id"], each["name"] or "Without a name", f"{datetime.fromtimestamp(each['at']):%d %b %Y, %H:%M}, {lines_in(each)}") for each in self.bot.capsules.coming()]
 
     def drop(self, which: str) -> None:
-        self.bot.capsules.drop(which)
+        self.bot.capsules.put_away(which)
 
     def words(self) -> str:
         lines = [f"- {each['name'] or 'Without a name'}: <t:{int(each['at'])}:f>, {lines_in(each)}" for each in self.bot.capsules.coming()]
@@ -324,7 +324,7 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
                     break
                 self.bot.capsules.change(one["id"], sent=number + 1)
             else:
-                self.bot.capsules.drop(one["id"])
+                self.bot.capsules.put_away(one["id"])
 
     # honorary titles
 

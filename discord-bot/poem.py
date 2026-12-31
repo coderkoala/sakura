@@ -124,7 +124,7 @@ class Poems(Kept):
         one = self.kept[str(place)]
         if len(theirs(one)) >= 2:
             return self._put(place, {**one, "done": True, "at": now})
-        self.write({each: kept for each, kept in self.kept.items() if each != str(place)})
+        self.put_away(place)
         return None
 
     def tidy(self, now: float) -> None:

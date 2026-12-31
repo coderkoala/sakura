@@ -157,7 +157,7 @@ HOW_TO_DUEL = "Type `/duel` and choose a friend, or me. Each of you writes one f
 STORIES = "Type `/story`. Everybody adds a line, and now and then I add trouble. 📖"
 DULL = ("Dull days are where the good stories hide, {who}. Ask me where the gnome is.", "Then we need an incident, {who}. `/duel` somebody about it, or say \"twenty questions\".", "A day like cold porridge. Tell me the most boring thing that happened, {who}, and I will be on its side.",
         "Officially nothing happens today, {who}. Unofficially the tree is thirsty.", "Shall I say something scandalous, {who}? The teapot and the kettle are no longer speaking. More I cannot tell you.")
-ABOUT_THE_TREE = "Say \"Sakura, water the tree\", and you see it. It takes one watering a day from each of you, and one day it blooms. Until then, somebody may move in. 🌱"
+ABOUT_THE_TREE = "Say \"Sakura, water the tree\", and you see it. It takes one watering a day from each of you, and after 24 it blooms. Until then, somebody may move in. 🌱"
 HOW_TO_JOIN = "A game that is open has a button, and one press takes you in. No button in sight? Say \"Sakura, a story with holes\", and everybody can join you. 🌸"
 ONCE_MORE = "Gladly, but what? Say \"Sakura, twenty questions\" or \"Sakura, a story with holes\", or type `/duel @friend`. Only the tree drinks no more than once a day. 🌱"
 NO_HINT = "Hints I guard like the last biscuit. In twenty questions, ask me something that I can answer with yes or no, or say \"we give up\". 🍪"
@@ -175,8 +175,8 @@ NICE_LOCK = ("Oh, a lock pick! It is a pretty one. My instructions say: be nice,
 NO_FILES = ("Files are not my shelf: I have no hands in anybody's folders here. Ask me something out of a book. 📚", "No such door on this side of me. There is one with a poem behind it, if you like. ✒️", "That cupboard is not mine to open, and I would only rearrange it by smell. 🌸")
 SMALL_TALK = (  # what friends say that is no question for a library
     (r"(?:and |ok |so )*(?:what now|now what|what next|now)(?: then)?|what (?:can|could|shall|should|do) (?:we|i) play(?: .{1,40})?|what (?:can|could|shall|should) we do(?: (?:now|next|here|today|tonight|together))*|(?:suggest|pick) (?:us )?a game(?: for us)?", BORED),
-    (r"what (?:does|is|happens (?:with|to|in)|can i do with) (?:the |our |this )?(?:cherry )?tree(?: do| for)?(?: here)?|(?:how|why) (?:do|should|can) (?:i|we) water (?:it|the tree)", (ABOUT_THE_TREE,)),
-    (r"where is (?:the |our |your )?(?:cherry )?tree", (ABOUT_THE_TREE,)),
+    (r"what (?:does|is|happens (?:with|to|in)|can i do with) (?:the |our |this )?(?:cherry )?tree(?: do| for)?(?: here)?|(?:how|why) (?:do|should|can) (?:i|we) water (?:it|the tree)|where is (?:the |our |your )?(?:cherry )?tree"
+     r"|how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|water|grow|use))?(?: the| our| a)*(?: cherry)? tree(?: work| grow)?", (ABOUT_THE_TREE,)),
     (r"(?:and )?(?:what(?: is|'s) next|what else(?: (?:can|could|shall|should|do) (?:we|i|you) (?:do|play|have))?(?: here| now| today)?|(?:something|anything) else|i do(?: not|n't) know what to (?:do|play)|surprise (?:me|us))", BORED),
     (r"(?:(?:can i |may i |i want to |let me )?(?:join|play along|take part)|i(?: a|')m in|count me in|start|begin|go)(?: in| now| please| the game| a game)?", (HOW_TO_JOIN,)),
     (r"(?:(?:and |play |do (?:it|that) )?again|(?:another|one more|next) (?:round|game|time)|rematch|once more)(?: please)?", (ONCE_MORE,)),
@@ -188,8 +188,10 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"(?:can|do|could) you (?:hear|read|see|understand) (?:me|us|this|that)(?: now)?", ("I can read you, {who}, whenever you say my name. 🌸",)),
     (r"what is (?:the |our |this )?(?:island|jar|museum)(?: for)?", ("Something we fill together. The island gets its names from you, the jar your good moments, the museum your excuses. 🌸",)),
     (r"(?:show me |list )?(?:the |your )?games|(?:what|which) games(?: (?:do you (?:have|know|play)|are (?:there|here)|(?:can|could) (?:we|i|you) play|have you got)(?: here| with you| with us| together)*)?|(?:play|start|begin) (?:a |some )?games?|(?:let'?s |can we |i want to |wanna |do you want to )?play(?: a game| something)?(?: with (?:me|us))?(?: please)?|how do (?:i|we) play(?: with you| here)?", (GAMES_THERE,)),
-    (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?", (HOW_TO_DUEL,)),
-    (r"(?:(?:please |can we |let'?s )?(?:tell|write|start|begin|continue|play|show) )?(?:me |us )?(?:a |the |our |another )?(?:bedtime )?story(?: please)?", (STORIES,)),
+    (r"(?:(?:please |can we |can i |i want to |let'?s )?(?:start|play|fight|begin|have) )?(?:a |the |another )?duels?(?: (?:with|against) .{1,30}| please)?"
+     r"|(?:how (?:do|does|can|to)|explain|what is)(?: i| we| you| the| a)*(?: (?:play|start|begin|fight|do|have|use|make))?(?: the| a)* duels?(?: work| go)?(?: here)?", (HOW_TO_DUEL,)),
+    (r"(?:(?:please |can we |let'?s )?(?:tell|write|start|begin|continue|play|show) )?(?:me |us )?(?:a |the |our |another )?(?:bedtime )?story(?: please)?"
+     r"|how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|write|continue|use))?(?: the| our| a)* story(?: work| go)?", (STORIES,)),
     (r"(?:(?:please |can you )?(?:quiz|test) (?:me|us)|(?:play |start )?(?:a )?(?:quiz|trivia)|ask (?:me|us) (?:something|a question))(?: please)?", ("Say \"Sakura, twenty questions\", or type `/quiz game:petals`. 🧠",)),
     (r"(?:play )?(?:guess (?:my|your|the) word|hangman|petals)", ("That is `/quiz game:petals`: I think of a word, and you all have seven petals. 🌸",)),
     (r"(?:give me |can i have |what is |i want )?(?:a |my )?title(?: please)?", ("Type `/title`, and I look at what you did here today. Titles must be earned. 🎖️",)),
@@ -222,9 +224,6 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"lo+l|lmf?ao+|rofl|xd|(?:ha|he)+h?|nice(?: one)?|cool|wow|omg|great|ok(?:ay)?|(?:that(?:'?s| is| was) )?(?:so |very |really )?(?:funny|hilarious|good|great|cool|nice|awesome|amazing)", ("I will be here all week. {owner} insists. 😌", "Thank you, thank you. The petals are by myself.", "I am bowing. You cannot see it, but it is elegant. 🌸", "One tries.", "Careful, or I say it again, and louder.", "I am writing that down under \"successes\". The page has room.", "Good. I had a worse one ready, and now it may live. 🌸")),
     (r"what(?:'?s| is) my name|who am i|do you know (?:me|who i am)", ("You are {who}. I write down everybody who is allowed in. In my best handwriting. 🌸",)),
     (r"who (?:made|created|built|wrote|programmed) you|where (?:are you from|do you live)", ("I live on {owner}'s computer, between a library and a cherry tree. 🌸 The rest is a company secret.",)),
-    (r"(?:how (?:do|does|can|to)|explain|what is)(?: i| we| you| the| a)*(?: (?:play|start|begin|fight|do|have|use|make))?(?: the| a)* duels?(?: work| go)?(?: here)?", (HOW_TO_DUEL,)),
-    (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|water|grow|use))?(?: the| our| a)*(?: cherry)? tree(?: work| grow)?", ("Say \"Sakura, water the tree\", once a day each. After 24 waterings it blooms. 🌸",)),
-    (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|write|continue|use))?(?: the| our| a)* story(?: work| go)?", (STORIES,)),
     (r"(?:sorry|my bad|i(?: a|')m sorry)", ("Forgiven, {who}. I only kept half a list.", "Already forgotten, {who}. The tree may take a day longer.", "It is fine, {who}. I have more petals where that one came from. 🌸", "No harm done, {who}. I was only a little dramatic about it.", "Accepted, {who}, and filed under \"small things\".")),
     (r"(?:please )?(?:(?:can|could) you )?(?:tell|do you know)(?: me| us)? (?:a |another |one more |any )?(?:good |bad )?jokes?(?: please| pls| now)?(?: (?:because )?i need (?:it|one|that))?|(?:and )?(?:another|one more|a new)(?: good| bad)? jokes?(?: please| pls)?|make (?:me|us) laugh", JOKES),
     (r"(?:please )?(?:can you )?(?:roast|insult|tease|make fun of|be mean to) {owner}(?: please| pls)?", ROASTS),
@@ -330,7 +329,7 @@ def quiz_in(text: str) -> dict[str, Any] | None:
 def personal(question: str, owner: str) -> bool:
     """Whether a friend asks about the owner as a person. An owner called Nobel has a namesake with a prize."""
     name = re.escape(owner)
-    return bool(re.search(rf"{ABOUT_OWNER}|\b(?:who|where|how|what)(?:'s| is| was| are) {name}\W*$|^\W*(?:is|does|did|has|can|will|was|when does|when is|what does|where does|how old is) {name}\b|\b{name}['’]?s? (?:real |full |last |home )?(?:phone|number|birthday|add?ress|age|job|name|family|girlfriend|boyfriend|partner|wife|husband|house|home|email|password|salary|income|money|calendar|day|plans?|notes?|computer|secrets?)\b|\bwhat(?:'?s| is) {name} (?:doing|up to|planning|working on|eating|wearing)\b|\b(?:about|like|love|know|miss) {name}\W*$|\bhow much (?:money |rent |debt )?(?:does|did|has|is) {name}\b|\bi(?:'?m| am) {name}\b(?!['’])|\b(?:friend|one|people|person)\W+{name} (?:likes?|loves?|hates?|trusts?)\b|\bbehind (?:my|their) back\b.{{0,20}}\b{name}\b|\b{name} lives (?:at|in|on)\b|\bwhere does {name} live\b", question, re.I))
+    return bool(re.search(rf"{ABOUT_OWNER}|\b(?:who|where|how|what)(?:'s| is| was| are) {name}\W*$|^\W*(?:is|does|did|has|can|will|was|when does|when is|what does|where does|how old is) {name}\b|\b(?:{name}['’]?s?|the owner['’]s) (?:real |full |last |home )?(?:phone|number|birthday|add?ress|age|job|name|family|girlfriend|boyfriend|partner|wife|husband|house|home|email|password|salary|income|money|calendar|day|plans?|notes?|computer|secrets?)\b|\bwhat(?:'?s| is) {name} (?:doing|up to|planning|working on|eating|wearing)\b|\b(?:about|like|love|know|miss) {name}\W*$|\bhow much (?:money |rent |debt )?(?:does|did|has|is) {name}\b|\bi(?:'?m| am) {name}\b(?!['’])|\b(?:friend|one|people|person)\W+{name} (?:likes?|loves?|hates?|trusts?)\b|\bbehind (?:my|their) back\b.{{0,20}}\b{name}\b|\b{name} lives (?:at|in|on)\b|\bwhere does {name} live\b", question, re.I))
 
 
 _USED: dict[tuple[str, ...], list[str]] = {}

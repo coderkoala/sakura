@@ -44,9 +44,6 @@ class Capsules(Kept):
         if new != self.kept:
             self.write(new)
 
-    def drop(self, which: str) -> None:
-        self.write({each: one for each, one in self.kept.items() if each != which})
-
 
 def opened(one: dict[str, Any]) -> str:
     head = f"⏳ **The time capsule{': ' + one['name'] if one['name'] else ''}**\nBuried <t:{int(one['since'])}:D>, and I did not peek. (I peeked at the outside.)"

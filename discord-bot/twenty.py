@@ -65,6 +65,8 @@ def verdict(answer: str) -> str:
     found = re.findall(r"\b(YES|NO|UNSURE)\b", answer)
     return found[-1] if found else "UNSURE"
 
+GIVEN_UP = "You give up? I accept, graciously and at length."
+
 
 class Twenty(ForFriends):
     def __init__(self, bot: Any, thing: str, number: str = ""):
@@ -94,7 +96,7 @@ class Twenty(ForFriends):
     @discord.ui.button(label="We give up", style=discord.ButtonStyle.secondary)
     async def leave(self, interaction: discord.Interaction, _button: Any) -> None:
         if not self.over:
-            self.end("You give up? I accept, graciously and at length.", interaction, None)
+            self.end(GIVEN_UP, interaction, None)
         await interaction.response.edit_message(content=self.show(), view=None, allowed_mentions=NOBODY)
 
     async def put(self, interaction: discord.Interaction, text: str) -> None:
@@ -251,7 +253,7 @@ async def written(anywhere: Any, message: discord.Message, said: str) -> bool:
             await anywhere.bot.reply(message, f"I am thinking of something already. Questions left: {MOST - game.used()}. Ask me \"Sakura, is it alive?\", or say \"Sakura, we give up\"." if game else "One moment, somebody was faster.")
         return True
     if game is not None and ENDS.fullmatch(said):
-        game.end("You give up? I accept, graciously and at length.", message, None)
+        game.end(GIVEN_UP, message, None)
         await anywhere.bot.reply(message, game.show(), allowed_mentions=NOBODY)
         return True
     about_it = OPEN.match(said) and re.search(r"\bit\b", said, re.I) and len(said.split()) <= 6 and not MEANS_ELSE.search(said)  # "what is it?"

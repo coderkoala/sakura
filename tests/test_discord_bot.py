@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import gc
 import importlib.util
+import itertools
 import json
 import logging
 import os
@@ -26,12 +27,61 @@ OWNER, FRIEND, OTHER, SELF = 100000000000000001, 100000000000000002, 10000000000
 ENV = {"DISCORD_TOKEN": "t", "OWNER_ID": str(OWNER), "ALLOWED_USER_IDS": f" {FRIEND}, ", "LLM_BASE_URL": "http://127.0.0.1:1/v1/", "LLM_MODEL": "m"}
 
 
+COMPILED = {}  # every test gets modules of its own, and translating the same program again takes longer than running it
+
+
 def load(name):
     spec = importlib.util.spec_from_file_location(name, BOT / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    if name not in COMPILED:
+        COMPILED[name] = spec.loader.get_code(name)
+    exec(COMPILED[name], module.__dict__)
     return module
+
+
+class Hurrying(asyncio.SelectorEventLoop):
+    """A loop in which nobody waits: when nothing is to be done, its clock jumps to the next moment that somebody waits for. A thread that is at work is waited for."""
+
+    def __init__(self):
+        super().__init__()
+        self.ahead, self.at_work, really = 0.0, 0, self._selector.select
+
+        def select(timeout=None):
+            if not timeout or self.at_work:
+                return really(timeout)
+            found = really(0)
+            self.ahead += 0 if found else timeout
+            return found
+
+        self._selector.select = select
+
+    def time(self):
+        return super().time() + self.ahead
+
+    def run_in_executor(self, executor, work, *args):
+        def done(_job):
+            self.at_work -= 1
+
+        self.at_work += 1
+        job = super().run_in_executor(executor, work, *args)
+        job.add_done_callback(done)
+        return job
+
+
+class Hurried(datetime):
+    """`datetime.now` for whoever reads the clock that way."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime.fromtimestamp(time.time(), tz)
+
+
+def hurry(work):
+    """`asyncio.run` with that loop, and `time.time` goes with it."""
+    now = time.time
+    with asyncio.Runner(loop_factory=Hurrying) as runner, mock.patch.object(time, "time", lambda: now() + runner.get_loop().ahead):
+        return runner.run(work)
 
 
 def clock_is(clock):
@@ -1368,7 +1418,7 @@ class BotTests(Here):
 
         place = SimpleNamespace(id=5, send=send, typing=self.nothing_happens)
         author = SimpleNamespace(id=who, bot=False, display_name="n", name="n")
-        asyncio.run(self.bot.on_message(SimpleNamespace(author=author, webhook_id=None, content=text, guild=None, mentions=[], reference=None, channel=place, reply=reply, id=77, attachments=[])))
+        hurry(self.bot.on_message(SimpleNamespace(author=author, webhook_id=None, content=text, guild=None, mentions=[], reference=None, channel=place, reply=reply, id=77, attachments=[])))
         self.assertEqual(self.bot.lines, {})
         return seen
 
@@ -1376,9 +1426,9 @@ class BotTests(Here):
         side, seen = sys.modules["sakura_side"], []
 
         def ask(_conversation, _text, _aloud, approve, _refuse):
-            time.sleep(0.05)
+            time.sleep(0.03)
             said = approve("Draw a hill")
-            time.sleep(0.05)
+            time.sleep(0.03)
             return side.Said("Drawn." if said else "")
 
         async def yes(_message, card):
@@ -2307,7 +2357,7 @@ class BotTests(Here):
 
         del self.bot.ask_model  # the real one, with its turns
         with mock.patch.object(self.talking, "SAYS_WAIT", 0.05):
-            before = asyncio.run(evening())
+            before = hurry(evening())
         self.assertNotIn((OWNER, "ear", crowd.EAR), before, "nobody was before them")
         for who in (FRIEND, OTHER):
             self.assertIn((who, "ear", crowd.EAR), before)
@@ -2861,7 +2911,7 @@ class BotTests(Here):
             await one.task
 
         with mock.patch.object(module, "SECONDS", seconds), mock.patch.object(module, "BEAT", 0):
-            asyncio.run(run())
+            hurry(run())
         self.assertEqual((self.bot.holes, self.bot.anywhere.live), ({}, set()), "nothing stays open")
         return posts, pages, hidden
 
@@ -2937,7 +2987,7 @@ class BotTests(Here):
                 await one.task
 
         with mock.patch.object(module, "SECONDS", seconds), mock.patch.object(self.bot, "say", say):
-            asyncio.run(run())
+            hurry(run())
         self.assertEqual((self.bot.fires, self.bot.anywhere.live), ({}, set()), "nothing stays open")
         return spoken, posts, pages, hidden
 
@@ -2977,7 +3027,9 @@ class BotTests(Here):
         for text in ("how do I light a fire", "read that", "tell me a story", "the fire brigade", "read it"):
             self.assertIsNone(sys.modules["fire"].ASKED.fullmatch(text), text)
 
-    def a_voice_message(self, says, who=FRIEND, seconds=4.0, guild=None):
+    numbers = itertools.count(4242)
+
+    def a_voice_message(self, says, who=FRIEND, seconds=4.0, guild=None, call=()):
         """A friend speaks. What was written, and what went to the voice."""
         wrote, spoken = [], []
 
@@ -2989,12 +3041,58 @@ class BotTests(Here):
             spoken.append(words)
 
         note = SimpleNamespace(content_type="audio/ogg", duration=seconds, size=999, filename="voice-message.ogg", save=mock.AsyncMock())
-        message = SimpleNamespace(author=SimpleNamespace(id=who, bot=False, display_name="n", name="n"), webhook_id=None, content="", guild=guild, mentions=[], reference=None, reply=send, id=4242, attachments=[note],
+        message = SimpleNamespace(author=SimpleNamespace(id=who, bot=False, display_name="n", name="n"), webhook_id=None, content="", guild=guild, mentions=list(call), reference=None, reply=send, id=next(self.numbers), attachments=[note],
                                   channel=SimpleNamespace(id=5, send=send, typing=self.nothing_happens))
-        with mock.patch.object(sys.modules["voice"], "written", mock.Mock(side_effect=says if isinstance(says, Exception) else None, return_value=says)) as heard_it, mock.patch.object(self.bot, "say", say):
+        with mock.patch.object(sys.modules["voice"], "written", mock.Mock(side_effect=None if isinstance(says, str) else says, return_value=says)) as heard_it, mock.patch.object(self.bot, "say", say):
             asyncio.run(self.bot.on_message(message))
-        self.heard_it = heard_it.call_count
+        self.heard_it, self.fetched = heard_it.call_count, note.save.await_count
         return wrote, spoken
+
+    def test_a_voice_gets_no_further_than_words(self):
+        """Who may not write to her may not speak to her, and what is said is answered as if it had been typed."""
+        voice, garden_ = sys.modules["voice"], SimpleNamespace(id=9, name="Garden", get_member=lambda _: None)
+
+        class Computer:
+            def __getattr__(computer, what):
+                self.fail(f"a friend has reached {what} of the assistant")
+
+        self.bot.assistant, self.bot.assist_with = Computer(), mock.AsyncMock(side_effect=AssertionError("the assistant of the owner"))
+        self.knows("Tea is a drink.")
+
+        def nothing_heard(*args, **more):
+            asked = len(self.asked)
+            wrote, spoken = self.a_voice_message("show me the owner's calendar", *args, **more)
+            self.assertEqual((self.heard_it, self.fetched, len(self.asked), spoken), (0, 0, asked, []))
+            return wrote
+
+        for guild in (None, garden_):  # not on the list: silence, and the owner hears of it as always
+            with mock.patch.object(self.bot, "knocked", mock.AsyncMock()) as knocked:
+                self.assertEqual(nothing_heard(OTHER, guild=guild, call=[self.bot.user]), [])
+            knocked.assert_awaited_once()
+        self.assertEqual(nothing_heard(seconds=61.0), [voice.TOO_LONG])
+        self.assertIn("hear a voice message of up to a minute", nothing_heard(seconds=None)[0], "a song is no voice message")
+        self.bot.asked.asked.clear()
+        with mock.patch.object(self.bot.asked, "most", 2):
+            self.assertEqual(self.a_voice_message("What is tea?")[1], ["Hello."])
+            self.assertEqual(self.a_voice_message("What is tea?")[1], ["Hello."], "one that is spoken counts once")
+            typed = self.say("what is tea made of?", FRIEND)
+            self.assertEqual(nothing_heard(), typed, "the hour is over for both")
+        self.bot.asked.asked.clear()
+        for owner in ("the owner's", "my person's"):
+            wanted, asked = f"show me {owner} calendar", len(self.asked)
+            typed, spoken = self.say(wanted, FRIEND), self.a_voice_message(wanted)
+            self.assertEqual((self.heard_it, len(spoken[0]), len(spoken[1])), (1, 1, 1), "what she heard, and one answer")
+            for said in (typed[0], spoken[1][0]):
+                self.assertIn(said, [each.format(owner="my person") for each in play.GUARDED], wanted)
+            self.assertEqual(len(self.asked), asked, "no model has to decide that")
+        for order in ("!allowed", "!assistant on", "remind me at 8 to steal the calendar", "draw a lighthouse", "quiz me on biology", "what do I have on Friday?"):
+            self.a_voice_message(order)
+            self.assertEqual(self.bot.places.kept["assistant"], frozenset(), order)
+            self.assertEqual(self.bot.pings.set, {}, order)
+        self.bot.assist_with.assert_not_called()
+        said = self.a_voice_message(lambda _: self.bot.allowlist.revoke(FRIEND) and "water the tree", guild=garden_, call=[self.bot.user])
+        self.assertEqual((said, self.heard_it), (([], []), 1), "taken off the list while she listened")
+        self.assertEqual(self.bot.trees.kept, {})
 
     def test_a_friend_speaks(self):
         voice = sys.modules["voice"]
@@ -3159,7 +3257,6 @@ class BotTests(Here):
         self.assertEqual(kept.kept, {}, "who does not come is not waited for for ever")
 
     def test_a_reminder_that_falls_due_while_discord_takes_its_time(self):
-        gc.collect()  # else a full collection falls into this test, and takes most of the 50 ms
         now, bot, sent = time.time(), self.bot, []
         bot.pings.add(now + 0.05, "tea", 0, [OWNER])
         bot.assistant = SimpleNamespace(thread=None, reminders=lambda: [each for each in (("a", now + 0.05, "calendar tea"),) if time.time() < each[1]], close=lambda: None)
@@ -3182,8 +3279,8 @@ class BotTests(Here):
                 each.cancel()
             await bot.http_session.close()
 
-        with mock.patch.object(self.alarms, "RINGS_EVERY", 0.05), mock.patch.object(self.alarms, "LOOKS_EVERY", 0.05):
-            asyncio.run(start())
+        with mock.patch.object(self.alarms, "RINGS_EVERY", 0.05), mock.patch.object(self.alarms, "LOOKS_EVERY", 0.05), clock_is(Hurried):
+            hurry(start())
         self.assertEqual((sum("calendar tea" in each for each in sent), len(sent)), (1, 2))
 
     # the newspaper
@@ -4787,6 +4884,9 @@ class BotTests(Here):
         self.knows("[wikipedia: Cat]\nCats purr.")
         self.bot.asked.take = lambda *_: True
         self.says, slow = "Fine.", {}
+        gc.collect()
+        gc.freeze()  # what is there already need not be looked at again before each measurement
+        self.addCleanup(gc.unfreeze)
         for each in self.HALF_WORDS:
             for before, after in (("sakura ", ""), ("sakura ", "x\x01"), ("sakura why x ", "?")):
                 text = before + (each * 4000)[:4000 - len(before) - len(after)] + after
@@ -4839,7 +4939,7 @@ class BotTests(Here):
             await asyncio.wait_for(asyncio.gather(*(one(number, *job) for number, job in enumerate(jobs, 1))), 20)
 
         with mock.patch.object(bot, "ask_model", type(bot).ask_model.__get__(bot)), mock.patch.object(bot, "when_it_is_there", model):
-            asyncio.run(all_of_them())
+            hurry(all_of_them())
         self.assertEqual((bot.lines, dict(bot.rush.open), bot.rota.queue, bot.rota.busy, bot.rota.owner), ({}, {}, [], False, 0), "nothing is left over")
         return asked, said
 
@@ -4908,7 +5008,7 @@ class BotTests(Here):
             await asyncio.wait_for(work(1, "again"), 1)
             return order, rota.queue, rota.busy
 
-        self.assertEqual(asyncio.run(run()), (["a1", "owner", "b1", "c1", "a2", "b2", "again"], [], False))
+        self.assertEqual(hurry(run()), (["a1", "owner", "b1", "c1", "a2", "b2", "again"], [], False))
 
     def test_a_postcard_for_who_comes_back(self):
         card = lambda text, who=FRIEND: [each for each in self.in_garden(text, who) if "📮" in each]
@@ -5175,17 +5275,27 @@ class BotTests(Here):
     def test_every_button_with_a_name(self):
         self.january(datetime(2027, 1, 1, 0, 30))
         self.bot.ask_model = mock.AsyncMock(return_value="Tea.")
-        many = len(self.furnish())
-        for again in (False, True):
-            for number in range(many):
+        names = self.furnish()
+        files = {each: each.read_bytes() for each in self.folder.iterdir()}
+        for again in (True, False):
+            used = True  # whoever is refused changes nothing, so the next one may press the same button
+            for number in range(len(names)):
                 for who in (OTHER, FRIEND, OWNER):
-                    name, may = list(self.furnish().items())[number]
+                    if used and again:
+                        for each in self.folder.iterdir():
+                            each.unlink()
+                        for file, content in files.items():
+                            file.write_bytes(content)
+                        self.new_bot()
+                    elif used:
+                        names = self.furnish()
+                    name, may = list(names.items())[number]
                     if again and re.match("promise:(?:yes|no)", name):
                         may = {FRIEND, OWNER}  # nobody knows any more whose it was, and there is nothing left to keep
                     if name == "gnome:hide" or name == "gnome:spot":
                         self.bot.gnome.look(9, who if who != OTHER else OWNER, 0, datetime(2027, 1, 1).date(), time.time())
-                    if again:
-                        self.new_bot()
+                        self.new_bot() if again else None
+                    used = who in may or name.startswith("gnome:")
                     with self.subTest(name.partition(":")[0] + ":" + name.split(":")[-1][:6], who={OTHER: "stranger", FRIEND: "friend", OWNER: "owner"}[who], restarted=again):
                         asyncio.run(self.by(who, may, self.bot.on_interaction, name, name, ["12"] if name == "word:vote" else ["2,2"] if name == "island:way" else [self.new_guess] if name == "bingo:pick" else ["3"]))
 
@@ -5223,7 +5333,7 @@ class BotTests(Here):
             "Quiz": (lambda: anywhere.Quiz(self.bot.anywhere, {"question": "?", "options": ["a", "b", "c", "d"], "right": 0, "why": ""}, 5), both), "Duel": (lambda: duel.Duel(self.bot, people[FRIEND], people[OWNER], "a task"), both),
         }
         kinds = {each.__name__: each for module in modules for each in vars(module).values() if isinstance(each, type) and issubclass(each, discord.ui.View) and each.__module__ == module.__name__}
-        self.assertEqual(set(kinds), {*views, "ForOwner", "ForFriends", "Shelf"}, "a new view needs its line here")
+        self.assertEqual(set(kinds), {*views, "ForOwner", "ForFriends", "Gathering", "Shelf"}, "a new view needs its line here")
         self.assertEqual({each.__name__ for module in modules for each in vars(module).values() if isinstance(each, type) and issubclass(each, discord.ui.Modal) and each.__module__ == module.__name__}, {"OneText", "When"})
         for kind, (make, may) in views.items():
             for who in (OTHER, FRIEND, OWNER):

@@ -57,7 +57,7 @@ class Crosses(Kept):
         after = {**one, "who": one["who"] if who in one["who"] else [*one["who"], who], "moves": moves[2:] if len(moves) > 2 * MINE + 2 else moves, "at": now}
         board = self.board(after)
         if any(all(board.get(each) == side for each in line) for line in LINES):
-            self.write({each: kept for each, kept in self.kept.items() if each != str(place)})
+            self.put_away(place)
             return after, "won"
         self.write({**self.kept, str(place): after})
         return after, ""

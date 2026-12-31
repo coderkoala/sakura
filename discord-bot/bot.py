@@ -49,7 +49,7 @@ import twenty
 import year
 from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
-from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, VOICE, Allowlist, Due, Few, Gestures, Locks, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
+from brain import AT_THE_COMPUTER, GAMES, NO_GUESSES, NOTHING_FOUND, NOT_YOU, THINKS_IN_GAMES, TO_OWNER, VOICE, Allowlist, Due, Few, Gestures, Locks, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
 from guessing import Guessing
 from slowly import Slowly
@@ -259,7 +259,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         except Exception:  # a fault of mine is no reason to say nothing
             log.exception("A message went wrong")
             with contextlib.suppress(discord.HTTPException):
-                await self.reply(message, "Something went wrong inside me, and it was not you. Try it once more.")
+                await self.reply(message, NOT_YOU)
 
     def turn_of(self, channel: int, who: int) -> asyncio.Lock:
         """The answers to one friend come in their order, and nobody waits for those of somebody else."""
@@ -472,8 +472,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.waiting.pop(channel.id, None)
 
     async def tell_owner(self, message: discord.Message, card: str) -> None:
-        what = card.partition("\n")[0][:300]
-        await message.channel.send(f"This cannot be taken back, so I only accept a yes for it at your computer: {what}")
+        await message.channel.send(AT_THE_COMPUTER + card.partition("\n")[0][:300])
 
     async def gesture(self, message: discord.Message) -> bool:
         """ "Flying kiss @Mina". Only the owner sends them, and only the people named are rung."""

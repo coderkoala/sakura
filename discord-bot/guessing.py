@@ -1,6 +1,5 @@
 """The year bingo on Discord: guesses, cards and ticks, and the letter from the future. A part of the bot, and one of `Together`."""
 
-import asyncio
 import re
 import time
 from datetime import datetime
@@ -83,15 +82,7 @@ class Guessing:
         if here in self.holes:
             await self.reply(message, "One is open already, a little further up. It still wants words. 🕳️")
             return True
-        one = self.holes[here] = holes.Holes(self, message.guild.id, here)
-        self.anywhere.live.add(one.number)
-        try:
-            one.page = await message.channel.send(one.text(), view=one, allowed_mentions=NOBODY)
-        except BaseException:
-            self.holes.pop(here, None)
-            self.anywhere.live.discard(one.number)
-            raise
-        one.task = asyncio.create_task(one.run(message.channel))
+        await holes.Holes(self, message.guild.id, here).begins(message.channel, holes.SECONDS)
         return True
 
     async def about_the_fire(self, message: discord.Message) -> bool:
@@ -110,15 +101,7 @@ class Guessing:
         if message.guild is None:  # nobody else can sit down
             await one.reads()
             return True
-        self.fires[here] = one
-        self.anywhere.live.add(one.number)
-        try:
-            one.page = await message.channel.send(one.text(), view=one, allowed_mentions=NOBODY)
-        except BaseException:
-            self.fires.pop(here, None)
-            self.anywhere.live.discard(one.number)
-            raise
-        one.task = asyncio.create_task(one.run())
+        await one.begins(message.channel, fire.SECONDS)
         return True
 
     def last_story(self, channel: int, ours: bool = False) -> list[str]:

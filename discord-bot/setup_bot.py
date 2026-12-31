@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 API = "https://discord.com/api/v10"
 READS_MESSAGES = 1 << 19  # the Message Content Intent of a bot in fewer than 100 servers
 ALREADY = READS_MESSAGES | 1 << 18
-# View channels, send messages, embed links, attach files, read history, send in threads, send voice messages
+# Add reactions, view channels, send messages, embed links, attach files, read history, send in threads, send voice messages
 PERMISSIONS = sum(1 << bit for bit in (6, 10, 11, 14, 15, 16, 38, 46))
 UNIT = """[Unit]
 Description=Sakura on Discord

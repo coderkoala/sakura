@@ -1,11 +1,15 @@
 """The small parts that every game shows on Discord: a form with one field, and a button that outlives a restart."""
 
+import asyncio
+import contextlib
 import functools
+import logging
 import secrets
 from typing import Any
 
 import discord
 
+log = logging.getLogger("bot")
 NOBODY = discord.AllowedMentions.none()
 BLUE, GREEN, GREY = discord.ButtonStyle.primary, discord.ButtonStyle.success, discord.ButtonStyle.secondary
 BOOT = secrets.token_hex(4)  # this run of the program: a form that was opened before a restart is known by it
@@ -55,7 +59,7 @@ class ForOwner(discord.ui.View):
         self.bot = bot
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return interaction.user.id == self.bot.settings.owner
+        return self.bot.anywhere.is_owner(interaction)
 
 
 class ForFriends(discord.ui.View):
@@ -67,6 +71,49 @@ class ForFriends(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await self.bot.anywhere.is_known(interaction)
+
+
+class Gathering(ForFriends):
+    """A game that waits a while for people, on one page in one channel. Each kind has a `text`, and `tells` what it has when the time is over. `games` are the open ones of its kind, by channel."""
+
+    def __init__(self, bot: Any, channel: int, games: dict[int, Any]):
+        super().__init__(bot)
+        self.channel, self.games, self.number = channel, games, secrets.token_hex(4)
+        self.page: Any = None
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, _item: Any) -> None:
+        await self.bot.anywhere.failed(interaction, error)
+
+    async def begins(self, channel: Any, seconds: float) -> None:
+        self.games[self.channel] = self
+        self.bot.anywhere.live.add(self.number)
+        try:
+            self.page = await channel.send(self.text(), view=self, allowed_mentions=NOBODY)
+        except BaseException:
+            self.ends()
+            raise
+        self.task = asyncio.create_task(self.run(channel, seconds))
+
+    async def run(self, channel: Any, seconds: float) -> None:
+        try:
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self.wait(), seconds)
+            self.stop()
+            await self.tells(channel)
+        except discord.HTTPException as exc:  # somebody deleted it, or she may not write here any more
+            log.warning("%s could not be told: %s", type(self).__name__, exc)
+        finally:
+            self.ends()
+
+    def ends(self) -> None:
+        self.stop()
+        self.bot.anywhere.live.discard(self.number)
+        self.games.pop(self.channel, None)
+
+    async def becomes(self, words: str) -> None:
+        if self.page is not None:
+            with contextlib.suppress(discord.HTTPException):  # the page is gone, the story is not
+                await self.page.edit(content=words, view=None, allowed_mentions=NOBODY)
 
 
 class Shelf(ForOwner):

@@ -31,7 +31,7 @@ import together
 import twenty
 import voice
 import year
-from brain import Few, NO_GUESSES, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, papers, pieces, without_tables
+from brain import AT_THE_COMPUTER, Few, NO_GUESSES, NO_MODEL, NOT_YOU, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, papers, pieces, without_tables
 from widgets import GREEN, GREY, NOBODY, ForOwner, Shelf, for_friends, for_owner, whisper
 
 ANSWERS = 3  # Discord takes five messages for one command where the bot is no member; a sound, pictures or a GIF may follow
@@ -514,10 +514,6 @@ class Anywhere:
         await self.send(interaction, f"**{taken}**. {answer[:1500]}", hidden=False)
 
     @for_owner
-    async def focus(self, interaction: discord.Interaction, minutes: int, on: str) -> None:
-        await whisper(interaction, await self.bot.guard_door(minutes, on, self.member_at(interaction)))
-
-    @for_owner
     async def friend(self, interaction: discord.Interaction, who: Any, fact: str, forget: bool) -> None:
         kept = self.bot.friends
         if forget:
@@ -547,10 +543,14 @@ class Anywhere:
         made = self.bot.pings.add(reminders.after(every, now).timestamp(), f"Birthday of {who.display_name}", here, [who.id], every)
         await whisper(interaction, f"🎂 {who.display_name}: <t:{int(made['at'])}:D>, every year, {'here' if here else 'as a message to you, because I am no member here'}.")
 
+    @for_owner
+    async def focus(self, interaction: discord.Interaction, minutes: int, on: str) -> None:
+        await whisper(interaction, await self.bot.guard_door(minutes, on, self.member_at(interaction)))
+
     async def failed(self, interaction: discord.Interaction, error: Exception) -> None:
         log.error("A command failed", exc_info=error)
         with contextlib.suppress(discord.HTTPException):
-            await self.send(interaction, "Something went wrong inside me. The reason is in the log." if self.is_owner(interaction) else "Something went wrong inside me, and it was not you. Try it once more.", hidden=True)
+            await self.send(interaction, "Something went wrong inside me. The reason is in the log." if self.is_owner(interaction) else NOT_YOU, hidden=True)
 
     @staticmethod
     async def send(interaction: discord.Interaction, text: str, *, hidden: bool, files: list[discord.File] | None = None, view: discord.ui.View | None = None) -> None:
@@ -604,7 +604,7 @@ class Anywhere:
             return await talking
         except ModelError as exc:
             log.warning("No answer from the language model: %s", exc)
-            return "The language model does not answer right now. Try again in a while.", ""
+            return NO_MODEL, ""
 
     async def has_text(self, interaction: discord.Interaction, message: discord.Message) -> bool:
         """Whether the owner chose a message with something to read."""
@@ -727,7 +727,7 @@ class Anywhere:
             return view.said
 
         async def tell(card: str) -> None:
-            await self.send(interaction, f"This cannot be taken back, so I only accept a yes for it at your computer: {card.partition(chr(10))[0][:300]}", hidden=True)
+            await self.send(interaction, AT_THE_COMPUTER + card.partition("\n")[0][:300], hidden=True)
 
         said = await self.bot.assist_with(-interaction.user.id, text, aloud, ask, tell)
         await self.deliver(interaction, said.text, hidden=True, aloud=aloud, pictures=said.pictures)
