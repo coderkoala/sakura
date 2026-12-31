@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 279 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 280 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -459,12 +459,13 @@ An argument with `*` is needed.
 | `repos.fixes` | Whether an error was solved before, and how. | `error`\* | read | no |
 | `repos.follow` | Keep an eye on one of the user's git repositories from now on: "keep an eye on my repository ~/code/atlas". Then its commits, branches and tests are found by its name, in the brief and the standup too. | `repo`\*, `name` | modify | model |
 | `repos.handover` | A page for somebody who goes on with a repository. | `repo` | read | no |
+| `repos.look` | The changes that are not committed yet, or each line that has some words, such as TODO. For this no shell command is needed. | `repo`, `words` | read | no |
 | `repos.overview` | How all named git repositories stand: branch, changes, to push, old branches, TODO. |  | read | no |
 | `repos.release` | What a release contains: the commits since the last tag, sorted, and files that need care. | `repo` | read | no |
 | `repos.review` | This branch before a review: size, files without tests, leftovers. | `repo` | read | no |
 | `repos.test` | Run the tests of a git repository and say which fail and why. On a copy, in a sandbox without a network; needs no approval. For this always better than a shell command. | `repo` | read | no |
 | `repos.tidy` | Delete local git branches whose commits are all in the main branch. | `repo` | destructive, modify | always |
-| `repos.week` | Your own commits of the last days in all named repositories. | `days` | read | no |
+| `repos.week` | Your own commits of the last days, in the repositories you named and those in your code folders. | `days` | read | no |
 
 ## review
 

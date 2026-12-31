@@ -2388,7 +2388,7 @@ class BotTests(Here):
         self.say("Sakura, how many times was the gnome in the teapot?", FRIEND, guild=guild, channel=70)
         self.assertIn("found the gnome", self.asked[-1][2])
         self.says = "Very much. He is short, and so is my patience."
-        self.assertEqual(self.say("Sakura, do you like the gnome?", FRIEND, guild=guild)[0], self.says)
+        self.assertTrue(self.say("Sakura, do you like the gnome?", FRIEND, guild=guild)[0].startswith(self.says))  # now and then she adds a remark for friends
         for text in ("Sakura, it is a dull day", "Sakura it's tuesday", "Sakura, what a boring Tuesday", "Sakura nothing happens here"):
             self.assertIn(self.say(text, FRIEND, guild=guild)[0], [each.format(who="name2") for each in play.DULL], text)
         self.say("Sakura, forget me", FRIEND, guild=guild)

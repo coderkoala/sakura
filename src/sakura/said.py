@@ -6,9 +6,11 @@ Everything here gives None when it is not sure. The model takes it from there.
 import re
 from contextlib import suppress
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from .later import Pattern
+from .capabilities import is_sensitive_path, resolve_path
 from .amounts import SOUTH_ASIAN, lakhs, plain
 from .jobs import JobError, next_month, parse_when
 
@@ -1388,6 +1390,34 @@ def letter_meant(text: str) -> str:
 
 BEGINS = re.compile(r"\W*(?:(?:today|yesterday) )?(?:i|we)(?:'ve| have|'m| am| are|'re)? (?:just )?(?:start(?:ed|ing)|beg[au]n|beginning|building|making) (?:(?:a|an|my|on|with|to build) )*(?:new )*(?:hobby )?(?:project|build)\b(?!.*\?)", re.I)
 STILL_NEEDS = re.compile(r"(?!.*\?)\W*(?:for )?(?:the |my |our )?(?P<what>[\w' -]{2,60}?),? (?:(?:still|also) needs?|needs?|(?:i|we) (?:still|also) need) (?!to\b)(?P<parts>\S.*)", re.I)
+
+
+THE_LOG = Pattern(r"(?i)\b(?:what does|what do|what's in|what is in|show(?: me)?|read(?: me)?|check|look (?:at|in|into)|any errors? in|summari[sz]e) (?:the|my) (?:app(?:'s|s)? |last |latest )?logs?\b(?! of| for| from)"
+                  r"|\bwhy (?:can(?:'t|not)?|does|did|is|won't|doesn't|didn't) (?:the|my) (?:app|program|server|backend|script|service)\b")
+
+
+def log_meant(text: str, here: Path) -> str:
+    """The newest log of the project the user stands in. "The log" is that one, and nobody wants to be asked which."""
+    if not THE_LOG.search(text):
+        return ""
+    top = next((each for each in (here, *here.parents) if (each / ".git").exists()), None)
+    if top is None:
+        return ""
+    logs = []
+    for pattern in ("*.log", "log/*.log", "logs/*.log", "tmp/*.log", "var/log/*.log"):
+        for each in top.glob(pattern):
+            try:
+                if re.fullmatch(r"[\w./-]{1,200}", str(each)):  # a name with words in it could be meant for the model
+                    logs.append((each.stat().st_mtime, each))
+            except OSError:
+                continue
+    return f"Sakura: the user stands in the project {top.name}, and its newest log is {max(logs)[1]}. Unless another one is named, look there with log.check, then answer. When an address or a port is refused, look at what listens there too." if logs else ""
+
+
+def protected_meant(text: str, here: Path) -> str:
+    """A file with keys that was named. The search leaves it out, and then a model says that it does not exist."""
+    named = [each for each in dict.fromkeys(re.findall(r"(?<!\S)[\w./~-]*\.[\w.-]*\w", text)) if is_sensitive_path(each) and resolve_path(each, str(here)).is_file()]
+    return f"Sakura: {', '.join(named)} is there, but it is protected, because it may hold keys or passwords: you cannot read it or search in it. Say so in one sentence, and that the user can open it in their own editor. Look for nothing." if named else ""
 
 
 def project_meant(text: str, builds: list[str]) -> str:

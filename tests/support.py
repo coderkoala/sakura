@@ -5,7 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from sakura import keys, kit, opening, planner
+from sakura import keys, kit, opening, planner, repos
 from sakura.app import SakuraApp
 from sakura.config import Config, config_from_dict, default_config
 from sakura.jobs import WORKER_HEARTBEAT_KEY, JobManager
@@ -58,6 +58,8 @@ def make_config(server_url: str, *, model: str = "model-a", provider_id: str = "
 
 # Tests must not look through the home folder of whoever runs them. The one that is about this puts it back.
 planner.named = lambda words, most=4: []
+CODE_FOLDERS = repos.code_folders
+repos.code_folders = lambda cwd: []  # nor through their projects
 
 
 def make_app(tmp: Path, *, config: Config | None = None) -> SakuraApp:

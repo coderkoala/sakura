@@ -15,6 +15,7 @@ import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Callable
 
 from .approvals import ApprovalError
@@ -53,7 +54,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import letter_meant, made_up, mail_names_another_day, not_past, project_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
+from .said import letter_meant, log_meant, made_up, mail_names_another_day, not_past, project_meant, protected_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -962,6 +963,10 @@ class Planner:
                 papers_note = "\n\n".join(filter(None, (project, papers_note)))
             if local and piped is None and self._allows(session_runtime)("drafts.write") and (letter := letter_meant(text)):
                 papers_note = "\n\n".join(filter(None, (letter, papers_note)))
+            if local and piped is None and (keys := protected_meant(text, Path(os.getcwd()))):
+                papers_note = "\n\n".join(filter(None, (keys, papers_note)))
+            if local and piped is None and self._allows(session_runtime)("log.check") and (log := log_meant(text, Path(os.getcwd()))):
+                papers_note = "\n\n".join(filter(None, (log, papers_note)))
             system_text = self._system_prompt(resolved, rules, notes, persona=persona, aloud=aloud)
             for more in filter(None, dict.fromkeys(("\n\n".join(filter(None, (offer, papers_note))), papers_note))):  # both, or else the files alone
                 # A shelf offer is optional help; conversation history is not. On a continued conversation do not

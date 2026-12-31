@@ -241,7 +241,8 @@ def _debts(mine: bool) -> Callable[[dict[str, Any]], str | None]:
     return say
 
 
-CHANGED = Pattern(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:work on|change|edit)(?: (?P<when2>today|yesterday|this week))?")
+WORKED_ON = Pattern(r"what (?:did i|have i) work(?:ed)? on(?: (?P<when>today|this week))?")
+CHANGED = Pattern(r"(?:which|what)(?: of my)? (?:files|documents) (?:did i|have i|were) (?:change|changed|edit|edited|work on|worked on|save|saved|touch|touched)(?: (?P<when>today|yesterday|this week))?|what did i (?:change|edit)(?: (?P<when2>today|yesterday|this week))?")
 
 
 WORK = Pattern(r"how (?:many hours|much|long)(?: time)? (?:did i work|have i worked|did i spend working)(?: (?P<when>today|this week|in the last seven days|in the last week))")
@@ -256,6 +257,11 @@ def _downloaded(output: dict[str, Any]) -> str | None:
     at = datetime.fromisoformat(output["items"][0]["at"]).astimezone()
     more = f" Before that: {' and '.join(names[1:3])}." if len(names) > 1 else ""
     return f"The last was {names[0]}, {_day_of(at).replace('Today', 'today')} at {at:%H:%M}.{more}"
+
+
+def _worked_on(output: dict[str, Any]) -> str | None:
+    """None without commits: then the model looks at the files and the rest of the day."""
+    return "\n".join(f"{each['name']}, {each['count']} commit{'s' if each['count'] != 1 else ''}: {', '.join(commit['subject'] for commit in each['commits'][:5])}" + (" and more" if each["count"] > 5 else "") for each in output["repos"]) or None
 
 
 def _changed(when: str, today: date) -> Callable[[dict[str, Any]], str | None]:
@@ -695,6 +701,8 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("windows.list", {})
     if DOWNLOADED.fullmatch(plain):
         return Everyday("files.recent", {}, _downloaded)
+    if match := WORKED_ON.fullmatch(plain):
+        return Everyday("repos.week", {"days": 7 if match["when"] == "this week" else 1}, _worked_on)
     if match := CHANGED.fullmatch(plain):
         when = match["when"] or match["when2"] or "today"
         return Everyday("files.recent", {"folder": "all", "days": {"today": 1, "yesterday": 2}.get(when, 7)}, _changed(when, today))

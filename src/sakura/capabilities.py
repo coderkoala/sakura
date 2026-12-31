@@ -52,7 +52,8 @@ SENSITIVE_PARTS = frozenset(
         ".age",
     }
 )
-SENSITIVE_NAMES = frozenset({"sudo.pass", "askpass", "id_rsa", "id_ed25519", "authorized_keys"})
+SENSITIVE_NAMES = frozenset({"sudo.pass", "askpass", "id_rsa", "id_ed25519", "authorized_keys", ".netrc", ".pgpass", ".git-credentials", ".pypirc", "credentials.json"})
+KEYS_OF_A_PROJECT = re.compile(r"\.env(?:rc)?(?:\.(?!example$|sample$|template$|dist$|defaults?$)[\w.-]+)?|.+\.pem")  # .env, .env.local, but not .env.example
 SENSITIVE_CONFIG_DIRS = (".config/sakura", ".config/himalaya", ".config/gh")
 
 
@@ -81,7 +82,7 @@ def is_sensitive_path(path: Path | str) -> bool:
     parts = set(p.parts)
     if parts & SENSITIVE_PARTS:
         return True
-    if p.name in SENSITIVE_NAMES or p.name.endswith(".age") or p.name.endswith(".pass"):
+    if p.name in SENSITIVE_NAMES or KEYS_OF_A_PROJECT.fullmatch(p.name) or p.name.endswith(".age") or p.name.endswith(".pass"):
         return True
     text = str(p)
     for rel in SENSITIVE_CONFIG_DIRS:

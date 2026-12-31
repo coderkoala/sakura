@@ -129,7 +129,7 @@ def _shell_program() -> str:
 
 def _shell_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     if ctx.actor == "model" and (calls := has_a_tool(args["command"], args["cwd"])):
-        raise CapabilityError(f"typed tools do this. They can be undone, and approved by voice. Call them, with several in one plan.run: {calls}")
+        raise CapabilityError(f"typed tools do this, and what only reads needs no yes. What they change can be undone, and approved by voice. Call them, with several changes in one plan.run: {calls}")
     return {
         "mutates": True,
         "effect": "run a free-form shell command on this computer (exact approval for this command and folder)",

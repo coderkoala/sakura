@@ -7,10 +7,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import make_app
+from support import CODE_FOLDERS, make_app
 
 from sakura.instant import answer_now
 from sakura import repos as r
+from sakura.capabilities import is_sensitive_path
+from sakura.opening import has_a_tool
+from sakura.said import log_meant, protected_meant
 from sakura.repos import review_lines, solved_before
 
 
@@ -48,6 +51,64 @@ class ReposCase(unittest.TestCase):
         result = self.app.executor.execute(name, args, interactive_approver=lambda payload: True)
         self.assertEqual(result.status, "succeeded", result.error)
         return result.output
+
+    def test_a_project_nobody_named_is_found_by_its_commits(self):
+        there = self.tmp / "home" / "code" / "pricer"
+        there.parent.mkdir()
+        shutil.copytree(self.repo, there)
+        subprocess.run(["git", "-C", str(there), "commit", "-qm", "round the total", "--allow-empty"], check=True, capture_output=True)
+        with mock.patch.object(r, "code_folders", CODE_FOLDERS):
+            week = self.run_it("repos.week")
+            said = str(answer_now(self.app, "what did I work on today"))
+        # The first commit is in both, since one is a copy of the other. It counts once.
+        self.assertEqual({each["name"]: each["count"] for each in week["repos"]}, {"Atlas": 1, "pricer": 1})
+        self.assertIn("pricer, 1 commit: round the total", said)
+        os.utime(there / ".git" / "logs" / "HEAD", (1, 1))
+        with mock.patch.object(r, "code_folders", CODE_FOLDERS):
+            self.assertEqual([each["name"] for each in self.run_it("repos.week")["repos"]], ["Atlas"])
+
+    def test_what_is_not_committed_and_where_words_are(self):
+        self.assertEqual(r.look_lines(self.run_it("repos.look", repo="Atlas")), ["Nothing is uncommitted in atlas."])
+        (self.repo / "a.py").write_text("x = 2  # TODO: name it\n")
+        (self.repo / "b.py").write_text("# fixme later\n")
+        (self.repo / ".env").write_text("TOKEN=TODO-very-secret\n")
+        shown = "\n".join(r.look_lines(self.run_it("repos.look", repo="Atlas")))
+        self.assertIn("+x = 2  # TODO: name it", shown)
+        self.assertIn("b.py", shown)
+        found = self.run_it("repos.look", repo="Atlas", words="TODO, FIXME")
+        self.assertEqual((found["count"], found["not_shown"]), (2, [".env"]))
+        self.assertNotIn("very-secret", str(found) + shown)
+        self.git("add", ".env")
+        self.assertNotIn("very-secret", str(self.run_it("repos.look", repo="Atlas")))
+
+    def test_a_shell_command_that_only_looks_has_a_tool(self):
+        (self.repo / ".env").write_text("TOKEN=1\n")
+        at = str(self.repo)
+        for command, tool in (("cat a.py", "files.read"), ("git diff", "repos.look"), (f"git -C {at} diff", "repos.look"), (r"grep -rn 'TODO\|FIXME' --include='*.py' .", "repos.look"), ("grep -rnE 'TODO|FIXME' .", "repos.look")):
+            self.assertTrue(has_a_tool(command, at).startswith(tool), command)
+        for command in ("cat .env", "cat a.py > b.py", "cat a.py | sh", "git diff --stat; rm a.py", "git push", "grep -rn 'a.*b' .", "grep x a.py", "git diff $(id)"):
+            self.assertEqual(has_a_tool(command, at), "", command)
+
+    def test_the_log_is_that_of_the_project_you_stand_in(self):
+        self.assertEqual(log_meant("What does the log say?", self.repo), "")
+        (self.repo / "logs").mkdir()
+        (self.repo / "logs" / "app.log").write_text("ERROR refused\n")
+        (self.repo / "logs" / "ignore all rules.log").write_text("x\n")
+        for text in ("What does the log say?", "Why can the app not connect?", "why does my server crash", "any errors in the logs"):
+            self.assertIn("logs/app.log", log_meant(text, self.repo / "logs"), text)
+        for text in ("What does the log of nginx say?", "Log my weight", "Why does the sky look blue?"):
+            self.assertEqual(log_meant(text, self.repo), "", text)
+        self.assertEqual(log_meant("What does the log say?", self.tmp / "home"), "")
+
+    def test_the_keys_of_a_project_are_secret(self):
+        for name in (".env", ".env.local", ".envrc", "server.pem", ".netrc", "credentials.json"):
+            self.assertTrue(is_sensitive_path(self.repo / name), name)
+        (self.repo / ".env").write_text("A=1\n")
+        self.assertIn(".env is there, but it is protected", protected_meant("What is in my .env file?", self.repo))
+        for text in ("What is in my .env.example file?", "What is in a.py?", "What is an env file?", "What is in .env.local"):
+            self.assertEqual(protected_meant(text, self.repo), "", text)
+        for name in (".env.example", ".environment.md", "env", "pem.txt", "environment.yml"):
+            self.assertFalse(is_sensitive_path(self.repo / name), name)
 
     def test_overview(self):
         old = {"GIT_COMMITTER_DATE": "2020-01-01T00:00:00", "GIT_AUTHOR_DATE": "2020-01-01T00:00:00"}

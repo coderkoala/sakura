@@ -315,10 +315,37 @@ def _move_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     return {"from": str(source), "to": str(target), "_undo": [{"kind": "move", "from": str(target), "to": str(source)}], "_undo_summary": f"move {source.name} to {target.parent.name}"}
 
 
+def _only_looks(command: str, cwd: str) -> str:
+    """`cat FILE`, `git diff` and `grep -rn TODO .`: a tool reads that without asking."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return ""
+    if re.search(r"[;&<>`$\n]", command) or not words:
+        return ""
+    if words[0] == "cat" and len(words) == 2 and (path := resolve_path(words[1], cwd)).is_file() and not is_sensitive_path(path):
+        return f"files.read {json.dumps({'path': str(path)}, ensure_ascii=False)}"
+    folder = cwd
+    if words[0] == "git" and words[1:2] == ["-C"] and len(words) > 3:
+        folder, words = str(resolve_path(words[2], cwd)), ["git", *words[3:]]
+    if words in (["git", "diff"], ["git", "diff", "HEAD"], ["git", "--no-pager", "diff"]):
+        return f"repos.look {json.dumps({'repo': folder}, ensure_ascii=False)}"
+    if words[0] == "grep" and "|" not in re.sub(r"'[^']*'|\"[^\"]*\"", "", command):
+        flags, rest = [each for each in words[1:] if each.startswith("-")], [each for each in words[1:] if not each.startswith("-")]
+        plain = [each for each in re.split(r"\\?\|", rest[0]) if each] if rest else []
+        if any("r" in each.lower() for each in flags if not each.startswith("--")) and len(rest) in (1, 2) and plain and all(re.fullmatch(r"[\w .-]+", each) for each in plain):
+            where = resolve_path(rest[1] if len(rest) == 2 else ".", cwd)
+            if any((each / ".git").exists() for each in (where, *where.parents)):
+                return f"repos.look {json.dumps({'repo': str(where), 'words': ', '.join(plain)}, ensure_ascii=False)}"
+    return ""
+
+
 def has_a_tool(command: str, cwd: str) -> str:
     """The calls that do what a shell command would, when it only makes folders, moves and renames files, or prints. "" for everything else.
 
     A shell command cannot be undone and needs the screen. Models write one all the same, now and then."""
+    if looks := _only_looks(command, cwd):
+        return looks
     if re.search(r"[$`*?<>|{}\[\]~#\\\n]|(?<!&)&(?!&)", command.replace("~/", "")) or any((each / ".git").exists() for each in (Path(cwd), *Path(cwd).parents)):
         return ""  # a project is moved about with its own tools
     made: set[Path] = set()

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- "What did I do yesterday?" and "what did I work on this week?" find your commits in every project in your code folders, not only in repositories you named.
+- "What do I have uncommitted?", "are there any TODOs in the code?" and "where is total used?" are read without a shell command and without a yes (`repos.look`).
+- "What does the log say?" and "why can the app not connect?" look at the newest log of the project you stand in.
+- `.env`, `.envrc`, `*.pem`, `.netrc` and `credentials.json` are protected like SSH keys: Sakura says that they are there and does not read them. `.env.example` can be read.
 - "The price of milk went up", "the new version of my app crashes" and "what is the cost of my subscriptions?" reach the model again. With web search off they were answered with "Web search is off", because of a single word.
 - "I started a project: a weather station" and "it still needs a case and a battery" are written down at once, so that "what does it still need?" has an answer next week too.
 - "What is a penguin?" is about the animal, and not about the town in the travel guide.

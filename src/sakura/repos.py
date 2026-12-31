@@ -16,11 +16,14 @@ from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityErro
 from .checkups import _git
 from .contacts import city_today
 from .proc import run_process
+from .privacy import redact_secrets
 from .records import RecordError
+from .terminal import clean
 from .verify import VerificationResult
 
 PLACES = ("code", "Code", "projects", "Projects", "src", "dev", "git", "repos", "work", "Documents")  # where people keep code
 STALE_DAYS = 60
+MOST_REPOS, MOST_SHOWN = 40, 12_000
 LASTING = {"main", "master", "develop", "dev", "trunk", "staging", "production", "gh-pages"}  # never listed as finished
 MARK = re.compile(r"\b(?:TODO|FIXME|XXX)\b")
 KINDS_OF_CHANGE = (("feat", "New"), ("fix", "Fixed"), ("perf", "Faster"), ("docs", "Documentation"))
@@ -108,28 +111,84 @@ def _mine(ctx: Any, root: Path, first: date, last: date) -> list[str]:
     return _lines(git(ctx, root, "log", "--all", "--no-merges", "--fixed-strings", f"--author=<{email}>", f"--since={first}T00:00:00", f"--until={last}T23:59:59", "--format=%h%x09%cs%x09%s"))
 
 
-def commits_on(ctx: Any, day: date) -> list[dict[str, str]]:
-    """The owner's commits of one day in all named repositories."""
-    found = []
+def code_folders(cwd: Any) -> list[Path]:
+    """Where a repository may lie: here, at home, and in the folders people keep code in. The tests put something else in its place."""
+    found = [Path(cwd), *Path(cwd).parents] if cwd else []
+    for place in [Path.home(), *(Path.home() / each for each in PLACES)]:
+        try:
+            found += sorted(place.iterdir())
+        except OSError:
+            continue
+    return found
+
+
+def worked_in(ctx: Any, first: date) -> list[tuple[str, Path]]:
+    """The named repositories, and those that lie where people keep code and in which something happened since that day. Nobody names each of them first."""
+    found: dict[Path, str] = {}
     for item in ctx.records.list("repo") if getattr(ctx, "records", None) is not None else []:
         try:
-            root, _ = find_repo(ctx, item["title"])
+            found.setdefault(find_repo(ctx, item["title"])[0].resolve(), item["title"])
         except (RecordError, CapabilityError):
             continue
-        found += [{"repo": item["title"], **dict(zip(("id", "day", "subject"), line.split("\t", 2)))} for line in reversed(_mine(ctx, root, day, day))]
+    since = datetime.combine(first, datetime.min.time()).timestamp()
+    for place in code_folders(getattr(ctx, "cwd", None)):
+        try:
+            if place.resolve() not in found and (place / ".git" / "logs" / "HEAD").stat().st_mtime >= since and not is_sensitive_path(place):
+                found[place.resolve()] = place.name
+        except OSError:
+            continue
+    return [(name, root) for root, name in list(found.items())[:MOST_REPOS]]
+
+
+def look(ctx: Any, root: Path, words: str = "") -> dict[str, Any]:
+    """What is not committed yet, or the lines with these words. Files that hold secrets are only named."""
+    hidden: list[str] = []
+    if words:
+        alternatives = [each.strip() for each in words.split(",") if each.strip()]
+        rows = []
+        for line in _lines(git(ctx, root, "grep", "-nIiF", "--untracked", "--full-name", *(part for each in alternatives for part in ("-e", each)), "--", ":/", most=WHOLE)):
+            name = line.split(":", 1)[0]
+            if is_sensitive_path(root / name):
+                hidden.append(name)
+            else:
+                rows.append(redact_secrets(clean(line))[0][:200])
+        return {"name": root.name, "words": ", ".join(alternatives), "count": len(rows), "lines": rows[:60], "not_shown": sorted(set(hidden))}
+    new = _lines(git(ctx, root, "ls-files", "--others", "--exclude-standard", "--full-name", "--", ":/"))
+    against = ["HEAD"] if git(ctx, root, "rev-parse", "--verify", "-q", "HEAD") else ["--cached"]
+    kept = []
+    for part in re.split(r"(?m)^(?=diff --git )", git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--no-color", *against, "--", most=WHOLE) or ""):
+        name = found[1] if (found := re.match(r"diff --git a/.* b/(.*)", part)) else ""
+        if name and is_sensitive_path(root / name):
+            hidden.append(name)
+        elif part.strip():
+            kept.append(part)
+    text = redact_secrets(clean("".join(kept)))[0]
+    return {"name": root.name, "changes": text[:MOST_SHOWN], "cut": len(text) > MOST_SHOWN, "new_files": new[:40], "not_shown": hidden}
+
+
+def look_lines(output: dict[str, Any]) -> list[str]:
+    hidden = [f"Not shown, because it may hold secrets: {', '.join(output['not_shown'])}"] if output["not_shown"] else []
+    if "lines" in output:
+        head = f"{output['count']} line{'s' if output['count'] != 1 else ''} with {output['words']} in {output['name']}"
+        return [f"{head}:" if output["lines"] else f"{head}.", *(f"- {each}" for each in output["lines"]), *([f"and {output['count'] - len(output['lines'])} more"] if output["count"] > len(output["lines"]) else []), *hidden]
+    new = [f"New files: {', '.join(output['new_files'])}"] if output["new_files"] else []
+    return [*output["changes"].splitlines(), *(["It goes on."] if output["cut"] else []), *new, *hidden] or [f"Nothing is uncommitted in {output['name']}."]
+
+
+def commits_on(ctx: Any, day: date) -> list[dict[str, str]]:
+    """The owner's commits of one day."""
+    found, seen = [], set()
+    for name, root in worked_in(ctx, day):
+        found += [{"repo": name, **dict(zip(("id", "day", "subject"), line.split("\t", 2)))} for line in reversed(_mine(ctx, root, day, day)) if line not in seen and not seen.add(line)]  # two folders may hold the same repository
     return found
 
 
 def week(ctx: Any, today: date, days: int) -> dict[str, Any]:
-    first, repos = today - timedelta(days=days - 1), []
-    for item in ctx.records.list("repo"):
-        try:
-            root, _ = find_repo(ctx, item["title"])
-        except (RecordError, CapabilityError):
-            continue
-        commits = [dict(zip(("id", "day", "subject"), line.split("\t", 2))) for line in _mine(ctx, root, first, today)]
+    first, repos, seen = today - timedelta(days=days - 1), [], set()
+    for name, root in worked_in(ctx, first):
+        commits = [dict(zip(("id", "day", "subject"), line.split("\t", 2))) for line in _mine(ctx, root, first, today) if line not in seen and not seen.add(line)]
         if commits:
-            repos.append({"name": item["title"], "count": len(commits), "days": len({each["day"] for each in commits}), "commits": commits[:15]})
+            repos.append({"name": name, "count": len(commits), "days": len({each["day"] for each in commits}), "commits": commits[:15]})
     return {"from": first.isoformat(), "to": today.isoformat(), "named": len(ctx.records.list("repo")), "repos": sorted(repos, key=lambda each: -each["count"])}
 
 
@@ -419,8 +478,11 @@ def repo_capabilities() -> list[Capability]:
     return [
         make("repos.overview", "How all named git repositories stand: branch, changes, to push, old branches, TODO.", lambda ctx, given: overview(ctx), overview_lines, {},
              (("how are my repos", {}), ("show my repos", {}), ("what is not pushed", {})), ("repositories", "repos")),
-        make("repos.week", "Your own commits of the last days in all named repositories.", lambda ctx, given: week(ctx, city_today(), given.get("days", 7)), week_lines,
+        make("repos.week", "Your own commits of the last days, in the repositories you named and those in your code folders.", lambda ctx, given: week(ctx, city_today(), given.get("days", 7)), week_lines,
              {"days": ArgSpec("int", "how many days back", min_value=1, max_value=366)}, (("what did I commit this week", {}), ("what did I commit today", {"days": 1})), ("commits", "standup")),
+        make("repos.look", "The changes that are not committed yet, or each line that has some words, such as TODO. For this no shell command is needed.", lambda ctx, given: look(ctx, find_repo(ctx, given.get("repo"))[0], given.get("words", "")), look_lines,
+             {**which, "words": ArgSpec("str", "find these words in the code; several with commas: TODO, FIXME. Left out: the uncommitted changes", max_length=200)},
+             (("what do I have uncommitted", {}), ("show my uncommitted changes", {}), ("are there any todos in the code", {"words": "TODO, FIXME, XXX"})), ("git diff", "diff", "grep the code", "search the code")),
         make("repos.release", "What a release contains: the commits since the last tag, sorted, and files that need care.", lambda ctx, given: release_notes(ctx, find_repo(ctx, given.get("repo"))[0]),
              notes_lines, which, (("release notes", {}), ("what changed since the last release", {}), ("what changed since the last tag", {})), ("changelog", "release")),
         make("repos.review", "This branch before a review: size, files without tests, leftovers.", lambda ctx, given: review_prep(ctx, *find_repo(ctx, given.get("repo"))), review_lines, which,
