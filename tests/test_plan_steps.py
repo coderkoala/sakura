@@ -44,6 +44,11 @@ class PlanStepTests(unittest.TestCase):
                 parse_step(step, self.app.registry)
         self.assertEqual(parse_step(f"files.write path={path} text=plain words", self.app.registry)[1]["text"], "plain words")
 
+    def test_a_bill_says_that_it_comes_again(self):
+        self.assertIn("again every month", self.preview("records.add", {"kind": "bill", "title": "Water", "due": "2027-01-09"})["effect"])
+        self.assertIn("again every 3 months", self.preview("records.add", {"kind": "bill", "title": "Water", "due": "2027-01-09", "every": "3m"})["effect"])
+        self.assertNotIn("again", self.preview("records.add", {"kind": "exam", "title": "Biology", "due": "2027-01-20"})["effect"])
+
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")
         self.assertEqual((done.status, self.app.records.list("bill")[0]["next_due"]), ("succeeded", "2027-01-12"))

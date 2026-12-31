@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from sakura import alarm, desk, said
+from sakura.instant import answer_now
 from sakura.hotkey import HotkeySession
 from sakura.planner import PlanResult
 from support import RING_HERE, make_app, write_executable
@@ -163,7 +164,24 @@ class QuickAnswerTests(unittest.TestCase):
 
     def test_more_than_one_thing_goes_on_and_so_does_the_window(self):
         self.assertEqual(self.ask("Note twenty for tea and remind me of the milk")[0].answer, "from the model")
-        self.assertEqual(self.ask("Please note twenty for tea", aloud=False)[0].answer, "from the model")
+        for text in ("Note all of my expenses", "Note twenty for tea. Tell me the total", "Note twenty for tea\nmilk 30", "Note these", "Note twenty for tea, milk 30"):
+            self.assertEqual(self.ask(text, aloud=False)[0].answer, "from the model", text)
+
+    def test_a_typed_request_does_not_wait_for_the_model_either(self):
+        self.assertEqual(self.ask("Please note twenty for tea", aloud=False)[0].answer, "Noted: 20 NPR for tea.")
+
+    def test_a_piece_of_work_is_not_left_after_its_first_step(self):
+        session = HotkeySession(self.app, approval_callback=lambda payload: True)
+        done = SimpleNamespace(ok=True, output={}, args={"amount": "20", "what": "tea"})
+        ask = lambda tool, steps: session._said_at_once("fix the failing test", {"capability_id": tool}, done, self.app.executor.context(), steps)
+        self.assertIsNone(ask("files.edit", []))
+        self.assertIsNone(ask("repos.commit", []))
+        self.assertIsNone(ask("money.spent", [{"status": "succeeded", "capability_id": "money.spent"}]))
+
+    def test_good_morning_is_the_day_and_no_check_up(self):
+        said = answer_now(self.app, "Good morning!")
+        self.assertTrue(said.answer.startswith("Good morning. Nothing is planned for today"), said.answer)
+        self.assertIsNone(answer_now(self.app, "How do you say good morning in Nepali and French?"))
 
     def test_the_calendar_is_offered_for_a_day_and_the_way_to_change_it_afterwards(self):
         shelf = self.app.planner.shelf

@@ -540,7 +540,7 @@ def _undo_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any
     other = store.newest_without()
     return {
         "mutates": True,
-        "effect": f"undo: {record['summary']} ({record['capability_id']}, {len(record['actions'])} change(s))",
+        "effect": f"undo: {record['summary']}" + (f" ({len(record['actions'])} changes)" if len(record["actions"]) > 1 else ""),
         **({"note": f"the newest change was another one, {other}, and it has no undo. This takes back the one before it"} if other else {}),
         "capability_id": record["capability_id"],
         "created_at": record["created_at"],
@@ -643,10 +643,7 @@ def _preflight(action: dict[str, Any], conn: Any = None, env: dict[str, str] | N
 
 
 def _undo_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
-    return [
-        f"Undone: {output.get('undone')} ({output.get('capability_id')}, {output.get('actions')} change(s)).",
-        "It was checked afterwards.",
-    ]
+    return [f"Undone: {output.get('undone')}."]
 
 
 def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:

@@ -1078,7 +1078,7 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
         return {"mutates": True, "effect": effect, "title": args["title"], **said, "due": args.get("due") or "", "every": args.get("every") or kind.every}
     # "steps" of a preview are the steps of a plan, and the cards read them as that.
     own = {("what is on it" if name == "steps" else name): value for name, value in fields.items()}
-    return {"mutates": True, "effect": f"add the {kind.id} {args['title']!r} to your local records", "title": args["title"], **own,
+    return {"mutates": True, "effect": f"add the {kind.id} {args['title']!r} to your local records{_again(args, kind)}", "title": args["title"], **own,
             "due": args.get("due") or "", "every": args.get("every") or kind.every}
 
 
@@ -1172,7 +1172,23 @@ def _kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) 
 
 
 def _changed_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
-    return line(output["item"], city_today())
+    """One line, as somebody would say it: without the number and the kind that a list needs."""
+    item = output["item"]
+    return line(item, city_today()).replace(f"#{item['id']} {item['title']} ({item['kind']})", item["title"], 1)
+
+
+def how_often(every: str) -> str:
+    """ "1m" as "every month"."""
+    found = re.fullmatch(r"(\d+)([dwmy])", every)
+    if not found:
+        return ""
+    unit = {"d": "day", "w": "week", "m": "month", "y": "year"}[found[2]]
+    return f"every {unit}" if found[1] == "1" else f"every {found[1]} {unit}s"
+
+
+def _again(args: dict[str, Any], kind: Kind) -> str:
+    """A bill comes again each month unless something else was said. Nobody read that from "1m"."""
+    return f", again {how_often(args.get('every') or kind.every)}" if kind.rule == "period" and (args.get("every") or kind.every) else ""
 
 
 def _quiet(value: Any) -> Any:
@@ -1215,7 +1231,7 @@ def record_capabilities() -> list[Capability]:
                   "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}; for owed {"who": "Ram", "direction": "by me" when the owner owes, else "to me", "amount": 300}', max_length=MAX_TEXT, as_json=True),
                   "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d; for owed only a day that was said for paying back", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
                   "note": ArgSpec("text", "seldom: only what the owner said that no other field holds. Never the request again", max_length=MAX_TEXT)},
-            normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **{**write, "answer_fn": lambda ctx, args, output: "Noted: " + _changed_answer(ctx, args, output)}),
+            normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **{**write, "answer_fn": lambda ctx, args, output: "Noted: " + _changed_answer(ctx, args, output) + _again({"every": output["item"]["every"]}, KINDS[output["item"]["kind"]])}),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
             args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list. For a book the page that is reached, or +20 for twenty pages more", max_length=80),

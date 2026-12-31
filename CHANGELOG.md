@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The question about a bill says how often it comes again, and answers about records and about undoing are plain sentences.
+- Typed requests for one thing, such as a reminder or an expense, are answered right after the yes, in the tool's own words. Before, that was so only by voice.
+- "Good morning" tells what is on today. Before, a typed one could start a check of the computer.
 - "Commit the fix with a good message": Sakura can make a commit. The question shows the files, the message, the changes and the checks that the repository runs. Files with keys and changes with a password in them are refused, nothing is pushed, and `?undo` takes the commit back.
 - Fixed: several lines for a file could arrive as one line when the change was a step of a plan.
 - Fixed: when a request needed a second step after a yes, Sakura could stop with an error in a conversation that had already begun.

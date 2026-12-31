@@ -32,6 +32,10 @@ from .reports import status_line as base_status_line
 from .schema import problem
 from .terminal import clean
 
+# A request that may hold more than the one thing that was done: then the model goes on.
+MORE_TO_DO = re.compile(r"\b(?:and|then|also|if|both|all|each|every\w*|them|these|those|rest|until|after|before|again)\b|[,?:;\n]|[.!]\s+\S|\b\d+\.\s", re.I)
+GOES_ON = frozenset({"files", "repos", "plan", "shell", "browser", "desktop", "code", "run"})  # one step of a piece of work, more often than all of it
+
 
 def status_line(app: Any) -> str:
     """One line: host/model/web facts plus how many approvals are pending."""
@@ -289,7 +293,7 @@ class HotkeySession:
             )
             if result.paused is None:
                 return self._execution_as_result(outcome)
-            if (said := self._said_at_once(text, record, outcome, context)) is not None:
+            if (said := self._said_at_once(text, record, outcome, context, result.steps)) is not None:
                 self.on_text(said)
                 return PlanResult("succeeded", answer=said, steps=result.steps)
             result = self.app.planner.carry_on(
@@ -297,10 +301,12 @@ class HotkeySession:
             )
         return result
 
-    def _said_at_once(self, text: str, record: dict[str, Any], outcome: ExecutionResult, context: Any) -> str | None:
-        """How it went, in the tool's own words, when somebody who speaks asked for one thing and said yes to it. The model would need seconds to say the same."""
+    def _said_at_once(self, text: str, record: dict[str, Any], outcome: ExecutionResult, context: Any, steps: list[dict[str, Any]]) -> str | None:
+        """How it went, in the tool's own words, when somebody asked for one thing and said yes to it. The model would need seconds to say the same."""
         output = outcome.output or {}
-        if not self.aloud or not outcome.ok or "note" in output or "also_set" in output or re.search(r"\b(?:and|then|also|if|both)\b|,|\?", text, re.I):
+        if not outcome.ok or "note" in output or "also_set" in output or MORE_TO_DO.search(text):
+            return None
+        if record["capability_id"].partition(".")[0] in GOES_ON or any(step.get("status") == "succeeded" and self.app.registry.has(step.get("capability_id") or "") and self.app.registry.get(step["capability_id"]).changes for step in steps):
             return None
         capability = self.app.registry.get(record["capability_id"])
         if not capability.on_shelf or capability.answer_fn is None:

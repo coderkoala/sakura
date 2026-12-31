@@ -8,7 +8,7 @@ sends the question to the model; so does more than one capability fitting, or no
 import re
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -550,10 +550,15 @@ POINTS_AT = Pattern(r"(?i)\btime (?:is it )?in (?:the|this|that|my|your|a) (?!us
                     r"|\bhow many letters (?:are in|in|does) (?:my|his|her|their|your|our)\b")
 
 
+MORNING = Pattern(r"(?i)\W*(?:(?:hi|hey|hello)\W+)?good morning(?:\W+sakura)?\W*")
+
+
 def _matched(app: Any, text: str, started: float) -> InstantAnswer | None:
     text = foreign_money(text)
     if POINTS_AT.search(text):
         return None
+    if MORNING.fullmatch(text) and getattr(app.routines.routines.get("morning"), "builtin", True) and (day := _matched(app, "what do I have today", started)) is not None:
+        return replace(day, answer=f"Good morning. {day.answer}", lines=[f"Good morning. {day.lines[0]}", *day.lines[1:]])
     if (plain := _everyday(app, text, started)) is not None:
         return plain
     match = find_match(text, app.registry.list(), require_ready=True)
