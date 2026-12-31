@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import uuid
+from dataclasses import replace
 from calendar import monthrange
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .approvals import ApprovalError
-from .capabilities import CapabilityContext, off_limits
+from .capabilities import off_limits
 from .focus import quiet_until
 from .devices import SECOND_STEP, chosen, missed, tell_phone
 from .db import Database, utc_now
@@ -409,7 +410,7 @@ class JobManager:
             raise JobError("only user CLI may schedule jobs; model-proposed actions need explicit approval")
         capability = self.executor.registry.get(capability_id)
         normalized = capability.prepare(args, os.getcwd())
-        ctx = CapabilityContext(cwd=os.getcwd(), memory=self.executor.memory_store)
+        ctx = self.executor.context()  # with all stores: what a yes is bound to may be read from one
         decision = self.executor.policy.evaluate(
             capability, normalized, ctx, actor="user", source="job"
         )
@@ -804,14 +805,7 @@ class JobManager:
                 self.executor.approvals.withdraw(payload["approval_id"], "its time was over")
             return self._finish_job(job_id, "failed", None, None, "the computer was off or asleep at that time, so it was left out", None)
         cancel_token = CancelToken(external_check=lambda: self._cancel_requested(job_id))
-        ctx = CapabilityContext(
-            cwd=os.getcwd(),
-            cancel_token=cancel_token,
-            default_timeout_s=self.default_timeout_s,
-            memory=self.executor.memory_store,
-            documents=self.executor.document_store,
-            undo_store=self.executor.undo_store,
-        )
+        ctx = replace(self.executor.context(cancel_token), default_timeout_s=self.default_timeout_s)
         session_runtime = None
         if self.session_manager is not None:
             try:

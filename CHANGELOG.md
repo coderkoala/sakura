@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "What does Bikash want?", "Did Asha ask me for something?": she opens the one mail that is meant, with its whole text, also when it was read before (`mail.read`). She knew only the first line of unread ones.
+- "Tell him yes" puts the address into the draft from which that person wrote, when there is no contact and all their mail came from one address. The question for your yes shows it.
+- "My Christmas photos" are those of 24 to 26 December, and not all in the folder. The same for New Year, Easter, Halloween and Valentine's Day.
 - "Rename my Christmas photos so that the name says the day": one yes for all of them, with every new name to look at before, and undo gives all the old ones back (`files.rename_all`). It asked once for each photo.
 - "Cut the first 3 seconds from clip.mp4", "only the part from 1:20 to 2:05": a new film or recording beside the old one (`media.cut`).
 - `sakura "what is 12 * 7?"` answers like `?` does: a sentence in quotes is a question, not a wrong command.

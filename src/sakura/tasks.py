@@ -223,7 +223,7 @@ class TaskManager:
         work_cwd = str(
             Path(cwd if cwd is not None else os.getcwd()).expanduser().resolve(strict=False)
         )
-        ctx = CapabilityContext(cwd=work_cwd, memory=self.executor.memory_store)
+        ctx = replace(self.executor.context(), cwd=work_cwd)  # with all stores: what a yes is bound to may be read from one
         session_record = None
         session_snapshot = None
         if self.session_manager is not None:

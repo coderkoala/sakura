@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -15,6 +16,7 @@ from support import make_app
 
 from sakura import batches
 from sakura.capabilities import CapabilityError
+from sakura.said import occasion_meant
 
 
 class BatchTests(unittest.TestCase):
@@ -56,6 +58,14 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(done.status, "succeeded", done.error)
         self.assertEqual((self.pictures / "2026-12-25.jpg").read_text(), "mine")
         self.assertEqual(self.names(), [".hidden.jpg", "2026-03-14.jpg", "2026-12-25 (2).jpg", "2026-12-25 (3).jpg", "2026-12-25.jpg", "link.jpg"])
+
+    def test_the_days_of_an_occasion(self):
+        for text, today, days in (("Rename my Christmas photos", date(2026, 12, 31), ("2026-12-24", "2026-12-26")), ("the Christmas pictures", date(2026, 12, 1), ("2025-12-24", "2025-12-26")), ("photos from New Year's Eve 2025", date(2026, 12, 31), ("2025-12-31", "2026-01-01")),
+                                  ("our Easter photos", date(2026, 12, 31), ("2026-04-03", "2026-04-06"))):
+            said = occasion_meant(text, today)
+            self.assertTrue(all(each in said for each in days), f"{text}: {said}")
+        for text in ("Merry Christmas!", "photos of the easterly wind", "Rename my photos"):
+            self.assertEqual(occasion_meant(text, date(2026, 12, 31)), "", text)
 
     def test_wrong_patterns(self):
         for args in ({"name": "../NUMBER"}, {"name": ".NUMBER"}, {"name": "{home} NUMBER"}, {"name": "Christmas"}, {"name": "NUMBER", "since": "yesterday"}, {"name": "NUMBER", "only": "*.png"}, {"name": "OLDNAME"}, {"name": "NUMBER", "folder": str(self.pictures / "none")}):

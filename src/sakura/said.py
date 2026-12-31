@@ -2148,3 +2148,23 @@ def ahead_meant(text: str) -> str:
     """What lies ahead stands in several places, and "nothing" is only true when all were looked at."""
     return ("Sakura: call reminder.list, calendar.list (from today to the end of the time they mean), contacts.birthdays and goals.list side by side, in ONE step, and nothing else. "
             "Name what is there by its date, the nice things first. Call a place empty only when you have looked there.") if AHEAD.search(text) else ""
+
+
+OCCASION = re.compile(r"\b(?:photos?|pictures?|videos?)\b", re.I)
+
+
+def occasion_meant(text: str, today: date) -> str:
+    """ "My Christmas photos" are those of three days. A model took all of the folder, and gave two of the 28th that name."""
+    from .everyday import easter
+
+    if not OCCASION.search(text):
+        return ""
+    year = int(found[0]) if (found := re.search(r"\b(?:19|20)\d\d\b", text)) else 0
+    for name, days in ((r"christmas|xmas", lambda of: (date(of, 12, 24), date(of, 12, 26))), (r"new year'?s? eve|silvester", lambda of: (date(of, 12, 31), date(of + 1, 1, 1))), (r"new year'?s?(?: day)?", lambda of: (date(of - 1, 12, 31), date(of, 1, 1))),
+                       (r"hallowe'?en", lambda of: (date(of, 10, 31), date(of, 10, 31))), (r"valentine'?s?(?: day)?", lambda of: (date(of, 2, 14), date(of, 2, 14))), (r"easter", lambda of: (easter(of) - timedelta(days=2), easter(of) + timedelta(days=1)))):
+        if re.search(rf"\b(?:{name})\b", text.replace("’", "'"), re.I):
+            first, last = days(year or today.year)
+            if not year and first > today:
+                first, last = days(today.year - 1)
+            return f"Sakura: they mean the photos from {first} to {last}. Give since={str(first)!r} and until={str(last)!r} to every tool that takes them, and touch no others. When there are none, say so."
+    return ""

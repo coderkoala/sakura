@@ -375,6 +375,11 @@ def about_lines(output: dict[str, Any]) -> list[str]:
     return lines or [f"Nothing you keep here mentions {output['name']}."]
 
 
+def _came(item: dict[str, Any]) -> str:
+    """ "Security Team: Your account is locked" is nothing that the owner did."""
+    return f"Mail from {item['text']}" if item["ref"].startswith("mail") else item["text"]
+
+
 def day_lines(output: dict[str, Any]) -> list[str]:
     day = date.fromisoformat(output["day"])
     if output.get("until"):
@@ -386,11 +391,11 @@ def day_lines(output: dict[str, Any]) -> list[str]:
             if item["day"] != shown:
                 shown = item["day"]
                 lines.append(f"{date.fromisoformat(shown):%A, %-d %B}:")
-            lines.append(f"- {item['text']}")
+            lines.append(f"- {_came(item)}")
         return [*lines, *([f"and {output['count'] - len(output['items'])} more"] if output["count"] > len(output["items"]) else [])]
     if not output["items"]:
         return [f"Nothing is kept for {day:%A, %-d %B %Y}."]
-    return [f"{day:%A, %-d %B %Y}:", *(f"- {item['text']}" for item in output["items"])]
+    return [f"{day:%A, %-d %B %Y}:", *(f"- {_came(item)}" for item in output["items"])]
 
 
 def other_lines(output: dict[str, Any]) -> list[str]:

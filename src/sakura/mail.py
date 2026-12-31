@@ -710,6 +710,38 @@ def newest_lines(output: dict[str, Any]) -> list[str]:
     return [f"From {output['from_name'] or output['from_email']}, {when:%A %-d %B, %H:%M}: {output['subject'] or 'no subject'}.", *(lines[:60] or ["It has no text."])]
 
 
+def written_by(store: "MailStore", name: str) -> list[dict[str, Any]]:
+    """Messages in the inbox from somebody with these words in the name or address, the newest first. Read ones too."""
+    words = set(re.findall(r"[^\W_]+", name.lower())) - {"prof", "professor", "dr", "mr", "mrs", "ms", "sir", "the", "from"}
+    return [each for each in store.list(mailbox="inbox", limit=1000) if words and words <= set(re.findall(r"[^\W_]+", f"{each.get('from_name') or ''} {each['from_email']}".lower()))]
+
+
+def address_of(store: "MailStore", name: str) -> str:
+    """The address somebody wrote from, when all mail under that name came from one. With two, one of them may be a stranger's."""
+    found = {each["from_email"].lower() for each in written_by(store, name) if set(re.findall(r"[^\W_]+", (each.get("from_name") or "").lower())) & set(re.findall(r"[^\W_]+", name.lower()))}
+    return found.pop() if len(found) == 1 else ""
+
+
+def one_mail(store: "MailStore", who: str, about: str) -> dict[str, Any]:
+    if not who.strip() and not about.strip():
+        raise MailError("say who it is from, or what it is about")
+    rows = written_by(store, who) if who.strip() else store.list(mailbox="inbox", limit=1000)
+    if about.strip():
+        fits = {each["id"] for each in store.search(about, limit=100)}
+        rows = [each for each in rows if each["id"] in fits] or (rows if who.strip() else [])
+    if not rows:
+        return {"found": False, "any": bool(store.list(mailbox="inbox", limit=1))}
+    body = str(rows[0].get("body") or "")
+    return {"found": True, **{key: rows[0].get(key) for key in ("id", "from_name", "from_email", "subject", "received_at")}, "body": body[:8000], "cut": len(body) > 8000,
+            "others": [{"id": each["id"], "from": each.get("from_name") or each["from_email"], "subject": each["subject"], "received_at": each["received_at"]} for each in rows[1:6]]}
+
+
+def one_mail_lines(output: dict[str, Any]) -> list[str]:
+    if not output["found"]:
+        return ["No mail in the inbox fits that." if output["any"] else NONE_YET]
+    return [*newest_lines(output), *(["The mail goes on after this."] if output["cut"] else []), *([f"There are more that fit: {', '.join(each['subject'] or 'no subject' for each in output['others'])}."] if output["others"] else [])]
+
+
 def unread_lines(output: dict[str, Any]) -> list[str]:
     if not output["found"]:
         return [NONE_YET]

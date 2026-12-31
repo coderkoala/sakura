@@ -30,6 +30,7 @@ from .jobs import JobError, day_off, in_hours, is_over, next_month, next_time, p
 from .memory import MemoryError as NoteError
 from .alarm import AGAIN
 from .away import planned_acts
+from .mail import address_of
 from .opening import _start
 from .phonebox import _boards, board, list_meant
 from .said import KIN_WORDS
@@ -891,10 +892,12 @@ def _letter(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         try:
             card = ctx.contacts.resolve(to)
         except ContactNotFound as exc:
+            if re.search(r"[,;]", to):
+                raise CapabilityError("one draft is for one person. Call this once for each of them, with their own name in the text") from exc
             if "Did you mean" in str(exc):
                 raise
             card = {"emails": []}  # the words are worth keeping; the address is filled in where it is sent
-        to = card["emails"][0] if card["emails"] else ""
+        to = card["emails"][0] if card["emails"] else address_of(ctx.mail, to) if ctx.mail is not None else ""
     entry = {"to": [to] if to else [], "subject": " ".join(args["subject"].split()), "body": args["body"]}
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     normalize_draft_entry({**entry, "state": "draft", "created_at": now, "updated_at": now})  # refused before anybody is asked
@@ -910,7 +913,9 @@ def _unsigned(args: dict[str, Any]) -> dict[str, Any]:
 
 def _letter_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     entry = _letter(ctx, args)
-    return {"mutates": True, "effect": f"put a draft to {entry['to'][0] if entry['to'] else args['to'].strip() + ', without an address,'} into your outbox. Nothing is sent", "subject": entry["subject"], "body": entry["body"]}
+    name = args["to"].strip()
+    who = f"{name}, without an address," if not entry["to"] else entry["to"][0] if "@" in name else f"{name} ({entry['to'][0]})"
+    return {"mutates": True, "effect": f"put a draft to {who} into your outbox. Nothing is sent", "subject": entry["subject"], "body": entry["body"]}
 
 
 def _letter_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -1090,7 +1095,7 @@ def doing_capabilities() -> list[Capability]:
              "add it again: sakura board NAME --add WHAT", ("tick off the list", "take off the list", "remove from the list", "cross off the list", "bought the", "got the", "already have the")),
         replace(make("drafts.write", "Write a mail to somebody as a draft for the owner's outbox. It is not sent. A landlord or a boss needs no name and no address: to=\"Landlord\". The text has only what the owner told.",
              {"to": ArgSpec("str", "a contact's name or a mail address; a name without a known address is fine", required=True, max_length=300), "subject": ArgSpec("str", "the subject", required=True, max_length=200), "body": ArgSpec("text", "the whole mail", required=True, max_length=20_000)},
-             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0] if output['to'] else args['to'].strip()} waits in the outbox{'' if output['to'] else '. No address is known, so you fill it in there'}. To send it, say: open the draft. To read it: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")), normalize_fn=_unsigned),
+             _letter_effect, _letter_run, _letter_kept, lambda ctx, args, output: f"Draft #{output['id']} to {output['to'][0] if output['to'] else args['to'].strip()} waits in the outbox{'' if output['to'] else '. No address is known, so you fill it in there'}. To send it, say: open the draft. To read it: sakura drafts show {output['id']}", "sakura drafts delete ID", ("write a mail", "write an email", "reply to", "tell them")), normalize_fn=_unsigned, binding_fn=_guard(lambda args, ctx: "\n".join(_letter(ctx, args)["to"]))),
         replace(make("drafts.change", "Change the text, subject or address of a draft that waits: \"make it more friendly\", \"add that I am sorry\". Never write a second one for that.",
              {"id": ArgSpec("int", "which draft; the newest if left out", min_value=1), "body": ArgSpec("text", "the whole new mail", max_length=20_000), "subject": ArgSpec("str", "a new subject", max_length=200),
               "to": ArgSpec("str", "somebody else: a contact's name or a mail address", max_length=300)},

@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 293 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 294 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -234,6 +234,7 @@ An argument with `*` is needed.
 | `mail.newest` | The newest message in the inbox, with its text. |  | read | no |
 | `mail.papers` | Receipts, bills, tickets and invitations that came by mail. | `days` | read | no |
 | `mail.promises` | Promises in mail that are not in the list of commitments yet. | `days` | read | no |
+| `mail.read` | One message of the inbox with its whole text, by who wrote it or what it is about. Finds read ones too. | `who`, `about` | read | no |
 | `mail.triage` | Show the local mail triage queue: unread messages grouped as needs-you, waiting, FYI or junk with a one-line reason. | `limit` | read | no |
 | `mail.trouble` | Mail that was not delivered, and warnings about a full mailbox. | `days` | read | no |
 | `mail.unread` | How many messages are unread, and who the newest is from. |  | read | no |

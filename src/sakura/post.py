@@ -14,7 +14,7 @@ from .calendar import CalendarError
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .commitments import extract_commitments, find_deadline
 from .contacts import city_today
-from .mail import MailError, newest, newest_lines, unread_lines
+from .mail import MailError, newest, newest_lines, one_mail, one_mail_lines, unread_lines
 from .records import RecordError, parse_day
 from .verify import VerificationResult
 
@@ -474,6 +474,8 @@ def post_capabilities() -> list[Capability]:
              {"thread": ArgSpec("str", "number of a mail in it", required=True, max_length=500)}, (("sum up mail thread 12", {"thread": "12"}),), ("mail thread",)),
         make("mail.newest", "The newest message in the inbox, with its text.", lambda ctx, given, now: newest(ctx.mail), newest_lines, {},
              (("read me the latest email", {}), ("read my latest email", {}), ("read me the newest email", {}), ("read my last email", {}), ("read me my last email", {}), ("read the last mail", {}), ("what is my latest email", {}), ("what does the latest email say", {})), ("latest email", "newest mail", "last mail")),
+        make("mail.read", "One message of the inbox with its whole text, by who wrote it or what it is about. Finds read ones too.", lambda ctx, given, now: one_mail(ctx.mail, given.get("who") or "", given.get("about") or ""), one_mail_lines,
+             {"who": ArgSpec("str", "who wrote it: a name or an address", max_length=200), "about": ArgSpec("str", "a word or two that are in it", max_length=200)}, (), ("mail from", "what does the mail say", "did they write")),
         make("mail.unread", "How many messages are unread, and who the newest is from.", lambda ctx, given, now: newest(ctx.mail), unread_lines, {},
              (("do I have new mail", {}), ("do I have any new mail", {}), ("do I have unread mail", {}), ("do I have any unread mail", {}), ("any new mail", {}), ("is there any new mail", {}), ("how many unread emails do I have", {}), ("do I have any emails", {}), ("check my email", {}), ("check my mail", {})), ("new mail", "unread mail")),
         make("mail.papers", "Receipts, bills, tickets and invitations that came by mail.", lambda ctx, given, now: {"items": papers(ctx, given.get("days", 30), city_today())}, paper_lines, days,

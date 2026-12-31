@@ -25,6 +25,7 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (MOVES + r".*\b(?:" + DAY + r"|hours?|minutes|earlier|later|noon)\b|^(?:and )?(?:add|note) that (?:it'?s|it is|we meet|the meeting is) (?:at|in)\b", ("calendar.move",)),
     (ASKS + r"(?!.*\b(?:weather|rain|cold|hot|spen[dt]|due|news|remind)\b).*\b(?:i|my|we|our|me|there|busy|free|planned|look)\b.*\b" + DAY + r"\b|" + ASKS + r".*\b(?:does|is) " + DAY + r" look\b|\b(?:my|the) (?:calendar|schedule|agenda|day|week)\b"
      r"|(?:आज|भोलि|पर्सि|यो हप्ता).*(?:के|कति)", ("calendar.list",)),
+    (r"^(?:so |and |ok(?:ay)? )*(?:what|when|did|does|do|has|have|is|was|read|show|open|how much)\b.*\b(?:e-?mails?|mail|write|wrote|written|want|wants|ask|asks|asked|sent me|send me)\b", ("mail.read",)),
     (r"\b(?:e-?mail|mail)\b(?!.*\b(?:address|unread|inbox)\b)(?=.*\b(?:that|about|to|him|her|them|know|saying|and)\b)|\b(?:write|draft|reply|answer) (?:to |a |an |him|her|them|back)|मेल", ("drafts.write",)),
     (r"\b(?:number|phone|e-?mail|address|birthday)\b.*\bis\b|\bhas a new\b|\bsave\b.*\b(?:number|e-?mail|address)\b", ("contacts.edit",)),
     (r"\b(?:'s|s'|his|her|their)\b.*\b(?:number|phone|e-?mail|address|birthday)\b|\bhow (?:can|do) i reach\b|\bwho is\b", ("contacts.card",)),
