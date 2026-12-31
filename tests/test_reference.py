@@ -205,5 +205,18 @@ class ToolTests(Shelf):
         self.assertEqual(said("remove", "git"), (0, "git: removed\n"))
 
 
+class AroundTests(unittest.TestCase):
+    def test_a_long_passage_is_cut_where_the_answer_stands(self):
+        from sakura.reference import around
+
+        text = "The tallest tree is a redwood. " + "Water climbs up the trunk of a tree. " * 30 + "It costs strength.\nThe oldest living tree is a pine. It is 5,081 years old.\nAnother tree is very broad."
+        cut = around(text, "How old is the oldest tree?", 700)
+        self.assertTrue(cut.startswith("… The oldest living tree is a pine. It is 5,081 years old."), cut[:80])
+        self.assertEqual(around(text, "How tall is the tallest tree?", 700), text, "it stands at the beginning")
+        self.assertEqual(around(text, "Who won the cup?", 700), text)
+        self.assertEqual(around("A short one about the oldest tree.", "the oldest tree", 700), "A short one about the oldest tree.")
+
+
+
 if __name__ == "__main__":
     unittest.main()

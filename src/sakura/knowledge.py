@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import guides
+from .reference import around
 from .capabilities import is_sensitive_path
 from .context import fence_untrusted
 from .documents import SPECIAL_TEXT_NAMES, TEXT_EXTENSIONS
@@ -404,13 +405,13 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
     if WONDERS.match(question):  # the first words of an article on planes do not say why they fly
         found = [each for each in found if each.get("explains", True)]
         found = [each for each in found if each.get("explains") == 2] or found  # the article that is known to explain it needs no second one
-    return [_passage(each) for each in found]
+    return [_passage(each, question) for each in found]
 
 
-def _passage(each: dict[str, Any]) -> dict[str, Any]:
+def _passage(each: dict[str, Any], question: str = "") -> dict[str, Any]:
     plain = "\n".join(line for line in each["text"].splitlines() if not line.lstrip().startswith("|")).strip()  # the table beside an article
     title = each["title"] + (f", {each['heading']}" if each["heading"] and each["heading"] != each["title"] else "")
-    return {"kind": "reference", "id": each["id"], "set": each["set"], "title": title, "snippet": _compact(plain if len(plain) > 80 else each["text"], MAX_PASSAGE)}
+    return {"kind": "reference", "id": each["id"], "set": each["set"], "title": title, "snippet": _compact(around(plain if len(plain) > 80 else each["text"], question, MAX_PASSAGE), MAX_PASSAGE)}
 
 
 def format_lines(sources: list[dict[str, Any]]) -> list[str]:

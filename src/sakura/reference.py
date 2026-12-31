@@ -472,9 +472,26 @@ def _download(address: str) -> bytes:
 # the tools
 
 
-def _shown(each: dict[str, Any], chars: int) -> dict[str, Any]:
+def around(text: str, question: str, chars: int) -> str:
+    """As much of a long passage as fits, with the sentence that was asked for. Cut from its beginning, the one on trees ended right before the oldest of them."""
+    asked = {word for word in re.findall(r"\w+", question.lower()) if word not in EMPTY}
+    if len(text) <= chars or not asked:
+        return text
+    pieces = [found for found in re.finditer(r"\S.*?(?:[.!?](?=\s)|\n|$)", text)]
+    has = [asked & set(re.findall(r"\w+", piece[0].lower())) for piece in pieces]
+    rare = {word: 1 / count for word in asked if (count := sum(word in each for each in has))}
+    worth = [sum(rare[word] for word in each) for each in has]
+    if not rare or not max(worth):
+        return text
+    best = worth.index(max(worth))
+    if pieces[best].end() <= chars:
+        return text
+    return "… " + text[pieces[best].start():]
+
+
+def _shown(each: dict[str, Any], chars: int, question: str = "") -> dict[str, Any]:
     title = each["title"] + (f", {each['heading']}" if each["heading"] and each["heading"] != each["title"] else "")
-    return {"id": each["id"], "from": f"{each['set']}: {title}", "text": each["text"][:chars] + (" …" if len(each["text"]) > chars else "")}
+    return {"id": each["id"], "from": f"{each['set']}: {title}", "text": (text := around(each["text"], question, chars))[:chars] + (" …" if len(text) > chars else "")}
 
 
 def reference_capabilities(reference: Reference) -> list[Capability]:
@@ -486,7 +503,7 @@ def reference_capabilities(reference: Reference) -> list[Capability]:
         if only and not reference.which(only):
             raise CapabilityError(f"{only!r} is not kept here. There are: {', '.join(each['slug'] for each in have)}. The user can type: sakura reference add {only}")
         found = reference.search(args["query"], only, args["limit"])
-        return {"found": [_shown(each, guides.PIECE + 400 if number == 0 and each.get("whole") else 700 if number < 3 and not each.get("whole") else 240) for number, each in enumerate(found)], "looked_in": reference.which(only) if only else [each["slug"] for each in have]}
+        return {"found": [_shown(each, guides.PIECE + 400 if number == 0 and each.get("whole") else 700 if number < 3 and not each.get("whole") else 240, "" if each.get("whole") else args["query"]) for number, each in enumerate(found)], "looked_in": reference.which(only) if only else [each["slug"] for each in have]}
 
     def read(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         return reference.page(args["id"])

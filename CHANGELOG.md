@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A long passage of the library is cut around what was asked. "How old is the oldest tree?" ended one sentence before the answer, and Sakura filled in from memory. Friends on Discord get the right passage, too.
 - Asked for a source to cite, Sakura names at most two well-known works, says that they are from memory and have to be checked, and no longer adds numbers, years or "the original paper" that may be made up. "How long did I study this week?" is answered at once.
 - A resolution told on 31 December is kept for the year that comes, with its last day; it had been "for the year" that ended that night. "How long is it until midnight?" and "When is midnight in Berlin for me?" are answered at once. Amounts for a dinner with friends are worked out: six people no longer get 1.5 kg of rice.
 - "Make a chart of the temperature in log.csv" draws the column of a table right in the terminal, each point at its time, with the highest, lowest and average value. Nothing is written to a file.
