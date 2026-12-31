@@ -458,7 +458,7 @@ class Anywhere:
             if guard.is_mean(said) or guard.tells_rules(said, rules):  # every game has a line of its own for that
                 log.warning("The model was rude, or told its instructions. That answer is thrown away.")
                 return "", True
-            return guard.without_addresses(said, text), False
+            return guard.without_addresses(said.replace(" — ", ", ").replace("—", ", "), text), False
         except (ModelError, asyncio.TimeoutError) as exc:
             log.warning("No answer from the language model: %s", exc)
             return "", True

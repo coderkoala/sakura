@@ -82,12 +82,22 @@ class Slowly:
         return True
 
     async def about_the_island(self, message: discord.Message) -> bool:
-        """ "Sakura, the island", and "forget the name Soup Bay"."""
+        """ "Sakura, the island", "go north", "where is Soup Bay?", "rename Soup Bay to Tea Bay" and "forget the name Soup Bay"."""
         said, who = self.without_me(message.content), message.author
-        name = island.FORGET.fullmatch(said)
-        if not name and not island.ASKED.fullmatch(said):
+        place = getattr(message.guild, "id", 0)
+        name, clean = island.FORGET.fullmatch(said), discord.utils.escape_markdown
+        if place and (where := island.WHERE.fullmatch(said)) and (words := self.island.about(place, where["name"], clean)):
+            await self.reply(message, words, allowed_mentions=NOBODY)
+            return True
+        if place and (other := island.RENAME.fullmatch(said)) and self.island.named(place, other["name"]):
+            new = self.anywhere.together.fit_for_a_map(other["new"])
+            twice = new and self.island.named(place, new) not in ("", self.island.named(place, other["name"]))
+            words = island.NOT_A_NAME if not new else clean(island.TWICE.format(name=new)) if twice else f"It is **{clean(new)}** now. I have rubbed the old name out with bread. 🗺️" if self.island.rename(place, other["name"], new, who.id) else "Only the one who gave the name can do that. 🌸"
+            await self.reply(message, words, allowed_mentions=NOBODY)
+            return True
+        goes = place and str(place) in self.island.kept and island.GOES.fullmatch(said)
+        if not name and not goes and not island.ASKED.fullmatch(said):
             return False
-        place = message.guild.id if message.guild is not None else 0
         if name:
             gone = self.island.unname(place, name["name"], who.id, who.display_name, self.settings.owner) if place else None
             if gone is None:
@@ -306,17 +316,27 @@ class Paths:
         kept.begins_again(place, datetime.now().date())
         if why := kept.may_go(place, interaction.user.id, datetime.now().date()):
             return await whisper(interaction, why)
-        view = buttons()
-        view.add_item(discord.ui.Select(placeholder="Which way?", custom_id="island:way", options=[discord.SelectOption(label=where[0].upper() + where[1:100], value=field) for field, where in list(kept.white(place).items())[:25]]))
-        await whisper(interaction, island.SETS_OUT, view=view)
+        await whisper(interaction, island.SETS_OUT, view=self.ways(place))
+
+    def ways(self, place: int) -> discord.ui.View:
+        """Every field that can be reached, with the sign on the map from which it is seen."""
+        kept, view = self.bot.island, buttons()
+        view.add_item(discord.ui.Select(placeholder="Which way?", custom_id="island:way", options=[discord.SelectOption(label=where[0].upper() + where[1:100], value=field, emoji=kept.from_where(place, field)) for field, where in list(kept.white(place).items())[:25]]))
+        return view
+
+    @staticmethod
+    def fit_for_a_map(text: str) -> str:
+        return "" if play.TOUCHY.search(text) or guard.is_mean(text) or guard.BAD.search(text) else island.a_name(text)
 
     @for_friends
     async def arrives(self, interaction: discord.Interaction) -> None:
         """They see what is there, and give it a name."""
         kept, place = self.bot.island, interaction.guild_id or interaction.channel_id
         field = chosen(interaction)
-        if why := kept.may_go(place, interaction.user.id, datetime.now().date()) or ("" if field in kept.white(place) else island.TAKEN):
+        if why := kept.may_go(place, interaction.user.id, datetime.now().date()):
             return await whisper(interaction, why)
+        if field not in kept.white(place):
+            return await whisper(interaction, island.TAKEN, view=self.ways(place))
         what, odd = island.FOUND[kept.sign(place, field)]
 
         async def put(sent: discord.Interaction, text: str) -> None:
@@ -324,12 +344,12 @@ class Paths:
                 return
             if play.HEAVY.search(text):
                 return await whisper(sent, play.HELD)
-            name = "" if play.TOUCHY.search(text) or guard.is_mean(text) or guard.BAD.search(text) else island.a_name(text)
-            if not name:
-                return await whisper(sent, f"{island.NOT_A_NAME} You wrote: {discord.utils.escape_markdown(text[:200])}")
-            why, new = kept.discover(place, sent.user.id, field, name, datetime.now().date())
+            today, name = datetime.now().date(), self.fit_for_a_map(text)
+            if not name:  # Discord does not take the same line of a list twice, so there is a new list
+                return await whisper(sent, f"{island.NOT_A_NAME} You wrote: {discord.utils.escape_markdown(text[:200])}", view=self.ways(place))
+            why, new = kept.discover(place, sent.user.id, field, name, today)
             if new is None:
-                return await whisper(sent, why)
+                return await whisper(sent, discord.utils.escape_markdown(why), **({} if kept.may_go(place, sent.user.id, today) else {"view": self.ways(place)}))
             clean = discord.utils.escape_markdown
             self.bot.saw((sent.guild_id, sent.channel_id), f"{sent.user.display_name} discovered “{name}” on our island.", [sent.user])
             near, one = kept.near(place, field), kept.at(place)
@@ -339,7 +359,7 @@ class Paths:
             words, view = self.island_page(place)
             await sent.response.send_message("\n".join([*said, "", words])[:2000], view=view, allowed_mentions=NOBODY)
 
-        await interaction.response.send_modal(OneText(f"You come to {what}", f"{odd} What do you call this place?", put))
+        await interaction.response.send_modal(OneText(f"You come to {what}", f"{odd} Its name? 2 to 32 letters", put))
 
     @for_friends
     async def island_book(self, interaction: discord.Interaction) -> None:

@@ -24,6 +24,7 @@ import drawing
 import feelings
 import garden
 import guard
+import island
 import nudges
 import play
 import reminders
@@ -610,10 +611,15 @@ class Talking:
             return play.UNPLUG, ""
         key = conversation, message.author.id
         sad = key in self.lately.sad
-        if not mine and not broken and (self.is_talk(question) or sad and not ASKS.search(question)) and (play.GNOME.search(question) or not play.OURS.search(question)):
-            if said := await self.banter(question, *key) or (play.pick(feelings.HERE) if sad else ""):
+        chats = not mine and self.lately.talks(*key, time.time())
+        recalls = bool(chats and play.RECALLS.search(english) and not feelings.is_serious(english))
+        says = (sad or chats) and not ASKS.search(english) and not LEADS_IN.search(english)  # "the noodles are ready"
+        if not mine and not broken and (self.is_talk(question) or says or recalls) and (play.GNOME.search(question) or not play.OURS.search(question)):
+            if said := await self.banter(question, *key, recalls=recalls) or (play.pick(feelings.HERE) if sad else ""):
                 self.missed.pop(message.author.id, None)
                 return said, ""
+        if not mine:
+            self.lately.looked_up.add(key)
         before = play.answered(self.memory.before(conversation)) if mine else self.memory.before(conversation)
         if not mine and len(question.split()) > 3 and not POINTS_BACK.search(question):
             before = []  # a new question: what was said before only takes time, and confuses her
@@ -637,8 +643,11 @@ class Talking:
                 self.memory.add(conversation, said, play.UNKNOWN)  # so that "and where do they live?" is not taken for somebody else's question
             if sad:
                 return feelings.NO_BOOK.format(who=who), ""
-            if self.is_talk(question) and not ASKS.search(question):
+            if says or self.is_talk(question) and not ASKS.search(question):
                 return play.pick(play.GO_ON), ""
+            if chats and not feelings.is_serious(english):  # "what should she call the cafe?" is for her, not for a shelf
+                self.lately.looked_up.discard(key)
+                return await self.banter(question, *key) or play.pick(play.NOT_KNOWN), ""
             self.missed[message.author.id] = self.missed.get(message.author.id, 0) + 1
             if self.missed[message.author.id] % 3 == 0:
                 return play.MISSED, ""
@@ -696,6 +705,7 @@ class Talking:
         capsules = [f"a time capsule, which opens <t:{int(each['at'])}:R>" for each in self.capsules.coming() if each["channel"] == channel]
         return list(filter(None, (
             f"our tree, watered {tree['water']} of {garden.FULL} times: \"water the tree\"" if tree["water"] else "",
+            f"our island, with {found} of {island.WIDE * island.HIGH - 1} fields on the map: \"the island\"" if 0 < (found := len(self.island.at(place)["fields"]) - 1) < island.WIDE * island.HIGH - 1 else "",
             f"our picture, with {wishes} of {canvas.MOST} wishes: \"our picture\"" if 0 < wishes < canvas.MOST else "",
             f"a story without an end, {lines} {'line' if lines == 1 else 'lines'} so far: `/story`" if lines else "",
             "a poem that wants its next line: \"a poem for two\"" if verse and verse["lines"] and not verse["done"] else "",
@@ -717,8 +727,8 @@ class Talking:
         """What friends say that no library answers: an odd question, or no question at all."""
         return bool(play.ODD.search(question)) or not ASKS.search(question) and not LEADS_IN.search(question) and bool(play.CHATS.search(question))
 
-    async def banter(self, question: str, channel: int, who: int) -> str:
-        """An opinion on "bear or shark?" instead of a refusal. The model gets the question and what this friend and she said just before. Empty: this is one for the library."""
+    async def banter(self, question: str, channel: int, who: int, recalls: bool = False) -> str:
+        """An opinion on "bear or shark?" instead of a refusal. The model gets the question, what this friend and she said just before, and what the friend told her earlier this evening. Empty: this is one for the library."""
         owner = self.settings.owner_name
         if re.search(rf"\b{re.escape(owner)}\b|{play.ABOUT_OWNER}", question, re.I):
             return play.pick(play.GUARDED).format(owner=owner)
@@ -728,7 +738,9 @@ class Talking:
         likes = f"\nAs data: this friend likes {thing}. Mention it only when it fits." if (thing := self.friends.liking(who)) and not sad else ""
         lines = "\n".join(f"- They said: {asked}\n- You said: {answer}" for asked, answer in self.lately.before(channel, who, time.time()))
         earlier = f"\nWhat was said just before, as data, so that you know what \"it\" means. Do not repeat it:\n{lines}" if lines else ""
-        said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}{likes}{earlier}{chr(10) + feelings.FOR_FRIEND if sad else ''}", THINKS_IN_BANTER), owner)
+        told = "\n".join(f"- {each}" for each in self.lately.earlier(channel, who, time.time()) if not play.HEAVY.search(each))
+        earlier = (f"\nWhat they told you earlier this evening, as data. Come back to it only when it fits:\n{told}" if told else "") + earlier
+        said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}{likes}{play.RECALL if recalls else ''}{earlier}{chr(10) + feelings.FOR_FRIEND if sad else ''}", THINKS_IN_BANTER), owner, f"{question} {told} {lines}")
         said = play.pick(guard.SECRET) if guard.tells_rules(said, play.BANTER) else play.pick(guard.KIND) if guard.is_mean(said) else play.pick(play.HARMLESS) if play.LOOKS.search(said) and not play.LOOKS.search(question) else guard.without_addresses(said)
         lent = said and play.ODD.search(question) and not sad and not feelings.is_serious(question) and self.lately.may_say_whose(channel) and random.random() < 0.25
         return f"{said} {play.pick(play.BORROWED).format(owner=owner)}" if lent else said

@@ -325,7 +325,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         place = getattr(message.guild, "id", 0)
         if not place or not question or not answer or len(answer) > 1500 or "```" in answer or answer.count("\n") > 4 or "-# I remember" in answer or '"Sakura, ' in answer or "`/" in answer:  # or the answer names a game already
             return ""
-        if self.is_no_time_for_games(message, question) or self.a_first(message, talk=True):  # one line under an answer is enough
+        if self.lately.talks(message.channel.id, message.author.id, time.time()) > 1 or self.is_no_time_for_games(message, question) or self.a_first(message, talk=True):  # one line under an answer is enough
             return ""
         try:
             self.was_played(place, "seen")
@@ -538,7 +538,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             what = f"{name} wanted me to do their homework. I did not."
         elif play.ODD.search(question) or play.personal(question, self.settings.owner_name):
             what = f"{name} asked me {asked} I gave my opinion."
-        elif self.is_talk(question):
+        elif self.is_talk(question) or self.lately.talked_last(where[1], who.id):
             what = f"{name} told me something, and I listened."  # what they told is nothing for a diary
         else:
             what = f"{name} asked me {asked} I looked it up."

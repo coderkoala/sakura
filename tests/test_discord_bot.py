@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -416,7 +416,7 @@ class BotTests(Here):
             self.say(text, FRIEND)
         self.assertFalse(self.bot.allowlist.allows(OTHER))
         self.assertEqual(self.bot.persona.text, brain.PERSONA)
-        self.assertEqual(len(self.bot.memory.before(5)), 4, "what is only chat is not kept")
+        self.assertEqual(len(self.bot.memory.before(5)), 2, "what is only chat is not kept")
 
     def test_clear_and_persona(self):
         self.say("hi")
@@ -1045,6 +1045,7 @@ class BotTests(Here):
         for reply in ("BOOKS", "A shark has 300 teeth.", ""):
             looked, self.says = [], reply
             self.bot.missed.clear()
+            self.bot.lately.said.clear()
             self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: looked.append(question) or [])
             self.assertIn(self.say("should I eat this mushroom?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
             self.assertEqual(len(looked), 1, "the library has the last word")
@@ -2442,8 +2443,8 @@ class BotTests(Here):
         kind, words, hidden = go(FRIEND, "2,2", "The *Soup* Bay")
         self.assertFalse(hidden)
         self.assertIn(r"\*Soup\* Bay", words)
-        self.assertIn("1 of 35", words)
-        self.assertEqual(go(FRIEND, "2,1", "Second"), ("send_message", island.WENT, True))
+        self.assertIn("1 field has been seen, and 34 are still white.", words)
+        self.assertEqual(go(FRIEND, "2,1", "Second"), ("send_message", bot.island.may_go(9, FRIEND, day), True))
         self.assertEqual(go(OWNER, "2,2", "Mine"), ("send_message", island.TAKEN, True))
         self.assertEqual(go(OWNER, "9,9", "Mine"), ("send_message", island.TAKEN, True))
         self.assertIn("you can see", go(OWNER, "2,1", "Tea Hill")[1])
@@ -4511,13 +4512,96 @@ class BotTests(Here):
         self.assertIn(said[0].split("\n")[0], [each.format(who="name1", year=2027) for each in year.MINE])
         self.assertFalse([each for text in ("tell me a joke", "happy new year") for each in self.in_garden(text, OWNER) if each.split("\n")[0] in {line.format(who=who, year=2027) for line in (*year.THERE, *year.MINE) for who in ("my person", "name1")}])
 
+    def test_an_island_for_real_people(self):
+        self.january(datetime(2027, 1, 2, 21))
+        kept, day = self.bot.island, date(2027, 1, 2)
+        self.say(f"!approve {OTHER}")
+        self.bot.knocks.welcomed.add(OTHER)
+        self.assertEqual(kept.discover(9, FRIEND, "2,2", "Soup Bay", day)[0], "")
+        for field in kept.white(9):
+            self.assertIn(kept.from_where(9, field), (kept.at(9)["fields"]["2,2"]["sign"], "🏕️"))
+        why, new = kept.discover(9, OTHER, "2,1", "soup bay", day)
+        self.assertEqual((why, new), (island.TWICE.format(name="soup bay"), None), "no two places with one name")
+        done, call = self.pressing(OTHER, "island:way", ["2,1"])
+        asyncio.run(self.bot.on_interaction(call))
+        refused, sent = self.pressing(OTHER)
+        with mock.patch("slowly.whisper", mock.AsyncMock()) as told:
+            for name in ("https://a.b", "Soup Bay"):
+                asyncio.run(done[0][1].then(sent, name))
+                [menu] = told.call_args.kwargs["view"].children
+                self.assertEqual(menu.custom_id, "island:way", "Discord does not take the same line of a list twice")
+                self.assertTrue(all(each.emoji for each in menu.options))
+        self.assertIn("1 field north of the camp", self.in_garden("where is Soup Bay?")[0])
+        self.assertIn("gave the name", self.in_garden("rename Soup Bay to Mud", OTHER)[0])
+        self.assertIn("not go onto a map", self.in_garden("rename Soup Bay to fat Tom")[0])
+        self.assertIn("**Tea Bay**", self.in_garden("rename Soup Bay to Tea Bay")[0])
+        for text in ("go north", "i want to go east of tea bay"):
+            self.assertIn("Our island", self.in_garden(text)[0], text)
+        self.assertIn("our island, with 1 of 35", self.in_garden("what is still open?")[0])
+        self.assertEqual(self.asked, [])
+        for text in ("where is Paris?", "go north by train and tell me what you see there", "rename my cat to Tom"):
+            self.assertFalse(island.GOES.fullmatch(text), text)
+            self.assertNotIn("Our island", self.in_garden(text)[0], text)
+
+    def test_a_quiet_evening(self):
+        looked = []
+        self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: looked.append(question) or [])
+        self.says = "That sounds good."
+        for text in ("i just got home", "my cat is on the sofa", "she is called Pepper", "the noodles are ready"):
+            self.assertEqual(self.in_garden(text), [self.says], text)
+        self.assertEqual(looked, [], "talk is nothing for a library")
+        self.assertNotIn("Pepper", self.bot.day.games(5, time.time()), "and nothing for a diary")
+        self.in_garden("it was a long walk")
+        self.in_garden("what is my cat called?")
+        rules = self.asked[-1][2]
+        self.assertIn(play.RECALL, rules)
+        self.assertIn("- she is called Pepper", rules, "she knows more than the last two lines")
+        self.assertEqual(looked, [])
+        self.assertEqual(self.in_garden("what should my sister name the cafe?"), [self.says], "where no page helps, she thinks for herself")
+        self.assertTrue(looked)
+        self.says = "BOOKS"
+        self.assertIn(self.in_garden("what should my sister name the cafe?")[0], play.NOT_KNOWN)
+        self.assertEqual(play.banter_in("Books", "Kai"), "")
+        self.says = "Hm."
+        self.say(f"!approve {OTHER}")
+        asked = len(self.asked)
+        self.in_garden("my cat is on the chair", OTHER)
+        self.assertGreater(len(self.asked), asked)
+        self.assertNotIn("Pepper", self.asked[-1][2], "nobody hears what another one told her")
+        lately = self.bot.lately
+        self.assertEqual(lately.earlier(5, FRIEND, time.time() + feelings.EVENING), [])
+        for number in range(60):
+            lately.answered(5, FRIEND, "x" * 199, "Hm.", "Kai", time.time())
+        self.assertLessEqual(sum(map(len, lately.earlier(5, FRIEND, time.time()))), 2500)
+        self.in_garden("forget me")
+        self.assertFalse([key for key in lately.said if key[1] == FRIEND and lately.earlier(*key, time.time())])
+        self.assertEqual(play.banter_in("You had 2 pieces.", "Kai", "i ate 2 pieces"), "You had 2 pieces.")
+        self.assertEqual(play.banter_in("Sharks have 300 teeth.", "Kai", "i ate 2 pieces"), "")
+        self.assertEqual(play.banter_in('"Bom dia", they say.', "Kai"), '"Bom dia", they say.')
+
+    def test_what_she_writes_does_not_repeat_itself(self):
+        slips = [year.slip(9, number, 2027) for number in range(10)]
+        self.assertEqual(len({each.split("\n")[0] for each in slips}), 10, "ten friends, ten kinds of luck")
+        self.assertEqual(slips, [year.slip(9, number, 2027) for number in range(10)])
+        good = "The goose keeps the keys now and lends them out on Sundays, for a biscuit. The boat has become a penguin and floats a little lower."
+        letter = year.letter_in(f"{good} You were ill in spring.", ["Tom"])
+        self.assertTrue(letter.startswith(good))
+        self.assertNotIn("ill", letter.split())
+        self.assertIn(letter.removeprefix(good).strip(), year.ENDS)
+        self.assertEqual(year.letter_in("The goose is fine now. You were ill in spring, and it was a long and heavy time for the two of you.", []), "", "too little is left")
+        self.assertIn(story.twist_in("Sakura here. Two short sentences, then the turn."), story.HER_TWISTS)
+        self.assertIn(story.twist_in(""), story.HER_TWISTS)
+        self.assertEqual(story.twist_in("The door asked whether he could come back later."), "The door asked whether he could come back later.")
+        for turn in story.TURNS:
+            self.assertIn(turn, story.TWIST.format(turn=turn))
+
     def test_a_slip_on_new_years_day(self):
         at = self.night()
         at(1, 9)
         self.assertIn("my slip", self.in_garden("happy new year")[0], "how they hear of it")
         first = self.in_garden("my slip")[0]
         self.assertIn("4 more of you", first)
-        self.assertIn(year.slip(9, FRIEND, 2027), first)
+        self.assertIn(year.slip(9, 0, 2027), first)
         self.assertIn("does not bargain", self.in_garden("draw me a slip please")[0])
         self.assertIn("4 more of you", self.in_garden("my slip")[0], "twice is once")
         self.assertIn("3 more of you", self.in_garden("my new year slip", OTHER)[0])
@@ -5703,7 +5787,8 @@ class SmallThingsTests(Here):
         self.assertEqual(len({each["sign"] for each in kept.at(1)["fields"].values()}), steps + 1, "each oddity once")
         last = day + timedelta(days=(steps - 1) // 2)
         self.assertLess(len(kept.show(1)), 1900)
-        self.assertEqual(kept.may_go(1, 7, last), island.WAITS)
+        midnight = int(datetime.combine(last + timedelta(days=1), datetime.min.time()).timestamp())
+        self.assertIn(f"<t:{midnight}:f>", kept.may_go(1, 7, last))
         kept.begins_again(1, last)
         self.assertEqual(kept.at(1)["number"], 1)
         kept.begins_again(1, last + timedelta(days=1))

@@ -2,7 +2,7 @@
 
 import random
 import re
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from brain import Kept
@@ -10,6 +10,9 @@ from brain import Kept
 WIDE, HIGH, LONGEST = 6, 6, 32  # fields, and letters of a name
 START = "2,3"
 ASKED = re.compile(r"\W*(?:please )?(?:(?:show(?: me| us)?|open|explore|visit|discover|let'?s (?:explore|discover|see|visit)|where is|how is|can (?:i|we) (?:see|explore)) )?(?:(?:the |our )?map of (?:the|our) island|(?:the|our) island(?: map)?)(?: doing)?(?: please| today| again)*\W*", re.I)
+GOES = re.compile(r"\W*(?:please )?(?:(?:can|may|let) (?:i|me|us) |(?:i|we) (?:want to |would like to |will )?|i'?ll |let'?s )?(?:go|walk|head|travel|sail)(?: one field)?(?: to the)? (?:north|south|east|west)(?: (?:of|from) .{1,40}?)?(?: please| today| now)?\W*", re.I)
+WHERE = re.compile(r"\W*where(?: is|'?s) (?P<name>.{2,40}?)(?: on (?:the|our) (?:island|map))?\W*", re.I)
+RENAME = re.compile(r"\W*(?:please )?rename (?P<name>.+?) (?:to|into|as) (?P<new>.+?)\W*", re.I)
 FORGET = re.compile(r"\W*(?:please )?(?:forget|delete|remove|take away) the name (?P<name>.+?)(?: (?:on|from) (?:the|our) (?:island|map))?(?: please)?\W*", re.I)
 FOUND = {  # what stands on a field: its sign, what it is, and what is odd about it. Each comes once on an island
     "🌲": ("a forest", "The trees lean a little towards whoever tells the truth."), "⛰️": ("a mountain", "It is higher on Mondays."), "🏖️": ("a beach", "The footprints here were here before you."), "🌋": ("a small volcano", "It only smokes after dinner."),
@@ -24,10 +27,11 @@ FOUND = {  # what stands on a field: its sign, what it is, and what is odd about
 }
 SHORE = "🏕️"
 SETS_OUT = "Which way? You go one field today. What is there, nobody knows yet."
-WENT = "You have walked far enough for one day. Put your feet up: tomorrow there is more island. 🥾"
+WENT = "You have walked far enough for one day. Put your feet up: you can go on <t:{at}:R>. 🥾"
 WHOLE = "🎉 **That was the last white spot.** The island is whole: {many} places, found by {people} of you, and not one of them would have a name without you. Tomorrow there may be another island on the horizon."
-WAITS = "The map is finished. Another island shows itself tomorrow at the earliest."
-TAKEN = "Somebody was there a moment before you. Look at the map again, there is more to find."
+WAITS = "The map is finished. Another island shows itself after <t:{at}:f>."
+TAKEN = "Somebody was there a moment before you. There is more to find: choose again."
+TWICE = "There is a “{name}” on the map already, and then nobody finds the way. What else could it be called?"
 NOT_A_NAME = "That will not go onto a map. A name has 2 to 32 letters, no link, and nothing about looks, origin or faith."
 
 
@@ -72,6 +76,12 @@ class Island(Kept):
                     found[new] = f"{where} of {self.called(fields[field])}"
         return found
 
+    def from_where(self, place: int, new: str) -> str:
+        """The sign of the field that a white one is named after in `white`."""
+        fields, (column, row) = self.at(place)["fields"], spot(new)
+        beside = [field for field in (f"{column},{row + 1}", f"{column - 1},{row}", f"{column},{row - 1}", f"{column + 1},{row}") if field in fields]
+        return fields[next(field for field in fields if field in beside)]["sign"]
+
     @staticmethod
     def called(field: dict[str, Any]) -> str:
         return field["name"] or ("the camp" if field["sign"] == SHORE else f"{FOUND[field['sign']][0]} without a name")
@@ -86,7 +96,8 @@ class Island(Kept):
     def may_go(self, place: int, who: int, today: date) -> str:
         """Why not, or nothing."""
         one = self.at(place)
-        return WAITS if one["whole"] else WENT if one["went"].get(str(who)) == today.isoformat() else ""
+        at = int(datetime.combine(today + timedelta(days=1), datetime.min.time()).timestamp())  # her midnight: where they live it may be noon
+        return WAITS.format(at=at) if one["whole"] else WENT.format(at=at) if one["went"].get(str(who)) == today.isoformat() else ""
 
     def discover(self, place: int, who: int, field: str, name: str, today: date) -> tuple[str, dict[str, Any] | None]:
         """What went wrong, or the new field."""
@@ -95,17 +106,41 @@ class Island(Kept):
             return why, None
         if field not in self.white(place):
             return TAKEN, None
+        if self.named(place, name):
+            return TWICE.format(name=name), None
         new = {"who": who, "name": name, "sign": self.sign(place, field)}
         fields = {**one["fields"], field: new}
         went = {**{each: day for each, day in one["went"].items() if day == today.isoformat()}, str(who): today.isoformat()}
         self.change(place, fields=fields, went=went, whole=today.isoformat() if len(fields) == WIDE * HIGH else "")
         return "", new
 
+    def named(self, place: int, name: str) -> str:
+        """The field with this name, or nothing."""
+        return next((field for field, each in self.at(place)["fields"].items() if each["name"] and each["name"].lower() == name.strip(" \"“”'").lower()), "")
+
+    def rename(self, place: int, name: str, new: str, who: int) -> bool | None:
+        """A slip of the pen is put right by the one who made it. None when there is no such place."""
+        if not (field := self.named(place, name)):
+            return None
+        fields = self.at(place)["fields"]
+        if fields[field]["who"] != who:
+            return False
+        self.change(place, fields={**fields, field: {**fields[field], "name": new}})
+        return True
+
+    def about(self, place: int, name: str, clean: Any = str) -> str:
+        """ "Where is Soup Bay?" Empty when there is no such place."""
+        if not (field := self.named(place, name)):
+            return ""
+        (column, row), camp, one = spot(field), spot(START), self.at(place)["fields"][field]
+        way = " and ".join(f"{abs(many)} {'field' if abs(many) == 1 else 'fields'} {there if many > 0 else back}" for many, there, back in ((row - camp[1], "south", "north"), (column - camp[0], "east", "west")) if many)
+        what, odd = FOUND[one["sign"]]
+        return f"{one['sign']} **{clean(one['name'])}** is {what}, {way} of the camp on our island. {odd}"
+
     def unname(self, place: int, name: str, who: int, called: str, owner: int) -> bool | None:
         """Takes a name off the map: for who gave it, for whoever is meant by it, and for the owner. None when there is no such place."""
         one = self.at(place)
-        field = next((field for field, each in one["fields"].items() if each["name"] and each["name"].lower() == name.strip(" \"“”'").lower()), None)
-        if field is None:
+        if not (field := self.named(place, name)):
             return None
         meant = len(called) > 1 and re.search(rf"(?<!\w){re.escape(called)}(?!\w)", one["fields"][field]["name"], re.I)
         if who not in (one["fields"][field]["who"], owner) and not meant:
@@ -133,7 +168,8 @@ class Island(Kept):
         many, all_of_them = len(one["fields"]) - 1, WIDE * HIGH - 1
         new = [f"{each['sign']} **{clean(self.called(each))}**" + (f", <@{each['who']}>" if each["who"] else "") for each in list(one["fields"].values())[1:][-5:][::-1]]
         head = f"🗺️ **Our island**{'' if one['number'] == 1 else ', number ' + str(one['number'])}"
-        words = "White is what nobody has seen yet. Each of you may go one field a day, and give it a name." if not many else f"{many} of {all_of_them} fields have been seen." if many < all_of_them else "It is whole. Another one may show itself tomorrow."
+        have = "field has" if many == 1 else "fields have"
+        words = "White is what nobody has seen yet. Each of you may go one field a day, and give it a name." if not many else f"{many} {have} been seen, and {all_of_them - many} are still white." if many < all_of_them else "It is whole. Another one may show itself tomorrow."
         return "\n".join([head, grid, words, *(["Found last:", *new] if new else [])])
 
     def book(self, place: int, clean: Any = str) -> str:

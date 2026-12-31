@@ -80,9 +80,9 @@ class NewYear:
         if not year.can_draw(now):
             return year.SLIPS_CLOSED.format(year=now.year + ((now.month, now.day) > (1, 1)))
         of, name = year.new_one(now), discord.utils.escape_markdown(guard.name(who.display_name))
-        many, new = self.bot.years.drew(place, now, who.id) if shared else (0, True)
+        number, many, new = self.bot.years.drew(place, now, who.id) if shared else (who.id, 0, True)
         head = f"🎋 A slip for {name}, {of}. " if new else f"🎋 The tree does not bargain, {name}. It is still this one: "
-        return f"{head}{year.slip(place, who.id, of)}" + (f"\n{year.ahead(place, of, many)}" if shared else "")
+        return f"{head}{year.slip(place, number, of)}" + (f"\n{year.ahead(place, of, many)}" if shared else "")
 
     def small_promise(self) -> tuple[str, Any]:
         if not year.can_wish(datetime.now()):

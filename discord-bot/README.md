@@ -37,7 +37,7 @@ For your account: under **Installation**, tick **User Install** and open the lin
 In a server, say "Sakura", tag her or reply to her. You can also write to her directly. `/help` shows what there is for you.
 
 - **Ask.** She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, and says where the answer is from. When she finds nothing, she says so.
-- **Talk.** An odd question like "bear or shark?" gets an opinion. When it sounds like real danger, she names people who can help. Questions about her person she does not answer.
+- **Talk.** Tell her about your day, and she listens, asks back, and for three hours knows what you told her: "what is my cat called?" In a talk she does not push games. An odd question like "bear or shark?" gets an opinion. When it sounds like real danger, she names people who can help. Questions about her person she does not answer.
 - **Speak.** Send her a voice message in a private chat, or as a reply to her: up to a minute, in English. She writes down what she heard, and the sound is deleted at once. With "vm" anywhere in a message she answers with her voice.
 - **Your data.** She remembers one thing that you like. "What do you know about me?" and "who can see what I write?" get a true answer, and "Sakura, forget me" deletes [what is yours](#what-she-keeps-and-for-how-long).
 - **Limits.** 30 questions an hour. When many write at once, each has one question in turn. A 👂 under your message means that she has heard it and is still busy with somebody else. After more than five messages in ten seconds she needs a moment. If she is stopped while you wait, she tells you to ask again.
@@ -53,7 +53,7 @@ Her answers to friends are checked first: no insults, no unknown links, none of 
 | "Sakura, water the tree", `/tree` | A server grows a cherry tree together, one watering a day from each of you, and after 24 it blooms. Now and then a locked box appears: each of you sees two of its four signs, so talk to each other |
 | "Sakura, where is the gnome?" | One of you hides Bertil. The others look once a day and learn how many steps away he is. Whoever finds him hides him next |
 | "Sakura, our picture", "Sakura, for our picture: a fox at night" | A picture made of stamps, one wish a day from each of you. After three wishes her person can have it painted for real |
-| "Sakura, the island" | Each of you discovers one field a day and names it. "Forget the name Soup Bay" takes one off |
+| "Sakura, the island" | Each of you discovers one field a day and names it. No two places have the same name. "Where is Soup Bay?" finds one, "rename Soup Bay to Tea Bay" puts your own right, "forget the name Soup Bay" takes one off |
 | "Sakura, my excuse: the bus was a swan", "Sakura, the excuse museum" | She hangs your excuses in a museum, but no real reason such as an illness |
 | "Sakura, for the jar: we laughed all evening", "Sakura, open the jar" | A jar of good moments. She reads one out when you ask, or on "a grey day". "Take that out of the jar" removes your last one |
 | "Sakura, year bingo", "Sakura, my guess: it snows in April" | After four guesses each of you gets a card. "It happened: the snow" ticks it off for all, and three in a row are a bingo. A guess about somebody needs their tag and their yes, and only they can say that it came true. "Take back my guess" takes it out. In the first week of January last year's game still counts beside the new one, and nothing can be ticked before its year has begun |

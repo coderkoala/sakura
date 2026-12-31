@@ -109,8 +109,8 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
             shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}{self.bot.came_true(who.id, 'story')}"]
             self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} wrote a line of our story.", [who], f"It was: “{lines[-1]['text'][:200]}”")
             if len(lines) < story.MOST_LINES and story.wants_twist(lines):
-                said, failed = await self.anywhere.quick(story.TWIST, story.so_far(lines))
-                lines = stories.add(here, 0, "Sakura", random.choice(story.HER_TWISTS) if failed else said)
+                said, failed = await self.anywhere.quick(story.TWIST.format(turn=random.choice(story.TURNS)), story.so_far(lines))
+                lines = stories.add(here, 0, "Sakura", story.twist_in("" if failed else said))
                 shown.append(f"🌸 {lines[-1]['text']}")
             await interaction.followup.send("\n".join(shown)[:2000], view=self.pen(), allowed_mentions=NOBODY)
             if len(lines) >= story.MOST_LINES:
@@ -358,7 +358,7 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
         await interaction.response.defer(thinking=True)
         found = None
         for _try in range(2):  # the first one may use their own words
-            answer, failed = await self.anywhere.quick(play.TITLE, "\n".join(f"{number}. {each}" for number, each in enumerate(seen, 1)))
+            answer, failed = await self.anywhere.quick(play.TITLE, "\n".join(f"{number}. {each}" for number, each in enumerate(seen, 1)) + play.forbidden(seen, whom.display_name))
             if failed or (found := play.title_in(answer, seen, whom.display_name)):
                 break
         if (newer := kept.titles.get(str(whom.id))) != old:  # they asked twice, and the other one was faster

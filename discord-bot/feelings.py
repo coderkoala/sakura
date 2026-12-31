@@ -5,6 +5,8 @@ import re
 from brain import Few
 from january import TENDER
 
+EVENING = 3 * 3600.0  # so long she knows what somebody told her in small talk
+TOLD = 40  # and so many of their lines, the older ones up to 2500 letters
 LASTS = 1800.0  # seconds that a sad moment counts, and that she knows what "it" was
 PAUSE = 8  # so many answers in a channel lie between two remarks about whose she is
 MOST = 200  # people and channels; the oldest go first
@@ -41,10 +43,11 @@ def soft(question: str) -> tuple[str, ...]:
 
 
 class Lately:
-    """For each person in each channel: the last two things they said to her, what she answered, and whether it was sad."""
+    """For each person in each channel: what they said to her this evening, what she answered to the last two, and whether it was sad."""
 
     def __init__(self) -> None:
-        self.said: dict[tuple[int, int], list[tuple[float, str, str]]] = {}
+        self.said: dict[tuple[int, int], list[tuple[float, str, str, bool]]] = {}  # the last one: whether it was talk, and nothing for a book
+        self.looked_up: set[tuple[int, int]] = set()  # whose question just went to the library
         self.sad: dict[tuple[int, int], tuple[float, bool]] = {}  # until when, and whether a laugh ends it
         self.since: dict[int, int] = Few()  # answers in a channel since she last said whose she is
 
@@ -62,9 +65,10 @@ class Lately:
         return self.sad.get((channel, who), (0.0, False))[0] > now
 
     def answered(self, channel: int, who: int, question: str, answer: str, owner: str, now: float) -> None:
-        key, new = (channel, who), (now, " ".join(question.split())[:200], " ".join(answer.split())[:200])
+        key, new = (channel, who), (now, " ".join(question.split())[:200], " ".join(answer.split())[:200], (channel, who) not in self.looked_up)
+        self.looked_up.discard(key)
         kept = self.said.pop(key, [])
-        self.said[key] = [*kept, new][-2:]
+        self.said[key] = [*kept, new][-TOLD:]
         whose = WHOSE.search(answer) or re.search(rf"\b{re.escape(owner)}\b", answer, re.I)
         self.since[channel] = 0 if whose else self.since.get(channel, 0) + 1
         for old in list(self.said)[:-MOST]:
@@ -72,7 +76,22 @@ class Lately:
         self.sad = {each: one for each, one in self.sad.items() if one[0] > now}
 
     def before(self, channel: int, who: int, now: float) -> list[tuple[str, str]]:
-        return [(question, answer) for at, question, answer in self.said.get((channel, who), ()) if now - at < LASTS]
+        return [(question, answer) for at, question, answer, _talk in self.said.get((channel, who), ())[-2:] if now - at < LASTS]
+
+    def earlier(self, channel: int, who: int, now: float) -> list[str]:
+        """What they told her before that, in their words."""
+        lines = [question for at, question, _answer, talk in self.said.get((channel, who), ())[:-2] if talk and now - at < EVENING]
+        while sum(map(len, lines)) > 2500:
+            lines.pop(0)
+        return lines
+
+    def talked_last(self, channel: int, who: int) -> bool:
+        """Whether their last line was talk, and never went to the library."""
+        return bool(kept := self.said.get((channel, who))) and kept[-1][3]
+
+    def talks(self, channel: int, who: int, now: float) -> int:
+        """How many of their last three lines were talk. More than none: somebody sits here and chats."""
+        return sum(talk and now - at < LASTS for at, _question, _answer, talk in self.said.get((channel, who), ())[-3:])
 
     def may_say_whose(self, channel: int) -> bool:
         return channel not in self.since or self.since[channel] >= PAUSE
