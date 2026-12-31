@@ -1422,6 +1422,16 @@ def log_meant(text: str, here: Path) -> str:
     return f"Sakura: the user stands in the project {top.name}, and its newest log is {max(logs)[1]}. Unless another one is named, look there with log.check, then answer. When an address or a port is refused, look at what listens there too." if logs else ""
 
 
+BACK_AGAIN = re.compile(r"\b(?:get|have|bring|put|want|give me|need) (?:it|that|this|them|those|the \w+(?: \w+)?) back\b|\bi did(?: still)? (?:want|need) (?:it|that|this|them|those|the)\b|\b(?:that|this|it) was (?:a mistake|wrong|not what i (?:wanted|meant))\b", re.I)
+
+
+def back_meant(text: str, last: dict[str, Any] | None, now: datetime) -> str:
+    """ "Can I get it back?" just after a change. Her own undo does that exactly, and a model reaches for the shell."""
+    if not last or not BACK_AGAIN.search(text) or (now - datetime.fromisoformat(last["created_at"])).total_seconds() > 3600:
+        return ""
+    return f"Sakura: the last change was this one: {last['summary']}. When the user wants that one back, call undo.last now: it puts everything back exactly as it was. No shell, and no question first, because it asks by itself."
+
+
 def protected_meant(text: str, here: Path) -> str:
     """A file with keys that was named. The search leaves it out, and then a model says that it does not exist."""
     named = [each for each in dict.fromkeys(re.findall(r"(?<!\S)[\w./~-]*\.[\w.-]*\w", text)) if is_sensitive_path(each) and resolve_path(each, str(here)).is_file()]

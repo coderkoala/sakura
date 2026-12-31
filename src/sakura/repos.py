@@ -30,9 +30,13 @@ KINDS_OF_CHANGE = (("feat", "New"), ("fix", "Fixed"), ("perf", "Faster"), ("docs
 
 
 def git(ctx: Any, root: Path, *args: str, most: int = 65536) -> str | None:
+    return plain_git(root, ctx.env, *args, most=most, cancel=ctx.cancel_token)
+
+
+def plain_git(root: Path, env: dict[str, str], *args: str, most: int = 65536, cancel: Any = None) -> str | None:
     # A repository may name programs to run in its configuration. None of them is wanted for looking.
-    env = {**ctx.env, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
-    code, out, _ = _git(root, env, ctx.cancel_token, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false", *args, timeout_s=15.0, most=most)
+    env = {**env, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    code, out, _ = _git(root, env, cancel, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false", *args, timeout_s=15.0, most=most)
     return out if code == 0 else None
 
 
@@ -433,6 +437,53 @@ def _tidy_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     return VerificationResult(not left and not output["kept"], "the branches are gone" if not left and not output["kept"] else f"still there: {', '.join([*left, *output['kept']])}")
 
 
+def _last_commit(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    """The commit to take back, or why it stays. One that others may have is not taken back."""
+    try:
+        root, _ = find_repo(ctx, args.get("repo"))
+    except RecordError as exc:
+        raise CapabilityError(str(exc)) from exc
+    branch = (git(ctx, root, "branch", "--show-current") or "").strip()
+    commit, _, rest = (git(ctx, root, "log", "-1", "--format=%H%x09%P%x09%s") or "").strip().partition("\t")
+    parents, _, subject = rest.partition("\t")
+    if not commit:
+        raise CapabilityError(f"{root.name} has no commit yet")
+    if not branch:
+        raise CapabilityError(f"{root.name} is on no branch right now, so there is no last commit to take back")
+    folder = Path((git(ctx, root, "rev-parse", "--absolute-git-dir") or "").strip())
+    if any((folder / each).exists() for each in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")):
+        raise CapabilityError(f"a merge or rebase is not finished in {root.name}. Finish that first")
+    if len(parents.split()) != 1:
+        raise CapabilityError(f"\"{subject}\" is {'a merge' if parents else 'the first commit'}, and that is not taken back here")
+    there = git(ctx, root, "for-each-ref", "--contains", commit, "--format=%(refname:short)", "refs/remotes", "refs/tags")
+    if there is None:
+        raise CapabilityError(f"it could not be seen whether \"{subject}\" was pushed, so it stays")
+    if places := _lines(there):
+        raise CapabilityError(f"\"{subject}\" is in {places[0]} already, so others may have it. A commit that reverses it is the way: git revert {commit[:9]}")
+    files = _lines(git(ctx, root, "diff", "--no-ext-diff", "--name-only", parents, commit))
+    return {"path": str(root), "branch": branch, "commit": commit, "before": parents, "subject": subject, "files": len(files)}
+
+
+def _uncommit_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    last = _last_commit(args, ctx)
+    return {"mutates": True, "effect": f"take back the last commit on {last['branch']} of {last['path']}: \"{last['subject']}\" ({last['commit'][:9]}, {last['files']} file{'' if last['files'] == 1 else 's'}). The files stay as they are"}
+
+
+def _uncommit_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    last = _last_commit(args, ctx)
+    # Only the branch moves, and only while it still points to the commit that was approved. Files and index are not touched.
+    if git(ctx, Path(last["path"]), "update-ref", "-m", "sakura: last commit taken back", f"refs/heads/{last['branch']}", last["before"], last["commit"]) is None:
+        raise CapabilityError("git did not move the branch, so the commit is still there")
+    back = {"kind": "branch", "path": last["path"], "branch": last["branch"], "from": last["before"], "to": last["commit"]}
+    told = {("now_at" if key == "before" else "taken_back" if key == "commit" else key): value for key, value in last.items()}
+    return {**told, "to_get_it_back": "the user says: undo that, as long as nothing new was committed", "_undo": [back], "_undo_summary": f"take back the commit \"{last['subject']}\""}
+
+
+def _uncommit_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
+    now = (git(ctx, Path(output["path"]), "rev-parse", f"refs/heads/{output['branch']}") or "").strip()
+    return VerificationResult(now == output["now_at"], "the branch is at the commit before" if now == output["now_at"] else "the branch is somewhere else")
+
+
 def _to_follow(args: dict[str, Any], ctx: CapabilityContext) -> tuple[str, Path]:
     if ctx.records is None:
         raise CapabilityError("your local records are not available here")
@@ -499,6 +550,11 @@ def repo_capabilities() -> list[Capability]:
                    preview_fn=lambda args, ctx: {"mutates": True, "effect": "keep an eye on the repository {} in {}".format(*_to_follow(args, ctx))}, run_fn=_follow_run,
                    verify_fn=lambda ctx, args, output: VerificationResult(ctx.records.get(output["id"])["fields"]["path"] == output["path"], "it is written down"),
                    answer_fn=lambda ctx, args, output: f"I keep an eye on {output['name']} now. Ask: how are my repos?", phrases=("watch my repository", "keep an eye on", "add my repo", "track this repository"), timeout_s=20.0, on_shelf=True, log_fn=_quiet),
+        Capability(id="repos.uncommit", description="Take back the last commit of a git repository; its changes stay in the files, ready to be committed again. For \"undo my last commit\". Not for one that was pushed.", args=which,
+                   risk=frozenset({"modify"}), permission="move a branch back by one commit that was not pushed", idempotency="not safe to repeat: the next one would be taken back", rollback="git reset --soft COMMIT, with the commit from the preview",
+                   preview_fn=_uncommit_preview, run_fn=_uncommit_run, verify_fn=_uncommit_verify, binding_fn=lambda args, ctx: "{path}|{branch}|{commit}".format(**_last_commit(args, ctx)),
+                   answer_fn=lambda ctx, given, output: f"\"{output['subject']}\" is taken back. Its changes are still there, ready to be committed again. To get the commit back, say: undo that",
+                   phrases=("undo my last commit", "take back the last commit", "uncommit", "git reset", "undo the commit"), timeout_s=30.0, on_shelf=True, always_approval=True, log_fn=_quiet),
         Capability(id="repos.tidy", description="Delete local git branches whose commits are all in the main branch.", args=which, risk=frozenset({"modify", "destructive"}),
                    permission="delete finished branches in one repository", idempotency="not safe to repeat", rollback="git branch NAME COMMIT, with the commits from the preview",
                    preview_fn=_tidy_preview, run_fn=_tidy_run, verify_fn=_tidy_verify, binding_fn=lambda args, ctx: "|".join(f"{name}:{commit}" for name, commit in sorted(_chosen(ctx, args)[1].items())),

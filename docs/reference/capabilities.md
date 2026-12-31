@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 282 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 283 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -467,6 +467,7 @@ An argument with `*` is needed.
 | `repos.review` | This branch before a review: size, files without tests, leftovers. | `repo` | read | no |
 | `repos.test` | Run the tests of a git repository and say which fail and why. On a copy, in a sandbox without a network; needs no approval. For this always better than a shell command. | `repo` | read | no |
 | `repos.tidy` | Delete local git branches whose commits are all in the main branch. | `repo` | destructive, modify | always |
+| `repos.uncommit` | Take back the last commit of a git repository; its changes stay in the files, ready to be committed again. For "undo my last commit". Not for one that was pushed. | `repo` | modify | always |
 | `repos.week` | Your own commits of the last days, in the repositories you named and those in your code folders. | `days` | read | no |
 
 ## review

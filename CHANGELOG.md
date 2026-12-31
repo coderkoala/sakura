@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Undo my last commit" takes it back after a yes (`repos.uncommit`). The changes stay in your files. "Undo that" brings the commit back, as long as nothing new was committed. A commit that was pushed or tagged stays, and so do merges.
 - Read aloud, signs and units are words: "about 6 to 7 milliamperes", "24 euros", "20 kilometres an hour". Telephone numbers come digit by digit, and a commit's number stays on the screen.
 - "Can I afford a phone for 40000 rupees?" is worked out: the price, what you have, and what is due in the next 30 days (`money.afford`). When Sakura does not know how much you have, she asks.
 - Sakura draws nothing sexual, and no real person without a portrait of theirs that you trained.

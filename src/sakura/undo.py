@@ -31,7 +31,7 @@ from .db import utc_now
 from .privacy import create_private_folders, write_private_text
 from .verify import VerificationResult
 
-ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore", "row"})
+ACTION_KINDS = frozenset({"move", "trash", "restore_trash", "file_restore", "row", "branch"})
 # Tables with what the owner keeps. Each has a column `id`.
 KEPT = ("jobs", "memories", "contacts", "expenses", "captures", "records", "record_log", "goals", "renewals", "wellbeing_checkins", "commitments", "waiting_items", "drafts", "voice_memos")
 NO_UNDO = "undo.none"  # in session_state: the newest change that cannot be taken back
@@ -126,6 +126,20 @@ def forget_gone(conn: Any) -> None:
         conn.commit()
     except (sqlite3.DatabaseError, ValueError):
         pass
+
+
+def _tip(action: dict[str, Any], env: dict[str, str]) -> str | None:
+    from .repos import plain_git
+    return (plain_git(Path(action["path"]), env, "rev-parse", "--verify", "--quiet", f"refs/heads/{action['branch']}") or "").strip() or None
+
+
+def _move_branch(action: dict[str, Any], env: dict[str, str]) -> None:
+    """Only the pointer of the branch moves, and only from where it was left. Files and index are not touched."""
+    from .repos import plain_git
+    if _tip(action, env) != action["from"]:
+        raise ChangedSince(f"the branch {action['branch']} has moved since then")
+    if plain_git(Path(action["path"]), env, "update-ref", "-m", "sakura: undone", f"refs/heads/{action['branch']}", action["to"], action["from"]) is None:
+        raise UndoError(f"git did not move the branch {action['branch']}")
 
 
 def _home(env: dict[str, str]) -> Path:
@@ -248,6 +262,9 @@ def apply_action(action: dict[str, Any], env: dict[str, str], conn: Any = None) 
         previous = _row_as_left(action, conn)
         _put_row(conn, action["table"], action["id"], action["before"])
         return {"kind": "row", "table": action["table"], "id": action["id"], "sha256": _print(action["before"]), "previous": previous}
+    if kind == "branch":
+        _move_branch(action, env)
+        return {key: action[key] for key in ("kind", "path", "branch", "from", "to")}
     if kind == "move":
         source = _absolute(action.get("from"), "from")
         target = _absolute(action.get("to"), "to")
@@ -313,6 +330,8 @@ def revert_action(result: dict[str, Any], env: dict[str, str], conn: Any = None)
     kind = result.get("kind")
     if kind == "row":
         _put_row(conn, result["table"], result["id"], result["previous"])
+    elif kind == "branch":
+        _move_branch({**result, "from": result["to"], "to": result["from"]}, env)
     elif kind == "move":
         apply_action({"kind": "move", "from": result["to"], "to": result["from"]}, env)
     elif kind == "trash":
@@ -340,6 +359,11 @@ def validate_actions(actions: Any) -> list[dict[str, Any]]:
                 raise UndoError("undo row has no table, id or fingerprint")
             if before is not None and not (isinstance(before, dict) and all(re.fullmatch(r"[a-z][a-z0-9_]*", str(name)) for name in before)):
                 raise UndoError("undo row has no plain columns")
+        elif kind == "branch":
+            if is_sensitive_path(_absolute(action.get("path"), "path")):
+                raise UndoError("refusing sensitive undo path")
+            if not re.fullmatch(r"[\w][^\s~^:?*\[\\]*", str(action.get("branch") or "")) or not all(re.fullmatch(r"[0-9a-f]{40,64}", str(action.get(key) or "")) for key in ("from", "to")):
+                raise UndoError("undo branch has no plain name or commits")
         elif kind == "move":
             for key in ("from", "to"):
                 path = _absolute(action.get(key), key)
@@ -515,7 +539,7 @@ def _undo_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     # Preflight every action before changing anything, so a missing path does not leave half an undo.
     try:
         for action in reversed(actions):
-            _preflight(action, store.db.conn)
+            _preflight(action, store.db.conn, ctx.env)
     except ChangedSince as exc:  # it will never fit again, and must not stand in the way of the ones before it
         store.mark_failed(record["id"], str(exc))
         raise CapabilityError(f"{record['summary']} cannot be taken back: {exc}. Nothing was changed") from exc
@@ -549,11 +573,14 @@ def _undo_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _preflight(action: dict[str, Any], conn: Any = None) -> None:
+def _preflight(action: dict[str, Any], conn: Any = None, env: dict[str, str] | None = None) -> None:
     kind = action["kind"]
     try:
         if kind == "row":
             _row_as_left(action, conn)
+        elif kind == "branch":
+            if _tip(action, env or {}) != action["from"]:
+                raise ChangedSince(f"the branch {action['branch']} has moved since then")
         elif kind == "move":
             source = _absolute(action.get("from"), "from")
             target = _absolute(action.get("to"), "to")
@@ -618,6 +645,9 @@ def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
             if kind == "row":
                 if result["table"] not in KEPT or _print(_row(store.db.conn, result["table"], result["id"])) != result["sha256"]:
                     return VerificationResult(False, "it is not as it was before")
+            elif kind == "branch":
+                if _tip(result, ctx.env) != result["to"]:
+                    return VerificationResult(False, "the branch is somewhere else")
             elif kind == "move":
                 source, target = Path(result["from"]), Path(result["to"])
                 if source.exists() or not target.exists() or is_sensitive_path(target):

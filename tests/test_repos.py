@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -13,7 +14,7 @@ from sakura.instant import answer_now
 from sakura import repos as r
 from sakura.capabilities import is_sensitive_path
 from sakura.opening import has_a_tool
-from sakura.said import log_meant, protected_meant
+from sakura.said import back_meant, log_meant, protected_meant
 from sakura.repos import review_lines, solved_before
 
 
@@ -227,6 +228,61 @@ class ReposCase(unittest.TestCase):
         self.git("branch", "later")
         self.assertNotEqual(self.app.executor.execute("repos.tidy", {"repo": "Atlas"}, approval_id=asked.approval_id).status, "succeeded")
         self.assertEqual(self.branches(), {"main", "done", "later"})
+
+    def test_the_last_commit_is_taken_back_and_the_changes_stay(self):
+        self.commit("b.py", "y = 2\n", "too early")
+        (self.repo / "a.py").write_text("x = 5\n")
+        asked = self.app.executor.execute("repos.uncommit", {"repo": "Atlas"}, actor="user", source="cli")
+        self.assertEqual(asked.status, "approval_required")
+        done = self.run_it("repos.uncommit", repo="Atlas")
+        self.assertEqual(done["subject"], "too early")
+        self.assertEqual(self.git("log", "--format=%s").split("\n")[0], "feat: first")
+        self.assertEqual(self.git("status", "--porcelain").splitlines(), [" M a.py", "A  b.py"])
+        self.run_it("undo.last")
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), done["taken_back"])
+        self.assertEqual(self.git("status", "--porcelain").splitlines(), [" M a.py"])
+
+    def test_wanting_it_back_points_to_her_own_undo(self):
+        now = datetime.now(timezone.utc)
+        last = {"summary": "take back the commit", "created_at": now.isoformat()}
+        for text in ("oh no, I did want that commit. Can I get it back?", "put that back", "that was a mistake", "I want the commit back"):
+            self.assertIn("undo.last", back_meant(text, last, now), text)
+        for text in ("what is uncommitted?", "when will Mina be back?", "call me back"):
+            self.assertEqual(back_meant(text, last, now), "", text)
+        self.assertEqual(back_meant("can I get it back?", None, now), "")
+        self.assertEqual(back_meant("can I get it back?", last, now + timedelta(hours=2)), "")
+
+    def test_a_commit_does_not_come_back_over_a_newer_one(self):
+        self.commit("b.py", "y = 2\n", "too early")
+        self.run_it("repos.uncommit", repo="Atlas")
+        self.git("commit", "-qm", "better words")
+        back = self.app.executor.execute("undo.last", {}, interactive_approver=lambda _payload: True)
+        self.assertIn("has moved since then", back.error or "")
+        self.assertEqual(self.git("log", "-1", "--format=%s").strip(), "better words")
+
+    def test_a_commit_that_others_may_have_stays(self):
+        def why():
+            return self.app.executor.execute("repos.uncommit", {"repo": "Atlas"}, interactive_approver=lambda _payload: True).error or ""
+        self.assertIn("first commit", why())
+        self.commit("b.py", "y = 2\n", "shared")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertIn("git revert", why())
+        self.git("switch", "-qc", "side")
+        self.commit("c.py", "z = 3\n", "on the side")
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "both", "side")
+        self.assertIn("a merge", why())
+        self.git("switch", "-q", "--detach")
+        self.assertIn("no branch", why())
+        self.assertEqual(self.git("log", "-1", "--format=%s").strip(), "both")
+
+    def test_a_yes_does_not_hold_for_the_next_commit(self):
+        self.commit("b.py", "y = 2\n", "one")
+        asked = self.app.executor.execute("repos.uncommit", {"repo": "Atlas"})
+        self.app.approvals.approve(asked.approval_id, self.app.approvals.get(asked.approval_id)["args_digest"])
+        self.commit("c.py", "z = 3\n", "two")
+        self.assertNotEqual(self.app.executor.execute("repos.uncommit", {"repo": "Atlas"}, approval_id=asked.approval_id).status, "succeeded")
+        self.assertEqual(self.git("log", "-1", "--format=%s").strip(), "two")
 
     def test_programs_named_by_a_repository_do_not_run(self):
         mark = self.tmp / "ran"

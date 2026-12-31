@@ -54,7 +54,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import date_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
+from .said import back_meant, date_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -969,6 +969,9 @@ class Planner:
                 papers_note = "\n\n".join(filter(None, (dated, papers_note)))
             if records is not None and (parts := parts_meant(text)):
                 papers_note = "\n\n".join(filter(None, (parts, papers_note)))
+            undoing = getattr(self.executor.context(), "undo_store", None) if local and piped is None and self._allows(session_runtime)("undo.last") else None
+            if undoing is not None and not undoing.newest_without() and (back := back_meant(text, undoing.latest_active(), now)):
+                papers_note = "\n\n".join(filter(None, (back, papers_note)))
             if local and piped is None and (keys := protected_meant(text, Path(os.getcwd()))):
                 papers_note = "\n\n".join(filter(None, (keys, papers_note)))
             if local and piped is None and self._allows(session_runtime)("log.check") and (log := log_meant(text, Path(os.getcwd()))):
