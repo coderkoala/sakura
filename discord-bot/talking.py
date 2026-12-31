@@ -20,6 +20,7 @@ import discord
 
 import canvas
 import crowd
+import deeper
 import distress
 import drawing
 import feelings
@@ -53,6 +54,7 @@ LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|ex
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
 VAGUE = re.compile(r"^\W*(?:something|anything)\b|\bknock\W*knock\b|^\W*(?:it|today)\b[^?]*$", re.I)  # "it is raining again" needs no page on rain, "tell me something nice" is no question about the city of Nice
+PASSAGE = re.compile(r"\b(?:the|my|these) passage(s?)\b", re.I)  # nobody but the model has seen any
 NOT_IN_IT = re.compile(r"(?!.*\d)\W*(?:the |my |these )?passages?\b[^.\n]{0,40}\b(?:do(?:es)? not|do(?:es)?n['’]t|never|no|nothing)\b", re.I | re.S)  # the friend has seen no passages. With a number in it, she has worked it out all the same
 CITED = re.compile(r"\s*(?:\((?:source|from)?\W*(?:source|wikipedia|medicine|travel|wikivoyage|repair|ifixit)\b[^()]*(?:\([^()]*\)[^()]*)*\)|\bsource: [^\n]*)\W*$", re.I)
 ABOUT_ME = re.compile(r"\W*(?:so )?what (?:do|did) (?:you|u) (?:know|remember|have|keep|write down|save)(?: down)? (?:about|of|on) me\W*|\W*(?:do|will) you (?:know anything|remember me|remember anything)(?: about me)?\W*", re.I)
@@ -719,20 +721,22 @@ class Talking:
                 return play.pick(play.GO_ON), ""
             if chats and not feelings.is_serious(english):  # "what should she call the cafe?" is for her, not for a shelf
                 if in_books and not SMALL_TALK.search(english) and not POINTS_BACK.search(english):  # a question for a book, and the book did not say
-                    return play.pick(play.NOT_IN_BOOKS), ""
+                    return f"{play.pick(play.NOT_IN_BOOKS)} {play.pick(play.ONCE_MORE_PLEASE)}", ""
                 self.lately.looked_up.discard(key)
                 return await self.banter(question, *key) or play.pick(play.NOT_KNOWN), ""
             self.missed[message.author.id] = self.missed.get(message.author.id, 0) + 1
-            if self.missed[message.author.id] % 3 == 0:
+            if self.missed[message.author.id] == 3:  # once: said every third time it sounds like a machine
                 return play.MISSED, ""
-            return await self.nothing(self.lately.may_say_whose(conversation) and not feelings.is_serious(english))
+            if feelings.is_serious(english):
+                return f"{play.pick(play.NOT_IN_BOOKS)} {play.pick(play.ONCE_MORE_PLEASE)}", ""
+            return await self.nothing(self.lately.may_say_whose(conversation))
         self.missed.pop(message.author.id, None)
         answer, words = take_gif(f"{play.UNPLUG}\n{answer}" if burns else answer)
         self.memory.add(conversation, said, answer)
         if not mine and answer not in (*guard.KIND, *guard.SECRET, *(each.format(owner=owner) for each in play.GUARDED)):  # those are from no book
             joke = "" if sad or feelings.is_serious(english) else self.friends.joke(message.author.id)
             answer = (CITED.sub("", answer) or answer) if source_of(answer, passages) else answer
-            answer += source_of(answer, passages) + (f"\n*{joke}*" if joke else "") + self.came_true(message.author.id, "ask")
+            answer += (f"\n{deeper.MAY_BE_OLD}" if in_books and deeper.CHANGES.search(english) else "") + source_of(answer, passages) + (f"\n*{joke}*" if joke else "") + self.came_true(message.author.id, "ask")
         return answer, await self.find_gif(words) if words else ""
 
     async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, key: tuple[int, int], who: str, mine: bool) -> str:
@@ -757,7 +761,11 @@ class Talking:
                 return play.pick(guard.KIND)
             told = guard.without_addresses(answer, together)
             answer = guard.without_gossip(told, owner, together) or (play.pick(play.GUARDED).format(owner=owner) if told else "")
-        return "" if not mine and (NOT_IN_IT.match(answer) or re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
+        if not mine and (NOT_IN_IT.match(answer) or re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)):
+            return ""
+        if not mine and (cut := re.match(r"[a-z]+ [^.!?\n]*[.!?]\s+(?=[A-Z])", answer)):  # its beginning went into her thoughts: "guess is that it began with kittens. Grown cats …"
+            answer = answer[cut.end():]
+        return answer if mine else PASSAGE.sub(lambda found: f"{'M' if found[0][0].isupper() else 'm'}y book{found[1]}", answer)
 
     def recap(self, channel: int, guild: Any = None) -> str:
         """ "What did we do tonight?": her own notes, word for word. The model needed ten seconds to say the same. When nothing happened in the last day, what her games know about the week."""
@@ -828,7 +836,7 @@ class Talking:
 
     async def nothing(self, whose: bool) -> tuple[str, str]:
         gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if whose and random.random() < 0.3 else ""
-        return play.pick(NOTHING_FOUND, whose).format(owner=self.settings.owner_name), gif
+        return f"{play.pick(NOTHING_FOUND, whose).format(owner=self.settings.owner_name)} {play.pick(play.OFFERS)}", gif
 
     async def look_up(self, question: str, before: list[dict[str, str]], guide: bool = False) -> list[str]:
         if self.library is None:

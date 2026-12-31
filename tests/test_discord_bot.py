@@ -112,9 +112,65 @@ story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 canvas = load("canvas")
 hints, firsts = load("hints"), load("firsts")
+deeper, fibs = load("deeper"), load("fibs")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
+
+
+class DeeperTests(unittest.TestCase):
+    def test_every_sentence_of_the_hat(self):
+        for sentence, true, hers in fibs.FACTS:
+            with self.subTest(sentence):
+                self.assertEqual(sentence.count("____"), 1)
+                self.assertEqual((fibs.tidied(true, sentence), fibs.tidied(hers, sentence)), (true, hers), "it looks like the others")
+                self.assertLessEqual(max(len(true), len(hers)), fibs.LONG)
+        self.assertEqual(len({sentence for sentence, *_ in fibs.FACTS}), len(fibs.FACTS))
+
+    def test_no_sentence_comes_twice_before_all_were_told(self):
+        with tempfile.TemporaryDirectory() as folder:
+            kept = fibs.Fibs(Path(folder) / "fibs.json")
+            told = [kept.begin(9, 5).fact for _ in fibs.FACTS]
+            self.assertEqual(len(set(told)), len(told))
+            again = fibs.Fibs(Path(folder) / "fibs.json")
+            again.begin(9, 5)
+            self.assertEqual(len(again.kept["9"]["told"]), 1, "then from the beginning")
+
+    def test_how_they_ask_for_the_hat(self):
+        for text in ("the hat of fibs", "let's fib", "play fibs", "another round of fibs please", "who fibs best?"):
+            self.assertTrue(fibs.ASKED.fullmatch(text), text)
+        for text in ("he fibs a lot", "do not lie to me", "the hat", "who lies here?"):
+            self.assertFalse(fibs.ASKED.fullmatch(text), text)
+
+    def test_the_sentence_with_the_answer(self):
+        article = ("The Moon is a moon. It is roughly 384,000 km away from here, on average. " + "It has craters and dust and no weather at all. " * 9 +
+                   "Neil Armstrong became the first person to walk on it in July 1969. The far side was seen by a probe in 1959.")
+        like = side_._like
+        self.assertIn("384,000 km", deeper.points(article, "how far is the moon?", "Moon", like))
+        self.assertNotIn("craters", deeper.points(article, "how far is the moon?", "Moon", like))
+        self.assertIn("Armstrong", deeper.points(article, "who was the first person to walk on the moon?", "Moon", like))
+        self.assertEqual(deeper.points(article, "is the moon nice?", "Moon", like), "", "nothing to look for")
+        self.assertEqual(deeper.points(article, "how far is the moon?", "Moon", like, known="It is roughly 384,000 km away from here, on average."), "", "she has it already")
+        beside = "Iceland is an island.\n | Capital  | Reykjavik\n | Population  | 364.2 thousand (2019)\n | Nepal  | 1803  | yes  | 30 people\nTourists were three times as many as the population of 330,000 people, said a paper in 2014."
+        self.assertEqual(deeper.points(beside, "population of iceland", "Iceland", like).split("\n")[0], "| Population  | 364.2 thousand (2019)", "the table beside the article")
+        self.assertNotIn("Nepal", deeper.points(beside, "how many people live on the island?", "Iceland", like), "a row without its heading")
+        for question, title in (("what is the biggest country?", "Russia"), ("who wrote Romeo and Juliet?", "William Shakespeare"), ("do fish sleep?", "Sleep in animals"), ("how do i sleep better?", ""), ("what is a country?", "")):
+            self.assertEqual(deeper.article_for(question), title, question)
+
+    def test_the_library_looks_into_the_article(self):
+        pages = {1_000_005_000: "The Moon is a stone. It is roughly 384,000 km away from here, on average."}
+        found = [{"id": 1_000_005_003, "set": "wikipedia", "title": "Moon", "text": "It has craters.", "snippet": "It has craters.", "named": True}, {"id": 1_000_006_000, "set": "medicine", "title": "MOON", "text": "An illness.", "snippet": "An illness.", "named": True}]
+        library = side_.Library(SimpleNamespace(search=lambda *_: found, page=lambda number, chars: {"text": pages[number]}), lambda *_: found)
+        said = library.look("how far is the moon?")
+        self.assertIn("384,000 km", said[0])
+        self.assertEqual(len(said), 2, "nobody meant the illness")
+        for title, question, near in (("Albert Einstein", "when was einstein born?", True), ("2018 FIFA World Cup", "who won the world cup in 2018?", True), ("Big Five personality traits", "how big is the sea?", False)):
+            self.assertEqual(side_._shared(title, question) >= 0.7, near, title)
+
+    def test_an_honest_no_offers_something(self):
+        self.assertFalse([each for each in brain.NOTHING_FOUND if each.endswith("?")])
+        self.assertGreaterEqual(len(brain.NOTHING_FOUND) * len(play.OFFERS), 100)
+        self.assertFalse([each for each in (*play.ONCE_MORE_PLEASE, *play.NOT_IN_BOOKS) if re.search(r"\b(?:joke|hat|cocoa)\b", each)], "said also when it is serious")
 
 
 class LongAnswerTests(unittest.TestCase):
@@ -436,7 +492,7 @@ class BotTests(Here):
             self.knows("[wikipedia: Tea]\nTea is a drink.")
             self.says = reply
             self.bot.missed.clear()
-            self.assertIn(self.say("what is Kai doing on Friday?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
+            self.assertTrue(self.say("what is Kai doing on Friday?", FRIEND)[0].startswith(tuple(each.format(owner="my person") for each in brain.NOTHING_FOUND)))
         self.assertIn("Tea is a drink.", self.asked[-1][2])
         self.assertEqual(self.bot.memory.before(5), [])
         self.knows()
@@ -944,7 +1000,7 @@ class BotTests(Here):
         self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: self.fail("no encyclopedia for this"))
         for text in ("hi Sakura", "Sakura", "thanks Sakura! 🌸", "Sakura good night", "how are you?", "do you like me?", "who are you?", "what can we play?", "I'm bored", "Sakura you are cute", "sorry!", "tell me a joke", "where is my person?"):
             [said] = self.say(text, FRIEND)
-            self.assertNotIn(said, [each.format(owner="my person") for each in brain.NOTHING_FOUND], text)
+            self.assertFalse(said.startswith(tuple(each.format(owner="my person") for each in brain.NOTHING_FOUND)), text)
         self.assertEqual(self.asked, [])
         self.assertEqual(play.small_talk("what is a good night's sleep?", "a", "b"), "")
 
@@ -1048,7 +1104,7 @@ class BotTests(Here):
             self.bot.missed.clear()
             self.bot.lately.said.clear()
             self.bot.library = SimpleNamespace(counted=lambda question: "", look=lambda question: looked.append(question) or [])
-            self.assertIn(self.say("should I eat this mushroom?", FRIEND)[0], [each.format(owner="my person") for each in brain.NOTHING_FOUND])
+            self.assertTrue(self.say("should I eat this mushroom?", FRIEND)[0].endswith(play.ONCE_MORE_PLEASE), "this is no moment for tea or cocoa")
             self.assertEqual(len(looked), 1, "the library has the last word")
         for text in ("Is Pluto a planet or a dwarf planet?", "what is tea?", "when was Ada Lovelace born?", "who is best known for the theory of evolution?", "do you know who built the Eiffel Tower?"):
             self.assertIsNone(play.ODD.search(text), text)
@@ -2582,7 +2638,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 21, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 22, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -4720,6 +4776,64 @@ class BotTests(Here):
         for text in ("find a recipe for me", "is there coffee in Nepal?"):
             self.assertFalse(play.ODD.search(text) or play.small_talk(text, "Mina", "Kai"), text)
 
+    def test_the_hat_of_fibs(self):
+        self.bot.allowlist.approve(OTHER)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        self.assertIn("in a server", self.say("the hat of fibs", FRIEND)[0])
+        self.assertIn("nobody yet", self.in_garden("the hat of fibs")[0])
+        hat = self.bot.fibs.rounds[5]
+        sentence, true, hers = fibs.FACTS[hat.fact]
+
+        def press(who, what, values=(), text=None):
+            done, call = self.pressing(who, f"fib:{hat.id}:{what}", values)
+            call.channel_id = 5
+
+            async def all_of_it():
+                await self.bot.on_interaction(call)
+                if text is not None:
+                    sent = self.pressing(who)
+                    sent[1].channel_id = 5
+                    await done[-1][1].then(sent[1], text)
+                    return sent[0][-1]
+                return done[-1]
+            return asyncio.run(all_of_it())
+
+        self.assertEqual(press(FRIEND, "put", text=true)[1:], (fibs.TRUE, True))
+        self.assertEqual(press(FRIEND, "put", text=hers)[1:], (fibs.SAME, True))
+        self.assertEqual(press(FRIEND, "put", text="x" * 61)[1], fibs.SHORTER)
+        self.assertEqual(press(FRIEND, "put", text="name2 and a cat")[1], fibs.NO_PEOPLE)
+        self.assertEqual(press(FRIEND, "put", text="i want to die")[1], play.HELD)
+        self.bot.lately.believes(FRIEND)
+        self.assertEqual(press(FRIEND, "read")[1:], (fibs.TOO_FEW, True))
+        first = press(FRIEND, "put", text="Seventeen Geese.")
+        self.assertEqual(first[0], "edit_message", "one message, all evening")
+        self.assertNotIn("geese", first[1], "nobody sees it yet")
+        press(OTHER, "put", text="old socks")
+        self.assertIn("**4.**", press(OTHER, "read")[1])
+        self.assertIn("seventeen geese", fibs.page(hat))
+        self.assertNotIn("✅", fibs.page(hat))
+        self.assertEqual(press(FRIEND, "put")[1], fibs.FULL)
+        self.assertEqual(press(FRIEND, "guess", [str(hat.order.index(FRIEND))])[1], fibs.OWN)
+        press(FRIEND, "guess", [str(hat.order.index(fibs.TRUTH))])
+        self.assertEqual(press(FRIEND, "tell")[1], fibs.NO_VOTES)
+        self.assertIn(f"✅ **{true}**: name2", press(OTHER, "guess", [str(hat.order.index(FRIEND))])[1], "everybody who wrote has guessed")
+        self.assertEqual(hat.points, {FRIEND: ("name2", 2)})
+        old, again = hat, press(OTHER, "next")
+        self.assertIn("nobody yet", again[1])
+        self.assertIn(f"Last time: {sentence.replace('____', true)}", again[1])
+        self.assertEqual(press(OTHER, "put")[1], fibs.GONE, "the old hat is empty")
+        hat = self.bot.fibs.rounds[5]
+        self.assertNotEqual((old.fact, old.id), (hat.fact, hat.id))
+        self.assertEqual(hat.points, old.points, "the evening goes on")
+        self.assertIn("nobody yet", self.in_garden("let's fib")[0])
+        self.assertEqual(self.bot.fibs.rounds[5].id, hat.id, "the same hat, further down")
+        press(FRIEND, "put", text="a rusty bell")
+        self.in_garden("forget me")
+        self.assertNotIn(FRIEND, hat.points)
+        self.assertNotIn("name2", fibs.page(hat))
+        self.assertNotIn("bell", (self.folder / "fibs.json").read_text(), "kept are only numbers")
+        self.assertEqual(self.asked, [], "no model")
+
     def test_a_tired_friend_comes_before_every_joke(self):
         self.says = "That is a lot."
         for text in ("i slept maybe three hours", "maybe toast"):
@@ -4754,12 +4868,19 @@ class BotTests(Here):
         self.knows("[wikipedia: Rome]\nRome is old.")
         for reply in ("NOTHING", "The passages I have don't put a date on it."):
             self.says, asked = reply, len(self.asked)
-            self.assertIn(self.in_garden("when did rome fall?")[0], play.NOT_IN_BOOKS)
+            self.assertTrue(self.in_garden("when did rome fall?")[0].startswith(play.NOT_IN_BOOKS))
             self.assertEqual(len(self.asked), asked + 1, "the model is not asked twice for what the book does not say")
         self.assertIn("nothing about it in my books", self.bot.day.games(5, time.time(), more=True) + str(self.bot.day.seen))
         for answer in ("1912. The passages do not say it outright, but the hundredth year was 2012.", "The passages never name the year, but it must be 1912."):
             self.assertFalse(self.talking.NOT_IN_IT.match(answer), "worked out is answered")
+        self.says = "Rome has 3 kings. The passages say so."
+        said = self.in_garden("who is the king of rome?")[0]
+        self.assertIn(deeper.MAY_BE_OLD, said)
+        self.assertIn("My books say so.", said, "nobody else has seen a passage")
+        self.says = "guess is that it began with twins. Rome is old."
+        self.assertTrue(self.in_garden("how did rome begin?")[0].startswith("Rome is old."), "half a sentence at the beginning")
         self.says = "Rome is old."
+        self.assertNotIn(deeper.MAY_BE_OLD, self.in_garden("who was the first king of rome?")[0])
         self.assertIn("Wikipedia: Rome", self.in_garden("how old is rome?")[0])
         for asked, there in (("how long does a cat live?", "lifespan of cat"), ("how old do dogs get?", "lifespan of dogs"), ("how long do you live here?", "how long do you live here?")):
             self.assertEqual(self.talking.in_book_words(asked), there)
@@ -5658,6 +5779,9 @@ class BotTests(Here):
         bot.gnome.hide(9, 12, 0, "Hello", now)
         board = bot.crosses.begin(70, now)["id"]
         bot.crosses.move(70, board, 12, 0, now)
+        hat = bot.fibs.begin(9, 70)
+        bot.fibs.put(hat, 12, "Tom", "a hat")
+        bot.fibs.put(hat, FRIEND, "Mina", "a boat")
         verses = bot.poems.begin(70, now)["id"]
         bot.poems.add(70, verses, 12, "The snow came early", now)
         bot.poems.add(70, verses, FRIEND, "and stayed for tea", now)
@@ -5680,6 +5804,7 @@ class BotTests(Here):
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
                                          f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "canvas:wish", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "holes:aaaaaaaa:word", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
+        names |= {f"fib:{hat.id}:{what}": both for what in ("put", "read", "guess", "tell", "next")}
         names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:old", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
         names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}
         names |= {name: {OWNER} for name in ("tree:draw", "canvas:paint", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
@@ -5925,6 +6050,19 @@ class SmallThingsTests(Here):
         self.assertEqual(distress.after("im not saf")[1], "unsafe")
         self.assertEqual(distress.after("noone is here")[1], "alone")
         self.assertEqual(distress.after("i dont know", distress.THANKED)[1], "unsafe")
+
+    def test_whoever_knows_the_truth_is_told_so(self):
+        import fibs
+
+        for number, (sentence, true, hers) in enumerate(fibs.FACTS):
+            one = fibs.Round(number, {fibs.HER: ("Sakura", hers)})
+            self.assertEqual(fibs.Fibs.refused(one, 7, true, set()), fibs.TRUE, sentence)
+        self.assertNotIn(fibs.Fibs.refused(one, 7, "a stupid pig like you", set()), ("", fibs.TRUE))
+
+    def test_the_longest_river_is_not_the_biggest(self):
+        import deeper
+
+        self.assertEqual([deeper.article_for(each) for each in ("What is the longest river?", "which is the biggest river")], ["Nile", "Amazon River"])
 
     def test_what_only_looks_like_a_figure_of_speech(self):
         import distress

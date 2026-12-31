@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import deeper
+
 SRC = Path(__file__).resolve().parents[1] / "src"
 PASSAGES = 4
 NUMBERED = 1_000_000_000  # from here on a number is that of an article: its passages have the last three digits
@@ -26,6 +28,19 @@ def _like(word: str) -> str:
     root = re.sub(r"(?<=\w{3})(?:(?<=[sxz])es|(?<=[sc]h)es|(?<!s)s|ing|ed|y)$", "", word)
     ends = r"\w{0,4}" if len(root) > 4 else rf"(?:{root[-1]}?(?:s|es|ing|ings|ed|er|ers|y))?"  # sing, singing, but not single
     return rf"\b(?:{re.escape(root)}{ends}\b{'|' + ALSO[word] if word in ALSO else ''})"
+
+
+def another(title: str, question: str) -> bool:
+    """PANDAS is an illness, and BAD an airport. Nobody means them who writes "pandas"."""
+    return title.isupper() and title not in question
+
+
+def _shared(title: str, question: str) -> float:
+    """How much of a title the question names."""
+    words = re.findall(r"\w{3,}", title.lower())
+    if len(words) > 1 and re.search(_like(words[-1]), question, re.I):  # Albert Einstein
+        return 1.0
+    return sum(bool(re.search(_like(word), question, re.I)) for word in words) / len(words) if words else 0.0
 
 
 SINGLE = re.compile(r"(?<=\d)\s*([*+x])\s*(?=\d)", re.I)  # 12*7
@@ -69,18 +84,40 @@ class Library:
         why = WHY.match(question)
         found = self.from_reference(question, self.reference)
         if not found and re.search(r"\w{3}", question):
-            found = [{**each, "snippet": each["text"][:1200]} for each in self.reference.search(question, "", PASSAGES) if each.get("named")]
+            from sakura.reference import around
+
+            found = [{**each, "snippet": around(each["text"], question, 1200)[:1200]} for each in self.reference.search(question, "", PASSAGES) if each.get("named")]
+        found = [each for each in found if not another(each["title"].partition(", ")[0], question)]
         if found and found[0]["set"] == "repair" and len(found[0]["snippet"]) < 200:  # only the names of guides that come near, and a friend cannot open them
             near = self.reference.page(found[0]["id"], 3000)["text"][:3000]
             found = [{**found[0], "snippet": f"This guide only comes near what was asked. Say so, and tell what may help.\n{near}"}]
         said = [f"[{each['set']}: {each['title']}]\n{each['snippet']}" for each in found if not (why and each["set"] == "travel")]  # a guide knows where, not why
         if not why:
-            return said
+            return self.closer(question, said, found)
         asked = [word for word in dict.fromkeys(re.findall(r"[^\W\d_]+", question.lower())) if word not in EMPTY]
         if best := self.section(question, asked):
             said = [best, *(each for each in said[:1] if each.partition("\n")[0] != best.partition("\n")[0])]
         everything = "\n".join(said)
         return said if sum(not re.search(_like(word), everything, re.I) for word in asked) <= len(asked) // 3 else []  # cats, but no word of boxes: no need to ask the model
+
+    def closer(self, question: str, said: list[str], found: list[dict[str, Any]]) -> list[str]:
+        """The passages, and before them the sentences of the same articles that look like the answer: a date, a number, a name."""
+        title = deeper.article_for(question)
+        if not title and found and (found[0]["set"] == "repair" or found[0]["id"] < NUMBERED):
+            return said
+        articles = [each for each in self.reference.search(title, "", 6) if each["title"] == title] if title else []
+        articles += sorted((each for each in self.reference.search(question, "", PASSAGES) if each.get("named") and not another(each["title"], question) and _shared(each["title"], question) >= 0.7), key=lambda each: -len(each["title"].split()))  # the Great Wall before China
+        near: dict[int, str] = {}
+        for each in articles:
+            page = each["id"] - each["id"] % 1000
+            if each["id"] < NUMBERED or page in near or len(near) == 2:
+                continue
+            text = self.reference.page(page, 300_000)["text"]
+            near[page] = ""
+            if told := deeper.points(text, question, each["title"], _like, "\n".join(said)):
+                near[page] = f"[{each['set']}: {each['title']}]\n{told}"
+        best = [each for each in near.values() if each]
+        return [*best, *said][:PASSAGES]
 
     def counted(self, question: str) -> str:
         """What only has to be counted: "half of 750", who owes whom, a sunset in a town that is named. No model, and nothing of the owner's."""

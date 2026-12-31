@@ -42,13 +42,13 @@ HELP_FRIENDS = """Say my name, and then: 🌸
 • **Play:** "water the tree", "year bingo". "What now?" picks something for you, "what games are there?" shows all
 -# Most `/` commands only listen to {owner}. Yours: `/duel`, `/story`, `/title`, `/scores`, `/roll`, `/ask8`, `/countdown`, `/quiz game:petals`"""
 GAMES_THERE = """**What we can play**, my name first: 🌸
-• **Now:** "a story with holes", "twenty questions", `/story`, `/duel @friend`
+• **Now:** "the hat of fibs", "a story with holes", "twenty questions", `/story`, `/duel @friend`
 • **For two, over days:** "noughts and crosses", "a poem for two"
 • **A minute a day:** "water the tree", "our picture", "the island", "where is the gnome?"
 • **All year:** "year bingo", "for the jar: …", "my excuse: …", "a letter from the future"
 -# Cannot decide? "What now?\""""
 WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
-BORED = ("There is a picture here that is not finished. Say \"Sakura, for our picture: a fox\", and he moves in. 🖼️", "I have written a story, and it is full of holes. Say \"Sakura, a story with holes\", and give me a word. 🕳️", "There is an island that nobody has a map of yet. Say \"Sakura, the island\". 🥾", "Somebody is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Challenge somebody: `/duel @friend`, one silly line each. ⚔️",
+BORED = ("I have a true sentence without its end, and an empty hat. Say \"Sakura, the hat of fibs\", and fool somebody. 🎩", "There is a picture here that is not finished. Say \"Sakura, for our picture: a fox\", and he moves in. 🖼️", "I have written a story, and it is full of holes. Say \"Sakura, a story with holes\", and give me a word. 🕳️", "There is an island that nobody has a map of yet. Say \"Sakura, the island\". 🥾", "Somebody is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Challenge somebody: `/duel @friend`, one silly line each. ⚔️",
          "What will the year bring? Say \"Sakura, year bingo\", and guess. 🎯", "The tree is thirsty. Say \"Sakura, water the tree\". 🌱", "I know the postman of next December. Say \"Sakura, a letter from the future\". ✉️")
 SCORES = re.compile(r"\W*(?:(?:please )?(?:show )?(?:me |us )?(?:the |my |our )?(?:scores?|leaderboard)|who (?:won|is winning|wins|is in front|has (?:the )?most points))(?: (?:so far|now|here|today|please))*\W*", re.I)
 PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, the last day you were here, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.
@@ -94,6 +94,10 @@ EMOJI = ("I feel the same. 🌸", "A picture says more than a thousand words, an
 SILENT = ("I am listening. Ask me something, or say \"help\".", "Dramatic. And now the question? 🌸", "I heard the pause. It was a good one. Go on.")
 QUIET = "Quiet as petals. I only speak when somebody says my name. 🌸"
 NO_GAME = "Twenty questions ends when you say \"we give up\". Other games have a button for it, a duel just runs out, and nobody is cross. 🌸"
+OFFERS = (  # after an honest no: something that she can do. What she says of the library there is known to be in it
+    "Ask me why cats purr, that I know.", "How many hearts an octopus has, on the other hand: ask me that.", "Why onions make people cry, that I could tell you.", "Ask me why leaves turn red, there I shine.", "Tea or cocoa? There I have an opinion.", "Say \"tell me a joke\", those I have in stock.",
+    "Say \"twenty questions\", and I think of something that I do know.", "Say \"the hat of fibs\", and you all make up an answer.", "Ask it in other words, and I look once more.", "Ask the others here, and tell me what they say. I would like to know as well.", "Why flamingos are pink, that is on page one.")
+ONCE_MORE_PLEASE = ("Ask it in other words, and I look once more.", "With one more word about it I may find it.", "Tell me a little more about it, and I look again.")  # in the middle of a talk, and when it is serious
 MISSED = "Three in a row, so that one is on me. These work: \"why do cats purr?\", \"bear or shark?\", \"twenty questions\", \"water the tree\". And \"what games are there?\""
 BURNS = re.compile(r"(?=.*\b(?:smel\w*|smoke\w*|smoking|spark\w*|burn(?:t|ed|ing)|melt\w*)\b)(?=.*\b(?:my|our|the)\b)(?=.*\b(?:dr[iy]er|charger|plug|socket|outlet|cable|wire|laptop|computer|phone|battery|toaster|kettle|heater|fridge|freezer|microwave|vacuum|iron|lamp|tv|television|(?:washing|coffee|sewing) machine|dishwasher|washer|blender|mixer|router|extension|power ?bank|e-?bike|scooter)s?\b).*", re.I | re.S)  # something electric that smells or smokes
 UNPLUG = "**First: pull the plug, or switch off the fuse, and do not use it again until somebody has looked at it.** A burning smell can become a fire. If it smokes, burns or a battery swells, get away from it and call the fire brigade; no water on anything that has power."

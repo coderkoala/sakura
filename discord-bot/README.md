@@ -63,6 +63,7 @@ Her answers to friends are checked first: no insults, no unknown links, none of 
 | "Sakura, good morning" | On the morning of 1 January there is a breakfast under the tree: each of you gets a plate, and sees who sits there already. "Good morning, is there coffee?" puts coffee on yours |
 | "Sakura, my slip" | On New Year's Day everybody draws a slip from the tree, with a kind of luck on it. In a server each new slip uncovers one more piece of what the year holds for all of you |
 | "Sakura, a poem for two", "Sakura, read our poem" | A line each in turn, over days if you like, and now and then one of hers. She rings only for whoever pressed **Ring me when it is my turn** |
+| "Sakura, the hat of fibs" | A true and very odd sentence without its end. Each of you writes an end that sounds true, all go into the hat with the real one and a fib of hers, and then you guess: a point for the truth, and one for each who falls for your fib. The whole evening is one message, which changes |
 | "Sakura, noughts and crosses" | For two, and a move may take days. With your fourth sign your oldest falls off, so there is no draw |
 | `/duel @friend` | One silly task, one line each, and a judge who is not neutral |
 | `/story` | A story line by line, with her twists. Only her person can end it (`end:True`) |
@@ -165,6 +166,7 @@ All of it lies in this folder as small files, which Git ignores. Conversations a
 | `post.json` | lines for the newspaper, and who wants to be left out | lines: until the edition after theirs. Who is left out: until they want back in | their lines go. That they want to be left out stays |
 | `january.json` | promises, and the word for the year | a promise: until it is answered, four weeks at most. Votes: until they are counted, 1 February at the latest. The word: until 7 January of the next year | their promise, word and vote go |
 | `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move | boards with them go |
+| `fibs.json` | which odd sentences had their turn in the hat of fibs. What you wrote and your points are only in memory | until all had their turn | nothing of anybody stands in it |
 | `poems.json` | the last poem of each channel: its lines, who wrote them, and who wants a bell | two weeks after the last line, or until the next poem begins there | the lines stay, without their name |
 | `canvas.json` | the stamps in our picture, and who wished for them. Not what they wrote | 30 days after the last wish | their wishes go |
 | `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server | their moments go |

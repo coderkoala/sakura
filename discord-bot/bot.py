@@ -28,6 +28,7 @@ import crosses
 import crowd
 import daily
 import feelings
+import fibs
 import firsts
 import garden
 import gnome
@@ -128,6 +129,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.breakfast: dict[tuple[int, int], dict[int, tuple[str, str]]] = Few()  # server and year -> who sits at the table on the first morning, and what they eat
         self.canvas = canvas.Canvas(folder / "canvas.json")
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
+        self.fibs = fibs.Fibs(folder / "fibs.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
         self.bingo = bingo.Bingo(folder / "bingo.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
@@ -379,6 +381,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_fire,  # "read it to us"
             self.about_the_letter,  # "a letter from the future"
             self.about_the_crosses,  # "noughts and crosses"
+            self.about_the_fibs,  # "the hat of fibs"
             self.about_the_poem,  # "a poem for two", "read our poem"
             self.about_today,  # "what are we celebrating today?"
             self.about_the_slips,  # "my slip", on New Year's Day
@@ -544,7 +547,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             what = f"{name} talked to me: {asked}"
         elif play.small_talk(question, name, ""):
             what = f"{name} was polite to me."
-        elif answer in [each.format(owner=self.settings.owner_name) for each in NOTHING_FOUND] + [play.MISSED, *play.NOT_IN_BOOKS]:
+        elif answer.startswith((*(each.format(owner=self.settings.owner_name) for each in NOTHING_FOUND), play.MISSED, *play.NOT_IN_BOOKS)):
             what = f"{name} asked me {asked} There was nothing about it in my books."
         elif play.CHORES.search(question):
             what = f"{name} wanted me to do their homework. I did not."
@@ -750,7 +753,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -817,6 +820,18 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         await message.channel.send(words, view=view, allowed_mentions=NOBODY)
         return True
 
+    async def about_the_fibs(self, message: discord.Message) -> bool:
+        """ "Sakura, the hat of fibs": the hat that stands here, or a new one."""
+        if not fibs.ASKED.fullmatch(self.without_me(message.content)):
+            return False
+        if await self.only_in_a_server(message, "For that I need two of you who fib, and I am an honest flower. Mostly. Say it in a server. 🎩"):
+            return True
+        old = self.fibs.rounds.get(message.channel.id)
+        one = old if old is not None and not old.over else self.fibs.begin(message.guild.id, message.channel.id, old and old.points)
+        words, view = self.anywhere.together.fibs_page(one)
+        await message.channel.send(words, view=view, allowed_mentions=NOBODY)
+        return True
+
     async def about_twenty_questions(self, message: discord.Message) -> bool:
         return await twenty.written(self.anywhere, message, self.without_me(message.content))
 
@@ -870,6 +885,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             await games.put_sign(interaction, sign[1], int(sign[2]))
         elif play_bingo := re.fullmatch(r"bingo:(?:(add|card|old|tick|pick)|(yes|no|undo):([0-9a-f]{8}))", pressed):
             await games.bingo_button(interaction, play_bingo[1] or play_bingo[2], play_bingo[3] or "")
+        elif hat := re.fullmatch(r"fib:([0-9a-f]{8}):(put|read|guess|tell|next)", pressed):
+            await games.fibs_button(interaction, hat[1], hat[2])
         elif verse := re.fullmatch(r"poem:([0-9a-f]{8}):(line|bell|end)", pressed):
             await games.poem_button(interaction, verse[1], verse[2])
         elif knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):

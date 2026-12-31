@@ -1,4 +1,4 @@
-"""The two games with nine places on Discord: Bertil with his note, and noughts and crosses. A part of `Together`."""
+"""Games of one page on Discord: Bertil with his note, noughts and crosses, and the hat of fibs. A part of `Together`."""
 
 import time
 from datetime import datetime
@@ -7,7 +7,10 @@ from typing import Any
 import discord
 
 import crosses
+import fibs
 import gnome
+import guard
+import holes
 import play
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
@@ -33,6 +36,58 @@ class Hideout:
         words, view = self.crosses_page(one, said == "won")
         if said == "won":
             self.bot.saw((interaction.guild_id, interaction.channel_id), f"{interaction.user.display_name} won at noughts and crosses.", [interaction.user])
+        await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+
+    def fibs_page(self, one: fibs.Round) -> tuple[str, discord.ui.View]:
+        """The hat and its buttons."""
+        words = fibs.page(one, discord.utils.escape_markdown)[:2000]
+        if one.over:
+            return words, buttons(("Another one", "🎩", f"fib:{one.id}:next", BLUE))
+        if not one.order:
+            return words, buttons(("My ending", "✍️", f"fib:{one.id}:put", BLUE), *([("Read them out", "🎩", f"fib:{one.id}:read", GREY)] if len(one.ends) > 2 else []))
+        view = buttons(("The truth", "🥁", f"fib:{one.id}:tell", GREY))
+        view.add_item(discord.ui.Select(placeholder="I think the true one is …", custom_id=f"fib:{one.id}:guess", options=[discord.SelectOption(label=f"{number}. {fibs.FACTS[one.fact][1] if whose == fibs.TRUTH else one.ends[whose][1]}"[:100], value=str(number - 1)) for number, whose in enumerate(one.order, 1)]))
+        return words, view
+
+    @for_friends
+    async def fibs_button(self, interaction: discord.Interaction, which: str, what: str) -> None:
+        kept, who, here = self.bot.fibs, interaction.user, interaction.channel_id
+        one, name = kept.at(here, which), guard.name(interaction.user.display_name)
+        if one is None:
+            return await whisper(interaction, fibs.GONE)
+        if what == "put":
+            if one.order:
+                return await whisper(interaction, fibs.FULL)
+            return await interaction.response.send_modal(OneText("My ending", "Short, and with a straight face", lambda sent, text: self.fib_goes_in(sent, which, text)))
+        if what == "read" and not kept.read(one):
+            return await whisper(interaction, fibs.TOO_FEW)
+        if what == "guess":
+            if why := kept.guess(one, who.id, name, int(chosen(interaction) or -1)):
+                return await whisper(interaction, why)
+            if kept.all_in(one):
+                kept.tell(one)
+        elif what == "tell" and not kept.tell(one):
+            return await whisper(interaction, fibs.NO_VOTES)
+        elif what == "next":
+            if not one.over:
+                return await whisper(interaction, fibs.GONE)
+            one = kept.begin(interaction.guild_id or here, here, one.points)
+        await self.turn_page(interaction, one)
+
+    @for_friends
+    async def fib_goes_in(self, sent: discord.Interaction, which: str, text: str) -> None:
+        kept, name = self.bot.fibs, guard.name(sent.user.display_name)
+        one, names = kept.at(sent.channel_id, which), {self.bot.settings.owner_name, name, *(each for seen in self.bot.day.seen for each in seen[3].values())}
+        if one is None:
+            return await whisper(sent, fibs.GONE)
+        if why := guard.NOT_HERE if holes.NOT_FUNNY.search(text) and not play.HEAVY.search(text) else kept.refused(one, sent.user.id, text, names):
+            return await whisper(sent, why)
+        kept.put(one, sent.user.id, name, text)
+        await self.turn_page(sent, one)
+
+    async def turn_page(self, interaction: discord.Interaction, one: fibs.Round) -> None:
+        """On the same message, so that a whole evening of it is one message."""
+        words, view = self.fibs_page(one)
         await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
 
     def gnome_page(self, place: int) -> tuple[str, discord.ui.View]:

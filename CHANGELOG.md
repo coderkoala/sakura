@@ -117,6 +117,7 @@
 - On Discord, a server has a picture that grows by one wish a day from each friend: "Sakura, for our picture: a fox at night". The owner can have it painted. After a yes in a private chat Sakura adds a line of her own to the answer of the tool, and the year bingo asks before it takes a guess about "Paris" or "the tall one from work".
 - On Discord, there is "a story with holes": everybody gives a word without knowing what for, and Sakura reads the story out. A countdown in a private chat is called out at midnight, and a calendar reminder that falls into a restart is no longer lost.
 - On Discord, everyday sentences such as "where is the museum?" or "promise" no longer start a game. A question that needs the library twice is answered sooner, and one damaged reminder no longer keeps the others from ringing unnoticed.
+- On Discord, Sakura finds far more answers in her library: how far the moon is, when the Titanic sank, who won the World Cup of 2018. When her books say nothing, she says so and offers something else. New is the hat of fibs: a true and very odd sentence without its end, and you guess which end is the real one. Say "Sakura, the hat of fibs".
 - What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
 - Answers from a repair guide are shorter, and "how do volcanoes erupt" reads the passage that explains it.
 - "I lent my drill to Bikash", "Who has my drill?" and "I called my mother today" work: a relative needs no name.
