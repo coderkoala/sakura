@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A question about a long file is answered from the passages that speak of it, and not by reading all of it again. A long Markdown text comes with its chapters and their length, so that a summary keeps them apart.
 - A very long log can be pasted with a question. Sakura reads its beginning, its end and the lines that look like trouble. Before, there was no answer to one that was longer than the model can read. As with a pipe, the pasted text is not kept, and passwords in it are masked.
 - Thousands of empty lines no longer take two seconds, and a number of thousands of digits no longer stops her.
 - Discord: a message of thousands of spaces or empty lines no longer keeps the bot busy for most of a second.

@@ -47,6 +47,19 @@ class ReadingTests(unittest.TestCase):
         for asked in ("how many words does essay.md have", "how many words are in my essay"):
             self.assertIsNone(answer_now(self.app, asked), asked)
 
+    def test_a_long_text_has_its_chapters_and_can_be_searched(self):
+        filler = "\n\n".join(["People still speak of it in the evening."] * 220)
+        text = f"# Town\n\n## The flood\n\n{filler}\n\nThe flood of 1931 destroyed 214 houses.\n\n## The bridge\n\n{filler}\n\nIt was closed in 1987, the bridge.\n\n```\n# no chapter\n```\n"
+        (self.home / "Documents/town.md").write_text(text)
+        first, second = (self.read("Documents/town.md", part=part).output for part in (1, 3))
+        self.assertEqual([each.split(":")[0] for each in first["chapters"]], ["Town", "The flood", "The bridge"])
+        self.assertNotIn("begins_in", first)
+        self.assertEqual(second["begins_in"], "The bridge")
+        found = self.read("Documents/town.md", find="houses flood").output["text"]
+        self.assertTrue(found.startswith("[The flood, part 2]\nThe flood of 1931"), found[:80])
+        self.assertIn("closed in 1987", self.read("Documents/town.md", find="bridges").output["text"])
+        self.assertIn("says nothing", self.read("Documents/town.md", find="dragon").error)
+
     def test_a_configuration_keeps_its_indentation_and_not_its_passwords(self):
         text = "services:\n  pihole:\n    ports: ['8096:80']\n    environment:\n      WEBPASSWORD: hunter2\n      TZ: Asia/Kathmandu\n"
         (self.home / "Documents/compose.yml").write_text(text)
