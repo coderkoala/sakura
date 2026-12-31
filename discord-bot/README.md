@@ -36,7 +36,7 @@ cp .env.example .env && chmod 600 .env     # and fill it in
 .venv/bin/python bot.py
 ```
 
-For your account: under **Installation**, tick **User Install** and open the link that stands there. For a server, under **OAuth2**, **URL Generator**: `bot`, with **View Channels**, **Send Messages**, **Send Messages in Threads**, **Embed Links**, **Attach Files**, **Read Message History** and **Send Voice Messages**. This way there is no service, so `sakura discord` cannot start or stop her.
+For your account: under **Installation**, tick **User Install** and open the link that stands there. For a server, under **OAuth2**, **URL Generator**: `bot`, with **View Channels**, **Send Messages**, **Send Messages in Threads**, **Embed Links**, **Attach Files**, **Read Message History**, **Add Reactions** and **Send Voice Messages**. This way there is no service, so `sakura discord` cannot start or stop her.
 
 </details>
 
@@ -48,7 +48,7 @@ For your account: under **Installation**, tick **User Install** and open the lin
 - **Reminders for others.** "Remind @friend at 8 to join". They hear that it comes from you, and one press on **No more of these** stops it for good; you are told. "Sakura, stop reminding me" stops all of them. She pings others once a day at most, silently between 23:00 and 7:00, and never keeps more than five for one person. Whom you have not let in she reminds only once.
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due. "I knew it" and "that was a guess" correct her, "stop" ends it, and after your yes she writes down how it went.
 - **Pictures.** `/draw`, or "Sakura, draw a cat with a hat". It takes about a minute. Nothing sexual or cruel, and no real people, except somebody you have trained a portrait of, and that only in direct messages.
-- **Voice.** Write "vm" anywhere in a message, and she answers with her voice. Send her a voice message, and she listens.
+- **Voice.** Write "vm" anywhere in a message, and she answers with her voice. Send her a voice message, and she listens. She also understands friends: up to a minute, in English, in a private chat or as a reply to her. She writes what she heard under it, and the sound is deleted at once. Ten seconds of speech take her about three seconds, listening takes ten to twenty, and others get their answers meanwhile.
 - **Kisses.** `flying kiss @friend`, and more after `!teach hug https://...`. "Send me a GIF of a happy cat" needs a free key from GIPHY in `.env`.
 - **Her diary.** `/diary`: what she thinks of the last day. Only you can read it. "Who are these people?" lists who called her here.
 - **A closed door.** `/focus`, or "Sakura, focus for 25 minutes": friends hear that you are busy. "Open the door" ends it.
@@ -106,7 +106,8 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | "Sakura, noughts and crosses" | For two, and a move may take days. With your fourth sign your oldest falls off, so there is no draw |
 | `/duel @friend` | One silly task, one line each, and she judges. She is not neutral |
 | `/story` | A story line by line, with her twists. Only you can end it (`end:True`), and then have a cover drawn |
-| "Sakura, a story with holes" | Each of you presses and gives a word: an animal, a noise, an excuse. Nobody knows what for, until she reads the story out. Over in five minutes, and nothing of it is kept |
+| "Sakura, a story with holes" | Each of you presses and gives a word: an animal, a noise, an excuse. Nobody knows what for, until she reads the story out. Over in five minutes, and written down nowhere |
+| "Sakura, read it to us", "Sakura, a story by the fire" | Whoever wants sits down and brings something, and after a minute, or **Begin**, she greets everybody and reads with her voice: the last story with holes of this channel, "our story" from `/story`, or one of her own |
 | "Sakura, twenty questions" | She thinks of a thing and answers yes or no. "We give up" ends it |
 | `/quiz` | You ask for a question from her library. For everybody: `game:petals`, guess her word before seven petals are gone |
 | `/title` | "Cardiologist of the Deep", for what somebody did in the last day. Friends get one a week |
@@ -128,7 +129,7 @@ With "vm" she reads the jar, the poem and the letter aloud. At most once a day i
 
 ## What she keeps, and for how long
 
-All of it lies in this folder as small files, and Git ignores it. Conversations are only in memory and end with a restart, and of a hundred she forgets the oldest.
+All of it lies in this folder as small files, and Git ignores it. Conversations are only in memory and end with a restart, and so does the last story with holes of a channel, which she can read by the fire for a day ("forget me" takes the words of a friend out), and of a hundred she forgets the oldest.
 
 | File | What is in it | How long | "Sakura, forget me" |
 | --- | --- | --- | --- |

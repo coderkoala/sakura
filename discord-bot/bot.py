@@ -115,6 +115,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.crosses = crosses.Crosses(folder / "crosses.json")
         self.poems = poem.Poems(folder / "poems.json")
         self.holes: dict[int, Any] = {}  # channel -> the story that still waits for words
+        self.told: dict[int, Any] = Few()  # channel -> the last story with holes, for the fire
+        self.fires: dict[int, Any] = {}  # channel -> the fire where people sit down
         self.back: dict[int, float] = {}  # friends who came back after a week, and when
         self.tree_seen: dict[int, float] = Few()  # when the whole tree was last shown in a channel
         self.canvas = canvas.Canvas(folder / "canvas.json")
@@ -134,6 +136,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.last: dict[int, str] = Few()  # what was said last in each channel, for "say it as a voice message"
         self.lines: dict[Any, Waiting] = {}  # what she says to somebody in a channel while an answer takes long
         self.turns = Locks()
+        self.hearing = asyncio.Lock()  # one voice message of a friend at a time
+        self.spoke: deque[int] = deque(maxlen=50)  # messages of friends that were spoken: the answer is spoken, too
         self.unanswered: list[discord.Message] = []  # questions that somebody waits for
         self.ears: set[asyncio.Task[None]] = set()
         self.leaves: asyncio.Task[None] | None = None
@@ -361,6 +365,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_scores,  # "who is winning?"
             self.about_the_bingo,  # "year bingo", "my guess: Bertil gets a hat"
             self.about_the_holes,  # "a story with holes"
+            self.about_the_fire,  # "read it to us"
             self.about_the_letter,  # "a letter from the future"
             self.about_the_crosses,  # "noughts and crosses"
             self.about_the_poem,  # "a poem for two", "read our poem"
@@ -689,7 +694,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -782,7 +787,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         if interaction.type is not discord.InteractionType.component:
             return
         pressed, games = str((interaction.data or {}).get("custom_id") or ""), self.anywhere.together
-        if stale := re.fullmatch(r"(duel|quiz|holes):([0-9a-f]{8}):\w+", pressed):
+        if stale := re.fullmatch(r"(duel|quiz|holes|fire):([0-9a-f]{8}):\w+", pressed):
             if stale[2] not in self.anywhere.live and await self.anywhere.is_known(interaction):
                 await self.anywhere.gone(interaction, "duel" if stale[1] == "duel" else "game")
             return

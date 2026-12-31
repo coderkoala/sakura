@@ -10,10 +10,12 @@ import discord
 
 import bingo
 import guard
+import fire
 import holes
 import play
 import voice
 import year
+from brain import TOO_MANY
 from widgets import BLUE, GREEN, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
 PEOPLE = re.compile(r"\W*(?:(?:and|so) )?(?:who(?: are|'re|'s| is) (?:(?:all )?(?:these|those|the)(?: \w+)? (?:people|guys|friends|folks|persons)|they(?: all)?|all of them|(?:every(?:body|one)|all) here|here)|who (?:was|has been|came|came by|wrote))(?: here| in here| in this channel)?\W*", re.I)
@@ -81,7 +83,7 @@ class Guessing:
         if here in self.holes:
             await self.reply(message, "One is open already, a little further up. It still wants words. 🕳️")
             return True
-        one = self.holes[here] = holes.Holes(self, message.guild.id)
+        one = self.holes[here] = holes.Holes(self, message.guild.id, here)
         self.anywhere.live.add(one.number)
         try:
             one.page = await message.channel.send(one.text(), view=one, allowed_mentions=NOBODY)
@@ -91,6 +93,42 @@ class Guessing:
             raise
         one.task = asyncio.create_task(one.run(message.channel))
         return True
+
+    async def about_the_fire(self, message: discord.Message) -> bool:
+        """ "Sakura, read it to us": whoever wants sits down, and she reads a story with her voice."""
+        said = self.without_me(message.content)
+        if not fire.ASKED.fullmatch(voice.wanted(said)[1] or said) and not fire.ASKED.fullmatch(said):
+            return False
+        here, who = message.channel.id, message.author.id
+        if here in self.fires:
+            await self.reply(message, "The fire is burning already, a little further up. There is a log free. 🪵")
+            return True
+        if who != self.settings.owner and not self.asked.take(who, now := time.time()):
+            await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(who, now)))
+            return True
+        one = fire.Fire(self, message, ours=bool(re.search(r"\bour\b", said, re.I)))
+        if message.guild is None:  # nobody else can sit down
+            await one.reads()
+            return True
+        self.fires[here] = one
+        self.anywhere.live.add(one.number)
+        try:
+            one.page = await message.channel.send(one.text(), view=one, allowed_mentions=NOBODY)
+        except BaseException:
+            self.fires.pop(here, None)
+            self.anywhere.live.discard(one.number)
+            raise
+        one.task = asyncio.create_task(one.run())
+        return True
+
+    def last_story(self, channel: int, ours: bool = False) -> list[str]:
+        """What she can read there: the `/story` that goes on when they ask for "our story", and else the last one with holes. Without any name."""
+        if ours and (lines := [each["text"] for each in self.stories.at(channel)]):
+            while len(" ".join(lines)) > fire.LONGEST and len(lines) > 1:  # the newest are worth more
+                lines.pop(0)
+            return ["Our story so far.", *lines]
+        told = self.told.get(channel)
+        return told.parts() if told is not None and time.time() - told.at < fire.REMEMBERS else []
 
     async def about_the_people(self, message: discord.Message) -> bool:
         """ "Who are these people?", from the owner: who called her in this channel in the last day, and what they told everybody themselves."""

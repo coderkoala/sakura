@@ -29,6 +29,14 @@ def wanted(text: str) -> tuple[bool, str]:
     return True, rest.strip()
 
 
+MOMENTS = ("One moment, I am clearing my throat. 🎙️", "One moment, I am warming up my voice. It wants tea first. 🍵", "One moment, I am reading it to the mirror once. 🎙️")
+HEARS = ("One moment, I am playing it a second time. You have a nice way with commas. 👂", "One moment, I am writing down what you said. 👂")
+FRIENDS_SPEAK = 60  # seconds that a voice message of a friend may last
+TOO_LONG = f"That is longer than {FRIENDS_SPEAK} seconds, and my ears fold up after that. Tell me the short version, or write it. 👂"
+NOT_HEARD = "I heard something rustle, but no words that I know. By ear I only understand English. Will you write it to me? 👂"
+_AT_ONCE = threading.BoundedSemaphore(2)  # so many voices are made at a time, or the computer has no hands free
+
+
 class NotInstalled(RuntimeError):
     pass
 
@@ -106,6 +114,15 @@ def sound_of(text: str) -> tuple[bytes, int]:
     return b"".join(sound), rate
 
 
+def written(path: str) -> str:
+    """What a friend says in a sound file. Nothing of the owner's is opened for it, only the program that listens."""
+    from sakura.config import load_config
+    from sakura.runtime import RuntimePaths
+    from sakura.speech import transcribe_audio
+
+    return " ".join(str(transcribe_audio(load_config(RuntimePaths.from_env().config_file, missing_ok=True), path)["text"]).split())
+
+
 def waveform(sound: bytes, bars: int = 128) -> str:
     """The small picture beside a voice message: how loud each stretch of it is."""
     samples = array.array("h", sound)
@@ -118,7 +135,8 @@ def message(text: str) -> tuple[bytes, float, str]:
     """An Ogg file, how many seconds it lasts, and its waveform."""
     if not (ffmpeg := shutil.which("ffmpeg")):
         raise RuntimeError("ffmpeg is missing")
-    sound, rate = sound_of(text)
+    with _AT_ONCE:
+        sound, rate = sound_of(text)
     done = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", "pipe:0", "-c:a", "libopus", "-b:a", "48k", "-ar", "48000", "-f", "ogg", "pipe:1"],
                           input=sound, capture_output=True, timeout=60, check=False)
     if done.returncode or not done.stdout.startswith(b"OggS"):

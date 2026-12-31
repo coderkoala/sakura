@@ -27,8 +27,8 @@ GAMES = {  # when it fits, and what she says
 SERIOUS = re.compile(r"\b(?:hurts?|pain|sick|ill|illness|doctor|hospital|died|death|dead|funeral|cancer|dose|medicine|pills?|pregnant|bleeding|fever|emergency|police|lawyer|court|debts?|rent|fired|divorce|broke up|smell\w*|smoke|burn\w*|gas|danger\w*|poison\w*|scared|afraid|worried|lonely|crying|help me|war|abus\w+|depress\w+|anxi\w+)\b", re.I)
 OFF = re.compile(r"\W*(?:please )?(?:no more|no|stop(?: with)?(?: the| your)?|without) (?:tips|hints|game tips|ads|advertis\w+)(?: please| here)?\W*", re.I)
 ON = re.compile(r"\W*(?:please )?(?:more |give us |your |the )?(?:tips|hints)(?: again| on| back)?(?: please)?\W*", re.I)
-MEANS = {"about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_our_picture": "picture", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_poem": "poem", "about_the_bingo": "bingo", "about_the_holes": "holes", "about_today": "today", "about_twenty_questions": "twenty"}
-PRESSED = {"tree": "tree", "gnome": "gnome", "island": "island", "canvas": "picture", "cross": "crosses", "poem": "poem", "bingo": "bingo", "story": "story", "holes": "holes", "duel": "duel"}
+MEANS = {"about_the_fire": "holes", "about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_our_picture": "picture", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_poem": "poem", "about_the_bingo": "bingo", "about_the_holes": "holes", "about_today": "today", "about_twenty_questions": "twenty"}
+PRESSED = {"fire": "holes", "tree": "tree", "gnome": "gnome", "island": "island", "canvas": "picture", "cross": "crosses", "poem": "poem", "bingo": "bingo", "story": "story", "holes": "holes", "duel": "duel"}
 
 
 def sound(place: str, one: dict[str, Any]) -> bool:

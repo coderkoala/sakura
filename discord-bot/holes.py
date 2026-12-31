@@ -64,6 +64,25 @@ def names_in(story: tuple[str, ...]) -> list[str]:
     return list(dict.fromkeys(re.findall(r"{(\w+)}", " ".join(story[1:]))))
 
 
+def filled(story: tuple[str, ...], words: dict[str, str], mark: str = "{}") -> list[str]:
+    """The title and the parts with the words in their holes, and "an" where it has to be."""
+    parts = [re.sub(r"\b([Aa]) (?=\{(\w+)\})", lambda each: f"{each[1]}{'n' if words[each[2]][:1].lower() in tuple('aeiou') else ''} ", part) for part in story[1:]]
+    return [story[0], *(part.format(**{hole: mark.format(word) for hole, word in words.items()}) for part in parts)]
+
+
+class Told:
+    """A story that was told in a channel, so that she can read it by the fire. In memory only."""
+
+    def __init__(self, story: tuple[str, ...], words: dict[str, tuple[int, str]]):
+        self.story, self.words, self.at = story, words, time.time()
+
+    def leave(self, who: int) -> None:
+        self.words = {hole: (0, random.choice(KINDS[hole][3])) if each[0] == who else each for hole, each in self.words.items()}
+
+    def parts(self) -> list[str]:
+        return filled(self.story, {hole: word for hole, (_who, word) in self.words.items()})
+
+
 def plain(kind: str, text: str) -> str:
     """The word as it fits into a sentence, or nothing when it is too long."""
     text = re.sub(r"<[^>]*>|https?://\S*|[\[\]`*_|~\\“”\"<>]", "", " ".join(text.split())).strip(" .!?,;:")
@@ -76,9 +95,9 @@ def plain(kind: str, text: str) -> str:
 class Holes(ForFriends):
     """One story in one channel. Everybody known may press, nobody sees the story or a word of the others."""
 
-    def __init__(self, bot: Any, place: int):
+    def __init__(self, bot: Any, place: int, channel: int = 0):
         super().__init__(bot)
-        self.place, self.story = place, play.pick(STORIES)
+        self.place, self.channel, self.story = place, channel, play.pick(STORIES)
         self.open, self.words, self.asked = names_in(self.story), {}, {}  # words: hole -> who, their name, the word. asked: who -> hole
         random.shuffle(self.open)
         self.number, self.ends = secrets.token_hex(4), int(discord.utils.utcnow().timestamp() + SECONDS)
@@ -154,12 +173,12 @@ class Holes(ForFriends):
         clean = discord.utils.escape_markdown
         given = {hole: each for hole, each in self.words.items() if self.bot.allowlist.allows(each[0])}
         words = {hole: given[hole][2] if hole in given else random.choice(KINDS[hole][3]) for hole in self.open}
-        title, *parts = self.story
-        parts = [re.sub(r"\b([Aa]) \*\*(?=[aeiou])", r"\1n **", part.format(**{hole: f"**{clean(word)}**" for hole, word in words.items()}), flags=re.I) for part in parts]
+        title, *parts = filled(self.story, {hole: clean(word) for hole, word in words.items()}, "**{}**")
+        self.bot.told[self.channel] = Told(self.story, {hole: (given[hole][0] if hole in given else 0, word) for hole, word in words.items()})
         thanks: dict[str, list[str]] = {}
         for hole in names_in(self.story):
             thanks.setdefault(clean(given[hole][1]) if hole in given else "me", []).append(clean(words[hole]))
-        return [f"📖 **{title}**\n{parts[0]}", *parts[1:], "-# With words from " + " · ".join(f"{who}: {', '.join(each)}" for who, each in thanks.items())]
+        return [f"📖 **{title}**\n{parts[0]}", *parts[1:], "-# With words from " + " · ".join(f"{who}: {', '.join(each)}" for who, each in thanks.items()) + "\n-# \"Sakura, read it to us\", and I read it by the fire, with my voice 🔥"]
 
     async def run(self, channel: Any) -> None:
         """Waits for the words, and reads the story out in parts, so that it is fun for whoever only reads."""

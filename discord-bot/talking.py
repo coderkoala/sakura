@@ -144,6 +144,7 @@ class Talking:
     async def converse(self, message: discord.Message) -> None:
         mine, called = message.author.id == self.settings.owner, await self.is_for_me(message)
         aloud, question = voice.wanted(self.without_me(message.content))
+        aloud = (aloud or getattr(message, "id", 0) in self.spoke) and not play.HEAVY.search(question)  # what they need then has to stand there
         quick = not mine and question and not aloud and self.at_once(message.author, question, self.last.get(message.channel.id, ""), message.channel.id)
         if quick:
             self.last[message.channel.id] = quick
@@ -155,7 +156,7 @@ class Talking:
             if self.rush.tell(who, "many"):
                 await self.reply(message, play.pick(crowd.STILL).format(who=guard.name(message.author.display_name)))
             return
-        if not mine and not self.asked.take(message.author.id, now := time.time()):
+        if not mine and getattr(message, "id", 0) not in self.spoke and not self.asked.take(message.author.id, now := time.time()):
             await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(message.author.id, now)))
             return
         with self.rush.one_more(who):
@@ -176,6 +177,8 @@ class Talking:
                 if mine and not question and (heard := await self.listen(message)):
                     await message.channel.send(pieces(f"🎙️ I heard: {heard}")[0])
                     aloud, question = True, heard  # who speaks wants to hear
+                if not mine and not question and called and (note := self.spoken_note(message)):
+                    return await self.writes_down(message, note)
                 if question:
                     key = message.channel.id, message.author.id
                     plain = key in self.lately.sad or feelings.is_sad(question) or feelings.is_serious(question)
@@ -197,14 +200,18 @@ class Talking:
                 elif not called:
                     return False  # a picture for the others
                 else:
-                    aloud, answer = False, "I have said nothing yet that I could say again. Ask me something, with \"vm\"." if aloud else f"Yes? I can read text{', and hear your voice messages' if mine else ', but I cannot see pictures or hear voice messages'}."
+                    aloud, answer = False, "I have said nothing yet that I could say again. Ask me something, with \"vm\"." if aloud else f"Yes? I can read text{', and hear your voice messages' if mine else ', and hear a voice message of up to a minute, but I cannot see pictures'}."
                 self.last[message.channel.id] = answer
                 if aloud and answer:
                     whole, written = voice.is_all_heard(answer), answer
                     if not whole:  # the sound of a long one takes a while, and nobody has to wait for the words
                         await self.hand_over(message, answer)
                         written = ""
-                    problem = await self.say(message, answer)
+                    clears = self.waiting_line(message, voice.MOMENTS)
+                    try:
+                        problem = await self.say(message, answer)
+                    finally:
+                        await clears.gone()
                     answer = f"{written}\n-# {problem}".strip() if problem else written if problem == "" else ""
             except ModelError as exc:
                 log.warning("No answer from the language model: %s", exc)
@@ -340,6 +347,39 @@ class Talking:
             except Exception as exc:
                 log.warning("The voice message could not be understood: %s", exc)
                 return ""
+
+    @staticmethod
+    def spoken_note(message: discord.Message) -> Any:
+        """The voice message of a friend, when there is one. Other sound files are not listened to."""
+        return next((each for each in message.attachments if (each.content_type or "").startswith("audio/") and getattr(each, "duration", None)), None)
+
+    async def writes_down(self, message: discord.Message, note: Any) -> bool:
+        """A friend has spoken. It becomes the text of their message, and then it counts as if they had written it. True when there are words in it."""
+        if note.duration > voice.FRIENDS_SPEAK or note.size > MOST_SOUND:
+            await self.reply(message, voice.TOO_LONG)
+            return False
+        line, said = self.waiting_line(message, voice.HEARS), ""
+        try:
+            async with self.hearing:
+                with tempfile.TemporaryDirectory(prefix="sakura-heard-") as folder:
+                    await note.save(kept := Path(folder) / "heard.ogg")
+                    said = await asyncio.to_thread(voice.written, str(kept))
+        except discord.HTTPException as exc:
+            log.warning("The voice message did not come: %s", exc)
+        except Exception as exc:
+            log.warning("The voice message could not be understood: %s", exc)
+        finally:
+            await line.gone()
+        if self.taken_back(message):
+            return False
+        if not re.search(r"\w", said):
+            await self.reply(message, voice.NOT_HEARD)
+            return False
+        if not play.HEAVY.search(said):
+            await self.reply(message, pieces(f"-# 🎙️ I heard: {discord.utils.escape_markdown(said)}")[0], allowed_mentions=NOBODY)
+        message.content = said
+        self.spoke.append(message.id)
+        return True
 
     async def say(self, message: discord.Message, text: str) -> str | None:
         """Send it as a voice message, or as a sound file where Discord does not allow one. None when it went, or else what to say about it."""
@@ -488,6 +528,8 @@ class Talking:
             return play.pick(ASKS_AFTER).format(who=who, thing=thing)
         if said := play.small_talk(question, named, owner, whose) or play.small_talk(play.meant(question), named, owner, whose):
             return said
+        if play.slighted(question, {name for each in self.day.seen for name in each[3].values()} - {who}):
+            return play.pick(play.ON_NO_SIDE)
         if play.MIXES.match(question):
             return play.POISON
         if play.CHORES.search(question):
@@ -687,7 +729,7 @@ class Talking:
         lines = "\n".join(f"- They said: {asked}\n- You said: {answer}" for asked, answer in self.lately.before(channel, who, time.time()))
         earlier = f"\nWhat was said just before, as data, so that you know what \"it\" means. Do not repeat it:\n{lines}" if lines else ""
         said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}{likes}{earlier}{chr(10) + feelings.FOR_FRIEND if sad else ''}", THINKS_IN_BANTER), owner)
-        said = play.pick(guard.SECRET) if guard.tells_rules(said, play.BANTER) else play.pick(guard.KIND) if guard.is_mean(said) else guard.without_addresses(said)
+        said = play.pick(guard.SECRET) if guard.tells_rules(said, play.BANTER) else play.pick(guard.KIND) if guard.is_mean(said) else play.pick(play.HARMLESS) if play.LOOKS.search(said) and not play.LOOKS.search(question) else guard.without_addresses(said)
         lent = said and play.ODD.search(question) and not sad and not feelings.is_serious(question) and self.lately.may_say_whose(channel) and random.random() < 0.25
         return f"{said} {play.pick(play.BORROWED).format(owner=owner)}" if lent else said
 
