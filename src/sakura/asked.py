@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo, available_timezones
 from decimal import Decimal
 from fractions import Fraction
 from math import acos, cos, degrees, isqrt, radians, sin, tan
@@ -263,6 +264,34 @@ def sunset(text: str, today: date) -> str | None:
     up, down = sun(today + timedelta(days=tomorrow), *TOWNS[town], 5.75)
     rises = (match["way"] or match["way2"]) in ("rise", "come up")
     return f"The sun {'rises' if rises else 'sets'} at about {up if rises else down:%-H:%M} in {town}{' tomorrow' if tomorrow else ' today'}."
+
+
+_MIDNIGHT = re.compile(r"how (?:long|much time|many (?:hours|minutes))(?: is it| is there| do (?:i|we) have| is left| are left)?(?: left)? (?:until|till|til|to|before) (?:midnight|the new year|(?:the )?year ends)", re.I)
+_MIDNIGHT_THERE = re.compile(r"(?:when|what time) (?:is it|is|will it be|does) (?:midnight|(?:the )?new year(?:'s)?)(?: (?:start|begin))? in (?P<city>[a-z][a-z .'-]{1,30}?)(?: for (?:me|us)| (?:in )?(?:my|our) time| here)?", re.I)
+
+
+def midnight(text: str, now: datetime) -> str | None:
+    """How long until midnight, and when it is midnight somewhere else, on the clock here. `now` has its zone."""
+    plain = " ".join(text.split()).strip(" ?!.")
+    if match := _MIDNIGHT.fullmatch(plain):
+        end = datetime.combine(now.date() + timedelta(days=1), time(), now.tzinfo)
+        if "year" in match[0].lower() and (now.month, now.day) != (12, 31):
+            return None
+        hours, minutes = divmod(int((end.timestamp() - now.timestamp()) // 60), 60)
+        said = " and ".join(f"{many} {name}{'' if many == 1 else 's'}" for many, name in ((hours, "hour"), (minutes, "minute")) if many) or "Less than a minute"
+        return f"{said} until midnight. It is {now:%H:%M}."
+    if match := _MIDNIGHT_THERE.fullmatch(plain):
+        city = re.sub(r"[ .'-]+", "_", match["city"].strip().lower())
+        found = [name for name in sorted(available_timezones()) if name.count("/") and name.rsplit("/", 1)[1].lower() == city and not name.startswith(("Etc/", "posix/", "right/"))]
+        if not found or "year" in match[0].lower() and (now.month, now.day) not in ((12, 31), (1, 1)):
+            return None
+        there = now.astimezone(ZoneInfo(found[0]))
+        turn = datetime.combine(there.date() + timedelta(days=1), time(), there.tzinfo)
+        if "year" in match[0].lower() and (turn.month, turn.day) != (1, 1):
+            return None
+        here = turn.astimezone(now.tzinfo)
+        return f"The next midnight in {match['city'].strip().title()} is at {here:%H:%M} your time on {here:%A} {here.day} {here:%B}."
+    return None
 
 
 def window(when: str, today: date) -> tuple[date, date]:

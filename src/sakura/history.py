@@ -390,7 +390,8 @@ def period_lines(output: dict[str, Any]) -> list[str]:
         return f"{now[name]:g}{unit}" + (f" (before: {before[name]:g}{unit})" if before[name] is not None and not output.get("nothing_before") else "")
 
     if output.get("highlights") is not None and not any((output["finished"], output["highlights"], now["spent"], now["minutes_worked"], now["mood"], output["habits"], output.get("photos"), output["decisions"], output["lessons"], output["reading"], output["places"])):
-        return [f"{output['from']} to {output['to']}: nothing is kept from this time yet. A journal line a day is a good beginning: \"journal: …\""]
+        begin, end = date.fromisoformat(output["from"]), date.fromisoformat(output["to"])
+        return [f"I have nothing from {begin.year if (begin.month, begin.day, end.month, end.day) == (1, 1, 12, 31) else f'{begin:%-d %B} to {end:%-d %B %Y}'} yet. A journal line a day is a good beginning: \"journal: …\""]
     whole_year = output["from"][4:] == "-01-01" and output["to"] == f"{output['from'][:4]}-12-31"
     lines = [f"The year {output['from'][:4]}" if whole_year else f"{output['from']} to {output['to']}", *output.get("highlights", []), *([f"Finished: {against('finished')}"] if now["finished"] or not (output.get("highlights") or whole_year) else []), *(f"- {item['text']}  [{item['ref']}]" for item in output["finished"])]
     if now["in_time"] + now["late"]:

@@ -315,6 +315,6 @@ def amend_capabilities(make: Callable[..., Capability], look: Callable[..., Capa
                      lambda ctx, args, output: f"{output['title']}: the entry of {output['on_date']} is taken back.", "log it again", ("didn't", "did not", "after all", "actually no", "wrong entry", "take back"))),
         make("goals.add", "Begin a goal of the owner: \"I want to read 12 books this year\".",
              {"title": ArgSpec("str", "the goal", required=True, max_length=200), "until": ArgSpec("str", "the day it should be reached", max_length=30), "horizon": ArgSpec("str", "how far it goes, else year", choices=HORIZONS)},
-             lambda args, ctx: (lambda goal: {"mutates": True, "effect": f"begin the goal {goal['title']!r}" + (f", until {goal['target_date']}" if goal["target_date"] else f", for the {goal['horizon']}")})(_goal(args)),
+             lambda args, ctx: (lambda goal: {"mutates": True, "effect": f"begin the goal {goal['title']!r}" + (f", until {date.fromisoformat(goal['target_date']):%-d %B %Y}" if goal["target_date"] else f", for the {goal['horizon']}")})(_goal(args)),
              _add_goal, _goal_kept, lambda ctx, args, output: f"Goal #{output['id']}: {output['title']}", "sakura goals delete ID", ("goal", "i want to", "resolution", "this year")),
     ]

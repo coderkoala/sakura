@@ -6,6 +6,7 @@ sends the question to the model; so does more than one capability fitting, or no
 """
 
 import re
+from datetime import datetime
 import time
 import unicodedata
 from dataclasses import dataclass, replace
@@ -556,7 +557,7 @@ def answer_now(app: Any, text: str) -> InstantAnswer | None:
 def _counted(text: str, started: float) -> InstantAnswer | None:
     """What is only counted, such as "5 feet 8 inches in centimetres". No tool is needed for it."""
     today = city_today()
-    said = counting.settled(text) or counting.reckoned(text, today) or counting.sunset(text, today)
+    said = counting.settled(text) or counting.reckoned(text, today) or counting.sunset(text, today) or counting.midnight(text, datetime.now().astimezone())
     if not said:
         return None
     return InstantAnswer(COUNTED, {}, said, said.splitlines(), ExecutionResult("", COUNTED, "succeeded", "user", "deterministic", output={"answer": said}), text, int((time.monotonic() - started) * 1000))

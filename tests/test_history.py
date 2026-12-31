@@ -146,7 +146,7 @@ class HistoryCase(unittest.TestCase):
         self.assertNotIn("before:", said, "there was no year before")
         self.assertNotIn("Longest", "\n".join(period_lines(period(app, *bounds("month", DAY)))))
         self.assertEqual((_meant("year", date(2027, 1, 3)), _meant("year", DAY), _meant("month", date(2027, 1, 3))), ("last year", "year", "month"))
-        self.assertIn("nothing is kept", period_lines(period(app, *bounds("2024", DAY)))[0])
+        self.assertIn("I have nothing from 2024", period_lines(period(app, *bounds("2024", DAY)))[0])
 
     def test_the_evening(self):
         self.record("task", "Paint", on="2026-12-26")

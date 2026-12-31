@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A resolution told on 31 December is kept for the year that comes, with its last day; it had been "for the year" that ended that night. "How long is it until midnight?" and "When is midnight in Berlin for me?" are answered at once. Amounts for a dinner with friends are worked out: six people no longer get 1.5 kg of rice.
 - "Make a chart of the temperature in log.csv" draws the column of a table right in the terminal, each point at its time, with the highest, lowest and average value. Nothing is written to a file.
 - "What do I still need to buy for the weather station?" and "What did I do for the weather station?" are answered at once, and "It still needs a breadboard" right after a project goes onto its list of parts in one step.
 - Somebody who tells Sakura that they do not want to go on is taken at their word: a warm, plain answer, a question whether they are safe, a person to call, and the crisis line where one is known (Nepal: 1166).

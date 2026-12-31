@@ -1499,6 +1499,38 @@ HIDDEN_IN = {  # where it is found without being looked for. None of these is ev
 }
 
 
+NEXT_YEAR = re.compile(r"\b(?:resolutions?|goals?|(?:want|plan|hope|going) to|will)\b(?=.*\b(?:next|new|coming) year\b)|\b(?:next|new|coming) year\b(?=.*\b(?:resolutions?|goals?|(?:want|plan|hope|going) to|will)\b)|\bmy (?:new year'?s )?resolutions? (?:is|are)\b", re.I | re.S)
+
+
+def resolution_meant(text: str, today: date) -> str:
+    """What is wished for next year. It was kept "for the year", and on 31 December that year had six hours left."""
+    if not NEXT_YEAR.search(text) or text.rstrip().endswith("?"):
+        return ""
+    if not re.search(r"\b(?:next|coming) year\b", text, re.I) and today.month < 11:
+        year = today.year
+    else:
+        year = today.year + (today.month > 1 or bool(re.search(r"\bnext year\b", text, re.I)))
+    return f"Sakura: the year they mean is {year}. If they tell a goal or a resolution, keep each with goals.add and until={year}-12-31, in their words. Do not leave `until` out."
+
+
+_FEEDS = re.compile(r"\b(?:for|we are|we're|there are) (?P<n>\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b|\b(?P<n2>\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:of us|people|persons|friends|guests|adults)\b", re.I)
+
+
+def amounts_meant(text: str) -> str:
+    """How much is enough. A model gave six people 1.5 kg of raw rice, three times too much."""
+    found = _FEEDS.search(text)
+    if not found or not re.search(r"\b(?:cook|recipe|menu|dinner|lunch|serve)\b", text, re.I):
+        return ""
+    said = (found["n"] or found["n2"]).lower()
+    many = int(said) if said.isdigit() else int(_WORDS.get(said, 0))
+    if found["n2"] and re.search(r"\b(?:friends|guests)\b", found[0], re.I) and not re.search(r"\bfor (?:\w+ )?(?:friends|guests)\b", text, re.I):
+        many += 1  # who cooks eats too
+    if not 2 <= many <= 40:
+        return ""
+    return (f"Sakura: this is food for {many}. As a main dish that is, raw: rice about {many * 80} g, dry pasta about {many * 100} g, dry lentils about {many * 70} g, potatoes about {many * 250} g, eggs about {many * 2}. "
+            "With several dishes take less of each. Give amounts in grams or pieces from these numbers only, and do not turn them into cups.")
+
+
 def allergy_meant(text: str, before: str, noted: list[str]) -> str:
     """Food for somebody with an allergy. A model calls kheer "almost always free of nuts", and that is dangerous."""
     if not A_MEAL.search(text) or not (about := " ".join(each for each in [*re.split(r"(?<=[.!?\n])\s*", before), *re.split(r"(?<=[.!?\n])\s*", text), *noted] if ALLERGIC.search(each))):
