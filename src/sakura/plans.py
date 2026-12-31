@@ -247,13 +247,18 @@ _SSH_TO = re.compile(r"ssh\s+(?:in\s*)?to\s+([A-Za-z0-9_.@-]+)", re.IGNORECASE)
 _VERB = re.compile(r"\A(?:run|do|show|check)\s+", re.IGNORECASE)
 
 
+def _parts(text: str) -> list[str]:
+    """The pieces of a line. Long gaps are folded first: the pattern tried each of a thousand empty lines anew."""
+    return _BETWEEN.split(re.sub(r"\s{2,}", " ", text.strip().rstrip(".")))
+
+
 def parse_chain(text: str, registry: CapabilityRegistry, hosts: Iterable[str]) -> list[str] | None:
     """The steps in a typed line, or None when it is not made only of declared hosts and commands.
 
     The line has to start with a connection to a declared host, so ordinary sentences are never taken for a plan.
     """
     hosts = set(hosts)
-    parts = [part.strip() for part in _BETWEEN.split(text.strip().rstrip(".")) if part.strip()]
+    parts = [part.strip() for part in _parts(text) if part.strip()]
     host, steps = None, []
     for part in parts:
         connect = _CONNECT.fullmatch(part)
@@ -277,7 +282,7 @@ def route_remote(text: str, registry: CapabilityRegistry, remote: RemoteConfig) 
         return RouteResult("capability", capability.id, args)
     if steps:
         return RouteResult("capability", PLAN_ID, {"steps": steps})
-    connect = _SSH_TO.fullmatch(_BETWEEN.split(text.strip().rstrip("."))[0])
+    connect = _SSH_TO.fullmatch(_parts(text)[0])
     name = connect[1].lower() if connect else ""
     host, misplaced = _misplaced_step(text, registry) if steps is None else (name, "")
     if host in remote.hosts:
@@ -299,7 +304,7 @@ def route_remote(text: str, registry: CapabilityRegistry, remote: RemoteConfig) 
 def _misplaced_step(text: str, registry: CapabilityRegistry) -> tuple[str, str]:
     """The host and the step, when a line that connects to a host goes on with something that runs elsewhere."""
     known, host = {capability.id for capability in registry.list()}, ""
-    for part in map(str.strip, _BETWEEN.split(text.strip().rstrip("."))):
+    for part in map(str.strip, _parts(text)):
         connect, words = _CONNECT.fullmatch(part), _VERB.sub("", part).split()
         if connect:
             host = connect[1].lower()

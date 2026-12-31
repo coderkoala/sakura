@@ -62,6 +62,8 @@ def left_unread(stream: Any = None, *, or_coming: bool = False) -> bool:
 class Piped:
     """What came in, cleaned, as lines with their numbers."""
 
+    how = "piped in"
+
     def __init__(self, first: bytes, last: bytes = b"", count: int = 0):
         """`last` is the end of a text whose middle was dropped, and `count` the lines of all of it."""
         if b"\0" in first or b"\0" in last:
@@ -123,9 +125,35 @@ class Piped:
         return visible("\n".join(text)), len({pieces[each][0] for each in chosen})
 
 
+_ASKS = re.compile(r"\W*(?:why|what|where|when|which|who|how|is|are|does|do|did|can|could|please|explain|sum|summari[sz]e|find|check|look|read|tell|translate|here|this|help|show|count|compare|review|fix)\b", re.I)
+
+
+def pasted(text: str, most_tokens: int) -> tuple[str, Piped] | None:
+    """The question and the long text under or above it, when both came in one message that is too long to be read whole. The log is then shortened with care and not cut in its middle."""
+    if estimate_tokens(text) <= most_tokens:
+        return None
+    lines = text.strip().split("\n")
+    top = next((at for at, line in enumerate(lines[:6]) if not line.strip()), 0) or 1  # a few lines and a gap, or the first line
+    first, last = " ".join(" ".join(lines[:top]).split()), lines[-1].strip()
+    if len(lines) > 1 and len(first) <= 600 and (first.endswith(("?", ":")) or _ASKS.match(first)):
+        question, rest = first, lines[top:]
+    elif len(lines) > 1 and len(last) <= 600 and (last.endswith("?") or _ASKS.match(last)):
+        question, rest = last, lines[:-1]
+    elif (found := re.match(r"([^\n]{4,300}?[?:])\s", text.strip())) and (found[1].endswith("?") or _ASKS.match(found[1])):
+        question, rest = found[1], [text.strip()[found.end():]]
+    else:
+        question, rest = NO_QUESTION, lines
+    try:
+        there = Piped("\n".join(rest).encode("utf-8", "replace"))
+    except PipedError:
+        return None
+    there.how = "pasted"
+    return question, there
+
+
 def counts(piped: dict[str, int]) -> str:
     """`212 lines piped in, 96 of them shown to the model`"""
-    came = f"{piped['lines']:,} line{'s' if piped['lines'] != 1 else ''} piped in"
+    came = f"{piped['lines']:,} line{'s' if piped['lines'] != 1 else ''} {'pasted' if piped.get('pasted') else 'piped in'}"
     return came + (f", {piped['shown']:,} of them shown to the model" if piped["shown"] < piped["lines"] else "")
 
 

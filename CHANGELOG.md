@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A very long log can be pasted with a question. Sakura reads its beginning, its end and the lines that look like trouble. Before, there was no answer to one that was longer than the model can read. As with a pipe, the pasted text is not kept, and passwords in it are masked.
+- Thousands of empty lines no longer take two seconds, and a number of thousands of digits no longer stops her.
 - Discord: a message of thousands of spaces or empty lines no longer keeps the bot busy for most of a second.
 - "Run the tests again" uses the tests in the sandbox and needs no yes.
 - Food for somebody with an allergy: Sakura no longer calls a dish "almost always nut-free". She names what is safe by itself, says where nuts, milk, egg, wheat or fish hide, and looks up what you noted about the guest.

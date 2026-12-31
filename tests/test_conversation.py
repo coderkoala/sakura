@@ -319,7 +319,7 @@ class BudgetTests(ConversationTestCase):
             result = self.ask(app, "x" * 60000, stream=stream)
             self.assertEqual(result.status, "request_too_long")
             self.assertIn("4096 tokens", result.error)
-            self.assertLessEqual(len(model.requests), 2)
+            self.assertLessEqual(len(model.requests), 3)  # a long paste is shortened once more before she gives up
 
 
 class AnswerTests(ConversationTestCase):

@@ -50,7 +50,7 @@ from .feeds import FEEDS, feed_for, is_on, weather_elsewhere
 from .mcp import found_nothing, origin
 from .model_packages import ModelPackageVerificationError
 from .models import ModelRegistry, ModelResolutionError
-from .piped import Piped
+from .piped import Piped, pasted
 from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
@@ -827,6 +827,8 @@ class Planner:
             model=resolved.entry.model,
             context_length=context_length,
         )
+        if piped is None and not after and resolved.provider_config.locality == "local" and (split := pasted(text, int(context_length * 0.4))):
+            text, piped = split
         if piped and resolved.provider_config.locality != "local":
             return PlanResult("invalid_request", error="what is piped in is for a model on this computer only. Nothing was sent", **base_meta)
         package_info = None
@@ -973,7 +975,7 @@ class Planner:
             shell_note = shell_context.prompt_note(shell_context.from_env()) if local and not after and piped is None else ""
             lookups = self._lookups(messages, text, notes, bool(store)) if local else None
             if store is not None and conv_id:
-                handed_over = f"\n[{piped.count} lines were piped in with this. They are not kept.]" if piped else ""
+                handed_over = f"\n[{piped.count} lines were {piped.how} with this. They are not kept.]" if piped else ""
                 store.append(
                     conv_id, "user", text + handed_over, {"role": role}, created_at=now.isoformat()
                 )

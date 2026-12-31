@@ -340,14 +340,14 @@ class Prompt:
     def _write_piped(self) -> None:
         piped, question = self._piped
         text, lines = piped.shown(self._piped_tokens)
-        self.piped_text, self.piped = text, {"lines": piped.count, "shown": lines}
+        self.piped_text, self.piped = text, {"lines": piped.count, "shown": lines, **({"pasted": 1} if piped.how == "pasted" else {})}
         self._piped_tokens = min(self._piped_tokens, estimate_tokens(text))  # a short one does not use its room, and half of the room would not be less
         notes = ["Answer from this text. Use a tool only for something that the answer needs and that is not in it."]
         if lines < piped.count:
             notes.append(f"{lines} of its {piped.count} lines fit: the start, the end, and lines that look like trouble.")
-        if not piped.trouble:
+        if not piped.trouble and piped.how != "pasted":
             notes.append("No line of it looks like an error. If the user asks about one: errors come through a pipe only with 2>&1 before the |, and you do not have them.")
-        self.current[0]["content"] = f"{question}\n\nThe user piped this in with the question:\n{fence_untrusted('pipe', text, max_chars=len(text))}\nSakura: {' '.join(notes)}"
+        self.current[0]["content"] = f"{question}\n\nThe user {'pasted this' if piped.how == 'pasted' else 'piped this in'} with the question:\n{fence_untrusted('pipe', text, max_chars=len(text))}\nSakura: {' '.join(notes)}"
 
     def add_calls(self, text: str, calls: list[dict[str, Any]]) -> None:
         self.current.append({"role": "assistant", "content": text, "tool_calls": calls})

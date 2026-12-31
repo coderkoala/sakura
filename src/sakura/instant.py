@@ -201,7 +201,7 @@ def compile_example(capability: Capability, phrase: str, example_args: dict[str,
 def _slot_values(spec: ArgSpec, segment: list[str], canon) -> Any:
     if spec.type == "int":
         raw = segment[0].replace(",", "").replace("%", "")
-        if not re.fullmatch(r"[+-]?\d+", raw):
+        if not re.fullmatch(r"[+-]?\d{1,300}", raw):  # Python refuses numbers of thousands of digits
             return None
         return int(raw)
     if spec.type == "bool":
