@@ -55,7 +55,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import A_MEAL, allergy_meant, back_meant, brief_meant, filament_meant, date_meant, led_meant, letter_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over, without_tools
+from .said import A_MEAL, allergy_meant, back_meant, brief_meant, redraft_meant, filament_meant, date_meant, led_meant, letter_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over, without_tools
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -715,6 +715,7 @@ class Planner:
             parts_meant(text) if records is not None else "",
             date_meant(text, today) if records is not None else "",
             letter_meant(text) if allows("drafts.write") else "",
+            redraft_meant(text, [name for row in messages[-2:] for name in (row.get("metadata") or {}).get("tools", ())], max(context.drafts.list(), key=lambda each: each["id"], default=None)) if allows("drafts.change") and getattr(context, "drafts", None) is not None else "",
             project_meant(text, [each["title"] for each in records.list("build")], [each["title"] for each in records.list("trip")]) if records is not None else "",
             low_meant(text, [each["title"] for each in records.list("part")]) if records is not None else "",
             filament_meant(text, [each["title"] for each in records.list("part")]) if records is not None else "",

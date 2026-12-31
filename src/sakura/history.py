@@ -329,8 +329,9 @@ def about_lines(output: dict[str, Any]) -> list[str]:
         lines.append(contact["name"] + ": " + "; ".join(str(each) for each in said if each) if any(said) else contact["name"])
     if output["open"]:
         lines += ["Open:", *(item_line(item) for item in output["open"])]
-    if output["items"]:
-        lines += ["Before:", *(item_line(item) for item in output["items"])]
+    today = city_today().isoformat()
+    for title, some in (("Ahead:", [each for each in output["items"] if (each["day"] or "") > today][::-1]), ("Before:", [each for each in output["items"] if (each["day"] or "") <= today])):
+        lines += [title, *(item_line(item) for item in some)] if some else []
     return lines or [f"Nothing you keep here mentions {output['name']}."]
 
 

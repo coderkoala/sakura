@@ -1384,6 +1384,18 @@ TO_A_ROLE = re.compile(r"^\W*(?:(?:please|can you|could you|help me|i (?:want|ne
 WRITE_TO_ROLE = re.compile(TO_A_ROLE.pattern.replace(r"\b(?: me)?(?: \w+){0,4}? (?:letter|message|note|e-?mail|mail|text) to ", " to "), re.I)  # "write to the plumber that the tap drips"
 
 
+CHANGE_IT = re.compile(r"\W*(?:(?:please|now|and|ok(?:ay)?|hm+|no),? )*(?:(?:can|could) you )?(?:(?:make|write|keep) (?:it|that|this|the (?:mail|letter|draft|text)) (?:a (?:bit|little) |much |even )?(?:short|long|friend|funn|polite|formal|warm|nice|simple|clear|less|more|casual|serious|strict)\w*\b.*|(?:a (?:bit|little) |much )?(?:shorter|longer|friendlier|funnier|more (?:polite|formal|friendly|casual)|less (?:formal|stiff|polite))\b.{0,60}|(?:add|say|mention|write) (?:also |in it )?that .+|(?:shorten|rewrite|rephrase) (?:it|that|this|the (?:mail|letter|draft))\b.*)", re.I | re.S)
+
+
+def redraft_meant(text: str, tools: list[str], draft: dict[str, Any] | None) -> str:
+    """ "Make it shorter", right after a mail: that draft is changed. A second one lay beside it in the outbox."""
+    if draft is None or not tools or tools[-1] not in ("drafts.write", "drafts.change") or draft["state"] == "sent" or not CHANGE_IT.fullmatch(text):
+        return ""
+    from .context import fence_untrusted
+
+    return f"Sakura: this is about draft #{draft['id']}, which waits. Change it with drafts.change, id={draft['id']} and the whole new body. Do not write a second one. It says now:\n" + fence_untrusted("draft", f"{draft['subject']}\n\n{draft['body'][:4000]}")
+
+
 def letter_meant(text: str) -> str:
     """Somebody who wants a letter to the landlord wants it now, and is not asked first who the landlord is."""
     found = TO_A_ROLE.match(text) or WRITE_TO_ROLE.match(text)
@@ -1507,7 +1519,7 @@ def spoke_meant(text: str) -> str:
         return ""
     who = found["who"][0].upper() + found["who"][1:]
     return (f"Sakura: the user tells that they were in touch with {who}. Keep it now with contacts.edit, who={who!r}, field=last_spoke, value=today; a relative needs no name and no card before. "
-            f"The rest, {found['rest'].strip()[:200]!r}, is told, not asked: when it is a wish or a promise, write it down too, as a task with records.add. Do not offer it: call it. Do not look for files. Then one or two sentences.")
+            f"The rest, {found['rest'].strip()[:200]!r}, is told, not asked, so write it down too: when the user has to do something about it, a wish or a promise, as a task with records.add; when it is news about {who}, such as a move or a new job, with contacts.edit, field=notes, and the date in words. Do not offer it: call it. Do not look for files. Then one or two sentences.")
 
 
 LED_DROPS = {"infrared": 1.3, "red": 2.0, "orange": 2.0, "yellow": 2.1, "green": 2.2, "blue": 3.1, "white": 3.1, "uv": 3.3}  # volts, as the usual 5 mm ones have

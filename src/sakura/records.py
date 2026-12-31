@@ -509,6 +509,8 @@ def line(item: dict[str, Any], today: date) -> str:
         parts += [f"{here(item['each_month'])} a month until then"] if item["each_month"] else []
     elif amount:
         parts.append(amount if item["kind"] != "invoice" else f"{fields['client']} has {money(item['open_amount'], fields.get('currency', ''))} of {amount} to pay")
+    if item["kind"] == "item" and fields.get("with"):
+        parts.append(f"{fields['with']} has it")
     if item["kind"] == "trip":
         first, last = (date.fromisoformat(fields[name]) for name in ("from", "until"))
         parts.append(f"{first:%A %-d %B}{'' if first.year == last.year else f' {first.year}'} to {last:%A %-d %B %Y}")

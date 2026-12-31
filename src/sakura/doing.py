@@ -33,7 +33,7 @@ from .away import planned_acts
 from .opening import _start
 from .phonebox import _boards, board, list_meant
 from .said import KIN_WORDS
-from .records import KINDS, RecordError, _by_name, clean_fields, line, parse_day
+from .records import _changed_answer, KINDS, RecordError, _by_name, clean_fields, parse_day
 from .verify import VerificationResult
 
 FAULTS = (RecordError, CaptureError, JobError, DeviceError, ContactError, DraftError, CalendarError, GoalError, NoteError, ValueError)
@@ -816,7 +816,9 @@ def _person(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[dict[str, Any
         if card is not None and (card[column] or "") > value and not args.get("replace"):
             raise CapabilityError(f"the last conversation that is noted is a later one: {card[column]}")
     elif column == "notes" and card is not None and card["notes"] and not args.get("replace"):
-        value = f"{card['notes']}\n{value}"
+        plain = lambda text: f" {' '.join(re.findall('[^ .,;:!?()]+', str(text).lower()))} "  # noqa: E731
+        kept = [each for each in card["notes"].split("\n") if each.strip() and plain(each) not in plain(value)]  # a model writes the old note once more in front of the new one
+        value = "\n".join([*kept, value])
     base = card or {"name": " ".join(args["who"].split()), "emails": [], "phones": [], "notes": "", "org": "", "role": "", "birthday": None, "aliases": []}
     normalize_contact_entry({**base, column: value})  # a wrong value is refused before anybody is asked
     return card, {column: value}
@@ -902,7 +904,7 @@ def _letter(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
 def _unsigned(args: dict[str, Any]) -> dict[str, Any]:
     """ "[Your name]" at the end of a mail is a hole that nobody notices before it is sent."""
     if args.get("body"):
-        args = {**args, "body": re.sub(r",?\s*\[(?:your|my)(?: (?:full|first))? name\]\.?\s*$", "", args["body"], flags=re.I) or args["body"]}
+        args = {**args, "body": re.sub(r",?\s*(?:\[(?:(?:your|my|the)[ _])?(?:(?:full|first|owner'?s?|sender'?s?|user'?s?)[ _])?(?:name|owner|sender|signature|user)\]|\{(?:owner|name|your_name)\}|<(?:your )?name>)\.?\s*$", "", args["body"], flags=re.I) or args["body"]}
     return args
 
 
@@ -914,6 +916,13 @@ def _letter_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, An
 def _letter_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     made = ctx.drafts.add(**_letter(ctx, args))
     return {"id": made["id"], "to": made["to"], "subject": made["subject"]}
+
+
+def _said_of_change(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
+    item = output["item"]
+    if item["kind"] == "item" and re.search(r'"with"\s*:\s*""', str(args.get("fields") or "")):
+        return f"{item['title']} is back with you."
+    return f"Changed: {_changed_answer(ctx, args, output)}"
 
 
 def _letter_kept(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> VerificationResult:
@@ -1089,7 +1098,7 @@ def doing_capabilities() -> list[Capability]:
         make("records.edit", "Change a record: move a task or bill to another day, a new title, amount or place.",
              {"what": ArgSpec("str", "its title or number", required=True, max_length=200), "due": ArgSpec("str", "the new day: monday, tomorrow, +3d or 2026-12-31", max_length=30),
               "title": ArgSpec("str", "a new title", max_length=200), "fields": ArgSpec("text", 'only the fields that change, as JSON, such as {"amount": 1600}', max_length=4000, as_json=True)},
-             _change_effect, _changed, _change_kept, lambda ctx, args, output: line(output["item"], city_today()), "change it back the same way", ("move", "postpone", "put off", "change", "rename")),
+             _change_effect, _changed, _change_kept, _said_of_change, "change it back the same way", ("move", "postpone", "put off", "change", "rename")),
         make("contacts.edit", "Set a phone number, mail address, birthday, job or note for a person, or that the user spoke with them. A relative needs no name: who=\"Mother\". A name that is new begins a contact; otherwise the old number stays behind the new one.",
              {"who": ArgSpec("str", "the person's name", required=True, max_length=200), "field": ArgSpec("str", "what changes", required=True, choices=tuple(PERSON)),
               "value": ArgSpec("str", "the new value; a birthday as MM-DD; for last_spoke the day, such as today or yesterday", required=True, max_length=500), "replace": ArgSpec("bool", "the old number, address or note is wrong and goes")},

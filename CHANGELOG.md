@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Make it shorter" changes the draft that was just written. Before, a second one could lie beside it in the outbox. A mail no longer ends with "[Owner]".
+- News about a person, such as a move, is kept on their card, and what is still to come with them stands under "Ahead".
 - Filament is counted: "I have a new spool of PETG, 1 kg", and after "I printed the bracket" Sakura offers to take off the grams that the slicer wrote into the file.
 - "Note in the project shelf lamp: ..." begins the project when there is none, with your own words.
 - Photos sorted by date go by the day they were taken, not by the date of the file.

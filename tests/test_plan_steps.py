@@ -13,7 +13,8 @@ from sakura.capabilities import CapabilityError
 from sakura.money import outlook
 from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
-from sakura.said import filament_meant, project_meant
+from sakura.history import about_lines
+from sakura.said import filament_meant, project_meant, redraft_meant
 from sakura.workshop import amount
 from tests.support import make_app
 
@@ -91,6 +92,37 @@ class PlanStepTests(unittest.TestCase):
             (folder / name).write_bytes(name.encode())  # a copy: the file itself is from today
         done = self.app.executor.execute("tidy.sort", {"path": str(folder), "by": "date"}, interactive_approver=lambda _payload: True)
         self.assertEqual((done.status, sorted(each.name for each in folder.iterdir() if each.is_dir())), ("succeeded", ["2026-11", "2026-12"]))
+
+    def test_a_mail_is_not_signed_with_a_hole(self):
+        tidy = self.app.registry.get("drafts.write").normalize_fn
+        for hole in ("[Owner]", "[Your Name]", "[your full name]", "{name}", "[Sender's name]"):
+            self.assertEqual(tidy({"body": f"Hi Asha,\n\nI am late.\n\nBest,\n{hole}"})["body"], "Hi Asha,\n\nI am late.\n\nBest", hole)
+        self.assertEqual(tidy({"body": "The list is in [brackets]"})["body"], "The list is in [brackets]")
+
+    def test_make_it_shorter_is_about_the_draft(self):
+        draft = {"id": 4, "state": "draft", "subject": "Late", "body": "I am late."}
+        for text in ("Make it shorter and a bit funnier", "a bit friendlier please", "Add that I am sorry", "Can you rewrite it in Nepali?"):
+            self.assertIn("id=4", redraft_meant(text, ["drafts.write"], draft), text)
+        for text, tools in (("Make it shorter", ["calendar.add_event"]), ("Make it shorter", []), ("Write a mail to Bikash that I am late", ["drafts.write"]), ("Make tea at five", ["drafts.write"])):
+            self.assertEqual(redraft_meant(text, tools, draft), "", text)
+
+    def test_what_is_still_to_come_is_not_before(self):
+        item = lambda day, text: {"day": day, "text": text, "ref": "x"}
+        output = {"name": "Asha", "contact": None, "open": [], "items": [item("2999-01-02", "Trip"), item("2999-01-01", "Dinner"), item("2020-01-01", "Tea")]}
+        self.assertEqual([each[:20] for each in about_lines(output)], ["Ahead:", "- 2999-01-01  Dinner", "- 2999-01-02  Trip  ", "Before:", "- 2020-01-01  Tea  ["])
+
+    def test_who_has_the_drill_is_said(self):
+        run = lambda tool, **args: self.app.executor.execute(tool, args, interactive_approver=lambda _payload: True)
+        said = lambda done: self.app.registry.get(done.capability_id).answer_fn(self.app.executor.context(), done.args, done.output)
+        self.assertEqual(said(run("records.add", kind="item", title="Drill", fields='{"with": "Asha"}')), "Noted: Drill: Asha has it")
+        self.assertEqual(said(run("records.edit", what="Drill", fields='{"with": "", "note": ""}')), "Drill is back with you.")
+
+    def test_a_note_about_somebody_is_not_there_twice(self):
+        note = lambda value: self.app.executor.execute("contacts.edit", {"who": "Asha", "field": "notes", "value": value}, interactive_approver=lambda _payload: True).output["new"]["notes"]
+        note("Likes tea, hates coffee")
+        self.assertEqual(note("Likes tea, hates coffee. Moving to Pokhara in March 2027."), "Likes tea, hates coffee. Moving to Pokhara in March 2027.")
+        self.assertEqual(note("Has a cat"), "Likes tea, hates coffee. Moving to Pokhara in March 2027.\nHas a cat")
+        self.assertIn("\nHas a cat\n", note("Has a catalogue of birds") + "\n", "a part of a word is not the same")
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")
