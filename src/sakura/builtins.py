@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .plural import many
 from . import zones
 from .abroad import abroad_capabilities
 from .asks import ask_capabilities
@@ -732,7 +733,7 @@ def _files_search_verify(
                 return VerificationResult(False, f"not a real one under {root}: {path}", {})
     return VerificationResult(
         True,
-        f"verified {len(results)} search result(s) under {root}",
+        f"verified {many(len(results), 'search result')} under {root}",
         {"root": str(root), "count": len(results)},
     )
 
@@ -1137,7 +1138,7 @@ def _memory_search_verify(
             saved = None
         if saved != item["content"]:
             return VerificationResult(False, f"note {item['id']} does not say that", {})
-    return VerificationResult(True, f"memory search returned {len(results)} record(s)", {"count": len(results)})
+    return VerificationResult(True, f"memory search returned {many(len(results), 'record')}", {"count": len(results)})
 
 
 # ---------------------------------------------------------------------------
@@ -1260,7 +1261,7 @@ def _docs_search_verify(
             return VerificationResult(False, "document result score invalid", {})
     return VerificationResult(
         True,
-        f"document search returned {len(results)} cited result(s)",
+        f"document search returned {many(len(results), 'cited result')}",
         {"count": len(results), "mode": output.get("mode")},
     )
 

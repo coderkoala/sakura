@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from .plural import many
 from .approvals import approve_command
 from .manifest_bridge import (
     bridge_provenance,
@@ -547,7 +548,7 @@ class GatewayCommands:
                 contacts = self.app.contacts.due()
                 for contact in contacts:
                     overdue = contact.get("reach_out_overdue_days")
-                    when = f" ({overdue} day(s) overdue)" if overdue and overdue > 0 else ""
+                    when = f" ({many(overdue, 'day')} overdue)" if overdue and overdue > 0 else ""
                     lines.append(f"{summary_line(contact)} — due {contact.get('reach_out_due')}{when}")
                 if not contacts:
                     lines.append("No contacts are due for a reach-out.")
@@ -633,12 +634,12 @@ class GatewayCommands:
                 for item in items:
                     summary = waiting_summary(item, today)
                     question = " ".join(str(summary["question"]).split())
-                    lines.append(f"#{summary['id']} {summary['person']} — {summary['age_days']} day(s) waiting: {question} (sent {summary['sent_at']})")
+                    lines.append(f"#{summary['id']} {summary['person']} — {many(summary['age_days'], 'day')} waiting: {question} (sent {summary['sent_at']})")
                 if not items:
                     lines.append("Nothing is waiting.")
             elif tokens[0] == "show" and len(tokens) >= 2:
                 item = waiting_summary(self.app.waiting.get(int(tokens[1])), today)
-                lines.append(f"#{item['id']} {item['person']} — {item['age_days']} day(s) waiting")
+                lines.append(f"#{item['id']} {item['person']} — {many(item['age_days'], 'day')} waiting")
                 lines.append("question: " + " ".join(str(item["question"]).split()))
                 if item.get("expected_by"):
                     lines.append(f"expected: {item['expected_by']}")
@@ -724,7 +725,7 @@ class GatewayCommands:
                 lines.extend((message["body"] or "(empty)").splitlines())
             elif tokens[0] == "thread" and len(tokens) >= 2:
                 thread = self.app.mail.thread(" ".join(tokens[1:]), today=today)
-                lines.append(f"thread {thread['thread_id']} — {thread['count']} message(s) — {', '.join(thread['participants'])}")
+                lines.append(f"thread {thread['thread_id']} — {many(thread['count'], 'message')} — {', '.join(thread['participants'])}")
                 for item in thread["messages"]:
                     lines.append(f"#{item['id']} [{item['category'].upper()}] {item['from']} — {item['subject'] or '(no subject)'} — {item['received_at']}")
             else:
@@ -1170,7 +1171,7 @@ class GatewayCommands:
                     lines.append(f"[{message['created_at']}] {message['role']}: {message['content']}")
             elif tokens[0] == "delete" and len(tokens) >= 2:
                 lines.append(provenance_memory())
-                lines.append(f"Deleted {self.app.conversations.delete(tokens[1])} message(s).")
+                lines.append(f"Deleted {many(self.app.conversations.delete(tokens[1]), 'message')}.")
             elif tokens[0] == "resume" and len(tokens) >= 2:
                 self.resume(tokens[1])
                 return

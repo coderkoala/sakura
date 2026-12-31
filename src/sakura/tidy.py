@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+from .plural import many
 from .capabilities import (
     ArgSpec,
     Capability,
@@ -176,7 +177,7 @@ def _sort_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any
         effect = f"no files to sort in {root}"
     else:
         effect = (
-            f"sort {len(moves)} file(s) in {root} into {len(folders)} folder(s) by {by}; "
+            f"sort {many(len(moves), 'file')} in {root} into {many(len(folders), 'folder')} by {by}; "
             "nothing is overwritten and every move can be undone with ?undo"
         )
     return {
@@ -247,7 +248,7 @@ def _sort_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
             {"kind": "move", "from": str(move["to"]), "to": str(move["from"])}
             for move in done
         ]
-        output["_undo_summary"] = f"sort {len(done)} file(s) in {root} by {args['by']}"
+        output["_undo_summary"] = f"sort {many(len(done), 'file')} in {root} by {args['by']}"
     return output
 
 
@@ -269,7 +270,7 @@ def _sort_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
             return VerificationResult(False, "sort result escaped the chosen folder")
         if source.exists() or not target.is_file() or target.is_symlink():
             return VerificationResult(False, f"file did not move as expected: {source} -> {target}")
-    return VerificationResult(True, f"verified {len(moved)} sorted file(s) in {root}")
+    return VerificationResult(True, f"verified {many(len(moved), 'sorted file')} in {root}")
 
 
 def sort_capability() -> Capability:
@@ -374,7 +375,7 @@ def _clean_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, An
     else:
         condition = f"older than {args['older_than_days']} days" + (f" with extensions {', '.join(args['extensions'])}" if args["extensions"] else "")
         effect = (
-            f"move {len(items)} file(s) ({_human_bytes(total_bytes)}) under {root} to the trash "
+            f"move {many(len(items), 'file')} ({_human_bytes(total_bytes)}) under {root} to the trash "
             f"({condition}); files are kept in the trash and ?undo restores them"
         )
         if total > len(items):
@@ -458,7 +459,7 @@ def _clean_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     }
     if moved:
         output["_undo"] = undo
-        output["_undo_summary"] = f"move {len(moved)} old file(s) in {root} to the trash"
+        output["_undo_summary"] = f"move {many(len(moved), 'old file')} in {root} to the trash"
     return output
 
 
@@ -482,7 +483,7 @@ def _clean_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
             return VerificationResult(False, f"{path} is still there")
         if not trash_file.exists() or not trash_info.is_file() or not _trash_info_matches(trash_info, path):
             return VerificationResult(False, f"{path} was not found in the trash")
-    return VerificationResult(True, f"verified {len(moved)} file(s) in the trash")
+    return VerificationResult(True, f"verified {many(len(moved), 'file')} in the trash")
 
 
 def clean_capability() -> Capability:
@@ -579,7 +580,7 @@ def _convert_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, 
     items = plan["items"]
     specs, _exts = _convert_specs()
     effect = (
-        f"convert {len(items)} file(s) in {root} to {args['format']} with ffmpeg; existing files are skipped"
+        f"convert {many(len(items), 'file')} in {root} to {args['format']} with ffmpeg; existing files are skipped"
         if items
         else f"no files in {root} need converting to {args['format']}"
     )
@@ -680,7 +681,7 @@ def _convert_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]
     }
     if finished:
         output["_undo"] = [{"kind": "trash", "path": item["output"]} for item in finished]
-        output["_undo_summary"] = f"convert {len(finished)} file(s) in {root} to {fmt}"
+        output["_undo_summary"] = f"convert {many(len(finished), 'file')} in {root} to {fmt}"
     return output
 
 
@@ -708,7 +709,7 @@ def _convert_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[s
         checked = _verify_media_output(target, fmt, ctx.env, ctx.cancel_token)
         if not checked.passed:
             return VerificationResult(False, f"converted output failed verification: {checked.message}", checked.details)
-    return VerificationResult(True, f"verified {len(converted)} converted file(s) in {root}")
+    return VerificationResult(True, f"verified {many(len(converted), 'converted file')} in {root}")
 
 
 def convert_capability() -> Capability:
@@ -1026,7 +1027,7 @@ def _split_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         "pages": len(created),
         "files": [str(path) for path in created],
         "_undo": [{"kind": "trash", "path": str(path)} for path in created],
-        "_undo_summary": f"split {source.name} into {len(created)} PDF page(s) in {output}",
+        "_undo_summary": f"split {source.name} into {many(len(created), 'PDF page')} in {output}",
     }
 
 
@@ -1046,7 +1047,7 @@ def _split_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
             return VerificationResult(False, f"split page failed verification: {path}: {probe['reason']}", VerificationResult(False, probe["reason"], probe))
         if probe.get("pages") not in (None, 1):
             return VerificationResult(False, f"split page has {probe['pages']} pages: {path}", probe)
-    return VerificationResult(True, f"verified {len(files)} split PDF page(s)")
+    return VerificationResult(True, f"verified {many(len(files), 'split PDF page')}")
 
 
 def split_capability() -> Capability:

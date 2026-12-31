@@ -13,6 +13,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import utc_now
@@ -424,12 +425,12 @@ def trend_lines(output: dict[str, Any]) -> list[str]:
     to_date = output["to_date"]
     if output["count"] == 0:
         return [
-            f"No wellbeing check-ins in the {days} day(s) ending {to_date}. "
+            f"No wellbeing check-ins in the {many(days, 'day')} ending {to_date}. "
             "Say how you feel, from 1 to 5, and how long you slept, or: sakura wellbeing add --mood 1-5"
         ]
     lines = [
-        f"Wellbeing — last {days} day(s) ending {to_date}: {output['count']} check-in(s), "
-        f"{output['missing_days']} day(s) missing, current streak {output['current_streak']} day(s)."
+        f"Wellbeing — last {many(days, 'day')} ending {to_date}: {many(output['count'], 'check-in')}, "
+        f"{many(output['missing_days'], 'day')} missing, current streak {many(output['current_streak'], 'day')}."
     ]
     for metric in METRICS:
         value = output["averages"].get(metric)
@@ -442,7 +443,7 @@ def trend_lines(output: dict[str, Any]) -> list[str]:
                 line += " (same as previous window)"
             else:
                 direction = "up" if delta > 0 else "down"
-                line += f" ({direction} {abs(delta):g} vs previous {days} day(s))"
+                line += f" ({direction} {abs(delta):g} vs previous {many(days, 'day')})"
         lines.append(line)
     latest = output.get("latest")
     if latest:
@@ -489,7 +490,7 @@ def _trends_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
         return VerificationResult(False, "wellbeing records changed during verification", {})
     return VerificationResult(
         True,
-        f"wellbeing trends checked ({fresh['count']} check-in(s) in {days} day(s), "
+        f"wellbeing trends checked ({many(fresh['count'], 'check-in')} in {many(days, 'day')}, "
         f"streak {fresh['current_streak']})",
         {"count": fresh["count"], "days": days, "streak": fresh["current_streak"]},
     )

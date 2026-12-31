@@ -266,7 +266,7 @@ class ContactsCliAndCapabilityTests(ContactsCase):
         self.assertIn("Last spoke:", answer.answer)
         self.assertIn("(21 days ago)", answer.answer)
         self.assertIn("Asia/Kathmandu / Nepali", answer.answer)
-        self.assertIn("7 day(s) overdue", answer.answer)
+        self.assertIn("7 days overdue", answer.answer)
         self.assertTrue(answer.result.verification["passed"])
         self.assertEqual(answer.result.status, "succeeded")
 
@@ -281,7 +281,7 @@ class ContactsCliAndCapabilityTests(ContactsCase):
         self.assertIsNotNone(due)
         self.assertEqual(due.capability_id, "contacts.due")
         self.assertIn("Priya Sharma", due.answer)
-        self.assertIn("7 day(s) overdue", due.answer)
+        self.assertIn("7 days overdue", due.answer)
         self.assertTrue(due.result.verification["passed"])
 
         # Ambiguous names do not pick one silently.

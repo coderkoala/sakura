@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 
+from .plural import many
 from .amounts import money
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
@@ -184,33 +185,33 @@ def _said(row: dict[str, Any], amount: str) -> str:
 
 def _waiting_line(output: dict[str, Any]) -> list[str]:
     count = output.get("not_counted_yet_in_capture_inbox") or 0
-    return [f"Not counted: {count} expense(s) that wait for you in sakura capture inbox"] if count else []
+    return [f"Not counted: {many(count, 'expense')} that wait for you in sakura capture inbox"] if count else []
 
 
 def spending_lines(output: dict[str, Any]) -> list[str]:
     days = int(output["days"])
     to_date = output["to_date"]
     code = output.get("currency")
-    heading = f"Spending — last {days} day(s) ending {to_date}"
+    heading = f"Spending — last {many(days, 'day')} ending {to_date}"
     if code:
         heading += f" ({code})"
     lines = [heading]
     currencies = output.get("currencies") or []
     if not currencies:
         if code:
-            lines.append(f"No expenses recorded for {code} in the {days} day(s) ending {to_date}.")
+            lines.append(f"No expenses recorded for {code} in the {many(days, 'day')} ending {to_date}.")
         else:
-            lines.append(f"No expenses recorded in the {days} day(s) ending {to_date}.")
+            lines.append(f"No expenses recorded in the {many(days, 'day')} ending {to_date}.")
         lines.append('Add one with: sakura capture "expense: 450 NPR lunch"')
         return lines + _waiting_line(output)
     for item in currencies:
         line = (
-            f"{item['currency']}: {_said(item, item['total'])} across {item['count']} expense(s)"
+            f"{item['currency']}: {_said(item, item['total'])} across {many(item['count'], 'expense')}"
         )
         if item.get("average") is not None:
             line += f" (average {_said(item, item['average'])})"
         line += f"; today {_said(item, item['today']['total'])}"
-        line += f"; previous {days} day(s): {_said(item, item['previous']['total'])}"
+        line += f"; previous {many(days, 'day')}: {_said(item, item['previous']['total'])}"
         if item["direction"] == "same":
             line += " (same)"
         elif item["direction"] == "up":
@@ -265,7 +266,7 @@ def _verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
     return VerificationResult(
         True,
         f"spending summary for {output['as_of']} checked "
-        f"({fresh['count']} expense(s), {len(fresh['currencies'])} currency(ies))",
+        f"({many(fresh['count'], 'expense')}, {len(fresh['currencies'])} currency(ies))",
         {
             "as_of": output["as_of"],
             "days": days,

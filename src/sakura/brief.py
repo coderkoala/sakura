@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .commitments import commitment_summary
 from .contacts import city_today
@@ -391,11 +392,11 @@ def build_daily_brief(
         focus.append(cards)
     focus += exam_lines(record_store, today) if record_store is not None else []
     if approvals_section["pending"]:
-        focus.append(f"{approvals_section['pending']} approval(s) waiting for your decision")
+        focus.append(f"{many(approvals_section['pending'], 'approval')} waiting for your decision")
     for item in goals_section["overdue"]:
         focus.append(
             f"Goal overdue: #{item['id']} {item['title']} "
-            f"({item['overdue_days']} day(s) overdue, {item['progress']}%)"
+            f"({many(item['overdue_days'], 'day')} overdue, {item['progress']}%)"
         )
     for item in commitments_section["overdue"]:
         focus.append(f"Commitment overdue: #{item['id']} {item['task']} (due {item['due_date']})")
@@ -415,7 +416,7 @@ def build_daily_brief(
         if item["state"] in ("overdue", "today"):
             focus.append(item["line"])
     if records_section["health_total"]:
-        focus.append(f"{records_section['health_total']} health record(s) due: sakura records due")
+        focus.append(f"{many(records_section['health_total'], 'health record')} due: sakura records due")
     for event in calendar_section["events"]:
         if event["is_today"]:
             focus.append(_event_focus_line(event))
@@ -434,11 +435,11 @@ def build_daily_brief(
     for item in reminders_section["upcoming"]:
         focus.append(f"Reminder due {item['due_date']}: {item['message']}")
     if mail_section["needs_you_total"]:
-        focus.append(f"{mail_section['needs_you_total']} mail message(s) need you")
+        focus.append(f"{many(mail_section['needs_you_total'], 'mail message')} need you")
     if captures_section["inbox"]:
-        focus.append(f"{captures_section['inbox']} capture(s) waiting in the capture inbox")
+        focus.append(f"{many(captures_section['inbox'], 'capture')} waiting in the capture inbox")
     if watchers_section["pending"]:
-        focus.append(f"{watchers_section['pending']} new watched-file event(s) to review")
+        focus.append(f"{many(watchers_section['pending'], 'new watched-file event')} to review")
 
     return without({
         "as_of": today.isoformat(),
@@ -517,7 +518,7 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
     end_text = window.get("to", output["as_of"])
     lines = [
         f"Daily brief — {today.strftime('%a %d %b %Y')} "
-        f"(window {output['as_of']}..{end_text}, {days} day(s))"
+        f"(window {output['as_of']}..{end_text}, {many(days, 'day')})"
     ]
     head = len(lines)
     focus = output.get("focus") or []
@@ -532,7 +533,7 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
     calendar = output.get("calendar") or {}
     if calendar.get("error") or calendar.get("events"):
         lines.append(
-            f"Calendar: {calendar.get('count', 0)} event(s) in window "
+            f"Calendar: {many(calendar.get('count', 0), 'event')} in window "
             f"({calendar.get('today_count', 0)} today)"
         )
     if calendar.get("error"):
@@ -593,7 +594,7 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
         for item in waiting.get("items") or []:
             expected = f"expected {item['expected_by']}" if item.get("expected_by") else "no expected date"
             lines.append(
-                f"- {item['person']} — {item['question']} ({expected}, {item['age_days']} day(s) old)"
+                f"- {item['person']} — {item['question']} ({expected}, {many(item['age_days'], 'day')} old)"
             )
 
     renewals = output.get("renewals") or {}
@@ -603,7 +604,7 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
         for item in renewals.get("items") or []:
             lines.append(
                 f"- [{item['status']}] {item['item']} ({item['kind']}) — "
-                f"expires {item['expires_on']} ({item['days_until_expiry']} day(s))"
+                f"expires {item['expires_on']} ({many(item['days_until_expiry'], 'day')})"
             )
 
     mail = output.get("mail") or {}
@@ -637,7 +638,7 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
     if watchers.get("pending"):
         lines.append(
             f"Watchers: {watchers.get('pending', 0)} pending across "
-            f"{watchers.get('folders', 0)} folder(s)"
+            f"{many(watchers.get('folders', 0), 'folder')}"
         )
     if watchers.get("pending"):
         for item in watchers.get("items") or []:
@@ -648,7 +649,7 @@ def brief_lines(output: dict[str, Any]) -> list[str]:
     if wellbeing.get("latest") or wellbeing.get("week_count"):
         lines.append(
             f"Wellbeing: {status}; 7-day streak {wellbeing.get('streak', 0)}, "
-            f"{wellbeing.get('week_count', 0)}/7 check-in(s)"
+            f"{wellbeing.get('week_count', 0)}/7 check-ins"
         )
     latest = wellbeing.get("latest")
     if latest:
@@ -717,7 +718,7 @@ def _verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]
     return VerificationResult(
         True,
         f"daily brief for {output['as_of']} checked "
-        f"({len(output.get('focus') or [])} focus item(s))",
+        f"({many(len(output.get('focus') or []), 'focus item')})",
         {
             "as_of": output["as_of"],
             "days": days,

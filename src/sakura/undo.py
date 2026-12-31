@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from .plural import many
 from . import editing
 from .capabilities import (
     Capability,
@@ -703,7 +704,7 @@ def _undo_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
                 return VerificationResult(False, f"unknown undo result kind: {kind!r}")
         except (KeyError, TypeError) as exc:
             return VerificationResult(False, f"undo result incomplete: {exc}")
-    return VerificationResult(True, f"undo verified for {record.get('capability_id')} ({len(results)} change(s))")
+    return VerificationResult(True, f"undo verified for {record.get('capability_id')} ({many(len(results), 'change')})")
 
 
 def undo_capabilities() -> list[Capability]:

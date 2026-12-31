@@ -137,20 +137,20 @@ class SpendingSummaryTests(SpendingCase):
         self.assertEqual(today["currencies"][0]["previous"]["total"], "0.00")
 
         lines = spending_lines(output)
-        self.assertEqual(lines[0], "Spending — last 7 day(s) ending 2026-12-26")
+        self.assertEqual(lines[0], "Spending — last 7 days ending 2026-12-26")
         self.assertIn(
-            "NPR: 1,250.00 across 3 expense(s) (average 416.67); today 450.00; "
-            "previous 7 day(s): 800.00 (up 450.00)",
+            "NPR: 1,250.00 across 3 expenses (average 416.67); today 450.00; "
+            "previous 7 days: 800.00 (up 450.00)",
             lines,
         )
         self.assertIn("- largest: NPR 500.00 on 2026-12-22 — hotel", lines)
         self.assertIn(
-            "USD: 20.30 across 3 expense(s) (average 6.77); today 0.00; "
-            "previous 7 day(s): 5.00 (up 15.30)",
+            "USD: 20.30 across 3 expenses (average 6.77); today 0.00; "
+            "previous 7 days: 5.00 (up 15.30)",
             lines,
         )
         self.assertIn(
-            "EUR: 0.00 across 0 expense(s); today 0.00; previous 7 day(s): 10.00 (down 10.00)",
+            "EUR: 0.00 across 0 expenses; today 0.00; previous 7 days: 10.00 (down 10.00)",
             lines,
         )
         self.assertIn("Recent:", lines)
@@ -174,8 +174,8 @@ class SpendingSummaryTests(SpendingCase):
             (0, [], []),
         )
         text = "\n".join(spending_lines(output))
-        self.assertIn("Spending — last 30 day(s) ending 2026-12-26", text)
-        self.assertIn("No expenses recorded in the 30 day(s) ending 2026-12-26.", text)
+        self.assertIn("Spending — last 30 days ending 2026-12-26", text)
+        self.assertIn("No expenses recorded in the 30 days ending 2026-12-26.", text)
         self.assertIn('Add one with: sakura capture "expense: 450 NPR lunch"', text)
 
         cap = app.registry.get("spending.summary")
@@ -240,8 +240,8 @@ class SpendingSummaryTests(SpendingCase):
         res = self.run_cli("spending", "--on", "2026-12-26", "--days", "7", "--currency", "npr", "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (spending.summary)", res.stdout)
-        self.assertIn("Spending — last 7 day(s) ending 2026-12-26 (NPR)", res.stdout)
-        self.assertIn("NPR: 750.00 across 2 expense(s)", res.stdout)
+        self.assertIn("Spending — last 7 days ending 2026-12-26 (NPR)", res.stdout)
+        self.assertIn("NPR: 750.00 across 2 expenses", res.stdout)
         self.assertIn("verification: passed", res.stdout)
         for args in (
             ("spending", "--on", "2026-02-30"),
@@ -259,24 +259,24 @@ class SpendingSummaryTests(SpendingCase):
         with mock.patch("sakura.spending.city_today", return_value=today):
             self.assertTrue(gateway.handle_line("spending"))
             text = "\n".join(said)
-            self.assertIn("Spending — last 30 day(s) ending 2026-12-26", text)
+            self.assertIn("Spending — last 30 days ending 2026-12-26", text)
             self.assertIn("verification: passed", text)
             said.clear()
             self.assertTrue(gateway.handle_line("spending today"))
             text = "\n".join(said)
-            self.assertIn("last 1 day(s) ending 2026-12-26", text)
-            self.assertIn("NPR: 450.00 across 1 expense(s)", text)
+            self.assertIn("last 1 day ending 2026-12-26", text)
+            self.assertIn("NPR: 450.00 across 1 expense", text)
             said.clear()
             self.assertTrue(gateway.handle_line("spending week"))
             text = "\n".join(said)
-            self.assertIn("last 7 day(s) ending 2026-12-26", text)
+            self.assertIn("last 7 days ending 2026-12-26", text)
             self.assertIn("down 50.00", text)
             said.clear()
             self.assertTrue(gateway.handle_line("spending month"))
-            self.assertIn("last 30 day(s) ending 2026-12-26", "\n".join(said))
+            self.assertIn("last 30 days ending 2026-12-26", "\n".join(said))
             said.clear()
             self.assertTrue(gateway.handle_line("spending 7"))
-            self.assertIn("last 7 day(s)", "\n".join(said))
+            self.assertIn("last 7 days", "\n".join(said))
             said.clear()
             self.assertTrue(gateway.handle_line("spending nonsense"))
             self.assertIn("usage: spending", "\n".join(said))

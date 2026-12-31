@@ -215,11 +215,11 @@ class WellbeingTrendTests(WellbeingCase):
                          ["2026-12-20", "2026-12-21", "2026-12-24", "2026-12-25", "2026-12-26"])
         self.assertNotIn("PRIVATE-TREND-NOTE", json.dumps(output))
         lines = trend_lines(output)
-        self.assertIn("Wellbeing — last 7 day(s) ending 2026-12-26: 5 check-in(s), 2 day(s) missing, current streak 3 day(s).", lines[0])
-        self.assertIn("- Mood: 3.8/5 (up 1.8 vs previous 7 day(s))", lines)
-        self.assertIn("- Energy: 3.2/5 (up 1.2 vs previous 7 day(s))", lines)
-        self.assertIn("- Sleep: 7.3 h/night (up 1.3 vs previous 7 day(s))", lines)
-        self.assertIn("- Stress: 2.8/5 (down 2.2 vs previous 7 day(s))", lines)
+        self.assertIn("Wellbeing — last 7 days ending 2026-12-26: 5 check-ins, 2 days missing, current streak 3 days.", lines[0])
+        self.assertIn("- Mood: 3.8/5 (up 1.8 vs previous 7 days)", lines)
+        self.assertIn("- Energy: 3.2/5 (up 1.2 vs previous 7 days)", lines)
+        self.assertIn("- Sleep: 7.3 h/night (up 1.3 vs previous 7 days)", lines)
+        self.assertIn("- Stress: 2.8/5 (down 2.2 vs previous 7 days)", lines)
         self.assertTrue(any("Latest 2026-12-26: mood 5/5, energy 4/5, sleep 7.5 h/night, stress 2/5" in line for line in lines))
 
         single = build_wellbeing_trends(store, end_date=date(2026, 12, 20), days=1)
@@ -231,7 +231,7 @@ class WellbeingTrendTests(WellbeingCase):
         empty = build_wellbeing_trends(store, end_date=date(2027, 1, 5), days=7)
         self.assertEqual((empty["count"], empty["missing_days"], empty["current_streak"], empty["latest"]), (0, 7, 0, None))
         self.assertEqual(empty["entries"], [])
-        self.assertIn("No wellbeing check-ins in the 7 day(s) ending 2027-01-05", "\n".join(trend_lines(empty)))
+        self.assertIn("No wellbeing check-ins in the 7 days ending 2027-01-05", "\n".join(trend_lines(empty)))
         for bad in (0, 366, True, -1):
             with self.subTest(days=bad):
                 with self.assertRaises(WellbeingError):
@@ -253,7 +253,7 @@ class WellbeingCapabilityCliTests(WellbeingCase):
             trend = answer_now(app, "wellbeing trends")
             self.assertIsNotNone(trend)
             self.assertEqual(trend.capability_id, "wellbeing.trends")
-            self.assertIn("Wellbeing — last 14 day(s) ending 2026-12-26", trend.answer)
+            self.assertIn("Wellbeing — last 14 days ending 2026-12-26", trend.answer)
             self.assertIn("Mood:", trend.answer)
             self.assertTrue(trend.result.verification["passed"])
             mood = answer_now(app, "how is my mood")
@@ -269,8 +269,8 @@ class WellbeingCapabilityCliTests(WellbeingCase):
             self.assertIsNotNone(week)
             self.assertEqual(week.capability_id, "wellbeing.trends")
             self.assertEqual(week.args.get("days"), 7)
-            self.assertIn("Wellbeing — last 7 day(s) ending 2026-12-26", week.answer)
-            self.assertIn("current streak 3 day(s)", week.answer)
+            self.assertIn("Wellbeing — last 7 days ending 2026-12-26", week.answer)
+            self.assertIn("current streak 3 days", week.answer)
             self.assertTrue(week.result.verification["passed"])
 
         empty_root = self.tmp / "empty"
@@ -356,7 +356,7 @@ class WellbeingCapabilityCliTests(WellbeingCase):
         res = self.run_cli("wellbeing", "trend", "--on", "2026-12-26", "--days", "7", "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (wellbeing.trends)", res.stdout)
-        self.assertIn("Wellbeing — last 7 day(s) ending 2026-12-26", res.stdout)
+        self.assertIn("Wellbeing — last 7 days ending 2026-12-26", res.stdout)
         self.assertIn("verification: passed", res.stdout)
         self.assertEqual(self.run_cli("wellbeing", "trend", "--on", "2026-02-30").returncode, 1)
         self.assertEqual(self.run_cli("wellbeing", "trend", "--days", "0").returncode, 1)

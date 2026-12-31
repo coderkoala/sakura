@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import utc_now
@@ -359,7 +360,7 @@ def _list_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     fresh = [waiting_summary(item, today) for item in items]
     if fresh != output.get("items") or output.get("count") != len(fresh):
         return VerificationResult(False, "waiting items changed during the check", {})
-    return VerificationResult(True, f"{len(fresh)} waiting item(s) checked", {"count": len(fresh)})
+    return VerificationResult(True, f"{many(len(fresh), 'waiting item')} checked", {"count": len(fresh)})
 
 
 def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
@@ -370,9 +371,9 @@ def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
         return [f"Nothing is waiting on {pretty}." if person else "You are not waiting on any replies."]
     lines = ["Waiting on replies:" if not person else f"Waiting on {pretty}:"]
     for item in items:
-        extra = f"; expected {item['expected_by']} ({item['overdue_days']} day(s) overdue)" if item.get("overdue_days") is not None else (f"; expected {item['expected_by']}" if item.get("expected_by") else "")
+        extra = f"; expected {item['expected_by']} ({many(item['overdue_days'], 'day')} overdue)" if item.get("overdue_days") is not None else (f"; expected {item['expected_by']}" if item.get("expected_by") else "")
         question = " ".join(str(item["question"]).split())
-        lines.append(f"#{item['id']} {item['person']} — {item['age_days']} day(s) waiting: {question} (sent {item['sent_at']}){extra}")
+        lines.append(f"#{item['id']} {item['person']} — {many(item['age_days'], 'day')} waiting: {question} (sent {item['sent_at']}){extra}")
     return lines
 
 

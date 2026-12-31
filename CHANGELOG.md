@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "7 days overdue" and no longer "7 day(s) overdue", in all answers. A trip is found when its name was misheard ("Pakhara"), and "I am not safe" is taken seriously also when nothing was said before.
 - "What did I change?" inside a repository names the files that are not committed yet, with their lines in and out. It listed the last files in your Documents.
 - "I am baking a cake for Bikash": Sakura no longer makes a "he" out of the name.
 - "Asha likes tea and climbing" goes onto Asha's card after your yes. "What could I give Asha for her birthday?" looks there first, and the page of a trip names it beside the birthday.

@@ -4,6 +4,7 @@ import sys
 from datetime import datetime, timezone
 from typing import Any
 
+from .plural import many
 from .app import SakuraApp
 from .calendar import CalendarError
 from .cli_common import _add_json, _emit_json, _interactive_approver
@@ -158,7 +159,7 @@ def _cmd_focus(app: SakuraApp, args: Any) -> int:
         else:
             print(f"{done['title']}: " + (f"{span(done['worked'])} logged" if done["saved"] else "nothing logged"))
             if done["held"]:
-                print(f"{done['held']} notification(s) came meanwhile: sakura jobs notifications")
+                print(f"{many(done['held'], 'notification')} came meanwhile: sakura jobs notifications")
         return 0
     except (RecordError, FocusError, CalendarError) as exc:
         print(f"error: {exc}", file=sys.stderr)

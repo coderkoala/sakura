@@ -234,13 +234,13 @@ class WeeklyReviewTests(GoalsCase):
 
         self.assertEqual(output["focus_total"], 8)
         self.assertEqual(len(output["focus"]), 8)
-        self.assertIn(f"Goal overdue: #{tax['id']} Pay tax (2 day(s) overdue, 10%)", output["focus"][0])
+        self.assertIn(f"Goal overdue: #{tax['id']} Pay tax (2 days overdue, 10%)", output["focus"][0])
         self.assertTrue(any(item.startswith(f"Commitment overdue: #{overdue_commit['id']} Send form") for item in output["focus"]))
         self.assertTrue(any(item.startswith("Waiting overdue: Priya") for item in output["focus"]))
         self.assertTrue(any(item.startswith("Renewal due: Insurance") for item in output["focus"]))
         self.assertTrue(any(item.startswith(f"Goal due 2027-01-01: #{run['id']} Run 5k") for item in output["focus"]))
-        self.assertTrue(any(item == "2 capture(s) waiting in the capture inbox" for item in output["focus"]))
-        self.assertTrue(any(item == "1 new watched-file event(s) to review" for item in output["focus"]))
+        self.assertTrue(any(item == "2 captures waiting in the capture inbox" for item in output["focus"]))
+        self.assertTrue(any(item == "1 new watched-file event to review" for item in output["focus"]))
         highlights = output["highlights"]
         self.assertIn(f"Goal done: #{gifts['id']} Wrap gifts", highlights)
         self.assertIn(f"Goal update: #{run['id']} Run 5k → 45% — 3 runs done", highlights)
@@ -425,7 +425,7 @@ class GoalCapabilityCliTests(GoalsCase):
         if (date(2027, 1, 1) - date.today()).days <= 7:  # due soon, and later overdue
             self.assertIn("Run 5k", due_text)
         else:
-            self.assertIn("No active goals due within 7 day(s).", due_text)
+            self.assertIn("No active goals due within 7 days.", due_text)
         said.clear()
         self.assertTrue(gateway.handle_line(f"goals show {goal_id}"))
         text = "\n".join(said)

@@ -3,6 +3,7 @@
 import sys
 from typing import Any
 
+from .plural import many
 from .app import SakuraApp
 from .render import print_proof  # noqa: I001
 from .cli_common import _add_json, _emit_json, provenance_execution
@@ -134,7 +135,7 @@ def _remind_command(app: SakuraApp, args: Any) -> int:
         print(f"Scheduled reminder {job['id']} for {plan['event']['name']}.")
         print(
             f"due: {plan['due_local']} local ({plan['due_at']} UTC) — "
-            f"{plan['days_before']} day(s) before {plan['event']['date']}"
+            f"{many(plan['days_before'], 'day')} before {plan['event']['date']}"
         )
         print(f"message: {plan['message']}")
     return 0

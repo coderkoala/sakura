@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .db import utc_now
 from .verify import VerificationResult
@@ -986,7 +987,7 @@ def _inbox_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
         return VerificationResult(False, "watcher inbox changed during verification", {})
     return VerificationResult(
         True,
-        f"{fresh['count']} pending watched file event(s) across {fresh['folder_count']} folder(s) checked",
+        f"{many(fresh['count'], 'pending watched file event')} across {many(fresh['folder_count'], 'folder')} checked",
         {"count": fresh["count"], "folders": fresh["folder_count"]},
     )
 
@@ -1008,7 +1009,7 @@ def _inbox_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
             )
         return lines
     if not events:
-        return [f"No new files in watched folders ({len(folders)} folder(s) watched)."]
+        return [f"No new files in watched folders ({many(len(folders), 'folder')} watched)."]
     lines = [f"New in watched folders ({len(events)}):"]
     for event in events[:10]:
         size = f"{event['size']} bytes" if event.get("size") is not None else "missing"

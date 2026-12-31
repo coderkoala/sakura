@@ -363,10 +363,10 @@ class VoiceCapabilityTests(VoiceCase):
         self.assertEqual((limited["count"], limited["returned"]), (2, 1))
         empty = build_voice_memos(app.voice, end_date=date(2027, 1, 10), days=7)
         self.assertEqual((empty["count"], empty["returned"], empty["memos"]), (0, 0, []))
-        self.assertIn("No voice memos in the 7 day(s) ending 2027-01-10", "\n".join(voice_memos_lines(empty)))
+        self.assertIn("No voice memos in the 7 days ending 2027-01-10", "\n".join(voice_memos_lines(empty)))
         lines = voice_memos_lines(memos)
-        self.assertIn("Voice memos — last 7 day(s) ending 2026-12-26: 2 memo(s)", lines[0])
-        self.assertTrue(any("Bank call" in line and "1 action suggestion(s)" in line for line in lines))
+        self.assertIn("Voice memos — last 7 days ending 2026-12-26: 2 memos", lines[0])
+        self.assertTrue(any("Bank call" in line and "1 action suggestion" in line for line in lines))
 
         actions = build_voice_actions(app.voice, end_date=date(2026, 12, 26), days=7)
         self.assertEqual(
@@ -384,12 +384,12 @@ class VoiceCapabilityTests(VoiceCase):
         empty_actions = build_voice_actions(app.voice, end_date=date(2027, 1, 10), days=7)
         self.assertEqual((empty_actions["count"], empty_actions["memos_with_actions"]), (0, 0))
         self.assertIn(
-            "No voice action suggestions in the 7 day(s) ending 2027-01-10",
+            "No voice action suggestions in the 7 days ending 2027-01-10",
             "\n".join(voice_actions_lines(empty_actions)),
         )
         lines = voice_actions_lines(actions)
         self.assertIn(
-            "Voice actions — last 7 day(s) ending 2026-12-26: 3 suggestion(s) in 2 memo(s)",
+            "Voice actions — last 7 days ending 2026-12-26: 3 suggestions in 2 memos",
             lines[0],
         )
         self.assertEqual(lines[-1], "Accept one with: sakura voice accept MEMO_ID INDEX")
@@ -415,7 +415,7 @@ class VoiceCapabilityTests(VoiceCase):
             actions_answer = answer_now(app, "what actions are in my voice memos")
             self.assertIsNotNone(actions_answer)
             self.assertEqual(actions_answer.capability_id, "voice.actions")
-            self.assertIn("Voice actions — last 7 day(s) ending 2026-12-26: 3 suggestion(s)", actions_answer.answer)
+            self.assertIn("Voice actions — last 7 days ending 2026-12-26: 3 suggestions", actions_answer.answer)
             self.assertTrue(actions_answer.result.verification["passed"])
             phone_notes = answer_now(app, "show my phone notes")
             self.assertIsNotNone(phone_notes)
@@ -628,7 +628,7 @@ class VoiceCliGatewayTests(VoiceCase):
         res = self.run_cli("voice", "recent", "--on", "2026-12-26", "--days", "7", "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("provenance: user -> CLI capability (voice.memos)", res.stdout)
-        self.assertIn("Voice memos — last 7 day(s) ending 2026-12-26: 2 memo(s)", res.stdout)
+        self.assertIn("Voice memos — last 7 days ending 2026-12-26: 2 memos", res.stdout)
         self.assertIn("verification: passed", res.stdout)
         res = self.run_cli("voice", "actions", "--on", "2026-12-26", "--days", "7", "--json")
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -637,7 +637,7 @@ class VoiceCliGatewayTests(VoiceCase):
         self.assertEqual(actions["output"]["count"], 5)
         res = self.run_cli("voice", "actions", "--on", "2026-12-26", "--days", "7", "--details")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("Voice actions — last 7 day(s) ending 2026-12-26: 5 suggestion(s) in 2 memo(s)", res.stdout)
+        self.assertIn("Voice actions — last 7 days ending 2026-12-26: 5 suggestions in 2 memos", res.stdout)
         self.assertIn("verification: passed", res.stdout)
 
         said: list[str] = []
@@ -645,7 +645,7 @@ class VoiceCliGatewayTests(VoiceCase):
         with mock.patch("sakura.voice.city_today", return_value=date(2026, 12, 26)):
             self.assertTrue(gateway.handle_line("voice list 7"))
         text = "\n".join(said)
-        self.assertIn("Voice memos — last 7 day(s)", text)
+        self.assertIn("Voice memos — last 7 days", text)
         self.assertIn("verification: passed", text)
         said.clear()
         self.assertTrue(gateway.handle_line("voice show 1"))
@@ -657,7 +657,7 @@ class VoiceCliGatewayTests(VoiceCase):
         with mock.patch("sakura.voice.city_today", return_value=date(2026, 12, 26)):
             self.assertTrue(gateway.handle_line("voice actions 7"))
         text = "\n".join(said)
-        self.assertIn("Voice actions — last 7 day(s)", text)
+        self.assertIn("Voice actions — last 7 days", text)
         self.assertIn("verification: passed", text)
         said.clear()
         self.assertTrue(gateway.handle_line("voice show 999"))

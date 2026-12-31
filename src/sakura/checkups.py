@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import (
     ArgSpec,
     Capability,
@@ -464,11 +465,11 @@ def _checkup_summary(output: dict[str, Any]) -> str:
     services = checks.get("failed_services") or {}
     if services.get("available"):
         units = services.get("units") or []
-        parts.append("no failed services" if not units else f"{len(units)} failed service(s)")
+        parts.append("no failed services" if not units else f"{many(len(units), 'failed service')}")
     logs = checks.get("log_errors") or {}
     if logs.get("available"):
         count = int(logs.get("count") or 0)
-        parts.append("no log errors in the last 24h" if not count else f"{count} log error(s) in the last 24h")
+        parts.append("no log errors in the last 24h" if not count else f"{many(count, 'log error')} in the last 24h")
     return "; ".join(parts) or "no facts could be read"
 
 
@@ -520,7 +521,7 @@ def _checkup_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[s
     checks = output.get("checks")
     if not isinstance(checks, dict) or not isinstance(checks.get("disk"), dict) or not isinstance(checks.get("memory"), dict):
         return VerificationResult(False, "check-up checks are incomplete")
-    return VerificationResult(True, f"check-up structure validated: verdict {status}, {len(findings)} finding(s)")
+    return VerificationResult(True, f"check-up structure validated: verdict {status}, {many(len(findings), 'finding')}")
 
 
 def system_checkup_capability() -> Capability:

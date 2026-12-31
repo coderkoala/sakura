@@ -52,7 +52,9 @@ class NewYearTests(unittest.TestCase):
         for each in ("Pokhara with Asha, Wednesday 15 January to Saturday 18 January 2098", "I remind you: Buy the bus tickets for Pokhara", "Friday 17 January is the birthday of Asha, while you are there (Likes tea and climbing)", "you owe Asha", "5,250", "no packing list yet"):
             self.assertIn(each, said)
         self.assertNotRegex(said, "Bikash|plants|\\d{4}-\\d{2}")
-        self.assertEqual(answer_now(app, "Is everything ready for my trip to Pokhara?").answer, said)
+        for heard in ("Pokhara", "Pakhara", "Pakara"):
+            self.assertEqual(answer_now(app, f"Is everything ready for my trip to {heard}?").answer, said)
+        self.assertIsNone(answer_now(app, "Is everything ready for my trip to Berlin?"))
 
     def test_what_somebody_likes_is_kept_for_the_next_present(self):
         before = "I want to go to Pokhara with Asha\nAsha's birthday is on January 17"
@@ -93,6 +95,19 @@ class NewYearTests(unittest.TestCase):
             (root / "README.md").write_text("x")
             self.assertEqual(answer_now(app, "What did I change?").answer, "In shop, since the last commit:\n- cart.py: 2 lines in, 1 out\n- README.md: new")
             self.assertEqual(answer_now(app, "What did I change today?").capability_id, "files.recent")
+
+    def test_one_day_and_two_days(self):
+        from sakura.plural import many
+
+        self.assertEqual([many(1, "day"), many(2, "day"), many(0, "reply"), many(3, "watch"), many(2, "open promise")], ["1 day", "2 days", "0 replies", "3 watches", "2 open promises"])
+
+    def test_not_safe_without_a_word_before(self):
+        from sakura.urgent import NOT_SAFE, note
+
+        for text in ("I am not safe", "help, I'm in danger", "I don’t feel safe at home"):
+            self.assertEqual(note(text), NOT_SAFE, text)
+        for text in ("Is it safe to eat this?", "I am not safe from spam", "The data is not safe"):
+            self.assertEqual(note(text), "", text)
 
     def test_goals_in_plain_words(self):
         temp = tempfile.TemporaryDirectory()

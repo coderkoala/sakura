@@ -299,7 +299,7 @@ class FollowupsCliAndCapabilityTests(FollowupsCase):
         self.assertIsNotNone(answer)
         self.assertEqual(answer.capability_id, "waiting.list")
         self.assertIn("Priya Sharma", answer.answer)
-        self.assertIn("4 day(s) waiting", answer.answer)
+        self.assertIn("4 days waiting", answer.answer)
         self.assertTrue(answer.result.verification["passed"])
         specific = answer_now(app, "waiting on Priya for 4 days")
         self.assertIsNotNone(specific)

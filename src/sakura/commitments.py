@@ -12,6 +12,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import utc_now
@@ -530,7 +531,7 @@ def _list_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     fresh = [commitment_summary(item, today) for item in items]
     if fresh != output.get("commitments") or output.get("count") != len(fresh):
         return VerificationResult(False, "commitments changed during the check", {})
-    return VerificationResult(True, f"{len(fresh)} open commitment(s) checked", {"count": len(fresh)})
+    return VerificationResult(True, f"{many(len(fresh), 'open commitment')} checked", {"count": len(fresh)})
 
 
 def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
@@ -542,11 +543,11 @@ def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str,
     lines = ["Open commitments:"]
     for item in items:
         if item["due_state"] == "overdue":
-            due = f"due {item['due_date']} ({item['overdue_days']} day(s) overdue)"
+            due = f"due {item['due_date']} ({many(item['overdue_days'], 'day')} overdue)"
         elif item["due_state"] == "today":
             due = f"due today ({item['due_date']})"
         elif item["due_state"] == "upcoming":
-            due = f"due {item['due_date']} (in {item['days_until_due']} day(s))"
+            due = f"due {item['due_date']} (in {many(item['days_until_due'], 'day')})"
         else:
             due = "no deadline"
         lines.append(f"#{item['id']} {item['task']} — {due}")

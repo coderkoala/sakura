@@ -13,6 +13,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .commitments import commitment_summary
 from .contacts import city_today
@@ -304,14 +305,14 @@ def format_goal(goal: dict[str, Any], today: date) -> str:
     )
     if full.get("target_date"):
         if full["target_state"] == "overdue":
-            when = f"target {full['target_date']} ({full['overdue_days']} day(s) overdue)"
+            when = f"target {full['target_date']} ({many(full['overdue_days'], 'day')} overdue)"
         elif full["target_state"] == "today":
             when = f"target {full['target_date']} (today)"
         else:
-            when = f"target {full['target_date']} (in {full['days_until_target']} day(s))"
+            when = f"target {full['target_date']} (in {many(full['days_until_target'], 'day')})"
         line += f" — {when}"
     if full["update_count"]:
-        line += f" — {full['update_count']} update(s)"
+        line += f" — {many(full['update_count'], 'update')}"
     return line
 
 
@@ -631,7 +632,7 @@ def _goals_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
         return VerificationResult(False, "goal records changed during verification", {})
     return VerificationResult(
         True,
-        f"{fresh['count']} goal(s) checked ({fresh['summary']['active']} active, {fresh['summary']['overdue']} overdue)",
+        f"{many(fresh['count'], 'goal')} checked ({fresh['summary']['active']} active, {fresh['summary']['overdue']} overdue)",
         {"count": fresh["count"], **fresh["summary"]},
     )
 
@@ -786,7 +787,7 @@ def build_weekly_review(stores: Any, today: date) -> dict[str, Any]:
     for item in goals_section["overdue"]:
         focus.append(
             f"Goal overdue: #{item['id']} {item['title']} "
-            f"({item['overdue_days']} day(s) overdue, {item['progress']}%)"
+            f"({many(item['overdue_days'], 'day')} overdue, {item['progress']}%)"
         )
     for item in commitments_section["overdue"]:
         focus.append(f"Commitment overdue: #{item['id']} {item['task']} (due {item['due_date']})")
@@ -805,11 +806,11 @@ def build_weekly_review(stores: Any, today: date) -> dict[str, Any]:
     for item in commitments_section["due_soon"]:
         focus.append(f"Commitment due {item['due_date']}: #{item['id']} {item['task']}")
     if captures_section["inbox"]:
-        focus.append(f"{captures_section['inbox']} capture(s) waiting in the capture inbox")
+        focus.append(f"{many(captures_section['inbox'], 'capture')} waiting in the capture inbox")
     if watchers_section["pending"]:
-        focus.append(f"{watchers_section['pending']} new watched-file event(s) to review")
+        focus.append(f"{many(watchers_section['pending'], 'new watched-file event')} to review")
     if waiting_section["open"] and not waiting_section["overdue"]:
-        focus.append(f"{waiting_section['open']} question(s) awaiting reply")
+        focus.append(f"{many(waiting_section['open'], 'question')} awaiting reply")
 
     highlights: list[str] = []
     for item in goals_section["done_this_week"]:
@@ -873,8 +874,8 @@ def review_lines(output: dict[str, Any]) -> list[str]:
         f"Waiting: {waiting.get('open', 0)} open; {len(waiting.get('overdue') or [])} overdue",
         f"Renewals: {renewals.get('due', 0)} due/expired",
         f"Captures: {captures.get('inbox', 0)} in inbox",
-        f"Watchers: {watchers.get('pending', 0)} pending across {watchers.get('folders', 0)} folder(s)",
-        f"Calendar: {calendar.get('upcoming', 0)} event(s) in next 7 days",
+        f"Watchers: {watchers.get('pending', 0)} pending across {many(watchers.get('folders', 0), 'folder')}",
+        f"Calendar: {many(calendar.get('upcoming', 0), 'event')} in next 7 days",
     ]
     focus = output.get("focus") or []
     lines.append("Focus:")
@@ -922,7 +923,7 @@ def _review_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
     return VerificationResult(
         True,
         f"weekly review for {output['as_of']} checked "
-        f"({len(output.get('focus') or [])} focus item(s))",
+        f"({many(len(output.get('focus') or []), 'focus item')})",
         {"as_of": output["as_of"], "focus": output.get("focus_total", 0)},
     )
 

@@ -12,6 +12,7 @@ import subprocess
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .verify import VerificationResult
 
@@ -284,7 +285,7 @@ def _overdue_check(app: Any, jobs: list[dict[str, Any]], now: datetime, grace_se
         "status": "red" if items else "green",
         "count": len(items),
         "items": items,
-        "detail": f"{len(items)} overdue/stuck job(s)" if items else "no overdue or stuck jobs",
+        "detail": f"{len(items)} overdue or stuck jobs" if items else "no overdue or stuck jobs",
     }
 
 
@@ -311,7 +312,7 @@ def _failed_check(jobs: list[dict[str, Any]], now: datetime, lookback_days: int)
         "count": len(items),
         "items": items,
         "lookback_days": lookback_days,
-        "detail": f"{len(items)} failed job(s) in last {lookback_days} day(s)" if items else f"no failed jobs in last {lookback_days} day(s)",
+        "detail": f"{many(len(items), 'failed job')} in last {many(lookback_days, 'day')}" if items else f"no failed jobs in last {many(lookback_days, 'day')}",
     }
 
 
@@ -392,11 +393,11 @@ def _reminder_check(
                 "due_at": job.get("due_at"),
                 "message": f"due reminder is in state {state}",
             })
-    detail = f"{ok_count} of {due_count} due reminder(s) delivered"
+    detail = f"{ok_count} of {many(due_count, 'due reminder')} delivered"
     if pending:
         detail += f", {pending} pending within grace"
     if failures:
-        detail += f", {len(failures)} silent failure(s)"
+        detail += f", {many(len(failures), 'silent failure')}"
     return {
         "status": "red" if failures else "green",
         "due_count": due_count,
@@ -522,7 +523,7 @@ def _health_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
         return VerificationResult(True, "PA self-health checks are green", {"status": "green"})
     return VerificationResult(
         True,
-        f"PA self-health has {fresh['summary']['red']} red check(s)",
+        f"PA self-health has {many(fresh['summary']['red'], 'red check')}",
         {"status": "red", "red": fresh["summary"]["red"]},
     )
 

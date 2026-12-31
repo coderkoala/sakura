@@ -219,7 +219,7 @@ class OpeningTests(unittest.TestCase):
         (self.tmp / "a.odt").write_text("x")
         self.tools(lpstat='case "$*" in *-d*) echo "no system default destination";; esac', lp="exit 1")
         self.assertIn("no printer is set up", self.ask("files.print", path=str(self.tmp / "bill.pdf")).error)
-        self.tools(lpstat=f'case "$*" in *-d*) echo "system default destination: Home";; *) cat {self.tmp}/jobs;; esac', lp=f'echo "$@" > {self.tmp}/args; echo "Home-7 me 1024 Mon" > {self.tmp}/jobs; echo "request id is Home-7 (1 file(s))"')
+        self.tools(lpstat=f'case "$*" in *-d*) echo "system default destination: Home";; *) cat {self.tmp}/jobs;; esac', lp=f'echo "$@" > {self.tmp}/args; echo "Home-7 me 1024 Mon" > {self.tmp}/jobs; echo "request id is Home-7 (1 file)"')
         self.assertNotIn(self.ask("files.print", path=str(self.tmp / "a.odt")).status, ("approval_required", "succeeded"))
         done = self.do("files.print", path=str(self.tmp / "bill.pdf"), copies=2)
         self.assertEqual((done.status, done.output["job"], (self.tmp / "args").read_text().strip()), ("succeeded", "Home-7", f"-d Home -n 2 -- {self.tmp}/bill.pdf"), done.error)
@@ -231,7 +231,7 @@ class OpeningTests(unittest.TestCase):
                               ("printer Home now printing Home-7.\\n\\tThe printer may not exist or is unavailable at this time.", "Is it switched on?")):
             with self.subTest(wanted):
                 (self.tmp / "jobs").write_text(f"Home-7 {me} 1024 Mon\nHome-8 somebody 1024 Mon\n")
-                self.tools(lpstat=f"""case "$*" in *-d*) echo "system default destination: Home";; *-p*) printf '{state}\\n';; *) cat {self.tmp}/jobs;; esac""", lp='echo "request id is Home-7 (1 file(s))"',
+                self.tools(lpstat=f"""case "$*" in *-d*) echo "system default destination: Home";; *-p*) printf '{state}\\n';; *) cat {self.tmp}/jobs;; esac""", lp='echo "request id is Home-7 (1 file)"',
                            cancel=f'echo "$@" > {self.tmp}/gone; echo "Home-8 somebody 1024 Mon" > {self.tmp}/jobs')
                 done = self.do("files.print", path=str(self.tmp / "bill.pdf"))
                 self.assertIn(wanted, self.app.registry.get("files.print").answer_fn(None, {}, done.output))

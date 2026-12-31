@@ -14,6 +14,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, off_limits
 from .contacts import ContactError, city_today, summary_of
 from .db import utc_now
@@ -680,7 +681,7 @@ def _queue_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
     fresh = [queue_summary(item) for item in _draft_store(ctx).list(state="waiting", limit=50)]
     if fresh != drafts:
         return VerificationResult(False, "drafts changed during the queue check", {})
-    return VerificationResult(True, f"{len(drafts)} draft(s) waiting in the outbox", {"count": len(drafts)})
+    return VerificationResult(True, f"{many(len(drafts), 'draft')} waiting in the outbox", {"count": len(drafts)})
 
 
 def _queue_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
@@ -727,7 +728,7 @@ def _check_capability_verify(ctx: CapabilityContext, args: dict[str, Any], outpu
     if expected != output:
         return VerificationResult(False, "draft changed during the send-check", {})
     if fresh["blockers"]:
-        return VerificationResult(True, f"send-check found {len(fresh['blockers'])} blocker(s)", {"draft_id": args["id"]})
+        return VerificationResult(True, f"send-check found {many(len(fresh['blockers']), 'blocker')}", {"draft_id": args["id"]})
     return VerificationResult(True, f"send-check passed for draft #{args['id']}", {"draft_id": args["id"]})
 
 

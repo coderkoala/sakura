@@ -5,6 +5,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from .plural import many
 from .app import SakuraApp
 from .data import DataError
 from .encryption import EncryptionError
@@ -144,7 +145,7 @@ def _cmd_memory(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json({"imported": count})
             else:
-                print(f"Imported {count} memory item(s).")
+                print(f"Imported {many(count, 'memory item')}.")
             return 0
         return 2
     except (MemoryError, JobError, OSError, ValueError) as exc:
@@ -178,7 +179,7 @@ def _cmd_conversations(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json({"deleted": count, "conversation_id": args.id})
             else:
-                print(f"Deleted {count} message(s).")
+                print(f"Deleted {many(count, 'message')}.")
             return 0 if count else 1
         if sub == "export":
             if args.out:
@@ -205,8 +206,8 @@ def _cmd_conversations(app: SakuraApp, args) -> int:
             else:
                 verb = "Deleted" if apply else "Would delete"
                 print(
-                    f"{verb} {result['messages']} message(s) across "
-                    f"{result['conversations']} conversation(s) older than {result['cutoff']}."
+                    f"{verb} {many(result['messages'], 'message')} across "
+                    f"{many(result['conversations'], 'conversation')} older than {result['cutoff']}."
                 )
                 if not apply:
                     print("Dry-run preview; pass --apply to delete.")
@@ -273,7 +274,7 @@ def _cmd_data(app: SakuraApp, args) -> int:
                     _emit_json(payload)
                 else:
                     print(
-                        f"Exported encrypted data bundle to {path} (age; {len(recipients)} recipient(s))"
+                        f"Exported encrypted data bundle to {path} (age; {many(len(recipients), 'recipient')})"
                         if encrypt else f"Exported data bundle to {path}"
                     )
             else:
@@ -309,7 +310,7 @@ def _cmd_data(app: SakuraApp, args) -> int:
                 print(
                     f"  conversations: add {result['conversations']['to_add']}, "
                     f"skip existing {result['conversations']['skipped_existing']} "
-                    f"({result['conversations']['messages_to_add']} message(s))"
+                    f"({many(result['conversations']['messages_to_add'], 'message')})"
                 )
                 print(
                     f"  contacts: add {result['contacts']['to_add']}, "
@@ -395,8 +396,8 @@ def _cmd_data(app: SakuraApp, args) -> int:
                 if conversations.get("enabled"):
                     print(
                         f"  conversations older than {conversations['cutoff']}: "
-                        f"{conversations['messages']} message(s) across "
-                        f"{conversations['conversations']} conversation(s)"
+                        f"{many(conversations['messages'], 'message')} across "
+                        f"{many(conversations['conversations'], 'conversation')}"
                     )
                 else:
                     print(

@@ -8,6 +8,7 @@ configuration and records. No values, secrets or provider URLs are printed.
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from . import secrets
 from .capabilities import (
     SENSITIVE_CONFIG_DIRS,
@@ -162,8 +163,8 @@ def privacy_lines(output: dict[str, Any]) -> list[str]:
     lines.append(
         f"Data: {data.get('memories_total', 0)} memories "
         f"({data.get('sensitive_memories', 0)} sensitive); "
-        f"{data.get('conversations', 0)} saved conversation(s), "
-        f"{data.get('conversation_messages', 0)} message(s); retention memory="
+        f"{many(data.get('conversations', 0), 'saved conversation')}, "
+        f"{many(data.get('conversation_messages', 0), 'message')}; retention memory="
         f"{data.get('memory_default_ttl_days', 0)}d conversations="
         f"{data.get('conversation_retention_days', 0)}d"
     )
@@ -171,7 +172,7 @@ def privacy_lines(output: dict[str, Any]) -> list[str]:
     lines.append(
         f"Secrets: age-encrypted dotfiles store "
         f"{'present' if secrets_info.get('store_present') else 'not configured'}, "
-        f"{secrets_info.get('encrypted_items', 0)} encrypted item(s); "
+        f"{many(secrets_info.get('encrypted_items', 0), 'encrypted item')}; "
         f"age {'available' if secrets_info.get('age_available') else 'missing'}"
     )
     egress = output.get("egress") or {}

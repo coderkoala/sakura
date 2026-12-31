@@ -423,7 +423,7 @@ class CompareTests(Step5Case):
         csv_result = answer_now(self.app, "compare left.csv and right.csv")
         self.assertIsNotNone(csv_result)
         self.assertIn("different", csv_result.answer)
-        self.assertIn("3 difference(s)", csv_result.answer)
+        self.assertIn("3 differences", csv_result.answer)
         self.assertIn('left "2" -> right "3"', csv_result.answer)
         self.assertIn('added "c"', csv_result.answer)
 

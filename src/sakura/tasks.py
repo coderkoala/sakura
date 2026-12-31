@@ -18,6 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
+from .plural import many
 from .approvals import ApprovalError
 from .capabilities import CapabilityContext, CapabilityError
 from .db import Database, utc_now
@@ -246,7 +247,7 @@ class TaskManager:
             unknown = set(raw) - {"id", "capability_id", "args"}
             if unknown:
                 raise TaskError(
-                    f"step {index + 1} has unknown field(s): {', '.join(sorted(unknown))}"
+                    f"step {many(index + 1, 'has unknown field')}: {', '.join(sorted(unknown))}"
                 )
             step_id = raw.get("id", f"step-{index + 1}")
             if not isinstance(step_id, str) or not STEP_ID_RE.fullmatch(step_id):

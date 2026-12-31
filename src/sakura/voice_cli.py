@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .app import SakuraApp
 from .capabilities import is_sensitive_path
 from .render import print_proof  # noqa: I001
@@ -284,7 +285,7 @@ def _cmd_voice(app: SakuraApp, args: Any) -> int:
                         print(
                             f"Transcribed voice memo #{item['id']}: {item['title']} "
                             f"({item['source']}, {len(item['transcript'])} chars, "
-                            f"{len(suggestions)} action suggestion(s), from {item['origin']})"
+                            f"{many(len(suggestions), 'action suggestion')}, from {item['origin']})"
                         )
                         if saved_to is not None:
                             print(f"Saved recording to {saved_to}.")
@@ -326,7 +327,7 @@ def _cmd_voice(app: SakuraApp, args: Any) -> int:
                 print(
                     f"Transcribed voice memo #{item['id']}: {item['title']} "
                     f"({item['source']}, {len(item['transcript'])} chars, "
-                    f"{len(suggestions)} action suggestion(s), from {item['origin']})"
+                    f"{many(len(suggestions), 'action suggestion')}, from {item['origin']})"
                 )
             return 0
         if sub in ("add", "import"):
@@ -370,7 +371,7 @@ def _cmd_voice(app: SakuraApp, args: Any) -> int:
                 print(
                     f"{verb} voice memo #{item['id']}: {item['title']} "
                     f"({item['source']}, {len(item['transcript'])} chars, "
-                    f"{len(suggestions)} action suggestion(s))"
+                    f"{many(len(suggestions), 'action suggestion')})"
                 )
             return 0
         if sub == "list":

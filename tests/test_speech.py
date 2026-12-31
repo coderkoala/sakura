@@ -393,7 +393,7 @@ class VoiceTranscribeCliTests(SpeechCase):
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Transcribed voice memo #2: I need to call the bank by 2026-12-31.", res.stdout)
-        self.assertIn("(voice, 38 chars, 1 action suggestion(s), from memo.mp3)", res.stdout)
+        self.assertIn("(voice, 38 chars, 1 action suggestion, from memo.mp3)", res.stdout)
 
         res = self.run_cli("voice", "show", "1", "--json")
         self.assertEqual(json.loads(res.stdout)["transcript"], transcript)

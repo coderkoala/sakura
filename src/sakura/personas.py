@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import (
     ArgSpec,
     Capability,
@@ -381,7 +382,7 @@ def _personas_list_verify(ctx: CapabilityContext, args: dict[str, Any], output: 
         listed.add(item["name"])
     if listed != fresh:
         return VerificationResult(False, "persona list changed during check")
-    return VerificationResult(True, f"listed {len(personas)} persona(s)")
+    return VerificationResult(True, f"listed {many(len(personas), 'persona')}")
 
 
 def persona_list_capability() -> Capability:

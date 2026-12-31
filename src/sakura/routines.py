@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
+from .plural import many
 from . import declared
 from .capabilities import (
     ArgValidationError,
@@ -284,7 +285,7 @@ def routine_capability(routine: Routine, registry: CapabilityRegistry, tasks: An
         confirms = sorted({facts["confirm"] for facts in shown if facts.get("confirm")})
         return {
             "mutates": any(facts.get("mutates") for facts in shown),
-            "effect": f"run routine {routine.name}: {len(shown)} step(s) in order and stop at the first failure",
+            "effect": f"run routine {routine.name}: {many(len(shown), 'step')} in order and stop at the first failure",
             "routine": routine.name,
             "steps": shown,
             **({"confirm": " ".join(confirms)} if confirms else {}),

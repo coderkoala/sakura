@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .post_cli import add_mail_commands
 from .app import SakuraApp
 from .render import print_proof  # noqa: I001
@@ -169,8 +170,8 @@ def _cmd_mail(app: SakuraApp, args) -> int:
                 _emit_json(totals)
             else:
                 print(
-                    f"Imported {totals['imported_count']} message(s) from {totals['files']} file(s); "
-                    f"skipped {totals['skipped_duplicates']} duplicate(s)."
+                    f"Imported {many(totals['imported_count'], 'message')} from {many(totals['files'], 'file')}; "
+                    f"skipped {many(totals['skipped_duplicates'], 'duplicate')}."
                 )
             return 0
         if sub == "add":
@@ -229,7 +230,7 @@ def _cmd_mail(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json(thread)
             else:
-                print(f"thread {thread['thread_id']} — {thread['count']} message(s) — {', '.join(thread['participants']) or 'unknown'}")
+                print(f"thread {thread['thread_id']} — {many(thread['count'], 'message')} — {', '.join(thread['participants']) or 'unknown'}")
                 for item in thread["messages"]:
                     print(f"#{item['id']} [{item['category'].upper()}] {item['from']} — {item['subject'] or '(no subject)'} — {item['received_at']}")
                     if item.get("excerpt"):

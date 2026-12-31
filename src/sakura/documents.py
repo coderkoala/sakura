@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .spreadsheets import SheetError
 from .spreadsheets import text_of as table_text
 from .capabilities import is_sensitive_path, off_limits
@@ -1304,7 +1305,7 @@ class DocumentIndex:
             errors.append(
                 {
                     "code": "document_chunk_invalid",
-                    "message": f"{bad_chunks} document chunk(s) have invalid line ranges/counts",
+                    "message": f"{many(bad_chunks, 'document chunk')} have invalid line ranges/counts",
                 }
             )
         bad_vectors = 0
@@ -1328,7 +1329,7 @@ class DocumentIndex:
             errors.append(
                 {
                     "code": "document_vectors_invalid",
-                    "message": f"{bad_vectors} document embedding vector(s) are invalid",
+                    "message": f"{many(bad_vectors, 'document embedding vector')} are invalid",
                 }
             )
         missing_docs = self.db.conn.execute(
@@ -1339,7 +1340,7 @@ class DocumentIndex:
             errors.append(
                 {
                     "code": "document_orphans",
-                    "message": f"{missing_docs} document(s) reference missing roots",
+                    "message": f"{many(missing_docs, 'document')} reference missing roots",
                 }
             )
         docs_count = int(self.db.conn.execute("SELECT COUNT(*) FROM doc_documents").fetchone()[0])

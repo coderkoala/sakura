@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .privacy import write_private_text
 from .system import local_timezone_name
@@ -972,7 +973,7 @@ def _available_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict
         return VerificationResult(False, f"could not check availability: {exc}", {})
     if expected != output:
         return VerificationResult(False, "calendar or availability result changed during the check", {})
-    return VerificationResult(True, f"{output.get('count', 0)} free slot(s) checked against the calendar", {"count": output.get("count", 0)})
+    return VerificationResult(True, f"{many(output.get('count', 0), 'free slot')} checked against the calendar", {"count": output.get("count", 0)})
 
 
 def availability_lines(output: dict[str, Any]) -> list[str]:

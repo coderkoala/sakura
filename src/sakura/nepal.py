@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .verify import VerificationResult
@@ -217,7 +218,7 @@ def parse_bs(value: Any) -> tuple[int, int, int]:
     if not 1 <= day <= length:
         raise NepalError(
             f"BS date {year:04d}-{month:02d}-{day:02d} is invalid: "
-            f"{BS_MONTHS_EN[month - 1]} {year} has {length} day(s)"
+            f"{BS_MONTHS_EN[month - 1]} {year} has {many(length, 'day')}"
         )
     return year, month, day
 
@@ -597,7 +598,7 @@ def calendar_lines(output: dict[str, Any]) -> list[str]:
     if output.get("query"):
         lines.append(f'Upcoming matching "{output["query"]}" (calendar BS 2083–2084):')
     else:
-        lines.append(f"Upcoming in the next {output['within_days']} day(s) (calendar BS 2083–2084):")
+        lines.append(f"Upcoming in the next {many(output['within_days'], 'day')} (calendar BS 2083–2084):")
     events = output.get("events") or []
     if not events:
         lines.append("  (none)")
@@ -662,7 +663,7 @@ def plan_festival_reminder(
             "choose a smaller --days-before or a later festival"
         )
     info = date_payload(event.date)
-    when = "today" if lead == 0 else f"in {lead} day(s)"
+    when = "today" if lead == 0 else f"in {many(lead, 'day')}"
     provisional = " — provisional date" if event.provisional else ""
     message = (
         f"{event.name} is {when} — {info['weekday']}, {format_ad_long(event.date)} "
@@ -792,7 +793,7 @@ def _calendar_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[
         return VerificationResult(False, "Nepal calendar records changed during verification", {})
     return VerificationResult(
         True,
-        f"{len(fresh['events'])} upcoming festival/holiday record(s) and {len(fresh['today'])} today checked",
+        f"{len(fresh['events'])} upcoming festivals and holidays and {len(fresh['today'])} today checked",
         {"count": len(fresh["events"]), "today": len(fresh["today"])},
     )
 
@@ -821,7 +822,7 @@ def _calendar_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[
         if len(events) == 1:
             event = events[0]
             days = int(event["days_until"])
-            when = "today" if days == 0 else f"in {days} day(s)"
+            when = "today" if days == 0 else f"in {many(days, 'day')}"
             note = " The date is provisional." if event.get("provisional") else ""
             return [
                 f"{event['name']} is on {event['weekday']}, "
@@ -830,7 +831,7 @@ def _calendar_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[
         lines = [f"Upcoming festivals matching {query!r}:"]
         for event in events[:5]:
             days = int(event["days_until"])
-            when = "today" if days == 0 else f"in {days} day(s)"
+            when = "today" if days == 0 else f"in {many(days, 'day')}"
             note = " (provisional)" if event.get("provisional") else ""
             lines.append(
                 f"- {event['name']} — {event['weekday']}, {format_ad_long(parse_ad(event['date']))} "
@@ -841,17 +842,17 @@ def _calendar_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[
         return lines
     if not events:
         return [
-            f"No listed Nepal festivals or holidays in the next {output['within_days']} day(s) "
+            f"No listed Nepal festivals or holidays in the next {many(output['within_days'], 'day')} "
             "(calendar covers BS 2083–2084)."
         ]
     lines = []
     if today_items:
         names = ", ".join(item["name"] for item in today_items)
         lines.append(f"Today ({info['weekday']}, {info['bs_formatted']} BS): {names}.")
-    lines.append(f"Upcoming Nepal festivals and holidays (next {output['within_days']} day(s)):")
+    lines.append(f"Upcoming Nepal festivals and holidays (next {many(output['within_days'], 'day')}):")
     for event in events[:8]:
         days = int(event["days_until"])
-        when = "today" if days == 0 else f"in {days} day(s)"
+        when = "today" if days == 0 else f"in {many(days, 'day')}"
         flags = []
         if event.get("provisional"):
             flags.append("provisional")

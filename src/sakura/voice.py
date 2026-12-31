@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import (
     ArgSpec,
     Capability,
@@ -841,7 +842,7 @@ def voice_memos_lines(output: dict[str, Any]) -> list[str]:
     to_date = output["to_date"]
     if output["count"] == 0:
         return [
-            f"No voice memos in the {days} day(s) ending {to_date}. "
+            f"No voice memos in the {many(days, 'day')} ending {to_date}. "
             "Add one with: sakura voice add TEXT or sakura voice import FILE"
         ]
     shown = (
@@ -850,13 +851,13 @@ def voice_memos_lines(output: dict[str, Any]) -> list[str]:
         else ""
     )
     lines = [
-        f"Voice memos — last {days} day(s) ending {to_date}: {output['count']} memo(s){shown}"
+        f"Voice memos — last {many(days, 'day')} ending {to_date}: {many(output['count'], 'memo')}{shown}"
     ]
     for memo in output["memos"]:
         suggestions = memo.get("suggestion_count", 0)
         lines.append(
             f"#{memo['id']} [{memo['source']}] {memo['recorded_at']} — {memo['title']} "
-            f"({memo['chars']} chars, {suggestions} action suggestion(s))"
+            f"({memo['chars']} chars, {many(suggestions, 'action suggestion')})"
         )
         if memo.get("preview"):
             lines.append(f"  {memo['preview']}")
@@ -868,7 +869,7 @@ def voice_actions_lines(output: dict[str, Any]) -> list[str]:
     to_date = output["to_date"]
     if output["count"] == 0:
         return [
-            f"No voice action suggestions in the {days} day(s) ending {to_date}. "
+            f"No voice action suggestions in the {many(days, 'day')} ending {to_date}. "
             "Add one with: sakura voice add TEXT or sakura voice import FILE"
         ]
     shown = (
@@ -877,8 +878,8 @@ def voice_actions_lines(output: dict[str, Any]) -> list[str]:
         else ""
     )
     lines = [
-        f"Voice actions — last {days} day(s) ending {to_date}: {output['count']} suggestion(s) "
-        f"in {output['memos_with_actions']} memo(s){shown}"
+        f"Voice actions — last {many(days, 'day')} ending {to_date}: {many(output['count'], 'suggestion')} "
+        f"in {many(output['memos_with_actions'], 'memo')}{shown}"
     ]
     for action in output["actions"]:
         lines.append(
@@ -946,7 +947,7 @@ def _memos_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
         return VerificationResult(False, "voice memos changed during verification", {})
     return VerificationResult(
         True,
-        f"voice memos checked ({fresh['count']} memo(s) in {days} day(s))",
+        f"voice memos checked ({many(fresh['count'], 'memo')} in {many(days, 'day')})",
         {"count": fresh["count"], "returned": fresh["returned"], "days": days},
     )
 
@@ -966,7 +967,7 @@ def _actions_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[s
         return VerificationResult(False, "voice action suggestions changed during verification", {})
     return VerificationResult(
         True,
-        f"voice actions checked ({fresh['count']} suggestion(s) in {fresh['memos_with_actions']} memo(s))",
+        f"voice actions checked ({many(fresh['count'], 'suggestion')} in {many(fresh['memos_with_actions'], 'memo')})",
         {"count": fresh["count"], "returned": fresh["returned"], "memos": fresh["memos"]},
     )
 

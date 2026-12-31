@@ -251,7 +251,7 @@ class NepalCalendarTests(unittest.TestCase):
         self.assertEqual(plan["reminder_date"], "2027-09-26")
         self.assertEqual(plan["due_local"], "2027-09-26T09:00:00+00:00")
         self.assertEqual(plan["due_at"], "2027-09-26T09:00:00+00:00")
-        self.assertIn("Vijaya Dashami (Dashain) is in 14 day(s)", plan["message"])
+        self.assertIn("Vijaya Dashami (Dashain) is in 14 days", plan["message"])
         self.assertIn("Sunday, 10 October 2027", plan["message"])
         self.assertIn("24 Ashwin 2084 BS", plan["message"])
         self.assertIn("provisional date", plan["message"])
@@ -262,7 +262,7 @@ class NepalCalendarTests(unittest.TestCase):
         self.assertEqual(custom["event"]["date"], "2027-03-21")
         self.assertFalse(custom["event"]["provisional"])
         self.assertEqual(custom["due_at"], "2027-03-14T08:30:00+00:00")
-        self.assertIn("Fagu Purnima / Holi (Hills) is in 7 day(s)", custom["message"])
+        self.assertIn("Fagu Purnima / Holi (Hills) is in 7 days", custom["message"])
         self.assertNotIn("provisional date", custom["message"])
         day_of = plan_festival_reminder(
             "holi", days_before=0, time_text="23:00", today=date(2027, 3, 20),
@@ -434,7 +434,7 @@ class NepalCapabilityAndCliTests(NepalCase):
             said.clear()
             self.assertTrue(gateway.handle_line("nepal calendar 30"))
             text = "\n".join(said)
-            self.assertIn("Upcoming in the next 30 day(s)", text)
+            self.assertIn("Upcoming in the next 30 days", text)
             self.assertIn("verification: passed", text)
         finally:
             app.close()
@@ -506,7 +506,7 @@ class NepalCapabilityAndCliTests(NepalCase):
         self.assertEqual(scheduled["days_before"], 30)
         expected_due = f"{(event.date - timedelta(days=30)).isoformat()}T09:00:00+00:00"
         self.assertEqual(job["due_at"], expected_due)
-        self.assertIn("Vijaya Dashami (Dashain) is in 30 day(s)", job["payload"]["message"])
+        self.assertIn("Vijaya Dashami (Dashain) is in 30 days", job["payload"]["message"])
         app = self.open_app()
         stored = app.jobs.get(job["id"])
         self.assertEqual(stored["payload"]["message"], job["payload"]["message"])

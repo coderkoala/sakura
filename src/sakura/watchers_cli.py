@@ -3,6 +3,7 @@
 import sys
 from typing import Any
 
+from .plural import many
 from .app import SakuraApp
 from .render import print_proof  # noqa: I001
 from .cli_common import _add_json, _emit_json, provenance_execution
@@ -155,14 +156,14 @@ def _cmd_watchers(app: SakuraApp, args: Any) -> int:
             else:
                 counts = result["counts"]
                 print(
-                    f"Scanned {len(result['folders'])} folder(s) at {result['scanned_at']}: "
+                    f"Scanned {many(len(result['folders']), 'folder')} at {result['scanned_at']}: "
                     f"new {counts['new']}, changed {counts['changed']}, missing {counts['missing']}, "
                     f"baseline {counts['baseline_files']}, unchanged {counts['unchanged']}, skipped {counts['skipped']}"
                 )
                 for folder in result["folders"]:
                     c = folder["counts"]
                     if folder["baseline"]:
-                        print(f"  {folder['folder']} — {folder['path']}: baseline {c['baseline_files']} file(s), skipped {c['skipped']}")
+                        print(f"  {folder['folder']} — {folder['path']}: baseline {many(c['baseline_files'], 'file')}, skipped {c['skipped']}")
                     else:
                         print(
                             f"  {folder['folder']} — {folder['path']}: new {c['new']}, changed {c['changed']}, "
@@ -197,7 +198,7 @@ def _cmd_watchers(app: SakuraApp, args: Any) -> int:
             if args.json:
                 _emit_json({"state": state, "updated": updated})
             else:
-                print(f"{'Acknowledged' if sub == 'ack' else 'Dismissed'} {len(updated)} watcher event(s).")
+                print(f"{'Acknowledged' if sub == 'ack' else 'Dismissed'} {many(len(updated), 'watcher event')}.")
             return 0
         return 2
     except (WatcherError, ValueError, OSError) as exc:

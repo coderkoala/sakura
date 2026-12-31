@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .db import local_day, utc_now
 from .verify import VerificationResult
@@ -564,7 +565,7 @@ def format_card(contact: dict[str, Any]) -> list[str]:
     else:
         lines.append("Last spoke: not recorded")
     if contact.get("reply_latency_hours"):
-        lines.append(f"Typical reply latency: about {contact['reply_latency_hours']} hour(s)")
+        lines.append(f"Typical reply latency: about {many(contact['reply_latency_hours'], 'hour')}")
     place = " / ".join(part for part in (contact.get("timezone"), contact.get("language")) if part)
     if place:
         lines.append("Timezone / language: " + place)
@@ -573,8 +574,8 @@ def format_card(contact: dict[str, Any]) -> list[str]:
     if contact.get("cadence_weeks"):
         due = contact.get("reach_out_due")
         overdue = contact.get("reach_out_overdue_days")
-        note = f"; {overdue} day(s) overdue" if overdue is not None else ""
-        lines.append(f"Reach-out cadence: every {contact['cadence_weeks']} week(s); due {due}{note}")
+        note = f"; {many(overdue, 'day')} overdue" if overdue is not None else ""
+        lines.append(f"Reach-out cadence: every {many(contact['cadence_weeks'], 'week')}; due {due}{note}")
     if contact.get("tags"):
         lines.append("Tags: " + ", ".join(contact["tags"]))
     if contact.get("notes"):
@@ -594,7 +595,7 @@ def summary_line(contact: dict[str, Any]) -> str:
     if contact.get("last_contacted"):
         days = contact.get("last_spoke_days_ago")
         if days is not None:
-            parts.append(f"last spoke {days} day(s) ago")
+            parts.append(f"last spoke {many(days, 'day')} ago")
     return " — ".join(parts)
 
 
@@ -693,7 +694,7 @@ def _due_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, 
     fresh = _store(ctx).due(today=today, within_days=args["within_days"])
     if fresh != contacts:
         return VerificationResult(False, "contacts due for a reach-out changed during the check", {})
-    return VerificationResult(True, f"{len(contacts)} contact(s) due for a reach-out", {"count": len(contacts)})
+    return VerificationResult(True, f"{many(len(contacts), 'contact')} due for a reach-out", {"count": len(contacts)})
 
 
 def _due_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
@@ -704,7 +705,7 @@ def _due_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, 
     for item in contacts:
         overdue = item.get("reach_out_overdue_days")
         if overdue is not None and overdue > 0:
-            when = f"due {item['reach_out_due']} ({overdue} day(s) overdue)"
+            when = f"due {item['reach_out_due']} ({many(overdue, 'day')} overdue)"
         elif overdue == 0:
             when = f"due today ({item['reach_out_due']})"
         else:

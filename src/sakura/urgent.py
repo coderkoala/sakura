@@ -71,6 +71,11 @@ def with_somebody(zone: str) -> str:
             + "No joke, no list, no advice about habits, no lecture, no guess at the reason, no tools, nothing is noted down, and no offer to do something else.")
 
 
+UNSAFE = re.compile(r"\W*(?:please\W+)?(?:help\W+)?(?:me\W+)?i(?:(?:'m| am) (?:really )?(?:not safe|unsafe|in danger)|(?: do not| don't) feel safe)(?: (?:right )?now| here| at home| with (?:him|her|them))*\W*", re.I)
+NOT_SAFE = ("Sakura: the user says that they are not safe. Take it seriously, in two to four short, plain sentences: if somebody or something threatens them now, call the emergency number and go where other people are; ask one question, what is happening. "
+            "Do not guess whether it is about somebody else or about themselves. No joke, no list, and nothing is noted down.")
+
+
 def still_with_them(zone: str) -> str:
     """For what comes after it: "no, I am not safe" was asked back what that means."""
     line = A_LINE.get(zone)
@@ -91,7 +96,9 @@ def note(text: str, before: Iterable[str] = ()) -> str:
     if not (found := danger(text)):
         if despair(text):
             return with_somebody(local_timezone_name())
-        return still_with_them(local_timezone_name()) if any(map(despair, before)) else ""
+        if any(map(despair, before)):
+            return still_with_them(local_timezone_name())
+        return NOT_SAFE if UNSAFE.fullmatch(text.replace("’", "'")) else ""
     return ("Sakura: Somebody may be in danger right now. The user was already told to call an ambulance. Say only what to do until it comes, in the order in which it is done, in at most seven short sentences. "
             f"No joke, no question, no offer to note or remind, no tools. What first aid teaches for this: {found[1]} Leave none of it out, and say nothing against it.")
 

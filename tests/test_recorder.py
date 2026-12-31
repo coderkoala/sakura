@@ -352,7 +352,7 @@ class VoiceRecordCliTests(RecorderCase):
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Transcribed voice memo #3: Human mic transcript.", res.stdout)
-        self.assertIn("(voice, 21 chars, 0 action suggestion(s), from microphone)", res.stdout)
+        self.assertIn("(voice, 21 chars, 0 action suggestions, from microphone)", res.stdout)
         self.assertIn(f"Saved recording to {human_saved}.", res.stdout)
 
         # A transcription failure with --out keeps the explicit saved audio and stores no memo.

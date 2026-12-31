@@ -4,6 +4,7 @@ import sys
 from datetime import date, timedelta
 from typing import Any
 
+from .plural import many
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
 from .commitments import (
@@ -129,9 +130,9 @@ def add_parser(sub: Any) -> None:
 
 def _waiting_line(item: dict[str, Any]) -> str:
     question = " ".join(str(item["question"]).split())
-    parts = [f"#{item['id']} {item['person']}", f"{item['age_days']} day(s) waiting", question, f"sent {item['sent_at']}"]
+    parts = [f"#{item['id']} {item['person']}", f"{many(item['age_days'], 'day')} waiting", question, f"sent {item['sent_at']}"]
     if item.get("overdue_days") is not None:
-        parts.append(f"expected {item['expected_by']} ({item['overdue_days']} day(s) overdue)")
+        parts.append(f"expected {item['expected_by']} ({many(item['overdue_days'], 'day')} overdue)")
     elif item.get("expected_by"):
         parts.append(f"expected {item['expected_by']}")
     if item.get("channel"):
@@ -141,11 +142,11 @@ def _waiting_line(item: dict[str, Any]) -> str:
 
 def _commitment_line(item: dict[str, Any]) -> str:
     if item["due_state"] == "overdue":
-        due = f"due {item['due_date']} ({item['overdue_days']} day(s) overdue)"
+        due = f"due {item['due_date']} ({many(item['overdue_days'], 'day')} overdue)"
     elif item["due_state"] == "today":
         due = f"due today ({item['due_date']})"
     elif item["due_state"] == "upcoming":
-        due = f"due {item['due_date']} (in {item['days_until_due']} day(s))"
+        due = f"due {item['due_date']} (in {many(item['days_until_due'], 'day')})"
     else:
         due = "no deadline"
     return f"#{item['id']} [{item['status']}] {item['task']} — {due}"

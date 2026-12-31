@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .app import SakuraApp
 from .documents import DocumentError
 from .jobs import JobApprovalRequired, JobError, parse_duration_seconds
@@ -668,7 +669,7 @@ def _cmd_jobs(app: SakuraApp, args) -> int:
             if args.json:
                 _emit_json({"processed": processed})
             else:
-                print(f"Processed {processed} job(s).")
+                print(f"Processed {many(processed, 'job')}.")
             return 0
         if sub == "on":
             if why := switch_timer_on(app):

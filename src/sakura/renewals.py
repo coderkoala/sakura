@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .contacts import city_today
 from .db import utc_now
@@ -219,13 +220,13 @@ def renewal_summary(item: dict[str, Any], today: date) -> dict[str, Any]:
 def format_renewal(item: dict[str, Any], today: date) -> str:
     full = decorate_renewal(item, today)
     if full["days_until_expiry"] < 0:
-        expiry = f"expired {full['expires_on']} ({abs(full['days_until_expiry'])} day(s) ago)"
+        expiry = f"expired {full['expires_on']} ({many(abs(full['days_until_expiry']), 'day')} ago)"
     elif full["days_until_expiry"] == 0:
         expiry = f"expires today ({full['expires_on']})"
     else:
         expiry = (
-            f"expires {full['expires_on']} (in {full['days_until_expiry']} day(s), "
-            f"alert from {full['alert_on']}, lead {full['lead_days']} day(s))"
+            f"expires {full['expires_on']} (in {many(full['days_until_expiry'], 'day')}, "
+            f"alert from {full['alert_on']}, lead {many(full['lead_days'], 'day')})"
         )
     extra = []
     if full.get("reference"):
@@ -419,7 +420,7 @@ def _radar_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
     fresh = [renewal_summary(item, today) for item in items]
     if fresh != output.get("items") or output.get("count") != len(fresh):
         return VerificationResult(False, "renewal items changed during the check", {})
-    return VerificationResult(True, f"{len(fresh)} renewal alert(s) checked", {"count": len(fresh)})
+    return VerificationResult(True, f"{many(len(fresh), 'renewal alert')} checked", {"count": len(fresh)})
 
 
 def radar_lines(output: dict[str, Any]) -> list[str]:
@@ -427,19 +428,19 @@ def radar_lines(output: dict[str, Any]) -> list[str]:
     within = output.get("within_days")
     if not items:
         if within is not None:
-            return [f"Nothing is expiring within {within} day(s)."]
+            return [f"Nothing is expiring within {many(within, 'day')}."]
         return ["No renewals need attention right now."]
     heading = (
-        f"Expiring within {within} day(s):" if within is not None else "Renewals needing attention:"
+        f"Expiring within {many(within, 'day')}:" if within is not None else "Renewals needing attention:"
     )
     lines = [heading]
     for item in items:
         if item["status"] == "expired":
-            when = f"expired {item['expires_on']} ({abs(item['days_until_expiry'])} day(s) ago)"
+            when = f"expired {item['expires_on']} ({many(abs(item['days_until_expiry']), 'day')} ago)"
         elif item["days_until_expiry"] == 0:
             when = f"expires today ({item['expires_on']})"
         else:
-            when = f"expires {item['expires_on']} (in {item['days_until_expiry']} day(s), lead {item['lead_days']} day(s))"
+            when = f"expires {item['expires_on']} (in {many(item['days_until_expiry'], 'day')}, lead {many(item['lead_days'], 'day')})"
         doc = f" — document: {Path(item['file_path']).name}" if item.get("file_path") else ""
         lines.append(f"#{item['id']} {item['item']} [{item['kind']}] — {when}{doc}")
     return lines

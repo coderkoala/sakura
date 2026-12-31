@@ -11,6 +11,7 @@ import io
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import (
     ArgSpec,
     Capability,
@@ -276,7 +277,7 @@ def _compare_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[s
         lines = [f"Compare: {left} vs {right} — identical ({summary or 'no differences'}).", "Nothing was changed."]
         return lines
     lines = [
-        f"Compare: {left} vs {right} — different ({output.get('differences', 0)} difference(s)).",
+        f"Compare: {left} vs {right} — different ({many(output.get('differences', 0), 'difference')}).",
         f"Sheets: {summary or '-'}.",
     ]
     for item in changes:

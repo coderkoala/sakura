@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .plural import many
 from .calendar import CalendarError, parse_datetime
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .commitments import CommitmentError, find_deadline
@@ -736,7 +737,7 @@ def _inbox_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
     fresh = _store(ctx).list(state="inbox", limit=args["limit"])
     if fresh != output.get("items") or output.get("count") != len(fresh):
         return VerificationResult(False, "capture inbox changed during the check", {})
-    return VerificationResult(True, f"{len(fresh)} capture(s) in the inbox", {"count": len(fresh)})
+    return VerificationResult(True, f"{many(len(fresh), 'capture')} in the inbox", {"count": len(fresh)})
 
 
 def _inbox_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:

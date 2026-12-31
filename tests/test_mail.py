@@ -275,7 +275,7 @@ class MailCliAndCapabilityTests(MailCase):
         self.assertIn("NEEDS-YOU", res.stdout)
         res = self.run_cli("mail", "thread", "cli1@example.com")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("2 message(s)", res.stdout)
+        self.assertIn("2 messages", res.stdout)
         res = self.run_cli("mail", "search", "confirm", "--json")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(len(json.loads(res.stdout)), 2)

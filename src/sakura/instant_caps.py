@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .knowledge import is_example
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .documents import citation_text
@@ -140,7 +141,7 @@ def _ports_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
         for process in row["processes"]:
             if not isinstance(process, dict) or not isinstance(process.get("pid"), int) or not isinstance(process.get("name"), str):
                 return VerificationResult(False, "invalid port process")
-    return VerificationResult(True, f"{len(rows)} listening port(s) checked")
+    return VerificationResult(True, f"{many(len(rows), 'listening port')} checked")
 
 
 def _ports_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -559,7 +560,7 @@ def _lookup_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
                 return VerificationResult(False, f"the index does not hold {item.get('citation')} with that text")
         else:
             return VerificationResult(False, f"unknown result kind: {kind!r}")
-    return VerificationResult(True, f"lookup found {len(results)} verified result(s)", {"count": len(results)})
+    return VerificationResult(True, f"lookup found {many(len(results), 'verified result')}", {"count": len(results)})
 
 
 def _lookup_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
@@ -679,7 +680,7 @@ def _media_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[str
             return VerificationResult(False, f"not a media file: {path}")
         if f'"{path.name}"' not in str(item.get("command", "")) and json.dumps(path.name) not in str(item.get("command", "")):
             return VerificationResult(False, f"command does not quote the file name: {item.get('command')}")
-    return VerificationResult(True, f"{len(files)} convertible file(s) in {folder}")
+    return VerificationResult(True, f"{many(len(files), 'convertible file')} in {folder}")
 
 
 def _media_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str | list[str]:
@@ -937,11 +938,11 @@ def _letters_capability() -> Capability:
         count = sum(1 for char in text.casefold() if char == str(letter).casefold()) if letter else sum(1 for char in text if char.isalpha())
         if output.get("count") != count:
             return VerificationResult(False, "letter count differs")
-        return VerificationResult(True, f"{text!r} has {count} letter(s)")
+        return VerificationResult(True, f"{text!r} has {many(count, 'letter')}")
 
     def answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
         if output.get("letter"):
-            return f"{output['text']!r} has {output['count']} letter(s) {output['letter']!r}."
+            return f"{output['text']!r} has {many(output['count'], 'letter')} {output['letter']!r}."
         return f"{output['text']!r} has {output['count']} letters."
 
     return Capability(

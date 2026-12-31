@@ -21,6 +21,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import utc_now
@@ -759,7 +760,7 @@ def _triage_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
     fresh = _store(ctx).triage(limit=args["limit"], today=today)
     if fresh != output:
         return VerificationResult(False, "mail index changed during the triage check", {})
-    return VerificationResult(True, f"{output.get('count', 0)} unread message(s) classified", {"count": output.get("count", 0)})
+    return VerificationResult(True, f"{many(output.get('count', 0), 'unread message')} classified", {"count": output.get("count", 0)})
 
 
 def _triage_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:

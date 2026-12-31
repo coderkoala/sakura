@@ -144,7 +144,7 @@ class SortTests(Step6Case):
         preview = self.execute("tidy.sort", {"path": str(folder)}, dry_run=True)
         self.assertEqual(preview.status, "preview", preview.error)
         self.assertTrue(preview.preview["mutates"])
-        self.assertIn("sort 4 file(s)", preview.preview["effect"])
+        self.assertIn("sort 4 files", preview.preview["effect"])
         self.assertIn("nothing is overwritten", preview.preview["effect"])
         self.assertTrue(any("report (2).pdf" in line for line in preview.preview["moves"]), preview.preview)
         self.assertEqual((folder / "report.pdf").read_text(), "pdf")

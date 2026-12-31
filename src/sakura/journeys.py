@@ -1,6 +1,7 @@
 """Trips, coming back, a year for the tax office, and invoices. All of it is put together from what is kept; nothing is fetched."""
 
 import re
+from difflib import SequenceMatcher
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
@@ -40,6 +41,9 @@ def pick_trip(ctx: Any, name: str | None, today: date) -> dict[str, Any]:
         known = [each for each in ctx.records.list("trip", today=today) if said and said <= set(re.findall(r"\w+", f"{each['title']} {each['fields'].get('place', '')}".lower()))]
         if len(known) == 1:  # and not the hotel in Pokhara that somebody paid
             return known[0]
+        near = [each for each in ctx.records.list("trip", today=today) for place in {each["title"], each["fields"].get("place", "")} if place and SequenceMatcher(None, name.lower(), place.lower()).ratio() >= 0.75]  # heard as "Pakhara"
+        if near and len({each["id"] for each in near}) == 1:
+            return near[0]
         trip = ctx.records.find(name)
         if trip["kind"] != "trip":
             raise RecordError(f"#{trip['id']} {trip['title']} is a {trip['kind']}, not a trip")

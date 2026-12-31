@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .plural import many
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .privacy import redact_secrets
@@ -639,7 +640,7 @@ def ledger_lines(
                 f"{item.get('capability_id')} [{', '.join(flags)}]{error}"
             )
         if len(actions) > limit:
-            lines.append(f"... and {len(actions) - limit} more action(s).")
+            lines.append(f"... and {many(len(actions) - limit, 'more action')}.")
     if include_approvals:
         lines.extend(approval_lines(output))
     undo = output.get("undo") or {}
@@ -651,7 +652,7 @@ def ledger_lines(
     for item in (undo.get("active") or [])[:10]:
         lines.append(
             f"  #{item['id']} {item['capability_id']} — {item['summary']} "
-            f"({item['actions_count']} change(s))"
+            f"({many(item['actions_count'], 'change')})"
         )
     jobs = output.get("jobs") or {}
     job_counts = jobs.get("counts") or {}
@@ -762,8 +763,8 @@ def _ledger_verify(ctx: CapabilityContext, args: dict[str, Any], output: dict[st
         return VerificationResult(False, "action ledger records changed during verification", {})
     return VerificationResult(
         True,
-        f"action ledger checked ({fresh['counts']['total']} matching action(s), "
-        f"{len(fresh['approvals']['pending'])} pending approval(s))",
+        f"action ledger checked ({many(fresh['counts']['total'], 'matching action')}, "
+        f"{many(len(fresh['approvals']['pending']), 'pending approval')})",
         {
             "actions": fresh["counts"]["total"],
             "pending_approvals": len(fresh["approvals"]["pending"]),

@@ -4,6 +4,7 @@ import sys
 from datetime import date, timedelta
 from typing import Any
 
+from .plural import many
 from .post_cli import add_contact_commands
 from .app import SakuraApp
 from .cli_common import _add_json, _emit_json
@@ -205,7 +206,7 @@ def _cmd_contacts(app: SakuraApp, args) -> int:
                 for contact in contacts:
                     overdue = contact.get("reach_out_overdue_days")
                     if overdue is not None and overdue > 0:
-                        when = f"due {contact['reach_out_due']} ({overdue} day(s) overdue)"
+                        when = f"due {contact['reach_out_due']} ({many(overdue, 'day')} overdue)"
                     elif overdue == 0:
                         when = f"due today ({contact['reach_out_due']})"
                     else:

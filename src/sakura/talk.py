@@ -151,6 +151,7 @@ SLIPS = tuple((Pattern(pattern, re.I), right) for pattern, right in (
     (r"^(?:it|is|it's) spent (?=\d|[a-z]+ (?:hundred|thousand|rupees)\b)", "I spent "),
     (r"\b([1-9])00 and ([1-9]\d?)(?= rupees\b)", lambda each: str(int(each[1]) * 100 + int(each[2]))),  # "400 and 60 rupees", for one sum
     (r"^(?:search|said|sat|sent|such|seth)(?= (?:(?:a|the|that) )?(?:volume to|brightness to|timer for|alarm for)\b)", "Set"),
+    (r"\b(?:crown|chrome|kron|cron) (?=(?:line|job|tab)s?\b)", "cron "),
     (r"^(?:lark|look|log|block|knock)(?= (?:the |my |your )?(?:screen|skin)\b)", "Lock"),
     (r"^(Lock (?:the |my )?)(?:your )?skin\b", r"\1screen"),
 ))
