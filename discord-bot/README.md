@@ -132,7 +132,7 @@ The files stay small: a year with 40 busy servers makes less than one megabyte. 
 If a file is damaged all the same:
 
 - **A file of the games:** she keeps what she can read and goes on. The old file stays beside it as `*.json.broken`, and `/settings` names it. Only of `day.json` there is no copy, because it holds one day.
-- **`allowlist.json`, `persona.json`, `places.json`, `gestures.json` or `reminders.json`:** she does not start, so that nobody is let in and no reminder is lost by mistake. `sakura discord log` names the file. Repair it or delete it.
+- **`allowlist.json`, `persona.json`, `places.json`, `gestures.json`:** she does not start, so that nobody is let in by mistake. `sakura discord log` names the file. Repair it or delete it.
 
 ## When something is wrong
 

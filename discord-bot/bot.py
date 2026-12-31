@@ -154,6 +154,13 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         log.info("Logged in as %s. Besides you, %s an answer.%s", self.user, "nobody gets" if not many else "1 person gets" if many == 1 else f"{many} people get", "" if many else " Let somebody in with `!approve @friend`.")
         if self.focus is not None:  # she was restarted while guarding the door
             await self.show_guard()
+        if self.pings.damaged:
+            try:
+                await self.to_owner(self.pings.about_the_damage())
+                self.pings.damaged = ""
+                self.pings.keep()  # only now: until the owner knows of it, each start finds the damage again
+            except discord.HTTPException as exc:
+                log.warning("No direct message to the owner: %s", exc)
 
     @property
     def focus(self) -> tuple[float, str] | None:

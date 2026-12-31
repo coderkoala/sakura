@@ -439,6 +439,15 @@ class EntryPointTests(unittest.TestCase):
             self.assertIn("It is", text)
             self.assertNotIn("model_unavailable", text)
 
+    def test_words_that_point_at_something_are_no_city_and_no_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = make_app(Path(folder), config=unreachable_config())
+            self.addCleanup(app.close)
+            for asked in ("What is the time in the video?", "What is on the other list?", "How many letters does my name have?"):
+                self.assertIsNone(answer_now(app, asked), asked)
+            for asked in ("What is the time in Lisbon?", "What is the time in the Netherlands?", "How many letters does strawberry have?"):
+                self.assertIsNotNone(answer_now(app, asked), asked)
+
     def test_sakura_ask_always_asks_the_model(self):
         with tempfile.TemporaryDirectory() as folder:
             env = EvalEnv(Path(folder))

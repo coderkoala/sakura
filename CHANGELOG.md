@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "What is the time in the video?", "what is on the other list?" and "how many letters does my name have?" are no longer answered at once and wrongly: the model has them.
+- The library answers faster when a question looks at the same articles several times.
 - "My biology exam is on January 15, with cells and genetics" and "I have to hand in the essay on January 8" are written down at once after your yes, so that "what should I study today?" knows them.
 - "How many words does essay.md have?" counts the words in the file, and not those of its name.
 - The coming days are given to the model with their weekday, so she no longer calls a Monday a Saturday.

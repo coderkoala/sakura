@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+from .later import Pattern
 from . import asked as counting, sites
 from .contacts import city_today
 from .everyday import Everyday, closest, meant
@@ -527,8 +528,15 @@ def _counted(text: str, started: float) -> InstantAnswer | None:
     return InstantAnswer(COUNTED, {}, said, said.splitlines(), ExecutionResult("", COUNTED, "succeeded", "user", "deterministic", output={"answer": said}), text, int((time.monotonic() - started) * 1000))
 
 
+# "The time in the video", "the other list", "the letters of my name": the quick tools take these words for a city, for the name of a list, and for the text itself.
+POINTS_AT = Pattern(r"(?i)\btime (?:is it )?in (?:the|this|that|my|your|a) (?!us\b|usa\b|uk\b|netherlands\b|philippines\b|maldives\b|united\b|uae\b|czech\b|bahamas\b|vatican\b)|\bon (?:the|my) (?:other|first|second|last|old|new|next) lists?\b"
+                    r"|\bhow many letters (?:are in|in|does) (?:my|his|her|their|your|our)\b")
+
+
 def _matched(app: Any, text: str, started: float) -> InstantAnswer | None:
     text = foreign_money(text)
+    if POINTS_AT.search(text):
+        return None
     if (plain := _everyday(app, text, started)) is not None:
         return plain
     match = find_match(text, app.registry.list(), require_ready=True)

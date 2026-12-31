@@ -1585,13 +1585,39 @@ class BotTests(Here):
                     self.assertEqual(brain.BROKEN, [] if name == "day" else [f"{name}.json.broken"])
                     asyncio.run(new.ring(datetime.now()))
                     new.water(9, SimpleNamespace(id=FRIEND, display_name="Mina", mention="", bot=False), (None, 5))
-        for name in ("allowlist", "persona", "places", "gestures", "reminders"):
+        for name in ("allowlist", "persona", "places", "gestures"):
             for content in damaged:
                 with self.subTest(name, content=content[:20]), self.assertRaises(brain.SettingsError):
                     self.starts_with(name, content)
-        for name, content in (("places", {"listen": 5}), ("allowlist", {"revoked": 5}), ("reminders", {"set": [1]}), ("reminders", {"set": {"a": {"at": 1.0}}})):
+        for name, content in (("places", {"listen": 5}), ("allowlist", {"revoked": 5})):
             with self.subTest(name, content=content), self.assertRaises(brain.SettingsError):
                 self.starts_with(name, json.dumps(content).encode())
+
+    def test_a_damaged_reminder_does_not_silence_the_others(self):
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
+        path = self.folder / "reminders.json"
+        kept = reminders.Reminders(path)
+        kept.add(datetime(2027, 1, 3, 12).timestamp(), "tea", 0, [OWNER])
+        for content, left in (({"set": {**kept.set, "bad": {"at": 1.0}}}, 1), ({"set": [1]}, 0), ({"set": {"a": {"at": 1.0}}}, 0)):
+            path.write_text(json.dumps(content))
+            new = self.module.Bot(brain.Settings.from_env(ENV), self.folder)
+            self.assertEqual(len(new.pings.set), left)
+            self.assertEqual(json.loads(path.with_name("reminders.json.broken").read_text()), content, "nothing is thrown away")
+            told = []
+
+            async def to_owner(text, **_more):
+                told.append(text)
+
+            with mock.patch.object(new, "to_owner", to_owner), mock.patch.object(type(new), "user", SimpleNamespace(id=1), create=True):
+                asyncio.run(new.on_ready())
+                asyncio.run(new.on_ready())
+            self.assertEqual(len(told), 1, "it is said once")
+            self.assertIn("reminders.json.broken", told[0])
+            self.assertEqual(reminders.Reminders(path).damaged, "")
+        for content in (b"", b"[]", b'{"set": {"5'):
+            path.write_bytes(content)
+            self.assertTrue(reminders.Reminders(path).damaged)
 
     def test_what_was_kept_of_reminders_is_read_again(self):
         now, path = datetime(2027, 1, 3, 12), self.folder / "reminders.json"

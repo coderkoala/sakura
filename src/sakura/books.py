@@ -17,6 +17,7 @@ from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing, suppress
 from datetime import UTC, datetime
+from functools import lru_cache
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -87,6 +88,7 @@ def _box_last(html: str) -> str:
     return f"{rest[:after]}<h2>At a glance</h2>{html[box.start() : end]}{rest[after:]}"
 
 
+@lru_cache(64)  # one question looks at the same articles several times
 def _article(html: bytes) -> Passages:
     from .reference import passages
 

@@ -1,14 +1,18 @@
 """Reminders that live on Discord: she pings you where you asked for it. They are apart from the reminders of your computer."""
 
 import calendar
+import logging
 import re
 import secrets
 import time
+from contextlib import suppress
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from brain import SettingsError, fits, read_json, write_json
+
+log = logging.getLogger("bot")
 
 KEPT = 7 * 86400  # seconds that a reminder can still be put off after it rang
 WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -353,14 +357,29 @@ class Reminders:
 
     def __init__(self, path: Path):
         self.path = path
-        kept = read_json(path)
-        self.set: dict[str, dict[str, Any]] = kept.get("set") or {}
-        if not isinstance(self.set, dict) or not all(fits(sound, *each) for each in self.set.items()):  # one that cannot be read would keep all others from ringing
-            raise SettingsError(f"{path.name}: a reminder in it cannot be read. Repair the file or delete it")
+        self.damaged = ""  # where the old file is, until the owner has heard of it
+        try:
+            kept = read_json(path)
+        except SettingsError:
+            kept = {"set": None}
+        there = kept.get("set", {})
+        # One that cannot be read must not keep the others from ringing, and she must not stay away because of it.
+        self.set: dict[str, dict[str, Any]] = {which: one for which, one in there.items() if fits(sound, which, one)} if isinstance(there, dict) else {}
+        if not isinstance(there, dict) or len(self.set) < len(there):
+            aside = path.with_name(f"{path.name}.broken")
+            with suppress(OSError):
+                aside.write_bytes(path.read_bytes())
+                aside.chmod(0o600)
+            self.damaged = aside.name
+            log.warning("%s was damaged. %d reminders could be read, the old file is %s", path.name, len(self.set), aside.name)
         rang, said, gone = kept.get("rang"), kept.get("said"), kept.get("gone")  # what is over is no reason to stop
         self.rang: dict[str, dict[str, Any]] = {which: one for which, one in rang.items() if fits(sound, which, one)} if isinstance(rang, dict) else {}
         self.said: list[str] = [each for each in said if isinstance(each, str)] if isinstance(said, list) else []  # her last lines, so that she does not repeat herself
         self.gone: list[dict[str, Any]] = [each for each in gone if fits(lambda _, one: one["name"] and one["words"] and one["put"] and one["days"] and one["at"], "", each)] if isinstance(gone, list) else []  # what had a name, and is done
+
+    def about_the_damage(self) -> str:
+        many = len(self.set)
+        return f"⚠️ My list of reminders was damaged. {'I could read none of them' if not many else 'One is left' if many == 1 else f'{many} are left'}, and what I could not read will not ring. Please look at `/reminders` and set again what is missing. The old file is `{self.damaged}`."
 
     def keep(self) -> None:
         self.rang = {which: one for which, one in list(self.rang.items())[-50:] if one["at"] > time.time() - KEPT}
