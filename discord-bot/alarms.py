@@ -125,6 +125,7 @@ class Alarms:
         self.january.tidy(now)
         self.gnome.tidy(now.timestamp())
         self.museum.tidy(now.timestamp())
+        self.crosses.tidy(now.timestamp())
         if self.focus is not None and self.focus[0] <= now.timestamp():
             await self.open_door()
         due = self.pings.due(now.timestamp())
@@ -133,7 +134,8 @@ class Alarms:
                 with contextlib.suppress(discord.HTTPException):  # it rang already, so this one may be missed
                     await self.ping({**one, "at": now.timestamp()}, nudges.fresh(nudges.NAGS_GENTLE if nudges.is_serious(one["words"]) else nudges.NAGS, self.pings.said).format(who=f"<@{self.settings.owner}>", words=one["words"]), self.snooze(one["id"]))
         failed: Exception | None = None
-        told = False  # one kind word is enough for all that ring together
+        told = False  # one kind word is enough for all that ring together, and none stands beside a funeral
+        grave = any(nudges.is_serious(each["words"]) for each in due)
         for one in due:
             if self.waits.get(one["id"], 0.0) > now.timestamp():
                 continue
@@ -141,7 +143,8 @@ class Alarms:
                 self.pings.done(one, now)  # she was away, and the next one comes right away
                 continue
             who = " ".join(f"<@{each}>" for each in one["people"])
-            text, told = self.nudge(one, who, now, told), True
+            quiet = grave and not nudges.is_serious(one["words"])
+            text, told = self.nudge(one, who, now, told or quiet), told or not quiet
             party = "yearly" in (one["every"] or {}) and "hour" not in one["every"]
             wish = ("I was away, so this comes late, but with more love. " if now.timestamp() - one["at"] > 86400 else "") + random.choice(play.BIRTHDAYS).format(who=who)
             try:
@@ -172,7 +175,7 @@ class Alarms:
         text = f"⏰ {who} {words}"
         if now.timestamp() - one["at"] > 300:
             when = f"<t:{int(one['at'])}:f>"
-            return f"{text}\n-# {f'(for {when})' if told and not one.get('name') else nudges.fresh(nudges.AWAY, self.pings.said).format(when=when)}"
+            return f"{text}\n-# {f'(for {when})' if told and not one.get('name') else nudges.fresh(nudges.AWAY_GENTLE if nudges.is_serious(one['words']) else nudges.AWAY, self.pings.said).format(when=when)}"
         return text if told or not mine or words.startswith("Time is up") else f"{text}\n{nudges.fresh(nudges.kinds(words, now), self.pings.said)}"
 
     async def place(self, channel: int) -> Any:
@@ -200,7 +203,7 @@ class Alarms:
         """For a "done" in words. In private she also says what else still waits."""
         said = self.finished(one)
         if not private or said == "✅":
-            said = nudges.fresh(nudges.PRAISE, self.pings.said)
+            said = nudges.fresh(nudges.PRAISE_GENTLE if nudges.is_serious(one["words"]) else nudges.PRAISE, self.pings.said)
         self.pings.keep()
         left = [each["words"][:100] for each in self.pings.waiting(time.time())] if private else []
         return said + (f"\nStill here: {'; '.join(left[:5])}." if left else "")
@@ -234,13 +237,19 @@ class Alarms:
             return str(exc)
         self.pings.seen(which)
         said = f"💤 again <t:{int(at.timestamp())}:R>"
-        if made["people"] != [self.settings.owner] or made["channel"] or nudges.is_serious(made["words"]):
+        if made["people"] != [self.settings.owner] or made["channel"]:
+            return said
+        if nudges.is_serious(made["words"]):
+            said += f". {nudges.fresh(nudges.LATER_GENTLE, self.pings.said)}"
+            self.pings.keep()
             return said
         if made["name"]:
             said += f". {nudges.fresh(nudges.STAYS, self.pings.said).format(name=made['name'])}"
         elif made["put"] >= nudges.NAMED_AT:
             made["name"] = nudges.name_for([*(each["name"] for each in self.pings.gone), *(each["name"] for each in self.pings.set.values() if each.get("name"))])
             said += f". {nudges.BORN.format(name=made['name'])}"
+        else:
+            said += f". {nudges.fresh(nudges.LATER, self.pings.said)}"
         self.pings.keep()
         return said
 
@@ -300,17 +309,61 @@ class Alarms:
         if MY_REMINDERS.fullmatch(said):
             await self.reply(message, self.coming(None if message.guild is None else message.channel.id))
             return True
+        if changed := self.changed(said, 0 if message.guild is None else message.channel.id):
+            await self.reply(message, changed)
+            return True
         if (asked := reminders.wish(said)) is None:
             return False
         people, rest = asked
+        here = message.channel.id if message.guild is not None else 0
+        alone = here and not [each for each in people if each != self.user.id] and nudges.is_serious(rest)  # nobody else has to know of a doctor
         async with message.channel.typing():
             try:
-                answer = await self.set_reminder(rest, [each for each in people if each != self.user.id], message.channel.id if message.guild is not None else 0)
+                answer = await self.set_reminder(rest, [each for each in people if each != self.user.id], 0 if alone else here)
             except ModelError as exc:
                 log.warning("No answer from the language model: %s", exc)
                 answer = "I did not understand the time. Say it like this: remind me in 10 minutes to stretch."
+        if alone and answer.startswith("⏰"):
+            try:
+                await self.to_owner(answer)
+                answer = "⏰ Kept, and I will tell you alone. 💌"
+            except discord.HTTPException as exc:
+                log.warning("No direct message to the owner: %s", exc)
+                answer = "⏰ Kept. I ping you in a direct message, if Discord lets me write to you. `/reminders` shows it."
         await self.reply(message, answer)
         return True
+
+    def changed(self, said: str, channel: int) -> str:
+        """ "Snooze", "put the medicine one off by an hour" and "cancel the plumber reminder". Empty when it is about something else, such as the calendar."""
+        now = datetime.now()
+        if gone := reminders.CANCEL.fullmatch(said):
+            found = reminders.named_so(gone["what"], self.here(self.pings.coming(), channel))
+            if len(found) != 1:
+                return "Which one? " + "; ".join(each["words"][:60] for each in found[:5]) if found else ""
+            self.pings.drop(found[0]["id"])
+            return f"Taken away: {found[0]['words'][:300]}{', ' + reminders.told(found[0]['every']) if found[0]['every'] else ''}, <t:{int(found[0]['at'])}:f>."
+        if not (asked := reminders.SNOOZE.fullmatch(said)):
+            return ""
+        what, by = asked["what"] or asked["other"] or "", asked["by"] or ""
+        rang = self.here(self.pings.waiting(now.timestamp()), channel)
+        rang = reminders.named_so(what, rang) if what else rang[-1:]
+        coming = reminders.named_so(what, self.here(self.pings.coming(), channel)) if what and not rang else []
+        if len(rang) + len(coming) != 1:
+            return "Which one? " + "; ".join(each["words"][:60] for each in [*rang, *coming][:5]) if rang or coming else ""
+        one = (rang or coming)[0]
+        start = now if rang else datetime.fromtimestamp(one["at"])
+        seconds = reminders.length(by) if by else 600.0
+        at = start + timedelta(seconds=seconds) if seconds else reminders.moment(by, now)
+        if at is None or at <= now:
+            return "Until when? For example: snooze for 20 minutes, or: put it off until tomorrow at 9."
+        if rang:
+            return f"{self.put_off(one['id'], max(1, round((at - now).total_seconds() / 60)) if by != 'tomorrow' else 1440)}\n-# {one['words'][:200]}"
+        self.pings.move(one["id"], at.timestamp())
+        return f"💤 <t:{int(at.timestamp())}:f> instead{', only this once' if one['every'] else ''}: {one['words'][:300]}"
+
+    def here(self, some: list[dict[str, Any]], channel: int) -> list[dict[str, Any]]:
+        """The owner's own reminders, and in a server only those of that channel."""
+        return [each for each in some if each["people"] == [self.settings.owner] and channel in (0, each["channel"])]
 
     def count_down(self, at: datetime, what: str, channel: int) -> bool:
         """The owner asked for a countdown, so she says here when it is over. One for each moment."""

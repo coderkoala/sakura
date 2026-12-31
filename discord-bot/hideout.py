@@ -1,4 +1,4 @@
-"""Bertil on Discord: the page, the nine places, and the note that is hidden with him. A part of `Together`."""
+"""The two games with nine places on Discord: Bertil with his note, and noughts and crosses. A part of `Together`."""
 
 import time
 from datetime import datetime
@@ -6,12 +6,35 @@ from typing import Any
 
 import discord
 
+import crosses
 import gnome
 import play
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, for_friends, whisper
 
 
 class Hideout:
+    def crosses_page(self, one: dict[str, Any], won: bool = False) -> tuple[str, discord.ui.View | None]:
+        """The board as buttons. A leaf or petal that falls off next is marked."""
+        board, falls, side = crosses.Crosses.board(one), crosses.Crosses.falls(one), len(one["moves"]) % 2
+        if won:
+            rows = "\n".join("".join(crosses.SIGNS[board[cell]] if cell in board else "▫️" for cell in range(row, row + 3)) for row in (0, 3, 6))
+            return f"{rows}\n{crosses.SIGNS[1 - side]} <@{one['who'][1 - side]}> has three in a row against <@{one['who'][side]}>. {play.pick(crosses.WON)}", None
+        view = buttons(*(("falls next" if cell == falls else "" if cell in board else "\u200b", crosses.SIGNS[board[cell]] if cell in board else "", f"cross:{one['id']}:{cell}", GREY) for cell in range(9)))
+        for cell, each in enumerate(view.children):
+            each.row, each.disabled = cell // 3, cell in board
+        turn = f"<@{one['who'][side]}>, take your time" if side < len(one["who"]) else "whoever presses first" if not one["moves"] else "anybody but the first one"
+        return f"**Petals and leaves.** Three in a row win. Each of you has three on the board, and with the fourth your oldest one falls off. There is no clock.\nNow {crosses.SIGNS[side]}: {turn}.", view
+
+    @for_friends
+    async def put_sign(self, interaction: discord.Interaction, which: str, cell: int) -> None:
+        one, said = self.bot.crosses.move(interaction.channel_id, which, interaction.user.id, cell, time.time())
+        if one is None:
+            return await whisper(interaction, said)
+        words, view = self.crosses_page(one, said == "won")
+        if said == "won":
+            self.bot.saw((interaction.guild_id, interaction.channel_id), f"{interaction.user.display_name} won at noughts and crosses.", [interaction.user])
+        await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+
     def gnome_page(self, place: int) -> tuple[str, discord.ui.View]:
         kept = self.bot.gnome
         kept.tidy(time.time())

@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 import box
 import capsule
 import cards
+import crosses
 import daily
 import feelings
 import garden
@@ -36,7 +37,7 @@ import twenty
 import year
 from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
-from brain import GAMES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
+from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
 from talking import Talking
 from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
@@ -82,6 +83,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         self.january = january.January(folder / "january.json")
         self.gnome = gnome.Gnome(folder / "gnome.json")
         self.museum = museum.Museum(folder / "museum.json")
+        self.crosses = crosses.Crosses(folder / "crosses.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
         self.memory, self.lately = Memory(settings.history), feelings.Lately()
@@ -103,7 +105,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         self.find_voice()
 
     def find_voice(self) -> None:
-        self.voice["instructions"] = f"{self.character()}\n{TO_OWNER.format(owner=self.settings.owner_name)} {GAMES}"
+        self.voice["instructions"] = f"{self.character()}\n{TO_OWNER.format(owner=self.settings.owner_name)} {GAMES} {NO_GUESSES}"
 
     def character(self) -> str:
         return f"{self.persona.text}\n{play.MOODS.get(self.places.kept['mood'], '')}".strip()
@@ -206,9 +208,10 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             await self.reply(message, self.welcome(message.author))
             if play.GREETS.fullmatch(self.without_me(message.content)):
                 return
-        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_museum(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
+        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_museum(message) or await self.about_the_crosses(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
             return
-        await self.converse(message)
+        if not await self.for_you_alone(message):
+            await self.converse(message)
 
     async def is_for_me(self, message: discord.Message) -> bool:
         if message.guild is None or self.user in message.mentions or CALLED.search(message.content):  # a reply that pings her counts as a mention
@@ -451,7 +454,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
                 self.leave_games(who)
-            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise, your word for the year, your excuses in the museum and what you hid with the gnome are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
+            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise, your word for the year, your excuses in the museum, your open boards and what you hid with the gnome are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -519,7 +522,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
 
     def leave_games(self, who: int) -> None:
         """What somebody put into the games goes, in every server."""
-        for each in (self.january, self.gnome, self.museum, self.lately):
+        for each in (self.january, self.gnome, self.museum, self.crosses, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -567,6 +570,17 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         clean = discord.utils.escape_markdown
         return f"> {clean(piece['text'])}\n**{clean(piece['name'])}**, {piece['made']}. *{clean(piece['plate'])}*"
 
+    async def about_the_crosses(self, message: discord.Message) -> bool:
+        """ "Sakura, noughts and crosses"."""
+        if not crosses.ASKED.fullmatch(self.without_me(message.content)):
+            return False
+        if message.guild is None:
+            await self.reply(message, "That takes two of you. Say it in a server, and whoever presses first begins. 🌸")
+            return True
+        words, view = self.anywhere.together.crosses_page(self.crosses.begin(message.channel.id, time.time()))
+        await message.channel.send(words, view=view, allowed_mentions=NOBODY)
+        return True
+
     async def about_the_gnome(self, message: discord.Message) -> bool:
         """ "Sakura, where is the gnome?"."""
         if not gnome.ASKED.fullmatch(self.without_me(message.content)):
@@ -607,6 +621,8 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             await games.told(interaction, told[1], int(told[2]))
         elif look := re.fullmatch(r"gnome:(\d{1,6}):([0-8])", pressed):
             await games.look_for_gnome(interaction, look[1], int(look[2]))
+        elif sign := re.fullmatch(r"cross:([0-9a-f]{8}):([0-8])", pressed):
+            await games.put_sign(interaction, sign[1], int(sign[2]))
         elif knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):
             await self.answer_knock(interaction, int(knock[1]), knock[2] == "yes")
         elif rang := re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", pressed):

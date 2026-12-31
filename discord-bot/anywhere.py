@@ -28,7 +28,7 @@ import together
 import twenty
 import voice
 import year
-from brain import NO_GUESSES, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, pieces
+from brain import NO_GUESSES, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, papers, pieces, without_tables
 from widgets import GREEN, GREY, NOBODY, ForOwner, Shelf, for_friends, for_owner, whisper
 
 ANSWERS = 3  # Discord takes five messages for one command where the bot is no member; a sound, pictures or a GIF may follow
@@ -520,7 +520,7 @@ class Anywhere:
         if forget:
             self.bot.post.leave(who.id)
             self.bot.leave_games(who.id)
-            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} Their promise, their word for the year, their excuses in the museum, their open boards and what they hid with the gnome are deleted, and the newspaper leaves them out until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"
@@ -564,6 +564,8 @@ class Anywhere:
                 log.warning("No voice: %s", exc)
                 if problem := voice.excuse(exc, self.is_owner(interaction)):
                     answer += f"\n-# {problem}"
+        answer, codes = papers(without_tables(answer))
+        files += [discord.File(io.BytesIO(code.encode()), name) for name, code in codes]
         parts = pieces(answer) if answer else []
         if len(parts) > ANSWERS:  # more messages than Discord takes
             files.append(discord.File(io.BytesIO(answer.encode()), "answer.md"))
@@ -712,6 +714,8 @@ class Anywhere:
         if (found := reminders.when(when, datetime.now())) is None:
             return await whisper(interaction, "I do not understand that time. For example: in 10 minutes, tomorrow at 9, friday evening, every day at 8.")
         at, every = found
+        if nudges.is_serious(what) and (who is None or who.id == interaction.user.id):
+            here = 0  # nobody else has to know of a doctor
         try:
             what = what if who is not None and who.id != interaction.user.id else nudges.yours(what)
             self.bot.pings.add(at.timestamp(), what, here, [who.id if who is not None else interaction.user.id], every)

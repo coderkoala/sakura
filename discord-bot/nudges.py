@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime
 from typing import Any
 
-SERIOUS = re.compile(r"\b(?:medic\w*|meds|pills?|tablets?|insulin|inhaler|injection|vaccin\w*|doctor|dr|hospital|clinic|surgery|dentist|therap\w*|counsell?\w*|psych\w*|funeral|grave|cemetery|memorial|died|death|vet|test results?|blood|court|lawyer|police|divorce)\b", re.I)
+SERIOUS = re.compile(r"\b(?:medic\w*|meds|pills?|tablets?|insulin|inhaler|injection|vaccin\w*|doctor|dr|hospital|clinic|surgery|dentist|therap\w*|counsell?\w*|psych\w*|funeral|grave|cemetery|memorial|died|death|vet|test results?|blood|court|lawyer|police|divorce|burial|cremation|hospice|chemo\w*|radiotherapy|biopsy|mri|ultrasound|antibiotics?|dos(?:e|age)|check-?up|operation|cancer|diabet\w*|asthma|blood pressure|physio\w*|passed away|condolences?|miscarriage)\b", re.I)
 GENTLE = ("This one matters. So do you. 🌸", "Just me, being useful. 🌸", "Now would be a good time. I am here.", "One quiet minute for this. The rest can wait.", "I kept this one safe for you.", "No hurry, but no forgetting either. 🌸", "You asked me to look after this. I do.",
           "This first, then everything else.", "I am right here while you do it.", "Small thing, good thing.")
 KINDS = (
@@ -24,6 +24,10 @@ EARLY = ("Good morning to you, and to this.", "The day is young, and so is this 
 LATE = ("It is late. Do this one, and then no more heroics. 🌙", "The moon and I both think it can be quick.", "Last call from me. Then rest.")
 FIRST = ("The first ping of {year}. I saved it for you. 🎆", "New year, same me, same you. Good. 🥂", "{year} is minutes old, and I am already useful.", "Confetti first, then this. 🎉")
 AWAY = ("This was for {when}. The computer was asleep, and so was I. 😴", "This was for {when}. I was away, and I ran all the way back.", "Meant for {when}. I was away. I blame the plug.")
+AWAY_GENTLE = ("This was for {when}. I was away, and I am sorry that it comes late.", "This was for {when}, and I could not reach you then. I am sorry.")
+LATER = ("I will be back, with the same face.", "Fine. I did not see anything.", "I will wait here and hum.", "Later has been told. Later is delighted.", "Very well. I will use the time to look innocent.", "It takes a seat, and so do I.")
+LATER_GENTLE = ("I keep it for you until then.", "That is fine. I will tell you again.", "Take the time you need. I do not forget it.")
+PRAISE_GENTLE = ("Good. That one is taken care of. 🌸", "Thank you for telling me.", "Good that it is done. Be kind to yourself today.", "Noted. I am with you.")
 NAGS = ("{who} hello? It is still there: {words}. So am I. 🥺", "{who} I do not say things twice. Except this: {words} 😤", "{who} fine, once more, because it is you: {words}", "{who} a small cough from the corner: {words}", "{who} me again. You know why: {words}", "{who} I am not hovering. I am floating nearby: {words}",
         "{who} this one is still holding its hat at the door: {words}", "{who} last time from me, promise: {words}")
 NAGS_GENTLE = ("{who} once more, gently: {words} 🌸", "{who} in case it slipped by: {words}", "{who} I only want to be sure: {words} 🌸", "{who} still here with you: {words}")

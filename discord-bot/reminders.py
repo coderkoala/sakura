@@ -28,6 +28,18 @@ _CLOCK = re.compile(rf"(?:at )?(?:(?P<away>{_MINUTES}) (?P<side>past|to) )?(?P<h
 _ASKS = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?remind (?P<who>me|us|(?:<@!?\d+>(?:,? (?:and )?)?)+)\s*(?P<rest>.*)", re.I | re.S)
 
 
+_TIMER = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?(?:(?:set|start|make) )?(?:me )?(?:(?:a |an |the )?(?:timer|alarm) (?:for |of )?(?P<when>.+?)|(?:a |an )?(?P<long>\d+[- ]?(?:seconds?|minutes?|min|hours?|h)) timer)(?: (?:for|to) (?P<what>(?!\d).+?))?(?: please)?[.!]*", re.I)
+SNOOZE = re.compile(r"(?:please )?(?:(?:snooze|postpone|delay)(?: (?:it|that|this|(?:the |my )(?P<what>(?!next\b).+?)(?: one| reminder)?))?|(?:put|push) (?:(?:it|that|this|(?:the |my )(?P<other>.+?)(?: one| reminder)?) (?:off|back)|off (?:it|that|this))|not now|later)(?:,? (?:(?:by|for|until|till|to) )?(?P<by>(?:an? |half |\d|tomorrow|tonight|at |in |on |next |(?:one|two|three|four|five|ten|fifteen|twenty|thirty) ).*?|tomorrow|tonight))?(?: please)?[.!]*", re.I)
+CANCEL = re.compile(r"(?:please )?(?:cancel|delete|remove|drop|stop|take away|forget) (?:the |my )?(?P<what>.+?) reminders?(?: please)?[.!]*", re.I)
+_SMALL_WORDS = frozenset("the my a an to of for about one reminder that this it at every day daily and".split())
+
+
+def named_so(what: str, some: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Those whose words hold all the words of "the plumber one"."""
+    asked = {word.rstrip("s") for word in re.findall(r"\w+", what.lower())} - _SMALL_WORDS
+    return [each for each in some if asked and asked <= {word.rstrip("s") for word in re.findall(r"\w+", each["words"].lower())}]
+
+
 def number(word: str) -> float | None:
     return float(word) if re.fullmatch(r"\d+(?:\.\d+)?", word) else SMALL.get(word)
 
@@ -306,8 +318,12 @@ def when(text: str, now: datetime) -> tuple[datetime, dict[str, Any] | None] | N
 
 def wish(text: str) -> tuple[list[int], str] | None:
     """Whom to remind ([] is the one who asks), and the rest of "remind me ..."."""
-    if not (match := _ASKS.fullmatch(text.strip())) or re.search(r"\bon (?:my|the) (?:computer|laptop|desktop|pc)\b", text, re.I):
+    if re.search(r"\bon (?:my|the) (?:computer|laptop|desktop|pc)\b", text, re.I):
         return None  # those of the computer are Sakura's own
+    if (timer := _TIMER.fullmatch(text.strip())) and (length(long := (timer["when"] or timer["long"]).lower().replace("-", " ").removeprefix("in ")) is not None or clock_in(long.removeprefix("at ")) or clock_in(f"at {long.removeprefix('at ')}")):
+        return [], f"{'in' if length(long) is not None else 'at'} {long.removeprefix('at ')} to Time is up{': ' + timer['what'] if timer['what'] else ''}"
+    if not (match := _ASKS.fullmatch(text.strip())):
+        return None
     return [int(each) for each in re.findall(r"\d+", match["who"])], match["rest"].strip(" .!,")
 
 
@@ -404,6 +420,11 @@ class Reminders:
         self.gone.append(gone)
         self.keep()
         return gone
+
+    def move(self, which: str, at: float) -> None:
+        """Another moment for this once. One that repeats goes on afterwards as always."""
+        self.set[which]["at"] = at
+        self.keep()
 
     def drop(self, which: str) -> dict[str, Any] | None:
         gone = self.set.pop(which, None)

@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import aiohttp
@@ -21,7 +22,7 @@ import feelings
 import play
 import sakura_side
 import voice
-from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, WITH_GIFS, answer_in, days, gif_in, pieces, request_for, take_gif, thinks_for, wanted_gif
+from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, WITH_GIFS, answer_in, days, gif_in, papers, pieces, request_for, take_gif, thinks_for, wanted_gif, without_tables
 from widgets import NOBODY
 
 log = logging.getLogger("bot")
@@ -51,7 +52,33 @@ def source_of(answer: str, passages: list[str]) -> str:
     return "" if not found or found[1] not in SETS else f"\n-# {SETS[found[1]]}: {found[2].partition(', ')[0]}"
 
 
+_MINE = r"calendar|agenda|schedule|appointments?|notes?|to-?dos?|to-?do list|(?:shopping |packing )?lists?|tasks?|e-?mails?|inbox|files?|folders?|documents?|downloads|photos|passwords?|expenses|habits?|medicines?|meds|exams?|contacts|disk|containers?|week|day|yesterday"
+PRIVATE = re.compile(  # what the owner asks in a server, and only the owner may hear
+    rf"\b(?:what|when|which|where|how|show|read|check|open|find|search|add|put|move|cancel|delete|clear|is|are|do|does|did|tell|list|summari[sz]e)\b.*\bmy (?:\w+ )?(?:{_MINE})\b|^my (?:\w+ )?(?:{_MINE})\b"
+    r"|\bwhat (?:do i have|have i got) (?:on|to do|due|planned|today|tomorrow|this|next|for|coming)\b|\bwhat did i (?:do|spend|eat|write|note|save) (?:yesterday|today|last|on|this|in)\b|\bwhat(?:'?s| is) due\b|\bam i (?:free|busy)\b"
+    r"|^(?:please )?(?:(?:take|make|add|save) a note|note(?: down)?|write down)(?: that\b|:)|\bwhat (?:was|is) the (?:[\w'-]+ ){0,4}(?:password|pin|door code)\b"
+    r"|\bservers?\b.*\b(?:reachable|online|offline|up|down|alive|running)\b|\bping (?:my|the)\b|^(?:please )?(?:(?:put|move|push|shift) (?:the|my) .+ (?:off|back|to|by|until)|(?:cancel|postpone|reschedule) (?:the|my) \w+)\b", re.I | re.S)
+ALONE = ("That one is for you alone. I wrote it to you. 💌", "Not in front of everybody. Look into our direct messages. 💌", "I whispered it to you, in our direct messages. 💌")
+
+
 class Talking:
+    async def for_you_alone(self, message: discord.Message) -> bool:
+        """The owner asks for something private where others read along: the whole assistant answers, in the direct messages. A yes is asked there, too."""
+        question = self.without_me(message.content)
+        if self.assistant is None or message.author.id != self.settings.owner or message.guild is None or self.has_all_of_her(message) or not PRIVATE.search(question):
+            return False
+        try:
+            owner = message.author
+            channel = owner.dm_channel or await owner.create_dm()
+            begun = await channel.send(f"-# You asked me in <#{message.channel.id}>: {' '.join(question.split())[:300]}", allowed_mentions=NOBODY)
+        except (discord.Forbidden, discord.HTTPException) as exc:
+            log.warning("No direct message to the owner: %s", exc)
+            await self.reply(message, "That is for you alone, and Discord does not let me write to you. `/private` shows it to nobody else.")
+            return True
+        await self.reply(message, play.pick(ALONE))
+        await self.converse(SimpleNamespace(author=owner, content=question, channel=channel, guild=None, reply=begun.reply, id=begun.id, attachments=[], mentions=[], reference=None))
+        return True
+
     async def converse(self, message: discord.Message) -> None:
         mine, called = message.author.id == self.settings.owner, await self.is_for_me(message)
         aloud, question = voice.wanted(self.without_me(message.content))
@@ -91,8 +118,7 @@ class Talking:
                 if aloud and answer:
                     whole, written = voice.is_all_heard(answer), answer
                     if not whole:  # the sound of a long one takes a while, and nobody has to wait for the words
-                        for number, piece in enumerate(pieces(answer)):
-                            await (message.channel.send(piece) if number else self.reply(message, piece))
+                        await self.hand_over(message, answer)
                         written = ""
                     problem = await self.say(message, answer)
                     answer = f"{written}\n-# {problem}".strip() if problem else written if problem == "" else ""
@@ -100,10 +126,28 @@ class Talking:
                 log.warning("No answer from the language model: %s", exc)
                 await self.reply(message, "The language model does not answer right now. Try again in a while." if mine else "My head does not answer right now. Try again in a few minutes.")
                 return
-            for number, piece in enumerate([*pieces(answer), *([gif] if gif else [])]):
-                await (message.channel.send(piece) if number else self.reply(message, piece))
+            await self.hand_over(message, answer)
+            if gif:
+                await (message.channel.send(gif) if answer else self.reply(message, gif))
             for each in files:
                 await message.channel.send(file=discord.File(each))
+
+    async def hand_over(self, message: discord.Message, answer: str) -> None:
+        """An answer of any length. A long program comes as a file, or in pieces where files are not allowed."""
+        answer = without_tables(answer)
+        short, files = papers(answer)
+        first, *others = pieces(short) or [""]
+        if files:
+            try:
+                await self.reply(message, first, files=[discord.File(io.BytesIO(code.encode()), name) for name, code in files])
+            except (discord.Forbidden, discord.HTTPException) as exc:
+                log.info("No file here (%s), so the code comes in pieces", exc)
+                first, *others = pieces(answer)
+                files = []
+        if first and not files:
+            await self.reply(message, first)
+        for piece in others:
+            await message.channel.send(piece)
 
     async def patience(self, message: discord.Message) -> None:
         """A friend waits for a model that is waking up. After a while she says so, once."""

@@ -437,3 +437,55 @@ def pieces(text: str, limit: int = LIMIT) -> list[str]:
         if fence and (end := re.match(r"```[ \t]*(?:\n|$)", text)):  # the code ended just here
             fence, text = "", text[end.end():].lstrip()
     return [each for each in out if each.strip()]
+
+
+_FENCED = re.compile(r"^```([\w+#-]{0,30})[ \t]*\n(.*?)(?:^```[ \t]*$|\Z)", re.M | re.S)
+_TABLE = re.compile(r"^\|?[^\n|]+\|[^\n]*\n\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*(?:\n[^\n]*\|[^\n]*)+", re.M)
+_ENDINGS = {"python": "py", "py": "py", "bash": "sh", "sh": "sh", "shell": "sh", "javascript": "js", "js": "js", "typescript": "ts", "ts": "ts", "html": "html", "css": "css", "json": "json", "yaml": "yaml", "yml": "yml", "toml": "toml", "sql": "sql", "rust": "rs", "go": "go", "java": "java", "c": "c", "cpp": "cpp", "c++": "cpp", "markdown": "md", "xml": "xml"}
+LONG_CODE, WIDEST = 700, 46  # letters of code that go into a file when the answer needs several messages; letters of a table that a phone shows in one line
+
+
+def papers(text: str, limit: int = LIMIT) -> tuple[str, list[tuple[str, str]]]:
+    """A long program in two messages can be copied from neither. So it goes into a file, with the name that the answer gives it."""
+    if len(text) <= limit:
+        return text, []
+    files: list[tuple[str, str]] = []
+    prose = _FENCED.sub("", text)
+
+    def file(found: re.Match[str]) -> str:
+        if len(found[2]) < LONG_CODE:
+            return found[0]
+        ending = _ENDINGS.get(found[1].lower(), "txt")
+        used = [name for name, _code in files]
+        named = next((name for name in re.findall(rf"(?<![\w./-])([\w-]{{1,60}}\.{ending})\b", prose) if name not in used), f"code{len(files) + 1 if files else ''}.{ending}")
+        files.append((named, found[2]))
+        return f"📎 `{named}`"
+
+    return _FENCED.sub(file, text).strip(), files
+
+
+def _drawn(found: re.Match[str]) -> str:
+    rows = [[re.sub(r"[*`]", "", cell).strip() for cell in line.strip().strip("|").split("|")] for line in found[0].splitlines()]
+    head, body = rows[0], rows[2:]
+    if any(len(row) != len(head) for row in body):
+        return found[0]
+    widths = [max(len(row[at]) for row in [head, *body]) for at in range(len(head))]
+    if sum(widths) + 2 * len(widths) <= WIDEST:
+        lines = ["  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in (head, ["-" * width for width in widths], *body)]
+        return "```\n" + "\n".join(lines) + "\n```"
+    return "\n".join(f"- **{row[0]}** · " + " · ".join(f"{name}: {cell}" for name, cell in zip(head[1:], row[1:]) if cell.strip("—–- ")) for row in body) if len(set(row[0] for row in body)) == len(body) and all(len(row[0]) <= 30 for row in body) \
+        else "\n".join("- " + " · ".join(f"**{name}:** {cell}" for name, cell in zip(head, row) if cell.strip("—–- ")) for row in body)
+
+
+def without_tables(text: str) -> str:
+    """Discord shows a Markdown table as a heap of lines. A narrow one is drawn with spaces, a wide one becomes a list. And "[3]" says nothing where no list of sources stands below."""
+    out, last = [], 0
+    listed = re.search(r"^\W{0,3}\[?\d{1,2}\][: ]", text, re.M)
+
+    def prose(part: str) -> str:
+        return _TABLE.sub(_drawn, part if listed else re.sub(r"(?<=\S) ?(?:\[\d{1,2}\])+(?=[\s.,;:!?)|]|$)", "", part))
+
+    for code in _FENCED.finditer(text):
+        out += [prose(text[last:code.start()]), code[0]]
+        last = code.end()
+    return "".join([*out, prose(text[last:])])
