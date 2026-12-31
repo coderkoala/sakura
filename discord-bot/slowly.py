@@ -19,6 +19,7 @@ import island
 import jar
 import lamp
 import lost
+import parcel
 import play
 import poem
 import voice
@@ -213,6 +214,43 @@ class Slowly:
             return False
         await self.reply(message, words, allowed_mentions=NOBODY)
         if aloud and (problem := await self.say(message, words)):
+            await self.reply(message, f"-# {problem}")
+        return True
+
+    async def about_the_parcel(self, message: discord.Message) -> bool:
+        """ "Sakura, the parcel": one layer of paper a day, and a guess from each. "Shake the parcel" tells how it sounds, and with "vm" it can be heard."""
+        aloud, said = voice.wanted(self.without_me(message.content))
+        now, here = datetime.now(), message.channel.id
+        kept = self.parcels.at(getattr(message.guild, "id", 0))
+        closed = kept is not None and not kept["done"]
+        lately = kept is not None and now.timestamp() - self.unpacks.get(here, (0.0, 0))[0] < parcel.LASTS and here not in self.anywhere.twenty
+        just_now = closed and lately
+        opens, shakes = parcel.OPEN.fullmatch(said) or just_now and parcel.AGAIN.fullmatch(said), parcel.SHAKE.fullmatch(said)
+        guess = parcel.GUESS.fullmatch(said) or (parcel.BET.fullmatch(said) if just_now else None)
+        asks = parcel.meant(said, just_now) if closed and not (opens or shakes or guess) else ""
+        if not (opens or shakes or guess or asks or parcel.ASKED.fullmatch(said) or lately and not closed and parcel.ANOTHER.fullmatch(said)) or message.guild is None and message.author.id == self.settings.owner:
+            return False  # the owner may wait for a real one
+        if await self.only_in_a_server(message, parcel.IN_A_SERVER):
+            return True
+        place, games = message.guild.id, self.anywhere.together
+        one, view, read = self.parcels.here(place, now.date()), None, ""
+        self.unpacks[here] = now.timestamp(), place
+        if one is None:
+            words = parcel.NEXT
+        elif asks:
+            words, read = play.pick(parcel.SAYS[asks]), parcel.aloud(one)
+            words += f"\n*{parcel.shaken(one)}*" if asks == "spoils" else ""
+        elif guess:
+            words = games.into_the_hat(place, message.author, guess["text"]) or play.pick(parcel.IN_THE_HAT)
+        elif shakes:
+            words, read = f"📦 *{parcel.shaken(one)}*" + ("" if aloud else "\n-# \"Shake the parcel, vm\", and you hear it."), parcel.aloud(one)
+        elif opens and not self.parcels.may_open(one, now.date()):
+            words = parcel.TOMORROW
+        else:
+            words, view = games.unwrap(place, message.channel.id, message.author) if opens else games.parcel_page(one)
+            read = parcel.aloud(one) if not opens else re.sub(r"[*_\\]|^-#", "", words, flags=re.M)
+        await self.reply(message, words, allowed_mentions=NOBODY, **({"view": view} if view else {}))
+        if aloud and read and (problem := await self.say(message, read)):
             await self.reply(message, f"-# {problem}")
         return True
 

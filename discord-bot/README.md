@@ -65,6 +65,7 @@ Start with "Sakura, what now?": she picks one. Or say one of these, with her nam
 | Say or type | What happens |
 | --- | --- |
 | "water the tree", `/tree` | A cherry tree for the whole server. It blooms after 24 waterings, one a day from each of you. Now and then there is a locked box under it: each of you sees two of its four signs, so talk to each other |
+| "the parcel", "shake the parcel" | It has no sender and five layers of paper. One layer a day comes off for all of you, and under each lies a clue. Everybody puts one guess into the hat, which is read out when the last layer is off. "Shake the parcel, vm" lets you hear it |
 | "where is the gnome?" | One of you hides Bertil. The others look once a day and learn how many steps away he is |
 | "our picture", "for our picture: a fox at night" | A picture made of stamps, one wish a day from each of you |
 | "the island" | Discover one field a day and name it. "Rename Soup Bay to Tea Bay" and "forget the name Soup Bay" change your own |
@@ -96,7 +97,7 @@ Start with "Sakura, what now?": she picks one. Or say one of these, with her nam
 | "good morning", "my slip" | On 1 January there is breakfast under the tree, and a slip with a kind of luck on it for each of you |
 | "the firsts of the year" | In January: the first laugh, the first complaint, the first good night |
 
-At most once a day in a server she mentions a game that fits, and whoever comes back after a week finds a postcard. "No more tips" ends both, "tips please" brings them back.
+At most once a day in a server she mentions a game that fits, first those that are hard to find, none twice in a week, and never to somebody who is sad or busy. And whoever comes back after a week finds a postcard. "No more tips" ends both, "tips please" brings them back.
 
 ## For you
 
@@ -104,7 +105,7 @@ At most once a day in a server she mentions a game that fits, and whoever comes 
 - **She asks before she changes something,** and shows exactly what will happen. Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back needs a yes at your computer.
 - **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7". Afterwards "snooze for an hour", "move it to seven" or "cancel it". She pings you where you asked, and once more after ten minutes. A doctor or a medicine she only mentions to you alone. `/reminders` shows them all.
 - **Reminders for others.** "Remind @friend at 8 to join". They hear that it comes from you, and can stop it for good with one press; then you are told. At most one ping a day for each and five reminders, silent between 23:00 and 7:00. Whom you have not let in she reminds only once.
-- **Close the day.** "Close the day with me", in a direct message. She asks for one line about today, keeps it, and gives you an old one back. "Our evenings" shows the last seven, "take that evening out" removes the last.
+- **Close the day.** "Close the day with me", in a direct message. She asks for one line about today, keeps it, and gives you an old one back. "Our evenings" shows the last seven, "take that evening out" removes the last. When you say good night she may remind you of it, once a week at most; "no more tips" ends that.
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due. "I knew it" and "that was a guess" correct her, "stop" ends it, and after your yes she writes down how it went.
 - **Pictures.** `/draw`, or "draw a cat with a hat". It takes about a minute. Nothing sexual or cruel, and nobody real, unless you have trained a portrait of them, and then only in direct messages. In a server, "our picture" can be painted after three wishes.
 - **Voice.** Send her a voice message, or write "vm". Speaking takes her a few seconds, listening ten to twenty.
@@ -175,7 +176,7 @@ All of it lies in this folder as small files, which Git ignores. Only in memory,
 | `reminders.json` | what is set and for whom, what rang in the last week, her last lines, your last twenty with a name, who wants no pings from you, and what your calendar rings within the hour | until done or taken away. Who wants no pings: until they say "you may remind me" | they are taken out of every reminder. That they want no pings stays |
 | `friends.json` | scores, titles, what you taught her about somebody, one thing that each friend likes, and when each was last here | until deleted. Scores stay | what they like and when they were here go. Facts and title go with `/friend @friend forget:True` |
 | `bingo.json` | the guesses, who made them, whom they are about, the cards, and what has come true | until 7 January after its year, also when the next game has begun. A guess that waits for somebody's yes: a week | their guesses, those about them and their card go. On other cards a petal takes the place |
-| `hints.json` | which games a server played on which day, when she last mentioned one, and whether tips are off | a week; that they are off: until "tips please" | no names are in it |
+| `hints.json` | which games a server played on which day, when she last mentioned one there or the evening for two to you, and whether tips are off | a week; that they are off: until "tips please" | no names are in it |
 | `day.json` | what she saw in servers when she was called, with names; prophecies, a game of twenty questions, your closed door, where she has shown the page of the new year, and when she wished you a happy one | 24 hours; the last two: until the next New Year | every note with them in it goes, and their petals. Their questions in a running game lose the name |
 | `garden.json`, `boxes.json` | the trees and who watered them, what was found under them, and who knows which sign | the trees stay. Who watered: until the tree has bloomed. The signs: until the box is open | who watered goes, the water stays |
 | `stories.json` | the open stories, and the last five that ended | until pushed out by newer ones | the lines stay, without their name |
@@ -187,6 +188,7 @@ All of it lies in this folder as small files, which Git ignores. Only in memory,
 | `fibs.json` | which odd sentences had their turn in the hat of fibs. What you wrote and your points are only in memory | until all had their turn | nothing of anybody stands in it |
 | `poems.json` | the last poem of each channel: its lines, who wrote them, and who wants a bell | two weeks after the last line, or until the next poem begins there | the lines stay, without their name |
 | `canvas.json` | the stamps in our picture, and who wished for them. Not what they wrote | 30 days after the last wish | their wishes go |
+| `parcels.json` | the parcel of each server: how many layers are off, and the guesses in the hat with their names | guesses: until the last layer is off. A parcel that nobody touches: three weeks | their guess goes |
 | `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server | their moments go |
 | `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins | their names go, the land stays |
 | `firsts.json` | the firsts of the year: which one, whose, and on which day. Not what was said | until the year ends | their name goes |

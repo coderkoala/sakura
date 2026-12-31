@@ -129,7 +129,7 @@ class Alarms:
         return was
 
     async def ring(self, now: datetime) -> None:
-        for some, moment in (((self.day, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.evenings, self.canvas), now.timestamp()), ((self.january, self.bingo), now), ((self.hints, self.firsts), now.date())):
+        for some, moment in (((self.day, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.evenings, self.canvas), now.timestamp()), ((self.january, self.bingo), now), ((self.hints, self.firsts, self.parcels), now.date())):
             for each in some:
                 each.tidy(moment)
         if self.focus is not None and self.focus[0] <= now.timestamp():

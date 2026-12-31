@@ -10,6 +10,7 @@ import crosses
 import fibs
 import gnome
 import guard
+import parcel
 import play
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
@@ -86,6 +87,49 @@ class Hideout:
     async def turn_page(self, interaction: discord.Interaction, one: fibs.Round) -> None:
         """On the same message, so that a whole evening of it is one message."""
         words, view = self.fibs_page(one)
+        await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
+
+    def parcel_page(self, one: dict[str, Any]) -> tuple[str, discord.ui.View]:
+        today = datetime.now().date()
+        layer = [("Take a layer off", "📦", f"parcel:{one['number']}:open", BLUE)] if self.bot.parcels.may_open(one, today) else []
+        return parcel.page(one, today), buttons(*layer, ("My guess", "🎩", f"parcel:{one['number']}:guess", GREY))
+
+    def unwrap(self, place: int, channel: int, who: Any) -> tuple[str, discord.ui.View | None]:
+        """One layer less, and with the last one everything comes out."""
+        before = self.bot.parcels.at(place)
+        one = self.bot.parcels.open(place, datetime.now().date())
+        if not one["done"]:
+            self.bot.saw((place, channel), f"{who.display_name} took a layer off the parcel.", [who])
+            return self.parcel_page(one)
+        self.bot.saw((place, channel), f"{who.display_name} took the last paper off the parcel, and there was {parcel.THINGS[one['what']][1]} in it.", [who])
+        return parcel.out(before, discord.utils.escape_markdown)[:2000], None
+
+    def into_the_hat(self, place: int, who: Any, text: str) -> str:
+        """Nothing when the guess is in, or else why not."""
+        text, name = " ".join(text.split()).strip(" \"“”"), guard.name(who.display_name)
+        others = {self.bot.settings.owner_name, *(each for seen in self.bot.day.seen for number, each in seen[3].items() if number != who.id)} - {name}
+        if not (why := parcel.refused(text, others)):
+            self.bot.parcels.guess(place, who.id, name, text, time.time())
+        return why
+
+    @for_friends
+    async def parcel_button(self, interaction: discord.Interaction, number: int, what: str) -> None:
+        kept, place = self.bot.parcels, interaction.guild_id or interaction.channel_id
+
+        def is_here() -> bool:
+            one = kept.at(place)
+            return one is not None and one["number"] == number and not one["done"]
+
+        async def put(sent: discord.Interaction, text: str) -> None:
+            await whisper(sent, (self.into_the_hat(place, sent.user, text) if is_here() else parcel.GONE) or f"{play.pick(parcel.IN_THE_HAT)}\n-# Until the last layer is off you may change your mind: press **My guess** again.")
+
+        if not is_here():
+            return await whisper(interaction, parcel.GONE)
+        if what == "guess":
+            return await interaction.response.send_modal(OneText("What is in it?", f"One thing. Read out at the end, {parcel.LONGEST} letters at most", put))
+        if not kept.may_open(kept.at(place), datetime.now().date()):
+            return await whisper(interaction, parcel.TOMORROW)
+        words, view = self.unwrap(place, interaction.channel_id, interaction.user)
         await interaction.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
 
     def gnome_page(self, place: int) -> tuple[str, discord.ui.View]:

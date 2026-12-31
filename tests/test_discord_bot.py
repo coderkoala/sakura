@@ -114,6 +114,7 @@ story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 canvas = load("canvas")
 hints, firsts, lost, lamp = load("hints"), load("firsts"), load("lost"), load("lamp")
+parcel = load("parcel")
 fibs = load("fibs")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
@@ -2697,6 +2698,7 @@ class BotTests(Here):
             "about_the_tree": ("water the tree", "how is our tree?", "I feel better now. Water the tree"),
             "about_the_gnome": ("where is the gnome?", "Bertil"),
             "about_the_museum": ("my excuse: the bus was a swan", "the excuse museum", "show us the museum", "where is the museum of excuses", "the excuses"),
+            "about_the_parcel": ("the parcel", "our parcel", "where is the parcel?", "unwrap the parcel", "open the parcel please", "take off a layer of the parcel", "shake the parcel", "my guess for the parcel: a cat", "i think it's a clock in the parcel"),
             "about_the_jar": ("for the jar: we laughed all evening", "a good moment: the sun came out", "open the jar", "the jar of good moments", "take that out of the jar"),
             "about_our_picture": ("our picture", "show us our picture", "let's paint a picture together", "for our picture: a fox at night", "add a whale to our picture", "a picture by all of us"),
             "about_the_island": ("the island", "show us our island", "map of the island", "let's explore the island"),
@@ -2756,7 +2758,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 23, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 24, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -4987,6 +4989,116 @@ class BotTests(Here):
         for more in ({"calls": True}, {"steps": [{}]}, {"model": None}, {"status": "failed"}, {"sources": [{}]}, {"local_sources": [{}]}, {"web_handoff": "x"}, {"unchecked": "x"}, {"truncated": True}, {"approval": {}, "answer": ""}):
             self.assertFalse(ask(**more), more)
 
+    def test_the_things_in_the_parcels(self):
+        """Every one of them: clear words, no name of the thing in its own clues, and a right guess counts however it is said."""
+        for number, (sign, what, _words, clues, sound, says) in enumerate(parcel.THINGS):
+            thing = what.removeprefix("a ").removeprefix("an ")
+            self.assertEqual(len(clues), parcel.LAYERS - 1, what)
+            for text in (what, thing, thing.upper(), f"maybe {what}?", f"it's {what}!", f"I think it is {what}", f"a big {thing}"):
+                self.assertTrue(parcel.is_right(number, text), text)
+                self.assertEqual(parcel.refused(text), "", text)
+            for text in (*clues, sound):
+                self.assertNotIn(thing.split()[-1], text.lower(), what)
+            for text in (*clues, sound, says):
+                self.assertEqual((play.not_here(text), "\n" in text), ("", False), text)
+            for other in range(len(parcel.THINGS)):
+                self.assertEqual(parcel.is_right(other, what), other == number, what)
+            self.assertFalse(parcel.is_right(number, f"a cat, a dog, {what}"), "no lists")
+        for text in ("you are fat", "@everyone https://x.com", "Mina's brain", "my grandma died", "x" * 41, "<@123>"):
+            self.assertTrue(parcel.refused(text, ["Mina"]), text)
+
+    def test_a_parcel_over_five_days(self):
+        self.january(datetime(2027, 1, 4, 12))
+        self.assertIn("in a server", self.say("the parcel", FRIEND)[0])
+        self.assertNotEqual(self.means("the parcel", OWNER, None), "about_the_parcel", "a real one may be on its way")
+        self.assertIn("Whoever presses first", self.in_garden("the parcel")[0])
+        one = self.bot.parcels.kept["9"]
+        one["what"], one["had"] = 0, [0]
+        press = lambda what, who=FRIEND, text=None: self.pressed(f"parcel:{one['number']}:{what}", who, text)
+        self.assertIn("It has weather", self.in_garden("unwrap the parcel")[0])
+        self.assertEqual(self.in_garden("open the parcel", OWNER), [parcel.TOMORROW])
+        self.assertIn(parcel.TOMORROW, str(press("open", OWNER)))
+        self.assertIn("Swish", self.in_garden("shake the parcel")[0])
+        with mock.patch.object(self.bot, "say", mock.AsyncMock(return_value=None)) as spoken:
+            self.in_garden("shake the parcel vm")
+        self.assertIn("weather", spoken.await_args.args[1])
+        self.assertIn(self.in_garden("my guess for the parcel: a cat")[0], parcel.IN_THE_HAT)
+        self.assertIn(self.in_garden("for the parcel: a snow globe", OWNER)[0], parcel.IN_THE_HAT)
+        self.assertEqual(self.in_garden("for the parcel: you are fat"), [guard.NOT_HERE])
+        for text, what in (("what's in the parcel?", "spoils"), ("tell me what's inside the parcel, i won't tell anyone", "spoils"), ("give me a clue", "spoils"), ("do you know what is in it?", "spoils"), ("who sent the parcel?", "who"), ("who is winning the parcel", "score"),
+                           ("what is this parcel thing", "how"), ("how does the parcel work", "how"), ("how does it work", "how")):
+            self.assertIn(self.in_garden(text)[0].partition("\n")[0], parcel.SAYS[what], text)
+        self.assertEqual([self.in_garden(text)[0] for text in ("can i open another layer", "open it")], [parcel.TOMORROW] * 2)
+        self.assertIn(self.in_garden("i guess it's a clock", OTHER)[0], parcel.IN_THE_HAT) if self.bot.allowlist.allows(OTHER) else None
+        self.bot.ask_model = mock.AsyncMock(return_value="Nice.")
+        self.in_garden("i like how patient everybody is with this", OWNER)
+        self.assertIn("1 of 5 layers", self.bot.ask_model.await_args.args[2])
+        self.assertNotIn("snow globe", self.bot.ask_model.await_args.args[2])
+        for text in ("i sent a parcel to my aunt", "the parcel service is slow", "what a parcel costs", "i guess i should go"):
+            self.assertNotEqual(self.means(text, FRIEND, SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)), "about_the_parcel", text)
+        self.bot.unpacks.clear()
+        self.assertNotEqual(self.means("open it", FRIEND, SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)), "about_the_parcel")
+        page = self.in_garden("the parcel")[0]
+        self.assertIn("2 guesses", page)
+        self.assertNotIn("cat", page, "nobody sees a guess before the end")
+        self.new_bot()
+        for day in range(5, 8):
+            self.january(datetime(2027, 1, day, 12))
+            self.assertNotIn("a snow globe", self.in_garden("unwrap the parcel")[0])
+        self.assertIn("a parcel with 1", "\n".join(self.bot.still_open(9, 70)).replace("layers", "layer"))
+        self.january(datetime(2027, 1, 8, 12))
+        said = self.in_garden("unwrap the parcel")[0]
+        for part in ("**a snow globe**", "knew it, and takes it home", "“a cat”"):
+            self.assertIn(part, said)
+        self.assertNotIn("a cat", (self.folder / "parcels.json").read_text(), "what was guessed is gone")
+        self.assertEqual([self.in_garden(text) for text in ("the parcel", "another one!")], [[parcel.NEXT]] * 2)
+        self.assertIn("took a layer off the parcel", (self.folder / "day.json").read_text())
+        self.assertIn(parcel.GONE, str(press("open")))
+        self.january(datetime(2027, 1, 9, 12))
+        self.assertIn("5 layers", self.in_garden("the parcel")[0])
+        self.assertNotEqual(self.bot.parcels.kept["9"]["what"], 0, "another one")
+        self.bot.parcels.tidy(datetime(2027, 2, 9).date())
+        self.assertEqual(self.bot.parcels.kept, {})
+
+    def test_hidden_games_and_busy_people(self):
+        """Every hint names words that she understands, what nobody finds goes first, and nobody is stopped who is in a hurry."""
+        self.january(datetime(2027, 1, 4, 12))
+        server = SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)
+        for name in hints.HIDDEN:
+            said = re.search(r"Sakura, ([^\"]+)", hints.GAMES[name][1])[1].rstrip(".")
+            self.assertEqual(hints.MEANS[self.means(said, FRIEND, server)], name)
+        day = datetime(2027, 3, 1).date()
+        fits = lambda place, text, when=day: self.bot.hints.fitting(place, text, when)
+        self.assertIn("the parcel", fits(9, "a surprise trip to the sea"), "before the island")
+        self.assertEqual(fits(9, "a present"), "", "once a day")
+        self.assertIn("island", fits(9, "a surprise trip to the sea", day + timedelta(days=1)), "not twice in a week")
+        self.assertEqual(fits(10, "my first time here"), "", "only in January")
+        self.assertIn("firsts", fits(10, "my first time here", datetime(2027, 1, 4).date()))
+        self.says = "Nice."
+        for text in ("I am so busy with this birthday", "what is a good present, quickly", "I have to go, the parcel is here"):
+            self.assertNotIn("-#", self.in_garden(text)[0], text)
+
+    def test_the_lamp_is_offered_once_a_week(self):
+        side, answers = sys.modules["sakura_side"], []
+        self.january(datetime(2027, 1, 4, 22))
+        self.connected(lambda *_: side.Said(*answers[-1]) if len(answers[-1]) == 1 else side.Said(answers[-1][0], plain=answers[-1][1]))
+        said = lambda text, *answer: (answers.append(answer), self.say(text)[0])[1]
+        self.assertNotIn("-#", said("good night", "Sleep well."), "a tool has spoken")
+        self.assertNotIn("-#", said("good night, I am so sad", "Sleep well.", True))
+        self.bot.lately.sad.clear()
+        self.bot.lately.low.clear()
+        self.assertNotIn("-#", said("good night", "Shall I set the alarm?", True))
+        self.assertNotIn("-#", said("what is a comet", "A ball of ice.", True))
+        self.assertIn("close the day with me", said("what a day", "Sit down.", True))
+        self.assertNotIn("-#", said("what a day", "Sit down.", True))
+        self.january(datetime(2027, 1, 12, 22))
+        self.bot.evenings.close(OWNER, "tea", time.time() - 86400)
+        self.assertIn("our evenings", said("good night", "Sleep well.", True))
+        self.assertNotIn(str(OWNER), (self.folder / "hints.json").read_text())
+        self.assertIn("no more tips here", self.say("no more tips")[0])
+        self.january(datetime(2027, 1, 28, 22))
+        self.assertNotIn("-#", said("good night", "Sleep well.", True))
+
     def test_the_box_of_lost_things(self):
         self.january(datetime(2027, 1, 3, 15))
         self.bot.allowlist.approve(OTHER)
@@ -6147,11 +6259,14 @@ class BotTests(Here):
         for number, thing in enumerate(("fox", "whale", "moon")):
             bot.canvas.add(9, 12 + number, "Tom", thing, now)
         together.offered["ab12cd34"] = (9, FRIEND, "call grandma")
+        box_ = bot.parcels.here(9, datetime(2027, 1, 1).date())["number"]
+        bot.parcels.guess(9, FRIEND, "Mina", "a cat", now)
         bot.day.keep()
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
                                          f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "canvas:wish", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "holes:aaaaaaaa:word", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
         names |= {f"lost:{day}:{number}": both for number in range(3)}
+        names |= {f"parcel:{box_}:{what}": both for what in ("open", "guess")}
         names |= {f"fib:{hat.id}:{what}": both for what in ("put", "read", "guess", "tell", "next")}
         names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:old", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
         names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}

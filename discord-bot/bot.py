@@ -41,6 +41,7 @@ import jar
 import knocks
 import lamp
 import museum
+import parcel
 import play
 import poem
 import post
@@ -133,6 +134,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.breakfast: dict[tuple[int, int], dict[int, tuple[str, str]]] = Few()  # server and year -> who sits at the table on the first morning, and what they eat
         self.lost_things: dict[tuple[int, str], dict[int, tuple[int, str, str]]] = Few()  # server and day -> which of the three went back, to whom, and how it was lost
         self.canvas = canvas.Canvas(folder / "canvas.json")
+        self.parcels = parcel.Parcels(folder / "parcels.json")
+        self.unpacks: dict[int, tuple[float, int]] = {}  # when the parcel was last spoken of in a channel, and the server
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.evenings, self.lamp = lamp.Evenings(folder / "evenings.json"), 0.0  # until when she waits for the line about the day
         self.fibs = fibs.Fibs(folder / "fibs.json")
@@ -332,14 +335,14 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
 
     def write_down(self, place: int, game: str) -> None:
         if str(place) not in self.hints.kept:  # what was there before she began to count
-            there = {"tree": self.trees.kept, "gnome": self.gnome.kept, "museum": self.museum.kept, "jar": self.jar.kept, "island": self.island.kept}
+            there = {"parcel": self.parcels.kept, "tree": self.trees.kept, "gnome": self.gnome.kept, "museum": self.museum.kept, "jar": self.jar.kept, "island": self.island.kept}
             self.hints.played(place, [each for each, kept in there.items() if str(place) in kept], datetime.now().date())
         self.hints.played(place, [game], datetime.now().date())
 
     def a_hint(self, message: discord.Message, question: str, answer: str) -> str:
         """A line about a game that fits what was just said. Not when somebody here is sad, or asked something serious."""
         place, key = getattr(message.guild, "id", 0), (message.channel.id, message.author.id)
-        if not place or not question or not answer:
+        if not place or not question or not answer or hints.BUSY.search(question) or key[1] == self.settings.owner and self.focus is not None:
             return ""
         if len(answer) > 1500 or answer.count("\n") > 4 or any(each in answer for each in HAS_ENOUGH):
             return ""
@@ -354,6 +357,17 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             log.warning("No hint: %s", exc)
             return ""
 
+    def a_quiet_hint(self, message: discord.Message, question: str, answer: str) -> str:
+        """The same for the owner in a direct message, where only the evening for two could fit. Once a week at most."""
+        if not hints.EVENING.search(question) or hints.BUSY.search(question) or "?" in answer or self.focus is not None or self.lately.is_down(message.channel.id, message.author.id) or self.is_no_time_for_games(message, question):
+            return ""
+        now = datetime.now()
+        if any(datetime.fromtimestamp(each["at"]).date() == now.date() for each in self.evenings.lines(message.author.id, now.timestamp())):  # they had it today
+            return ""
+        with contextlib.suppress(OSError):
+            return self.hints.alone(bool(self.evenings.lines(message.author.id, now.timestamp())), now.date())
+        return ""
+
     def is_no_time_for_games(self, message: discord.Message, said: str) -> bool:
         """Somebody here is sad, or this is serious, unkind or private."""
         now, here = time.time(), message.channel.id
@@ -365,10 +379,11 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         """ "Sakura, no more tips", for the whole server, and "tips please"."""
         said = self.without_me(message.content)
         off = bool(hints.OFF.fullmatch(said))
-        if not (place := getattr(message.guild, "id", 0)) or not off and not hints.ON.fullmatch(said):
+        place = getattr(message.guild, "id", 0) or (hints.ALONE if message.author.id == self.settings.owner else 0)
+        if not place or not off and not hints.ON.fullmatch(said):
             return False
         self.hints.switch(place, not off, datetime.now().date())
-        await self.reply(message, "Then I give no more tips about games here. \"What games are there?\" still finds them. 🌸" if off else "Good. Once a day at most, and only when it fits. 🌸")
+        await self.reply(message, ("Then I give no more tips here. 🌸" if place == hints.ALONE else "Then I give no more tips about games here. \"What games are there?\" still finds them. 🌸") if off else "Good. Once a day at most, and only when it fits. 🌸")
         return True
 
     def meanings(self) -> tuple[Any, ...]:
@@ -391,6 +406,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_crosses,  # "noughts and crosses"
             self.about_the_fibs,  # "the hat of fibs"
             self.about_the_poem,  # "a poem for two", "read our poem"
+            self.about_the_parcel,  # "the parcel", "unwrap the parcel", "shake the parcel"
             self.about_the_lost,  # "lost and found", "it is so quiet here"
             self.about_today,  # "what are we celebrating today?"
             self.about_the_slips,  # "my slip", on New Year's Day
@@ -769,7 +785,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.evenings, self.canvas, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.poems, self.jar, self.evenings, self.canvas, self.parcels, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -865,7 +881,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     async def on_interaction(self, interaction: discord.Interaction) -> None:
         if getattr(interaction, "guild_id", None) and self.allowlist.allows(interaction.user.id):
             pressed = str((interaction.data or {}).get("name") or (interaction.data or {}).get("custom_id") or "")
-            self.was_played(interaction.guild_id, hints.PRESSED.get(pressed.partition(":")[0], "") if not pressed.startswith(("tree:draw", "bingo:yes", "bingo:no")) and pressed != "canvas:paint" else "")
+            self.was_played(interaction.guild_id, hints.PRESSED.get(pressed.partition(":")[0], "") if not pressed.startswith(("tree:draw", "bingo:yes", "bingo:no")) and pressed not in ("canvas:paint", "post:desk") else "")
         if interaction.type is discord.InteractionType.modal_submit and is_old(str((interaction.data or {}).get("custom_id") or "")):
             if not await self.anywhere.is_known(interaction):
                 return
@@ -905,6 +921,8 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             await games.fibs_button(interaction, hat[1], hat[2])
         elif thing := re.fullmatch(r"lost:(\d{4}-\d\d-\d\d):([0-2])", pressed):
             await games.lost_button(interaction, thing[1], int(thing[2]))
+        elif paper := re.fullmatch(r"parcel:(\d{1,6}):(open|guess)", pressed):
+            await games.parcel_button(interaction, int(paper[1]), paper[2])
         elif verse := re.fullmatch(r"poem:([0-9a-f]{8}):(line|bell|end)", pressed):
             await games.poem_button(interaction, verse[1], verse[2])
         elif knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):

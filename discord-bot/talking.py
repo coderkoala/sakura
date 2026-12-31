@@ -27,6 +27,7 @@ import garden
 import guard
 import island
 import nudges
+import parcel
 import play
 import post
 import reminders
@@ -483,6 +484,8 @@ class Talking:
                 return await self.painted(message, picture)
         if mine and self.has_all_of_her(message):
             said = await self.assist_with(message.channel.id, question, aloud, lambda card: self.ask_after_the_line(message, lambda each: self.ask_owner(message, each), card), lambda card: self.tell_owner(message, card))
+            if said.plain and message.guild is None and not aloud:
+                said.text += self.a_quiet_hint(message, question, said.text)
             pings = self.pings_of(day["day"].lower(), datetime.now(), aloud) if (day := reminders.MY_DAY.fullmatch(question.strip(" ?!."))) else ""
             return "\n".join(filter(None, (said.text, pings and f"⏰ {pings}"))), "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
         return *await self.talk(message, question, mine), []
@@ -754,6 +757,9 @@ class Talking:
         if mine:
             library = f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}" if passages else ""
             company = f" {IN_COMPANY}" if said.startswith(f"{who}: ") else ""
+            spoken, place = self.unpacks.get(key[0], (0.0, 0))
+            if now.timestamp() - spoken < 2 * parcel.LASTS and (box := self.parcels.at(place)):
+                company += f" {parcel.known(box)}"
             mood = f"\n{feelings.FOR_OWNER}" if key in self.lately.sad else f"\n{feelings.FOR_LOW}" if key in self.lately.low else f"\n{feelings.ENOUGH}" if self.lately.is_envious(key[0], time.time()) else ""
             answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}, which is {now:%I:%M %p}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}\n{VOICE}{mood}")
         else:  # what is always the same comes first: the model server reads it only once
@@ -804,6 +810,7 @@ class Talking:
             f"our island, with {found} of {island.WIDE * island.HIGH - 1} fields on the map: \"the island\"" if 0 < (found := len(self.island.at(place)["fields"]) - 1) < island.WIDE * island.HIGH - 1 else "",
             f"our picture, with {wishes} of {canvas.MOST} wishes: \"our picture\"" if 0 < wishes < canvas.MOST else "",
             f"a story without an end, {lines} {'line' if lines == 1 else 'lines'} so far: `/story`" if lines else "",
+            f"a parcel with {parcel.LAYERS - len(box['days'])} layers of paper: \"the parcel\"" if (box := self.parcels.at(place)) and not box["done"] and box["days"] else "",
             "a poem that wants its next line: \"a poem for two\"" if verse and verse["lines"] and not verse["done"] else "",
             "a board with petals and leaves: \"noughts and crosses\"" if board and board["moves"] else "",
             "a story with holes, which needs words now" if channel in self.holes else "", *capsules[:1])))
