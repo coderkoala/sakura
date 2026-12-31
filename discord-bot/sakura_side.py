@@ -12,38 +12,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import deeper
 import guard
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 PASSAGES = 4
-NUMBERED = 1_000_000_000  # from here on a number is that of an article: its passages have the last three digits
 WHY = re.compile(r"\W*(?:why|how come|how (?:do|does|did|can)|what makes)\b", re.I)
 EMPTY = frozenset("a an the why how come what makes make made do does did can could is are was were be it its of in on to for from and or so when if we i you us me they them their our your my people always sometimes really get gets like work works have has need there that this not".split())
 WORKS = re.compile(r"how .* works?|.*\bprinciples?\b.*|fundamentals|.*\bmechanisms?\b.*|(?:theory of )?operation|modell?ing\b.*|blood flow", re.I)  # what a section is called that says how something works
-ALSO = {"cry": "tears?", "sing": "songs?", "leaves": "leaf", "planes": "air(?:planes?|craft)"}  # what an article calls it
 
 
-def _like(word: str) -> str:
-    """The word in its other forms: cats, purring."""
-    root = re.sub(r"(?<=\w{3})(?:(?<=[sxz])es|(?<=[sc]h)es|(?<!s)s|ing|ed|y)$", "", word)
-    ends = r"\w{0,4}" if len(root) > 4 else rf"(?:{root[-1]}?(?:s|es|ing|ings|ed|er|ers|y))?"  # sing, singing, but not single
-    return rf"\b(?:{re.escape(root)}{ends}\b{'|' + ALSO[word] if word in ALSO else ''})"
-
-
-def another(title: str, question: str) -> bool:
-    """PANDAS is an illness, and BAD an airport. Nobody means them who writes "pandas"."""
-    return title.isupper() and title not in question
-
-
-def _shared(title: str, question: str) -> float:
-    """How much of a title the question names."""
-    words = re.findall(r"\w{3,}", title.lower())
-    if len(words) > 1 and re.search(_like(words[-1]), question, re.I):  # Albert Einstein
-        return 1.0
-    return sum(bool(re.search(_like(word), question, re.I)) for word in words) / len(words) if words else 0.0
-
-
+CHANGES = re.compile(r"\bwho(?:'?s| is| are| leads| runs| rules) (?:the |now )?(?:\w+ ){0,3}(?:president|prime minister|king|queen|mayor|minister|chancellor|pope|ceo|boss|coach|champions?|richest \w+)\b|\b(?:latest|newest|current(?:ly)?|right now)\b", re.I)  # what a book of last year may have wrong
+MAY_BE_OLD = "-# My books are not from today, and this one changes. Look it up before you bet on it."
 SINGLE = re.compile(r"(?<=\d)\s*([*+x])\s*(?=\d)", re.I)  # 12*7
 ONE_SIGN = re.compile(r"\d (?:plus|minus|times|multiplied by|divided by|[*+x/-]) \d", re.I)
 LEAD = 200  # letters of the first line of a plan; all of it stands below
@@ -82,6 +61,8 @@ class Library:
 
     def look(self, question: str) -> list[str]:
         """Passages that speak of it, each with where it is from. Empty when nothing does."""
+        from sakura.deeper import another, like
+
         why = WHY.match(question)
         found = self.from_reference(question, self.reference)
         if not found and re.search(r"\w{3}", question):
@@ -99,26 +80,13 @@ class Library:
         if best := self.section(question, asked):
             said = [best, *(each for each in said[:1] if each.partition("\n")[0] != best.partition("\n")[0])]
         everything = "\n".join(said)
-        return said if sum(not re.search(_like(word), everything, re.I) for word in asked) <= len(asked) // 3 else []  # cats, but no word of boxes: no need to ask the model
+        return said if sum(not re.search(like(word), everything, re.I) for word in asked) <= len(asked) // 3 else []  # cats, but no word of boxes: no need to ask the model
 
     def closer(self, question: str, said: list[str], found: list[dict[str, Any]]) -> list[str]:
         """The passages, and before them the sentences of the same articles that look like the answer: a date, a number, a name."""
-        title = deeper.article_for(question)
-        if not title and found and (found[0]["set"] == "repair" or found[0]["id"] < NUMBERED):
-            return said
-        articles = [each for each in self.reference.search(title, "", 6) if each["title"] == title] if title else []
-        articles += sorted((each for each in self.reference.search(question, "", PASSAGES) if each.get("named") and not another(each["title"], question) and _shared(each["title"], question) >= 0.7), key=lambda each: -len(each["title"].split()))  # the Great Wall before China
-        near: dict[int, str] = {}
-        for each in articles:
-            page = each["id"] - each["id"] % 1000
-            if each["id"] < NUMBERED or page in near or len(near) == 2:
-                continue
-            text = self.reference.page(page, 300_000)["text"]
-            near[page] = ""
-            if told := deeper.points(text, question, each["title"], _like, "\n".join(said)):
-                near[page] = f"[{each['set']}: {each['title']}]\n{told}"
-        best = [each for each in near.values() if each]
-        return [*best, *said][:PASSAGES]
+        from sakura.deeper import closer
+
+        return [*(f"[{each['set']}: {each['title']}]\n{each['snippet']}" for each in closer(self.reference, question, found, "\n".join(said))), *said][:PASSAGES]
 
     def counted(self, question: str) -> str:
         """What only has to be counted: "half of 750", who owes whom, a sunset in a town that is named. No model, and nothing of the owner's."""
@@ -143,9 +111,11 @@ class Library:
 
     def section(self, question: str, asked: list[str]) -> str:
         """The part of an article that speaks most of what is asked: of "why is the sky blue", what the article on blue says about the sky."""
+        from sakura.deeper import NUMBERED, like
+
         best: tuple[int, str] = (1, "")
         for each in self.reference.search(question, "", 6):
-            rest = [word for word in asked if not re.search(_like(word), each["title"], re.I)]
+            rest = [word for word in asked if not re.search(like(word), each["title"], re.I)]
             if not each.get("named") or each["id"] < NUMBERED or each["set"] == "travel":
                 continue
             parts = re.split(r"\n(?=## )", self.reference.page(each["id"] - each["id"] % 1000, 200_000)["text"].strip())
@@ -153,8 +123,8 @@ class Library:
                 works = next((part for part in parts[1:] if WORKS.fullmatch(part.partition("\n")[0].strip("# "))), "")
                 return f"[{each['set']}: {each['title']}]\n{parts[0][:900]}\n{works[:1100]}".strip()
             for part in parts:
-                heading, places = part.partition("\n")[0].strip("# "), [[found.start() for found in re.finditer(_like(word), part, re.I)] for word in rest]
-                score = 100 * sum(map(bool, places)) + sum(min(len(each), 4) for each in places) + 3 * sum(bool(re.search(_like(word), heading, re.I)) for word in rest) if any(places) else 0
+                heading, places = part.partition("\n")[0].strip("# "), [[found.start() for found in re.finditer(like(word), part, re.I)] for word in rest]
+                score = 100 * sum(map(bool, places)) + sum(min(len(each), 4) for each in places) + 3 * sum(bool(re.search(like(word), heading, re.I)) for word in rest) if any(places) else 0
                 if score > max(best[0], 101):  # said more than once
                     begin = max(0, part.rfind("\n", 0, max(0, min(each[0] for each in places if each) - 300)))  # a long one is cut where it gets to the point
                     best = score, f"[{each['set']}: {each['title']}, {heading}]\n{part[begin:begin + 1500].strip()}"

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Questions for the offline library find the sentence with the number or the date, as on Discord: "How deep is the ocean?" brought personality traits, and "What do pandas eat?" an illness of that name.
 - "When are my long weekends in 2027?" names the free days in a row by the calendar of Nepal, and where one day of leave makes four or five of them. "With only Saturdays off" counts the other way.
 - Sakura looks into that calendar before she speaks of a holiday. She had called 1 January one, and planned the traffic by it.
 - An answer no longer begins with the files that did not help. "Quiz me on them" asks one card, waits, and then asks the next; it asked all of them at once. The second question really is the next card, and the results are kept at the end.

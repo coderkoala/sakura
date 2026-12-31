@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import guides
+from .deeper import another, article_for, closer
 from .reference import around
 from .capabilities import is_sensitive_path
 from .context import fence_untrusted
@@ -374,6 +375,9 @@ OWN = re.compile(r"\b(?:my|mine|our|ours|we|today|tomorrow|yesterday|tonight|thi
 A_THING = re.compile(r"\W*what(?:'?s| is| are) an? \w+\W*", re.I)
 
 
+WHY_SO = re.compile(r"\W*(?:why|how come|how (?:do|does|did|can)|what makes)\b", re.I)
+
+
 def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
     """What the manuals and libraries on this computer say about a question of general knowledge. A small model rarely thinks of looking there itself."""
     urgent = danger(question)
@@ -405,7 +409,14 @@ def from_reference(question: str, reference: Any) -> list[dict[str, Any]]:
     if WONDERS.match(question):  # the first words of an article on planes do not say why they fly
         found = [each for each in found if each.get("explains", True)]
         found = [each for each in found if each.get("explains") == 2] or found  # the article that is known to explain it needs no second one
-    return [_passage(each, question) for each in found]
+    found = [each for each in found if not another(each["title"], question)]
+    said = [_passage(each, question) for each in found]
+    if not found and not article_for(question) or WHY_SO.match(question):
+        return said
+    with suppress(Exception):  # the sentence with the date or the number often stands somewhere else in the article
+        if near := closer(reference, question, found, "\n".join(each["snippet"] for each in said)):
+            return [near[0], *([] if article_for(question) else said)][:2]
+    return said
 
 
 def _passage(each: dict[str, Any], question: str = "") -> dict[str, Any]:

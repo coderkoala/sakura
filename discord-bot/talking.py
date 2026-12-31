@@ -20,7 +20,6 @@ import discord
 
 import canvas
 import crowd
-import deeper
 import distress
 import drawing
 import feelings
@@ -739,7 +738,7 @@ class Talking:
         if not mine and answer not in (*guard.KIND, *guard.SECRET, *(each.format(owner=owner) for each in play.GUARDED)):  # those are from no book
             joke = "" if sad or feelings.is_serious(english) else self.friends.joke(message.author.id)
             answer = (CITED.sub("", answer) or answer) if source_of(answer, passages) else answer
-            answer += (f"\n{deeper.MAY_BE_OLD}" if in_books and deeper.CHANGES.search(english) else "") + source_of(answer, passages) + (f"\n*{joke}*" if joke else "") + self.came_true(message.author.id, "ask")
+            answer += (f"\n{sakura_side.MAY_BE_OLD}" if in_books and sakura_side.CHANGES.search(english) else "") + source_of(answer, passages) + (f"\n*{joke}*" if joke else "") + self.came_true(message.author.id, "ask")
         return answer, await self.find_gif(words) if words else ""
 
     async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, key: tuple[int, int], who: str, mine: bool) -> str:

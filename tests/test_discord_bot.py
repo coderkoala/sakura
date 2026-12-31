@@ -114,7 +114,7 @@ story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 canvas = load("canvas")
 hints, firsts, lost = load("hints"), load("firsts"), load("lost")
-deeper, fibs = load("deeper"), load("fibs")
+fibs = load("fibs")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 side_ = sys.modules["sakura_side"]
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
@@ -228,7 +228,9 @@ class DeeperTests(unittest.TestCase):
     def test_the_sentence_with_the_answer(self):
         article = ("The Moon is a moon. It is roughly 384,000 km away from here, on average. " + "It has craters and dust and no weather at all. " * 9 +
                    "Neil Armstrong became the first person to walk on it in July 1969. The far side was seen by a probe in 1959.")
-        like = side_._like
+        from sakura import deeper
+
+        like = deeper.like
         self.assertIn("384,000 km", deeper.points(article, "how far is the moon?", "Moon", like))
         self.assertNotIn("craters", deeper.points(article, "how far is the moon?", "Moon", like))
         self.assertIn("Armstrong", deeper.points(article, "who was the first person to walk on the moon?", "Moon", like))
@@ -241,6 +243,8 @@ class DeeperTests(unittest.TestCase):
             self.assertEqual(deeper.article_for(question), title, question)
 
     def test_the_library_looks_into_the_article(self):
+        from sakura import deeper
+
         pages = {1_000_005_000: "The Moon is a stone. It is roughly 384,000 km away from here, on average."}
         found = [{"id": 1_000_005_003, "set": "wikipedia", "title": "Moon", "text": "It has craters.", "snippet": "It has craters.", "named": True}, {"id": 1_000_006_000, "set": "medicine", "title": "MOON", "text": "An illness.", "snippet": "An illness.", "named": True}]
         library = side_.Library(SimpleNamespace(search=lambda *_: found, page=lambda number, chars: {"text": pages[number]}), lambda *_: found)
@@ -248,7 +252,7 @@ class DeeperTests(unittest.TestCase):
         self.assertIn("384,000 km", said[0])
         self.assertEqual(len(said), 2, "nobody meant the illness")
         for title, question, near in (("Albert Einstein", "when was einstein born?", True), ("2018 FIFA World Cup", "who won the world cup in 2018?", True), ("Big Five personality traits", "how big is the sea?", False)):
-            self.assertEqual(side_._shared(title, question) >= 0.7, near, title)
+            self.assertEqual(deeper.shared(title, question) >= 0.7, near, title)
 
     def test_an_honest_no_offers_something(self):
         self.assertFalse([each for each in brain.NOTHING_FOUND if each.endswith("?")])
@@ -5099,12 +5103,12 @@ class BotTests(Here):
             self.assertFalse(self.talking.NOT_IN_IT.match(answer), "worked out is answered")
         self.says = "Rome has 3 kings. The passages say so."
         said = self.in_garden("who is the king of rome?")[0]
-        self.assertIn(deeper.MAY_BE_OLD, said)
+        self.assertIn(side_.MAY_BE_OLD, said)
         self.assertIn("My books say so.", said, "nobody else has seen a passage")
         self.says = "guess is that it began with twins. Rome is old."
         self.assertTrue(self.in_garden("how did rome begin?")[0].startswith("Rome is old."), "half a sentence at the beginning")
         self.says = "Rome is old."
-        self.assertNotIn(deeper.MAY_BE_OLD, self.in_garden("who was the first king of rome?")[0])
+        self.assertNotIn(side_.MAY_BE_OLD, self.in_garden("who was the first king of rome?")[0])
         self.assertIn("Wikipedia: Rome", self.in_garden("how old is rome?")[0])
         for asked, there in (("how long does a cat live?", "lifespan of cat"), ("how old do dogs get?", "lifespan of dogs"), ("how long do you live here?", "how long do you live here?")):
             self.assertEqual(self.talking.in_book_words(asked), there)
@@ -6285,7 +6289,7 @@ class SmallThingsTests(Here):
         self.assertNotIn(fibs.Fibs.refused(one, 7, "a stupid pig like you", set()), ("", fibs.TRUE))
 
     def test_the_longest_river_is_not_the_biggest(self):
-        import deeper
+        from sakura import deeper
 
         self.assertEqual([deeper.article_for(each) for each in ("What is the longest river?", "which is the biggest river")], ["Nile", "Amazon River"])
 
