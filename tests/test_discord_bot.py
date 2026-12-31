@@ -2331,11 +2331,12 @@ class BotTests(Here):
         with mock.patch.object(self.bot, "reply", mock.AsyncMock(side_effect=lambda *_: order.append("answer"))), mock.patch.object(self.bot, "saw_talk", lambda *_: order.append("notes")):
             self.say("Sakura, how are you?", FRIEND, guild=9)
         self.assertEqual(order, ["answer", "notes"])
-        for text in ("(" * 4000, "?!" * 2000, " " * 3990 + "x", "-" * 3990 + " vm x", "new year " * 440):
+        for text in ("(" * 4000, "?!" * 2000, " " * 3990 + "x", "\n" * 3990 + "x", "-" * 3990 + " vm x", "new year " * 440):
             began = time.process_time()
             self.means(text, FRIEND, SimpleNamespace(id=9, name="Garden", get_member=lambda who: None))
             sys.modules["voice"].wanted(text)
-            self.assertLess(time.process_time() - began, 1, text[:9])
+            sys.modules["guard"].is_mean(text)
+            self.assertLess(time.process_time() - began, 0.5, text[:9])
 
     def test_the_same_search_is_done_once_a_minute(self):
         look = mock.Mock(side_effect=lambda *asked: [{"title": asked[0]}])

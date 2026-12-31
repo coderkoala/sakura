@@ -3,6 +3,7 @@
 
 import asyncio
 import contextlib
+import functools
 import logging
 import os
 import re
@@ -52,7 +53,17 @@ from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
 
 HERE = Path(__file__).resolve().parent
 CALLED = re.compile(rf"\b{play.HER}\b", re.I)
-CALLS = re.compile(rf"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?{play.HER}\b[\s,:!.–-]*|[\s,]*\b{play.HER}\s*(?=[?.!]*\s*$)", re.I)
+CALLS = re.compile(rf"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?{play.HER}\b[\s,:!.–-]*|(?<![\s,])[\s,]*\b{play.HER}\s*(?=[?.!]*\s*$)", re.I)
+
+
+@functools.lru_cache(maxsize=64)
+def without_call(text: str) -> str:
+    """The text without her name. Every meaning asks for it, so it is worked out once for a message."""
+    said = CALLS.sub("", text, count=1).strip() or text.strip()
+    fixed = play.meant(said)  # "watre teh tree"
+    return fixed if fixed != said and any(each.fullmatch(fixed) for each in (TREE, NEW_YEAR, twenty.BEGINS, gnome.ASKED)) else said
+
+
 UNTIL = re.compile(r"\W*(?:how (?:long|much time|many (?:days|hours|minutes|seconds))(?: is it| is left| are left| left| do we have| to go)?|when is|(?P<count>(?:please |can you )?(?:start (?:a|the) |do (?:a|the) )?count ?down(?: with (?:us|me))?))(?: (?:until|till?|to|before|for))?(?: it is| it's)? (?P<what>.+?)\W*", re.I)
 TIME_IS = re.compile(r"\W*what(?! is (?:time|day|year|date)\W*$)(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?\W*", re.I)
 IN_TOWN = re.compile(r"\W*(?:(?:what(?:'?s| is)? (?:the )?)?time(?: is)?(?: it)?(?: right)?(?: now)?|(?P<new>(?:when (?:is|does|do they have|will it be)|what time is) (?:it )?(?:the )?new year(?:'?s)?(?: eve)?(?: come| start| begin| arrive)?)) in (?P<town>[\w .'-]{2,30}?)(?: right now| now)?\W*", re.I)
@@ -365,9 +376,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
     def without_me(self, text: str) -> str:
         for mention in (f"<@{self.user.id}>", f"<@!{self.user.id}>"):
             text = text.replace(mention, "")
-        said = CALLS.sub("", text, count=1).strip() or text.strip()
-        fixed = play.meant(said)  # "watre teh tree"
-        return fixed if fixed != said and any(each.fullmatch(fixed) for each in (TREE, NEW_YEAR, twenty.BEGINS, gnome.ASKED)) else said
+        return without_call(text)
 
     # a yes or a no
 

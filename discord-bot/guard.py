@@ -27,6 +27,7 @@ ADDRESS = re.compile(r"<?(?:https?://|www\.|discord(?:app)?\.(?:gg|com/invite)/)
 
 def is_mean(text: str) -> bool:
     """Whether somebody is insulted in it. Not whales, not soup, and not herself."""
+    text = re.sub(r"\s{2,}", lambda gap: "\n" if "\n" in gap[0] else " ", text)  # two thousand empty lines took most of a second
     return bool(SLURS.search(text) or AIMED.search(_NICE.sub(" ", text)))
 
 
