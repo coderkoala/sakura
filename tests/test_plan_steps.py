@@ -13,11 +13,12 @@ from sakura.capabilities import CapabilityError
 from sakura.money import outlook
 from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
-from sakura.history import about_lines
+from sakura.closing import month_lines, month_review
+from sakura.history import about_lines, day_lines, day_or_week, everything
 from sakura.everyday import meant
 from sakura.hotkey import ALREADY
 from sakura.instant import answer_now, longhand
-from sakura.said import computer_named, done_meant, filament_meant, finished_meant, number_unsaid, offered_before, person_meant, slow_meant, span_meant, workout_meant, project_meant, redraft_meant, took_meant
+from sakura.said import computer_named, done_meant, filament_meant, finished_meant, made_meant, number_unsaid, offered_before, person_meant, slow_meant, span_meant, workout_meant, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
 from sakura.workshop import amount
 from support import make_app
@@ -242,6 +243,29 @@ class PlanStepTests(unittest.TestCase):
         self.assertIn("leave it out", computer_named("remember that for PETG", {"content": "80 degrees on Workhorse's printer"}, "Workhorse"))
         for heard, content, name in (("Workhorse is slow", "Workhorse is slow", "Workhorse"), ("x", "80 degrees", "Workhorse"), ("x", "a pc", "pc")):
             self.assertEqual(computer_named(heard, {"content": content}, name), "", content)
+
+    def test_the_first_of_january(self):
+        yes = {"interactive_approver": lambda _payload: True}
+        for args in ({"amount": "450", "what": "lunch", "day": "2026-12-31"}, {"amount": "3200", "what": "groceries", "day": "2026-12-05"}):
+            self.assertTrue(self.app.executor.execute("money.spent", args, **yes).ok)
+        ctx = self.app.executor.context()
+        said = "\n".join(month_lines(month_review(ctx, "2027-01", date(2027, 1, 1))))
+        self.assertIn("No spending is written down for these days. All of December 2026: 3,650 NPR.", said)
+        self.assertIn("There is none in January 2027 either", "\n".join(month_lines(month_review(ctx, "2027-02", date(2027, 2, 1)))))
+        self.assertIn("in the same days of November 2026", "\n".join(month_lines(month_review(ctx, "2026-12", date(2026, 12, 6)))))
+        self.app.executor.execute("records.log", {"kind": "benchmark", "what": "Run 5 km", "value": 27}, **yes)
+        texts = [each["text"] for each in everything(ctx) if each["kind"] == "benchmark"]
+        self.assertEqual(texts, ["Run 5 km in 27:00"])
+        week = day_or_week(ctx, "this week", date(2026, 12, 6))
+        self.assertEqual(day_lines(week), ["Saturday, 5 December:", "- 3200 NPR groceries"])
+        self.assertIn("Nothing is kept from Monday, 23 November to Sunday, 29 November 2026.", day_lines(day_or_week(ctx, "last week", date(2026, 12, 6))))
+        self.assertEqual(meant("What did I get done this week?", date.today()).args, {"day": "this week"})
+
+    def test_what_was_built_is_kept(self):
+        self.assertIn("what='Shelf in the kitchen', note='finished'", made_meant("I finished the shelf in the kitchen", []))
+        self.assertIn("on=yesterday", made_meant("I fixed my bike yesterday", []))
+        for text in ("I finished the book", "I fixed the bug", "I finished the Hobbit", "I finished work", "Have I finished the shelf?"):
+            self.assertEqual(made_meant(text, ["The Hobbit"]), "", text)
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

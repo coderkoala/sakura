@@ -189,7 +189,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `history.about` | All that is kept about a person, project or topic, what is still open first. | `name`\* | read | no |
 | `history.again` | What the owner learned, decided or noted before on a subject. | `about`\* | read | no |
-| `history.day` | What the user did and what happened on one day, from everything kept here and their git commits. | `day` | read | no |
+| `history.day` | What the user did and what happened on one day or in one week, from everything kept here and their git commits. | `day` | read | no |
 | `history.how` | Look here first for how the owner did or set up something before: the steps from lessons, notes, finished tasks, documents and jobs. | `what`\* | read | no |
 | `history.pages` | Search web pages that the user kept to read later. | `words`\* | read | no |
 | `history.review` | A month or year in review: finished, decided, learned, spent, worked, mood, against the time before. | `period` | read | no |

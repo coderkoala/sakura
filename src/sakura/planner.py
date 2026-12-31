@@ -55,7 +55,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import A_MEAL, allergy_meant, back_meant, brief_meant, computer_named, slow_meant, span_meant, offered_before, workout_meant, finished_meant, person_meant, done_meant, number_unsaid, took_meant, redraft_meant, filament_meant, date_meant, led_meant, letter_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over, without_tools
+from .said import A_MEAL, allergy_meant, back_meant, brief_meant, computer_named, made_meant, slow_meant, span_meant, offered_before, workout_meant, finished_meant, person_meant, done_meant, number_unsaid, took_meant, redraft_meant, filament_meant, date_meant, led_meant, letter_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over, without_tools
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -722,6 +722,7 @@ class Planner:
             took_meant(text, [each["title"] for each in records.list("medicine")]) if records is not None else "",
             done_meant(text) if records is not None else "",
             workout_meant(text) if records is not None else "",
+            made_meant(text, [each["title"] for each in records.list("reading")]) if records is not None else "",
             offered_before(text, messages),
             slow_meant(text) if allows("system.checkup") else "",
             span_meant(text, today),

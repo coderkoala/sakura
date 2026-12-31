@@ -94,7 +94,10 @@ def month_review(ctx: Any, month: str | None, today: date) -> dict[str, Any]:
     until = min(last, today) if first <= today else last
     before_until = min(before + (until - first), first - timedelta(days=1)) if until < last else first - timedelta(days=1)
     sums: dict[str, dict[str, Any]] = {}
+    whole: dict[str, Decimal] = {}  # all of the month before
     for each in _expenses(ctx):
+        if before.isoformat() <= each["spent_on"] < first.isoformat():
+            whole[each["currency"]] = whole.get(each["currency"], Decimal(0)) + _amount(each["amount"])
         side = "now" if first.isoformat() <= each["spent_on"] <= until.isoformat() else "before" if before.isoformat() <= each["spent_on"] <= before_until.isoformat() else None
         if side:
             row = sums.setdefault(each["currency"], {"now": Decimal(0), "before": Decimal(0), "notes": {}})
@@ -111,16 +114,20 @@ def month_review(ctx: Any, month: str | None, today: date) -> dict[str, Any]:
         if amount:
             held.append({"title": item["title"], "year": round(float(amount) * times[every[-1]] / int(every[:-1])), "currency": item["fields"].get("currency", ""),
                          "used": max((each["on_date"] for each in ctx.records.log_of(item["id"])), default=None)})
-    return {"from": first.isoformat(), "to": until.isoformat(), "sums": out, "subscriptions": sorted(held, key=lambda each: -each["year"]), "dearer": dearer(ctx.records),
+    return {"from": first.isoformat(), "to": until.isoformat(), "whole_month": until == last, "month_before": {"name": f"{before:%B %Y}", "spent": {code: str(value) for code, value in sorted(whole.items())}}, "sums": out, "subscriptions": sorted(held, key=lambda each: -each["year"]), "dearer": dearer(ctx.records),
             "unusual": [each for each in unusual(ctx, until, (until - first).days)["items"]]}
 
 
 def month_lines(output: dict[str, Any]) -> list[str]:
-    lines = [f"{output['from']} to {output['to']}"]
+    lines, before = [f"{output['from']} to {output['to']}"], output["month_before"]
+    all_of_it = ", ".join(money(_amount(value), code) for code, value in before["spent"].items())
     for code, row in output["sums"].items():
-        lines.append(f"Spent {money(_amount(row['now']), code)}, before {money(_amount(row['before']), code)}")
+        lines.append(f"Spent {money(_amount(row['now']), code)}, before {money(_amount(row['before']), code)}" + ("" if output["whole_month"] else f" in the same days of {before['name']}"))
         lines += [f"  {each['what']}: {money(_amount(each['now']), code)}, before {money(_amount(each['before']), code)}" for each in row["changes"]]
-    lines += [] if output["sums"] else ["No spending is written down for this month or the one before."]
+    if not output["sums"]:
+        lines.append("No spending is written down for these days." + (f" All of {before['name']}: {all_of_it}." if all_of_it else f" There is none in {before['name']} either."))
+    elif all_of_it and not output["whole_month"]:
+        lines.append(f"All of {before['name']}: {all_of_it}")
     lines += ["Costs more than before: " + ", ".join(each["title"] for each in output["dearer"])] if output["dearer"] else []
     lines += [f"Look at #{each['id']}: {each['why']}" for each in output["unusual"][:5]]
     if output["subscriptions"]:

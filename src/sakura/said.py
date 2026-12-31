@@ -1622,6 +1622,20 @@ def span_meant(text: str, today: date) -> str:
     return f"Sakura: worked out by the program: {many} {unit.lower()}{'' if many in ('1', 'a', 'one') else 's'} from {begin:%-d %B %Y} end on {end:%A %-d %B %Y}, {when((end - today).days)}. Take these numbers and add no others."
 
 
+MADE = re.compile(rf"\W*i(?:'ve| have)?(?: just| finally)? (?P<verb>finished|built|fixed|repaired|assembled|painted|installed|put up) (?:the |my |our |a |an )(?P<what>[\w][\w '-]{{2,60}}?){_WHEN}\W*", re.I)
+
+
+def made_meant(text: str, titles: list[str]) -> str:
+    """ "I finished the shelf in the kitchen" is news to keep. She asked which list it was on, and kept nothing."""
+    found = MADE.fullmatch(text)
+    if not found or re.search(r"\b(?:book|chapter|call|meeting|lunch|dinner|breakfast|coffee|work|day|test|tests|bug|build|code|homework|quiz)\b", found["what"], re.I) or any(title.lower().removeprefix("the ") in found["what"].lower() for title in titles):
+        return ""
+    when = (found["when"] or "").lower()
+    day = f", on={when.removeprefix('on ')}" if when.startswith(("yesterday", "on ")) else ""
+    return (f"Sakura: the user tells that this is done. If a task, a project or a list named in this conversation is about it, tick that off. Else keep it now with records.log kind=build, what={found['what'][:1].upper() + found['what'][1:]!r}, note={found['verb'].lower()!r}{day}. "
+            "Do not ask where it belongs, and do not offer it: call it.")
+
+
 def number_unsaid(said: str, capability_id: str, args: dict[str, Any]) -> str:
     """ "I have a headache" names no number, and a model wrote down a three."""
     if capability_id != "records.log" or args.get("kind") != "symptom" or args.get("value") in (None, "") or re.search(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b", said, re.I):

@@ -13,7 +13,7 @@ from typing import Any
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import local_day
-from .records import KINDS, RecordError, line, parse_day, when
+from .records import KINDS, SPORT, RecordError, clock, line, parse_day, when
 from .verify import VerificationResult
 
 MOST = 20  # items in one answer
@@ -86,13 +86,16 @@ def everything(ctx: Any) -> list[dict[str, Any]]:
             kind, fields = KINDS[item["kind"]], item["fields"]
             words = " ".join("; ".join(value) if isinstance(value, list) else str(value) for value in fields.values())
             finished = kind.closes and bool(item["last"])
-            if kind.id not in ("time", "journal"):  # their entries say it all
+            timed = kind.id == "benchmark" and SPORT.fullmatch(item["title"])
+            if kind.id not in ("time", "journal") and not timed:  # their entries say it all
                 said = {"owed": f"{fields.get('who')} owes you {item.get('open_amount')}" if fields.get("direction") == "to me" else f"you owe {fields.get('who')} {item.get('open_amount')}"}
                 add(kind.id, item["id"], fields.get("arrived") or item["created_at"], f"{item['title']}: {said.get(kind.id) or _one(words, 160)}" if words else item["title"], words,
                     is_open=item["closed_at"] is None and (kind.id == "task" or item.get("open_amount", 0) > 0))
             for each in ctx.records.log_of(item["id"]):
                 number = f" {each['value']:g}" if each["value"] is not None else ""
                 text = each["note"] if kind.id == "journal" else f"{item['title']}: {kind.done}{number}{' min' if kind.id == 'time' else ''}" + (f", {each['note']}" if each["note"] else "")
+                if timed and each["value"] is not None:
+                    text = f"{item['title']} in {clock(each['value'])}" + (f", {each['note']}" if each["note"] else "")
                 add(kind.id, item["id"], each["on_date"], text, each["note"], done=finished)
     return out
 
@@ -163,6 +166,21 @@ def one_day(ctx: Any, day: date) -> dict[str, Any]:
     items = [item for item in everything(ctx) if item["day"] == day.isoformat() and item["kind"] != "contact"]
     items += [{"kind": "commit", "ref": f"commit {each['id']}", "day": day.isoformat(), "text": f"{each['repo']}: {each['subject']}", "more": "", "open": False, "done": True} for each in commits_on(ctx, day)]
     return {"day": day.isoformat(), "count": len(items), "items": [_shown(item) for item in sorted(items, key=lambda item: item["ref"])[:50]]}
+
+
+def one_week(ctx: Any, monday: date, until: date) -> dict[str, Any]:
+    """Day after day, from Monday on."""
+    items = [item for ahead in range((until - monday).days + 1) for item in one_day(ctx, monday + timedelta(days=ahead))["items"]]
+    return {"day": monday.isoformat(), "until": until.isoformat(), "count": len(items), "items": items[:100]}
+
+
+def day_or_week(ctx: Any, said: str, today: date) -> dict[str, Any]:
+    monday = today - timedelta(days=today.weekday())
+    if said.strip().lower() in ("this week", "week"):
+        return one_week(ctx, monday, today)
+    if said.strip().lower() == "last week":
+        return one_week(ctx, monday - timedelta(days=7), monday - timedelta(days=1))
+    return one_day(ctx, parse_day(said, today))
 
 
 def other_years(ctx: Any, today: date) -> dict[str, Any]:
@@ -337,6 +355,17 @@ def about_lines(output: dict[str, Any]) -> list[str]:
 
 def day_lines(output: dict[str, Any]) -> list[str]:
     day = date.fromisoformat(output["day"])
+    if output.get("until"):
+        last = date.fromisoformat(output["until"])
+        if not output["items"]:
+            return [f"Nothing is kept from {day:%A, %-d %B} to {last:%A, %-d %B %Y}."]
+        lines, shown = [], ""
+        for item in output["items"]:
+            if item["day"] != shown:
+                shown = item["day"]
+                lines.append(f"{date.fromisoformat(shown):%A, %-d %B}:")
+            lines.append(f"- {item['text']}")
+        return [*lines, *([f"and {output['count'] - len(output['items'])} more"] if output["count"] > len(output["items"]) else [])]
     if not output["items"]:
         return [f"Nothing is kept for {day:%A, %-d %B %Y}."]
     return [f"{day:%A, %-d %B %Y}:", *(f"- {item['text']}  [{item['ref']}]" for item in output["items"])]
@@ -354,7 +383,8 @@ def period_lines(output: dict[str, Any]) -> list[str]:
 
     if output.get("highlights") is not None and not any((output["finished"], output["highlights"], now["spent"], now["minutes_worked"], now["mood"], output["habits"], output.get("photos"), output["decisions"], output["lessons"], output["reading"], output["places"])):
         return [f"{output['from']} to {output['to']}: nothing is kept from this time yet. A journal line a day is a good beginning: \"journal: …\""]
-    lines = [f"{output['from']} to {output['to']}", *output.get("highlights", []), *([f"Finished: {against('finished')}"] if now["finished"] or not output.get("highlights") else []), *(f"- {item['text']}  [{item['ref']}]" for item in output["finished"])]
+    whole_year = output["from"][4:] == "-01-01" and output["to"] == f"{output['from'][:4]}-12-31"
+    lines = [f"The year {output['from'][:4]}" if whole_year else f"{output['from']} to {output['to']}", *output.get("highlights", []), *([f"Finished: {against('finished')}"] if now["finished"] or not (output.get("highlights") or whole_year) else []), *(f"- {item['text']}  [{item['ref']}]" for item in output["finished"])]
     if now["in_time"] + now["late"]:
         lines.append(f"Promises with a date: {now['in_time']} in time, {now['late']} late")
     if now["spent"]:
@@ -440,8 +470,8 @@ def history_capabilities() -> list[Capability]:
         make("history.about", "All that is kept about a person, project or topic, what is still open first.",
              lambda ctx, given: about(ctx, given["name"]), about_lines, {"name": ArgSpec("str", "a person, project or topic", required=True, max_length=200)},
              (("what do I know about Priya", {"name": "priya"}), ("what is open with Priya", {"name": "priya"})), ("open loops", "know about")),
-        make("history.day", "What the user did and what happened on one day, from everything kept here and their git commits.",
-             lambda ctx, given: one_day(ctx, parse_day(given.get("day", "today"), city_today())), day_lines, {"day": ArgSpec("str", "YYYY-MM-DD, today or yesterday", max_length=30)},
+        make("history.day", "What the user did and what happened on one day or in one week, from everything kept here and their git commits.",
+             lambda ctx, given: day_or_week(ctx, given.get("day", "today"), city_today()), day_lines, {"day": ArgSpec("str", "YYYY-MM-DD, today, yesterday, this week or last week", max_length=30)},
              (("what did I do today", {}), ("what did I do yesterday", {"day": "yesterday"})), ("journal", "yesterday")),
         make("history.years", "What happened around this day in the years before.",
              lambda ctx, given: other_years(ctx, city_today()), other_lines, {}, (("on this day", {}), ("what happened on this day", {})), ("on this day", "years ago")),
