@@ -34,69 +34,84 @@ For your account: under **Installation**, tick **User Install** and open the lin
 
 ## For friends
 
-In a server, say "Sakura", tag her or reply to her. You can also write to her directly. `/help` shows what there is for you.
+In a server, begin with "Sakura", tag her or reply to her. You can also write to her directly. `/help` is the short version of this page. "Her person" is whoever runs her and let you in.
 
-- **Ask.** She looks in the libraries on this computer (`sakura reference add wikipedia`), then on the web, and says where the answer is from. When she finds nothing, she says so.
-- **Talk.** Tell her about your day, and she listens, asks back now and then, and for three hours knows what you told her: "what is my cat called?" In a talk she does not push games, and whoever is tired or sad gets a kind word and no joke. An odd question like "bear or shark?" gets an opinion. When it sounds like real danger, she names people who can help, also in German, French, Spanish and Nepali. Then she stays with it for half an hour: no joke, no game, no book. You are not told, no file holds it, and in a server she offers a private chat. If it was a joke, she believes it. Questions about her person she does not answer.
-- **Speak.** Send her a voice message in a private chat, or as a reply to her: up to a minute, in English. She writes down what she heard, and the sound is deleted at once. With "vm" anywhere in a message she answers with her voice.
-- **Your data.** She remembers one thing that you like. "What do you know about me?" and "who can see what I write?" get a true answer, and "Sakura, forget me" deletes [what is yours](#what-she-keeps-and-for-how-long).
-- **Limits.** 30 questions an hour. When many write at once, each has one question in turn. A 👂 under your message means that she has heard it and is still busy with somebody else. After more than five messages in ten seconds she needs a moment. If she is stopped while you wait, she tells you to ask again.
+- **Ask.** "Why do cats purr?" She looks in her library, then on the web, and says where the answer is from. When she finds nothing, she says so.
+- **Talk.** Tell her about your day, or ask "bear or shark?". For three hours she knows what you told her. Whoever is tired or sad gets a kind word and no joke. When it sounds like real danger, she names people who can help, and for half an hour there are no jokes and no games. She tells nobody.
+- **Speak.** Send a voice message in a private chat, or as a reply to her: up to a minute, in English. The sound is deleted at once. With "vm" anywhere in a message she answers with her voice.
+- **Your data.** "What do you know about me?" and "who can see what I write?" get a true answer. "Sakura, forget me" deletes [what is yours](#what-she-keeps-and-for-how-long).
+- **Limits.** 30 questions an hour. A 👂 under your message means: heard, but somebody else is first.
 
-Her answers to friends are checked first: no insults, no unknown links, none of her instructions, no claims about her person. The check goes by words, so it does not catch everything. What knows the calendar and the notes is never asked for friends.
+She tells friends nothing about her person, and never opens the calendar or the notes for them. Her answers are checked for insults and unknown links. The check goes by words, so it does not catch everything.
 
 ## Games
 
-"Sakura, what now?" picks one for you.
+Start with "Sakura, what now?": she picks one. Or say one of these, with her name first. Whatever has a `/` is typed without her name.
+
+**Now, together**
 
 | Say or type | What happens |
 | --- | --- |
-| "Sakura, water the tree", `/tree` | A server grows a cherry tree together, one watering a day from each of you, and after 24 it blooms. Now and then a locked box appears: each of you sees two of its four signs, so talk to each other |
-| "Sakura, where is the gnome?" | One of you hides Bertil. The others look once a day and learn how many steps away he is. Whoever finds him hides him next |
-| "Sakura, our picture", "Sakura, for our picture: a fox at night" | A picture made of stamps, one wish a day from each of you. After three wishes her person can have it painted for real |
-| "Sakura, the island" | Each of you discovers one field a day and names it. No two places have the same name. "Where is Soup Bay?" finds one, "rename Soup Bay to Tea Bay" puts your own right, "forget the name Soup Bay" takes one off |
-| "Sakura, my excuse: the bus was a swan", "Sakura, the excuse museum" | She hangs your excuses in a museum, but no real reason such as an illness |
-| "Sakura, for the jar: we laughed all evening", "Sakura, open the jar" | A jar of good moments. She reads one out when you ask, or on "a grey day". "Take that out of the jar" removes your last one |
-| "Sakura, year bingo", "Sakura, my guess: it snows in April" | After four guesses each of you gets a card. "It happened: the snow" ticks it off for all, and three in a row are a bingo. A guess about somebody needs their tag and their yes, and only they can say that it came true. "Take back my guess" takes it out. In the first week of January last year's game still counts beside the new one, and nothing can be ticked before its year has begun |
-| "Sakura, a letter from the future" | A short letter from 31 December, made up from what you gave to the games here, but never from a promise or a time capsule |
-| "Sakura, the firsts of the year" | In January she notes ten firsts: the first laugh, the first complaint, the first good night |
-| "Sakura, happy new year" | On 31 December you burn what shall stay behind. In the first week of January come wishes, a word for the year, and a small promise, which she asks about once. "Forget my wish" takes yours down |
-| "Sakura, good morning" | On the morning of 1 January there is a breakfast under the tree: each of you gets a plate, and sees who sits there already. "Good morning, is there coffee?" puts coffee on yours |
-| "Sakura, lost and found" | Three odd things a day that nobody has asked for. Say how you lost one, and it is yours. When all three are gone, there is still something at the bottom of the box |
-| "Sakura, it's so quiet here", "anybody here?" | She tells you what she hears in the quiet, and which game waits for somebody |
-| "Sakura, my slip" | On New Year's Day everybody draws a slip from the tree, with a kind of luck on it. In a server each new slip uncovers one more piece of what the year holds for all of you |
-| "Sakura, a poem for two", "Sakura, read our poem" | A line each in turn, over days if you like, and now and then one of hers. She rings only for whoever pressed **Ring me when it is my turn** |
-| "Sakura, the hat of fibs" | A true and very odd sentence without its end. Each of you writes an end that sounds true, all go into the hat with the real one and a fib of hers, and then you guess: a point for the truth, and one for each who falls for your fib. The whole evening is one message, which changes |
-| "Sakura, noughts and crosses" | For two, and a move may take days. With your fourth sign your oldest falls off, so there is no draw |
+| "the hat of fibs" | A true, odd sentence without its end. Everybody writes one that sounds true, and then you guess. A point for the truth, and one for each who falls for yours |
+| "a story with holes" | Each of you gives a word, and nobody knows what for until she reads the story out |
+| "read it to us" | You sit down by the fire, and she reads your last story, or one of her own, with her voice |
+| "twenty questions" | She thinks of a thing and answers yes or no. "We give up" ends it |
 | `/duel @friend` | One silly task, one line each, and a judge who is not neutral |
-| `/story` | A story line by line, with her twists. Only her person can end it (`end:True`) |
-| "Sakura, a story with holes" | Each of you gives a word: an animal, a noise, an excuse. Nobody knows what for, until she reads the story out |
-| "Sakura, read it to us", "Sakura, a story by the fire" | Sit down and bring something, and she reads with her voice: the last story with holes, "our story" from `/story`, or one of her own |
-| "Sakura, twenty questions" | She thinks of a thing and answers yes or no. "We give up" ends it |
-| `/quiz` | Her person asks for a question from her library. For everybody: `game:petals`, guess her word before seven petals are gone |
-| `/title` | "Cardiologist of the Deep", for what somebody did in the last day. Friends get one a week |
-| `/capsule opens:in 30 days` | Her person buries it, everybody puts a line in, and she opens it there on the day |
-| "Sakura, the newspaper" | The Petal Post, weekly: headlines from the games, and lines that you hand in |
-| "Sakura, what are we celebrating today?" | A holiday that she has made up, another one each day |
-| "Sakura, draw a fox at night" | A small picture out of emoji. Real ones only her person can ask for |
-| `/scores`, "what did I miss?", "what is still open?" | Who won what, her notes of the last day or week, and which games wait for the next move |
-| `/countdown`, `/roll`, `/ask8` | how long until then, dice, and an eight ball |
+| `/story` | A story line by line, with her twists. Her person ends it with `end:True` |
+| `/quiz` | `game:petals`: guess her word before seven petals are gone. Her person can also ask for a question from the library |
 
-With "vm" she reads the jar, the poem and the letter aloud. At most once a day in a server she mentions a game that fits, never when somebody is sad or serious, and whoever comes back after a week finds a postcard from the gnome. "No more tips" ends both, "tips please" brings them back.
+**A minute a day**
+
+| Say or type | What happens |
+| --- | --- |
+| "water the tree", `/tree` | A cherry tree for the whole server. It blooms after 24 waterings, one a day from each of you. Now and then there is a locked box under it: each of you sees two of its four signs, so talk to each other |
+| "where is the gnome?" | One of you hides Bertil. The others look once a day and learn how many steps away he is |
+| "our picture", "for our picture: a fox at night" | A picture made of stamps, one wish a day from each of you |
+| "the island" | Discover one field a day and name it. "Rename Soup Bay to Tea Bay" and "forget the name Soup Bay" change your own |
+| "lost and found" | Three odd things that nobody has asked for. Say how you lost one, and it is yours. Look at the bottom of the empty box |
+| "a poem for two", "read our poem" | A line each in turn. She rings only for whoever asked for it |
+| "noughts and crosses" | For two. With your fourth sign your oldest falls off, so there is no draw |
+
+**Whenever you like**
+
+| Say or type | What happens |
+| --- | --- |
+| "my excuse: the bus was a swan", "the excuse museum" | She hangs your best excuses on a wall |
+| "for the jar: we laughed all evening", "open the jar" | A jar of good moments, for "a grey day". "Take that out of the jar" removes your last one |
+| "year bingo", "my guess: it snows in April" | After four guesses each of you gets a card. "It happened: the snow" ticks it off for all, and three in a row win. A guess about somebody needs their tag and their yes. "Take back my guess" removes it |
+| "a letter from the future" | A letter from 31 December, made up from what you gave to the games. Promises and time capsules stay secret |
+| "the newspaper" | The Petal Post, weekly: headlines from the games, and lines that you hand in |
+| `/title` | "Cardiologist of the Deep", for what somebody did in the last day. One a week from each friend |
+| `/capsule opens:in 30 days` | Her person buries it, everybody puts a line in, and she opens it on the day |
+| "draw a fox at night" | A small picture out of emoji. Real ones only her person can ask for |
+| "what are we celebrating today?", "it's so quiet here" | A holiday that she has made up, and what she hears in the quiet |
+| `/scores`, "what did I miss?", "what is still open?" | Who won what, what happened, and which games wait for you |
+| `/countdown`, `/roll`, `/ask8` | How long until then, dice, and an eight ball |
+
+**Around New Year**
+
+| Say | What happens |
+| --- | --- |
+| "happy new year" | On 31 December you burn what shall stay behind. In the first week of January there are wishes, a word for the year, and a small promise that she asks about once |
+| "good morning", "my slip" | On 1 January there is breakfast under the tree, and a slip with a kind of luck on it for each of you |
+| "the firsts of the year" | In January: the first laugh, the first complaint, the first good night |
+
+At most once a day in a server she mentions a game that fits, and whoever comes back after a week finds a postcard. "No more tips" ends both, "tips please" brings them back.
 
 ## For you
 
 - **Just write.** In direct messages you have all of her: "What do I have on Friday?" In servers she answers when called, and brings what is private to your direct messages.
 - **She asks before she changes something,** and shows exactly what will happen. Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back needs a yes at your computer.
-- **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7", "set a timer for 10 minutes". Afterwards "snooze for an hour", "move it to seven" or "cancel it". She pings you where you asked, and once more after ten minutes. A doctor, a medicine or a funeral she only tells you alone, and without a joke. `/reminders` shows them all.
-- **Reminders for others.** "Remind @friend at 8 to join". They hear that it comes from you. **No more of these** stops one for good, "Sakura, stop reminding me" stops all, and you are told. Others are pinged once a day at most, silently between 23:00 and 7:00, with no more than five reminders each. Whom you have not let in she reminds only once.
-- **Close the day.** Say "close the day with me" in a direct message, with "vm" if you want to hear it. She asks for one line about today, keeps it, and gives you an old one back. "Our evenings" shows the last seven, "take that evening out" removes the last. She never starts it herself.
+- **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7". Afterwards "snooze for an hour", "move it to seven" or "cancel it". She pings you where you asked, and once more after ten minutes. A doctor or a medicine she only mentions to you alone. `/reminders` shows them all.
+- **Reminders for others.** "Remind @friend at 8 to join". They hear that it comes from you, and can stop it for good with one press; then you are told. At most one ping a day for each and five reminders, silent between 23:00 and 7:00. Whom you have not let in she reminds only once.
+- **Close the day.** "Close the day with me", in a direct message. She asks for one line about today, keeps it, and gives you an old one back. "Our evenings" shows the last seven, "take that evening out" removes the last.
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due. "I knew it" and "that was a guess" correct her, "stop" ends it, and after your yes she writes down how it went.
-- **Pictures.** `/draw`, or "Sakura, draw a cat with a hat". It takes about a minute. Nothing sexual or cruel, and nobody real, unless you have trained a portrait of them, and then only in direct messages.
+- **Pictures.** `/draw`, or "draw a cat with a hat". It takes about a minute. Nothing sexual or cruel, and nobody real, unless you have trained a portrait of them, and then only in direct messages. In a server, "our picture" can be painted after three wishes.
 - **Voice.** Send her a voice message, or write "vm". Speaking takes her a few seconds, listening ten to twenty.
 - **Kisses and GIFs.** `flying kiss @friend`, `hug @friend` once you have [taught](#change-a-setting) her how, and "send me a GIF of a happy cat".
 - **Her diary.** `/diary`: what she thinks of the last day. "Who are these people?" lists who called her here.
-- **A closed door.** `/focus`, or "Sakura, focus for 25 minutes": friends hear that you are busy. "Open the door" ends it.
-- **Strangers.** When somebody calls her whom you have not let in, she stays silent and tells you who and where, with **Let them in** and **Not now**. What they wrote is neither kept nor passed on.
+- **A closed door.** `/focus`, or "focus for 25 minutes": friends hear that you are busy. "Open the door" ends it.
+- **Strangers.** When somebody calls her whom you have not let in, she stays silent and tells you, with **Let them in** and **Not now**. What they wrote is neither kept nor passed on.
 
 She can also come along on your account where nobody invited her. She cannot read there, so you use commands:
 
@@ -150,7 +165,7 @@ The second address of the setup asks for these. To answer: **View Channels**, **
 
 ## What she keeps, and for how long
 
-All of it lies in this folder as small files, which Git ignores. Conversations are only in memory: a restart ends them, and of a hundred she forgets the oldest. So is, for half an hour, that somebody is in distress, and until a restart who sat at the breakfast of 1 January, and who took what out of the box of lost things. "Sakura, forget me" takes your name out of both. So is the last story with holes of a channel, which she can read by the fire for a day.
+All of it lies in this folder as small files, which Git ignores. Only in memory, and gone after a restart: the conversations (of a hundred she forgets the oldest), that somebody is in distress (half an hour), the last story with holes (a day), who sat at the breakfast of 1 January, and who took what out of the box of lost things. "Sakura, forget me" takes a name out of the last two at once.
 
 | File | What is in it | How long | "Sakura, forget me" |
 | --- | --- | --- | --- |

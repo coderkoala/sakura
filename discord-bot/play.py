@@ -44,7 +44,7 @@ HELP_FRIENDS = """Say my name, and then: 🌸
 GAMES_THERE = """**What we can play**, my name first: 🌸
 • **Now:** "the hat of fibs", "a story with holes", "twenty questions", `/story`, `/duel @friend`
 • **For two, over days:** "noughts and crosses", "a poem for two"
-• **A minute a day:** "water the tree", "our picture", "the island", "where is the gnome?"
+• **A minute a day:** "water the tree", "our picture", "the island", "lost and found", "where is the gnome?"
 • **All year:** "year bingo", "for the jar: …", "my excuse: …", "a letter from the future"
 -# Cannot decide? "What now?\""""
 WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
@@ -394,6 +394,12 @@ def nearly(text: str, words: tuple[str, ...]) -> str:
     return re.sub(r"[A-Za-z]{6,}", lambda found: next(iter(difflib.get_close_matches(found[0].lower(), words, 1, 0.8)), found[0]), text)
 
 
+@functools.lru_cache(4)
+def _chats(owner: str) -> tuple[tuple[re.Pattern[str], tuple[str, ...]], ...]:
+    """The small talk, ready to be compared. There are too many patterns for Python to keep them by itself."""
+    return tuple((re.compile(asked.replace("{owner}", re.escape(owner.lower()))), answers) for asked, answers in SMALL_TALK)
+
+
 def small_talk(text: str, who: str, owner: str, whose: bool = True) -> str:
     """A friend is polite, and that is no reason to open an encyclopedia. Empty when it is something else."""
     plain = " ".join(re.sub(r"[^\w' ]+", " ", text.lower().replace("\u2019", "'")).split())
@@ -404,8 +410,8 @@ def small_talk(text: str, who: str, owner: str, whose: bool = True) -> str:
     if len(text) < 60 and (said := next((answer for greets, answer in ABROAD if greets.fullmatch(text)), "")):
         return said.format(who=who, owner=owner)
     for said in (plain, re.sub(r"^(?:(?:ok|okay|alright|well|so|oh|hmm*|and|but|hey|hi|lol|i'm new(?: here)?) )+(?=\w)", "", plain)):  # "ok bye"
-        for asked, answers in SMALL_TALK:
-            if re.fullmatch(asked.replace("{owner}", re.escape(owner.lower())), said):
+        for asked, answers in _chats(owner):
+            if asked.fullmatch(said):
                 return pick(answers, whose).format(who=who, owner=owner)
     return ""
 

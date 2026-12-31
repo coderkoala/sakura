@@ -136,6 +136,7 @@
 - On Discord, the games no longer take "guinea pig", "I won the race" or "my phone died" for something hurtful or sad, and "drink more water" is a promise that Sakura may ask about. When the clock is put back at midnight, the page of the old year does not come once more, and "how long until 2027?" is answered in 2027 as well.
 - On Discord, Sakura understands hasty messages such as "hapy new yr" and "thank u", is kind about a hangover, and knows short, accented and Nepali names wherever she must not repeat or mix them up. For quiet days there is a box: "Sakura, lost and found".
 - On Discord, Sakura is gladder of the owner's friends: jealous only now and then, as a joke about herself, and never with a reproach. "Close the day with me" is a small evening habit in the private chat, and her voice messages read dates, ports, fancy letters and Nepali names properly.
+- On Discord, Sakura answers a little faster before she thinks, is jealous only once in a while in direct messages too, and hardly ever claims any more to have met somebody she has not. The guide sorts the games by how much time they take.
 - What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
 - Answers from a repair guide are shorter, and "how do volcanoes erupt" reads the passage that explains it.
 - "I lent my drill to Bikash", "Who has my drill?" and "I called my mother today" work: a relative needs no name.

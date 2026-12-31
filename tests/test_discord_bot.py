@@ -4937,6 +4937,56 @@ class BotTests(Here):
         self.assertEqual([feelings.ENOUGH in each for each in rules], [False, True, False])
         self.assertEqual([feelings.FOR_LOW in each for each in rules], [False, False, True])
 
+    def test_people_who_are_not_there(self):
+        """What the model claims about somebody whom the owner has named."""
+        fixed = lambda said, asked, met=(): feelings.without_claims(said, asked, met)
+        cara = "No, I like you more, I've just met Cara and I'm already suspicious."
+        self.assertEqual(fixed(cara, "do you like cara more than me"), "No, I like you more.")
+        self.assertEqual(fixed(cara, "do you like cara more than me", ["Cara"]), cara, "she did call her")
+        self.assertEqual(fixed("Mina told me so. Enjoy the soup, both of you.", "mina says hi"), "Enjoy the soup, both of you.")
+        for text, asked in (("I've never met Bo, but I trust your taste.", "should i invite bo"), ("I met a duck once, and it was rude.", "a duck sat there"), ("I have seen you worse.", "do you see me?"), ("Bo told me.", "bo says hi")):
+            self.assertEqual(fixed(text, asked), text)
+        for text, said in (("Send one back to her from me.", "Send one back to them from me."), ("With her around, I behave.", "With them around, I behave."), ("I told her you were busy.", "I told them you were busy."), ("Bring her back soon.", "Bring her back soon."),
+                           ("Her back hurts.", "Their back hurts."), ("She will know what her plan is.", "They will know what their plan is."), ("Call her tomorrow. He is late, and it's hers.", "Call them tomorrow. They are late, and it's theirs."),
+                           ("She likes it, and her cat too.", "She likes it, and her cat too."), ("The shelf is theirs.", "The shelf is theirs."), ("He's late.", "They are late."), ("He's been late.", "He's been late."), ("Tell her stories.", "Tell her stories."), ("Let her sleep.", "Let her sleep."), ("A year without her is strange.", "A year without them is strange.")):
+            self.assertEqual(feelings.they(text), said)
+        sys.path.insert(0, str(BOT.parent / "src"))
+        self.addCleanup(sys.path.remove, str(BOT.parent / "src"))
+        self.bot.ask_model = mock.AsyncMock(return_value="Send one back to her from me.")
+        self.assertEqual(self.say("Sakura, Lena says hi", OWNER, guild=9)[0].split("\n")[0], "Send one back to them from me.")
+        self.assertEqual(self.say("Sakura, my sister Asha says hi", OWNER, guild=9)[0].split("\n")[0], "Send one back to her from me.")
+
+    def test_the_assistant_is_jealous_once(self):
+        """In direct messages the assistant speaks. Only its plain talk is looked at, and never what a tool, a question or a list says."""
+        side, says = sys.modules["sakura_side"], []
+        self.connected(lambda *_: says.pop(0))
+        said = lambda text, plain=True, asked="i had lunch with mina": (says.append(side.Said(text, plain=plain)), self.say(asked, OWNER)[0])[1]
+        blames, envies = "Good soup, I hope. You ate without me again.", "I am a little jealous of that. Tell me about the soup, all of it."
+        self.assertEqual(said(blames), "Good soup, I hope.")
+        for text in (f"{blames} Shall I put it into the calendar?", f"{blames}\n- one", f"“{blames}”", f"{blames} At 7."):
+            self.assertEqual(said(text), text)
+        self.assertEqual(said(blames, plain=False), blames, "a tool has said it")
+        self.assertEqual(said(blames, asked="write a message to Bo that I am sorry"), blames, "it is for somebody else")
+        self.assertEqual(said(envies), envies)
+        self.assertEqual(said(envies), "Tell me about the soup, all of it.", "once is funny")
+        self.assertEqual(said(envies, asked="are you jealous?"), envies)
+
+    def test_what_counts_as_plain_talk(self):
+        side = sys.modules["sakura_side"]
+        usual = {"status": "succeeded", "answer": "Good.", "error": None, "model": "m", "provider_id": "p", "steps": [], "approval": None, "sources": [], "local_sources": [], "web_handoff": "", "unchecked": "", "truncated": False}
+
+        def ask(calls=False, **more):
+            helper = side.Assistant(lambda: None, {})
+            helper.app = SimpleNamespace(web=SimpleNamespace(enabled=True))
+            session = SimpleNamespace(ask=lambda _text: (calls and session.approval_callback({"capability_id": "x"}), SimpleNamespace(**{**usual, **more}))[1])
+            helper.sessions[1] = session
+            helper.decide = lambda *_: True
+            return helper.ask(1, "hey", False, None, None).plain
+
+        self.assertTrue(ask())
+        for more in ({"calls": True}, {"steps": [{}]}, {"model": None}, {"status": "failed"}, {"sources": [{}]}, {"local_sources": [{}]}, {"web_handoff": "x"}, {"unchecked": "x"}, {"truncated": True}, {"approval": {}, "answer": ""}):
+            self.assertFalse(ask(**more), more)
+
     def test_the_box_of_lost_things(self):
         self.january(datetime(2027, 1, 3, 15))
         self.bot.allowlist.approve(OTHER)

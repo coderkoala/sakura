@@ -13,12 +13,12 @@ from brain import BROKEN, clock, pieces, user_id
 
 log = logging.getLogger("bot")
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
-HELP = """**Talk.** In direct messages just write, in a server say my name. Anywhere else: `/sakura`, or `/private` with your calendar. "Quiz me" asks your own cards, and with "vm" I use my voice
-**Remember.** "remind me in 10 minutes to stretch", "move it to seven", "focus for 25 minutes", or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
-**Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`, "the island", "open the jar", "where is the gnome?". Quick: `/decide`, `/roll`, `/ask8`
-**For somebody.** `/kiss`, `/gesture`, `/tease`, `/friend` (what I know about them), `/draw`
-**Read for you.** `/catchup`, or right-click a message, Apps: translate, draft a reply, save, remind
-**Only mine.** `/diary`. No.
+HELP = """**Talk.** In direct messages just write, in a server say my name. Anywhere else: `/sakura`, or `/private` with your calendar. "vm" and I use my voice
+**Remember.** "remind me in 10 minutes to stretch", or `/remind`, `/reminders`, `/focus`, `/note`, `/today`, `/birthday`, `/countdown`
+**Play.** "what now?" and I pick. Or `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`, `/decide`, `/roll`, `/ask8`
+**For somebody.** `/kiss`, `/gesture`, `/tease`, `/draw`, `/friend` (what I know about them)
+**Read for you.** `/catchup`, or right-click a message, Apps
+**Only us.** "close the day with me", "quiz me". And `/diary`, which is only mine. No.
 **Set me up.** `/settings`, `/mood`, `!approve @friend`. The rest: `!help setup`, `!help friends`"""
 HELP_SETUP = """**People:** `!approve @friend` lets somebody in, `!revoke` ends it, `!allowed` shows who is in
 **This channel:** `!listen`: I answer all you write. `!quiet`: only when you call me. `!question 18:00`: a question every day. `!assistant on`: your calendar and notes here too, and everybody can read it

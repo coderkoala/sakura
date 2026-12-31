@@ -1,5 +1,6 @@
 """Somebody does not want to go on, or is in danger by their own hand: how it is heard, and what is said then, at once and without the model. For half an hour she stays with it. Nothing of this is written down, and nobody else is told."""
 
+import functools
 import re
 
 # What people write who mean something else: taken out before anything is looked for. Kept narrow, because in doubt it is meant: "I don't want to live with this pain" is no question of flats. "This exam kills me" never was in question.
@@ -85,6 +86,7 @@ class _Heavy:
         return bool(speech_of(text))
 
 
+@functools.lru_cache(8)  # one message is asked about five to ten times
 def speech_of(text: str) -> str:
     """The language in which somebody says that they cannot go on. Empty when nobody does."""
     plain = _FIGURES.sub(" … ", text)

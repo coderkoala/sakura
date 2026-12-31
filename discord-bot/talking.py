@@ -234,7 +234,7 @@ class Talking:
                 return False
             if not mine and message.content != asked:
                 return True
-            gif, files, line = "", [], None
+            gif, files, line, noted = "", [], None, None
             try:
                 if mine and not question and (heard := await self.listen(message)):
                     await message.channel.send(pieces(f"🎙️ I heard: {heard}")[0])
@@ -256,7 +256,7 @@ class Talking:
                     else:
                         await waited.gone()
                     if called and not (mine and self.places.has("assistant", message.channel.id)):
-                        self.saw_talk((message.guild, message.channel.id), message.author, question, answer)
+                        noted = answer
                 elif aloud and message.channel.id in self.last:
                     answer = self.last[message.channel.id]
                 elif not called:
@@ -286,6 +286,8 @@ class Talking:
                         await line.delete()
                 return False
             await self.hand_over(message, answer + (self.a_hint(message, question, answer) if called and not aloud and not files and not (mine and self.has_all_of_her(message)) else ""), line)
+            if noted is not None:  # after the answer: nobody waits for the disk
+                self.saw_talk((message.guild, message.channel.id), message.author, question, noted)
             if gif:
                 await (message.channel.send(gif) if answer else self.reply(message, gif))
             for each in files:
@@ -508,6 +510,10 @@ class Talking:
         assert helper is not None
         said = await self.on_thread(lambda approve, refuse: helper.ask(conversation, question, aloud, approve, refuse), ask, tell)
         sad = self.lately.hear(conversation, self.settings.owner, question, time.time(), bool(play.HEAVY.search(question)))
+        if said.plain and not re.search(r"[?\n`\d]|[\"“”]", said.text):  # talk, and no question to say yes to, no list and no number
+            now, was = time.time(), said.text
+            said.text = feelings.without_guilt(feelings.once(was, question) if self.lately.is_envious(conversation, now) else was, question)
+            self.lately.was_envious(conversation, said.text, now)
         if not aloud and not sad:
             said.text = self.with_a_touch(question, said)
         return said
@@ -757,7 +763,10 @@ class Talking:
             remark = REPAIR if passages[0].startswith("[repair:") else LENT.format(owner=owner) if lent else ""
             answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {source} {remark} {IN_THEIRS if play.is_foreign(said.partition(': ')[2] or said) else ''}\n\n{together}", THINKS_FOR_FRIENDS)
         if mine and not passages:
-            answer = feelings.without_guilt(answer)
+            asked, met = said.partition(": ")[2] if said.startswith(f"{who}: ") else said, {name for each in self.day.seen for name in each[3].values()}
+            answer = feelings.without_claims(feelings.without_guilt(answer, asked), asked, met)
+            if self.nobody_guessed(said, before) != said and not feelings.FOR_OTHERS.search(asked) and not feelings.KIN.search(asked) and not any(play.GENDERED.search(each["content"]) for each in before if each["role"] == "user"):
+                answer = feelings.they(answer)
             self.lately.was_envious(key[0], answer, time.time())
         if not mine:
             if guard.tells_rules(answer, f"{self.character()}\n{TO_OTHERS}\n{GAMES}\n{NO_GUESSES}"):

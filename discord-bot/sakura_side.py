@@ -39,6 +39,7 @@ def pronoun_hint(text: str, before: str, known: list[str]) -> str:
     except ImportError:
         return ""
     here = [name for name in dict.fromkeys(known) if re.search(guard.whole(name, True), text, re.I)]
+    here += [name for name in re.findall(r"(?<!\w )\b([A-Z][a-z]{2,}) (?:says|sends|greets|waves|thinks|misses)\b", text) if name not in here]  # "Mina says hi"
     about = "\n".join(line for line in before.splitlines() if any(re.search(guard.whole(name, True), line, re.I) for name in here)) if here else before
     said = f"{text}\n{''.join(f'tell {name.capitalize()}. ' for name in here)}"
     return str(pronoun_unsaid(said, about))
@@ -147,6 +148,7 @@ class Said:
     text: str
     pictures: list[Path] = field(default_factory=list)
     did: str = ""  # the tool that did the one thing the owner said yes to, when its own words are the answer and no model has spoken
+    plain: bool = False  # only talk: the model has spoken, and no tool was called, nothing looked up and nobody asked
 
 
 def _sentence(text: str) -> str:
@@ -232,11 +234,12 @@ class Assistant:
 
     def ask(self, conversation: int, text: str, aloud: bool, approve: Callable[[str], bool], refuse: Callable[[str], None]) -> Said:
         """Call it in `self.thread`. `approve` gets the exact words of what would be done, and waits for the owner."""
-        app, began, drawing, did = self.ready(), time.time(), [False], []
+        app, began, drawing, did, asked = self.ready(), time.time(), [False], [], []
         if app.web.enabled != self.web:
             app.set_web("on" if self.web else "off")  # in this process only
 
         def decide(payload: dict[str, Any]) -> bool:
+            asked.append(payload)
             said_yes = self.decide(payload, approve, refuse)
             did.extend([str(payload.get("capability_id") or "")] if said_yes else [])
             drawing[0] |= said_yes and "pictures.make" in str(payload)  # alone, or as a step of a plan
@@ -249,7 +252,8 @@ class Assistant:
             return Said(LEFT)
         new = [each for each in PICTURES.glob("*.png") if not each.is_symlink() and each.stat().st_mtime >= began] if drawing[0] else []
         dry = len(did) == 1 and result.status == "succeeded" and result.answer and not (result.model or result.provider_id)
-        return Said((result.answer or result.error or "").strip(), sorted(new)[:4], did[0] if dry else "")
+        plain = result.status == "succeeded" and bool(result.model and result.answer) and not (asked or result.steps or result.approval or result.sources or result.local_sources or result.web_handoff or result.unchecked or result.truncated)
+        return Said((result.answer or result.error or "").strip(), sorted(new)[:4], did[0] if dry else "", plain)
 
     def session(self, conversation: int) -> Any:
         from sakura.hotkey import HotkeySession

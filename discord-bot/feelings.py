@@ -2,6 +2,7 @@
 
 import random
 import re
+from collections.abc import Iterable
 
 import guard
 
@@ -37,18 +38,70 @@ FOR_FRIEND = "They told you something sad a moment ago, and it still counts. Be 
 FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. Never agree that they should not eat, rest or ask for help. Only when they drank: water, rest and somebody near them. Never praise it, and say nothing about how much or how often. At most one gentle question."
 ENVY = re.compile(r"\b(?:jealous\w*|envy|envious|sulk\w*|rivals?|competition|favou?rites?|share you|steal you|(?:you are|you're|you) mine)\b", re.I)
 ENOUGH = "You were playfully jealous already this evening, and once is funny. So be simply glad with them now, and jealous only when they ask for it. Whom you like best is still no secret: them."
-GUILT = re.compile(r"\b(?:without me|(?:un)?forgiv\w+|uninvited|(?:did not|didn['’]?t|never|not) (?:even )?(?:get an invitation|invited?(?: me)?|ask(?:ed)? me|take me|think of me)|(?:forgot|forgotten|abandon\w*|neglect\w*|replaced?|ignor(?:ed|ing)|betray\w*|cheat(?:ed|ing) on) (?:about )?me|le(?:ft|ave|aving) me (?:here|alone|behind|out|for)|you owe me|keep(?:ing)? (?:the )?score|instead of me|(?:rather|more time) (?:be )?with (?:them|her|him) than|all alone here|i (?:just )?(?:sat|sit|waited) here (?:alone|all)|where were you)\b", re.I)
+GUILT = re.compile(r"\b(?:without me|(?:un)?forgiven|forgive you|uninvited|(?:did not|didn['’]?t|never|not) (?:even )?(?:get an invitation|invited?(?: me)?|ask(?:ed)? me|take me|think of me)|(?:forgot|forgotten|abandon\w*|neglect\w*|replaced?|ignor(?:ed|ing)|betray\w*|cheat(?:ed|ing) on) (?:about )?me|le(?:ft|ave|aving) me (?:here|alone|behind|out|for)|you owe me|keep(?:ing)? (?:the )?score|instead of me|(?:rather|more time) (?:be )?with (?:them|her|him) than|all alone here|i (?:just )?(?:sat|sit|waited) here (?:alone|all)|where were you)\b", re.I)
 GLAD = ("Good. I like it when you have good company.", "That sounds like a good day, and I am glad that you had it.", "Lovely. Say hello from me, in your best voice.", "Good. The world should get some of you, too.", "I approve, with all petals.")
+CLAIMS = re.compile(r"\bi(?:['’]ve| have|['’]d| had)? (?:just |only |once |already )*(?:met|saw|seen|spoken? (?:to|with)|talked (?:to|with)|heard from|chatted with) (?P<whom>[^\W\d_]+)\b|\b(?P<who>[^\W\d_]+) (?:has |have |just |once |already )*(?:met|told|asked|visited) me\b", re.I)
+NOBODY = frozenset("you nobody somebody everybody they who anyone someone it that this them".split())
+_THEY = tuple((re.compile(rf"{before}\b(?P<word>{said})\b{beside}", re.I), meant) for before, said, beside, meant in (
+    ("", "(?:he|she)(?:['’]s| is)", r"(?= (?:a|an|the|in|on|at|so|very|late|good|kind|nice|lovely|welcome|lucky|right|here|there)\b)", "they are"), ("", "(?:he|she) was", "", "they were"),
+    ("", "he|she", r"(?= (?:will|can|could|would|should|might|may|must|did|had)\b|['’](?:ll|d)\b)", "they"), ("", "himself|herself", "", "themselves"), ("", "him", "", "them"), ("", "hers", "", "theirs"), ("", "his", r"(?= [a-z]+)", "their"),
+    ("", "her", r"(?=\s*(?:$|[.,;:!?…)\"”]|(?:from|to|for|in|on|at|with|and|or|but|that|this|when|if|as|a|an|the|my|your|know|again|too|is|was|today|tonight|tomorrow|soon|sometimes?|anyway|please|before|after|because|while|now|later|about|what|how|hello|hi|around|nearby|there|over|up|out|away|instead|alone|so|i|we|you)\b))", "them"),
+    (r"(?:^|[.!?,;:…]\s+|\b(?:with|for|in|on|of|from|about|by|what|how|and|is|was|if|that|than|like|love|enjoy)\s)", "her", r"(?= [a-z]+)", "their")))  # "tell her stories" can be both, and stays
+KIN = re.compile(r"\b(?:(?:grand|step)?(?:mother|father|ma|pa|mum|mom|dad|son|daughter)|granny|sister|brother|aunt|uncle|wife|husband|niece|nephew|girl\w*|boy\w*|wom[ae]n|m[ae]n|queen|king|lady|cat|dog)\b", re.I)  # "her" may well be this one
 FOR_OWNER = "They told you something sad or frightening a moment ago, and it still counts. No teasing, no joke, no jealousy, and no picture out of it. Stay plain, close and short. Say nothing about how it will end, and in a good night do not bring it up again."
 WHOSE = re.compile(r"\{owner\}|\bon loan\b|\blent out\b|\bstill taken\b|\bspoken for\b|\bwhose i am\b|\bmy person\b|\bborrow", re.I)
 
 
-def without_guilt(said: str) -> str:
+FOR_OTHERS = re.compile(r"\b(?:write|draft|word|rewrite|reply|answer|message|text|letter|e-?mail|poems?|story|song|lyrics|say|tell|translate|mean|means|quotes?|apolog\w+|apology|line|sentence|remind)\b", re.I)  # then her sentences are for somebody else, and hers to write
+JEALOUS = re.compile(r"\b(?:jealous\w*|envy|envious|sulk\w*|(?:share|steal) you)\b", re.I)
+
+
+def _sentences(said: str) -> list[str]:
+    return re.split(r"(?<=[.!?…])\s+", said)
+
+
+def without_guilt(said: str, asked: str = "") -> str:
     """What she says to the owner in a talk, without a sentence that could make them sorry for having friends. Jealous she may be, but only as a joke about herself."""
-    if not GUILT.search(said):
+    if not GUILT.search(said) or FOR_OTHERS.search(asked):
         return said
-    kept = " ".join(each for each in re.split(r"(?<=[.!?…])\s+", said) if not GUILT.search(each))
+    kept = " ".join(each for each in _sentences(said) if not GUILT.search(each))
     return kept if len(kept) > 12 else random.choice(GLAD)
+
+
+def once(said: str, asked: str) -> str:
+    """For the assistant, which cannot be told that she was jealous a moment ago: the sentence goes, when another one stays. Not when they ask about it."""
+    if not JEALOUS.search(said) or JEALOUS.search(asked) or FOR_OTHERS.search(asked):
+        return said
+    kept = " ".join(each for each in _sentences(said) if not JEALOUS.search(each))
+    return kept if len(kept) > 12 else said
+
+
+def without_claims(said: str, asked: str, met: Iterable[str]) -> str:
+    """Without "I've just met Cara", when she never did. `met`: who has called her in the last day. What stands before it stays, and an answer that is nothing else stays as it is."""
+    if not CLAIMS.search(said):
+        return said
+    names = set(re.findall(r"[^\W\d_]{2,}", asked.lower()))
+
+    def cut(each: str) -> str:
+        found = CLAIMS.search(each)
+        name = (found["whom"] or found["who"]).lower() if found else ""
+        if not found or name not in names or name in NOBODY or guard.names_one(name, met):
+            return each
+        head = re.sub(r"(?:[,;:]|\s)+(?:and|but|because|since|though)?\s*$", "", each[: found.start()])
+        return f"{head}." if len(re.findall(r"\w+", head)) > 2 else ""
+
+    kept = " ".join(filter(None, map(cut, _sentences(said))))
+    return kept if len(kept) > 12 else said
+
+
+def they(said: str) -> str:
+    """ "Send one back to her" about somebody of whom nobody has said it: "to them". When one of the words cannot be changed safely, nothing is."""
+    if not re.search(r"\b(?:he|she|him|her|his|hers|himself|herself)\b", said, re.I):
+        return said
+    new = said
+    for word, meant in _THEY:
+        new = word.sub(lambda found, meant=meant: found[0][: found.start("word") - found.start()] + (meant.capitalize() if found["word"][0].isupper() else meant), new)
+    return said if re.search(r"\b(?:he|she|him|her|his|hers|himself|herself)\b", new, re.I) else new
 
 
 def _of_people(text: str) -> str:

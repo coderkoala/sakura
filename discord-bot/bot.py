@@ -186,6 +186,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     async def setup_hook(self) -> None:
         self.http_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=self.settings.timeout_s))
         twenty.restore(self.anywhere)
+        play.small_talk("warm up", "", self.settings.owner_name)  # so that the first who says hello does not wait for the patterns
         self.clockwork, self.ringing = asyncio.create_task(self.keep_time()), asyncio.create_task(self.keep_ringing())
         self.telling = asyncio.create_task(self.tell_commands())
         with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):  # only in the main thread of a Linux computer
