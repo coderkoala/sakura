@@ -1,5 +1,6 @@
 """The year bingo on Discord: guesses, cards and ticks, and the letter from the future. A part of the bot, and one of `Together`."""
 
+import asyncio
 import re
 import time
 from datetime import datetime
@@ -9,6 +10,7 @@ import discord
 
 import bingo
 import guard
+import holes
 import play
 import voice
 import year
@@ -67,6 +69,27 @@ class Guessing:
         await self.reply(message, words, allowed_mentions=NOBODY)
         if aloud and plain and (problem := await self.say(message, plain)):
             await self.reply(message, f"-# {problem}")
+        return True
+
+    async def about_the_holes(self, message: discord.Message) -> bool:
+        """ "Sakura, a story with holes": everybody gives a word, and nobody knows what for."""
+        if not holes.ASKS.fullmatch(self.without_me(message.content)):
+            return False
+        if await self.only_in_a_server(message, holes.IN_A_SERVER):
+            return True
+        here = message.channel.id
+        if here in self.holes:
+            await self.reply(message, "One is open already, a little further up. It still wants words. 🕳️")
+            return True
+        one = self.holes[here] = holes.Holes(self, message.guild.id)
+        self.anywhere.live.add(one.number)
+        try:
+            one.page = await message.channel.send(one.text(), view=one, allowed_mentions=NOBODY)
+        except BaseException:
+            self.holes.pop(here, None)
+            self.anywhere.live.discard(one.number)
+            raise
+        one.task = asyncio.create_task(one.run(message.channel))
         return True
 
     async def about_the_people(self, message: discord.Message) -> bool:

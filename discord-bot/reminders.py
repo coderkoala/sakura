@@ -425,6 +425,8 @@ class Reminders:
         rang, said, gone = kept.get("rang"), kept.get("said"), kept.get("gone")  # what is over is no reason to stop
         self.rang: dict[str, dict[str, Any]] = {which: one for which, one in rang.items() if fits(sound, which, one)} if isinstance(rang, dict) else {}
         self.said: list[str] = [each for each in said if isinstance(each, str)] if isinstance(said, list) else []  # her last lines, so that she does not repeat herself
+        near = kept.get("near")
+        self.near: list[list[Any]] = [each for each in near if fits(lambda _, one: len(one) == 3 and isinstance(one[0] + one[2], str) and one[1] > 0, "", each)] if isinstance(near, list) else []  # reminders of the calendar within the hour
         self.gone: list[dict[str, Any]] = [each for each in gone if fits(lambda _, one: one["name"] and one["words"] and one["put"] and one["days"] and one["at"], "", each)] if isinstance(gone, list) else []  # what had a name, and is done
 
     def about_the_damage(self) -> str:
@@ -433,7 +435,7 @@ class Reminders:
 
     def keep(self) -> None:
         self.rang = {which: one for which, one in list(self.rang.items())[-50:] if one["at"] > time.time() - KEPT}
-        write_json(self.path, {"set": self.set, "rang": self.rang, "said": self.said, "gone": self.gone[-20:], "out": self.out})
+        write_json(self.path, {"set": self.set, "rang": self.rang, "said": self.said, "gone": self.gone[-20:], "out": self.out, "near": self.near})
 
     def add(self, at: float, words: str, channel: int, people: list[int], every: dict[str, Any] | None = None, **more: Any) -> dict[str, Any]:
         if len(self.set) >= MOST:
@@ -442,6 +444,12 @@ class Reminders:
         self.set[made["id"]] = made
         self.keep()
         return made
+
+    def nearly(self, near: list[list[Any]]) -> None:
+        """What the calendar has within the hour: after a restart in between it is still said."""
+        if near != self.near:
+            self.near = near
+            self.keep()
 
     def due(self, now: float) -> list[dict[str, Any]]:
         return sorted((each for each in self.set.values() if each["at"] <= now), key=lambda each: each["at"])

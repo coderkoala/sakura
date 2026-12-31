@@ -47,7 +47,7 @@ import twenty
 import year
 from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
-from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Few, Gestures, Locks, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
+from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, VOICE, Allowlist, Due, Few, Gestures, Locks, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
 from guessing import Guessing
 from slowly import Slowly
@@ -112,6 +112,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.museum = museum.Museum(folder / "museum.json")
         self.crosses = crosses.Crosses(folder / "crosses.json")
         self.poems = poem.Poems(folder / "poems.json")
+        self.holes: dict[int, Any] = {}  # channel -> the story that still waits for words
         self.back: dict[int, float] = {}  # friends who came back after a week, and when
         self.tree_seen: dict[int, float] = Few()  # when the whole tree was last shown in a channel
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
@@ -125,7 +126,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.pings, self.ringing = reminders.Reminders(folder / "reminders.json"), None
         self.waits: dict[str, float] = {}  # and when she tries them again
         self.refused: dict[str, int] = {}  # reminders that Discord did not take, and how often
-        self.due, self.clockwork, self.telling = Due(), None, None
+        self.due, self.clockwork, self.telling = Due(self.pings.near), None, None
         self.shared: dict[int, str] = Few()  # the bill that somebody split last, for "and if only 6 pay?"
         self.last: dict[int, str] = Few()  # what was said last in each channel, for "say it as a voice message"
         self.lines: dict[Any, Waiting] = {}  # what she says to somebody in a channel while an answer takes long
@@ -141,7 +142,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.find_voice()
 
     def find_voice(self) -> None:
-        self.voice["instructions"] = f"{self.character()}\n{TO_OWNER.format(owner=self.settings.owner_name)} {GAMES} {NO_GUESSES}"
+        self.voice["instructions"] = f"{self.character()}\n{TO_OWNER.format(owner=self.settings.owner_name)} {VOICE} {GAMES} {NO_GUESSES}"
 
     def character(self) -> str:
         return f"{self.persona.text}\n{play.MOODS.get(self.places.kept['mood'], '')}".strip()
@@ -334,6 +335,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_people,  # "who are these people?", from the owner
             self.about_the_scores,  # "who is winning?"
             self.about_the_bingo,  # "year bingo", "my guess: Bertil gets a hat"
+            self.about_the_holes,  # "a story with holes"
             self.about_the_letter,  # "a letter from the future"
             self.about_the_crosses,  # "noughts and crosses"
             self.about_the_poem,  # "a poem for two", "read our poem"
@@ -598,7 +600,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     async def about_the_clock(self, message: discord.Message) -> bool:
         """ "How long until midnight?" and "what time is it?": Discord shows each of them their own clock. The owner's assistant knows more, so it keeps its own questions."""
         said, mine, now = play.nearly(self.without_me(message.content), ("midnight", "tomorrow", "tonight", "christmas")), message.author.id == self.settings.owner, datetime.now()
-        if mine and (message.guild is None or self.places.has("assistant", message.channel.id)):
+        if mine and (message.guild is None or self.places.has("assistant", message.channel.id)) and not ((counts := UNTIL.fullmatch(said)) and counts["count"]):  # only I can call out here
             return False
         if promises := RESOLUTION.search(said):
             hers = re.search(r"\byours?\b|\bdo you\b|\bhave you\b", said, re.I)
@@ -662,7 +664,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -755,7 +757,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         if interaction.type is not discord.InteractionType.component:
             return
         pressed, games = str((interaction.data or {}).get("custom_id") or ""), self.anywhere.together
-        if stale := re.fullmatch(r"(duel|quiz):([0-9a-f]{8}):\w+", pressed):
+        if stale := re.fullmatch(r"(duel|quiz|holes):([0-9a-f]{8}):\w+", pressed):
             if stale[2] not in self.anywhere.live and await self.anywhere.is_known(interaction):
                 await self.anywhere.gone(interaction, "duel" if stale[1] == "duel" else "game")
             return

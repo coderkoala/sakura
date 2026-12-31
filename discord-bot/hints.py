@@ -15,6 +15,7 @@ GAMES = {  # when it fits, and what she says
     "island": (r"\b(?:travel\w*|trip|holidays?|vacation|sea|beach|ocean|maps?|islands?|mountains?|abroad|flight)\b", "🗺️ There is an island that nobody has a map of yet. Say \"Sakura, the island\"."),
     "gnome": (r"\b(?:hide|hiding|hidden|lost my|find my|where (?:is|are) my|gardens?|keys)\b", "🧙 Speaking of lost things: a garden gnome lives here, and one of you may hide him. Say \"Sakura, where is the gnome?\"."),
     "story": (r"\b(?:books?|novels?|movies?|films?|stor(?:y|ies)|reading|writers?|dragons?|series)\b", "📖 We could write one ourselves, a line from each of you: `/story`."),
+    "holes": (r"\b(?:funny|jokes?|silly|nonsense|waiting|five minutes|coffee break|words?|laugh\w*)\b", "🕳️ I have written a story, and some words are missing. Say \"Sakura, a story with holes\", and everybody gives one."),
     "duel": (r"\b(?:argue|argument|debate|bet|funniest|funnier|who would win|fight|rap|puns?|challenge)\b|\bor\b[^?]{2,20}\?", "⚔️ That could be settled properly, one silly line each: `/duel @friend`."),
     "crosses": (r"\b(?:chess|board games?|cards|tic tac toe|checkers|ludo|strategy)\b", "🌸 I have a small board as well, for two: say \"Sakura, noughts and crosses\"."),
     "poem": (r"\b(?:poems?|poets?|poetry|rhymes?|haikus?|lyrics|verses?|sonnets?)\b", "✒️ Two of you could write one with me, slowly, a line each. Say \"Sakura, a poem for two\"."),
@@ -25,8 +26,8 @@ GAMES = {  # when it fits, and what she says
 SERIOUS = re.compile(r"\b(?:hurts?|pain|sick|ill|illness|doctor|hospital|died|death|dead|funeral|cancer|dose|medicine|pills?|pregnant|bleeding|fever|emergency|police|lawyer|court|debts?|rent|fired|divorce|broke up|smell\w*|smoke|burn\w*|gas|danger\w*|poison\w*|scared|afraid|worried|lonely|crying|help me|war|abus\w+|depress\w+|anxi\w+)\b", re.I)
 OFF = re.compile(r"\W*(?:please )?(?:no more|no|stop(?: with)?(?: the| your)?|without) (?:tips|hints|game tips|ads|advertis\w+)(?: please| here)?\W*", re.I)
 ON = re.compile(r"\W*(?:please )?(?:more |give us |your |the )?(?:tips|hints)(?: again| on| back)?(?: please)?\W*", re.I)
-MEANS = {"about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_poem": "poem", "about_the_bingo": "bingo", "about_today": "today", "about_twenty_questions": "twenty"}
-PRESSED = {"tree": "tree", "gnome": "gnome", "island": "island", "cross": "crosses", "poem": "poem", "bingo": "bingo", "story": "story", "duel": "duel"}
+MEANS = {"about_the_tree": "tree", "about_the_gnome": "gnome", "about_the_museum": "museum", "about_the_jar": "jar", "about_the_island": "island", "about_the_crosses": "crosses", "about_the_poem": "poem", "about_the_bingo": "bingo", "about_the_holes": "holes", "about_today": "today", "about_twenty_questions": "twenty"}
+PRESSED = {"tree": "tree", "gnome": "gnome", "island": "island", "cross": "crosses", "poem": "poem", "bingo": "bingo", "story": "story", "holes": "holes", "duel": "duel"}
 
 
 def sound(place: str, one: dict[str, Any]) -> bool:

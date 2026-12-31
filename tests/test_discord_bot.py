@@ -8,6 +8,7 @@ import importlib.util
 import json
 import logging
 import os
+import random
 import re
 import stat
 import sys
@@ -124,6 +125,11 @@ class FeelingsTests(unittest.TestCase):
         self.assertFalse(lately.hear(5, OTHER, "hello", 1100.0), "only for the one who is sad")
         self.assertFalse(lately.hear(6, FRIEND, "hello", 1100.0), "what was said elsewhere stays there")
         self.assertFalse(lately.hear(5, FRIEND, "tell me a joke", 1200.0), "whoever wants to laugh may")
+        for text in ("would you rather be a spoon or a fork?", "I am so bored", "I finally finished my project!"):
+            lately.hear(5, FRIEND, "my plant died", 1300.0)
+            self.assertFalse(lately.hear(5, FRIEND, text, 1310.0), text)
+        lately.hear(5, FRIEND, "my cat died", 1400.0)
+        self.assertTrue(lately.hear(5, FRIEND, "do you think it was my fault?", 1410.0))
         lately.hear(5, FRIEND, "my cat died", 2000.0)
         self.assertFalse(lately.hear(5, FRIEND, "hello", 2000.0 + feelings.LASTS), "half an hour")
         lately.hear(5, FRIEND, "…", 9000.0, heavy=True)
@@ -260,7 +266,7 @@ class BrainTests(Here):
 class BotTests(Here):
     def setUp(self):
         super().setUp()
-        for name in ("widgets", "newyear", "newsroom", "hideout", "slowly", "guessing", "together"):
+        for name in ("widgets", "holes", "newyear", "newsroom", "hideout", "slowly", "guessing", "together"):
             load(name)
         load("petals")
         load("twenty")
@@ -2553,6 +2559,152 @@ class BotTests(Here):
         again = play.Day(self.folder / "day.json")
         self.assertEqual(again.turned, {"9": ["first", now.timestamp()]}, "the page is not shown again after a restart")
 
+    def test_a_countdown_in_a_private_chat(self):
+        """There is no server and no page there: she failed at every try, and midnight was never said."""
+        sent, now = [], datetime(2027, 1, 1, 0, 0, 2)
+
+        async def send(text, **more):
+            sent.append(text)
+
+        self.january(datetime(2026, 12, 31, 23, 30))
+        self.assertIn("I call it out", self.say("start a countdown to midnight", OWNER)[0])
+        self.assertEqual(len(self.bot.pings.coming()), 1)
+        self.bot.get_channel = lambda _: SimpleNamespace(guild=None, send=send)
+        self.january(now)
+        for _ in range(2):
+            asyncio.run(self.bot.ring(now))
+        self.assertEqual(sent, ["🎉 **the new year** is now!"])
+
+    def test_a_mistake_of_hers_is_not_tried_forever(self):
+        now = datetime(2027, 1, 1, 0, 0, 2)
+        self.bot.pings.add(now.timestamp() - 1, "tea", 0, [FRIEND])
+        self.bot.ping = mock.AsyncMock(side_effect=AttributeError("mine"))
+        for number in range(20):
+            with contextlib.suppress(AttributeError):
+                asyncio.run(self.bot.ring(now + timedelta(minutes=number)))
+        self.assertEqual((self.bot.ping.await_count, self.bot.pings.coming(), self.bot.lost), (10, [], ["tea"]))
+
+    def test_a_restart_over_the_moment_of_a_calendar_reminder(self):
+        """It came due while she started again, and nobody heard of it."""
+        midnight = datetime(2027, 1, 1)
+        rings = [("a", midnight.timestamp(), "a pill for the cat"), ("b", midnight.timestamp() + 7200, "later")]
+        for restarts in (["23:59:50"], ["23:59:50", "00:00:35"], ["00:00:35"], []):
+            with self.subTest(restarts):
+                self.bot.pings.nearly([])
+                self.new_bot()
+                told = []
+                for look in ("23:59:20", "23:59:50", "00:00:35", "00:00:55", "00:01:15"):
+                    hour, minute, second = map(int, look.split(":"))
+                    now = (midnight if hour == 0 else midnight - timedelta(days=1)).replace(hour=hour, minute=minute, second=second)
+                    if look in restarts:
+                        self.new_bot()
+
+                    async def one_look():
+                        self.bot.places.change("reminders", True)
+                        self.bot.assistant = SimpleNamespace(thread=None, reminders=lambda now=now: [each for each in rings if each[1] > now.timestamp()])
+                        self.bot.to_owner = mock.AsyncMock(side_effect=lambda text, **_more: told.append(text))
+                        await self.bot.look_at_the_clock(now)
+
+                    asyncio.run(one_look())
+                self.assertEqual([each.split("\n")[0] for each in told], ["⏰ a pill for the cat"])
+        self.assertEqual(self.bot.pings.near, [], "what is said or far away is not on the disk")
+
+    # a story with holes
+
+    def holes(self, script, seconds=180.0, before=None):
+        """A round: who gives which words. What was posted, what the page became, and what was whispered."""
+        module, posts, pages, hidden = sys.modules["holes"], [], [], []
+
+        async def send(text, **more):
+            posts.append(text)
+            number = len(posts) - 1
+
+            async def edit(content, **_more):
+                posts[number] = content
+                pages.append(content)
+
+            return SimpleNamespace(edit=edit)
+
+        async def run():
+            channel = SimpleNamespace(id=5, send=send)
+            message = SimpleNamespace(content="Sakura, a story with holes", guild=SimpleNamespace(id=9), channel=channel)
+            self.assertTrue(await self.bot.about_the_holes(message))
+            one = self.bot.holes[5]
+            for who, text in script:
+                call = SimpleNamespace(user=SimpleNamespace(id=who, display_name=f"name{who % 10}"), guild=None, guild_id=9, channel_id=5, response=SimpleNamespace(send_modal=mock.AsyncMock(), edit_message=mock.AsyncMock(), send_message=mock.AsyncMock()))
+                with mock.patch.object(self.bot, "knocked", mock.AsyncMock()), mock.patch.object(module, "whisper", mock.AsyncMock(side_effect=lambda _call, words, **_more: hidden.append(words))):
+                    if await one.interaction_check(call):
+                        await one.give.callback(call)
+                        if call.response.send_modal.await_count:
+                            await call.response.send_modal.await_args[0][0].then(call, text)
+            if before:
+                before(one)
+            await one.task
+
+        with mock.patch.object(module, "SECONDS", seconds), mock.patch.object(module, "BEAT", 0):
+            asyncio.run(run())
+        self.assertEqual((self.bot.holes, self.bot.anywhere.live), ({}, set()), "nothing stays open")
+        return posts, pages, hidden
+
+    def test_a_story_with_holes(self):
+        self.bot.allowlist.approve(OTHER)
+        story = sys.modules["holes"].STORIES[0]
+        with mock.patch.object(play, "pick", lambda _: story), mock.patch.object(random, "shuffle", lambda _: None):
+            posts, pages, hidden = self.holes([(FRIEND, "a goat"), (OTHER, "42"), (OWNER, "marmalade"), (FRIEND, "Plop"), (OTHER, "wet socks")])
+        self.assertEqual((len(posts), hidden), (2, []))
+        for word in ("**goat**", "**42**", "**marmalade**", "**Plop**", "**wet socks**", f"name{FRIEND % 10}: ", f"name{OTHER % 10}: "):
+            self.assertIn(word, posts[1])
+        self.assertNotIn("goat", pages[0], "nobody sees a word before the story")
+        self.assertEqual(len(pages), 3, "the page, and two more parts of the story")
+        self.assertTrue(any("story with holes" in each[2] for each in self.bot.day.seen))
+        self.assertNotIn("goat", str(self.bot.day.seen))
+
+    def test_a_story_with_holes_when_few_come(self):
+        self.assertIn("gone to bed", self.holes([], 0.01)[1][-1])
+        posts, _pages, hidden = self.holes([(FRIEND, each) for each in ("one", "two", "three", "four")], 0.05)
+        self.assertIn("You gave 3", hidden[0])
+        self.assertIn("me: ", posts[1], "she fills the other holes herself, and says so")
+        self.assertNotIn("four", posts[1])
+        posts = self.holes([(FRIEND, "goat"), (OWNER, "soup")], 0.05, lambda one: self.bot.leave_games(FRIEND))[0]
+        self.assertNotIn("goat", posts[1], "who is forgotten takes the word along")
+        self.assertIn("soup", posts[1])
+
+    def test_what_does_not_go_into_a_hole(self):
+        self.bot.day.add(time.time(), 5, "Mina asked", {OTHER: "Mina"})
+        bad = ["Mina", "my boss", f"<@{OWNER}>", "you idiot", "suicide", "cancer", "a gun", " . ", "word " * 30]
+        posts, _pages, hidden = self.holes([(FRIEND, each) for each in bad], 0.05)
+        self.assertEqual((len(hidden), len(posts)), (len(bad), 1), hidden)
+        self.assertEqual(self.holes([(OTHER, "goat")], 0.01)[0], ["🕳️ Nobody gave me a word, so the story has gone to bed. It was tired anyway."], "a stranger cannot play")
+
+    def test_she_is_no_service_desk(self):
+        self.assertIn(brain.VOICE, self.bot.voice["instructions"])
+        self.knows("Rain falls.")
+        self.say("Sakura, it is raining again", OWNER, guild=9, mentions=[self.bot.user])
+        rules = self.asked[-1][2]
+        self.assertIn(brain.VOICE, rules)
+        self.assertNotIn("Rain falls.", rules, "no lecture when somebody only tells her something")
+        for text in (brain.TO_OTHERS, brain.TO_OWNER, brain.VOICE, brain.PERSONA, play.BANTER):
+            self.assertNotIn("—", text, "what stands in the rules she writes herself")
+            self.assertNotIn("reference desk", text)
+        for text in ("is a hot dog a sandwich?", "pineapple on pizza, yes or no?", "what is the best pizza topping?"):
+            self.assertTrue(play.ODD.search(text), text)
+        self.assertFalse(play.ODD.search("what is the best treatment for a burn?"))
+
+    def test_every_story_with_holes(self):
+        module = sys.modules["holes"]
+        for story in module.STORIES:
+            names = module.names_in(story)
+            self.assertEqual((len(names), set(names) - set(module.KINDS), len(story)), (5, set(), 4), story[0])
+            with mock.patch.object(play, "pick", lambda _: story):
+                one = module.Holes(self.bot, 9)
+            one.words = {name: (FRIEND, "Mina", "x" * (80 if module.KINDS[name][2] else 30)) for name in names}
+            self.assertLess(len("\n\n".join(one.told())), 2000)
+        self.assertEqual([module.plain("animal", each) for each in ("An  old goat!", "**The** goat", "a", "a goat that lives on the moon")], ["old goat", "goat", "a", ""])
+        with mock.patch.object(play, "pick", lambda _: ("x", "I saw a {animal}, a {job} and A {food}.", "", "")):
+            one = module.Holes(self.bot, 9)
+        one.words = {"animal": (FRIEND, "Mina", "owl"), "job": (FRIEND, "Mina", "plumber"), "food": (FRIEND, "Mina", "egg")}
+        self.assertIn("an **owl**, a **plumber** and An **egg**", one.told()[0])
+
     # the first week of the year, and a slow start
 
     def noticing(self):
@@ -3188,7 +3340,7 @@ class BotTests(Here):
         self.assertIn("Something.", asks("can you tell me about octopuses?"))
 
     def test_buttons_after_a_restart(self):
-        for name in ("duel:0123abcd:line", "quiz:0123abcd:2"):
+        for name in ("duel:0123abcd:line", "quiz:0123abcd:2", "holes:0123abcd:word"):
             for known in (False, True):
                 shown, call = self.called(FRIEND)
                 call.type, call.data = self.module.discord.InteractionType.component, {"custom_id": name}
@@ -4618,7 +4770,7 @@ class BotTests(Here):
         together.offered["ab12cd34"] = (9, FRIEND, "call grandma")
         bot.day.keep()
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
-                                         f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "duel:aaaaaaaa:line")}
+                                         f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "holes:aaaaaaaa:word", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
         names |= {name: both for name in ("bingo:add", "bingo:card", "bingo:tick", "bingo:pick", f"bingo:undo:{guess}")}
         names |= {f"bingo:{what}:{asks}": {FRIEND} for what in ("yes", "no")}
@@ -4724,7 +4876,7 @@ class BotTests(Here):
         both = {FRIEND, OWNER}
         views = {
             "YesNo": (lambda: anywhere.YesNo(OWNER), {OWNER}), "SettingsPanel": (lambda: anywhere.SettingsPanel(self.bot), {OWNER}), "Coming": (lambda: anywhere.Coming(self.bot), {OWNER}),
-            "Desk": (lambda: newsroom.Desk(self.bot, 9), {OWNER}), "DigUp": (lambda: together.DigUp(self.bot), {OWNER}), "Word": (lambda: petals.Word(self.bot), both), "Twenty": (lambda: twenty.Twenty(self.bot, "penguin"), both),
+            "Desk": (lambda: newsroom.Desk(self.bot, 9), {OWNER}), "DigUp": (lambda: together.DigUp(self.bot), {OWNER}), "Word": (lambda: petals.Word(self.bot), both), "Holes": (lambda: sys.modules["holes"].Holes(self.bot, 9), both), "Twenty": (lambda: twenty.Twenty(self.bot, "penguin"), both),
             "Quiz": (lambda: anywhere.Quiz(self.bot.anywhere, {"question": "?", "options": ["a", "b", "c", "d"], "right": 0, "why": ""}, 5), both), "Duel": (lambda: duel.Duel(self.bot, people[FRIEND], people[OWNER], "a task"), both),
         }
         kinds = {each.__name__: each for module in modules for each in vars(module).values() if isinstance(each, type) and issubclass(each, discord.ui.View) and each.__module__ == module.__name__}

@@ -27,7 +27,7 @@ import play
 import reminders
 import sakura_side
 import voice
-from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, WITH_GIFS, answer_in, days, gif_in, papers, pieces, request_for, take_gif, thinks_for, wanted_gif, without_tables
+from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, VOICE, WITH_GIFS, answer_in, days, gif_in, papers, pieces, request_for, take_gif, thinks_for, wanted_gif, without_tables
 from widgets import NOBODY
 
 log = logging.getLogger("bot")
@@ -44,7 +44,7 @@ SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b
 LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|explain|teach|remind) (?:to )?(?:me|us)\b|^do you know\b|^what do you know\b|\bfor me\b", re.I)
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
-VAGUE = re.compile(r"^\W*(?:something|anything)\b|\bknock\W*knock\b", re.I)  # "tell me something nice" is no question about the city of Nice
+VAGUE = re.compile(r"^\W*(?:something|anything)\b|\bknock\W*knock\b|^\W*(?:it|today)\b[^?]*$", re.I)  # "it is raining again" needs no page on rain, "tell me something nice" is no question about the city of Nice
 CITED = re.compile(r"\s*(?:\((?:source|from)?\W*(?:source|wikipedia|medicine|travel|wikivoyage|repair|ifixit)\b[^()]*(?:\([^()]*\)[^()]*)*\)|\bsource: [^\n]*)\W*$", re.I)
 ABOUT_ME = re.compile(r"\W*(?:so )?what (?:do|did) (?:you|u) (?:know|remember|have|keep|write down|save)(?: down)? (?:about|of|on) me\W*|\W*(?:do|will) you (?:know anything|remember me|remember anything)(?: about me)?\W*", re.I)
 KNOWN_MORE = " What {owner} says about people I do not pass on, and \"who can see what I write?\" tells you the rest."
@@ -539,7 +539,7 @@ class Talking:
             library = f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}" if passages else ""
             company = f" {IN_COMPANY}" if said.startswith(f"{who}: ") else ""
             mood = f"\n{feelings.FOR_OWNER}" if key in self.lately.sad else ""
-            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}{mood}")
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}\n{VOICE}{mood}")
         else:  # what is always the same comes first: the model server reads it only once
             known = re.match(r"\[(\w+): ", passages[0])
             source = NAMED if known and known[1] in SETS else NAME_IT

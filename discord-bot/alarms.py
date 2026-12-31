@@ -55,11 +55,13 @@ class Alarms:
         loop, today = asyncio.get_running_loop(), now.date().isoformat()
         if self.places.kept["reminders"]:
             self.unsaid += self.due.look(await loop.run_in_executor(self.assistant.thread, self.assistant.reminders), now.timestamp())
-            while self.unsaid:  # what Discord does not take now is said at the next look
-                words = self.unsaid[0]
-                await self.to_owner(f"⏰ {words}\n{nudges.fresh(nudges.kinds(words, now), self.pings.said)}")
-                self.unsaid.pop(0)
-                self.pings.keep()
+            try:
+                while self.unsaid:  # what Discord does not take now is said at the next look
+                    words = self.unsaid[0]
+                    await self.to_owner(f"⏰ {words}\n{nudges.fresh(nudges.kinds(words, now), self.pings.said)}")
+                    self.unsaid.pop(0)
+            finally:
+                self.pings.nearly([*(["", now.timestamp(), words] for words in self.unsaid), *self.due.soon(now.timestamp())])
         at = clock(self.places.kept["morning"])
         if at and self.places.kept["greeted"] != today and 0 <= now.hour * 60 + now.minute - at[1] < LATE_MORNING:
             self.places.change("greeted", today)  # on the disk: a restart is no second morning
@@ -162,7 +164,7 @@ class Alarms:
             try:
                 await asyncio.wait_for(self.call_out(one, now) if one.get("count") else self.ping(one, wish if party else text, self.snooze(one["id"], bool(others), party) if others or not party else None, **({"quiet": True} if others and not 7 <= now.hour < 23 else {})), PATIENCE)
             except Exception as exc:  # one that cannot go out must not hold up the others
-                away = not isinstance(exc, discord.HTTPException) or exc.status >= 500 or exc.status == 429
+                away = exc.status >= 500 or exc.status == 429 if isinstance(exc, discord.HTTPException) else not isinstance(exc, (AttributeError, LookupError, TypeError, ValueError))  # a mistake of mine does not go away by trying
                 self.waits[one["id"]] = now.timestamp() + (8 if away else 30)
                 if away:
                     failed = exc  # Discord is away: later
@@ -489,8 +491,8 @@ class Alarms:
         at, view = datetime.fromtimestamp(one["at"]), None
         words = f"🎉 **{one['words']}** is now!" if now.timestamp() - one["at"] < 300 else f"🎉 **{one['words']}** was <t:{int(one['at'])}:R>. I was away, and I am celebrating twice as fast."
         place = await self.place(one["channel"])
-        if (at.month, at.day, at.hour, at.minute) == (1, 1, 0, 0) and year.phase(now.date()) == "first" and place is not None:
-            guild = place.guild.id
+        guild = place.guild.id if place is not None and place.guild is not None else 0  # in private there is no page to bring
+        if (at.month, at.day, at.hour, at.minute) == (1, 1, 0, 0) and year.phase(now.date()) == "first" and guild:
             page, view = self.anywhere.together.turn(guild)
             self.day.turn(guild, "first", now.timestamp())
             opening = "🎆🎆🎆 **Midnight!** Everybody hug the person next to you, or your charger." if now.timestamp() - one["at"] < 300 else f"🎆 Midnight was <t:{int(one['at'])}:R>, and I was away. I ran, and the confetti is a little crumpled."

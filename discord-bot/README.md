@@ -105,6 +105,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | "Sakura, noughts and crosses" | For two, and a move may take days. With your fourth sign your oldest falls off, so there is no draw |
 | `/duel @friend` | One silly task, one line each, and she judges. She is not neutral |
 | `/story` | A story line by line, with her twists. Only you can end it (`end:True`), and then have a cover drawn |
+| "Sakura, a story with holes" | Each of you presses and gives a word: an animal, a noise, an excuse. Nobody knows what for, until she reads the story out. Over in five minutes, and nothing of it is kept |
 | "Sakura, twenty questions" | She thinks of a thing and answers yes or no. "We give up" ends it |
 | `/quiz` | You ask for a question from her library. For everybody: `game:petals`, guess her word before seven petals are gone |
 | `/title` | "Cardiologist of the Deep", for what somebody did in the last day. Friends get one a week |
@@ -133,7 +134,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `.env` | the token and your settings | until you change it | nothing of friends in it, but their IDs under `ALLOWED_USER_IDS`: that is yours to change |
 | `allowlist.json` | who gets an answer, and whom you took off again | until you change it | stays: who may talk to her is your decision, `!revoke` |
 | `persona.json`, `places.json`, `gestures.json` | what you set with commands, and the day of the last good morning | until you change it | nobody is named in them, unless you wrote a name |
-| `reminders.json` | what is set, for whom, what rang in the last week, her last lines, the last twenty of yours that had a name, and who wants no pings that you set | until done or taken away. That somebody wants no pings: until they say "you may remind me" | they are taken out of every reminder. That they want no pings stays |
+| `reminders.json` | what is set, for whom, what rang in the last week, her last lines, the last twenty of yours that had a name, and who wants no pings that you set; reminders of your calendar that ring within the hour | until done or taken away. That somebody wants no pings: until they say "you may remind me" | they are taken out of every reminder. That they want no pings stays |
 | `friends.json` | scores, titles, what you taught her about somebody, one thing that each friend likes, and the last day on which each was here | titles and facts: until `/friend @friend forget:True`. What they like and when they were here: until they say "forget me". Scores stay | what they like and when they were here go. Facts and title go with `/friend @friend forget:True`, scores stay |
 | `bingo.json` | the year bingo: the guesses, who made them, whom they are about, the cards, and what has come true | until 7 January after its year. A guess that waits for somebody's yes: a week | their guesses, those about them and their card go. On other cards a petal takes the place |
 | `hints.json` | for each server: which games were played on which day, and when she last mentioned one, and whether tips are switched off. No names | a week; that they are off: until "tips please" | nobody is named in it |
