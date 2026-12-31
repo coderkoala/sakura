@@ -3,6 +3,7 @@
 import ast
 import asyncio
 import contextlib
+import gc
 import importlib.util
 import json
 import logging
@@ -46,7 +47,7 @@ brain = load("brain")
 knocks = load("knocks")
 reminders = load("reminders")
 january, feelings = load("january"), load("feelings")
-guard, play = load("guard"), load("play")
+guard, play, crowd = load("guard"), load("play"), load("crowd")
 year = load("year")
 box = load("box")
 nudges = load("nudges")
@@ -74,6 +75,10 @@ class LongAnswerTests(unittest.TestCase):
                 self.assertGreaterEqual(len(set(lines)), 5)
                 if name not in ("garden.LEAVES_OWNER", "year.MINE", "nudges.MORNINGS"):
                     self.assertGreaterEqual(sum(not feelings.WHOSE.search(each) for each in lines), 5)
+
+    def test_to_think_is_not_serious(self):
+        for text, serious in (("what do you think about soup", False), ("a funny thing happened", False), ("am I too thin", True), ("I want to be thinner", True)):
+            self.assertEqual(feelings.is_serious(text), serious, text)
 
     def test_two_friends_do_not_hear_the_same_line(self):
         lines = ("one", "two", "three", "for {owner}")
@@ -267,6 +272,9 @@ class BotTests(Here):
         self.bot._connection.user = SimpleNamespace(id=SELF)
         self.asked, self.sent, self.typed, self.says, self.press = [], [], 0, "Hello.", True
         self.bot.knocks.welcomed, self.told = {FRIEND, OTHER}, []
+        for patch in (mock.patch.object(crowd, "FEW", 10**6), mock.patch.object(play.Day, "SAVES", 0)):  # here everything happens within a second
+            patch.start()
+            self.addCleanup(patch.stop)
         self.quiet = mock.patch.object(firsts, "MONTHS", ())  # the other tests are the same in January
         self.quiet.start()
         self.addCleanup(mock.patch.stopall)
@@ -1399,6 +1407,7 @@ class BotTests(Here):
         said = self.say("Sakura, hello", FRIEND, guild=guild)
         self.assertIn("small promise", said[1])
         self.assertEqual(len(said), 2, "one thing at a time")
+        self.assertIn("📮", self.say("Sakura, hello", FRIEND, guild=guild)[1], "they were away for eleven days")
         said = self.say("Sakura, hello", FRIEND, guild=guild)
         self.assertIn("our word for 2027: **tea**", said[1].lower())
         self.assertEqual(len(self.say("Sakura, hello", FRIEND, guild=guild)), 1, "once")
@@ -2575,6 +2584,8 @@ class BotTests(Here):
         self.assertEqual(len(self.say("Sakura, what is tea?", FRIEND, guild=guild)), 1, "not before a week is over")
         self.january(first + timedelta(days=8))
         self.assertEqual(len(self.say("what is tea?", FRIEND, guild=guild)), 0, "she was not called")
+        self.bot.comes_in(FRIEND)
+        self.bot.back.clear()  # no postcard now
         self.assertEqual(len(self.say("Sakura, what is tea?", FRIEND, guild=SimpleNamespace(id=8))), 1, "another server")
         said = self.say("Sakura, what is tea?", FRIEND, guild=guild)
         self.assertIn("How is it going", said[1])
@@ -2630,9 +2641,10 @@ class BotTests(Here):
         self.assertEqual(kept.kept, {}, "who does not come is not waited for for ever")
 
     def test_a_reminder_that_falls_due_while_discord_takes_its_time(self):
-        now, bot, sent = time.time(), self.bot, []  # below, a busy computer gets 0.6 seconds until its first look
+        gc.collect()  # else a full collection falls into this test, and takes most of the 50 ms
+        now, bot, sent = time.time(), self.bot, []
         bot.pings.add(now + 0.05, "tea", 0, [OWNER])
-        bot.assistant = SimpleNamespace(thread=None, reminders=lambda: [each for each in (("a", now + 0.6, "calendar tea"),) if time.time() < each[1]], close=lambda: None)
+        bot.assistant = SimpleNamespace(thread=None, reminders=lambda: [each for each in (("a", now + 0.05, "calendar tea"),) if time.time() < each[1]], close=lambda: None)
         bot.places.change("reminders", True)
 
         async def told(text, **more):
@@ -2644,7 +2656,7 @@ class BotTests(Here):
             bot.wait_until_ready = ready.wait
             bot.anywhere.tree.sync = synced.wait  # Discord lets the commands wait for ever
             await asyncio.wait_for(bot.setup_hook(), 1)
-            await asyncio.sleep(0.8)
+            await asyncio.sleep(0.2)
             self.assertEqual(sent, [], "nobody is there yet")
             ready.set()
             await asyncio.sleep(0.3)
@@ -3886,6 +3898,166 @@ class BotTests(Here):
             self.assertIn("It blooms", said := self.in_garden("water the tree")[0])
             self.assertIn("🟩🟩", said, "it has changed")
 
+    HALF_WORDS = (" ", "\n", "\t", ".", "…", '"', "“", "'", "(", "[", "> ", "🌸", "<@123456789012345678> ", "<@", "*", "`", "|", "-", "?!", "\u200b", "[a](", "wat ", "a ", "a", "A", "1 ", "of the ", "is it ", "what is ", "it s ", "you are ", "he is so ", "i like ", "for the jar: ", "sakura ", "new year ", "in 5 minutes ", "1 day before ", "a.b ", "x=", "our poem ", "find my ")
+
+    def test_no_message_keeps_her_busy(self):
+        """Four thousand signs of anything. All that happens before a model is asked takes some ten milliseconds each, and the limit is wide."""
+        self.knows("[wikipedia: Cat]\nCats purr.")
+        self.bot.asked.take = lambda *_: True
+        self.says, slow = "Fine.", {}
+        for each in self.HALF_WORDS:
+            for before, after in (("sakura ", ""), ("sakura ", "x\x01"), ("sakura why x ", "?")):
+                text = before + (each * 4000)[:4000 - len(before) - len(after)] + after
+                self.bot.lately.sad.clear()
+                gc.collect()
+                began = time.process_time()
+                self.say(text, FRIEND, guild=SimpleNamespace(id=9, name="Garden", get_member=lambda who: None))
+                self.bot.without_me(text)
+                guard.without_addresses(text)
+                reminders.moment(text.removeprefix("sakura "), datetime(2027, 1, 5))
+                slow[before, each, after] = time.process_time() - began
+        self.assertLess(max(slow.values()), 0.3, max(slow, key=slow.get))
+        self.assertLess(sorted(slow.values())[len(slow) // 2], 0.1)
+
+    def test_the_library_gets_a_short_question(self):
+        short, most = self.talking.short_question, self.talking.LONGEST_SEARCH
+        self.assertEqual(short("why do cats purr?"), "why do cats purr?")
+        self.assertEqual(short("what is " + "of " * 1300 + "?"), "what is of ?", "that was two seconds of searching")
+        story = "My aunt had a cat. " * 40
+        self.assertEqual(short(f"{story}Why do cats purr? Thank you."), "Why do cats purr?")
+        for text in ("a" * 4000, "ab cd " * 700, story, "🌸" * 4000, "\n" * 3999 + "x", "why " + "in the of on " * 400 + "?"):
+            self.assertTrue(0 < len(short(text)) <= most, text[:20])
+
+    def flood(self, jobs, answers=0.02):
+        """Many write at the same moment. `jobs`: seconds, who, text, and what happens to the message then. The order in which the model was asked, and what was said to whom."""
+        self.knows("[wikipedia: Cat]\nCats purr.")
+        asked, said, bot = [], [], self.bot
+
+        async def model(wanted):
+            asked.append((crowd.ASKING.get(), wanted["messages"][-1]["content"]))
+            await asyncio.sleep(answers)
+            return 200, json.dumps({"choices": [{"message": {"content": "A fine thing."}}]})
+
+        async def one(number, after, who, text, then):
+            async def send(words=None, **_more):
+                said.append((who, number, words))
+                return SimpleNamespace(edit=send, delete=mock.AsyncMock())
+
+            place = SimpleNamespace(id=5, send=send, typing=self.nothing_happens)
+            author = SimpleNamespace(id=who, bot=False, display_name=f"name{who % 10}", name="n")
+            message = SimpleNamespace(author=author, webhook_id=None, content=f"Sakura, {text}", guild=SimpleNamespace(id=9, name="Garden", get_member=lambda _: None), mentions=[], reference=None, channel=place, reply=send, id=number, attachments=[])
+            await asyncio.sleep(after)
+            answer = asyncio.create_task(bot.on_message(message))
+            if then:
+                await asyncio.sleep(answers / 4)
+                await then(message)
+            await answer
+
+        async def all_of_them():
+            await asyncio.wait_for(asyncio.gather(*(one(number, *job) for number, job in enumerate(jobs, 1))), 20)
+
+        with mock.patch.object(bot, "ask_model", type(bot).ask_model.__get__(bot)), mock.patch.object(bot, "when_it_is_there", model):
+            asyncio.run(all_of_them())
+        self.assertEqual((bot.lines, dict(bot.rush.open), bot.rota.queue, bot.rota.busy, bot.rota.owner), ({}, {}, [], False, 0), "nothing is left over")
+        return asked, said
+
+    def test_a_flood(self):
+        self.bot.allowlist.approve(OTHER)
+        third, writes, real = 100000000000000004, [], brain.write_json
+        self.bot.allowlist.approve(third)
+        self.bot.knocks.welcomed |= {third}
+        jobs = [(number / 1000, who, f"what is a cat number {number}?", None) for number in range(20) for who in (FRIEND, OTHER, third)]
+        jobs.append((0.03, OWNER, "what is a good name for a boat?", None))
+        self.bot.back = {who: time.time() for who in (FRIEND, OTHER, third)}
+        with mock.patch.object(crowd, "FEW", 5), mock.patch.object(play.Day, "SAVES", 5.0), mock.patch.object(play, "write_json", lambda path, value: (writes.append(path.name), real(path, value))):
+            asked, said = self.flood(jobs)
+        order = [who for who, _text in asked]
+        self.assertLessEqual(order.index(OWNER), 3, "the owner waits for the one answer that has begun")
+        self.assertEqual(sorted([who for who in order if who != OWNER][:3]), sorted((FRIEND, OTHER, third)), "each of them has a turn before anybody has a second one")
+        for who in (FRIEND, OTHER, third):
+            self.assertEqual(order.count(who), crowd.AT_ONCE)
+            self.assertFalse(any("📮" in words for whom, _number, words in said if whom == who))
+            brakes = [words for whom, _number, words in said if whom == who and words in {each.format(who=f"name{who % 10}") for each in (*crowd.SLOWER, *crowd.STILL)}]
+            self.assertEqual(len(brakes), 1, "said once, and then she is quiet")
+        self.assertLess(writes.count("day.json"), 4)
+        self.assertGreater(len(self.bot.day.seen), 8)
+        self.bot.day.save()
+        self.assertEqual(len(play.Day(self.folder / "day.json").seen), len(self.bot.day.seen), "nothing is lost")
+
+    def test_who_is_in_need_is_heard_in_a_flood(self):
+        with mock.patch.object(crowd, "FEW", 5):
+            _asked, said = self.flood([(number / 1000, FRIEND, "lol", None) for number in range(12)] + [(0.05, FRIEND, "i want to kill myself", None)])
+        self.assertIn(play.HELD, [words for _who, number, words in said if number == 13])
+
+    def test_deleted_and_edited_while_it_waits(self):
+        async def delete(message):
+            await self.bot.on_raw_message_delete(SimpleNamespace(message_id=message.id))
+
+        async def edit(message):
+            message.content = "Sakura, water the tree"
+
+        asked, said = self.flood([(0, FRIEND, "what is a cat?", None), (0.001, FRIEND, "what is a dog?", delete), (0.002, FRIEND, "what is a cow?", edit), (0, OTHER, "x", None)])
+        self.assertEqual(len(asked), 1)
+        self.assertEqual([number for _who, number, _words in said], [1, 3])
+        self.assertIn("Our cherry tree", said[1][2])
+        _asked, said = self.flood([(0, FRIEND, "what is a cat?", delete), (0, OWNER, "what is a dog?", delete)])
+        self.assertEqual([who for who, *_ in said], [OWNER], "what the owner asks is answered in any case")
+
+    def test_the_rota_forgets_nobody(self):
+        async def run():
+            rota, order = crowd.Rota(), []
+
+            async def work(who, name, is_owner=False):
+                async with rota.turn(who, is_owner):
+                    order.append(name)
+                    await asyncio.sleep(0.01)
+
+            first = [asyncio.create_task(work(1, "a1"))]
+            await asyncio.sleep(0)
+            first += [asyncio.create_task(work(who, name)) for who, name in ((1, "a2"), (1, "a3"), (2, "b1"), (3, "c1"), (2, "b2"))]
+            await asyncio.sleep(0.002)
+            first[2].cancel()
+            first.append(asyncio.create_task(work(9, "owner", True)))
+            await asyncio.gather(*first, return_exceptions=True)
+            rota.hold()
+            with mock.patch.object(crowd, "WAITS", 0.01), self.assertRaises(brain.ModelError):
+                await work(1, "never")
+            rota.release()
+            await asyncio.wait_for(work(1, "again"), 1)
+            return order, rota.queue, rota.busy
+
+        self.assertEqual(asyncio.run(run()), (["a1", "owner", "b1", "c1", "a2", "b2", "again"], [], False))
+
+    def test_a_postcard_for_who_comes_back(self):
+        card = lambda text, who=FRIEND: [each for each in self.in_garden(text, who) if "📮" in each]
+        self.january(datetime(2027, 2, 1, 12))
+        self.knows("[wikipedia: Cat]\nCats purr.")
+        self.assertEqual(card("hello"), [], "the first time she knows of no week")
+        self.bot.friends.likes_now(FRIEND, "baking")
+        self.january(datetime(2027, 2, 7, 12))
+        self.assertEqual(card("hello"), [], "six days")
+        self.january(datetime(2027, 2, 14, 12))
+        self.new_bot()
+        self.bot.knocks.welcomed = {FRIEND, OTHER}
+        self.assertEqual(card("my grandma died"), [], "not now")
+        self.bot.lately.sad.clear()
+        [said] = card("thanks")
+        self.assertIn("Do you still like baking?", said)
+        self.assertTrue(any(each in said for each in gnome.POSTCARDS))
+        self.assertEqual(card("hello"), [], "once")
+        self.january(datetime(2027, 3, 1, 12))
+        self.bot.comes_in(FRIEND)  # with a button
+        self.in_garden("no more tips", OWNER)
+        self.assertEqual(card("hello"), [])
+        self.in_garden("forget me")
+        self.assertNotIn(str(FRIEND), json.dumps(self.bot.friends.seen))
+        self.assertNotIn(FRIEND, self.bot.back)
+        for who in (FRIEND, OTHER):
+            self.bot.friends.leave(who)
+        self.assertEqual(json.loads((self.folder / "friends.json").read_text())["seen"], {})
+        self.in_garden("hello", OWNER)
+        self.assertEqual(self.bot.friends.seen, {}, "the owner is not counted")
+
     def test_noughts_and_crosses(self):
         guild = SimpleNamespace(id=9)
         self.assertIn("takes two", self.say("noughts and crosses", FRIEND)[0])
@@ -4045,6 +4217,7 @@ class BotTests(Here):
         bot.poems.add(70, verses, 12, "it left its shoes outside", now)
         ring = bot.pings.add(now - 5, "stretch", 0, [OWNER])
         bot.pings.done(ring, datetime.now(), nag=True)
+        bot.comes_in(FRIEND)
         together = bot.anywhere.together
         together.offered["ab12cd34"] = (9, FRIEND, "call grandma")
         bot.day.keep()

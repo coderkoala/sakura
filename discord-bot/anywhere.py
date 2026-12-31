@@ -19,6 +19,7 @@ from typing import Any
 import discord
 from discord import app_commands
 
+import crowd
 import drawing
 import duel
 import guard
@@ -388,6 +389,7 @@ class Anywhere:
         return interaction.user.id == self.bot.settings.owner
 
     async def only_owner(self, interaction: discord.Interaction) -> bool:
+        crowd.ASKING.set(interaction.user.id)
         if self.is_owner(interaction):
             return True
         await whisper(interaction, f"Only {self.bot.settings.owner_name if self.bot.allowlist.allows(interaction.user.id) else 'my person'} can do that. 😌")
@@ -407,7 +409,9 @@ class Anywhere:
 
     async def is_known(self, interaction: discord.Interaction) -> bool:
         """The owner and approved friends."""
+        crowd.ASKING.set(interaction.user.id)
         if self.bot.allowlist.allows(interaction.user.id):
+            self.bot.comes_in(interaction.user.id)
             return True
         await whisper(interaction, "I am only for my person and the people they trust. 😌")
         await self.bot.knocked(interaction.user, interaction.guild or interaction.guild_id, interaction.channel_id)
@@ -590,7 +594,7 @@ class Anywhere:
         # What only one person sees must not come back in an answer that everybody sees.
         channel = -interaction.user.id if hidden else interaction.channel_id
         place = SimpleNamespace(channel=SimpleNamespace(id=channel), guild=interaction.guild_id or interaction.channel_id, author=interaction.user)
-        async with bot.turns[channel]:
+        async with bot.turn_of(channel, interaction.user.id):
             answer, gif = await self.or_excuse(bot.talk(place, text, mine))
         if not hidden:  # the question is not shown otherwise
             bot.saw_talk((interaction.guild_id, interaction.channel_id), interaction.user, text, answer)

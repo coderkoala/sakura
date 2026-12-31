@@ -34,6 +34,19 @@ NUMBERS = {1: "", 2: " (twice)"}
 HIDDEN = ("Somebody is whistling and walking away, as if nothing had happened.", "I looked at the ceiling the whole time.", "There was giggling. I will not say whose.")
 SIGHS = ("I have to say all of it. It is in his contract.", "I am short of breath, and he is short.", "He corrects me when I leave something out.")
 
+AWAY = 7  # days after which a friend finds a postcard
+POSTCARDS = (
+    "I set out to look for you, and I have come as far as the letterbox. The view is excellent.",
+    "I am on holiday behind the watering can. The sea is smaller than in the brochure, and has a handle.",
+    "The snail and I are sharing a taxi. She is the taxi. We expect to be with you in April.",
+    "I told everybody that you are on a secret mission. If somebody asks: it was a success, and there was cheese.",
+    "I have kept your place in the grass warm. Then it rained, and I have kept it wet. With devotion.",
+    "I wanted to send you a stone. The stone did not want to go. We are both here now, waving.",
+    "A frog has asked for your autograph. I signed for you. You now own a third of a pond.",
+    "I practised saying hello to you in front of a mirror. It was a puddle. A duck answered. It went well.",
+    "The weather is grass. The food is also grass. I miss you, and biscuits.",
+    "I counted the days without you on my fingers, and then on my boots. After that I asked a hedgehog.",
+)
 
 def sound(place: str, one: dict[str, Any]) -> bool:
     return bool(int(place)) and all(isinstance(one[each], int) and one[each] >= 0 for each in ("round", "finds", "hider", "finder")) and one["at"] >= 0 and (one["spot"] is None or 0 <= one["spot"] < len(SPOTS)) and isinstance(one["note"], str) \

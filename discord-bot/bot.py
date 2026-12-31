@@ -9,7 +9,7 @@ import os
 import re
 import sys
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,7 @@ import box
 import capsule
 import cards
 import crosses
+import crowd
 import daily
 import feelings
 import firsts
@@ -105,6 +106,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         self.museum = museum.Museum(folder / "museum.json")
         self.crosses = crosses.Crosses(folder / "crosses.json")
         self.poems = poem.Poems(folder / "poems.json")
+        self.back: dict[int, float] = {}  # friends who came back after a week, and when
         self.tree_seen: dict[int, float] = {}  # when the whole tree was last shown in a channel
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
@@ -119,8 +121,10 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         self.due, self.clockwork, self.telling = Due(), None, None
         self.shared: dict[int, str] = {}  # the bill that somebody split last, for "and if only 6 pay?"
         self.last: dict[int, str] = {}  # what was said last in each channel, for "say it as a voice message"
-        self.lines: dict[int, Waiting] = {}  # what she says in each channel while an answer takes long
-        self.turns: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self.lines: dict[Any, Waiting] = {}  # what she says to somebody in a channel while an answer takes long
+        self.turns: defaultdict[Any, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self.rota, self.rush = crowd.Rota(), crowd.Rush()
+        self.deleted: deque[int] = deque(maxlen=200)  # messages that somebody took back: nobody waits for an answer to them
         self.waiting: dict[int, asyncio.Future[bool]] = {}  # channels where something waits for the owner's yes
         self.http_session: aiohttp.ClientSession | None = None
         self.assistant: sakura_side.Assistant | None = None
@@ -170,6 +174,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             self.assistant.close()
         if self.http_session is not None:
             await self.http_session.close()
+        self.day.save()
         await super().close()
 
     async def on_ready(self) -> None:
@@ -201,10 +206,15 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             if message.guild is None or self.is_called(message):  # whoever writes to her directly means her
                 await self.knocked(message.author, message.guild, message.channel.id)
             return
+        crowd.ASKING.set(message.author.id)
         try:
+            if message.author.id != self.settings.owner and await self.is_for_me(message):
+                self.comes_in(message.author.id)  # before the answer: "forget me" deletes that as well
             await self.hear(message)
+            if self.rush.is_slowed(message.author.id):
+                return
             games = self.anywhere.together
-            await games.ask_kindly(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
+            await games.ask_kindly(message) or await self.postcard(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
         except discord.Forbidden as exc:
             log.warning("I may not write there: %s", exc)
             await self.not_allowed(message)
@@ -215,8 +225,18 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             with contextlib.suppress(discord.HTTPException):
                 await self.reply(message, "Something went wrong inside me, and it was not you. Try it once more.")
 
-    async def hear(self, message: discord.Message) -> None:
-        """What is meant for her, by somebody she knows."""
+    def turn_of(self, channel: int, who: int) -> asyncio.Lock:
+        """The answers to one friend come in their order, and nobody waits for those of somebody else."""
+        return self.turns[channel if who == self.settings.owner else (channel, who)]
+
+    async def on_raw_message_delete(self, gone: Any) -> None:
+        self.deleted.append(gone.message_id)
+
+    async def on_raw_bulk_message_delete(self, gone: Any) -> None:
+        self.deleted.extend(gone.message_ids)
+
+    async def hear(self, message: discord.Message, again: bool = False) -> None:
+        """What is meant for her, by somebody she knows. `again`: they have edited it while it waited."""
         if await self.anywhere.together.replied(message):
             return
         if message.author.id == self.settings.owner:
@@ -233,12 +253,16 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
                 return
         elif not await self.is_for_me(message):
             return
+        elif not again and self.rush.too_fast(message.author.id, time.monotonic()) and not play.HEAVY.search(message.content):
+            if self.rush.tell(message.author.id, "fast"):
+                await self.reply(message, play.pick(crowd.SLOWER).format(who=guard.name(message.author.display_name)))
+            return
         elif self.focus is not None:
             await self.reply(message, play.HELD if play.HEAVY.search(message.content) else self.door())
             return
         if message.author.id != self.settings.owner and self.knocks.welcome(message.author.id):
             await self.reply(message, self.welcome(message.author))
-            if play.GREETS.fullmatch(self.without_me(message.content)):
+            if len(said := self.without_me(message.content)) < 200 and play.GREETS.fullmatch(said):
                 return
         for means in self.meanings():
             if await means(message):
@@ -557,7 +581,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
                 self.leave_games(who)
-            await self.reply(message, "Done. I have forgotten what you like and what you gave to my games: wishes, promises, excuses, good moments, letters, names. What stays: your scores, your title, the lines in our stories and poems without your name, and for a day my notes. The newspaper leaves you out until you say \"Sakura, put me back in the newspaper\". 🌸" if leaves else "Welcome back to the front page. 📰")
+            await self.reply(message, "Done. I have forgotten what you like, when you were here, and what you gave to my games: wishes, promises, excuses, good moments, letters, names. What stays: your scores, your title, the lines in our stories and poems without your name, and for a day my notes. The newspaper leaves you out until you say \"Sakura, put me back in the newspaper\". 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -635,6 +659,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
 
     def leave_games(self, who: int) -> None:
         """What somebody put into the games goes, in every server."""
+        self.back.pop(who, None)
         for each in (self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.lately):
             each.leave(who)
 

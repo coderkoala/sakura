@@ -50,8 +50,8 @@ GAMES_THERE = """**What we can play:** 🌸
 -# Say my name first, in a server: most of it is made for several people"""
 WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
 BORED = ("There is an island that nobody has a map of yet. Say \"Sakura, the island\", and put on good shoes. 🥾", "I know somebody who is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Bored? Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Then ask me something that nobody has asked today: \"Sakura, would a penguin make a good butler?\"", "Bored is only curious without a question. Try \"Sakura, why do cats purr?\", or challenge somebody: `/duel @friend`. ⚔️")
-PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.
-Discord sees every message, and so does everybody in this channel. The words of a question may go to a search engine, without your name. "Sakura, forget me" deletes what you gave to my games and what you like. Scores stay, and lines in our stories and poems, without your name. 🌸"""
+PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, the last day you were here, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.
+Discord sees every message, and so does everybody in this channel. The words of a question may go to a search engine, without your name. "Sakura, forget me" deletes that. Scores stay, and lines in our stories and poems, without your name. 🌸"""
 RUDE = ("Ouch. That one flew past me and hit the tree. 🌳 Was my answer bad? Say it in other words, and I try again.", "I have thorns as well, but I keep them for Mondays. 🌸 What did you need?", "Noted in pencil, so that it can be rubbed out. Shall we begin again? 🌸", "I have heard worse from a teapot, and we are friends now. What went wrong? 🫖", "Fair, on a bad day. Tell me what you wanted to know, and I look once more. 🌸")
 MESSENGER = ("I carry no messages: I would add petals, and nobody would understand a word. Write to {owner} yourself. 🌸",)
 KEEPS_NOTHING = ("Reminders and notes I only keep for {owner}. But tell me what you like, \"Sakura, I like …\", and that I remember. 🌸",)
@@ -438,9 +438,10 @@ class Day:
     """What she saw in servers in the last 24 hours, the petals she gave, and whether she guards the door. Written down, so that a restart forgets nothing; what is older is taken out of the file too."""
 
     MOST, LASTS, ON_A_PAGE = 60, 86400, 5
+    SAVES = 5.0  # seconds between two notes on the disk, also when twenty messages come at once
 
     def __init__(self, path: Path | None = None):
-        self.path = path
+        self.path, self.unsaved, self.wrote = path, False, float("-inf")
         kept = read_games(path, sound_day) if path else {}
         self.seen: deque[tuple[float, Any, str, dict[int, str], str]] = deque(((at, where, what, {int(who): name for who, name in people.items()}, more) for at, where, what, people, more in kept.get("seen", ())), maxlen=self.MOST)
         self.petals: dict[str, dict[str, Any]] = kept.get("petals", {})
@@ -454,6 +455,7 @@ class Day:
             self.tidy(time.time())
 
     def keep(self) -> None:
+        self.unsaved, self.wrote = False, time.monotonic()
         if self.path:
             write_json(self.path, {"seen": list(self.seen), "petals": self.petals, "pairs": self.pairs, "door": self.door, "thinking": self.thinking, "turned": self.turned})
 
@@ -464,6 +466,7 @@ class Day:
         if len(seen) < len(self.seen) or len(petals) < len(self.petals) or len(pairs) < len(self.pairs):
             self.seen, self.petals, self.pairs = deque(seen, maxlen=self.MOST), petals, pairs
             self.keep()
+        self.save(self.SAVES)
 
     def clear(self) -> None:
         self.seen.clear()
@@ -480,7 +483,13 @@ class Day:
     def add(self, now: float, channel: Any, what: str, who: dict[int, str], more: str = "") -> None:
         """A whole sentence, the people in it (number and name), and what else she remembers of it when somebody asks."""
         self.seen.append((now, channel, " ".join(what.split())[:300], who, " ".join(more.split())[:700]))
-        self.keep()
+        self.unsaved = True
+        self.save(self.SAVES)
+
+    def save(self, pause: float = 0) -> None:
+        """Writes down what is new, unless that was done less than `pause` seconds ago. Then the clock does it soon."""
+        if self.unsaved and time.monotonic() - self.wrote >= pause:
+            self.keep()
 
     def petal(self, who: int, now: float, mine: bool) -> str:
         """One prophecy a day for each person, or none when they have one."""
@@ -552,6 +561,8 @@ def sound(name: str, kept: dict[str, Any]) -> bool:
         return all(int(who) and many > 0 for each in kept.values() for who, many in each.items())
     if name == "titles":
         return all(int(who) and isinstance(each["title"] + each["why"] + each["joke"], str) and each["at"] > 0 for who, each in kept.items())
+    if name == "seen":
+        return all(int(who) and date.fromisoformat(day) for who, day in kept.items())
     return all(int(who) and all(isinstance(fact, str) for fact in facts) for who, facts in kept.items())
 
 
@@ -567,9 +578,10 @@ class Friends:
         self.counts: dict[str, dict[str, int]] = kept.get("counts") or {}
         self.titles: dict[str, dict[str, Any]] = kept.get("titles") or {}
         self.likes: dict[str, list[str]] = kept.get("likes") or {}  # one thing, in their own words
+        self.seen: dict[str, str] = kept.get("seen") or {}  # the last day on which each of them was here
 
     def keep(self) -> None:
-        write_json(self.path, {"facts": self.facts, "counts": self.counts, "titles": self.titles, "likes": self.likes})
+        write_json(self.path, {"facts": self.facts, "counts": self.counts, "titles": self.titles, "likes": self.likes, "seen": self.seen})
 
     def likes_now(self, who: int, thing: str) -> bool:
         """False when she knew it."""
@@ -583,9 +595,18 @@ class Friends:
         return next(iter(self.likes.get(str(who), ())), "")
 
     def leave(self, who: int) -> None:
-        """What they told her themselves."""
-        if self.likes.pop(str(who), None):
+        """What they told her themselves, and when they were here."""
+        if [kept.pop(str(who), None) for kept in (self.likes, self.seen)] != [None] * 2:
             self.keep()
+
+    def comes(self, who: int, today: date) -> int:
+        """They are here. How many days they were away; written down once a day."""
+        last = self.seen.get(str(who))
+        if last == today.isoformat():
+            return 0
+        self.seen = {**self.seen, str(who): today.isoformat()}
+        self.keep()
+        return max(0, (today - date.fromisoformat(last)).days) if last else 0
 
     def learn(self, who: int, fact: str) -> None:
         kept = self.facts.setdefault(str(who), [])
@@ -616,6 +637,7 @@ class Friends:
     def forget(self, who: int) -> bool:
         """The facts, the title and its joke. What was won stays won."""
         gone = [kept.pop(str(who), None) for kept in (self.facts, self.titles, self.likes)] != [None] * 3
+        self.seen.pop(str(who), None)
         self.keep()
         return gone
 

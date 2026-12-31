@@ -18,6 +18,7 @@ from typing import Any
 import aiohttp
 import discord
 
+import crowd
 import drawing
 import feelings
 import guard
@@ -33,6 +34,7 @@ MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server 
 SAYS_WAIT = 8.0  # seconds until she says that it takes longer
 MOMENT = ("One moment, I am still writing. It gets better towards the end. ✍️", "One moment, I am thinking with all my petals. 🌸", "One moment, I am arguing with a comma, and it is winning. ✍️", "One moment. Good things take a while, and I am making one. ⏳", "One moment, I have ink up to the elbows. ✍️")
 MOMENT_PLAIN = ("One moment, I am here.", "One moment. I am taking my time for this.")
+LONGEST_SEARCH = 300  # letters that the library gets of a question
 MOST_SOUND = 20_000_000  # bytes of a voice message
 IF_ONLY = re.compile(r"\W*(?:(?:and|or|but|so) )?(?:what )?(?:if|with|when)(?: we are| there are| it is|'s)?(?: only| just)? (?P<people>\d{1,2})(?: of us| people| friends| persons)*(?: pay| share| split(?: it)?| come| are here)?\W*", re.I)
 ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
@@ -46,6 +48,16 @@ ABOUT_ME = re.compile(r"\W*(?:so )?what (?:do|did) (?:you|u) (?:know|remember|ha
 KNOWN_MORE = " What {owner} says about people I do not pass on, and \"who can see what I write?\" tells you the rest."
 ASKS_AFTER = ("Hello, {who}. 🌸 Anything new about {thing}?", "{who}! I have been good, so tell me something about {thing}.", "Oh, {who}. I was just thinking that nobody here has mentioned {thing} today.")
 SETS = {"repair": "iFixit guide", "wikipedia": "Wikipedia", "medicine": "Wikipedia on medicine", "travel": "Wikivoyage"}
+
+
+def short_question(question: str) -> str:
+    """What the library searches for. Of a long message only the last sentence that asks, or its beginning: four thousand letters kept it busy for two seconds."""
+    question = re.sub(r"\b(\w+)(?:\W+\1\b)+", r"\1", question, flags=re.I)  # "of of of" finds nothing, and slowly
+    if len(question) <= LONGEST_SEARCH:
+        return question
+    asks = [each for each in re.split(r"(?<=[.!?\n])", question) if each.endswith("?") and len(each) > 1]
+    part = (asks[-1].strip() if asks else question)[: LONGEST_SEARCH + 1]
+    return part if len(part) <= LONGEST_SEARCH else part.rpartition(" ")[0] or part[:-1]
 
 
 def in_book_words(question: str) -> str:
@@ -126,12 +138,27 @@ class Talking:
             await self.reply(message, quick + self.a_hint(message, question, quick))  # first the answer, then the notes: writing them down takes longer than finding it
             self.saw_talk((message.guild, message.channel.id), message.author, question, quick)
             return
+        who = message.author.id
+        if not mine and self.rush.open[who] >= crowd.AT_ONCE and not play.HEAVY.search(question):
+            if self.rush.tell(who, "many"):
+                await self.reply(message, play.pick(crowd.STILL).format(who=guard.name(message.author.display_name)))
+            return
         if not mine and not self.asked.take(message.author.id, now := time.time()):
             await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(message.author.id, now)))
             return
-        async with message.channel.typing(), self.turns[message.channel.id]:  # one after the other, or the answers get mixed up; who waits sees that she has heard them
-            if not self.allowlist.allows(message.author.id):  # revoked while waiting
-                return
+        with self.rush.one_more(who):
+            edited = await self.in_turn(message, question, mine, called, aloud)
+        if edited:
+            await self.hear(message, again=True)
+
+    async def in_turn(self, message: discord.Message, question: str, mine: bool, called: bool, aloud: bool) -> bool:
+        """The answer, when it is their turn. True when a friend has edited the message meanwhile: then it is another question."""
+        asked = message.content
+        async with message.channel.typing(), self.turn_of(message.channel.id, message.author.id):  # one after the other, or the answers get mixed up; who waits sees that she has heard them
+            if not self.allowlist.allows(message.author.id) or self.taken_back(message):  # revoked or deleted while waiting
+                return False
+            if not mine and message.content != asked:
+                return True
             gif, files, line = "", [], None
             try:
                 if mine and not question and (heard := await self.listen(message)):
@@ -140,13 +167,13 @@ class Talking:
                 if question:
                     key = message.channel.id, message.author.id
                     plain = key in self.lately.sad or feelings.is_sad(question) or feelings.is_serious(question)
-                    self.lines[message.channel.id] = Waiting(message.channel.send, MOMENT_PLAIN if plain else drawing.PAINTS if drawing.asked(question) else MOMENT)
+                    self.lines[key] = Waiting(message.channel.send, MOMENT_PLAIN if plain else drawing.PAINTS if drawing.asked(question) else MOMENT)
                     try:
                         answer, gif, files = await self.answer(message, question, mine, aloud)
                     except BaseException:
-                        await self.lines.pop(message.channel.id).gone()
+                        await self.lines.pop(key).gone()
                         raise
-                    waited = self.lines.pop(message.channel.id)
+                    waited = self.lines.pop(key)
                     if answer and not aloud:
                         line = await waited.end()
                     else:
@@ -156,7 +183,7 @@ class Talking:
                 elif aloud and message.channel.id in self.last:
                     answer = self.last[message.channel.id]
                 elif not called:
-                    return  # a picture for the others
+                    return False  # a picture for the others
                 else:
                     aloud, answer = False, "I have said nothing yet that I could say again. Ask me something, with \"vm\"." if aloud else f"Yes? I can read text{', and hear your voice messages' if mine else ', but I cannot see pictures or hear voice messages'}."
                 self.last[message.channel.id] = answer
@@ -170,12 +197,22 @@ class Talking:
             except ModelError as exc:
                 log.warning("No answer from the language model: %s", exc)
                 await self.reply(message, "The language model does not answer right now. Try again in a while." if mine else "My head does not answer right now. Try again in a few minutes.")
-                return
+                return False
+            if self.taken_back(message):
+                if line is not None:
+                    with contextlib.suppress(discord.HTTPException):
+                        await line.delete()
+                return False
             await self.hand_over(message, answer + (self.a_hint(message, question, answer) if called and not aloud and not files and not (mine and self.has_all_of_her(message)) else ""), line)
             if gif:
                 await (message.channel.send(gif) if answer else self.reply(message, gif))
             for each in files:
                 await message.channel.send(file=discord.File(each))
+            return False
+
+    def taken_back(self, message: discord.Message) -> bool:
+        """A friend has deleted the question, so nobody waits for the answer. What the owner asks is always answered."""
+        return getattr(message, "id", 0) in self.deleted and message.author.id != self.settings.owner
 
     async def hand_over(self, message: discord.Message, answer: str, line: Any = None) -> None:
         """An answer of any length. A long program comes as a file, or in pieces where files are not allowed. `line`: what she said while they waited, and the answer takes its place."""
@@ -205,11 +242,12 @@ class Talking:
 
     async def ask_after_the_line(self, message: discord.Message, ask: Callable[[str], Any], card: str) -> Any:
         """A question to the owner stands last, so the line goes first. What comes after a yes can take long again."""
-        if waited := self.lines.get(message.channel.id):
+        key = message.channel.id, message.author.id
+        if waited := self.lines.get(key):
             await waited.gone()
         said = await ask(card)
         if waited:
-            self.lines[message.channel.id] = Waiting(message.channel.send, waited.lines)
+            self.lines[key] = Waiting(message.channel.send, waited.lines)
         return said
 
     async def reply(self, message: discord.Message, text: str, **more: Any) -> None:
@@ -219,7 +257,8 @@ class Talking:
         except discord.HTTPException as exc:
             if exc.status not in (400, 404):
                 raise
-            await message.channel.send(text, **more)
+            if not self.taken_back(message):
+                await message.channel.send(text, **more)
 
     async def not_allowed(self, message: discord.Message) -> None:
         """Somebody called her where she may not write. The owner hears of it, once a day for each channel."""
@@ -295,12 +334,20 @@ class Talking:
         assert self.assistant is not None
         loop = asyncio.get_running_loop()
 
+        async def pause(card: str) -> bool:
+            self.rota.release()  # until the owner has said yes or no, the friends may go on
+            try:
+                return await ask(card)
+            finally:
+                self.rota.hold()
+
         def approve(card: str) -> bool:
-            return asyncio.run_coroutine_threadsafe(ask(card), loop).result()
+            return asyncio.run_coroutine_threadsafe(pause(card), loop).result()
 
         def refuse(card: str) -> None:
             asyncio.run_coroutine_threadsafe(tell(card), loop).result()
 
+        self.rota.hold()
         try:
             said = await loop.run_in_executor(self.assistant.thread, work, approve, refuse)
             return said if said.text else sakura_side.Said("Done.", said.pictures)
@@ -309,6 +356,8 @@ class Talking:
         except Exception as exc:  # a fault in Sakura must not end the bot
             log.exception("Sakura failed")
             return sakura_side.Said(f"Something went wrong inside me ({type(exc).__name__}). The reason is in the terminal.")
+        finally:
+            self.rota.release()
 
     def at_once(self, author: Any, question: str, before: str = "", channel: int = 0) -> str:
         """What a friend hears without a model and without a book. It counts for nothing in their hour."""
@@ -340,7 +389,7 @@ class Talking:
             return said
         if ABOUT_ME.fullmatch(question):
             return self.known_of(author.id)
-        if not sad and play.GREETS.fullmatch(question) and len(question) < 30 and (thing := self.friends.liking(author.id)) and random.random() < 0.4:
+        if not sad and len(question) < 30 and play.GREETS.fullmatch(question) and (thing := self.friends.liking(author.id)) and random.random() < 0.4:
             return play.pick(ASKS_AFTER).format(who=who, thing=thing)
         if said := play.small_talk(question, named, owner, whose) or play.small_talk(play.meant(question), named, owner, whose):
             return said
@@ -528,8 +577,8 @@ class Talking:
         found: list[str] = []
         try:
             if guide:
-                return await asyncio.to_thread(self.library.guide, question)
-            earlier = next((each["content"] for each in reversed(before) if each["role"] == "user"), "")
+                return await asyncio.to_thread(self.library.guide, short_question(question))
+            question, earlier = short_question(question), short_question(next((each["content"] for each in reversed(before) if each["role"] == "user"), ""))
             place = re.match(r"\W*(?!The\b|It\b|That\b|This\b|There\b|A\b)([A-Z]\w{3,}(?: [A-Z]\w+)*)", before[-1]["content"]) if before and re.search(r"\bthere\b", question) else None
             if place and (found := await asyncio.to_thread(self.library.look, in_book_words(re.sub(r"\bthere\b", f"in {place[1]}", question)))):  # where she has just been
                 return found
@@ -599,6 +648,11 @@ class Talking:
         raise ModelError("the answer was empty. If the model thinks aloud, raise LLM_MAX_TOKENS")
 
     async def post_to_model(self, wanted: dict[str, Any]) -> tuple[int, str]:
+        """Status and body, when it is the turn of whoever asks."""
+        async with self.rota.turn(crowd.ASKING.get(), crowd.ASKING.get() == self.settings.owner):
+            return await self.when_it_is_there(wanted)
+
+    async def when_it_is_there(self, wanted: dict[str, Any]) -> tuple[int, str]:
         """Status and body, after waiting for a server that is starting or loading."""
         assert self.http_session is not None
         headers = {"Authorization": f"Bearer {self.settings.api_key}"} if self.settings.api_key else {}

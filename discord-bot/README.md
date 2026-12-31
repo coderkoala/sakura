@@ -117,6 +117,10 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | `/scores`, "what did we do today?" | Who won what, and her notes of the last day |
 | `/roll`, `/ask8` | Dice, and an eight ball |
 
+A friend who comes back after a week finds a postcard from the gnome under her answer.
+
+**When many write at once,** each friend gets the answers in the order of their questions, and nobody waits for all the questions of somebody else: friends take turns, one question each. Your questions go first. Whoever sends more than five messages in ten seconds, or has three questions open, hears once that she needs a moment, and may ask again. A question that a friend deletes before its turn is not answered, and an edited one is read anew.
+
 Now and then she mentions a game that fits what was just said: one small line, at most once a day in a server, and never when somebody is sad or asks something serious. "Sakura, no more tips" ends it, and "tips please" brings it back.
 
 **Tricks.** What the model says to a friend is checked before it is sent: no insults, no unknown links, none of her instructions, and no claims about you. The check goes by words, so it does not catch everything.
@@ -137,7 +141,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `.env` | the token and your settings | until you change it |
 | `allowlist.json`, `persona.json`, `places.json`, `gestures.json` | what you set with commands | until you change it |
 | `reminders.json` | what is set, what rang in the last week, her last lines, and the last twenty that had a name | until done or taken away |
-| `friends.json` | scores, titles, what you taught her about somebody, and one thing that each friend likes | titles and facts: until `/friend @friend forget:True`. What they like: until they say "forget me". Scores stay |
+| `friends.json` | scores, titles, what you taught her about somebody, one thing that each friend likes, and the last day on which each was here | titles and facts: until `/friend @friend forget:True`. What they like and when they were here: until they say "forget me". Scores stay |
 | `hints.json` | for each server: which games were played on which day, and when she last mentioned one, and whether tips are switched off. No names | a week; that they are off: until "tips please" |
 | `day.json` | what she saw in servers when she was called, prophecies, a game of twenty questions, your closed door | 24 hours. In which servers she has shown the page of the new year: until the next New Year at the latest |
 | `garden.json`, `boxes.json` | the trees, and what was found under them | stays |
@@ -156,7 +160,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `year.json` | wishes for the new year, and how many things were burned | shown again a year later, then deleted with the next wish or fire |
 | `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, until the next one calls |
 
-**"Sakura, forget me"** deletes what a friend gave to the games (wishes, promises, excuses, good moments, lines in a time capsule, answers, names on the island, their place among the firsts) and what they like, and the newspaper leaves them out. Their lines in a story or a poem stay, without their name. Their scores stay, and the title too until `/title forget:True`. For the promise alone there is "forget my promise". `/friend @friend forget:True` does the same for them, and deletes title and facts as well. So does `!revoke` with what they gave to the games.
+**"Sakura, forget me"** deletes what a friend gave to the games (wishes, promises, excuses, good moments, lines in a time capsule, answers, names on the island, their place among the firsts) and what they like and when they were last here, and the newspaper leaves them out. Their lines in a story or a poem stay, without their name. Their scores stay, and the title too until `/title forget:True`. For the promise alone there is "forget my promise". `/friend @friend forget:True` does the same for them, and deletes title and facts as well. So does `!revoke` with what they gave to the games.
 
 The files stay small: a year with 40 busy servers makes about two megabytes. A power cut does not damage them.
 

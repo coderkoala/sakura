@@ -10,6 +10,7 @@ import discord
 
 import feelings
 import firsts
+import gnome
 import guard
 import island
 import jar
@@ -101,6 +102,35 @@ class Slowly:
         await message.channel.send(words, view=view, allowed_mentions=NOBODY)
         if one["lines"] and shows and (aloud or re.match(r"(?:read|recite|say)\b", shows["how"] or "", re.I)) and (problem := await self.say(message, poem.aloud(one))):
             await self.reply(message, f"-# {problem}")
+        return True
+
+    def comes_in(self, who: int) -> None:
+        """A friend is here, with words or with a button. Whoever was away for a week gets a postcard when it fits."""
+        if who == self.settings.owner:
+            return
+        try:
+            days = self.friends.comes(who, datetime.now().date())
+        except OSError as exc:  # a full disk keeps nobody out
+            log.warning("I could not write down who was here: %s", exc)
+            return
+        if days >= gnome.AWAY:
+            self.back[who] = time.time()
+
+    async def postcard(self, message: discord.Message) -> bool:
+        """From the gnome, after her answer, once: for a friend who was away for a week. Not beside something sad, and not where they want no tips."""
+        who, now, place = message.author, time.time(), getattr(message.guild, "id", 0)
+        if who.id not in self.back:
+            return False
+        if now - self.back[who.id] > 86400:  # by now they are no longer just back
+            del self.back[who.id]
+            return False
+        if not place or self.hints.at(place)["off"] or self.focus is not None or self.is_no_time_for_games(message, message.content) or not await self.is_for_me(message):
+            return False
+        if self.back.pop(who.id, None) is None:  # they wrote twice, and the other message was faster
+            return False
+        thing = self.friends.liking(who.id)
+        asks = f" Do you still like {thing}? I am asking for a hedgehog." if thing else ""
+        await self.reply(message, f"📮 This came while you were away, {discord.utils.escape_markdown(guard.name(who.display_name))}. It smells of grass.\n> *{play.pick(gnome.POSTCARDS)}{discord.utils.escape_markdown(asks)}*\n> *Your Bertil* 🧙", allowed_mentions=NOBODY)
         return True
 
     async def about_the_firsts(self, message: discord.Message) -> bool:
