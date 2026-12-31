@@ -543,7 +543,8 @@ def line(item: dict[str, Any], today: date) -> str:
         parts += [f"waiting for {fields['waiting']}"] if "waiting" in fields else []
         parts += ["put off"] if put_off(item, today) else []
     if item["last"] and "latest" not in item and "steps_left" not in item:
-        parts.append(f"last {kind.done} {when((date.fromisoformat(item['last']['on_date']) - today).days)}")
+        spent = f", {item['last']['value']:g} minutes" if item["kind"] == "time" and item["last"].get("value") else ""
+        parts.append(f"last {kind.done} {when((date.fromisoformat(item['last']['on_date']) - today).days)}{spent}")
     for name in ("why", "lesson", "answer", "value", "note", "text"):
         if fields.get(name) and not (item["kind"] == "fact"):
             parts.append(" ".join(str(fields[name]).split())[:120])
@@ -1245,7 +1246,7 @@ def record_capabilities() -> list[Capability]:
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
             args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list. For a book the page that is reached, or +20 for twenty pages more", max_length=80),
                   "on": ArgSpec("str", "the day, when it was not today", max_length=30), "note": ArgSpec("text", "a remark", max_length=MAX_TEXT),
-                  "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain, reading for a book, medicine for a pill or vitamin", choices=("measure", "medicine", "symptom", "habit", "routine", "benchmark", "reading"))},
+                  "kind": ArgSpec("str", "only when there is no such record yet: measure for a weight, symptom for a pain, reading for a book, medicine for a pill or vitamin, time for minutes worked on something, build for a project", choices=("measure", "medicine", "symptom", "habit", "routine", "benchmark", "reading", "time", "build"))},
             phrases=("i went", "i did", "i took", "today i", "paid", "finished", "gave me back", "went running", "habit"),
             normalize_fn=_plain_note, preview_fn=_log_preview, run_fn=_log_run, rollback="sakura records unlog ENTRY", **write),
     ]

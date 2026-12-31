@@ -14,10 +14,11 @@ from sakura.money import outlook
 from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
 from sakura.history import about_lines
-from sakura.said import filament_meant, number_unsaid, project_meant, redraft_meant, took_meant
+from sakura.hotkey import ALREADY
+from sakura.said import done_meant, filament_meant, number_unsaid, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
 from sakura.workshop import amount
-from tests.support import make_app
+from support import make_app
 
 
 class PlanStepTests(unittest.TestCase):
@@ -150,6 +151,23 @@ class PlanStepTests(unittest.TestCase):
         for text in ("Noted — 6 hours is a bit short.", "Noted.", "Recorded: 6 hours"):
             self.assertTrue(CLAIMS.search(text), text)
         self.assertFalse(CLAIMS.search("Noted authors of that time were few."))
+
+    def test_what_was_done_is_an_entry_and_not_due(self):
+        for text, part in (("I spent 2 hours on the thesis today", "what='Thesis' and value=120"), ("I worked for an hour and a half on the shop yesterday", "what='Shop' and value=90, which are minutes, on=yesterday"),
+                           ("I changed the water filter today", "kind=routine, what='Water filter' and note='changed'"), ("I watered the plants yesterday", "on=yesterday"),
+                           ("The car needs an oil change every 6 months, the last one was in October", "ONE plan.run of two steps")):
+            self.assertIn(part, done_meant(text), text)
+        for text in ("I changed my mind", "I cleaned up the code", "How often do I change the filter?", "I spent 450 on lunch", "Water the plants every 3 days"):
+            self.assertEqual(done_meant(text), "", text)
+        done = self.app.executor.execute("records.log", {"kind": "time", "what": "Thesis", "value": 120}, interactive_approver=lambda _payload: True)
+        self.assertIn("last worked today, 120 minutes", self.app.registry.get("records.log").answer_fn(self.app.executor.context(), done.args, done.output))
+        self.assertEqual((done.status, self.app.records.log_of(done.output["item"]["id"])[0]["value"]), ("succeeded", 120))
+
+    def test_a_record_of_something_done_goes_on_to_its_entry(self):
+        for text in ("I changed the filter today", "I started reading The Hobbit", "The oil needs a change every 6 months, the last one was in October"):
+            self.assertTrue(ALREADY.search(text), text)
+        for text in ("Netflix costs 1200 a month", "I want to save 80000 for a laptop", "Pay the water bill by January 9"):
+            self.assertFalse(ALREADY.search(text), text)
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

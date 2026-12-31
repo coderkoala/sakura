@@ -34,6 +34,7 @@ from .terminal import clean
 
 # A request that may hold more than the one thing that was done: then the model goes on.
 MORE_TO_DO = re.compile(r"\b(?:and|then|also|if|both|all|each|every\w*|them|these|those|rest|until|after|before|again)\b|[,?:;\n]|[.!]\s+\S|\b\d+\.\s", re.I)
+ALREADY = re.compile(r"\bi(?:'ve| have)?(?: just| finally)? (?!(?:want|need|have|owe|lent|own|like|love|hate|got|bought|keep)\b)\w+(?:ed|ent|ept|ade|ook|an|id|ead|ote)\b|\blast (?:one|time|week|month|year|night)\b|\b(?:today|yesterday)\b|\bago\b", re.I)
 GOES_ON = frozenset({"files", "repos", "plan", "shell", "browser", "desktop", "code", "run"})  # one step of a piece of work, more often than all of it
 
 
@@ -305,6 +306,8 @@ class HotkeySession:
         """How it went, in the tool's own words, when somebody asked for one thing and said yes to it. The model would need seconds to say the same."""
         output = outcome.output or {}
         if not outcome.ok or "note" in output or "also_set" in output or MORE_TO_DO.search(text):
+            return None
+        if record["capability_id"] == "records.add" and ALREADY.search(text):  # the record is made, and what was done with it is still to be written down
             return None
         if record["capability_id"].partition(".")[0] in GOES_ON or any(step.get("status") == "succeeded" and self.app.registry.has(step.get("capability_id") or "") and self.app.registry.get(step["capability_id"]).changes for step in steps):
             return None

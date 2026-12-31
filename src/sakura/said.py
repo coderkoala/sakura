@@ -1513,6 +1513,28 @@ KIN_WORDS = r"(?:(?:grand|step)?(?:mother|father|son|daughter)|mum|mom|dad|ma|ba
 JUST_SPOKE = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:called|phoned|rang|visited|spoke (?:to|with)|talked (?:to|with)|met) (?:my )?(?P<who>{KIN_WORDS}|(?-i:[A-Z][a-z]+(?: [A-Z][a-z]+)?))(?: (?:just now|today|this (?:morning|evening)|tonight))?\s*(?:[,.;:!]|and\b|because\b)\s*(?P<rest>\S.{{3,}})", re.I | re.S)
 
 
+_WHEN = r"(?: (?P<when>today|yesterday|just now|now|this (?:morning|afternoon|evening)|last night|on (?:mon|tues|wednes|thurs|fri|satur|sun)day))?"
+DID_IT = re.compile(rf"\W*i(?:'ve| have)?(?: just| finally)? (?P<verb>changed|cleaned|replaced|watered|washed|serviced|descaled|refilled|vacuumed|mowed|oiled|charged|flushed|defrosted|dusted) (?!(?:the |my |our )?(?:up|mind|names?|jobs?|subject|passwords?|clothes|plans?|over|off|out|code)\b)(?:the |my |our )?(?P<what>[\w][\w '-]{{1,50}}?){_WHEN}\W*", re.I)
+WORKED = re.compile(rf"\W*i(?:'ve| have)?(?: just)? (?:spent|worked|studied|practi[cs]ed)(?: for)? (?P<n>\d+(?:[.,]\d+)?|half an|an?|one|two|three|four|five|six|seven|eight|nine|ten)(?P<half> and a half)? ?(?P<unit>hours?|hrs?|h|minutes?|mins?)(?P<half2> and a half)? (?:on|with|at|for|working on) (?:the |my |our )?(?P<what>[\w][\w '-]{{1,60}}?){_WHEN}\W*", re.I)
+LAST_ONE = re.compile(r"\bevery (?:\d+ |two |three |four |six |other )?(?:day|week|month|year)s?\b.*\b(?:last (?:one|time|change|service|visit)?|(?:was|were) (?:last )?(?:done|changed))\b", re.I | re.S)
+_WORDS = {"half an": 0.5, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+
+
+def done_meant(text: str) -> str:
+    """What was done is an entry with its day. As a new record it was due today, and the two hours on the thesis were lost."""
+    on = lambda found: f", on={found['when'].lower().removeprefix('on ')}" if (found["when"] or "").lower().startswith(("yesterday", "on ")) else ""  # noqa: E731
+    if found := WORKED.fullmatch(text):
+        count = _WORDS.get(found["n"].lower()) or float(found["n"].replace(",", "."))
+        minutes = round((count + (0.5 if found["half"] or found["half2"] else 0)) * (60 if found["unit"].lower().startswith("h") else 1))
+        return f"Sakura: the user tells how long they worked on something. Call records.log now with kind=time, what={found['what'][:1].upper() + found['what'][1:]!r} and value={minutes}, which are minutes{on(found)}. Not records.add: that would keep no time. Do not offer it: call it."
+    if found := DID_IT.fullmatch(text):
+        return f"Sakura: the user tells that they have done this. Call records.log now: with the title of the record that is there for it, else with kind=routine, what={found['what'][:1].upper() + found['what'][1:]!r} and note={found['verb'].lower()!r}{on(found)}. Not records.add: that would make it due. Do not offer it: call it."
+    if LAST_ONE.search(text) and "?" not in text:
+        return ("Sakura: the user tells how often something comes and when it was last done. Keep both with ONE plan.run of two steps: records.add with a short title, kind=routine and every (6m, 1y ...), then records.log with that title and on=YYYY-MM-DD, the day it was last done. "
+                "When only the month was said, take the 15th and say so. Then name the day it is next due.")
+    return ""
+
+
 def number_unsaid(said: str, capability_id: str, args: dict[str, Any]) -> str:
     """ "I have a headache" names no number, and a model wrote down a three."""
     if capability_id != "records.log" or args.get("kind") != "symptom" or args.get("value") in (None, "") or re.search(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b", said, re.I):
