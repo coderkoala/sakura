@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from sakura.asked import midnight
 from sakura.instant import answer_now
-from sakura.said import amounts_meant, gift_meant, likes_meant, resolution_meant, text_to_paste
+from sakura.said import amounts_meant, gift_meant, likes_meant, pronoun_unsaid, resolution_meant, text_to_paste
 from support import make_app
 
 
@@ -62,6 +62,12 @@ class NewYearTests(unittest.TestCase):
         self.assertIn("contacts.card first", gift_meant("What could I give Asha for her birthday?"))
         for text in ("give me the file", "Could you give him a call?"):
             self.assertEqual(gift_meant(text), "", text)
+
+    def test_nobody_is_a_he_because_of_a_cake(self):
+        for text in ("I am baking a cake for Bikash, what should I watch out for?", "Bikash is allergic to peanuts", "Asha can't eat eggs"):
+            self.assertIn('write "they"', pronoun_unsaid(text), text)
+        for text in ("I am baking a cake for my sister Asha", "I am making a cake for Asha, she likes lemon", "I am making a backup for tomorrow"):
+            self.assertEqual(pronoun_unsaid(text), "", text)
 
     def test_goals_in_plain_words(self):
         temp = tempfile.TemporaryDirectory()

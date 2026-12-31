@@ -1452,8 +1452,9 @@ def protected_meant(text: str, here: Path) -> str:
 
 
 _NAMED = r"(?P<name>[A-Z][a-z]{2,20})"
-SOMEBODY = (re.compile(rf"(?:^|[.!?,] ){_NAMED} (?:is coming|is visiting|helped|lent|gave|said|told|asked|wants?|likes?|loves?|hates?|invited|called|wrote|sent|needs?|and I|has (?:a |his |her )?(?:birthday|invited|asked|moved)|turns|got|gets|passed|failed|lost|won|bought|broke|made|brought|works|lives|is (?:ill|sick|sad|angry|happy|late|here|leaving|moving|getting))\b"),
-            re.compile(rf"\b(?:with|from|call|thank|invite|visit|meet|tell|ask|gift for|present for|give|gave|lent|owe|owes|cook for|write to|about) {_NAMED}\b"))
+SOMEBODY = (re.compile(rf"(?:^|[.!?,] ){_NAMED} (?:is coming|is visiting|helped|lent|gave|said|told|asked|wants?|likes?|loves?|hates?|invited|called|wrote|sent|needs?|and I|has (?:a |his |her )?(?:birthday|invited|asked|moved)|turns|got|gets|passed|failed|lost|won|bought|broke|made|brought|works|lives|collects?|(?:doesn't|does not|can't|cannot) (?:eat|drink|like|come)|is (?:allergic|vegetarian|vegan|coming|staying|ill|sick|sad|angry|happy|late|here|leaving|moving|getting))\b"),
+            re.compile(rf"\b(?:with|from|call|thank|invite|visit|meet|tell|ask|gift for|present for|give|gave|lent|owe|owes|cook for|write to|about) {_NAMED}\b"),
+            re.compile(rf"\b(?:bak(?:e|ing)|cook(?:ing)?|cake|dinner|lunch|party|surprise|card|something|buy(?:ing)?|mak(?:e|ing)|knit(?:ting)?|build(?:ing)?|print(?:ing)?)\b[^.?!\n]{{0,30}} for {_NAMED}\b(?! (?:Pi|Linux|Windows)\b)"))
 _NO_NAME = frozenset("Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December English Nepali German French Spanish The This That What Who How Can Could Please Sakura Google Mum Mom Dad Nobody Somebody Everybody Everyone Someone It They We You He She".split())
 
 
