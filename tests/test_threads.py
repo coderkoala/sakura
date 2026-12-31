@@ -119,6 +119,7 @@ class NoteTests(CareCase):
         self.put(ics(event("RRULE:FREQ=DAILY", summary="Standup")))
         self.app.records.add("bill", "Rent", due="2026-12-27")
         days = threads.ahead(self.ctx, TODAY, 3)
+        self.assertEqual(days[0]["weekday"], f"{TODAY:%A}")
         self.assertEqual([len(each["events"]) for each in days], [1, 1, 1])
         self.assertEqual([each["due"] for each in days], [[], ["Rent"], []])
         self.assertIn("due: Rent", "\n".join(threads.ahead_lines(days)))

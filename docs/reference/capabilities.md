@@ -148,7 +148,7 @@ An argument with `*` is needed.
 | `files.open` | Open a document, picture, film or folder of the owner in the program that is meant for it. To answer a question about it, read it in place of opening it. | `path`\* | modify | model |
 | `files.pack` | Make a zip file from files or folders. | `path`\*, `more` | modify | model |
 | `files.print` | Print a PDF, a text or a picture of the owner on the usual printer. | `path`\*, `copies` | modify | model |
-| `files.read` | Read what a document says, to answer about it or sum it up: text, PDF, Word, EPUB, spreadsheet. A long one comes in parts. | `path`\*, `part` | read | no |
+| `files.read` | Read what a document says, to answer about it or sum it up: text, PDF, Word, EPUB, spreadsheet. A long one comes in parts. It also counts the words. | `path`\*, `part` | read | no |
 | `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
 | `files.rename` | Give a file or folder another name in the same folder. Nothing is overwritten. | `path`\*, `name`\* | modify | model |
 | `files.search` | Search files on this computer by extension, size, name and depth, and folders by name. | `root`, `extensions`, `min_size`, `name_contains`, `max_depth`, `limit` | read | no |

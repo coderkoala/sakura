@@ -438,12 +438,23 @@ class UndoTests(unittest.TestCase):
         for text in ("Do I have a 220 ohm resistor?", "I have two meetings", "I have a switch", "I have ten resistors that smell burnt, why?", "I ordered ten resistors", "I used two eggs"):
             self.assertEqual(said.parts_meant(text), "", text)
 
+    def test_an_exam_and_what_is_due_are_kept(self):
+        today = date(2026, 12, 31)
+        for text in ("My biology exam is on January 15, and I have four topics: cells, genetics, evolution, ecology", "I have a chemistry test on Friday", "I've got my math final tomorrow"):
+            self.assertIn("kind=exam", said.date_meant(text, today), text)
+        for text in ("I have to hand in the history essay on January 8", "I need to submit my report by Friday", "My thesis draft is due on 20 January"):
+            self.assertIn("kind=task", said.date_meant(text, today), text)
+        for text in ("When is my exam on January 15?", "I have a blood test on Friday", "I have an exam", "The test is failing since Friday", "My exam was on Friday", "I have to hand in the essay"):
+            self.assertEqual(said.date_meant(text, today), "", text)
+
     def test_no_pronoun_is_guessed_from_a_name(self):
         for text in ("Mina helped me with the soldering. What would be a nice thank you?", "What present for Alex?", "Priya is coming to dinner on Saturday, what should I cook?", "I had lunch with Sam"):
             self.assertIn("they", said.pronoun_unsaid(text), text)
         for text in ("Mina helped me, what does she like?", "My sister Mina is coming", "I meet him on Friday, call Monday", "What is the capital of France?", "Tell me about March"):
             self.assertEqual(said.pronoun_unsaid(text), "", text)
         self.assertEqual(said.pronoun_unsaid("Priya is coming to dinner", "Her name is Priya"), "")
+        self.assertIn("Priya", said.pronoun_unsaid("Priya is coming to dinner", "My dad called.\nHe is well"))  # that was about somebody else
+        self.assertIn("Mina", said.pronoun_unsaid("Mina got a job"))
 
     def test_a_part_comes_with_its_number(self):
         found = self.app.executor.execute("records.add", {"kind": "part", "title": "ESP32"}, actor="model", source="model", ctx=self.app.executor.context())

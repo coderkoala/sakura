@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "My biology exam is on January 15, with cells and genetics" and "I have to hand in the essay on January 8" are written down at once after your yes, so that "what should I study today?" knows them.
+- "How many words does essay.md have?" counts the words in the file, and not those of its name.
+- The coming days are given to the model with their weekday, so she no longer calls a Monday a Saturday.
 - "I have ten 220 ohm resistors" and "I used two of them" are counted at once after your yes, and "I am building a weather station" begins the project. Sakura only offered it before.
 - Sakura does not guess "he" or "she" from a name: until you say it, somebody is "they".
 - "Is my server at 192.168.1.20 reachable?" asks a computer in your own network whether it is there, and says what it offers (`network.reach`). Nothing out on the internet is asked.

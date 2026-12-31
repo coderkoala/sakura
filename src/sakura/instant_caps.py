@@ -992,12 +992,12 @@ def _words_capability() -> Capability:
         return VerificationResult(True, f"{args['text']!r} has {output['count']} words")
 
     def answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> str:
-        return f"{output['text']!r} has {output['count']} words."
+        return f"{output['text']!r} has {output['count']} word{'' if output['count'] == 1 else 's'}."
 
     return Capability(
         id="numbers.words",
         description="Count words in a phrase.",
-        args={"text": ArgSpec("str", "phrase", required=True, pattern=r"(?!-).{1,200}")},
+        args={"text": ArgSpec("str", "the phrase itself, never the name of a file", required=True, pattern=r"(?!-)(?!\S+\.[A-Za-z]{1,5}$)(?!(?:(?:my|the|this) )?(?:essay|text|report|thesis|paper|letter|draft|article|document|file|story|notes?)$).{1,200}")},
         risk=frozenset({"read"}),
         permission="count words",
         idempotency="read-only; safe to retry",

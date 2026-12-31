@@ -78,7 +78,7 @@ def ahead(ctx: Any, first: date, days: int) -> list[dict[str, Any]]:
             start, stop = (datetime.fromisoformat(each[name]).astimezone(zone) for name in ("start", "end"))
             if start < end and stop > begin:
                 here.append((f"{start:%H:%M} " if start >= begin and stop - start < timedelta(hours=23) else "") + each["summary"])
-        out.append({"day": day.isoformat(), "events": here, "reminders": waiting.get(day, []), "late": [each["text"] for each in due if each["late"]] if day == city_today() else [], "due": [each["text"] for each in due if each["day"] == day.isoformat()],
+        out.append({"day": day.isoformat(), "weekday": f"{day:%A}", "events": here, "reminders": waiting.get(day, []), "late": [each["text"] for each in due if each["late"]] if day == city_today() else [], "due": [each["text"] for each in due if each["day"] == day.isoformat()],
                     "holidays": [each.name for each in today_events(day)], "tight": notes[day.isoformat()]})
     return out
 

@@ -40,7 +40,7 @@ def _read(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     parts = max(1, -(-len(text) // PART))
     if args["part"] > parts:
         raise CapabilityError(f"{path.name} has {parts} part{'s' if parts > 1 else ''}")
-    return {"path": str(path), "part": args["part"], "parts": parts, "text": text[(args["part"] - 1) * PART: args["part"] * PART]}
+    return {"path": str(path), "part": args["part"], "parts": parts, "words_in_all": len(text.split()), "text": text[(args["part"] - 1) * PART: args["part"] * PART]}
 
 
 def _quiet(value: Any) -> Any:
@@ -49,8 +49,8 @@ def _quiet(value: Any) -> Any:
 
 def reading_capability() -> Capability:
     return Capability(
-        id="files.read", description="Read what a document says, to answer about it or sum it up: text, PDF, Word, EPUB, spreadsheet. A long one comes in parts.",
+        id="files.read", description="Read what a document says, to answer about it or sum it up: text, PDF, Word, EPUB, spreadsheet. A long one comes in parts. It also counts the words.",
         args={"path": ArgSpec("str", "the file, as files.search gives it", required=True), "part": ArgSpec("int", "which part", min_value=1, default=1)}, risk=frozenset({"read"}), permission="read one document",
         idempotency="safe to retry", rollback="none needed", preview_fn=lambda args, ctx: {"mutates": False, "effect": f"read {_document(args, ctx)}"}, run_fn=_read,
         verify_fn=lambda ctx, args, output: VerificationResult(Path(output["path"]).is_file() and bool(output["text"]), "the text of the file was read"), timeout_s=40.0, model_local_only=True, on_shelf=True, log_fn=_quiet,
-        phrases=("read the file", "what does the file say", "what does the document say", "summarise the document", "summarize the pdf", "what is in the file"))
+        phrases=("read the file", "what does the file say", "what does the document say", "summarise the document", "summarize the pdf", "what is in the file", "how many words does the file have", "word count of the essay"))

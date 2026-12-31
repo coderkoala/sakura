@@ -1427,17 +1427,41 @@ def protected_meant(text: str, here: Path) -> str:
 
 
 _NAMED = r"(?P<name>[A-Z][a-z]{2,20})"
-SOMEBODY = (re.compile(rf"(?:^|[.!?,] ){_NAMED} (?:is coming|is visiting|helped|lent|gave|said|told|asked|wants?|likes?|loves?|hates?|invited|called|wrote|sent|needs?|and I|has (?:a |his |her )?(?:birthday|invited|asked|moved)|turns)\b"),
+SOMEBODY = (re.compile(rf"(?:^|[.!?,] ){_NAMED} (?:is coming|is visiting|helped|lent|gave|said|told|asked|wants?|likes?|loves?|hates?|invited|called|wrote|sent|needs?|and I|has (?:a |his |her )?(?:birthday|invited|asked|moved)|turns|got|gets|passed|failed|lost|won|bought|broke|made|brought|works|lives|is (?:ill|sick|sad|angry|happy|late|here|leaving|moving|getting))\b"),
             re.compile(rf"\b(?:with|from|call|thank|invite|visit|meet|tell|ask|gift for|present for|give|gave|lent|owe|owes|cook for|write to|about) {_NAMED}\b"))
 _NO_NAME = frozenset("Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December English Nepali German French Spanish The This That What Who How Can Could Please Sakura Google Mum Mom Dad Nobody Somebody Everybody Everyone Someone It They We You He She".split())
 
 
 def pronoun_unsaid(text: str, before: str = "") -> str:
     """Somebody is named, and nobody has said "he" or "she". A model guesses it from the name, whatever its general rules say."""
-    names = list(dict.fromkeys(found["name"] for each in SOMEBODY for found in each.finditer(text) if found["name"] not in _NO_NAME))
-    if not names or re.search(r"\b(?:he|she|him|her|hers|his|mother|father|mum|mom|dad|sister|brother|wife|husband|son|daughter|aunt|uncle|girlfriend|boyfriend|mrs?|ms)\b", f"{before} {text}", re.I):
+    told = re.compile(r"\b(?:he|she|him|her|hers|his)\b", re.I)
+    if told.search(text):
+        return ""
+
+    def known(name: str) -> bool:  # "my sister Mina", or a sentence before with both the name and "she"
+        kin = rf"\b(?:mother|father|mum|mom|dad|sister|brother|wife|husband|son|daughter|aunt|uncle|girlfriend|boyfriend|mrs?\.?|ms\.?),? {name}\b|\b{name},? (?:is )?my (?:mother|father|mum|mom|dad|sister|brother|wife|husband|son|daughter|aunt|uncle|girlfriend|boyfriend)\b"
+        return bool(re.search(kin, f"{before} {text}", re.I)) or any(re.search(rf"\b{name}\b", each, re.I) and told.search(each) for each in re.split(r"[\n!?]|\. ", before))
+
+    names = [each for each in dict.fromkeys(found["name"] for each in SOMEBODY for found in each.finditer(text) if found["name"] not in _NO_NAME) if not known(each)]
+    if not names:
         return ""
     return f"Sakura: the user has not said whether {' or '.join(names)} is a he or a she, and a name does not tell. When you speak of them, write \"they\", \"them\" and \"their\", or the name. Do not mention this."
+
+
+AN_EXAM = re.compile(r"\W*(?:(?:i have|i've got|there is|there's|we have) (?:a|an|my|our) (?:[\w-]+ ){0,3}?(?:exam|test|midterm|quiz|finals?)\b|(?:my|our|the) (?:[\w-]+ ){0,3}?(?:exam|test|midterm|finals?) is\b)[^?]*", re.I)
+NO_EXAM = re.compile(r"\b(?:blood|covid|driving|unit|eye|hearing|pregnancy|test (?:is )?fail\w*|failing|green|red|result)\b", re.I)
+TO_HAND_IN = re.compile(r"\W*(?:(?:i|we) (?:have to|need to|must|should|'ve got to) (?:hand in|submit|turn in|deliver|finish|send in) (?P<what>[^?]+?)|(?P<what2>(?:my|our|the) [^?]{2,60}?) is due) (?:on|by|before|until) [^?]+", re.I)
+
+
+def date_meant(text: str, today: date) -> str:
+    """An exam or something to hand in, told with its day. It is lost when the model only offers to keep it, and "what should I study today?" then knows of none."""
+    if not (_dates_named(text) or re.search(r"\b(?:" + "|".join(WEEK) + r"|tomorrow|20\d\d-\d\d-\d\d)\b", text, re.I)) or IT_WAS.search(re.sub(r"(?i)\bi've got\b", "i have", text)):
+        return ""
+    if AN_EXAM.fullmatch(text) and not NO_EXAM.search(text):
+        return "Sakura: write this exam down now with records.add, kind=exam, its date in due, and in fields.steps the topics if any were named. Do not offer it: call it. Then say in one or two sentences what comes next."
+    if found := TO_HAND_IN.fullmatch(text):
+        return f"Sakura: write this down now with records.add, kind=task, a short title for {(found['what'] or found['what2'])!r}, and its date in due. Do not offer it: call it."
+    return ""
 
 
 def parts_meant(text: str) -> str:

@@ -39,6 +39,14 @@ class ReadingTests(unittest.TestCase):
     def read(self, path, **more):
         return self.app.executor.execute("files.read", {"path": str(path), **more}, actor="model", source="model")
 
+    def test_the_words_of_a_file_are_counted_and_not_those_of_its_name(self):
+        from sakura.instant import answer_now
+
+        (self.home / "Documents" / "essay.md").write_text("one two three\n\nfour five\n")
+        self.assertEqual(self.read(self.home / "Documents" / "essay.md").output["words_in_all"], 5)
+        for asked in ("how many words does essay.md have", "how many words are in my essay"):
+            self.assertIsNone(answer_now(self.app, asked), asked)
+
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_a_pdf(self):
         (self.home / "Documents/insurance.pdf").write_bytes(pdf("The policy ends on 3 May 2027"))
