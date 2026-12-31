@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -6,7 +7,7 @@ from unittest import mock
 
 from support import make_app
 
-from sakura import machine
+from sakura import checkups, machine
 from sakura.capabilities import CapabilityError
 
 NOW = datetime(2026, 12, 26, 8, 0, tzinfo=timezone.utc)
@@ -85,6 +86,24 @@ class MachineCase(unittest.TestCase):
         patch = mock.patch("sakura.machine._ask", side_effect=ask)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def test_the_checkup_names_the_busy_and_ignores_a_moment_of_heat(self):
+        with tempfile.TemporaryDirectory() as folder:
+            proc = Path(folder)
+            for number, name in (("7", "my (odd) name"), ("8", "idle")):
+                (proc / number).mkdir()
+                (proc / number / "stat").write_text(f"{number} ({name}) S " + " ".join(["0"] * 50))
+            first = checkups._used_so_far(proc)
+            self.assertEqual(sorted(name for _pid, name in first), ["idle", "my (odd) name"])
+            tick = os.sysconf("SC_CLK_TCK")
+            with mock.patch("sakura.checkups._used_so_far", side_effect=[first, {**first, ("7", "my (odd) name"): (100 * tick, 1 << 30)}]):
+                self.assertEqual([each["program"] for each in checkups.busiest(0.01)], ["my (odd) name"])
+        hot, cool = ([{"source": "hwmon", "label": "Tctl", "temperature_c": value}] for value in (100.0, 62.0))
+        self.assertEqual(checkups._steady(hot, cool), cool)
+        self.assertEqual(checkups._steady(hot, hot), hot)
+        self.assertEqual(checkups.by_kind(["a@1.service", "a@2-3.service", "c.service"]), ["a@.service (2 times since the last start)", "c.service"])
+        found = checkups._assess({}, [], {"available": True, "units": ["drkonqi-coredump-processor@1.service", "drkonqi-coredump-processor@2.service"]}, {})
+        self.assertTrue(any("1 failed service: drkonqi-coredump-processor@.service (2 times since the last start). They only report" in each["summary"] for each in found["findings"]))
 
     def test_readings_are_kept_once_an_hour(self):
         self.answers({})

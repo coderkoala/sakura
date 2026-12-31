@@ -16,7 +16,7 @@ from sakura.plans import _split, format_step, parse_step
 from sakura.history import about_lines
 from sakura.everyday import meant
 from sakura.hotkey import ALREADY
-from sakura.said import done_meant, filament_meant, finished_meant, number_unsaid, offered_before, person_meant, workout_meant, project_meant, redraft_meant, took_meant
+from sakura.said import done_meant, filament_meant, finished_meant, number_unsaid, offered_before, person_meant, slow_meant, span_meant, workout_meant, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
 from sakura.workshop import amount
 from support import make_app
@@ -199,6 +199,13 @@ class PlanStepTests(unittest.TestCase):
         self.assertIn("Want me to add the booking reminder?", offered_before("What will the trip cost me?", talk))
         for text, before in (("Yes, do that", talk), ("Add it for Friday", talk), ("What will it cost?", talk[:1])):
             self.assertEqual(offered_before(text, before), "", text)
+
+    def test_the_end_of_a_warranty_is_worked_out(self):
+        today = date(2026, 12, 31)
+        self.assertIn("2 years from 3 March 2025 end on Wednesday 3 March 2027, in 62 days", span_meant("I have a warranty of 2 years on the drill, bought on 3 March 2025. When does it end?", today))
+        self.assertIn("6 months from 31 August 2026 end on Sunday 28 February 2027", span_meant("Bought on August 31, 2026 with 6 months of guarantee, when does it run out?", today))
+        for text in ("I bought it on 3 March 2025", "2 years ago I moved", "From 30 February 2025 for 2 years, when does it end?"):
+            self.assertEqual(span_meant(text, today), "", text)
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

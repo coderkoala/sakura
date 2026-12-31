@@ -1596,6 +1596,32 @@ def offered_before(text: str, messages: list[dict]) -> str:
     return f"Sakura: you have offered this already: {' / '.join(dict.fromkeys(each[:160] for each in offers[-2:]))} The user has heard it. Unless they come back to it now, do not offer it again and do not say that it is still open."
 
 
+SLOW = re.compile(r"\b(?:why|what)\b.*\b(?:computer|laptop|pc|machine|system|everything)\b.*\b(?:slow|lagging|laggy|loud|noisy|hot|warm)\b|\bwhat(?:'?s| is) (?:slowing|making) .*\b(?:computer|laptop|pc|machine|fans?)\b|\b(?:which|what) programs? (?:is|are|uses?|needs?)\b.*\b(?:cpu|processor|busy|busiest)\b", re.I)
+SPAN = re.compile(r"\b(?P<n>\d+|an?|one|two|three|four|five|six|ten)[ -](?P<unit>day|week|month|year)s?\b", re.I)
+FROM_DAY = re.compile(rf"\b(?:(?P<d>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? (?P<m>{'|'.join(_MONTHS)})|(?P<m2>{'|'.join(_MONTHS)}) (?P<d2>\d{{1,2}})(?:st|nd|rd|th)?),? (?P<y>(?:19|20)\d\d)\b", re.I)
+WHEN_OVER = re.compile(r"\b(?:when (?:does|do|will|is|are)|until when|how long|does|is)\b.*\b(?:end|ends|over|expires?|run out|runs out|valid|last|left|up|still)\b", re.I)
+
+
+def slow_meant(text: str) -> str:
+    return "Sakura: call system.checkup. Its `busiest` names the programs that work most now: name the first ones with their share. Say what is really unusual, and no cause that is not in it." if SLOW.search(text) else ""
+
+
+def span_meant(text: str, today: date) -> str:
+    """ "2 years of warranty, bought on 3 March 2025": the end and the days until then. The model said 14 months for two."""
+    from .records import RecordError, step, when
+
+    spans, days = SPAN.findall(text), list(FROM_DAY.finditer(text))
+    if len(spans) != 1 or len(days) != 1 or not WHEN_OVER.search(text):
+        return ""
+    found, (many, unit) = days[0], spans[0]
+    try:
+        begin = date(int(found["y"]), _MONTHS.index((found["m"] or found["m2"]).lower()) + 1, int(found["d"] or found["d2"]))
+        end = step(begin, f"{int(many) if many.isdigit() else int(_WORDS[many.lower()])}{unit[0].lower()}")
+    except (ValueError, RecordError):
+        return ""
+    return f"Sakura: worked out by the program: {many} {unit.lower()}{'' if many in ('1', 'a', 'one') else 's'} from {begin:%-d %B %Y} end on {end:%A %-d %B %Y}, {when((end - today).days)}. Take these numbers and add no others."
+
+
 def number_unsaid(said: str, capability_id: str, args: dict[str, Any]) -> str:
     """ "I have a headache" names no number, and a model wrote down a three."""
     if capability_id != "records.log" or args.get("kind") != "symptom" or args.get("value") in (None, "") or re.search(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b", said, re.I):

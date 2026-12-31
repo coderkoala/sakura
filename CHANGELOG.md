@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Why is my computer slow?" names the programs that work most. The check-up looks twice before it calls a processor hot, and counts a service that failed 200 times as one. The end of a warranty is worked out by the program.
 - "I ran 5 km in 26:30" is kept with its time and compared with the last run of that distance; "Am I getting faster at running?" is answered at once. An offer that you passed over is not made again under every answer.
 - "Asha has a new number 98..." begins a card for her when there is none, and "I finished The Hobbit, 9 of 10" closes the book with your words. Before, Sakura asked back both times.
 - What you have done is kept with its day and time: "I spent 2 hours on the thesis", "I changed the water filter", "The car needs an oil change every 6 months, the last one was in October". Before, the filter was due the same day and the two hours were lost.

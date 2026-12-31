@@ -142,6 +142,15 @@ def _temperature_readings(gpus: list[dict[str, Any]] | None = None) -> list[dict
     return readings
 
 
+def by_kind(units: list[str]) -> list[str]:
+    """x@1.service and x@2.service are one service that failed twice."""
+    counted: dict[str, int] = {}
+    for unit in units:
+        name = re.sub(r"@.+(?=\.\w+$)", "@", unit)
+        counted[name] = counted.get(name, 0) + 1
+    return [name if count == 1 else f"{name} ({count} times since the last start)" for name, count in counted.items()]
+
+
 def _failed_services(env: dict[str, str], cancel_token: Any = None) -> dict[str, Any]:
     if not shutil.which("systemctl", path=env.get("PATH")):
         return {"available": False, "reason": "systemctl is not installed", "units": []}
@@ -162,7 +171,7 @@ def _failed_services(env: dict[str, str], cancel_token: Any = None) -> dict[str,
             continue
         if SERVICE_UNIT_RE.fullmatch(unit) and unit not in units:
             units.append(unit)
-        if len(units) >= 50:
+        if len(units) >= 1000:
             break
     return {"available": True, "reason": "", "units": units}
 
@@ -297,7 +306,7 @@ def _assess(
                     "check": "temperature",
                     "severity": severity,
                     "summary": (
-                        f"Temperature is high: {hottest['temperature_c']:g}°C on {hottest['label']} "
+                        f"Temperature stays high: {hottest['temperature_c']:g}°C on {hottest['label']} "
                         f"(limit before warning: {TEMP_WARN_C}°C)"
                     ),
                     "next": "close heavy programs and check that fans are running",
@@ -308,18 +317,21 @@ def _assess(
 
     checks["failed_services"] = {
         "available": bool(services.get("available")),
-        "units": list(services.get("units") or []),
+        "units": by_kind(list(services.get("units") or [])),
         **({"reason": services.get("reason")} if services.get("reason") else {}),
     }
     if services.get("available"):
         units = list(services.get("units") or [])
         if units:
-            shown = ", ".join(units[:5]) + (f" and {len(units) - 5} more" if len(units) > 5 else "")
+            kinds = by_kind(units)
+            shown = ", ".join(kinds[:5]) + (f" and {len(kinds) - 5} more" if len(kinds) > 5 else "")
+            if all(re.match(r"(?:drkonqi|apport)-coredump", each) for each in kinds):
+                shown += ". They only report crashes of other programs"
             findings.append(
                 {
                     "check": "failed_services",
                     "severity": "warning",
-                    "summary": f"{len(units)} failed service{'s' if len(units) != 1 else ''}: {shown}",
+                    "summary": f"{len(kinds)} failed service{'s' if len(kinds) != 1 else ''}: {shown}",
                     "next": f"look at its log with: ?log {units[0]}",
                 }
             )
@@ -371,12 +383,59 @@ def _checkup_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, 
     return {"mutates": False, "effect": "read disk, memory, temperature, failed services and recent log errors; change nothing"}
 
 
+def _used_so_far(proc: Path) -> dict[tuple[str, str], tuple[int, int]]:
+    """Processor ticks and memory of every process, by its number and its name. Never its command line: that may hold a password."""
+    out: dict[tuple[str, str], tuple[int, int]] = {}
+    for folder in proc.glob("[0-9]*"):
+        try:
+            head, _, rest = (folder / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")
+        except OSError:  # it has ended meanwhile
+            continue
+        fields = rest.split()
+        out[folder.name, head.partition("(")[2]] = (int(fields[11]) + int(fields[12]), int(fields[21]) * os.sysconf("SC_PAGE_SIZE"))
+    return out
+
+
+def busiest(seconds: float = 1.0, proc: Path = Path("/proc")) -> list[dict[str, Any]]:
+    """The five programs that work most now, with their memory. Processes of one name count together."""
+    before, began = _used_so_far(proc), time.monotonic()
+    time.sleep(seconds)
+    after, passed = _used_so_far(proc), max(0.01, time.monotonic() - began)
+    found: dict[str, list[float]] = {}
+    for key, (ticks, memory) in after.items():
+        row = found.setdefault(key[1], [0.0, 0])
+        row[0] += max(0, ticks - before.get(key, (ticks, 0))[0]) / os.sysconf("SC_CLK_TCK") / passed
+        row[1] += memory
+    rows = [{"program": name, "cores": round(cores, 1), "memory": _human_bytes(int(memory))} for name, (cores, memory) in sorted(found.items(), key=lambda each: -each[1][0])]
+    return [row for row in rows if row["cores"] >= 0.1][:5]
+
+
+def _steady(first: list[dict[str, Any]], again: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The cooler of two looks for each sensor: a processor jumps to its limit for a moment, and that is how it is built."""
+    later: dict[tuple[str, str], list[float]] = {}
+    for each in again:
+        later.setdefault((each["source"], each["label"]), []).append(each["temperature_c"])
+    out = []
+    for each in first:
+        rest = later.get((each["source"], each["label"]))
+        out.append({**each, "temperature_c": min(each["temperature_c"], rest.pop(0))} if rest else each)
+    return out
+
+
 def _checkup_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     status = collect_status(env=ctx.env, include_gpu=True)
     temperature = _temperature_readings(status.get("gpus") or [])
+    busy = busiest()
+    for _again in range(2):
+        if max((each["temperature_c"] for each in temperature), default=0) < TEMP_WARN_C:
+            break
+        time.sleep(1.5)
+        temperature = _steady(temperature, _temperature_readings(status.get("gpus") or []))
     services = _failed_services(ctx.env, ctx.cancel_token)
     logs = _recent_log_errors(ctx.env, ctx.cancel_token)
-    return _assess(status, temperature, services, logs)
+    result = _assess(status, temperature, services, logs)
+    result["checks"]["busiest"] = {"programs": busy, "cores": os.cpu_count() or 1}
+    return result
 
 
 def _checkup_summary(output: dict[str, Any]) -> str:
@@ -394,6 +453,9 @@ def _checkup_summary(output: dict[str, Any]) -> str:
             f"memory {_human_bytes(memory['available_bytes'])} free of {_human_bytes(memory['total_bytes'])} "
             f"({memory['available_percent']:g}%)"
         )
+    busy = (checks.get("busiest") or {}).get("programs") or []
+    if busy:
+        parts.append("busiest: " + ", ".join(f"{each['program']} ({each['cores']:g} of {checks['busiest']['cores']} cores, {each['memory']})" for each in busy[:3]))
     temp = checks.get("temperature") or {}
     if temp:
         readings = temp.get("readings") or []
