@@ -54,7 +54,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import back_meant, date_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
+from .said import back_meant, date_meant, letter_meant, log_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -75,6 +75,10 @@ def more_than_that(text: str) -> bool:
     asks = things(text)
     leans = re.compile(r"(?:what|when|where|who|how|is|are|do|does|did|can|will)\b.*\b(?:he|she|it|they|his|her|its|their|that|there)\b", re.I)
     return len(asks) > 1 and any(feed_for(each) is None and not weather_elsewhere(each) and not may_be_outdated(each) and not leans.match(each) for each in asks)
+
+
+def reread(files: list[str]) -> str:
+    return "Sakura: your answers above came from these files. Read them again for more.\n" + fence_untrusted("file_names", "\n".join(files)) if files else ""
 
 
 class Tried:
@@ -693,6 +697,28 @@ class Planner:
         """
         return self.ask(**paused.options, **options, after=(paused, result))
 
+    def _hints(self, text: str, now: datetime, messages: list[dict[str, Any]], earlier: list[str], allows: Callable[[str], bool]) -> str:
+        """What this one question means, said to the model beside it. That works far better than a general rule in the instructions."""
+        today, here, context = now.astimezone().date(), Path(os.getcwd()), self.executor.context()
+        records = getattr(context, "records", None) if allows("records.edit") else None
+        undoing = getattr(context, "undo_store", None) if allows("undo.last") else None
+        papers = reread(earlier)
+        if not earlier and MINE.search(text) and allows("files.read") and (fits := named([each for each in knowledge.query_terms(text) if len(each) >= 4], 3)):
+            papers = "Sakura: these files of the user have a fitting name. When neither the records nor this conversation has the answer, read the one that fits.\n" + fence_untrusted("file_names", "\n".join(fits))
+        return "\n\n".join(filter(None, (
+            log_meant(text, here) if allows("log.check") else "",
+            protected_meant(text, here),
+            back_meant(text, undoing.latest_active(), now) if undoing is not None and not undoing.newest_without() else "",
+            parts_meant(text) if records is not None else "",
+            date_meant(text, today) if records is not None else "",
+            letter_meant(text) if allows("drafts.write") else "",
+            project_meant(text, [each["title"] for each in records.list("build")]) if records is not None else "",
+            quiz_meant(text),
+            the_day_meant(text, today),
+            papers,
+            pronoun_unsaid(text, "\n".join(str(row["content"]) for row in messages[-8:] if row["role"] == "user")),
+        )))
+
     def _ask_impl(
         self,
         text: str,
@@ -951,31 +977,7 @@ class Planner:
                 user_text += f"\n\n{shell_note}"
             # Only the answer is kept and not what was read for it. Without the name of the file a model takes back what it said rightly.
             earlier = list(dict.fromkeys(path for row in messages[-6:] for path in (row.get("metadata") or {}).get("read", ())))[-3:] if local else []
-            papers_note = ""
-            if earlier:
-                papers_note = ("Sakura: your answers above came from these files. Read them again for more.\n" + fence_untrusted("file_names", "\n".join(earlier)))
-            elif local and piped is None and MINE.search(text) and self._allows(session_runtime)("files.read") and (papers := named([each for each in knowledge.query_terms(text) if len(each) >= 4], 3)):
-                papers_note = ("Sakura: these files of the user have a fitting name. When neither the records nor this conversation has the answer, read the one that fits.\n" + fence_untrusted("file_names", "\n".join(papers)))
-            if local and piped is None and (day := the_day_meant(text, now.astimezone().date())):
-                papers_note = "\n\n".join(filter(None, (day, papers_note)))
-            records = getattr(self.executor.context(), "records", None) if local and piped is None and self._allows(session_runtime)("records.edit") else None
-            if records is not None and (project := project_meant(text, [each["title"] for each in records.list("build")])):
-                papers_note = "\n\n".join(filter(None, (project, papers_note)))
-            if local and piped is None and self._allows(session_runtime)("drafts.write") and (letter := letter_meant(text)):
-                papers_note = "\n\n".join(filter(None, (letter, papers_note)))
-            if local and piped is None and (them := pronoun_unsaid(text, "\n".join(str(row["content"]) for row in messages[-8:] if row["role"] == "user"))):
-                papers_note = "\n\n".join(filter(None, (papers_note, them)))
-            if records is not None and (dated := date_meant(text, now.astimezone().date())):
-                papers_note = "\n\n".join(filter(None, (dated, papers_note)))
-            if records is not None and (parts := parts_meant(text)):
-                papers_note = "\n\n".join(filter(None, (parts, papers_note)))
-            undoing = getattr(self.executor.context(), "undo_store", None) if local and piped is None and self._allows(session_runtime)("undo.last") else None
-            if undoing is not None and not undoing.newest_without() and (back := back_meant(text, undoing.latest_active(), now)):
-                papers_note = "\n\n".join(filter(None, (back, papers_note)))
-            if local and piped is None and (keys := protected_meant(text, Path(os.getcwd()))):
-                papers_note = "\n\n".join(filter(None, (keys, papers_note)))
-            if local and piped is None and self._allows(session_runtime)("log.check") and (log := log_meant(text, Path(os.getcwd()))):
-                papers_note = "\n\n".join(filter(None, (log, papers_note)))
+            papers_note = self._hints(text, now, messages, earlier, self._allows(session_runtime)) if local and piped is None else reread(earlier)
             system_text = self._system_prompt(resolved, rules, notes, persona=persona, aloud=aloud)
             for more in filter(None, dict.fromkeys(("\n\n".join(filter(None, (offer, papers_note))), papers_note))):  # both, or else the files alone
                 # A shelf offer is optional help; conversation history is not. On a continued conversation do not

@@ -451,6 +451,12 @@ class UndoTests(unittest.TestCase):
         for text in ("When is my exam on January 15?", "I have a blood test on Friday", "I have an exam", "The test is failing since Friday", "My exam was on Friday", "I have to hand in the essay"):
             self.assertEqual(said.date_meant(text, today), "", text)
 
+    def test_a_quiz_has_as_many_questions_as_were_asked_for(self):
+        for text, number in (("Quiz me on them, one question", "one"), ("quiz me on biology with three quick questions", "three"), ("ask me 5 cards", "5")):
+            self.assertIn(f"wants {number} in this quiz", said.quiz_meant(text), text)
+        for text in ("Quiz me on biology", "Ask me anything", "I have one question"):
+            self.assertEqual(said.quiz_meant(text), "", text)
+
     def test_no_pronoun_is_guessed_from_a_name(self):
         for text in ("Mina helped me with the soldering. What would be a nice thank you?", "What present for Alex?", "Priya is coming to dinner on Saturday, what should I cook?", "I had lunch with Sam"):
             self.assertIn("they", said.pronoun_unsaid(text), text)

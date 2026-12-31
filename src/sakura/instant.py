@@ -68,10 +68,14 @@ class TemplateError(ValueError):
     pass
 
 
+_LONGEST_FIRST = [(old, re.compile(rf"(?<!\w){re.escape(old)}(?!\w)"), f" {new} ") for old, new in sorted(CONTRACTIONS.items(), key=lambda item: -len(item[0]))]
+
+
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", str(text)).lower().replace("’", "'").replace("‘", "'")
-    for old, new in sorted(CONTRACTIONS.items(), key=lambda item: -len(item[0])):
-        text = re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", f" {new} ", text)
+    for old, pattern, new in _LONGEST_FIRST:
+        if old in text:
+            text = pattern.sub(new, text)
     text = re.sub(r"\b([a-z])'s\b", r"\1", text)
     text = text.replace("'", "")
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
@@ -331,6 +335,19 @@ def match_template(
     return checked, coverage, (matched, literal_matched, slot_tokens)
 
 
+_READY: dict[int, tuple[Capability, Any, list[Template], set[str]]] = {}
+
+
+def _ready(capability: Capability) -> tuple[list[Template], set[str]]:
+    """The examples of a tool, taken apart once and not again for every question."""
+    kept = _READY.get(id(capability))
+    if kept is None or kept[0] is not capability or kept[1] is not capability.examples:
+        if len(_READY) > 2000:  # many registries, as in the tests
+            _READY.clear()
+        kept = _READY[id(capability)] = (capability, capability.examples, _compiled(capability), _vocabulary(capability, _canonical_factory(capability)))
+    return kept[2], kept[3]
+
+
 def _compiled(capability: Capability) -> list[Template]:
     templates = []
     for phrase, args in capability.examples:
@@ -356,9 +373,9 @@ def find_match(text: str, capabilities: Iterable[Capability], *, require_ready: 
         if not capability.examples:
             continue
         canon = _canonical_factory(capability)
-        vocabulary = _vocabulary(capability, canon)
+        templates, vocabulary = _ready(capability)
         best: Match | None = None
-        for template in _compiled(capability):
+        for template in templates:
             if template.question_like != (not command):
                 continue
             found = match_template(capability, template, raw_tokens, canon, command=command, vocabulary=vocabulary)

@@ -1465,6 +1465,15 @@ NO_EXAM = re.compile(r"\b(?:blood|covid|driving|unit|eye|hearing|pregnancy|test 
 TO_HAND_IN = re.compile(r"\W*(?:(?:i|we) (?:have to|need to|must|should|'ve got to) (?:hand in|submit|turn in|deliver|finish|send in) (?P<what>[^?]+?)|(?P<what2>(?:my|our|the) [^?]{2,60}?) is due) (?:on|by|before|until) [^?]+", re.I)
 
 
+SO_MANY = re.compile(r"\b(?:quiz|test|ask|examine) me\b[^.?!]*?\b(?P<n>one|a single|two|three|four|five|ten|\d{1,2}) (?:quick |short )?(?:questions?|cards?)\b", re.I)
+
+
+def quiz_meant(text: str) -> str:
+    """ "Quiz me, one question" ends after one. A model goes on to the next card by itself."""
+    found = SO_MANY.search(text)
+    return f"Sakura: the user wants {found['n'].lower()} in this quiz and no more. Ask one at a time. After the last answer say how it went, keep it with review.answered when the questions came from their cards, and ask no further question." if found else ""
+
+
 A_PLAN = re.compile(r"\b(?:plan|schedule|spread|split|divide|organi[sz]e)\b", re.I)
 
 
