@@ -1043,6 +1043,14 @@ def _add_words(args: dict[str, Any]) -> dict[str, Any]:
         return {**args, "end": start}
 
 
+def _when(start: datetime, end: datetime | None = None) -> str:
+    """`Friday 1 January 2027, 10:00 to 11:00`: whoever says yes should not have to decipher it. The exact times stand beside it."""
+    said = f"{start:%A} {start.day} {start:%B %Y}, {start:%H:%M}"
+    if end is None:
+        return said
+    return f"{said} to {end:%H:%M}" if end.date() == start.date() else f"{said} to {_when(end)}"
+
+
 def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     store = _store(ctx)
     try:
@@ -1063,7 +1071,7 @@ def _add_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     over = ". That day is over already" if not often and end.astimezone(tz).date() < datetime.now(tz).date() else ""
     return {
         "mutates": True,
-        "effect": f"add calendar event {args['summary']!r}{often}: {start.astimezone(tz).isoformat(timespec='minutes')} to {end.astimezone(tz).isoformat(timespec='minutes')} ({tz_name}){over}",
+        "effect": f"add calendar event {args['summary']!r}{often}: {_when(start.astimezone(tz), end.astimezone(tz))}{f' ({tz_name})' if args.get('timezone') else ''}{over}",
         "summary": args["summary"],
         "start": start.astimezone(tz).isoformat(timespec="minutes"),
         "end": end.astimezone(tz).isoformat(timespec="minutes"),
@@ -1132,7 +1140,7 @@ def _edit_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any
         raise CapabilityError(str(exc)) from exc
     return {
         "mutates": True,
-        "effect": f"change calendar event {before['summary']!r} of {before['start']}",
+        "effect": f"change calendar event {before['summary']!r} of {_when(datetime.fromisoformat(before['start']))}",
         "before": before,
         "changes": {key: value for key, value in changes.items() if key != "timezone_name"},
         "timezone": args.get("timezone") or before.get("timezone"),
@@ -1180,7 +1188,7 @@ def _delete_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, A
         raise CapabilityError(str(exc)) from exc
     return {
         "mutates": True,
-        "effect": f"delete calendar event {event['summary']!r} of {event['start']}",
+        "effect": f"delete calendar event {event['summary']!r} of {_when(datetime.fromisoformat(event['start']))}",
         "event": event,
         "invitations": "none (no ATTENDEE/ORGANIZER, no network)",
     }

@@ -398,5 +398,15 @@ class CalendarCliTests(CalendarCase):
         self.assertEqual(res.returncode, 1)
 
 
+class SaidTests(unittest.TestCase):
+    def test_times_can_be_read(self):
+        from sakura.calendar import _when
+
+        start = datetime(2027, 1, 1, 10)
+        self.assertEqual(_when(start), "Friday 1 January 2027, 10:00")
+        self.assertEqual(_when(start, datetime(2027, 1, 1, 11)), "Friday 1 January 2027, 10:00 to 11:00")
+        self.assertEqual(_when(start, datetime(2027, 1, 2, 1, 30)), "Friday 1 January 2027, 10:00 to Saturday 2 January 2027, 01:30")
+
+
 if __name__ == "__main__":
     unittest.main()

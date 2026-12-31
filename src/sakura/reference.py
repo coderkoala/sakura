@@ -315,11 +315,11 @@ class Reference:
         """The best passages of the documentation and of the libraries: first those that speak of most of the words."""
         query = re.sub(r"\bhow old (is|are|was)\b", r"what \1 the age of", query, flags=re.I)
         words = [word for word in re.findall(r"\w+", query.lower().replace("_", " "))[:14]]
-        telling = [word for word in words if word not in EMPTY] or words
+        telling = list(dict.fromkeys([word for word in words if word not in EMPTY] or words))
         shelves = self.books.slugs()
         named = [slug for slug in shelves if only and slug == only.lower()]
         if named or only:
-            return (self.books.search(telling, named, limit, bool(TO_DO.search(query)), bool(WHY.search(query))) if telling else []) if named else self._passages(query, only, limit)
+            return (self.books.search(telling, named, limit, bool(TO_DO.search(query)), bool(WHY.search(query)), EMPTY.issuperset(telling)) if telling else []) if named else self._passages(query, only, limit)
         shelves = [slug for slug in shelves if slug != "repair"]
         found = self._passages(query, "", limit)
         about_a_set = any(slug != MAN for word in telling for slug in self._which(self._slugs(), word))  # "python read a file"
@@ -338,7 +338,7 @@ class Reference:
 
         # What is called so counts more. Of equal ones the documentation comes first: whoever asks how `tar` extracts wants the manual, and no article on roads.
         # Then the article with that title: the quarter of Paris is also found under "Eiffel Tower", but it is not the one that is meant.
-        ordered = sorted([*found, *self.books.search(telling, shelves, 3, bool(TO_DO.search(query)), bool(WHY.search(query)))], key=lambda each: (says(each), each.get("explains", 0), each.get("called", True)), reverse=True)
+        ordered = sorted([*found, *self.books.search(telling, shelves, 3, bool(TO_DO.search(query)), bool(WHY.search(query)), EMPTY.issuperset(telling))], key=lambda each: (says(each), each.get("explains", 0), each.get("called", True)), reverse=True)
         once: dict[Any, dict[str, Any]] = {}
         for each in ordered:  # two libraries can have the same article
             once.setdefault((each["title"], each["heading"]) if "called" in each else each["id"], each)
@@ -364,7 +364,7 @@ class Reference:
         have = self._slugs()
         within = self._which(have, only) if only else have
         words = re.findall(r"\w+", query.lower().replace("_", " "))[:14]
-        telling = [word for word in words if word not in EMPTY] or words
+        telling = list(dict.fromkeys([word for word in words if word not in EMPTY] or words))
         if not within or not telling:
             return []
         if not only:  # "python read a file": python says where to look, and stands on every page there

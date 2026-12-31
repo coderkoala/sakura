@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The question before a calendar entry is added, changed or deleted says "Friday 1 January 2027, 10:00 to 11:00" and no longer `2027-01-01T10:00+05:45`. On Discord a long note stands on its card once and not three times.
+- A search of the library with only small words, such as "who are the who", takes a tenth of a second and no longer more than one.
 - A question about a long file is answered from the passages that speak of it, and not by reading all of it again. A long Markdown text comes with its chapters and their length, so that a summary keeps them apart.
 - A very long log can be pasted with a question. Sakura reads its beginning, its end and the lines that look like trouble. Before, there was no answer to one that was longer than the model can read. As with a pipe, the pasted text is not kept, and passwords in it are masked.
 - Thousands of empty lines no longer take two seconds, and a number of thousands of digits no longer stops her.

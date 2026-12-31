@@ -4637,6 +4637,17 @@ class SmallThingsTests(Here):
         fewer = {**plan, "preview": {"effect": "run 2 steps", "steps": plan["preview"]["steps"][:1]}}
         self.assertIn("memory.save", side.short(fewer), "when the two do not fit together, what was asked for is shown as it is")
 
+    def test_a_long_text_stands_on_the_card_once(self):
+        side = sys.modules["sakura_side"]
+        words = "Asha likes the blue teapot from the market, and her birthday is in May."
+        one = {"effect": f"save a note: {words}"}
+        plain = side.short({"capability_id": "memory.save", "preview": one, "args": {"content": words}})
+        plan = side.short({"capability_id": "plan.run", "preview": {"effect": "run 1 step", "steps": [one]}, "args": {"steps": [f"memory.save 'content={words}'"]}})
+        for card in (plain, plan):
+            self.assertEqual(card.splitlines(), ["Save a note.", "", f"content: {words}"])
+        other = side.short({"capability_id": "memory.save", "preview": {"effect": f"save a note: {words}"}, "args": {"content": "something else"}})
+        self.assertIn(words[:-1], other.splitlines()[0], "what stands nowhere below stays in the first line")
+
     def test_a_value_cannot_look_like_another_argument(self):
         side = sys.modules["sakura_side"]
         for sign in ("\n", "\r", "\u2028", "\x0b", "\x85"):

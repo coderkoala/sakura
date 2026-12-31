@@ -172,24 +172,37 @@ def _parts(step: str) -> dict[str, Any]:
     return dict(word.split("=", 1) for word in words)
 
 
+def _once(does: str, args: dict[str, Any]) -> str:
+    """What will happen, without a long text at its end that stands below in full: on a phone a note was there three times."""
+    head, colon, tail = does.partition(": ")
+    long = len(tail) >= 40 and any(isinstance(each, str) and " ".join(clean_text(each).split()).startswith(tail) for each in args.values())
+    return head if colon and long else does
+
+
 def short(payload: dict[str, Any]) -> str:
     """The card for a small screen. The first line says what will happen, and then comes every argument; numbers and checksums stay on the computer."""
     preview, args = payload.get("preview") or {}, payload.get("args") or {}
     tool, steps = str(payload.get("capability_id") or preview.get("capability") or "?"), preview.get("steps") or []
-    lead, body = _sentence(str(preview.get("effect") or "")) or f"Use {tool}", _exactly(args)
+    whole = _sentence(str(preview.get("effect") or ""))
+    lead, body = _once(whole, args) or f"Use {tool}", _exactly(args)
     if steps and len(steps) == len(args.get("steps") or []) and all(isinstance(each, dict) for each in steps):
         does, body = [_sentence(str(each.get("effect") or "")) or str(text).partition(" ")[0] for each, text in zip(steps, args["steps"])], []
+        exact = []
+        for at, text in enumerate(args["steps"]):
+            try:
+                given = _parts(str(text))
+                does[at] = _once(does[at], given)
+                exact.append(_exactly(given, "   " if len(does) > 1 else ""))
+            except ValueError:
+                exact.append([f"   {clean_text(str(text))}"])
         lead = f"{len(does)} steps: {'; '.join(does)}" if len(does) > 1 else does[0]
         lead = lead if len(lead) <= LEAD else f"{lead[:LEAD].rstrip()} ..."
-        for number, (what, text) in enumerate(zip(does, args["steps"]), 1):
-            try:
-                exact = _exactly(_parts(str(text)), "   ")
-            except ValueError:
-                exact = [f"   {clean_text(str(text))}"]
-            body += [f"{number}. {what}", *exact]
-        body.append("It stops at the first step that fails.")
+        for number, (what, lines) in enumerate(zip(does, exact), 1):
+            body += [f"{number}. {what}", *lines] if len(does) > 1 or len(does[0]) > LEAD else lines  # a single step stands above already
+        if len(does) > 1:
+            body.append("It stops at the first step that fails.")
     elif words := [each for each in args.values() if isinstance(each, str) and each.strip()]:
-        if not any(each.replace("_", " ").lower() in lead.lower() for each in words):  # "run a shell command", but which?
+        if lead == (whole or lead) and not any(each.replace("_", " ").lower() in lead.lower() for each in words):  # "run a shell command", but which?
             lead = _sentence(f"{re.sub(r' [(]exact approval[^)]*[)]', '', lead)}: {words[0]}")
     reasons = [clean_text(str(each)) for each in payload.get("reasons") or [] if not USUAL.match(str(each))]
     return "\n".join([lead + ("" if lead.endswith("...") else "."), *(["Why I ask: " + "; ".join(reasons)] if reasons else []), "", *body]).strip()

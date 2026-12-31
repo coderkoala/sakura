@@ -132,6 +132,12 @@ class LookTests(Here):
         self.assertIn("gas", knowledge.from_reference("Why do onions make you cry?", self.reference)[0]["snippet"])
         self.assertEqual(knowledge.from_reference("Why is the sky blue?", self.reference)[0]["title"], "Rayleigh scattering")
 
+    def test_only_small_words_can_only_mean_a_title(self):
+        self.fill()
+        self.assertTrue(self.books.search(["cool", "water"], ["medicine"]))
+        self.assertEqual(self.books.search(["cool", "water"], ["medicine"], titles=True), [], "nothing is called so, and the text is not looked through")
+        self.assertEqual(self.books.search(["burn"], ["medicine"], titles=True)[0]["title"], "Burn")
+
     def test_pages_that_only_list_others_are_left_out(self):
         self.fill(pages=(("Category:Burn_songs", "<html><body><h1>Category:Burn songs</h1><p>burn music burn music</p></body></html>"), ("Fire_music", "<html><body><h1>Fire music</h1><p>It is music to burn to.</p></body></html>")), leads=())
         self.assertEqual([each["title"] for each in self.books.search(["burn", "music"], ["medicine"])], ["Fire music"])

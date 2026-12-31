@@ -308,7 +308,7 @@ class Books:
 
     # ---- looking up -----------------------------------------------------------
 
-    def search(self, words: list[str], within: list[str], limit: int = 3, to_do: bool = False, why: bool = False) -> list[dict[str, Any]]:
+    def search(self, words: list[str], within: list[str], limit: int = 3, to_do: bool = False, why: bool = False, titles: bool = False) -> list[dict[str, Any]]:
         """The best passage of each of the best articles. `words` are those that say what is looked for. `to_do`: somebody asks what to do about it. `why`: they ask for an explanation and not for a fact."""
         found, asked = [], words
         for slug in within:
@@ -327,7 +327,7 @@ class Books:
                 title, _, words_there = title.partition("#")
                 known = db.execute("SELECT doc FROM names WHERE name = ? ORDER BY doc LIMIT 1", (title,)).fetchone() if title else None
                 docs = dict.fromkeys([known[0], *named] if known else named)
-                for joined in (" AND ", " OR "):
+                for joined in () if titles else (" AND ", " OR "):  # `titles`: only small words, as in "who are they". They stand in every article, so only a title can be meant
                     if len(docs) < limit:
                         match = joined.join(f'"{word}"' for word in words)
                         rows = db.execute("SELECT rowid FROM texts WHERE texts MATCH ? ORDER BY bm25(texts, 8.0, 4.0, 1.0) LIMIT ?", (match, limit * 6)).fetchall()
