@@ -22,7 +22,6 @@ NO_CRUEL = ("I draw nothing cruel. It would hang in my head, too. 🌸 Shall it 
 NOT_SURE = "I could not make sure that nobody real is in it, so I leave the brush. Ask me again in a minute, or shall it be {offer}?"
 PAINTS = ("🎨 I am at the easel. It takes about a minute. Do not look yet.", "🎨 Sleeves up, brush in. Give me about a minute.", "🎨 One minute, please. The sky is still wet.", "🎨 I am mixing the colours, and humming. About a minute.", "🎨 I have paint on my nose already, so it is going well. About a minute.")
 DONE = ("🎨 {words}", "🎨 {words}\n-# Mind the paint, it is fresh.", "🎨 {words}\n-# I only fell in love with it twice.")
-IN_A_SERVER = "Here I draw with `/draw`: write there what is to be seen, and it comes in about a minute. 🎨 Or just tell me in our direct messages."
 TROUBLES = (  # what the program says, and how she says it
     ("not installed|bubblewrap", "My paints are not on this computer yet. Once, in Sakura's folder: `bash scripts/install-paint.sh`"),
     ("being drawn", "One picture at a time: another one is on the easel. Ask me again in a minute or two. 🎨"),

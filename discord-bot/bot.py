@@ -69,6 +69,8 @@ UNTIL = re.compile(r"\W*(?:how (?:long|much time|many (?:days|hours|minutes|seco
 TIME_IS = re.compile(r"\W*what(?! is (?:time|day|year|date)\W*$)(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?\W*", re.I)
 IN_TOWN = re.compile(r"\W*(?:(?:what(?:'?s| is)? (?:the )?)?time(?: is)?(?: it)?(?: right)?(?: now)?|(?P<new>(?:when (?:is|does|do they have|will it be)|what time is) (?:it )?(?:the )?new year(?:'?s)?(?: eve)?(?: come| start| begin| arrive)?)) in (?P<town>[\w .'-]{2,30}?)(?: right now| now)?\W*", re.I)
 RESOLUTION = re.compile(r"\bnew year['’]?s? resolutions?\b|^\W*(?:(?:so|and|well|ok|do you have|have you (?:made|got)|did you make|what (?:are|were|about)|tell (?:me|us)|give (?:me|us)|i need|we need|show (?:me|us)|got)\W+)*(?:any|your|my|our|some) resolutions(?: (?:for (?:me|us|you|(?:the |this |next )?(?:new )?year|\d{4})|this year|next year|yet|already|please))*\W*$|\bnew year['’]?s? resolution\b|\bwhat(?:'?s| is| was) your resolution(?: for (?:(?:the |this |next )?(?:new )?year|\d{4}))?\W*$", re.I)
+NO_PINGS = re.compile(r"(?:please )?(?:stop|no more|(?:do not|don'?t)(?: ever)?|never)(?: (?:remind(?:ing)?|ping(?:ing)?) me|(?: with)?(?: the| your| these)? (?:reminders|pings))(?: again| any ?more| please| for me)*[.!]*", re.I)
+MAY_PING = re.compile(r"(?:please )?(?:you (?:may|can)|i want you to) (?:remind|ping) me(?: again| now| please)*[.!]*", re.I)
 FINISHED = re.compile(r"(?:i )?(?:did it|did that|done|finished|already did)[.!]*", re.I)
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
@@ -98,6 +100,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         self.missed: dict[int, int] = {}  # how often in a row somebody got no answer
         self.mute: dict[int, float] = {}  # where she may not write, and when she said so
         self.unsaid: list[str] = []  # reminders of the calendar that are due and not said yet
+        self.spoken: dict[int, tuple[str, float]] = {}  # the reminder that "it" means in a channel, 0 for the direct messages, and since when
+        self.stopped: set[int] = set()  # who has just stopped a reminder, and may stop all of them, also when she does not know them
         self.lost: list[str] = []  # reminders that Discord never took
         self.years = year.Turns(folder / "year.json")
         self.post = post.Post(folder / "post.json")
@@ -330,6 +334,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             self.about_the_year,  # "happy new year"
             self.about_the_paper,  # "the newspaper", "forget me"
             self.about_the_year_ahead,  # "the word of the year", "a small promise"
+            self.about_the_door,  # "focus for 25 minutes", "open the door"
+            self.about_my_pings,  # "stop reminding me", from a friend
             self.about_the_clock,  # "how long until midnight?"
             self.about_the_hints,  # "no more tips"
             self.about_twenty_questions,  # "twenty questions", and every question while a game runs
@@ -412,7 +418,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         waits.set_result(bool(YES.fullmatch(said)))
         return True
 
-    async def ask_owner(self, message: discord.Message, card: str) -> bool:
+    async def ask_owner(self, message: discord.Message, card: str) -> bool | None:
+        """None: neither a yes nor a no came, and whoever asked says so."""
         channel, fenced = message.channel, card.replace("```", "'''")
         how = "Shall I? Write `yes` or `no`." if message.guild is None else "Shall I? Reply to this with `yes` or `no`."
         waits = self.waiting[channel.id] = asyncio.get_running_loop().create_future()
@@ -421,8 +428,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
                 await channel.send(piece)
             return await asyncio.wait_for(waits, WAITS_FOR_A_YES)
         except asyncio.TimeoutError:
-            await channel.send("I heard no yes, so I leave it.")
-            return False
+            return None
         finally:
             self.waiting.pop(channel.id, None)
 
@@ -580,8 +586,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         if leaves or post.BACK.fullmatch(said):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
-                self.leave_games(who)
-            await self.reply(message, "Done. I have forgotten what you like, when you were here, and what you gave to my games: wishes, promises, excuses, good moments, letters, names. What stays: your scores, your title, the lines in our stories and poems without your name, and for a day my notes. The newspaper leaves you out until you say \"Sakura, put me back in the newspaper\". 🌸" if leaves else "Welcome back to the front page. 📰")
+                self.leave_games(who, pings := not re.search(r"paper|post", said, re.I))
+            await self.reply(message, "Done. I have forgotten what you like, when you were here, and what you gave to my games: wishes, promises, excuses, good moments, letters, names, " + ("reminders for you, " if pings else "") + "and my notes of the last day. What stays: your scores, your title, the lines in our stories and poems without your name, and that we have met. The newspaper leaves you out until you say \"Sakura, put me back in the newspaper\". 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -657,10 +663,14 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         await message.channel.send(f"{self.picture(place)}\n{said}"[:2000], view=self.can(place))
         return True
 
-    def leave_games(self, who: int) -> None:
-        """What somebody put into the games goes, in every server."""
+    def leave_games(self, who: int, pings: bool = True) -> None:
+        """What somebody put into the games goes, in every server, and what she would remind them of."""
         self.back.pop(who, None)
-        for each in (self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.lately):
+        if pings and who != self.settings.owner:
+            self.pings.leave(who)
+        for game in self.anywhere.twenty.values():
+            game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
+        for each in (self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.trees, self.boxes, self.day, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -760,6 +770,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             if stale[2] not in self.anywhere.live and await self.anywhere.is_known(interaction):
                 await self.anywhere.gone(interaction, "duel" if stale[1] == "duel" else "game")
             return
+        if (stop := re.fullmatch(r"remind:([0-9a-f]{8}):stop", pressed)) or pressed == "remind:never":  # whoever is pinged may say no, also when she does not know them
+            return await (self.no_more(interaction, stop[1]) if stop else self.none_at_all(interaction))
         if ":" not in pressed or not await self.anywhere.is_known(interaction):  # the other buttons belong to a view, which looks after itself
             return
         what, which = named(pressed)
@@ -790,8 +802,55 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         old = self.pings.rang.get(which)
         if interaction.user.id != self.settings.owner and interaction.user.id not in (old or {}).get("people", ()):
             return await whisper(interaction, "That one is not yours. 😌")
+        if interaction.user.id != self.settings.owner and old and len(old["people"]) > 1:  # the others need their buttons still
+            return await whisper(interaction, "✅" if what == "done" else self.put_off(which, int(what), interaction.user.id))
         said = self.finished(self.pings.seen(which)) if what == "done" else self.put_off(which, int(what))
         await interaction.response.edit_message(content=f"{interaction.message.content}\n{said}"[:2000], view=None)
+
+    async def no_more(self, interaction: discord.Interaction, which: str) -> None:
+        """One press of somebody who is reminded of what they did not ask for: never again this one, and the owner hears of it."""
+        who, old = interaction.user.id, self.pings.rang.get(which) or self.pings.set.get(which)
+        if who == self.settings.owner or old is None or who not in old["people"]:
+            return await whisper(interaction, "That one is not yours. 😌" if old and who != self.settings.owner else "You set it, so you take it away: `/reminders`." if old else "It is gone already. 🌸")
+        goes_on = bool(old["every"]) or any(which in (each["id"], each.get("root")) for each in self.pings.set.values())
+        alone = old["people"] == [who]
+        self.stopped.add(who)
+        self.pings.leave(who, which)
+        said = f"🔕 All right, no more of this one.{f' I tell {self.settings.owner_name}, so that nobody waits for you.' if goes_on else ''} No hard feelings, I promise. 🌸"
+        more = {"ephemeral": True, "allowed_mentions": NOBODY, "view": buttons(("No reminders from anybody", "", "remind:never", GREY))}
+        if alone:  # nobody else needs the buttons
+            await interaction.response.edit_message(content=f"{interaction.message.content}\n🔕"[:2000], view=None)
+            await interaction.followup.send(said, **more)
+        else:
+            await interaction.response.send_message(said, **more)
+        if goes_on:
+            await self.tell_quietly(f"🔕 <@{who}> wants no more pings about this, so I stop: {old['words'][:300]}")
+
+    async def none_at_all(self, interaction: discord.Interaction) -> None:
+        who = interaction.user.id
+        if who == self.settings.owner or not self.allowlist.allows(who) and who not in self.stopped:
+            return await whisper(interaction, "That one is not yours. 😌")
+        await whisper(interaction, self.leave_me(who))
+
+    def leave_me(self, who: int) -> str:
+        """Somebody wants no pings that others set, now and later."""
+        self.pings.leave(who)
+        self.pings.want(who, False)
+        return "🔕 Done: I ping you about nothing that others set, now or later. If you ever miss it: \"Sakura, you may remind me\". 🌸"
+
+    async def tell_quietly(self, words: str) -> None:
+        with contextlib.suppress(discord.HTTPException):
+            await self.to_owner(words, silent=True, allowed_mentions=NOBODY)
+
+    async def about_my_pings(self, message: discord.Message) -> bool:
+        """ "Sakura, stop reminding me" and "you may remind me", from whoever is not the owner."""
+        said, who = self.without_me(message.content), message.author.id
+        if who == self.settings.owner or not (match := NO_PINGS.fullmatch(said) or MAY_PING.fullmatch(said)):
+            return False
+        if match.re is MAY_PING:
+            self.pings.want(who, True)
+        await self.reply(message, self.leave_me(who) if match.re is NO_PINGS else f"🔔 Gladly. When {self.settings.owner_name} asks me to remind you of something, I ping you. One press stops it.")
+        return True
 
 
 def main() -> int:

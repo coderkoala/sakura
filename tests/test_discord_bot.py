@@ -60,6 +60,7 @@ story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 hints, firsts = load("hints"), load("firsts")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
+side_ = sys.modules["sakura_side"]
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
 
 
@@ -841,7 +842,11 @@ class BotTests(Here):
         asyncio.run(self.bot.ring(first))
         [again] = self.bot.pings.coming()
         self.assertEqual(datetime.fromtimestamp(again["at"]).year, first.year + 1)
-        self.assertNotIn("view", self.bot.to_owner.await_args[1])
+        self.assertEqual([each.label for each in self.bot.to_owner.await_args[1]["view"].children], ["No more of these"], "a party needs no homework")
+        asyncio.run(self.bot.anywhere.birthday(call, SimpleNamespace(id=OWNER, display_name="Kai"), "6 march"))
+        self.bot.pings.drop(again["id"])
+        asyncio.run(self.bot.ring(datetime.fromtimestamp(self.bot.pings.coming()[0]["at"])))
+        self.assertIsNone(self.bot.to_owner.await_args[1].get("view"))
 
     def test_a_quiz(self):
         self.knows("Tea is a drink.")
@@ -2306,7 +2311,19 @@ class BotTests(Here):
             self.assertNotIn("/home", words)
             self.assertIn("🦊", words, "stamps in its place")
         with mock.patch.object(anywhere, "quick", judge):
-            self.assertEqual(self.in_garden("draw a hill", OWNER), [drawing.IN_A_SERVER])
+            side.draw = mock.Mock(return_value="/x/hill.png")
+            for yes, said in ((True, "a hill"), (False, side_.LEFT), (None, reminders.NO_YES)):
+                self.bot.ask_owner = mock.AsyncMock(return_value=yes)
+                message = SimpleNamespace(author=SimpleNamespace(id=OWNER), channel=SimpleNamespace(id=70), guild=SimpleNamespace(id=9))
+                answer, _gif, files = asyncio.run(self.bot.answer(message, "draw a hill", True, False))
+                self.assertIn(said, answer)
+                self.assertEqual(files, ["/x/hill.png"] if yes else [])
+                self.assertTrue(self.bot.ask_owner.await_args[0][1].endswith(": a hill"), "the owner sees the exact words")
+            side.draw.assert_called_once_with("a hill", "square")
+            judge.return_value = ("REAL", "")
+            self.bot.ask_owner = mock.AsyncMock(side_effect=AssertionError)
+            asyncio.run(self.bot.answer(message, "draw messi with a cup", True, False))
+            judge.return_value = ("FINE", "")
         with mock.patch.object(self.bot, "ask_model", mock.AsyncMock(side_effect=AssertionError)):
             self.assertIn("🦊", self.in_garden("draw me a fox at night")[0])
             self.assertIn("stamp", self.in_garden("draw a tax return")[0])
@@ -2708,6 +2725,9 @@ class BotTests(Here):
         self.assertIn("Done", self.newspaper("Sakura, leave me out of the newspaper", FRIEND))
         self.assertNotIn("Mi", self.newspaper().replace("Mild", ""))
         self.assertIn("Welcome back", self.newspaper("Sakura, put me back in the newspaper", FRIEND))
+        self.assertNotIn("Mina", self.newspaper(), "what was noted before is gone")
+        bot.water(8, mina, here)
+        bot.saw(here, "Mi*na and Kai fought a duel about soup. I was the referee. Kai won.", [mina, kai])
         self.assertIn("Mina", self.newspaper())
         self.assertIn("belongs to a server", self.say("the newspaper", FRIEND)[0])
 
@@ -3662,6 +3682,205 @@ class BotTests(Here):
         self.assertEqual(one["channel"], 0)
         self.assertIn("stretch", self.say("Sakura, remind me tomorrow at 9 to stretch", guild=9)[0])
 
+    def test_it_is_the_reminder_that_was_just_spoken_of(self):
+        now = datetime(2027, 1, 4, 8, 10)
+        self.january(now)
+        at = lambda: [f"{datetime.fromtimestamp(each['at']):%d %H:%M}" for each in self.bot.pings.coming()]
+        self.assertEqual(self.say("cancel it"), ["Hello."], "nothing was spoken of")
+        self.say("remind me at six to call Mina")
+        for text, then in (("move it to seven", "04 19:00"), ("no, make it half past six instead", "04 18:30"), ("move it by an hour", "04 19:30"), ("actually, change that to tomorrow", "05 19:30"), ("make it 7 am", "05 07:00"),
+                           ("remind me at noon instead", "05 12:00"), ("move the call reminder to friday", "08 12:00"), ("make it an hour earlier", "08 11:00")):
+            with self.subTest(text):
+                self.assertIn("call Mina", self.say(text)[0])
+                self.assertEqual(at(), [then])
+        for text in ("make it shorter", "put it on the list", "make it funny", "move it"):
+            self.say("my reminders")
+            self.assertEqual((self.say(text), at()), (["Hello."], ["08 11:00"]), text)
+        self.assertEqual(self.say("cancel it"), ["Hello."], "they spoke of something else meanwhile")
+        self.assertIn("call Mina", self.say("what are my reminders?")[0])
+        self.assertIn("Taken away: call Mina", self.say("cancel it")[0])
+        self.assertEqual((at(), self.say("cancel it")), ([], ["Hello."]))
+        self.say("remind me at six to call Mina")
+        self.assertIn("Taken away", self.say("never mind, cancel the call reminder")[0])
+        self.say("remind me at six to call Mina")
+        self.say("remind me at seven to call Bo")
+        self.assertIn("Which one", self.say("cancel the call reminder")[0])
+        self.assertIn("call Bo", self.say("cancel that")[0], "the last one")
+        self.say("my reminders")
+        self.assertEqual(self.say("cancel it", FRIEND)[0:1] and at(), ["04 18:00"], "only for the owner")
+
+    def test_a_doctor_that_is_moved_stays_between_the_two(self):
+        self.january(datetime(2027, 1, 4, 8, 10))
+        self.bot.to_owner = mock.AsyncMock()
+        self.say("Sakura, remind me at six to go to the doctor", guild=9)
+        for text in ("Sakura, move it to seven", "Sakura, cancel it"):
+            [said] = self.say(text, guild=9)
+            self.assertNotIn("doctor", said)
+            self.assertIn("doctor", self.bot.to_owner.await_args[0][0])
+        self.assertEqual(self.bot.pings.set, {})
+
+    def test_the_door_in_words(self):
+        self.january(datetime(2027, 1, 4, 10))
+        self.bot.change_presence = mock.AsyncMock()
+        minutes = lambda: self.bot.focus and round((datetime.fromtimestamp(self.bot.focus[0]) - datetime(2027, 1, 4, 10)).total_seconds() / 60)
+        for text, lasts, on in (("focus for 40 minutes", 40, ""), ("I have to work for 25 minutes, no disturbance", 25, ""), ("focus on the tax papers until eleven", 60, "the tax papers"), ("guard the door for an hour", 60, ""), ("focus mode", 25, ""),
+                                ("nobody may disturb me for half an hour", 30, ""), ("I am studying until noon, do not let anybody disturb me", 120, ""), ("I need to focus for 2 hours", 120, ""), ("focus for 9 hours", 240, "")):
+            with self.subTest(text):
+                self.assertIn("guarding the door", self.say(text)[0])
+                self.assertEqual((minutes(), self.bot.focus[1], len(self.bot.pings.set)), (lasts, on, 1), "one ends, the next begins")
+        self.assertIn("is busy until", self.say("tell me a joke", FRIEND)[0])
+        self.assertIn("busy until", self.say("open the door", FRIEND)[0], "not for friends")
+        self.assertIn("open again", self.say("I am done working")[0])
+        self.assertEqual((self.bot.focus, self.bot.pings.set), (None, {}))
+        for text in ("I am done working", "stop the focus", "I have to work until six today", "I am working on a poem", "what is focus?", "do not disturb for 25 minutes", "focus on the good things in life, they say", "my camera does not focus"):
+            self.assertEqual((self.say(text), self.bot.focus), (["Hello."], None), text)
+        self.say("focus for 25 minutes", FRIEND)
+        self.assertIsNone(self.bot.focus)
+
+    def test_what_is_on_today_with_her_own_pings(self):
+        self.january(datetime(2027, 1, 4, 8, 10))
+        self.bot.pings.add(datetime(2027, 1, 4, 18).timestamp(), "call Mina", 0, [OWNER])
+        self.bot.pings.add(datetime(2027, 1, 5, 9).timestamp(), "water the fern", 0, [OWNER])
+        self.bot.pings.add(datetime(2027, 1, 4, 19).timestamp(), "bring cake", 5, [FRIEND])
+        self.bot.assistant, self.bot.assist_with = mock.Mock(), mock.AsyncMock(side_effect=lambda *_: side_.Said("Nothing is planned."))
+        for text, there, away in (("what is on today?", "call Mina", "fern"), ("what do I have to do today", "call Mina", "cake"), ("what is on tomorrow?", "fern", "Mina"), ("anything planned for today?", "call Mina", "fern")):
+            [said] = self.say(text)
+            self.assertIn("Nothing is planned.\n⏰ I ping you", said, text)
+            self.assertTrue(there in said and away not in said, said)
+        for text in ("what is on my mind?", "today was long", "is it cold today in the mountains where the yaks live"):
+            self.assertEqual(self.say(text), ["Nothing is planned."], text)
+        for text in ("what is on today?", "what did I note about the plumber?", "what's on for tomorrow"):
+            self.assertTrue(self.module.PRIVATE.search(text), text)
+
+    def test_no_answer_is_said_once(self):
+        async def run(said, text):
+            self.bot.assistant = SimpleNamespace(thread=None)
+            async def ask(_card):
+                return said
+            def work(approve, _refuse):
+                approve("Do it.")
+                return side_.Said(text)
+            return (await self.bot.on_thread(work, ask, None)).text
+        self.assertEqual(asyncio.run(run(None, side_.LEFT)), reminders.NO_YES)
+        self.assertEqual(asyncio.run(run(False, side_.LEFT)), side_.LEFT)
+        self.assertEqual(asyncio.run(run(None, "The other half is done.")), f"{reminders.NO_YES}\nThe other half is done.")
+
+    def test_friends_cannot_set_reminders_and_hear_so(self):
+        self.bot.ask_model = mock.AsyncMock(side_effect=AssertionError("the model would only pretend"))
+        for text, lines in (("remind me at 5 to eat", play.NOT_FOR_YOU), ("can you remind me to call grandma", play.NOT_FOR_YOU), ("remind me about the party tomorrow", play.NOT_FOR_YOU), ("set a timer for 10 minutes", play.NOT_FOR_YOU),
+                            ("remind Bo at 8 to come", play.NOT_FOR_THEM), (f"remind <@{OTHER}> to call me", play.NOT_FOR_THEM), ("please remind Kai to pay me", play.NOT_FOR_THEM), ("remind me to take my insulin", (play.NOT_FOR_YOU_PLAIN,))):
+            [said, *_] = self.in_garden(text)
+            self.assertIn(said.partition("\n-#")[0], [each.format(owner=self.bot.settings.owner_name) for each in lines], text)
+        self.assertEqual(self.bot.pings.set, {})
+        for text in ("remind me what a noun is", "remind me of the rules of chess", "what does this remind you of", "you remind me of a teapot"):
+            self.assertEqual(reminders.from_a_friend(text, datetime(2027, 1, 4)), "", text)
+
+    def test_the_reminded_one_can_stop_it(self):
+        now = datetime(2027, 1, 4, 9)
+        self.january(now)
+        self.bot.allowlist.approve(OTHER)
+        self.bot.to_owner, place = mock.AsyncMock(), mock.AsyncMock()
+        self.bot.get_channel = lambda _: place
+        self.assertIn("ping", self.say(f"Sakura, remind <@{FRIEND}> and <@{OTHER}> every day at 9 to bring cake", guild=9)[0])
+        [one] = self.bot.pings.set.values()
+        asyncio.run(self.bot.ring(datetime(2027, 1, 5, 9)))
+        text, view = place.send.await_args[0][0], place.send.await_args[1]["view"]
+        self.assertIn("asks me to remind you: bring cake", text)
+        self.assertEqual(view.children[-1].custom_id, f"remind:{one['id']}:stop")
+        self.assertNotIn("silent", place.send.await_args[1])
+        press = lambda who, what: self.pressing(who, f"remind:{one['id']}:{what}")
+        for _twice in range(2):  # put off by one of two: once, for this one alone, and the other keeps the buttons
+            done, call = press(OTHER, "10")
+            asyncio.run(self.bot.on_interaction(call))
+            self.assertEqual((done[0][0], done[0][2]), ("send_message", True))
+        self.assertEqual(sorted(each["people"] for each in self.bot.pings.set.values()), [[FRIEND, OTHER], [OTHER]])
+        done, call = press(FRIEND, "stop")
+        asyncio.run(self.bot.on_interaction(call))
+        self.assertIn("no more of this one", done[0][1])
+        self.assertIn(f"<@{FRIEND}> wants no more", self.bot.to_owner.await_args[0][0])
+        self.assertEqual([each["people"] for each in self.bot.pings.set.values()], [[OTHER], [OTHER]])
+        done, call = press(OTHER, "stop")
+        asyncio.run(self.bot.on_interaction(call))
+        self.assertEqual((self.bot.pings.set, done[0][0], done[1][2]), ({}, "edit_message", True), "also what was put off, and nobody is left")
+        done, call = press(FRIEND, "stop")
+        asyncio.run(self.bot.on_interaction(call))
+        self.assertIn("gone already", done[0][1])
+
+    def test_pings_for_others_are_kind(self):
+        self.january(datetime(2027, 1, 4, 9))
+        place = mock.AsyncMock()
+        self.bot.get_channel = lambda _: place
+        ask = lambda who, rest: self.say(f"Sakura, remind <@{who}> {rest}", guild=9)[0]
+        self.assertIn("once a day at most", ask(FRIEND, "every hour to drink"))
+        self.assertIn("!approve", ask(OTHER, "every day at 9 to drink"), "again and again only who knows her")
+        self.assertIn("ping", ask(OTHER, "at 23:30 to join"))
+        asyncio.run(self.bot.ring(datetime(2027, 1, 4, 23, 30)))
+        self.assertTrue(place.send.await_args[1]["silent"], "they may be asleep")
+        [which] = self.bot.pings.rang
+        done, call = self.pressing(OTHER, "remind:never")
+        asyncio.run(self.bot.on_interaction(call))
+        self.assertIn("not yours", done[0][1], "a stranger has nothing to stop")
+        for name, said in ((f"remind:{which}:stop", "no more of this one"), ("remind:never", "now or later")):  # a stranger may say no to what pings them
+            done, call = self.pressing(OTHER, name)
+            asyncio.run(self.bot.on_interaction(call))
+            self.assertIn(said, done[-1][1])
+        self.assertIn("wants no pings", ask(OTHER, "at 5 to join"))
+        for number in range(reminders.A_FRIEND_HAS):
+            self.assertIn("⏰", ask(FRIEND, f"at 5 to bring cake {number}"))
+        self.assertIn("reminders from us already", ask(FRIEND, "at 5 to bring more cake"))
+        self.assertIn("now or later", self.in_garden("stop reminding me")[0])
+        self.assertEqual(self.bot.pings.set, {})
+        self.assertIn("wants no pings", ask(FRIEND, "at 5 to join"))
+        self.assertIn(FRIEND, reminders.Reminders(self.folder / "reminders.json").out, "also after a restart")
+        self.assertIn("Gladly", self.in_garden("you may remind me again")[0])
+        self.assertIn("⏰", ask(FRIEND, "at 5 to join"))
+        self.assertIn("Tag them", self.say("Sakura, remind Bo at 8 to come", guild=9)[0])
+        self.assertIn("in a server", self.say(f"remind <@{FRIEND}> at 8 to come")[0])
+        self.in_garden("forget me")
+        self.assertEqual(self.bot.pings.set, {})
+
+    def test_every_file_stands_in_the_readme(self):
+        """Whoever keeps something new says so in the table, with how long. And Git must never take it along."""
+        table = (BOT / "README.md").read_text(encoding="utf-8").partition("## What she keeps")[2].partition("\n## ")[0]
+        rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("|")]
+        named = {name: row for row in rows for name in re.findall(r"`([^`]+)`", row[0])}
+        written, ignored = {".env"}, (BOT / ".gitignore").read_text(encoding="utf-8").split()
+        for file in BOT.glob("*.py"):
+            if re.search(r"write_text|write_bytes|os[.]open|O_WRONLY|\\bopen\([^)]*[\"'][wax]b?[\"']", file.read_text(encoding="utf-8")):
+                self.assertIn(file.name, ("brain.py", "reminders.py", "setup_bot.py"), "a new way to write a file: what does it keep?")
+            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.fullmatch(r"[\w.-]+[.](?:json|db|sqlite3?|txt|log|csv|pickle)", node.value) and node.value not in ("reference.db", "requirements.txt"):  # only read
+                    written.add(node.value)
+        self.assertGreater(len(written), 24)
+        for name in sorted(written):
+            with self.subTest(name):
+                self.assertIn(name, named, "a line in the table of the README")
+                self.assertTrue(all(named[name]) and len(named[name]) == 4, "what is in it, how long, and what `forget me` does")
+                self.assertTrue(name in ignored or name.endswith(".json") and "*.json" in ignored, "in .gitignore")
+        self.assertEqual({name for name in named if not name.startswith("*")} - written, set(), "and nothing that she no longer writes")
+
+    def test_forget_me_reaches_every_file(self):
+        """An evening with one of everything, and then one of them wants to be forgotten."""
+        self.january(datetime(2027, 1, 1, 0, 30))
+        self.furnish()
+        bot, now = self.bot, time.time()
+        bot.day.add(now, 70, "Mina watered the tree", {FRIEND: "Mina"})
+        bot.day.add(now, 70, "Kai watered the tree", {OWNER: "Kai"})
+        bot.day.petal(FRIEND, now, False)
+        bot.day.halves(FRIEND, [OWNER], 9, now)
+        bot.day.thinking = {"70": {"thing": "a cat", "number": "ab12cd34", "began": now, "asked": [[FRIEND, "is it alive", "YES"]]}}
+        bot.trees.water(8, FRIEND, datetime(2027, 1, 1).date())
+        bot.boxes.look(9, FRIEND, datetime(2027, 1, 1).date())
+        bot.jar.put(9, FRIEND, "Mina", "we laughed", now) if hasattr(bot.jar, "put") else None
+        bot.day.keep()
+        self.in_garden("forget me")
+        stays = {"allowlist.json", "knocks.json", "post.json"}  # who may talk to her, whom she has met, and who wants to be left out
+        found = {each.name for each in self.folder.iterdir() if str(FRIEND) in each.read_text()}
+        self.assertLessEqual(found, stays)
+        self.assertIn("Kai watered", (self.folder / "day.json").read_text())
+        self.new_bot()
+        self.assertEqual(brain.BROKEN, [])
+
     def test_a_reminder_that_is_moved_or_taken_away_in_words(self):
         now = datetime.now()
         every = {"days": list(range(7)), "hour": 9, "minute": 0}
@@ -4186,7 +4405,7 @@ class BotTests(Here):
         self.bot._connection.user = SimpleNamespace(id=SELF)
         self.bot.get_user, self.bot.ask_model, self.bot.get_channel = telling, model, lambda _: SimpleNamespace(id=70)
 
-    REFUSALS = re.compile("I am only for my person and the people they trust. 😌|Only my person can do that. 😌|That is between the two of us. 😌|That one is not yours. 😌|This is between those two. .*|This duel is over. The swords are put away. ⚔️")
+    REFUSALS = re.compile("I am only for my person and the people they trust. 😌|Only my person can do that. 😌|That is between the two of us. 😌|That one is not yours. 😌|This is between those two. .*|You set it, so you take it away: `/reminders`\\.|This duel is over. The swords are put away. ⚔️")
 
     def furnish(self):
         """An evening with one of everything. Each button by its name, and who may press it."""
@@ -4217,6 +4436,8 @@ class BotTests(Here):
         bot.poems.add(70, verses, 12, "it left its shoes outside", now)
         ring = bot.pings.add(now - 5, "stretch", 0, [OWNER])
         bot.pings.done(ring, datetime.now(), nag=True)
+        theirs = bot.pings.add(now - 5, "bring the cake", 0, [FRIEND], {"days": [0, 1, 2, 3, 4, 5, 6], "hour": 9, "minute": 0})
+        bot.pings.done(theirs, datetime.now())
         bot.comes_in(FRIEND)
         together = bot.anywhere.together
         together.offered["ab12cd34"] = (9, FRIEND, "call grandma")
@@ -4225,7 +4446,7 @@ class BotTests(Here):
                                          f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "duel:aaaaaaaa:line")}
         names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
         names |= {name: {OWNER} for name in ("tree:draw", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
-        return names | {name: {FRIEND} for name in ("promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}
+        return names | {name: {FRIEND} for name in (f"remind:{theirs['id']}:stop", "remind:never", "promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}
 
     def state(self):
         """What a press could have changed. That a stranger called is written down, and nothing else."""
@@ -4693,6 +4914,10 @@ class SmallThingsTests(Here):
             self.assertEqual(nudges.yours(text), said)
         for text in ("to buy milk", "at 25:00 to go", "to send 2 mails", "every minute to blink"):
             self.assertIsNone(reminders.understood(text, now), text)
+        for text, at in (("at half past nine tomorrow to water the fern", "02 09:30"), ("at 9 tomorrow to go", "02 09:00"), ("at 7 pm on friday to dance", "08 19:00"), ("to call Mina at quarter to six today", "01 17:45")):
+            found = reminders.understood(text, datetime(2027, 1, 1, 12))
+            self.assertEqual(f"{found[0]:%d %H:%M}", at, text)
+            self.assertNotRegex(found[2], "tomorrow|friday|today", text)
         self.assertIsNone(reminders.wish("remind me on my computer at 5 to go"))
         self.assertEqual(reminders.wish("can you remind <@123456789012345678> at 5 to go")[0], [123456789012345678])
 

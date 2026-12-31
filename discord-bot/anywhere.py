@@ -352,7 +352,8 @@ class Anywhere:
                     said = await self.on_computer("today")
                 except Exception as exc:
                     said = f"That did not work: {str(exc)[:300]}"
-                await self.deliver(interaction, said or "I found nothing for today.", hidden=True, aloud=False)
+                pings = self.bot.pings_of("today", datetime.now())
+                await self.deliver(interaction, "\n".join(filter(None, (said, pings and f"⏰ {pings}"))) or "I found nothing for today.", hidden=True, aloud=False)
 
         @tree.command(name="settings", description="How I am set up, with switches. Only you see it")
         async def settings(interaction: discord.Interaction) -> None:
@@ -513,16 +514,7 @@ class Anywhere:
 
     @for_owner
     async def focus(self, interaction: discord.Interaction, minutes: int, on: str) -> None:
-        if self.bot.focus_ping:  # a new one takes the place of the old one
-            self.bot.pings.drop(self.bot.focus_ping)
-        if not minutes:
-            was = await self.bot.open_door()
-            return await whisper(interaction, "🚪 The door is open again. They missed you. I did not, I was right here." if was else "The door was open already.")
-        until = datetime.now() + timedelta(minutes=minutes)
-        here = self.member_at(interaction)
-        ping = self.bot.pings.add(until.timestamp(), f"Time is up{f': {on[:100]}' if on else ''}. Stand up, drink something. 💧", here, [interaction.user.id])
-        await self.bot.guard(until.timestamp(), on[:100], ping["id"])
-        await whisper(interaction, f"🚪 I am guarding the door until <t:{int(until.timestamp())}:t>. Go. I believe in you.")
+        await whisper(interaction, await self.bot.guard_door(minutes, on, self.member_at(interaction)))
 
     @for_owner
     async def friend(self, interaction: discord.Interaction, who: Any, fact: str, forget: bool) -> None:
@@ -530,7 +522,7 @@ class Anywhere:
         if forget:
             self.bot.post.leave(who.id)
             self.bot.leave_games(who.id)
-            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} What they like, their title and all that they gave to the games is deleted. Their scores stay, and the lines in our stories and poems, without a name. The newspaper leaves them out until they ask to be in it."
+            said = f"{'Forgotten.' if kept.forget(who.id) else 'I knew nothing.'} What they like, their title, reminders for them, my notes of the day and all that they gave to the games is deleted. Their scores stay, and the lines in our stories and poems, without a name. The newspaper leaves them out until they ask to be in it."
         elif fact.strip():
             kept.learn(who.id, fact)
             said = f"Noted about {who.display_name}: {fact[:200]}. I will use it wisely. 😈"
@@ -545,6 +537,8 @@ class Anywhere:
         now = datetime.now()
         if (found := reminders.birthday(day)) is None:
             return await whisper(interaction, "Which day? For example: 5 march")
+        if who.id in self.bot.pings.out:
+            return await whisper(interaction, reminders.SAYS_NO.format(who=who.display_name))
         every = {"yearly": [*found]}
         here = self.member_at(interaction)
         for old in [each for each in self.bot.pings.coming() if "yearly" in (each["every"] or {}) and "hour" not in each["every"] and each["people"] == [who.id]]:
@@ -747,6 +741,8 @@ class Anywhere:
         at, every = found
         if nudges.is_serious(what) and (who is None or who.id == interaction.user.id):
             here = 0  # nobody else has to know of a doctor
+        if why := self.bot.not_for_them([who.id] if who is not None else [], every):
+            return await whisper(interaction, why)
         try:
             what = what if who is not None and who.id != interaction.user.id else nudges.yours(what)
             self.bot.pings.add(at.timestamp(), what, here, [who.id if who is not None else interaction.user.id], every)

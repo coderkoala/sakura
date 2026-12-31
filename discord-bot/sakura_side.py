@@ -195,6 +195,9 @@ def short(payload: dict[str, Any]) -> str:
     return "\n".join([lead + ("" if lead.endswith("...") else "."), *(["Why I ask: " + "; ".join(reasons)] if reasons else []), "", *body]).strip()
 
 
+LEFT = "All right, I leave it."
+
+
 class Assistant:
     """Sakura as in `sakura talk`, but typed. All of it runs in one thread, which its database wants."""
 
@@ -220,7 +223,7 @@ class Assistant:
         session.approval_callback, session.aloud = decide, aloud
         result = session.ask(text)
         if result.error == "approval declined by user":
-            return Said("All right, I leave it.")
+            return Said(LEFT)
         new = [each for each in PICTURES.glob("*.png") if not each.is_symlink() and each.stat().st_mtime >= began] if drawing[0] else []
         return Said((result.answer or result.error or "").strip(), sorted(new)[:4])
 
@@ -266,7 +269,7 @@ class Assistant:
         session, done = self.session(conversation), "Written down: each card comes back on its day. 🌸"
         session.approval_callback = lambda payload: self.decide(payload, approve, refuse)
         result = session.take_up("review.answered", {name: numbers for name, numbers in (("knew", knew), ("missed", missed)) if numbers}, CancelToken(), done)
-        return Said("All right, I leave it." if result.error == "approval declined by user" else (result.answer or result.error or "It was not written down.").strip())
+        return Said(LEFT if result.error == "approval declined by user" else (result.answer or result.error or "It was not written down.").strip())
 
     def aware(self, conversation: int, note: str) -> None:
         """Something that goes on beside the talk, for her alone."""

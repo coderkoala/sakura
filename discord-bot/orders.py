@@ -14,7 +14,7 @@ from brain import BROKEN, clock, pieces, user_id
 log = logging.getLogger("bot")
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
 HELP = """**Talk.** In direct messages just write, in a server say my name. Anywhere else: `/sakura`, or `/private` with your calendar. "Quiz me" asks your own cards, and with "vm" I use my voice
-**Remember.** "remind me in 10 minutes to stretch" or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
+**Remember.** "remind me in 10 minutes to stretch", "move it to seven", "focus for 25 minutes", or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
 **Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`, "the island", "open the jar", "where is the gnome?". Quick: `/decide`, `/roll`, `/ask8`
 **For somebody.** `/kiss`, `/gesture`, `/tease`, `/friend` (what I know about them), `/draw`
 **Read for you.** `/catchup`, or right-click a message, Apps: translate, draft a reply, save, remind
@@ -79,6 +79,7 @@ class Orders:
             self.allowlist.approve(who)
             return f"`{who}` gets answers now."
         self.leave_games(who)
+        self.knocks.let_in(who)  # whoever comes back is welcomed again
         return f"`{who}` gets no more answers." if self.allowlist.revoke(who) else f"`{who}` got no answers anyway."
 
     def forget(self, rest: str, conversation: int) -> str:

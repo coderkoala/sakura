@@ -50,9 +50,9 @@ For your account: under **Installation**, tick **User Install** and open the lin
 
 - **Just write.** In direct messages you have all of her: "What do I have on Friday?", "Draw a lighthouse in a storm". In servers she answers when you say "Sakura", tag her or reply to her. Ask there for something private, such as your calendar, and she answers in your direct messages, where nobody reads along. `!assistant on` changes that for one channel.
 - **She asks before she changes something.** She shows exactly what will happen. Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back needs a yes at your computer.
-- **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7", "remind @friend at 8 to join", or `/remind`. "Set a timer for 10 minutes", "snooze for an hour" and "cancel the plumber reminder" work too. She pings you where you asked, with buttons to put it off, and asks once more after ten minutes. A doctor, a medicine or a funeral she only tells you alone, and without a joke. `/reminders` shows them and takes them away. What you put off for the third time gets a name, and a farewell when it is done. For a reminder on the computer instead, say "remind me on my computer".
+- **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7", "remind @friend at 8 to join", or `/remind`. "Set a timer for 10 minutes", "snooze for an hour" and "cancel the plumber reminder" work too, and right after it "move it to seven", "make it friday instead" or "cancel it". She pings you where you asked, with buttons to put it off, and asks once more after ten minutes. A doctor, a medicine or a funeral she only tells you alone, and without a joke. `/reminders` shows them and takes them away. What you put off for the third time gets a name, and a farewell when it is done. For a reminder on the computer instead, say "remind me on my computer".
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due, one at a time. Just write the answer. "I knew it" and "that was a guess" correct her, and "stop" ends it. How it went she writes down after your yes.
-- **Pictures.** `/draw`, or tell her in direct messages. It takes about a minute. She draws nothing sexual or cruel, and no real people, except somebody you have trained a portrait of, and that only in direct messages.
+- **Pictures.** `/draw`, or just "Sakura, draw a cat with a hat": then she asks for your yes first. It takes about a minute. She draws nothing sexual or cruel, and no real people, except somebody you have trained a portrait of, and that only in direct messages.
 - **Voice.** Write "vm" anywhere in a message, and she answers with her voice. Send her a voice message, and she listens.
 - **Kisses.** `flying kiss @friend`, and more after `!teach hug https://...`. "Send me a GIF of a happy cat" needs a free key from GIPHY in `.env`.
 - **Her diary.** `/diary`: what she thinks of the last day. Only you can read it.
@@ -78,7 +78,9 @@ Added to your account, she also comes along where nobody invited her. She cannot
 | `/sakura` a question, `/draw`, `/tease`, `/kiss`, `/gesture`, `/birthday`, `/poll`, `/decide` | everybody there, but only you can use them; friends have `/sakura` too |
 | Right-click a message, **Apps**: ask about it, translate, draft a reply, save, remind | only you |
 
-`/focus` guards your door: friends hear that you are busy until it is over.
+`/focus` guards your door: friends hear that you are busy until it is over. "Sakura, focus for 25 minutes" does the same, "open the door" ends it.
+
+**Reminders for others.** Only you set them: "Sakura, remind @friend at 8 to join". They hear that it comes from you, and one press on **No more of these** stops it for good. She tells you, so they do not have to. **No reminders from anybody** or "Sakura, stop reminding me" stops all of them, until they say "you may remind me". She pings others once a day at most, without a sound between 23:00 and 7:00, and never keeps more than five for one person. Whom you have not let in she reminds only once, not again and again. Friends who ask her for a reminder hear that she keeps none for them.
 
 ## For friends
 
@@ -136,31 +138,35 @@ Now and then she mentions a game that fits what was just said: one small line, a
 
 All of it lies in this folder as small files, and Git ignores it. Conversations are only in memory and end with a restart. When somebody is sad, she is gentle for half an hour, and that is not written down either.
 
-| File | What is in it | How long |
-| --- | --- | --- |
-| `.env` | the token and your settings | until you change it |
-| `allowlist.json`, `persona.json`, `places.json`, `gestures.json` | what you set with commands | until you change it |
-| `reminders.json` | what is set, what rang in the last week, her last lines, and the last twenty that had a name | until done or taken away |
-| `friends.json` | scores, titles, what you taught her about somebody, one thing that each friend likes, and the last day on which each was here | titles and facts: until `/friend @friend forget:True`. What they like and when they were here: until they say "forget me". Scores stay |
-| `hints.json` | for each server: which games were played on which day, and when she last mentioned one, and whether tips are switched off. No names | a week; that they are off: until "tips please" |
-| `day.json` | what she saw in servers when she was called, prophecies, a game of twenty questions, your closed door | 24 hours. In which servers she has shown the page of the new year: until the next New Year at the latest |
-| `garden.json`, `boxes.json` | the trees, and what was found under them | stays |
-| `stories.json` | the open stories, and the last five that ended | until pushed out by newer ones |
-| `capsules.json` | the time capsules and their lines | until opened or thrown away |
-| `questions.json` | the question of the day and its answers | until the next question |
-| `post.json` | lines for the newspaper, and who wants to be left out | lines: until the edition after theirs |
-| `january.json` | promises, and the word for the year | a promise: until it is answered, four weeks at most. Votes: until they are counted, 1 February at the latest. The word: until 7 January of the next year |
-| `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move |
-| `poems.json` | for each channel the last poem: its lines, who wrote them, and who wants a bell | two weeks after the last line, or until the next poem begins there |
-| `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server |
-| `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins |
-| `firsts.json` | for each server the firsts of the year: which one, whose, and on which day. Not what was said | until the year ends |
-| `museum.json` | the excuses, who said them, and the plates | 90 days, at most 24 in a server |
-| `gnome.json` | where the gnome is, the note, who hid, looked and found last, and his name | the note: until he is hidden again, or for two weeks. His name stays |
-| `year.json` | wishes for the new year, and how many things were burned | shown again a year later, then deleted with the next wish or fire |
-| `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, until the next one calls |
+| File | What is in it | How long | "Sakura, forget me" |
+| --- | --- | --- | --- |
+| `.env` | the token and your settings | until you change it | nothing of friends in it, but their IDs under `ALLOWED_USER_IDS`: that is yours to change |
+| `allowlist.json` | who gets an answer, and whom you took off again | until you change it | stays: who may talk to her is your decision, `!revoke` |
+| `persona.json`, `places.json`, `gestures.json` | what you set with commands, and the day of the last good morning | until you change it | nobody is named in them, unless you wrote a name |
+| `reminders.json` | what is set, for whom, what rang in the last week, her last lines, the last twenty of yours that had a name, and who wants no pings that you set | until done or taken away. That somebody wants no pings: until they say "you may remind me" | they are taken out of every reminder. That they want no pings stays |
+| `friends.json` | scores, titles, what you taught her about somebody, one thing that each friend likes, and the last day on which each was here | titles and facts: until `/friend @friend forget:True`. What they like and when they were here: until they say "forget me". Scores stay | what they like and when they were here go. Facts and title go with `/friend @friend forget:True`, scores stay |
+| `hints.json` | for each server: which games were played on which day, and when she last mentioned one, and whether tips are switched off. No names | a week; that they are off: until "tips please" | nobody is named in it |
+| `day.json` | what she saw in servers when she was called, with names, prophecies, a game of twenty questions, your closed door | 24 hours. In which servers she has shown the page of the new year: until the next New Year at the latest | every note with them in it goes, and their petals. Their questions in a running game lose the name |
+| `garden.json`, `boxes.json` | the trees and who watered them, and what was found under them, and by whom which sign is known | the trees stay. Who watered: until the tree has bloomed. The signs: until the box is open | who watered goes, the water stays |
+| `stories.json` | the open stories, and the last five that ended | until pushed out by newer ones | the lines stay, without their name |
+| `capsules.json` | the time capsules and their lines | until opened or thrown away | their lines go |
+| `questions.json` | the question of the day and its answers | until the next question | their answer goes |
+| `post.json` | lines for the newspaper, and who wants to be left out | lines: until the edition after theirs. Who is left out: until they want back in | their lines go. That they want to be left out stays |
+| `january.json` | promises, and the word for the year | a promise: until it is answered, four weeks at most. Votes: until they are counted, 1 February at the latest. The word: until 7 January of the next year | their promise, word and vote go |
+| `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move | boards with them go |
+| `poems.json` | for each channel the last poem: its lines, who wrote them, and who wants a bell | two weeks after the last line, or until the next poem begins there | the lines stay, without their name |
+| `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server | their moments go |
+| `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins | their names go, the land stays |
+| `firsts.json` | for each server the firsts of the year: which one, whose, and on which day. Not what was said | until the year ends | their name goes |
+| `museum.json` | the excuses, who said them, and the plates | 90 days, at most 24 in a server | their excuses go |
+| `gnome.json` | where the gnome is, the note, who hid, looked and found last, and his name | the note: until he is hidden again, or for two weeks. His name stays | they are taken out. When they had hidden him, he comes home |
+| `year.json` | wishes for the new year, and how many things were burned | shown again a year later, then deleted with the next wish or fire | their wishes go |
+| `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, until the next one calls. Friends: until `!revoke` | that they were welcomed stays, until `!revoke` |
+| `*.json.broken` | the old copy of a file that was damaged, one for each file | until you delete it, or the same file is damaged again. The one of `day.json` goes at the next start | does not reach it: delete it yourself, `/settings` names it |
 
-**"Sakura, forget me"** deletes what a friend gave to the games (wishes, promises, excuses, good moments, lines in a time capsule, answers, names on the island, their place among the firsts) and what they like and when they were last here, and the newspaper leaves them out. Their lines in a story or a poem stay, without their name. Their scores stay, and the title too until `/title forget:True`. For the promise alone there is "forget my promise". `/friend @friend forget:True` does the same for them, and deletes title and facts as well. So does `!revoke` with what they gave to the games.
+**"Sakura, forget me"** does for a friend what the last column says, and the newspaper leaves them out. The title goes with `/title forget:True`, the promise alone with "forget my promise". `/friend @friend forget:True` does the same for them, and deletes title and facts as well. So does `!revoke` with what they gave to the games. "Leave me out of the newspaper" does it, too, but the reminders for them stay.
+
+Besides this folder there is only `~/.config/systemd/user/sakura-discord.service`, which starts her when you log in, and what Sakura herself keeps on your computer. A voice message of yours is a file for the seconds in which it is written down.
 
 The files stay small: a year with 40 busy servers makes about two megabytes. A power cut does not damage them.
 

@@ -22,7 +22,9 @@ import crowd
 import drawing
 import feelings
 import guard
+import nudges
 import play
+import reminders
 import sakura_side
 import voice
 from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, WITH_GIFS, answer_in, days, gif_in, papers, pieces, request_for, take_gif, thinks_for, wanted_gif, without_tables
@@ -74,7 +76,7 @@ def source_of(answer: str, passages: list[str]) -> str:
 _MINE = r"calendar|agenda|schedule|appointments?|notes?|to-?dos?|to-?do list|(?:shopping |packing )?lists?|tasks?|e-?mails?|inbox|files?|folders?|documents?|downloads|photos|passwords?|expenses|habits?|medicines?|meds|exams?|contacts|disk|containers?|week|day|yesterday"
 PRIVATE = re.compile(  # what the owner asks in a server, and only the owner may hear
     rf"\b(?:what|when|which|where|how|show|read|check|open|find|search|add|put|move|cancel|delete|clear|is|are|do|does|did|tell|list|summari[sz]e)\b.*\bmy (?:\w+ )?(?:{_MINE})\b|^my (?:\w+ )?(?:{_MINE})\b"
-    r"|\bwhat (?:do i have|have i got) (?:on|to do|due|planned|today|tomorrow|this|next|for|coming)\b|\bwhat did i (?:do|spend|eat|write|note|save) (?:yesterday|today|last|on|this|in)\b|\bwhat(?:'?s| is) due\b|\bam i (?:free|busy)\b"
+    r"|\bwhat (?:do i have|have i got) (?:on|to do|due|planned|today|tomorrow|this|next|for|coming)\b|\bwhat(?:'?s| is) on (?:for )?(?:today|tomorrow|tonight|this week|next week)\b|\bwhat did i (?:note|save|write down)\b|\bwhat did i (?:do|spend|eat|write|note|save) (?:yesterday|today|last|on|this|in)\b|\bwhat(?:'?s| is) due\b|\bam i (?:free|busy)\b"
     r"|^(?:please )?(?:(?:take|make|add|save) a note|note(?: down)?|write down)(?: that\b|:)|\bwhat (?:was|is) the (?:[\w'-]+ ){0,4}(?:password|pin|door code)\b"
     r"|\bservers?\b.*\b(?:reachable|online|offline|up|down|alive|running)\b|\bping (?:my|the)\b|^(?:please )?(?:(?:put|move|push|shift) (?:the|my) .+ (?:off|back|to|by|until)|(?:cancel|postpone|reschedule) (?:the|my) \w+)\b", re.I | re.S)
 ALONE = ("That one is for you alone. I wrote it to you. 💌", "Not in front of everybody. Look into our direct messages. 💌", "I whispered it to you, in our direct messages. 💌")
@@ -313,15 +315,30 @@ class Talking:
         if mine and (picture := drawing.asked(question)):
             if why := await self.no_picture(message, picture):
                 return why, "", []
+            if not self.has_all_of_her(message):
+                return await self.painted(message, picture)
         if mine and self.has_all_of_her(message):
             said = await self.assist_with(message.channel.id, question, aloud, lambda card: self.ask_after_the_line(message, lambda each: self.ask_owner(message, each), card), lambda card: self.tell_owner(message, card))
-            return said.text, "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
+            pings = self.pings_of(day["day"].lower(), datetime.now(), aloud) if (day := reminders.MY_DAY.fullmatch(question.strip(" ?!."))) else ""
+            return "\n".join(filter(None, (said.text, pings and f"⏰ {pings}"))), "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
         return *await self.talk(message, question, mine), []
 
     async def no_picture(self, message: discord.Message, words: str) -> str:
-        """Why the owner gets no picture for this message: a real person, something she does not draw, or a server, where `/draw` does it. Whom the owner has taught her to draw, she draws."""
+        """Why the owner gets no picture for this message: a real person, or something she does not draw. Whom the owner has taught her to draw, she draws."""
         whole = self.has_all_of_her(message)
-        return drawing.refusal(words := await self.anywhere.of_others(words, whole)) or await self.anywhere.not_drawn(words) or ("" if whole else drawing.IN_A_SERVER)
+        return drawing.refusal(words := await self.anywhere.of_others(words, whole)) or await self.anywhere.not_drawn(words) or ("" if whole or self.assistant is not None else drawing.trouble("not on this computer"))
+
+    async def painted(self, message: discord.Message, words: str) -> tuple[str, str, list[Path]]:
+        """A picture for the owner in a server, as with `/draw`: with exactly their words, after their yes, and without the rest of the assistant."""
+        said = await self.ask_after_the_line(message, lambda card: self.ask_owner(message, card), f"Draw a picture, here, where everybody sees it: {words}")
+        if not said:
+            return reminders.NO_YES if said is None else sakura_side.LEFT, "", []
+        try:
+            return play.pick(drawing.DONE).format(words=words[:300]), "", [await self.anywhere.on_computer("draw", words, "square")]
+        except Exception as exc:
+            log.warning("No picture: %s", exc)
+            stamps = drawing.stamped(words)
+            return drawing.trouble(str(exc)) + (f"\nUntil then, from my box of stamps:\n{stamps}" if stamps else ""), "", []
 
     async def assist_with(self, conversation: int, question: str, aloud: bool, ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
         """Sakura herself, with the owner's calendar, notes and tools. Only ever called for the owner, and only with their own words."""
@@ -332,12 +349,14 @@ class Talking:
     async def on_thread(self, work: Callable[..., sakura_side.Said], ask: Callable[[str], Any], tell: Callable[[str], Any]) -> sakura_side.Said:
         """Work for the owner in the thread of the assistant. What it wants to change is asked here."""
         assert self.assistant is not None
-        loop = asyncio.get_running_loop()
+        loop, unheard = asyncio.get_running_loop(), []
 
         async def pause(card: str) -> bool:
             self.rota.release()  # until the owner has said yes or no, the friends may go on
             try:
-                return await ask(card)
+                if (said := await ask(card)) is None:
+                    unheard.append(card)
+                return bool(said)
             finally:
                 self.rota.hold()
 
@@ -350,6 +369,8 @@ class Talking:
         self.rota.hold()
         try:
             said = await loop.run_in_executor(self.assistant.thread, work, approve, refuse)
+            if unheard:  # said once, and with the reason
+                said.text = reminders.NO_YES if said.text in ("", sakura_side.LEFT) else f"{reminders.NO_YES}\n{said.text}"
             return said if said.text else sakura_side.Said("Done.", said.pictures)
         except discord.HTTPException:
             raise
@@ -375,6 +396,8 @@ class Talking:
             return play.HELD
         if sad and (lines := feelings.soft(question)):
             return play.pick(lines).format(who=who)
+        if whom := reminders.from_a_friend(question, datetime.now()):  # the model would only pretend to do it
+            return (play.NOT_FOR_YOU_PLAIN if whom == "me" and nudges.is_serious(question) else play.pick(play.NOT_FOR_YOU if whom == "me" else play.NOT_FOR_THEM)).format(owner=owner)
         if said := self.who_is_there(channel, author.id, question):
             return said
         if before.startswith(play.UNPLUG) and play.IS_IT_SAFE.fullmatch(question):

@@ -83,7 +83,7 @@ class Twenty(discord.ui.View):
 
     def show(self) -> str:
         marks = {"YES": "✅", "NO": "❌", "UNSURE": "🤷", "WON": "🎉"}
-        lines = [f"{marks[said]} <@{who}>: {what}" for who, what, said in self.asked[-SHOWN:]]
+        lines = [f"{marks[said]} {f'<@{who}>' if who else 'somebody'}: {what}" for who, what, said in self.asked[-SHOWN:]]
         head = f"🤔 **Twenty questions.** It was: **{self.thing}**." if self.over else f"🤔 **Twenty questions.** I am thinking of something. Ask what I can answer with yes or no: with the button, or \"Sakura, is it alive?\"\nQuestions left: {MOST - self.used()}"
         return "\n".join([head, *lines, *([self.last] if self.last else [])])[:2000]
 

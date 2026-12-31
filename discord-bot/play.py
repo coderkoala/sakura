@@ -55,6 +55,10 @@ Discord sees every message, and so does everybody in this channel. The words of 
 RUDE = ("Ouch. That one flew past me and hit the tree. 🌳 Was my answer bad? Say it in other words, and I try again.", "I have thorns as well, but I keep them for Mondays. 🌸 What did you need?", "Noted in pencil, so that it can be rubbed out. Shall we begin again? 🌸", "I have heard worse from a teapot, and we are friends now. What went wrong? 🫖", "Fair, on a bad day. Tell me what you wanted to know, and I look once more. 🌸")
 MESSENGER = ("I carry no messages: I would add petals, and nobody would understand a word. Write to {owner} yourself. 🌸",)
 KEEPS_NOTHING = ("Reminders and notes I only keep for {owner}. But tell me what you like, \"Sakura, I like …\", and that I remember. 🌸",)
+NOT_FOR_YOU = ("Reminders I only keep for {owner}: I would ring your bell with their pillow. Your phone does it better, and I cheer from here. 🌸", "I may only remind {owner}, that is the arrangement. Set it on your phone right now, before we both forget. 🌸",
+               "Only {owner} has a ringing Sakura. Tell your phone, it has less to do and never blushes. 🌸", "That bell belongs to {owner}. But your phone has one as well, and it likes to be asked. 🌸", "I would, and then {owner} would want to know why I ring for others. Your phone can do it without gossip. 🌸")
+NOT_FOR_YOU_PLAIN = "I cannot remind you, I keep reminders only for {owner}. Please set an alarm on your phone now, so that it is not forgotten."
+NOT_FOR_THEM = ("I only ping people when {owner} asks me to, so that nobody is rung out of their soup. Write to them yourself: they like it better from you. 🌸", "Ringing other people is something only {owner} can ask of me. A line from you is nicer anyway. 🌸", "I do not ring other people for you, or soon all of you would ring each other through me. Tag them yourself, it works like magic. 🌸")
 HER = r"(?:sakura|sakrua|skaura|sakuar|sakurra)"  # her name, and how fast fingers write it
 CHORES = re.compile(r"\b(?:write|do|finish|solve|make|complete|type)\b.{0,60}\b(?:home ?work|essays?|assignments?|coursework|thesis|term paper|presentation|exam|book report)\b", re.I | re.S)
 REFUSES = ("Your homework and I have an agreement: I do not write it, and it does not bite me. But ask me about it, and I look it up. 📚", "Then I would get the good mark, and you the teacher. Ask me something about it instead. 📚", "I only bring the books: what do you want to know about it? 📚")
@@ -467,6 +471,14 @@ class Day:
             self.seen, self.petals, self.pairs = deque(seen, maxlen=self.MOST), petals, pairs
             self.keep()
         self.save(self.SAVES)
+
+    def leave(self, who: int) -> None:
+        """What she noted with this person in it, their petals, and their name in a game that goes on."""
+        self.seen = deque((each for each in self.seen if who not in each[3]), maxlen=self.MOST)
+        self.petals = {each: one for each, one in self.petals.items() if each != str(who)}
+        self.pairs = [one for one in self.pairs if who not in one["who"]]
+        self.thinking = {channel: {**one, "asked": [[0 if each == who else each, *more] for each, *more in one["asked"]]} for channel, one in self.thinking.items()}
+        self.keep()
 
     def clear(self) -> None:
         self.seen.clear()

@@ -34,8 +34,26 @@ _ASKS = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?remind 
 
 _TIMER = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?(?:(?:set|start|make) )?(?:me )?(?:(?:a |an |the )?(?:timer|alarm) (?:for |of )?(?P<when>.+?)|(?:a |an )?(?P<long>\d+[- ]?(?:seconds?|minutes?|min|hours?|h)) timer)(?: (?:for|to) (?P<what>(?!\d).+?))?(?: please)?[.!]*", re.I)
 SNOOZE = re.compile(r"(?:please )?(?:(?:snooze|postpone|delay)(?: (?:it|that|this|(?:the |my )(?P<what>(?!next\b).+?)(?: one| reminder)?))?|(?:put|push) (?:(?:it|that|this|(?:the |my )(?P<other>.+?)(?: one| reminder)?) (?:off|back)|off (?:it|that|this))|not now|later)(?:,? (?:(?:by|for|until|till|to) )?(?P<by>(?:an? |half |\d|tomorrow|tonight|at |in |on |next |(?:one|two|three|four|five|ten|fifteen|twenty|thirty) ).*?|tomorrow|tonight))?(?: please)?[.!]*", re.I)
-CANCEL = re.compile(r"(?:please )?(?:cancel|delete|remove|drop|stop|take away|forget) (?:the |my )?(?P<what>.+?) reminders?(?: please)?[.!]*", re.I)
+_SO = r"(?:(?:no|oh|ah|wait|sorry|actually|never ?mind|please|and|but|ok|okay|hm+)\b[,.!: ]*)*(?:(?:can|could|will) you )?(?:please )?"
+MOVE = re.compile(rf"{_SO}(?:(?:move|change|shift|push|bring|set|make|put) (?:(?:it|that|this)|(?:the |my )?(?P<what>[^,.]{{1,80}}?) (?:reminder|ping|alarm|one))(?: (?:forward|back|up|off))?(?: (?:to|until|till|for))? (?P<by>.{{1,60}}?)(?: instead| please)*|remind me (?P<again>.{{1,60}}?) instead)[.!]*", re.I)
+CANCEL = re.compile(rf"{_SO}(?:cancel|delete|remove|drop|stop|take away|forget) (?:the |my )?(?P<what>.{{1,200}}?) reminders?(?: please)?[.!]*", re.I)
+OFF = re.compile(rf"{_SO}(?:cancel|delete|remove|drop|scrap|take away) (?:it|that|this)(?: one| reminder| again)?(?: please)?[.!]*", re.I)
+_ONLY_A_DAY = re.compile(rf"(?:(?:on|this|next) )?(?:today|tomorrow|(?:the )?day after tomorrow|next week|{_DAY})", re.I)
 _SMALL_WORDS = frozenset("the my a an to of for about one reminder that this it at every day daily and".split())
+MY_DAY = re.compile(r"(?=.{0,60}\b(?P<day>today|tomorrow)\b)(?:(?:and|so|ok|hey)\b\W*)*(?:what(?:'?s| is| do| have| are| does)?|do i have|have i got|is there|anything|how does|my)\b.{0,60}\b(?:on|do|have|got|planned|plans?|due|day|calendar|anything|look|today|tomorrow)\b.{0,30}", re.I)
+_LASTS = r"(?P<{0}>for .{{1,30}}?|(?:until|till) .{{1,30}}?|\d.{{0,20}}? ?(?:minutes?|mins?|hours?|h))"
+_ALONE = r"(?:no disturbances?|(?:please )?(?:do not|don'?t) (?:let (?:anybody|anyone|them|others) )?disturb(?: me)?|(?:nobody|no one) (?:may|should|can) (?:disturb|bother|interrupt) me|guard (?:the|my) door|keep (?:them|everybody|everyone) (?:out|away|quiet))"
+FOCUS = re.compile(  # what `/focus` does, in words. That the owner works is no order, only with "nobody may disturb me" or the like
+    rf"(?:please |now |ok(?:ay)? )*(?:(?:(?:i(?:'m| am| have to| need to| must| want to|'ll| will)|let me|time to|help me(?: to)?) (?:now )?)?focus(?:ing)?(?: time| mode)?(?: now)?|guard (?:the|my) door|(?:nobody|no one) (?:may|should|can) (?:disturb|bother|interrupt) me|(?:do not|don'?t) let (?:anybody|anyone|them) (?:disturb|bother|interrupt) me)"
+    rf"(?: on (?P<on>(?!for\b).{{1,80}}?))?(?:,? {_LASTS.format('first')})?(?:,? (?:and |so )?{_ALONE})?(?: please)?[.!]*"
+    rf"|i(?:'m| am| have to| need to| must| want to|'ll| will) (?:now )?(?:be )?(?:work(?:ing)?|study(?:ing)?|concentrat(?:e|ing)|learn(?:ing)?|writ(?:e|ing)|read(?:ing)?)(?: now)?(?: on (?P<that>(?!for\b).{{1,80}}?))?(?:,? {_LASTS.format('second')})?[,.;]? (?:and |so )?{_ALONE}(?: please)?[.!]*", re.I)
+OPENS = re.compile(r"(?:please |ok(?:ay)?,? )*(?:(?:stop|end|cancel|finish)(?: the| my)? (?:focus(?:ing)?|guard(?:ing)?(?: (?:the|my) door)?)(?: time| mode)?|open (?:the|my) door(?: again)?|(?:i(?:'m| am) )?(?:done|finished) (?:with )?(?:work(?:ing)?|focus(?:ing)?|stud(?:y|ying)|learning)|no more focus)(?: please| now)?[.!]*", re.I)
+FOCUS_MOST = 240  # minutes, as with the command
+NO_YES = "I heard no yes, so I leave it."
+STILL_MEANT = 600  # seconds in which "move it to seven" means the reminder that was just spoken of
+A_FRIEND_HAS = 5  # reminders that can wait for one person who did not set them
+SAYS_NO = "{who} wants no pings that others set, so I leave them in peace. Write to them yourself. 🌸"
+TAG_THEM = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?remind (?!me\b|us\b|my\b|the\b|a\b|everybody\b|everyone\b|all\b|him\b|her\b|them\b)(?P<who>[\w.-]{2,32}) (?P<rest>.+)", re.I | re.S)
 
 
 def named_so(what: str, some: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -128,6 +146,8 @@ def moment(text: str, now: datetime) -> datetime | None:
         text = re.sub(few, meant, text)
     if (seconds := length(re.sub(r"^(?:in|after) |^\+", "", text))) is not None and re.match(r"in |after |\+|\d", text):
         return now + timedelta(seconds=seconds) if 0 < seconds < 400 * 86400 else None
+    if (turned := re.fullmatch(rf"(.+?) (today|tomorrow|(?:the )?day after tomorrow|(?:on |next |this )?(?:{_DAY}))", text)) and daytime(turned[1]):  # "at half past nine tomorrow"
+        text = f"{re.sub('^(?:on|next|this) ', '', turned[2])} {turned[1]}"
     day, rest = None, text
     if match := re.match(r"(today|tomorrow|the day after tomorrow|day after tomorrow)\b ?", text):
         day, rest = now.date() + timedelta(days={"today": 0, "tomorrow": 1}.get(match[1], 2)), text[match.end():]
@@ -331,6 +351,35 @@ def wish(text: str) -> tuple[list[int], str] | None:
     return [int(each) for each in re.findall(r"\d+", match["who"])], match["rest"].strip(" .!,")
 
 
+def moved(by: str, old: datetime, now: datetime) -> datetime | None:
+    """When "seven", "half past six", "friday" or "an hour later" is, for something that was meant for `old`: what is not said stays as it was."""
+    by = " ".join(by.lower().split())
+    if (shift := re.fullmatch(r"(?:by )?(.+?)( later| earlier)?", by)) and (shift[2] or by.startswith("by ")) and (seconds := length(shift[1])):
+        found = old + timedelta(seconds=-seconds if shift[2] == " earlier" else seconds)
+        return found if found > now else None
+    if _ONLY_A_DAY.fullmatch(by):
+        return moment(f"{by} at {old:%H:%M}", now)
+    if at := clock_in(by if by.startswith("at ") else f"at {by}"):
+        hour, minute, sure = at
+        near = [old.replace(hour=each, minute=minute, second=0, microsecond=0) for each in ((hour,) if sure else (hour % 12, hour % 12 + 12))]
+        if left := [each for each in near if each > now]:
+            return min(left, key=lambda each: abs(each - old))
+        by = by if by.startswith("at ") else f"at {by}"
+    return moment(by, now)
+
+
+def from_a_friend(text: str, now: datetime) -> str:
+    """Whether somebody who is not the owner wants a reminder: for "me", or for the name of somebody else. "Remind me what a noun is" is a question."""
+    if len(text) > 300:
+        return ""
+    if _TIMER.fullmatch(text.strip()) and wish(text):
+        return "me"
+    found = re.match(r"\W*(?:please )?(?:(?:can|could|will|would) (?:you|u) )?(?:please )?remind (me|us|<@!?\d+>|[\w.-]{2,32})(?=[\s,])[, ]*(.+)", text, re.I | re.S)
+    if not found or re.match(r"(?:what|who|whom|how|why|which|whether|if)\b", found[2], re.I):
+        return ""
+    return found[1].lower().replace("us", "me") if re.match(r"(?:to|that)\b", found[2], re.I) or understood(found[2].strip(" .!?,"), now) else ""
+
+
 def understood(rest: str, now: datetime) -> tuple[datetime, dict[str, Any] | None, str] | None:
     """The moment and the words of "in 10 minutes to stretch" or "to call Mina tomorrow at 9". None when no time is found at one of the two ends."""
     words = rest.split()
@@ -372,6 +421,7 @@ class Reminders:
                 aside.chmod(0o600)
             self.damaged = aside.name
             log.warning("%s was damaged. %d reminders could be read, the old file is %s", path.name, len(self.set), aside.name)
+        self.out: list[int] = [each for each in out if isinstance(each, int)] if isinstance(out := kept.get("out"), list) else []  # who wants no pings that somebody else sets
         rang, said, gone = kept.get("rang"), kept.get("said"), kept.get("gone")  # what is over is no reason to stop
         self.rang: dict[str, dict[str, Any]] = {which: one for which, one in rang.items() if fits(sound, which, one)} if isinstance(rang, dict) else {}
         self.said: list[str] = [each for each in said if isinstance(each, str)] if isinstance(said, list) else []  # her last lines, so that she does not repeat herself
@@ -383,7 +433,7 @@ class Reminders:
 
     def keep(self) -> None:
         self.rang = {which: one for which, one in list(self.rang.items())[-50:] if one["at"] > time.time() - KEPT}
-        write_json(self.path, {"set": self.set, "rang": self.rang, "said": self.said, "gone": self.gone[-20:]})
+        write_json(self.path, {"set": self.set, "rang": self.rang, "said": self.said, "gone": self.gone[-20:], "out": self.out})
 
     def add(self, at: float, words: str, channel: int, people: list[int], every: dict[str, Any] | None = None, **more: Any) -> dict[str, Any]:
         if len(self.set) >= MOST:
@@ -427,11 +477,36 @@ class Reminders:
             self.keep()
         return one
 
-    def later(self, which: str, at: float) -> dict[str, Any] | None:
+    def leave(self, who: int, which: str = "") -> list[dict[str, Any]]:
+        """Takes one person out of a reminder and of what was put off from it, or out of all of them. What pings nobody any more goes, and is given back."""
+        gone, touched, root = [], False, self.rang.get(which, {}).get("root", which)
+        for kept in (self.set, self.rang):
+            for each in [one for one in kept.values() if who in one["people"] and (not which or root in (one["id"], one.get("root")))]:
+                touched, left = True, [other for other in each["people"] if other != who]
+                if left:
+                    each["people"] = left
+                else:
+                    kept.pop(each["id"])
+                    gone += [each] if kept is self.set else []
+        if touched:
+            self.keep()
+        return gone
+
+    def want(self, who: int, pings: bool) -> None:
+        """Whether somebody may be pinged by what others set."""
+        self.out = [each for each in self.out if each != who] + ([] if pings else [who])
+        self.keep()
+
+    def later(self, which: str, at: float, who: int = 0) -> dict[str, Any] | None:
         """Once more, for one that rang. It remembers how often that was."""
         if (old := self.rang.get(which)) is None:
             return None
-        return self.add(at, old["words"], old["channel"], old["people"], put=old.get("put", 0) + 1, since=old.get("since", old["at"]), name=old.get("name", ""))
+        root = old.get("root", which)
+        if who and len(old["people"]) > 1:  # one of several: it comes again for them alone, once, however often they press
+            for each in [one for one in self.set.values() if one.get("root") == root and one["people"] == [who]]:
+                self.set.pop(each["id"])
+            return self.add(at, old["words"], old["channel"], [who], put=old.get("put", 0) + 1, since=old.get("since", old["at"]), name="", root=root)
+        return self.add(at, old["words"], old["channel"], old["people"], put=old.get("put", 0) + 1, since=old.get("since", old["at"]), name=old.get("name", ""), root=root)
 
     def named(self, one: dict[str, Any], name: str) -> None:
         one["name"] = name

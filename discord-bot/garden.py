@@ -50,6 +50,13 @@ class Trees(Kept):
     def keep(self, place: int, tree: dict[str, Any]) -> None:
         self.write({**self.kept, str(place): tree})
 
+    def leave(self, who: int) -> None:
+        """The tree keeps the water, and forgets from whom it was."""
+        me = str(who)
+        new = {place: {**tree, **{part: {each: it for each, it in tree[part].items() if each != me} for part in ("last", "by") if part in tree}} for place, tree in self.kept.items()}
+        if new != self.kept:
+            self.write(new)
+
     def call(self, place: int, name: str) -> None:
         self.keep(place, {**self.at(place), "name": " ".join(name.split())[:40]})
 
