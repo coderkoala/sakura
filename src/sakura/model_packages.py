@@ -19,6 +19,7 @@ from typing import Any
 
 from .config import Config, ModelEntry, ProviderConfig
 from .db import Database, utc_now
+from .plural import many
 
 CHUNK_SIZE = 1024 * 1024
 
@@ -299,7 +300,7 @@ class ModelPackages:
             return base
         base["metadata_complete"] = True
         current_fingerprints: dict[str, dict[str, int]] = {}
-        missing_files: list[str] = []
+        missing_files: list[tuple[Path, str]] = []
         for expected in base["expected_files"]:
             path = Path(expected["absolute_path"])
             try:
@@ -307,7 +308,7 @@ class ModelPackages:
                 if not stat.S_ISREG(st.st_mode):
                     raise OSError("not a regular file")
             except OSError as exc:
-                missing_files.append(f"{expected['path']} ({exc})")
+                missing_files.append((path, "" if isinstance(exc, FileNotFoundError) else f" ({exc.strerror or exc})"))
                 continue
             current_fingerprints[expected["path"]] = _fingerprint(st)
         if missing_files:
@@ -315,7 +316,7 @@ class ModelPackages:
                 {
                     "status": "missing",
                     "ok": False,
-                    "error": "model package file(s) missing/unreadable: " + "; ".join(missing_files),
+                    "error": f"the language model is not complete: {len(missing_files)} of {many(len(base['expected_files']), 'file')} cannot be read in {missing_files[0][0].parent}: " + ", ".join(f"{path.name}{why}" for path, why in missing_files),
                 }
             )
             return base

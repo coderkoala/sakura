@@ -16,7 +16,7 @@ from .context import estimate_tokens
 from .nepali_words import days, in_english, split
 from .schema import in_short
 from .verify import VerificationResult
-from .words import words
+from .words import stem, words
 
 FIND_ID = "tools.find"
 USE_NAME = "cap_use"
@@ -57,6 +57,11 @@ MORE_NAMES = 14  # of one subject, by name only
 OFFER_TOKENS = 350  # and what they may cost
 OFFER_TITLE = "[Tools that may fit, listed by Sakura and not by the user:]"
 CLOSE_ENOUGH = 0.35  # of the best match's score
+# Words that stand in many sentences and choose no tool by themselves: "what makes a good friend?" offered to delete a contact.
+CHATTER = frozenset(map(stem, (
+    "air bad been best better between bit blue book called came day did different done each else even evening ever every few first friend go goes going gone good got great had help helped here high keep kind last "
+    "little long look low made makes many mean means might must name named names never nice number often old one people person place really right rude said say says see set should skip sky something somebody short "
+    "since such take tell thing things think thought three time today try two use used walk way well while without word words work works world write writes writing written yes").split()))
 
 
 def first_sentence(text: str) -> str:
@@ -204,7 +209,8 @@ class Shelf:
             first = earlier
         if REMOVES.search(text):  # there is room for few of them, and it was the one that corrects
             first = list(dict.fromkeys([*(name for name in first if name not in earlier), *(name for name in earlier if name in TAKES_OUT), *first]))
-        fitting = [capability.id for capability in self.find(text, allows)[: max(2, OFFERED - len(earlier))]]
+        telling = {word for word in _terms(f"{text} {in_english(text)}") if word not in CHATTER}
+        fitting = [capability.id for capability in self.find(text, allows)[: max(2, OFFERED - len(earlier))] if any(self._words[capability.id][word] for word in telling)]
         lines, listed = [], []
         room = OFFER_TOKENS - estimate_tokens("\n".join([OFFER_TITLE, *self._others(text, (), allows)]))
         if likely := [name for name in dict.fromkeys([*first, *fitting, *earlier]) if name in known]:

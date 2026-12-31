@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fewer wrong tools: words such as "good", "old" or "write" no longer choose one by themselves. "What makes a good friend?" brought up the tool that deletes a contact.
+- When files of the language model are missing, the message names the folder once and the files in one line.
 - Your music, by what is written in the files: "Which songs do I have by The Lamps?", "How long is that song?" and "Make a playlist with all songs from The Lamps" (`player.songs`, `player.playlist`). Every music player opens the playlist.
 - "Make the photos from Pokhara smaller so I can mail them" makes copies in a new folder, without the place where they were taken (`media.smaller`). It went through a hand-written command before.
 - "What did I do this year?" and "Look back on my year" open your year in review at once. It now also counts your commits, with the busiest day, and names the people who are new.
