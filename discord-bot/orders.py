@@ -77,8 +77,7 @@ class Orders:
             self.knocks.let_in(who)
             self.allowlist.approve(who)
             return f"`{who}` gets answers now."
-        self.january.leave(who)
-        self.gnome.leave(who)
+        self.leave_games(who)
         return f"`{who}` gets no more answers." if self.allowlist.revoke(who) else f"`{who}` got no answers anyway."
 
     def forget(self, rest: str, conversation: int) -> str:
@@ -86,6 +85,7 @@ class Orders:
             return "`!clear` forgets the conversation here, `!clear all` every one."
         which = None if rest else conversation
         self.memory.clear(which)
+        self.lately.clear(which)
         self.last = {} if rest else {each: said for each, said in self.last.items() if each != conversation}
         if rest:
             self.day.clear()

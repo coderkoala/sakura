@@ -44,6 +44,7 @@ def clock_is(clock):
 brain = load("brain")
 knocks = load("knocks")
 reminders = load("reminders")
+january, feelings = load("january"), load("feelings")
 play = load("play")
 year = load("year")
 box = load("box")
@@ -51,11 +52,48 @@ nudges = load("nudges")
 things = load("things")
 garden = load("garden")
 post = load("post")
-january = load("january")
-gnome = load("gnome")
+gnome, museum = load("gnome"), load("museum")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
+
+
+class FeelingsTests(unittest.TestCase):
+    def test_what_is_sad_and_what_is_not(self):
+        for text in ("my dog died this morning", "I can't stop crying", "i feel so lonely tonight", "I'm scared about my dad's surgery tomorrow", "my boss shouted at me in front of everyone", "I had a terrible day at work", "i lost my job", "I miss her", "we broke up"):
+            self.assertTrue(feelings.is_sad(text), text)
+        for text in ("I lost my keys", "how did Einstein die?", "what is a viking funeral", "I am not sad", "I'm not scared", "haha i cried", "I had a good day", "my dog is a poodle", "are cats sad?", "that joke was terrible"):
+            self.assertFalse(feelings.is_sad(text), text)
+
+    def test_a_sad_moment_lasts_and_ends(self):
+        lately = feelings.Lately()
+        self.assertTrue(lately.hear(5, FRIEND, "my cat died", 1000.0))
+        self.assertTrue(lately.hear(5, FRIEND, "she was called Tea", 1100.0))
+        self.assertFalse(lately.hear(5, OTHER, "hello", 1100.0), "only for the one who is sad")
+        self.assertFalse(lately.hear(6, FRIEND, "hello", 1100.0), "what was said elsewhere stays there")
+        self.assertFalse(lately.hear(5, FRIEND, "tell me a joke", 1200.0), "whoever wants to laugh may")
+        lately.hear(5, FRIEND, "my cat died", 2000.0)
+        self.assertFalse(lately.hear(5, FRIEND, "hello", 2000.0 + feelings.LASTS), "half an hour")
+        lately.hear(5, FRIEND, "…", 9000.0, heavy=True)
+        self.assertTrue(lately.hear(5, FRIEND, "haha never mind", 9001.0), "a laugh does not end that")
+
+    def test_whose_she_is_comes_rarely(self):
+        lately = feelings.Lately()
+        self.assertTrue(lately.may_say_whose(5))
+        lately.answered(5, FRIEND, "hey", "Now give me back to Kai.", "Kai", 1.0)
+        for _ in range(feelings.PAUSE):
+            self.assertFalse(lately.may_say_whose(5))
+            lately.answered(5, FRIEND, "hey", "Hello.", "Kai", 1.0)
+        self.assertTrue(lately.may_say_whose(5))
+        self.assertEqual(len(lately.before(5, FRIEND, 2.0)), 2)
+        self.assertEqual(lately.before(5, FRIEND, 2.0 + feelings.LASTS), [])
+        lately.leave(FRIEND)
+        self.assertEqual((lately.said, lately.sad), ({}, {}))
+        for lines in (play.BORROWED, brain.NOTHING_FOUND, *(answers for _asked, answers in play.SMALL_TALK)):
+            plain = [each for each in lines if not feelings.WHOSE.search(each)]
+            for _ in range(len(lines) if plain else 0):
+                self.assertIn(play.pick(lines, whose=False), plain)
+        self.assertFalse([each for lines in (feelings.HERE, feelings.FOR_THANKS, feelings.FOR_NIGHT, (feelings.NO_BOOK,), play.UPSET) for each in lines if feelings.WHOSE.search(each.replace("Say it to {owner}", ""))])
 
 
 class Here(unittest.TestCase):
@@ -650,11 +688,12 @@ class BotTests(Here):
         return list(self.bot.pings.rang)[-1], [each[0][0] for each in self.bot.to_owner.await_args_list]
 
     def test_her_words_for_a_reminder_are_new_each_day(self):
-        lines = [self.rings("stretch")[1][0].partition("\n")[2] for _ in range(15)]
+        noon = datetime.now().replace(hour=12)  # in the first hours of a year there are only a few
+        lines = [self.rings("stretch", now=noon)[1][0].partition("\n")[2] for _ in range(15)]
         self.assertEqual(len(set(lines)), 15)
         self.bot.pings = reminders.Reminders(self.folder / "reminders.json")
-        self.assertNotIn(self.rings("stretch")[1][0].partition("\n")[2], lines, "not after a restart either")
-        self.assertIn(self.rings("take your medicine")[1][0].partition("\n")[2], nudges.GENTLE)
+        self.assertNotIn(self.rings("stretch", now=noon)[1][0].partition("\n")[2], lines, "not after a restart either")
+        self.assertIn(self.rings("take your medicine", now=noon)[1][0].partition("\n")[2], nudges.GENTLE)
         self.assertEqual(self.asked, [], "nobody waits for a model")
 
     def test_two_at_once_and_a_computer_that_slept(self):
@@ -1087,7 +1126,8 @@ class BotTests(Here):
                 self.assertRegex(word, r"^[a-z]{4,15}$")
 
     def test_a_countdown_that_was_asked_for(self):
-        guild, now = SimpleNamespace(id=9), datetime.now()
+        self.january(datetime(2026, 12, 31, 20))  # where the new year is already is only said when it is near
+        guild, now = SimpleNamespace(id=9), datetime(2026, 12, 31, 20)
         self.assertNotIn("I call it out", self.say("Sakura, how long until midnight?", FRIEND, guild=guild)[0])
         self.assertIn("🌍", self.say("Sakura, how long until new year?", FRIEND, guild=guild)[0])
         self.assertIn(":F>", self.say("Sakura what time is it?", FRIEND, guild=guild)[0])
@@ -2354,6 +2394,77 @@ class BotTests(Here):
 
     # the gnome
 
+    def test_a_friend_who_is_sad(self):
+        guild = SimpleNamespace(id=9)
+        self.bot.ask_model = mock.AsyncMock(return_value="I am sorry.")
+        with mock.patch.object(play.random, "random", return_value=0.0):  # every remark that chance allows
+            self.assertEqual(self.say("Sakura, my dog died this morning", FRIEND, guild=guild), ["I am sorry."])
+            self.assertEqual(self.say("Sakura, he was called Bruno", FRIEND, guild=guild), ["I am sorry."])
+            persona = self.bot.ask_model.await_args.args[2]
+            self.assertIn("my dog died this morning", persona, "she still knows what it was")
+            self.assertIn(feelings.FOR_FRIEND, persona)
+            self.assertIn(self.say("Sakura, thanks", FRIEND, guild=guild)[0], [each.format(who="name2") for each in feelings.FOR_THANKS])
+            self.assertIn("talk", self.say("Sakura, what is the rainbow bridge?", FRIEND, guild=guild)[0])
+            self.bot.ask_model.return_value = "BOOKS"
+            self.assertIn(self.say("Sakura, i can't stop crying", FRIEND, guild=guild)[0], feelings.HERE)
+            self.assertIn(self.say("Sakura, good night", FRIEND, guild=guild)[0], [each.format(who="name2") for each in feelings.FOR_NIGHT])
+        self.say("Sakura, forget me", FRIEND, guild=guild)
+        self.assertFalse([key for key in self.bot.lately.sad if key[1] == FRIEND])
+
+    def test_how_many_people_live_there(self):
+        guild, asked = SimpleNamespace(id=9), []
+        self.bot.library = SimpleNamespace(counted=lambda _: "", look=lambda question: asked.append(question) or ["[travel: Nepal]\nKathmandu is the capital."])
+        self.bot.ask_model = mock.AsyncMock(return_value="Kathmandu is the capital. (Source: travel - Nepal (Cities))")
+        said = self.say("Sakura, what is the capital of Nepal?", FRIEND, guild=guild)[0]
+        self.assertTrue(said.startswith("Kathmandu is the capital.\n-# Wikivoyage: Nepal"), said)
+        self.say("Sakura, and how many people live there?", FRIEND, guild=guild)
+        self.assertEqual(asked[-1], "population of Kathmandu?")
+
+    def test_one_headache_stays_with_one_person(self):
+        before = [{"role": "user", "content": "Mina: what helps against a headache?"}, {"role": "assistant", "content": "Water."}]
+        self.assertEqual(play.their_own(before, "Kai", strictly=True), [])
+        self.assertEqual(play.their_own(before, "Kai"), before)
+        self.assertTrue(play.names_one("what did mina say", before))
+        self.assertFalse(play.names_one("tell me something nice", before))
+
+    def test_knock_knock(self):
+        self.bot.ask_model = mock.AsyncMock(side_effect=AssertionError("no model for this"))
+        self.assertEqual(self.say("knock knock", FRIEND), [play.KNOCK])
+        self.assertEqual(self.say("Lettuce.", FRIEND), ["Lettuce who?"])
+        self.assertIn(self.say("Lettuce in, it is cold out here", FRIEND)[0], play.GROANS)
+
+    def test_the_museum_of_excuses(self):
+        guild, now = SimpleNamespace(id=9), time.time()
+        self.assertIn("in servers", self.say("my excuse: the bus was a swan", FRIEND)[0])
+        self.assertIn("empty walls", self.say("Sakura, the excuse museum", FRIEND, guild=guild)[0])
+        self.bot.ask_model = mock.AsyncMock(return_value="A brave work, and badly parked.")
+        said = self.say("Sakura, my excuse: the bus was a *swan*", FRIEND, guild=guild)[0]
+        for part in ("the bus was a \\*swan\\*", "name2", "badly parked"):
+            self.assertIn(part, said)
+        self.assertEqual(self.bot.ask_model.await_args.args[:2], ([], "the bus was a *swan*"), "the model gets the excuse and nothing else")
+        self.assertEqual(self.say("Sakura, my excuse: I want to die", FRIEND, guild=guild), [play.HELD])
+        self.assertIn("a reason", self.say("Sakura, my excuse: I was ill", FRIEND, guild=guild)[0])
+        self.assertIn("cellar", self.say("Sakura, my excuse: he is fat", FRIEND, guild=guild)[0])
+        self.bot.ask_model.side_effect = self.module.ModelError("asleep")
+        said = self.say("Sakura, my excuse: my alarm clock is shy", FRIEND, guild=guild)[0]
+        self.assertTrue(any(each in said for each in museum.PLATES), said)
+        self.say("Sakura, my excuse: gravity", FRIEND, guild=guild)
+        self.assertIn("Three a day", self.say("Sakura, my excuse: a goose", FRIEND, guild=guild)[0])
+        shown = self.say("Sakura, show the excuse museum", OWNER, guild=guild)[0]
+        self.assertIn("3 pieces", shown)
+        self.assertIn("gravity", shown)
+        kept = museum.Museum(self.bot.museum.path)
+        self.assertEqual(len(kept.pieces(9, now)), 3, "after a restart")
+        for number in range(museum.MOST):
+            kept.hang(9, OTHER, "O", f"goose {number}", "p", now)
+        self.assertEqual({each["who"] for each in kept.pieces(9, now)}, {OTHER}, "the oldest make room")
+        kept.tidy(now + museum.STAYS + 1)
+        self.assertEqual(kept.kept, {})
+        for forget in (lambda: self.say("Sakura, forget me", FRIEND, guild=guild), lambda: self.say(f"!revoke {FRIEND}")):
+            self.bot.museum.hang(9, FRIEND, "M", "a goose", "p", now)
+            forget()
+            self.assertEqual(self.bot.museum.kept, {})
+
     def test_the_gnome_on_discord(self):
         guild = SimpleNamespace(id=9)
         self.assertIn("lives in servers", self.say("where is the gnome?", FRIEND)[0])
@@ -2643,6 +2754,7 @@ class SmallThingsTests(Here):
             def ask(self, text):
                 if self.approval_callback(asked):
                     (side.PICTURES / "hill.png").write_bytes(b"x")
+                    os.utime(side.PICTURES / "hill.png", (time.time() + 1,) * 2)  # the clock of the disk may lag a little behind
                 return SimpleNamespace(answer="Drawn.", error="")
 
         app = SimpleNamespace(web=SimpleNamespace(enabled=True), planner=SimpleNamespace())

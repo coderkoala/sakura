@@ -1,0 +1,85 @@
+"""What she notices of a mood, and how often she says whose she is. In memory only: half an hour, and a restart ends it."""
+
+import re
+from collections import Counter
+
+from january import TENDER
+
+LASTS = 1800.0  # seconds that a sad moment counts, and that she knows what "it" was
+PAUSE = 8  # so many answers in a channel lie between two remarks about whose she is
+MOST = 500  # people and channels; the oldest go first
+_CLOSE = r"(?:mum|mom|mother|dad|father|parents?|brother|sister|son|daughter|baby|wife|husband|partner|girlfriend|boyfriend|friend|gran\w*|uncle|aunt|cousin|dog|cat|pet|rabbit|hamster|bird|horse|teacher|neighbou?r)"
+SAD = re.compile(
+    rf"\b(?:my|our)\b(?: \w+){{0,3}} (?:died|dies|is dying|has died|passed away|is in (?:the )?hospital|left me|dumped me|hates me|is (?:very |really )?(?:ill|sick|angry with me|mad at me))\b|\blost my (?:job|home|{_CLOSE})\b|\b(?:miss|buried) (?:my {_CLOSE}|him|her|them)\b"
+    rf"|\bmy\b(?: \w+){{0,3}} (?:surgery|operation|funeral|cancer|biopsy)\b|\bi(?:'?m| am| feel| felt| was|'?ve been)(?: (?!not\b|never\b)\w+){{0,2}} (?:sad|lonely|alone|scared|afraid|heartbroken|depressed|miserable|hopeless|devastated|worthless|anxious|crying|grieving|overwhelmed)\b"
+    r"|\bstop crying\b|\bi(?:'?ve| have)? (?:cried|failed|got fired|was fired)\b|\bi(?:'?ve| have)?(?: had| am having|'?m having)(?: such)? an? (?:\w+ )?(?:terrible|awful|horrible|bad|rough|hard|shitty) (?:day|week|night|time)\b|\b(?:shouted|yelled|screamed|laughed) at me\b|\bbroke up with\b|\bwe broke up\b", re.I)
+LIFTS = re.compile(r"\b(?:lo+l|lmf?ao|rofl|(?:ha){2,}|(?:he){2,}|jokes?|make me laugh|cheer me up|feel(?:ing)? (?:much |a bit |a lot )?better|yay|i (?:passed|won|did it)|good news|just kidding|jk)\b|[😂🤣🎉]", re.I)
+THANKS = re.compile(r"\W*(?:sakura\W+)?(?:many )?(?:thanks|thank you|thx|ty)\b.{0,40}", re.I | re.S)
+NIGHT = re.compile(r"\W*(?:sakura\W+)?(?:good ?night|gn|bye|see you|sleep well|good ?bye)\b.{0,40}", re.I | re.S)
+SHORT = re.compile(r"\W*(?:sakura\W+)?(?:ok(?:ay)?|yes|yeah|no|hi|hey|hello|hm+|oh|wow|nice|cool|great)\W*", re.I)
+HERE = ("I am listening. Take your time.", "Tell me more, if you like. Or nothing at all, that is fine too.", "I am still here. There is no hurry.")
+FOR_THANKS = ("Of course, {who}. Any time.", "You need not thank me, {who}. Come back whenever you like.")
+FOR_NIGHT = ("Good night, {who}. Be gentle with yourself. 🌸", "Sleep as well as you can, {who}. I am here tomorrow, too.")
+NO_BOOK = "I found nothing about that that I would trust, {who}. I am still here, if you want to talk."
+FOR_FRIEND = "They told you something sad a moment ago, and it still counts. Be plain and gentle, in one or two sentences: no joke, no advice, no question about details."
+FOR_OWNER = "They told you something sad or frightening a moment ago, and it still counts. No teasing, no joke, no jealousy, and no picture out of it. Stay plain, close and short. Say nothing about how it will end, and in a good night do not bring it up again."
+WHOSE = re.compile(r"\{owner\}|\bon loan\b|\blent out\b|\bstill taken\b|\bspoken for\b|\bwhose i am\b|\bmy person\b|\bborrow", re.I)
+
+
+def is_sad(text: str) -> bool:
+    return bool(SAD.search(text)) and not LIFTS.search(text)
+
+
+def is_serious(text: str) -> bool:
+    """Body, health, money and sorrow: no place for a remark about herself."""
+    return bool(TENDER.search(text) or SAD.search(text))
+
+
+def soft(question: str) -> tuple[str, ...]:
+    """The lines for a short word of somebody who is sad. Empty when it needs more than that."""
+    return next((lines for asked, lines in ((THANKS, FOR_THANKS), (NIGHT, FOR_NIGHT), (SHORT, HERE)) if asked.fullmatch(question)), ())
+
+
+class Lately:
+    """For each person in each channel: the last two things they said to her, what she answered, and whether it was sad."""
+
+    def __init__(self) -> None:
+        self.said: dict[tuple[int, int], list[tuple[float, str, str]]] = {}
+        self.sad: dict[tuple[int, int], tuple[float, bool]] = {}  # until when, and whether a laugh ends it
+        self.since: Counter[int] = Counter()  # answers in a channel since she last said whose she is
+
+    def hear(self, channel: int, who: int, text: str, now: float, heavy: bool = False) -> bool:
+        """Whether it is a sad moment."""
+        key = channel, who
+        until, deep = self.sad.get(key, (0.0, False))
+        if heavy or is_sad(text):
+            self.sad[key] = now + LASTS, heavy or deep and until > now
+        elif until <= now or LIFTS.search(text) and not deep:
+            self.sad.pop(key, None)
+        return key in self.sad
+
+    def answered(self, channel: int, who: int, question: str, answer: str, owner: str, now: float) -> None:
+        key, new = (channel, who), (now, " ".join(question.split())[:200], " ".join(answer.split())[:200])
+        kept = self.said.pop(key, [])
+        self.said[key] = [*kept, new][-2:]
+        whose = WHOSE.search(answer) or re.search(rf"\b{re.escape(owner)}\b", answer, re.I)
+        self.since[channel] = 0 if whose else self.since[channel] + 1
+        for old in list(self.said)[:-MOST]:
+            del self.said[old]
+            self.sad.pop(old, None)
+
+    def before(self, channel: int, who: int, now: float) -> list[tuple[str, str]]:
+        return [(question, answer) for at, question, answer in self.said.get((channel, who), ()) if now - at < LASTS]
+
+    def may_say_whose(self, channel: int) -> bool:
+        return channel not in self.since or self.since[channel] >= PAUSE
+
+    def leave(self, who: int) -> None:
+        for kept in (self.said, self.sad):
+            for key in [each for each in kept if each[1] == who]:
+                del kept[key]
+
+    def clear(self, channel: int | None = None) -> None:
+        for kept in (self.said, self.sad):
+            for key in [each for each in kept if channel is None or each[0] == channel]:
+                del kept[key]

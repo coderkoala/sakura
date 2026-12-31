@@ -124,6 +124,7 @@ class Alarms:
         self.day.tidy(now.timestamp())
         self.january.tidy(now)
         self.gnome.tidy(now.timestamp())
+        self.museum.tidy(now.timestamp())
         if self.focus is not None and self.focus[0] <= now.timestamp():
             await self.open_door()
         due = self.pings.due(now.timestamp())

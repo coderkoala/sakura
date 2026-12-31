@@ -21,10 +21,12 @@ import box
 import capsule
 import cards
 import daily
+import feelings
 import garden
 import gnome
 import january
 import knocks
+import museum
 import play
 import post
 import reminders
@@ -34,7 +36,7 @@ import twenty
 import year
 from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
-from brain import GAMES, NOTHING_FOUND, TO_OWNER, Allowlist, Due, Gestures, Memory, Persona, Places, Settings, SettingsError, Turns, pieces
+from brain import GAMES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
 from talking import Talking
 from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
@@ -79,9 +81,10 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         self.post = post.Post(folder / "post.json")
         self.january = january.January(folder / "january.json")
         self.gnome = gnome.Gnome(folder / "gnome.json")
+        self.museum = museum.Museum(folder / "museum.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
-        self.memory = Memory(settings.history)
+        self.memory, self.lately = Memory(settings.history), feelings.Lately()
         self.asked = Turns(settings.per_hour)
         self.limits = True  # whether the model server takes an end to the thinking
         self.pings, self.ringing = reminders.Reminders(folder / "reminders.json"), None
@@ -203,7 +206,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             await self.reply(message, self.welcome(message.author))
             if play.GREETS.fullmatch(self.without_me(message.content)):
                 return
-        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
+        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_museum(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
             return
         await self.converse(message)
 
@@ -447,9 +450,8 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         if leaves or post.BACK.fullmatch(said):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
-                self.january.leave(who)
-                self.gnome.leave(who)
-            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise, your word for the year and what you hid with the gnome are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
+                self.leave_games(who)
+            await self.reply(message, "Done: you are in no newspaper of mine, and your lines, your promise, your word for the year, your excuses in the museum and what you hid with the gnome are gone. \"Put me back in the newspaper\" undoes it. 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -514,6 +516,56 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             said += f"\n{petal}"
         await message.channel.send(f"{self.picture(place)}\n{said}"[:2000], view=self.can(place))
         return True
+
+    def leave_games(self, who: int) -> None:
+        """What somebody put into the games goes, in every server."""
+        for each in (self.january, self.gnome, self.museum, self.lately):
+            each.leave(who)
+
+    async def about_the_museum(self, message: discord.Message) -> bool:
+        """ "Sakura, my excuse: the bus was a swan", and "Sakura, the excuse museum"."""
+        said, who, now = self.without_me(message.content), message.author, time.time()
+        new = museum.HANG.fullmatch(said)
+        if not new and not museum.VISIT.fullmatch(said):
+            return False
+        if message.guild is None:
+            await self.reply(message, "The Museum of Excuses stands in servers, where somebody can walk past it. Say it to me there. 🖼️")
+            return True
+        self.museum.tidy(now)
+        if not new:
+            shown = [self.plate(each) for each in self.museum.tour(message.guild.id, now)]
+            many = len(self.museum.pieces(message.guild.id, now))
+            await self.reply(message, "\n\n".join([f"🖼️ **The Museum of Excuses**, {many} {'piece' if many == 1 else 'pieces'}. Please walk slowly, as if you had time.", *shown])[:2000] if shown else museum.EMPTY)
+            return True
+        text = new["text"]
+        if play.HEAVY.search(text):
+            await self.reply(message, play.HELD)
+        elif feelings.is_sad(text) or museum.REAL.search(text):
+            await self.reply(message, museum.REASON.format(who=who.display_name))
+        elif play.TOUCHY.search(text):
+            await self.reply(message, museum.DODGE)
+        elif self.museum.is_full_of(message.guild.id, who.id, now):
+            await self.reply(message, "Three a day from one artist, or the critics talk. Come back tomorrow, late if you like.")
+        else:
+            async with message.channel.typing():
+                plate = await self.curated(text[:museum.LONGEST])
+            piece = self.museum.hang(message.guild.id, who.id, who.display_name, text, plate, now)
+            self.saw((message.guild, message.channel.id), f"{who.display_name} hung an excuse in the museum.", [who])
+            await self.reply(message, f"🔨 It hangs.\n\n{self.plate(piece)}")
+        return True
+
+    async def curated(self, text: str) -> str:
+        """The words on the plate. Without the model there are some in the drawer."""
+        try:
+            said = play.banter_in(await self.ask_model([], text, museum.CURATOR, THINKS_IN_GAMES), self.settings.owner_name)
+        except ModelError:
+            said = ""
+        return said or play.pick(museum.PLATES)
+
+    @staticmethod
+    def plate(piece: dict[str, Any]) -> str:
+        clean = discord.utils.escape_markdown
+        return f"> {clean(piece['text'])}\n**{clean(piece['name'])}**, {piece['made']}. *{clean(piece['plate'])}*"
 
     async def about_the_gnome(self, message: discord.Message) -> bool:
         """ "Sakura, where is the gnome?"."""

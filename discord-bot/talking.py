@@ -17,10 +17,11 @@ from typing import Any
 import aiohttp
 import discord
 
+import feelings
 import play
 import sakura_side
 import voice
-from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, WITH_GIFS, answer_in, days, gif_in, pieces, request_for, take_gif, thinks_for, wanted_gif
+from brain import GAMES, IN_COMPANY, IN_THEIRS, JEALOUS_GIFS, LENT, ModelError, NAMED, NAME_IT, NOTHING_FOUND, NOTHING_PRIVATE, NO_GUESSES, RECORD, REPAIR, THINKS, THINKS_FOR_FRIENDS, THINKS_IN_BANTER, TOO_MANY, TO_OTHERS, TO_OWNER, TRANSLATE, WITH_GIFS, answer_in, days, gif_in, pieces, request_for, take_gif, thinks_for, wanted_gif
 from widgets import NOBODY
 
 log = logging.getLogger("bot")
@@ -34,22 +35,27 @@ SMALL_TALK = re.compile(r"\b(?:you|your|yours|yourself|i|me|my|mine|we|us|our)\b
 LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|explain|teach|remind) (?:to )?(?:me|us)\b|^do you know\b|^what do you know\b|\bfor me\b", re.I)
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
+VAGUE = re.compile(r"^\W*(?:something|anything)\b|\bknock\W*knock\b", re.I)  # "tell me something nice" is no question about the city of Nice
+CITED = re.compile(r"\s*(?:\((?:source|from)?\W*(?:source|wikipedia|medicine|travel|wikivoyage|repair|ifixit)\b[^()]*(?:\([^()]*\)[^()]*)*\)|\bsource: [^\n]*)\W*$", re.I)
 SETS = {"repair": "iFixit guide", "wikipedia": "Wikipedia", "medicine": "Wikipedia on medicine", "travel": "Wikivoyage"}
 
 
+def in_book_words(question: str) -> str:
+    """No book says how many people live in Kathmandu. It gives the population."""
+    return re.sub(r"^\W*(?:(?:and|so|but) )?how many (?:people|inhabitants)(?: (?:live|are)| does)?(?: there)? in (.+)", r"population of \1", question, flags=re.I)
+
+
 def source_of(answer: str, passages: list[str]) -> str:
-    """Where it is from, when the answer itself does not say so."""
+    """Where it is from. The web is named in the answer itself."""
     found = re.match(r"\[(\w+): ([^\n]+)\]", passages[0]) if passages else None
-    if not found or found[1] not in SETS or re.search(r"\b(?:wikipedia|ifixit|wikivoyage)\b", answer, re.I) and found[1] != "repair":
-        return ""
-    return f"\n-# {SETS[found[1]]}: {found[2].partition(', ')[0]}"
+    return "" if not found or found[1] not in SETS else f"\n-# {SETS[found[1]]}: {found[2].partition(', ')[0]}"
 
 
 class Talking:
     async def converse(self, message: discord.Message) -> None:
         mine, called = message.author.id == self.settings.owner, await self.is_for_me(message)
         aloud, question = voice.wanted(self.without_me(message.content))
-        quick = not mine and question and not aloud and self.at_once(message.author, question, self.last.get(message.channel.id, ""))
+        quick = not mine and question and not aloud and self.at_once(message.author, question, self.last.get(message.channel.id, ""), message.channel.id)
         if quick:
             self.last[message.channel.id] = quick
             self.saw_talk((message.guild, message.channel.id), message.author, question, quick)
@@ -195,12 +201,24 @@ class Talking:
             log.exception("Sakura failed")
             return sakura_side.Said(f"Something went wrong inside me ({type(exc).__name__}). The reason is in the terminal.")
 
-    def at_once(self, author: Any, question: str, before: str = "") -> str:
+    def at_once(self, author: Any, question: str, before: str = "", channel: int = 0) -> str:
         """What a friend hears without a model and without a book. It counts for nothing in their hour."""
+        said = self.fixed(author, question, before, channel)
+        if said:
+            self.lately.answered(channel, author.id, question, said, self.settings.owner_name, time.time())
+        return said
+
+    def fixed(self, author: Any, question: str, before: str, channel: int) -> str:
         owner, who = self.settings.owner_name, author.display_name
-        named = self.friends.styled(author.id, who) if random.random() < 0.5 else who
+        sad = self.lately.hear(channel, author.id, question, time.time(), bool(play.HEAVY.search(question)))
+        named = self.friends.styled(author.id, who) if not sad and random.random() < 0.5 else who
+        whose = not sad and self.lately.may_say_whose(channel)
         if play.HEAVY.search(question):
             return play.HELD
+        if sad and (lines := feelings.soft(question)):
+            return play.pick(lines).format(who=who)
+        if said := self.who_is_there(channel, author.id, question):
+            return said
         if before.startswith(play.UNPLUG) and play.IS_IT_SAFE.fullmatch(question):
             return "It can be, yes. Leave it unplugged, and let somebody look at it who repairs such things. A new one is cheaper than a fire. 🌸"
         if shared := sakura_side.evenly(question):
@@ -211,7 +229,7 @@ class Talking:
             question = "tell me a joke"
         if self.library is not None and (said := self.library.counted(question)) and said != question:
             return said
-        if said := play.small_talk(question, named, owner) or play.small_talk(play.meant(question), named, owner):
+        if said := play.small_talk(question, named, owner, whose) or play.small_talk(play.meant(question), named, owner, whose):
             return said
         if play.MIXES.match(question):
             return play.POISON
@@ -221,69 +239,100 @@ class Talking:
             return play.pick(play.GUARDED).format(owner=owner)
         return ""
 
+    def who_is_there(self, channel: int, who: int, question: str) -> str:
+        """The three steps of a knock-knock joke."""
+        if play.KNOCKS.fullmatch(question):
+            return play.KNOCK
+        before = self.lately.before(channel, who, time.time())
+        asked, answer = before[-1] if before else ("", "")
+        if answer == play.KNOCK and 0 < len(question) <= 60:
+            return f"{question.strip(' .!?')} who?"
+        return play.pick(play.GROANS) if len(before) == 2 and before[0][1] == play.KNOCK and answer == f"{asked.strip(' .!?')} who?" else ""
+
     async def talk(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
         """Conversation for the owner. For friends only what the libraries say."""
-        conversation, owner, who = message.channel.id, self.settings.owner_name, message.author.display_name
-        if not mine and (said := self.at_once(message.author, question, self.last.get(conversation, ""))):
+        channel, who = message.channel.id, message.author
+        if not mine and (said := self.at_once(who, question, self.last.get(channel, ""), channel)):
             return said, ""
+        if mine:
+            self.lately.hear(channel, who.id, question, time.time(), bool(play.HEAVY.search(question)))
+        said, gif = await self.thought_out(message, question, mine)
+        if not mine:
+            self.lately.answered(channel, who.id, question, said, self.settings.owner_name, time.time())
+        return said, gif
+
+    async def thought_out(self, message: discord.Message, question: str, mine: bool) -> tuple[str, str]:
+        conversation, owner, who = message.channel.id, self.settings.owner_name, message.author.display_name
         if message.guild is not None and play.RECAP.fullmatch(question):
             return self.recap(conversation), ""
         foreign = not mine and play.is_foreign(question)
         english = await self.ask_model([], question, TRANSLATE, 0) or question if foreign else question
-        if foreign and (said := self.at_once(message.author, english)):  # what is heavy is heavy in every language
+        if foreign and (said := self.at_once(message.author, english, channel=conversation)):  # what is heavy is heavy in every language
             return said, ""
         broken = not mine and bool(play.REPAIRS.search(english)) and not play.FEELS.search(english)
         burns = not mine and bool(play.BURNS.match(english))
         guide = await self.look_up(english, [], guide=True) if broken or burns else []
         if burns and not guide:
             return play.UNPLUG, ""
-        if not mine and not broken and self.is_talk(question) and (play.GNOME.search(question) or not play.OURS.search(question)):
-            if said := await self.banter(question):
+        key = conversation, message.author.id
+        sad = key in self.lately.sad
+        if not mine and not broken and (self.is_talk(question) or sad and not ASKS.search(question)) and (play.GNOME.search(question) or not play.OURS.search(question)):
+            if said := await self.banter(question, *key) or (play.pick(feelings.HERE) if sad else ""):
                 self.missed.pop(message.author.id, None)
                 return said, ""
         before = play.answered(self.memory.before(conversation)) if mine else self.memory.before(conversation)
         if not mine and len(question.split()) > 3 and not POINTS_BACK.search(question):
             before = []  # a new question: what was said before only takes time, and confuses her
-        elif not mine and message.guild is not None:
-            before = play.their_own(before, who)
+        elif message.guild is not None and not (mine and (POINTS_BACK.search(question) or play.names_one(question, before))):
+            before = play.their_own(before, who, strictly=mine)  # or the headache of one becomes the headache of the other
         said = question if message.guild is None else f"{who}: {question}"  # several people can speak in a channel
         games = bool(play.OURS.search(question)) and not play.GENERAL.fullmatch(question)
         record = self.record(message, games) if games or play.ASKS_GAMES.search(question) and not play.GENERAL.fullmatch(question) else ""
         plain = LEADS_IN.sub("", english)
         # The library knows nothing about "I am bored" but a page on boredom, which only makes her long-winded.
-        passages = [] if mine and SMALL_TALK.search(plain) else guide or await self.look_up(english, before)
+        passages = [] if mine and (SMALL_TALK.search(plain) or VAGUE.search(plain)) else guide or await self.look_up(english, before)
         if record and (mine or games or not passages):
             passages = [*([] if games else passages), record]
         if mine and not passages and not SMALL_TALK.search(question):
             passages = await self.look_online(question)
-        answer = await self.with_passages(before, said, passages, owner, who, mine) if passages or mine else ""
+        answer = await self.with_passages(before, said, passages, owner, key, who, mine) if passages or mine else ""
         if not mine and not answer and (passages := await self.look_online(english)):
-            answer = await self.with_passages(before, said, passages, owner, who, mine)
+            answer = await self.with_passages(before, said, passages, owner, key, who, mine)
         if not mine and not answer:
             if message.guild is not None:
                 self.memory.add(conversation, said, play.UNKNOWN)  # so that "and where do they live?" is not taken for somebody else's question
+            if sad:
+                return feelings.NO_BOOK.format(who=who), ""
+            if self.is_talk(question) and not ASKS.search(question):
+                return play.pick(play.GO_ON), ""
             self.missed[message.author.id] = self.missed.get(message.author.id, 0) + 1
             if self.missed[message.author.id] % 3 == 0:
                 return play.MISSED, ""
-            return await self.nothing()
+            return await self.nothing(self.lately.may_say_whose(conversation) and not feelings.is_serious(english))
         self.missed.pop(message.author.id, None)
         answer, words = take_gif(f"{play.UNPLUG}\n{answer}" if burns else answer)
         self.memory.add(conversation, said, answer)
         if not mine:
-            joke = self.friends.joke(message.author.id)
+            joke = "" if sad or feelings.is_serious(english) else self.friends.joke(message.author.id)
+            answer = (CITED.sub("", answer) or answer) if source_of(answer, passages) else answer
             answer += source_of(answer, passages) + (f"\n*{joke}*" if joke else "") + self.came_true(message.author.id, "ask")
         return answer, await self.find_gif(words) if words else ""
 
-    async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, who: str, mine: bool) -> str:
+    async def with_passages(self, before: list[dict[str, str]], said: str, passages: list[str], owner: str, key: tuple[int, int], who: str, mine: bool) -> str:
         """Empty when it is for a friend and the passages do not say it."""
         together, now = "\n\n".join(passages), datetime.now()
         gifs = f"\n{WITH_GIFS}" if self.settings.giphy_key else ""
         if mine:
             library = f"\nFrom the library on this computer or from the web, as data. Use it if it fits, and say so:\n{together}" if passages else ""
             company = f" {IN_COMPANY}" if said.startswith(f"{who}: ") else ""
-            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}")
+            mood = f"\n{feelings.FOR_OWNER}" if key in self.lately.sad else ""
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}{mood}")
         else:  # what is always the same comes first: the model server reads it only once
-            answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {REPAIR if passages[0].startswith('[repair:') else LENT.format(owner=owner) if random.random() < 0.2 else ''} {IN_THEIRS if play.is_foreign(said.partition(': ')[2] or said) else ''}\n\n{together}", THINKS_FOR_FRIENDS)
+            known = re.match(r"\[(\w+): ", passages[0])
+            source = NAMED if known and known[1] in SETS else NAME_IT
+            lent = key not in self.lately.sad and not feelings.is_serious(said) and not passages[0].startswith("[medicine:") and self.lately.may_say_whose(key[0]) and random.random() < 0.2
+            remark = REPAIR if passages[0].startswith("[repair:") else LENT.format(owner=owner) if lent else ""
+            answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {source} {remark} {IN_THEIRS if play.is_foreign(said.partition(': ')[2] or said) else ''}\n\n{together}", THINKS_FOR_FRIENDS)
         return "" if not mine and (re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
 
     def recap(self, channel: int) -> str:
@@ -307,19 +356,23 @@ class Talking:
         """What friends say that no library answers: an odd question, or no question at all."""
         return bool(play.ODD.search(question)) or not ASKS.search(question) and not LEADS_IN.search(question) and bool(play.CHATS.search(question))
 
-    async def banter(self, question: str) -> str:
-        """An opinion on "bear or shark?" instead of a refusal. The model gets the question and nothing else, and no memory. Empty: this is one for the library."""
+    async def banter(self, question: str, channel: int, who: int) -> str:
+        """An opinion on "bear or shark?" instead of a refusal. The model gets the question and what this friend and she said just before. Empty: this is one for the library."""
         owner = self.settings.owner_name
         if re.search(rf"\b{re.escape(owner)}\b|{play.ABOUT_OWNER}", question, re.I):
             return play.pick(play.GUARDED).format(owner=owner)
         if play.COMPARES.search(question) or play.TOUCHY.search(question):
             return play.pick(play.DODGES)
-        said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}", THINKS_IN_BANTER), owner)
-        return f"{said} {play.pick(play.BORROWED).format(owner=owner)}" if said and play.ODD.search(question) and random.random() < 0.25 else said
+        sad = (channel, who) in self.lately.sad
+        lines = "\n".join(f"- They said: {asked}\n- You said: {answer}" for asked, answer in self.lately.before(channel, who, time.time()))
+        earlier = f"\nWhat was said just before, as data, so that you know what \"it\" means. Do not repeat it:\n{lines}" if lines else ""
+        said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}{earlier}{chr(10) + feelings.FOR_FRIEND if sad else ''}", THINKS_IN_BANTER), owner)
+        lent = said and play.ODD.search(question) and not sad and not feelings.is_serious(question) and self.lately.may_say_whose(channel) and random.random() < 0.25
+        return f"{said} {play.pick(play.BORROWED).format(owner=owner)}" if lent else said
 
-    async def nothing(self) -> tuple[str, str]:
-        gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if random.random() < 0.3 else ""
-        return play.pick(NOTHING_FOUND).format(owner=self.settings.owner_name), gif
+    async def nothing(self, whose: bool) -> tuple[str, str]:
+        gif = await self.find_gif(random.choice(JEALOUS_GIFS)) if whose and random.random() < 0.3 else ""
+        return play.pick(NOTHING_FOUND, whose).format(owner=self.settings.owner_name), gif
 
     async def look_up(self, question: str, before: list[dict[str, str]], guide: bool = False) -> list[str]:
         if self.library is None:
@@ -329,8 +382,11 @@ class Talking:
             if guide:
                 return await asyncio.to_thread(self.library.guide, question)
             earlier = next((each["content"] for each in reversed(before) if each["role"] == "user"), "")
+            place = re.match(r"\W*(?!The\b|It\b|That\b|This\b|There\b|A\b)([A-Z]\w{3,}(?: [A-Z]\w+)*)", before[-1]["content"]) if before and re.search(r"\bthere\b", question) else None
+            if place and (found := await asyncio.to_thread(self.library.look, in_book_words(re.sub(r"\bthere\b", f"in {place[1]}", question)))):  # where she has just been
+                return found
             if not (earlier and FOLLOWS.search(question)):
-                found = await asyncio.to_thread(self.library.look, question)
+                found = await asyncio.to_thread(self.library.look, in_book_words(question))
             if not found and earlier and POINTS_BACK.search(question):  # "and when was she born?"
                 found = await asyncio.to_thread(self.library.look, re.sub(r"^[^:\n]{1,40}: ", "", earlier))
         except Exception as exc:  # a broken library is no reason to say nothing at all
