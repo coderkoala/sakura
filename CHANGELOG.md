@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Your music, by what is written in the files: "Which songs do I have by The Lamps?", "How long is that song?" and "Make a playlist with all songs from The Lamps" (`player.songs`, `player.playlist`). Every music player opens the playlist.
+- "Make the photos from Pokhara smaller so I can mail them" makes copies in a new folder, without the place where they were taken (`media.smaller`). It went through a hand-written command before.
 - "What did I do this year?" and "Look back on my year" open your year in review at once. It now also counts your commits, with the busiest day, and names the people who are new.
 - "What am I looking forward to next year?" looks at reminders, calendar, birthdays and goals before it says that there is nothing.
 - "Write a letter to myself for next New Year's Eve: ..." keeps your words as they are and brings them back on that evening.

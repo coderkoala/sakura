@@ -16,6 +16,7 @@ from typing import Any
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError, is_sensitive_path
 from .pictures import HALF, PHOTOS, SUBTITLES, VIDEOS
 from .undo import _move_path
+from .plural import many
 from .verify import VerificationResult
 
 MUSIC = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav"}
@@ -160,5 +161,5 @@ def shelving_capabilities() -> list[Capability]:
         args={"source": ArgSpec("str", "from which folder", default="Downloads", choices=FROM)}, risk=frozenset({"modify"}), always_approval=True, permission="move files between the owner's own media folders",
         idempotency="what was moved is not found again", rollback="?undo moves every file back", preview_fn=_preview, binding_fn=_binding, run_fn=_run, verify_fn=_verify, timeout_s=300.0, on_shelf=True,
         phrases=("sort my photos by month", "put my downloads away", "move films to videos", "library", "shelve photos"),
-        answer_fn=lambda ctx, args, output: f"{output['count']} {'file is in its library' if output['count'] == 1 else 'files are in their libraries'}." + (f" {output['stayed_in_the_folder']} other things stayed in {args['source']}." if output["stayed_in_the_folder"] else ""),
+        answer_fn=lambda ctx, args, output: f"{output['count']} {'file is in its library' if output['count'] == 1 else 'files are in their libraries'}." + (f" {many(output['stayed_in_the_folder'], 'other thing')} stayed in {args['source']}." if output["stayed_in_the_folder"] else ""),
     )]

@@ -87,6 +87,22 @@ class PhotoTests(LibraryCase):
         self.assertEqual(real.read_bytes(), before)
         self.assertNotIn(made["folder"], str(p.find(self.app.executor.context(), {})["photos"]), "albums are not searched")
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not there")
+    def test_smaller_copies(self):
+        picture = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=green:s=2000x1000", "-frames:v", "1", "-f", "mjpeg", "-"], capture_output=True, check=True).stdout
+        for name in ("lake.jpg", "2/lake.jpg"):
+            photo(self.pictures / name, "2026:03:14 11:00:00", POKHARA, picture)
+        ctx, asked = self.app.executor.context(), {"title": "Pokhara small", "place": "Pokhara", "pixels": 800}
+        self.assertIn("at most 800 pixels, without their place", p._small_effect(asked, ctx)["effect"])
+        made = p.make_smaller(ctx, asked)
+        self.assertEqual(sorted(each.name for each in Path(made["folder"]).iterdir()), ["lake 2.jpg", "lake.jpg"])
+        self.assertNotIn(b"Exif", (Path(made["folder"]) / "lake.jpg").read_bytes())
+        size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(Path(made["folder"]) / "lake.jpg")], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(size, "800,400")
+        self.assertNotIn(made["folder"], str(p.find(ctx, {})["photos"]), "the copies are not found again")
+        with self.assertRaises(p.CapabilityError):
+            p.make_smaller(ctx, asked)
+
 
 if __name__ == "__main__":
     unittest.main()

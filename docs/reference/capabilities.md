@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 288 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 291 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -246,6 +246,7 @@ An argument with `*` is needed.
 | `media.person` | The photos in which a person is seen, by a name that the owner gave to a face. It knows faces only, not what else is in a photo. | `person`\* | read | no |
 | `media.photos` | The user's own photos by day, place and person: "the photos from Pokhara in March", "when was I at the lake". It knows when and where they were taken, not what is in them. | `place`, `since`, `until`, `person`, `folder` | read | no |
 | `media.shelve` | Move finished downloads into the owner's libraries: photos into Pictures by month, films and series with subtitles into Videos, songs into Music. | `source` | modify | always |
+| `media.smaller` | Smaller copies of the user's own photos, to mail or upload them, in a new folder. They do not say where they were taken. The originals stay. | `title`\*, `pixels`, `place`, `since`, `until`, `person`, `folder` | modify | model |
 | `media.suggest` | Name media files here and print a conversion command, running nothing. | `format` | read | no |
 
 ## memory
@@ -359,6 +360,8 @@ An argument with `*` is needed.
 | `player.control` | Play, pause or skip the music or video | `action`\* | modify | model |
 | `player.now` | Show what music or video is playing |  | read | no |
 | `player.play` | Play songs from the owner's music folder: a title, a singer, an album, or any. | `what`, `minutes` | modify | model |
+| `player.playlist` | Write a playlist into the owner's music folder, that every music player can open. It copies and moves no song. | `name`\*, `songs`\* | modify | model |
+| `player.songs` | Which songs are in the owner's music folder, by title, singer or album, with who they are by and how long they last. It reads what is written inside the files. | `what` | read | no |
 
 ## ports
 

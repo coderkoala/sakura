@@ -6,6 +6,7 @@ import random
 import re
 import time
 import unicodedata
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
@@ -18,6 +19,7 @@ from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityErro
 from .everyday import bones
 from .library import player
 from .opening import _by_kind, _start
+from .plural import many
 from .shelving import MUSIC
 from .verify import VerificationResult
 
@@ -245,8 +247,72 @@ def told(output: dict[str, Any]) -> str:
     return f"Playing {output['first']}." if output["count"] == 1 else f"Playing {output['count']} songs. The first is {output['first']}."
 
 
+def lasts(seconds: float) -> str:
+    whole = round(seconds)
+    return f"{whole // 3600}:{whole // 60 % 60:02}:{whole % 60:02}" if whole >= 3600 else f"{whole // 60}:{whole % 60:02}"
+
+
+def _listed(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    songs = _look_inside(ctx, find(ctx, args.get("what")))
+    songs.sort(key=lambda each: (_plain(each.by), _plain(each.album), str(each.path)))
+    singers = Counter(each.by for each in songs if each.by)
+    return {"folder": str(folder()), "count": len(songs), "minutes": round(sum(each.seconds for each in songs) / 60), "singers": [f"{name} ({number})" for name, number in singers.most_common(40)],
+            "songs": [{"title": each.title, "by": each.by, "album": each.album, "length": lasts(each.seconds) if each.seconds else "", "file": each.path.name} for each in songs[:60]]}
+
+
+def _listed_lines(output: dict[str, Any]) -> list[str]:
+    more = output["count"] - len(output["songs"])
+    return [f"{many(output['count'], 'song')} in {Path(output['folder']).name}" + (f", {many(output['minutes'], 'minute')} in all" if output["minutes"] else "") + ":",
+            *(f"- {each['title']}" + (f" by {each['by']}" if each["by"] else "") + (f", {each['length']}" if each["length"] else "") for each in output["songs"]), *([f"and {more} more"] if more > 0 else [])]
+
+
+def _playlist(ctx: CapabilityContext, args: dict[str, Any]) -> tuple[Path, list[Song]]:
+    name = re.sub(r"[^\w -]", "", " ".join(str(args["name"]).split())).strip()[:80]
+    if not name:
+        raise CapabilityError("the playlist needs a name")
+    place = folder() / f"{name}.m3u8"
+    if os.path.lexists(place):
+        raise CapabilityError(f"there is a playlist {name!r} already. Choose another name")
+    found: dict[Path, Song] = {}
+    for what in args["songs"]:
+        found |= {each.path: each for each in find(ctx, what) if each.path not in found}
+    songs: dict[tuple[str, str, int], Song] = {}
+    for each in _look_inside(ctx, list(found.values())[:MOST_IN_A_LIST]):
+        songs.setdefault((_glued(each.by), _glued(each.title), round(each.seconds)), each)  # the same one as MP3 and as WAV plays once
+    return place, list(songs.values())
+
+
+def _playlist_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    place, songs = _playlist(ctx, args)
+    first = ", ".join(each.name for each in songs[:5])
+    return {"mutates": True, "effect": f"write the playlist {place.stem!r} with {many(len(songs), 'song')} into {place.parent}: {first}{' and more' if len(songs) > 5 else ''}"}
+
+
+def _write_playlist(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    place, songs = _playlist(ctx, args)
+    lines = [f"#EXTINF:{round(each.seconds) or -1},{' - '.join(filter(None, (each.by, each.title)))}\n{each.path.relative_to(place.parent)}\n".replace("\r", " ") for each in songs]
+    with place.open("x", encoding="utf-8") as file:
+        file.write("#EXTM3U\n" + "".join(lines))
+    return {"path": str(place), "count": len(songs), "minutes": round(sum(each.seconds for each in songs) / 60), "_undo": [{"kind": "trash", "path": str(place)}], "_undo_summary": f"write the playlist {place.stem}"}
+
+
 def music_capabilities() -> list[Capability]:
     return [Capability(
+        id="player.songs", description="Which songs are in the owner's music folder, by title, singer or album, with who they are by and how long they last. It reads what is written inside the files.",
+        args={"what": ArgSpec("str", "title, singer or album; nothing for all of them", max_length=200)}, risk=frozenset({"read"}), permission="look into your music folder", idempotency="read-only; safe to retry",
+        rollback="none needed (read-only)", timeout_s=30.0, preview_fn=lambda args, ctx: {"mutates": False, "effect": "look through your songs"}, run_fn=_listed,
+        verify_fn=lambda ctx, args, output: VerificationResult(Path(output["folder"]).is_dir() and output["count"] >= len(output["songs"]), "the music folder is there"),
+        answer_fn=lambda ctx, args, output: _listed_lines(output), on_shelf=True, phrases=("which songs do I have", "songs by", "how long is the song", "my music", "who sings"),
+        examples=(("which songs do I have", {}), ("list my songs", {}), ("what music do I have", {})),
+    ), Capability(
+        id="player.playlist", description="Write a playlist into the owner's music folder, that every music player can open. It copies and moves no song.",
+        args={"name": ArgSpec("str", "its name, such as Rainy evening", required=True, max_length=100), "songs": ArgSpec("list[str]", "titles, singers or albums, in the order in which they shall play: [\"The Lamps\", \"Yellow by Coldplay\"]", required=True, max_items=100, max_length=200)},
+        risk=frozenset({"modify"}), permission="write a new playlist into your music folder", idempotency="a playlist is never overwritten", rollback="?undo moves the playlist to the trash", timeout_s=30.0,
+        preview_fn=_playlist_effect, run_fn=_write_playlist,
+        verify_fn=lambda ctx, args, output: VerificationResult(Path(output["path"]).is_file() and Path(output["path"]).read_text(encoding="utf-8").count("#EXTINF:") == output["count"], "the playlist and its songs are there"),
+        answer_fn=lambda ctx, args, output: f"The playlist is ready, with {many(output['count'], 'song')}" + (f" and {many(output['minutes'], 'minute')}" if output["minutes"] else "") + f": {output['path']}",
+        on_shelf=True, phrases=("make a playlist", "playlist with", "put songs into a playlist"),
+    ), Capability(
         id="player.play", description="Play songs from the owner's music folder: a title, a singer, an album, or any.",
         args={"what": ArgSpec("str", "title, singer or album, such as Yellow by Coldplay; nothing for any music", max_length=200),
               "minutes": ArgSpec("int", "how long the music lasts altogether, when the user says so", min_value=1, max_value=600)},

@@ -9,7 +9,7 @@ from library_case import LibraryCase
 from sakura import music
 from sakura.capabilities import CapabilityError
 
-TAGS = {"a1.mp3": ("Yellow", "Coldplay", "Parachutes"), "a2.mp3": ("Sparks", "Coldplay", "Parachutes")}
+TAGS = {"a1.mp3": ("Yellow", "Coldplay", "Parachutes"), "a2.mp3": ("Sparks", "Coldplay", "Parachutes"), "a1.wav": ("Yellow", "Coldplay", "Parachutes")}
 
 
 class MusicTests(LibraryCase):
@@ -85,3 +85,23 @@ class MusicTests(LibraryCase):
         self.computer["cold"] = True
         self.changes("player.play", what="Sparks")
         self.assertGreater(self.computer["started"], 1)
+
+    def test_what_is_there_and_how_long_it_lasts(self):
+        done = self.app.executor.execute("player.songs", {"what": "Coldplay"})
+        self.assertEqual((done.status, done.output["count"], done.output["minutes"]), ("succeeded", 2, 10), done.error)
+        self.assertEqual({(each["title"], each["by"], each["length"]) for each in done.output["songs"]}, {("Yellow", "Coldplay", "5:00"), ("Sparks", "Coldplay", "5:00")})
+        self.assertIn("- Yellow by Coldplay, 5:00", music._listed_lines(done.output))
+        self.assertEqual([music.lasts(each) for each in (9, 61, 3725)], ["0:09", "1:01", "1:02:05"])
+
+    def test_a_playlist(self):
+        asked = {"name": "Rainy evening", "songs": ["Sparks", "Coldplay"]}
+        (self.home / "Music/a1.wav").write_text("x")  # Yellow once more, in another format
+        waits = self.app.executor.execute("player.playlist", asked, actor="model", source="model", ctx=self.app.executor.context())
+        self.assertEqual(waits.status, "approval_required", waits.error)
+        self.assertFalse((self.home / "Music/Rainy evening.m3u8").exists())
+        done = self.app.executor.execute("player.playlist", asked, interactive_approver=lambda payload: True)
+        self.assertEqual((done.status, done.output["count"]), ("succeeded", 2), done.error)
+        self.assertEqual((self.home / "Music/Rainy evening.m3u8").read_text().splitlines(), ["#EXTM3U", "#EXTINF:300,Coldplay - Sparks", "a2.mp3", "#EXTINF:300,Coldplay - Yellow", "a1.mp3"])
+        for wrong in (asked, {"name": "../..", "songs": ["Sparks"]}, {"name": "x", "songs": ["Nothing like it"]}):  # it is there already, no name, no song
+            with self.assertRaises(CapabilityError):
+                music._write_playlist(self.app.executor.context(), wrong)

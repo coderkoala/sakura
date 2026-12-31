@@ -60,6 +60,7 @@ ASKED = {
     "focus.quiet": {"minutes": 90},
     "goals.add": {"title": "Read more"},
     "media.album": {"title": "Pokhara"},
+    "media.smaller": {"title": "Pokhara small"},
     "media.convert": {"input": "~/Downloads/song.wav", "format": "mp3"},
     "media.shelve": {"source": "Downloads"},
     "memory.change": {"what": "key", "text": "the key is with Asha"},
@@ -80,6 +81,7 @@ ASKED = {
     "pdf.merge": {"inputs": ["~/Documents/one.pdf", "~/Documents/two.pdf"], "output": "~/Documents/both.pdf"},
     "pdf.split": {"input": "~/Documents/one.pdf"},
     "player.control": {"action": "next"},
+    "player.playlist": {"name": "Rainy evening", "songs": ["Yellow"]},
     "player.play": {"what": "Yellow"},
     "programs.container_restart": {"name": "shop-db"},
     "power.off": {},
@@ -258,7 +260,7 @@ class CardTests(LibraryCase):
         mine = {cap.id for cap in self.app.registry.list() if not set(cap.risk) <= {"read"} and not cap.owner_only}  # those never ask
         self.assertEqual(mine - set(ASKED), set(), "a new tool needs a line in ASKED")
         for tool, args in ASKED.items():
-            if tool == "media.album" and not shutil.which("ffmpeg") or tool.startswith("pdf.") and not shutil.which("pdfunite") or tool == "files.to_pdf" and not (shutil.which("soffice") and shutil.which("bwrap")):
+            if tool in ("media.album", "media.smaller") and not shutil.which("ffmpeg") or tool.startswith("pdf.") and not shutil.which("pdfunite") or tool == "files.to_pdf" and not (shutil.which("soffice") and shutil.which("bwrap")):
                 continue
             with self.subTest(tool), mock.patch("sakura.paint.missing", return_value=""):
                 self.cards(tool, json.loads(json.dumps(args).replace("~", str(self.home)).replace("UID", self.uid)))

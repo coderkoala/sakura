@@ -23,6 +23,7 @@ from .contacts import city_today
 from .feeds import TOWNS
 from .journeys import been
 from .pictures import PHOTOS, _walk
+from .plural import many
 from .proc import run_process
 from .records import RecordError, parse_day
 from .shelving import taken
@@ -31,6 +32,7 @@ from .verify import VerificationResult
 NEAR = 30.0  # kilometres from the middle of a town
 LONGEST = 45.0  # seconds of looking
 MOST, SHOWN = 120, 30  # photos of an album, and paths of an answer
+SMALLER = "Pictures/Smaller"
 ZONES = Path("/usr/share/zoneinfo/zone.tab")  # a city for each time zone, with its place
 SHOWS = PHOTOS & {".jpg", ".jpeg", ".png", ".webp"}  # what every browser and ffmpeg can read
 
@@ -116,9 +118,9 @@ def find(ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
         trips = [(each["from"], each["until"]) for each in (been(ctx, city_today()) if ctx.records is not None else []) if re.search(rf"\b{re.escape(place)}\b", f"{each['title']} {each['country']}", re.I)]
     only = _with(ctx, args["person"]) if args.get("person") else None
     found, start, stopped, unplaced = [], time.monotonic(), False, 0
-    albums = folder / "Albums"
+    made = {folder / "Albums", folder / "Smaller"}  # by her, out of photos that are found anyway
     for path, _info in _walk(folder):
-        if path.suffix.lower() not in PHOTOS or albums in path.parents or (only is not None and str(path) not in only):
+        if path.suffix.lower() not in PHOTOS or made & set(path.parents) or (only is not None and str(path) not in only):
             continue
         if time.monotonic() - start > LONGEST:
             stopped = True
@@ -190,16 +192,16 @@ def chosen(photos: list[Any], most: int) -> list[Any]:
     return photos if len(photos) <= most else [photos[at * len(photos) // most] for at in range(most)]
 
 
-def _album(args: dict[str, Any], ctx: CapabilityContext) -> tuple[Path, str, list[dict[str, Any]], int]:
+def _album(args: dict[str, Any], ctx: CapabilityContext, place: str = "Pictures/Albums") -> tuple[Path, str, list[dict[str, Any]], int]:
     if shutil.which("ffmpeg") is None:
         raise CapabilityError("this needs ffmpeg: sudo apt install ffmpeg")
     title = " ".join(str(args["title"]).split())
     name = re.sub(r"[^\w -]", "", title).strip()[:80]
     if not name:
-        raise CapabilityError("the album needs a name")
-    folder = Path.home() / "Pictures/Albums" / name
+        raise CapabilityError("it needs a name")
+    folder = Path.home() / place / name
     if os.path.lexists(folder):
-        raise CapabilityError(f"there is an album {name!r} already. Choose another name")
+        raise CapabilityError(f"{name!r} is already there in {place}. Choose another name")
     try:
         everything = [each for each in find(ctx, args)["photos"] if Path(each["photo"]).suffix.lower() in SHOWS]
     except (RecordError, ValueError) as exc:
@@ -236,6 +238,41 @@ div{{display:flex;flex-wrap:wrap;gap:8px}}a{{flex:1 1 auto}}img{{height:220px;wi
 """
 
 
+def _smaller(ctx: CapabilityContext, photo: str, to: Path, pixels: int) -> bool:
+    """A copy whose longer side has at most so many pixels, without its place and its camera."""
+    done = run_process(["ffmpeg", "-v", "error", "-nostdin", "-i", f"file:{photo}", "-frames:v", "1", "-vf", f"scale='min({pixels},iw)':'min({pixels},ih)':force_original_aspect_ratio=decrease", "-map_metadata", "-1", "-q:v", "4", f"file:{to}"],
+                       timeout_s=30, cancel_token=ctx.cancel_token)
+    return done.returncode == 0 and to.is_file()
+
+
+def _small_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
+    folder, _title, photos, count = _album(args, ctx, SMALLER)
+    return {"mutates": True, "effect": f"make smaller copies of {many(len(photos), 'photo')}" + (f" of {count}" if count > len(photos) else "") + f", at most {args.get('pixels') or 1600} pixels, without their place, in {folder}. Your photos stay as they are"}
+
+
+def make_smaller(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
+    folder, title, photos, _count = _album(args, ctx, SMALLER)
+    folder.mkdir(parents=True)
+    made: set[str] = set()
+    try:
+        for each in photos:
+            stem, more = Path(each["photo"]).stem, 1
+            name = f"{stem}.jpg"
+            while name in made:  # the same name in two folders
+                more += 1
+                name = f"{stem} {more}.jpg"
+            if _smaller(ctx, each["photo"], folder / name, args.get("pixels") or 1600):
+                made.add(name)
+        if not made:
+            raise CapabilityError("none of these photos could be read")
+    except BaseException:
+        shutil.rmtree(folder)  # made by this very call
+        raise
+    size = lambda paths: round(sum(Path(each).stat().st_size for each in paths) / 1e6, 1)
+    return {"folder": str(folder), "photos": len(made), "not_readable": len(photos) - len(made), "mb_before": size(each["photo"] for each in photos), "mb": size(folder / each for each in made),
+            "_undo": [{"kind": "trash", "path": str(folder)}], "_undo_summary": f"make smaller copies in {title}"}
+
+
 def make_album(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     folder, title, photos, _count = _album(args, ctx)
     folder.mkdir(parents=True)
@@ -243,9 +280,7 @@ def make_album(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     try:
         for at, each in enumerate(photos, 1):
             name = f"{at:03}.jpg"
-            done = run_process(["ffmpeg", "-v", "error", "-nostdin", "-i", f"file:{each['photo']}", "-frames:v", "1", "-vf", "scale='min(1600,iw)':'min(1600,ih)':force_original_aspect_ratio=decrease", "-map_metadata", "-1", "-q:v", "4", f"file:{folder / name}"],
-                               timeout_s=30, cancel_token=ctx.cancel_token)
-            if done.returncode == 0 and (folder / name).is_file():
+            if _smaller(ctx, each["photo"], folder / name, 1600):
                 names[each["photo"]] = name
         if not names:
             raise CapabilityError("none of these photos could be read")
@@ -277,4 +312,10 @@ def photo_capabilities() -> list[Capability]:
                    answer_fn=lambda ctx, args, output: f"The album is ready, with {output['photos']} photos: {output['page']}" + (f" {output['not_readable']} could not be read." if output["not_readable"] else ""),
                    verify_fn=lambda ctx, args, output: VerificationResult(Path(output["page"]).is_file() and len(list(Path(output["folder"]).glob("*.jpg"))) == output["photos"], "the page and its photos are there"),
                    phrases=("make an album", "photo album", "album of our trip", "photo book"), on_shelf=True, timeout_s=600.0, log_fn=_quiet),
+        Capability(id="media.smaller", description="Smaller copies of the user's own photos, to mail or upload them, in a new folder. They do not say where they were taken. The originals stay.",
+                   args={"title": ArgSpec("str", "the name of the new folder, such as Pokhara small", required=True, max_length=100), "pixels": ArgSpec("int", "how many pixels the longer side may have", default=1600, min_value=100, max_value=8000), **which},
+                   risk=frozenset({"modify"}), permission="write a new folder in Pictures/Smaller", idempotency="a folder is never overwritten", rollback="?undo moves the folder to the trash", preview_fn=_small_effect, run_fn=make_smaller,
+                   answer_fn=lambda ctx, args, output: f"{many(output['photos'], 'smaller copy')}, {output['mb']} MB in all instead of {output['mb_before']}: {output['folder']}" + (f" {output['not_readable']} could not be read." if output["not_readable"] else ""),
+                   verify_fn=lambda ctx, args, output: VerificationResult(len(list(Path(output["folder"]).glob("*.jpg"))) == output["photos"], "the copies are there"),
+                   phrases=("make my photos smaller", "shrink the photos", "resize photos", "photos to mail"), on_shelf=True, timeout_s=600.0, log_fn=_quiet),
     ]
