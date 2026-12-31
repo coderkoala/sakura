@@ -59,7 +59,7 @@ def _around(ctx: Any, trip: dict[str, Any], names: set[str], first: str, last: s
     for each in ctx.contacts.export_data() if ctx.contacts else []:
         for year in {first[:4], last[:4]} if each.get("birthday") else ():
             if first <= (day := f"{year}-{each['birthday']}") <= last:
-                birthdays.append({"who": each["name"], "day": day})
+                birthdays.append({"who": each["name"], "day": day, "note": next((line.strip()[:80] for line in (each.get("notes") or "").split("\n") if re.search(r"\b(?:likes?|loves?|collects?|into)\b", line, re.I)), "")})
     owed = [{"who": each["fields"]["who"], "to_me": each["fields"]["direction"] == "to me", "amount": str(each["open_amount"]), "currency": each["fields"].get("currency", "NPR")} for each in ctx.records.list("owed", today=today)
             if each.get("open_amount", 0) > 0 and speaks(f"{each['title']} {each['fields'].get('note', '')}")]
     return {"reminders": sorted(reminders, key=lambda each: each["at"]), "birthdays": sorted(birthdays, key=lambda each: each["day"]), "owed": owed}
@@ -231,7 +231,7 @@ def packet_lines(output: dict[str, Any]) -> list[str]:
     lines += [f"- ticket: {each['subject']}  [mail #{each['mail']}]" for each in output["tickets"]]
     lines += [f"- {each['title']}: " + (f"{len(each['left'])} left: {', '.join(re.sub(r'^[0-9]+[.] ', '', step) for step in each['left'][:6])}" if each["left"] else "all done") for each in output["lists"]]
     lines += [f"- {datetime.fromisoformat(each['at']).astimezone():%A %-d %B, %H:%M}, I remind you: {each['what']}" for each in output["reminders"]]
-    lines += [f"- {day(each['day'])} is the birthday of {each['who']}, while you are there" for each in output["birthdays"]]
+    lines += [f"- {day(each['day'])} is the birthday of {each['who']}, while you are there" + (f" ({each['note'].rstrip('.')})" if each["note"] else "") for each in output["birthdays"]]
     lines += [f"- {each['who']} owes you" + f" {money(_amount(each['amount']), each['currency'])}" if each["to_me"] else f"- you owe {each['who']} {money(_amount(each['amount']), each['currency'])}" for each in output["owed"]]
     if output["days_left"] > 0 and not output["lists"]:
         lines.append(f"- there is no packing list yet. Say: make a packing list for {output['place'] or output['title']}")

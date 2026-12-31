@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Asha likes tea and climbing" goes onto Asha's card after your yes. "What could I give Asha for her birthday?" looks there first, and the page of a trip names it beside the birthday.
 - "What do I have to do before the trip?" and "Is everything ready for my trip to Pokhara?" are answered at once: the reminders that speak of it, who has a birthday while you are there, what you owe each other, tickets, and whether a packing list is missing.
 - "Write a systemd timer ..." and "Give me a cron line ..." are written at once, ready to paste, and with nothing added that was not asked for. What Sakura has already written before she looks something up is not written a second time. The list of goals is in plain words.
 - A long passage of the library is cut around what was asked. "How old is the oldest tree?" ended one sentence before the answer, and Sakura filled in from memory. Friends on Discord get the right passage, too.

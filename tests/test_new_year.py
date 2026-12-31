@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from sakura.asked import midnight
 from sakura.instant import answer_now
-from sakura.said import amounts_meant, resolution_meant, text_to_paste
+from sakura.said import amounts_meant, gift_meant, likes_meant, resolution_meant, text_to_paste
 from support import make_app
 
 
@@ -41,17 +41,27 @@ class NewYearTests(unittest.TestCase):
         ask = "What do I have to do before the trip?"
         self.assertIsNone(answer_now(app, ask), "there is none: the model talks about it")
         app.records.add("trip", "Pokhara with Asha", fields={"from": "2098-01-15", "until": "2098-01-18", "place": "Pokhara"})
-        app.contacts.add("Asha", birthday="01-17")
+        app.contacts.add("Asha", birthday="01-17", notes="Lives in Pokhara\nLikes tea and climbing.")
         app.contacts.add("Bikash", birthday="03-02")
         app.records.add("owed", "Hotel in Pokhara", fields={"who": "Asha", "direction": "by me", "amount": 5250})
         app.records.add("owed", "Lunch", fields={"who": "Bikash", "direction": "to me", "amount": 300})
         for text, day in (("Buy the bus tickets for Pokhara", 13), ("Water the plants", 12)):
             app.jobs.submit_reminder(text, due_at=datetime(2098, 1, day, 3, tzinfo=ZoneInfo("UTC")))
         said = answer_now(app, ask).answer
-        for each in ("Pokhara with Asha, Wednesday 15 January to Saturday 18 January 2098", "I remind you: Buy the bus tickets for Pokhara", "Friday 17 January is the birthday of Asha", "you owe Asha", "5,250", "no packing list yet"):
+        for each in ("Pokhara with Asha, Wednesday 15 January to Saturday 18 January 2098", "I remind you: Buy the bus tickets for Pokhara", "Friday 17 January is the birthday of Asha, while you are there (Likes tea and climbing)", "you owe Asha", "5,250", "no packing list yet"):
             self.assertIn(each, said)
         self.assertNotRegex(said, "Bikash|plants|\\d{4}-\\d{2}")
         self.assertEqual(answer_now(app, "Is everything ready for my trip to Pokhara?").answer, said)
+
+    def test_what_somebody_likes_is_kept_for_the_next_present(self):
+        before = "I want to go to Pokhara with Asha\nAsha's birthday is on January 17"
+        for text, earlier, who in (("What could I give her? She likes tea and climbing", before, "'Asha'"), ("What could I give her? She likes tea", "Asha’s birthday is on January 17", "'Asha'"), ("Bikash is allergic to peanuts", "", "'Bikash'"), ("my mother likes orchids", "", "'my mother'"), ("Bikash doesn't eat pork", "", "'Bikash'")):
+            self.assertIn(f"who={who}, field=notes", likes_meant(text, earlier), text)
+        for text in ("She likes tea", "Does Asha like tea?", "What does Asha like?", "I like tea", "Python likes indentation", "The cat likes fish", "Nobody likes Mondays"):
+            self.assertEqual(likes_meant(text, "" if text == "She likes tea" else before), "", text)
+        self.assertIn("contacts.card first", gift_meant("What could I give Asha for her birthday?"))
+        for text in ("give me the file", "Could you give him a call?"):
+            self.assertEqual(gift_meant(text), "", text)
 
     def test_goals_in_plain_words(self):
         temp = tempfile.TemporaryDirectory()

@@ -1595,7 +1595,7 @@ def done_meant(text: str) -> str:
 
 
 NEWS_OF = re.compile(r"\W*(?:my (?:friend|colleague|neighbou?r|cousin|brother|sister|boss|teacher|landlord) )?(?P<who>[A-Z][\w'-]+(?: [A-Z][\w'-]+)?) (?:has |have |just |now |'s )*(?:moved (?:to|in|out)|got (?:married|engaged|a (?:new )?(?:job|number|phone|dog|cat|baby))|(?:has )?a new (?:number|job|mail|e-?mail|address|phone)|new (?:number|job)|works (?:at|for|as)|lives in|started (?:at|working)|changed (?:her|his|their) (?:number|job|name|address|mail)|had a baby)\b[^?]*")
-NO_PERSON = {"I", "It", "We", "He", "She", "They", "You", "This", "That", "The", "There", "What", "Who", "Somebody", "Someone", "Everybody", "Sakura", "Windows", "Linux", "Google", "Apple", "Microsoft", "Firefox", "Python", "Our", "My"}
+NO_PERSON = {"I", "It", "We", "He", "She", "They", "You", "This", "That", "The", "There", "What", "Who", "Somebody", "Someone", "Everybody", "Everyone", "Nobody", "Anybody", "People", "Sakura", "Windows", "Linux", "Google", "Apple", "Microsoft", "Firefox", "Python", "Our", "My"}
 FINISHED = re.compile(r"\W*i(?:'ve| have)?(?: just| finally)? (?:finished|read)(?: reading)? (?P<what>.+)", re.I | re.S)
 
 
@@ -1606,6 +1606,37 @@ def person_meant(text: str) -> str:
         return ""
     return (f"Sakura: this is news about {found['who']}. Keep it now on the card of {found['who']} with contacts.edit, one call for each thing that was said: field=phone, email, org, role or birthday where it fits, else field=notes. "
             "Without a card the first call begins one: do not ask about that. Do not offer it: call it.")
+
+
+LIKES = re.compile(r"(?:^|[.!?]\s+|\b(?:and|because|but) )(?:my (?:friend|sister|brother|colleague|cousin|partner|wife|husband) )?(?P<who>she|he|they|[A-Z][\w'-]+|my (?:mother|father|mum|mom|dad|sister|brother|wife|husband|partner|grandmother|grandfather|aunt|uncle)) "
+                   r"(?:really |also |only |just )?(?P<how>likes?|loves?|hates?|dislikes?|collects?|(?:doesn'?t|does not|don'?t|do not) (?:like|eat|drink)|is (?:a )?(?:vegetarian|vegan|into|crazy about|allergic to)|(?:wears|has) (?:shoe )?size)\b(?P<what>[^.!?\n]{0,120})", re.I)
+GIFT = re.compile(r"\b(?:gifts?|presents?|(?:give|get|buy|bring) (?:to )?(?:her|him|them|my \w+|[A-Z]\w+)(?: for| as|\b(?=.*\b(?:birthday|christmas))|\?|$))", re.I)
+
+
+def likes_meant(text: str, before: str) -> str:
+    """ "She likes tea and climbing" helped with one present and was gone by the next birthday."""
+    text, before = text.replace("’", "'"), before.replace("’", "'")
+    found = LIKES.search(text)
+    if not found or found[0].rstrip().endswith("?") or re.match(r"\W*(?:do|does|did|is|are|if|what|who|why|when|how)\b[^.?!]*\?\s*$", text, re.I):
+        return ""
+    who = found["who"]
+    if who.lower() in ("she", "he", "they"):
+        named = [each for each in re.findall(r"\b[A-Z][a-z]{2,}\b", before + "\n" + text[:found.start("who")]) if re.search(rf"\b(?:with|for|to|and|called|named|my friend|is|give|visit|meet|call) {each}\b|\b{each}(?:'s\b| (?:is|has|and|paid|will|was|comes|likes|wants)\b)", before + "\n" + text)
+                 and each not in NO_PERSON and each.lower() not in _MONTH.split("|")]
+        if not named:
+            return ""
+        who = named[-1]
+    elif who in NO_PERSON or who.split()[0].lower() not in ("my",) and not who[0].isupper():
+        return ""
+    return (f"Sakura: the user tells what {who} likes or cannot have. That is worth keeping for the next present or dinner: keep it with contacts.edit, who={who!r}, field=notes, in one short line of their words, unless the card says it already. "
+            "Begin your reply with that call, before any other word; it begins a card when there is none. Do not offer it, make it. Only after its result answer what they asked, if they asked something.")
+
+
+def gift_meant(text: str) -> str:
+    """A present for somebody: what is known about them stands on their card."""
+    if LIKES.search(text) or not GIFT.search(text) or "?" not in text and not re.search(r"\bideas?\b", text, re.I):
+        return ""
+    return "Sakura: this is about a present. If the person is named and nothing was said here about what they like, look at contacts.card first. Give at most five ideas that fit what is known, each in one line, from cheap to dear, and say what they are based on. No prices unless they stand somewhere."
 
 
 def finished_meant(text: str, readings: list[str]) -> str:
