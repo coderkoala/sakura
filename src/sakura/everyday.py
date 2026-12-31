@@ -746,6 +746,10 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("history.day", {"day": match["when"]})
     if WEIGHT_GOES.fullmatch(plain):
         return Everyday("records.list", {"kind": "measure", "words": "weight"}, _weight_goes)
+    if match := STILL_TO_BUY.fullmatch(plain):
+        return Everyday("records.needs", {"build": match["what"] or match["what2"]})
+    if match := DID_FOR.fullmatch(plain):
+        return Everyday("history.about", {"name": match["what"]}, _did_for)
     if match := WRITTEN.fullmatch(plain):
         return Everyday("records.list", {"words": match["what"]}, _written)
     if PROJECTS.fullmatch(plain):
@@ -873,6 +877,20 @@ def _weight_goes(output: dict[str, Any]) -> str | None:
     named = lambda then: f"on {date.fromisoformat(then['on_date']):%A %-d %B %Y} ({then['value']:g})"  # noqa: E731
     said = f"{kept['latest']:g} kg, {against(kept['before'])} {named(kept['before'])}"
     return said + (f", and {against(kept['first'])} {named(kept['first'])}, the first one." if kept["first"] != kept["before"] else ".")
+
+
+STILL_TO_BUY = Pattern(r"(?:what|which parts) (?:do i|do we) (?:still )?(?:need|have) (?:to (?:buy|get|order) )?for (?:the |my |our )(?P<what>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?|what (?:is|are) (?:still )?missing for (?:the |my |our )(?P<what2>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?")
+DID_FOR = Pattern(r"what (?:did i do|have i done|did we do)(?: so far)? (?:for|on|with) (?:the |my |our )(?P<what>[\w-]+(?: [\w-]+){0,3}?)(?: project| build)?(?: so far)?")
+
+
+def _did_for(output: dict[str, Any]) -> str | None:
+    """The entries of a project, the oldest first. None when it is about something else: then the model has it."""
+    rows = [each for each in output["items"] if each["ref"].startswith(("build ", "time ")) and ": worked on" in each["text"] or each["ref"].startswith("time ")]
+    if not rows or len({each["ref"] for each in rows if each["ref"].startswith("build ")}) > 1:
+        return None
+    title = rows[0]["text"].split(": ", 1)[0]
+    lines = [f"- {date.fromisoformat(each['day']):%-d %B}: {re.sub(r'^worked on(?:, )?', '', each['text'].split(': ', 1)[-1]) or 'worked on it'}" for each in reversed(rows) if each["day"]]
+    return "\n".join([f"{title}:", *lines])
 
 
 def _written(output: dict[str, Any]) -> str | None:

@@ -716,7 +716,7 @@ class Planner:
             date_meant(text, today) if records is not None else "",
             letter_meant(text) if allows("drafts.write") else "",
             redraft_meant(text, [name for row in messages[-2:] for name in (row.get("metadata") or {}).get("tools", ())], max(context.drafts.list(), key=lambda each: each["id"], default=None)) if allows("drafts.change") and getattr(context, "drafts", None) is not None else "",
-            project_meant(text, [each["title"] for each in records.list("build")], [each["title"] for each in records.list("trip")]) if records is not None else "",
+            project_meant(text, [each["title"] for each in records.list("build")], [each["title"] for each in records.list("trip")], before) if records is not None else "",
             low_meant(text, [each["title"] for each in records.list("part")]) if records is not None else "",
             filament_meant(text, [each["title"] for each in records.list("part")]) if records is not None else "",
             took_meant(text, [each["title"] for each in records.list("medicine")]) if records is not None else "",

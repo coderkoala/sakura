@@ -368,6 +368,26 @@ class PlanStepTests(unittest.TestCase):
         self.assertEqual([each for each in said if "Electricity" in each], ["- Electricity: paid NPR 2340"])
         self.assertTrue(any(each.startswith("- We take the train") for each in said))
 
+    def test_a_project_and_its_parts_at_once(self):
+        from sakura.instant import answer_now
+        from sakura.said import project_meant
+
+        told = "I'm starting a project: a weather station with an ESP32"
+        self.assertIn("records.edit, what='Weather station'", project_meant("It still needs a breadboard and jumper wires", ["Shelf", "Weather station"], before=told))
+        self.assertEqual(project_meant("It still needs a new battery", ["Shelf", "Weather station"], before="My car does not start"), "")
+        run = lambda tool, **args: self.app.executor.execute(tool, args, interactive_approver=lambda _payload: True)
+        run("records.add", kind="build", title="Weather station", fields='{"needs": ["1 breadboard", "1 10k resistor"]}')
+        run("records.stock_in", what=["20 10k resistors"], place="blue box")
+        said = answer_now(self.app, "What do I still need to buy for the weather station?").answer
+        self.assertIn("To buy: 1 breadboard", said)
+        self.assertIn("10k resistor: there, blue box", said)
+        self.assertIsNone(answer_now(self.app, "What do I still need to buy for the party?"))
+        self.assertIsNone(answer_now(self.app, "What did I do for the weather station?"))
+        run("records.log", what="Weather station", note="soldered the sensor")
+        run("records.log", what="Weather station", note="drilled the case")
+        today = date.today()
+        self.assertEqual(sorted(answer_now(self.app, "What did I do for the weather station?").answer.splitlines()), sorted(["Weather station:", f"- {today.day} {today:%B}: soldered the sensor", f"- {today.day} {today:%B}: drilled the case"]))
+
     def test_my_projects_at_once(self):
         from sakura import everyday
         asked = everyday.meant("What are my projects?", date(2026, 12, 31))

@@ -1853,7 +1853,7 @@ def parts_meant(text: str) -> str:
 FOR_THE_JOURNAL = re.compile(r"\W*(?:please )?(?:(?:add|write|put)(?: this| it)?(?: in| into| to)? )?(?:(?:the |my |a )?(?:project )?(?:journal|log|diary|note|entry|update)(?: entry)? (?:for|on|about|of|in|to) (?:the |my )?(?P<one>[^:\n]{2,60})|(?:the |my )?(?P<other>[^:\n]{2,60}?) (?:project )?(?:journal|log|diary|update)(?: entry)?)\s*:\s*(?P<what>\S.*)", re.I | re.S)
 
 
-def project_meant(text: str, builds: list[str], trips: Iterable[str] = ()) -> str:
+def project_meant(text: str, builds: list[str], trips: Iterable[str] = (), before: str = "") -> str:
     """A project somebody tells of is kept at once, and so is what it still needs. Else it is forgotten with the conversation."""
     if BEGINS.match(text):
         return "Sakura: keep this project now with records.add, kind=build, a short title and what it will be in fields.about. Do not offer it: call it. Only what the user has just said goes in: no `note` about parts, places or plans from before."
@@ -1867,6 +1867,8 @@ def project_meant(text: str, builds: list[str], trips: Iterable[str] = ()) -> st
     found = STILL_NEEDS.match(text)
     said = set(re.findall(r"\w+", found["what"].lower())) - {"the", "my", "our", "project"} if found else set()
     fits = [title for title in builds if said and said <= set(re.findall(r"\w+", title.lower()))]
+    if said in ({"it"}, {"this"}, {"that"}, {"i"}, {"we"}):  # "It still needs a breadboard", right after they told of it. As three parts with a count of nothing they were asked about one by one
+        fits = [title for title in builds[-1:] if set(re.findall(r"\w{4,}", title.lower())) & set(re.findall(r"\w{4,}", before.lower()))]
     if len(fits) != 1:
         return ""
     return f"Sakura: this is about the project {fits[0]!r}. Add the parts to its list now with records.edit, what={fits[0]!r} and fields={{\"needs\": [...]}}, with those that stand there already."
