@@ -132,7 +132,7 @@ class Together(NewYear, Newsroom, Hideout):
     async def tree_picture(self, interaction: discord.Interaction) -> None:
         place, trees = interaction.guild_id or interaction.channel_id, self.bot.trees
         if not trees.blooms(place):
-            return await whisper(interaction, "The petals have fallen already. Next bloom, then.")
+            return await whisper(interaction, "The tree is not in bloom any more. Next time, then. 🌸")
         await interaction.response.defer(thinking=True, ephemeral=True)
         await self.draw(interaction, [trees.scene(place), trees.scene(place, guests=False)], "Our cherry tree, from life. It held still for me.")
 
@@ -188,7 +188,7 @@ class Together(NewYear, Newsroom, Hideout):
     async def reply(self, interaction: discord.Interaction) -> None:
         one, message = self.bot.questions.kept.get(str(interaction.channel_id)), interaction.message.id
         if one is None or one["message"] != message:
-            return await whisper(interaction, "That one is over. Good answers keep, though.")
+            return await whisper(interaction, "That question is closed. Keep your answer for the next one. 🌸")
 
         async def put(sent: discord.Interaction, text: str) -> None:
             if not text.strip() or not await self.anywhere.is_known(sent):
@@ -274,7 +274,7 @@ class Together(NewYear, Newsroom, Hideout):
     async def letter(self, interaction: discord.Interaction, which: str) -> None:
         one = self.bot.capsules.kept.get(which)
         if one is None:
-            return await whisper(interaction, "This one is no longer in the ground.")
+            return await whisper(interaction, "This capsule was opened already, or taken away.")
 
         async def put(sent: discord.Interaction, text: str) -> None:
             if not text.strip() or not await self.anywhere.is_known(sent):

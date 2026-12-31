@@ -46,7 +46,7 @@ class Duel(discord.ui.View):
 
     async def put(self, interaction: discord.Interaction, line: str) -> None:
         if not self.bot.allowlist.allows(interaction.user.id) or self.is_finished():
-            return await whisper(interaction, "Too late, the swords are put away. ⚔️")
+            return await whisper(interaction, "This duel is over. The swords are put away. ⚔️")
         self.lines[interaction.user.id] = " ".join(line.split())[:200]
         everybody = self.wanted <= set(self.lines)
         if everybody:

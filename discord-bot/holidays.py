@@ -3,7 +3,7 @@
 import re
 from datetime import date
 
-ASKED = re.compile(r"\W*(?:so |and )?(?:(?:what|which) (?:holiday|feast|occasion) is (?:it|today|this)|what(?: are we|'?s there to| do we| can we) celebrat(?:e|ing)|what is (?:today'?s holiday|the holiday)(?: of the day)?|(?:the )?holiday of (?:the day|today)|is (?:today|it) a holiday|(?:is there )?any(?:thing)?(?: reason)? to celebrate)(?: today| here| now)?\W*", re.I)
+ASKED = re.compile(r"\W*(?:so |and )?(?:(?:what|which) (?:holiday|feast|occasion) is (?:it|today|this)|what(?: are we|'?s there to| do we| can we) celebrat(?:e|ing)|what is (?:today'?s holiday|the holiday)(?: of the day)?|(?:the )?holiday of (?:the day|today)|(?:is there )?any(?:thing)?(?: reason)? to celebrate)(?: today| here| now)?\W*", re.I)
 _KINDS = ("Feast of the", "Day of the", "Festival of the", "Silent Jubilee of the", "Eve of the", "Official Morning of the", "Second Birthday of the")
 _WHAT = ("Lost Sock", "Unread Message", "Last Biscuit", "Wobbly Table", "Very Good Pillow", "Borrowed Pen", "Umbrella Left Behind", "Third Cup of Tea", "Slightly Open Window", "Heroic Spoon", "Forgotten Password", "Unfinished Sentence", "Patient Houseplant",
          "Polite Goose", "Drawer Full of Cables", "Left Slipper", "Song Nobody Can Name")

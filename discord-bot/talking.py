@@ -118,8 +118,8 @@ class Talking:
         quick = not mine and question and not aloud and self.at_once(message.author, question, self.last.get(message.channel.id, ""), message.channel.id)
         if quick:
             self.last[message.channel.id] = quick
+            await self.reply(message, quick)  # first the answer, then the notes: writing them down takes longer than finding it
             self.saw_talk((message.guild, message.channel.id), message.author, question, quick)
-            await self.reply(message, quick)
             return
         if not mine and not self.asked.take(message.author.id, now := time.time()):
             await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(message.author.id, now)))

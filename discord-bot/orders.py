@@ -13,17 +13,18 @@ from brain import BROKEN, clock, pieces, user_id
 
 log = logging.getLogger("bot")
 COMMANDS = ("approve", "revoke", "allowed", "clear", "persona", "quiet", "listen", "assistant", "web", "reminders", "morning", "status", "teach", "gestures", "question", "help")
-HELP = """**Talk.** In direct messages just write. In a server say my name; anywhere else `/sakura`, or `/private` with your calendar. "Quiz me": your own cards. "vm": I use my voice
+HELP = """**Talk.** In direct messages just write, in a server say my name. Anywhere else: `/sakura`, or `/private` with your calendar. "Quiz me" asks your own cards, and with "vm" I use my voice
 **Remember.** "remind me in 10 minutes to stretch" or `/remind`, `/reminders`, `/note`, `/today`, `/focus`, `/birthday`, `/countdown`
 **Play.** `/duel`, `/tree`, `/story`, `/title`, `/capsule`, `/quiz`, `/poll`, `/scores`, "where is the gnome?". Quick: `/decide`, `/roll`, `/ask8`
 **For somebody.** `/kiss`, `/gesture`, `/tease`, `/friend` (what I know about them), `/draw`
 **Read for you.** `/catchup`, or right-click a message, Apps: translate, draft a reply, save, remind
 **Only mine.** `/diary`. No.
 **Set me up.** `/settings`, `/mood`, `!approve @friend`. The rest: `!help setup`, `!help friends`"""
-HELP_SETUP = """**People:** `!approve @friend`, `!revoke`, `!allowed`
-**This channel:** `!listen` or `!quiet`, `!question 18:00`, `!assistant on`
-**Me:** `!persona`, `!teach hug https://...`, `!gestures`, `!clear`
-**The rest:** `!web`, `!reminders`, `!morning 07:30`, `!status`"""
+HELP_SETUP = """**People:** `!approve @friend` lets somebody in, `!revoke` ends it, `!allowed` shows who is in
+**This channel:** `!listen`: I answer all you write. `!quiet`: only when you call me. `!question 18:00`: a question every day. `!assistant on`: your calendar and notes here too, and everybody can read it
+**Me:** `!persona` how I speak, `!teach hug https://...` a gesture, `!gestures` all of them, `!clear` forgets this conversation
+**The rest:** `!web on` the internet, `!reminders on` those of your computer, `!morning 07:30` your day, `!status` how things are
+With `off` instead of a time or `on`, it stops."""
 
 
 class Orders:
@@ -115,7 +116,7 @@ class Orders:
             self.assistant.web = rest == "on"
         return {"web": ("I may look things up on the internet now. I only read there.", "I stay offline and use what is on this computer."),
                 "reminders": ("Your reminders come here too now.", "Your reminders stay on your computer."),
-                "nag": ("When you ignore a reminder, I ask once more.", "I remind you once, and then I bite my tongue."),
+                "nag": ("When you ignore a reminder, I ask once more.", "I remind you once, and not again."),
                 "knock": ("I tell you when somebody calls me who is not on my list.", "I keep it to myself when strangers call me.")}[name][rest == "off"]
 
     def mornings(self, rest: str) -> str:

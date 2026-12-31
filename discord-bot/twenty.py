@@ -37,7 +37,8 @@ WON = ("I should have thought of something harder. Like love, or taxes.", "Who t
 LOST = ("Twenty questions, and my secret is still warm.", "I win. I shall mention it at breakfast.", "Nobody? I would like that in writing.")
 BEGINS = re.compile(r"\W*(?:(?:let'?s|can we|shall we|i want to|we want to|do you want to|please) )?(?:(?:play|start|begin) )?(?:a (?:game|round) of )?(?:twenty|20) questions?\W*(?:please|with (?:me|us))?\W*|\W*think of (?:something|a thing)\W*(?:please\W*)?", re.I)
 ENDS = re.compile(r"\W*(?:(?:i|we) give up|give up|stop(?: (?:it|playing|the game|this game))?|end (?:it|the game|this game)|quit|tell (?:me|us)(?: what it (?:is|was))?|what was it|solve it)\W*(?:please\W*)?", re.I)
-NOT_IT = re.compile(r"\b(?:is|was|will|would|does) it (?:true|possible|ok(?:ay)?|raining|rain|snow\w*|going to|late|time|safe to|hard to|help to|matter)\b", re.I)  # that is about the world, and not about the thing
+NOT_IT = re.compile(r"\b(?:is|was|will|would|does) it (?:true|possible|ok(?:ay)?|raining|rain|snow\w*|going to|late|time|safe to|hard to|help to|matter|worth \w+ing|hurt to|make sense|(?:about |already )?(?:my|your|our) turn|over(?=\W*$)|you\b|me\b|(?:already |on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|an? holiday|(?:really |so )?(?:bad|wrong|rude|weird|strange|normal|legal|illegal|allowed|wise|smart|stupid|cruel) (?:to|that|if)|(?:hot|cold|warm|sunny|dark|open) (?:in|on|at|outside|today|tomorrow|now))\b|\bdone by\b|\b(?:is|was) (?:that|this) (?:true|right|ok(?:ay)?|correct|normal)\b|\bmy code\b", re.I)  # that is about the world, and not about the thing
+MEANS_ELSE = re.compile(r"\b(?:time|year|day|month|mean|like|work|enough|until|till)\b", re.I)  # "what year is it", "how does it work": no question to the thing either
 ASKS = re.compile(r"\W*(?:so |and |ok(?:ay)? |hm+ )?(?:it(?: i|')s (?:an? .*|.*[?]\W*)|(?:is|does|can|could|would|has|was|did|will|do|are|have)(?:\W+\w+){0,8}?\W+(?:it|its|this|that|one)\b.*)", re.I | re.S)
 OPEN = re.compile(r"\W*(?:what|which|where|when|why|who|whose|how)\b", re.I)
 SPELLS = re.compile(r"\b(?:letters?|syllables?|vowels?|spell\w*|rhymes?|alphabet|starts? with|begins? with|ends? (?:with|in)|word)\b", re.I)
@@ -254,7 +255,7 @@ async def written(anywhere: Any, message: discord.Message, said: str) -> bool:
         game.end("You give up? I accept, graciously and at length.", message, None)
         await anywhere.bot.reply(message, game.show(), allowed_mentions=NOBODY)
         return True
-    about_it = OPEN.match(said) and re.search(r"\bit\b", said, re.I) and len(said.split()) <= 6  # "what is it?"
+    about_it = OPEN.match(said) and re.search(r"\bit\b", said, re.I) and len(said.split()) <= 6 and not MEANS_ELSE.search(said)  # "what is it?"
     if game is None or (not ASKS.fullmatch(said) or NOT_IT.search(said)) and not about_it and not names(game.thing, said):
         return False
     words = game.refuses(message.author.id, said)

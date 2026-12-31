@@ -9,7 +9,7 @@ from brain import Kept
 MOST, A_DAY, LONGEST = 24, 3, 160  # pieces in one museum, pieces of one person in a day, letters of an excuse
 STAYS = 90 * 86400  # seconds that a piece hangs
 HANG = re.compile(r"\W*(?:please )?(?:(?:hang(?: up)?|add|put(?: up)?|here(?:'?s| is)|i have|take) )?(?:(?:my|an?|another|this|the) )?(?:(?:new|best|worst) )?excuse(?: (?:for|to|in) (?:the|our) museum)?\s*:\s*(?P<text>.+)", re.I | re.S)
-VISIT = re.compile(r"\W*(?:please )?(?:(?:show|open|visit|enter)(?: (?:me|us))? |where is |what is |let'?s (?:visit|see) )?(?:the |our |your )?(?:excuse museum|museum(?: of excuses)?|excuses)(?: please)?\W*", re.I)
+VISIT = re.compile(r"\W*(?:please )?(?:(?:(?:show|open|visit|enter)(?: (?:me|us))? |where is |what is |let'?s (?:visit|see) )?(?:the |our |your )?(?:excuse museum|museum of excuses)|(?:(?:show|open)(?: (?:me|us))? )?(?:the |our |your )?museum|(?:show(?: (?:me|us))? )?(?:the|our) excuses)(?: please)?\W*", re.I)
 REAL = re.compile(r"\b(?:ill|sick\w*|fever|migraine|depress\w*|anxi\w*|panic attacks?|hospital|doctor|surgery|cancer|died|death|funeral|pregnan\w*|accident|therap\w*|divorce)\b", re.I)  # no excuse, a reason
 MATERIALS = ("Fog on canvas", "Mixed media, mostly panic", "Thin air, framed", "Crumbs under glass", "Oil on troubled water", "Wet ink", "Straw, carefully clutched", "Bronze, with a straight face", "Found object, found out")
 PLATES = ("The artist was not available for comment, and was late.", "Experts agree that it cannot be proved, which is its whole strength.", "Please do not lean on it. It holds nothing.", "Note the bold beginning, and how quickly it runs out of road.", "On its first showing, somebody nearly believed it.")

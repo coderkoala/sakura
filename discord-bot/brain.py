@@ -43,7 +43,7 @@ NOTHING_FOUND = (
     "Even the footnotes shrug. Ask me why cats purr, there I shine.",
     "I do not know, and I do not guess. I am proud of that. Ask me another, or say `/help`.",
 )
-TOO_MANY = "That was a lot for one hour, and my time belongs to {owner}. Ask me again <t:{at}:R>. ⏳"
+TOO_MANY = "You have used up your questions for this hour. Ask me again <t:{at}:R>. ⏳"
 JEALOUS_GIFS = ("jealous cat", "mine cartoon", "nope penguin", "sassy no")
 
 log = logging.getLogger("bot")
@@ -148,7 +148,7 @@ def read_json(path: Path) -> dict[str, Any]:
         return {}
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise SettingsError(f"{path.name} cannot be read: {exc}. Repair it or delete it") from exc
     if not isinstance(value, dict):
         raise SettingsError(f"{path.name} does not hold what it should. Repair it or delete it")
@@ -198,7 +198,7 @@ def json_in(text: str) -> Any:
 def fits(good: Any, name: str, value: Any) -> bool:
     try:
         return bool(good(name, value))
-    except (KeyError, TypeError, ValueError, AttributeError):
+    except (LookupError, TypeError, ValueError, AttributeError):
         return False
 
 
@@ -284,6 +284,8 @@ class Places:
     def __init__(self, path: Path):
         self.path = path
         kept = read_json(path)
+        if not all(isinstance(kept.get(name) or [], list) for name in self.NAMES):  # she would be quiet, or speak, where she should not
+            raise SettingsError(f"{path.name}: {' and '.join(self.NAMES)} must be lists of channels. Repair the file or delete it")
         self.kept: dict[str, Any] = {name: {found for each in kept.get(name) or () if (found := user_id(str(each)))} for name in self.NAMES}
         self.kept |= {name: kept[name] if isinstance(kept.get(name), bool) else usual for name, usual in self.SWITCHES.items()}
         self.kept["mood"] = str(kept.get("mood") or "usual")

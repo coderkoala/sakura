@@ -326,6 +326,21 @@ class Assistant:
         self.thread.shutdown(wait=False, cancel_futures=True)
 
 
+def once_a_minute(look: Callable[..., list[dict[str, Any]]]) -> Callable[..., list[dict[str, Any]]]:
+    """The same search again within a minute gets what the first one found. Not for longer: the owner may add a library."""
+    found: dict[Any, tuple[float, list[dict[str, Any]]]] = {}
+
+    def search(*asked: Any, **more: Any) -> list[dict[str, Any]]:
+        now, key = time.monotonic(), (asked, tuple(sorted(more.items())))
+        for old in [each for each, (at, _what) in list(found.items()) if now - at > 60]:
+            found.pop(old, None)
+        if key not in found:
+            found[key] = now, look(*asked, **more)
+        return [dict(each) for each in found[key][1]]
+
+    return search
+
+
 def connect(persona: dict[str, str], src: Path = SRC) -> tuple[Assistant, Library, Web]:
     """Raises ImportError when Sakura is not beside the bot."""
     if str(src) not in sys.path:
@@ -339,5 +354,6 @@ def connect(persona: dict[str, str], src: Path = SRC) -> tuple[Assistant, Librar
     from sakura.runtime import RuntimePaths
     from sakura.web import Lookups, WebAccess
 
-    access = WebAccess(load_config())
-    return Assistant(SakuraApp.create, persona), Library(Reference(RuntimePaths.from_env().data_dir / "reference.db"), from_reference, asked), Web(lambda: Lookups(access), CancelToken)
+    access, reference = WebAccess(load_config()), Reference(RuntimePaths.from_env().data_dir / "reference.db")
+    reference.search = once_a_minute(reference.search)  # one "why" looks three times for the same
+    return Assistant(SakuraApp.create, persona), Library(reference, from_reference, asked), Web(lambda: Lookups(access), CancelToken)

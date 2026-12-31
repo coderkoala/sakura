@@ -47,14 +47,14 @@ HERE = Path(__file__).resolve().parent
 CALLED = re.compile(rf"\b{play.HER}\b", re.I)
 CALLS = re.compile(rf"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?{play.HER}\b[\s,:!.–-]*|[\s,]*\b{play.HER}\s*(?=[?.!]*\s*$)", re.I)
 UNTIL = re.compile(r"\W*(?:how (?:long|much time|many (?:days|hours|minutes|seconds))(?: is it| is left| are left| left| do we have| to go)?|when is|(?P<count>(?:please |can you )?(?:start (?:a|the) |do (?:a|the) )?count ?down(?: with (?:us|me))?))(?: (?:until|till?|to|before|for))?(?: it is| it's)? (?P<what>.+?)\W*", re.I)
-TIME_IS = re.compile(r"\W*what(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?\W*", re.I)
+TIME_IS = re.compile(r"\W*what(?! is (?:time|day|year|date)\W*$)(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?\W*", re.I)
 IN_TOWN = re.compile(r"\W*(?:(?:what(?:'?s| is)? (?:the )?)?time(?: is)?(?: it)?(?: right)?(?: now)?|(?P<new>(?:when (?:is|does|do they have|will it be)|what time is) (?:it )?(?:the )?new year(?:'?s)?(?: eve)?(?: come| start| begin| arrive)?)) in (?P<town>[\w .'-]{2,30}?)(?: right now| now)?\W*", re.I)
-RESOLUTION = re.compile(r"\bnew year['’]?s? resolutions?\b|\b(?:any|your|my|our) resolutions\b|\bnew year['’]?s? resolution\b|\bwhat(?:'?s| is| was) your resolution\b", re.I)
+RESOLUTION = re.compile(r"\bnew year['’]?s? resolutions?\b|^\W*(?:(?:so|and|well|ok|do you have|have you (?:made|got)|did you make|what (?:are|were|about)|tell (?:me|us)|give (?:me|us)|i need|we need|show (?:me|us)|got)\W+)*(?:any|your|my|our|some) resolutions(?: (?:for (?:me|us|you|(?:the |this |next )?(?:new )?year|\d{4})|this year|next year|yet|already|please))*\W*$|\bnew year['’]?s? resolution\b|\bwhat(?:'?s| is| was) your resolution(?: for (?:(?:the |this |next )?(?:new )?year|\d{4}))?\W*$", re.I)
 FINISHED = re.compile(r"(?:i )?(?:did it|did that|done|finished|already did)[.!]*", re.I)
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 _ALL = r"(?:sakura|everybody|everyone|all|you|guys|friends|folks|to (?:you|all|us|everybody|everyone)(?: all)?|from [\w' ]{1,30}|\d{4})"
-NEW_YEAR = re.compile(rf"\W*(?:hey|hi|hello)?\W*(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*\W*", re.I)
+NEW_YEAR = re.compile(rf"\W*(?:(?:hey|hi|hello)\b\W*)?(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*\W*", re.I)
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 log = logging.getLogger("bot")
 
@@ -210,10 +210,26 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             await self.reply(message, self.welcome(message.author))
             if play.GREETS.fullmatch(self.without_me(message.content)):
                 return
-        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_museum(message) or await self.about_the_crosses(message) or await self.about_today(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
-            return
-        if not await self.for_you_alone(message):
-            await self.converse(message)
+        for means in self.meanings():
+            if await means(message):
+                return
+        await self.converse(message)
+
+    def meanings(self) -> tuple[Any, ...]:
+        """What a message can be besides talk. The first that knows it answers, the others never see it, and what nobody here knows is talk."""
+        return (
+            self.about_the_tree,  # "water the tree"
+            self.about_the_gnome,  # "where is the gnome?"
+            self.about_the_museum,  # "my excuse: the bus was a swan"
+            self.about_the_crosses,  # "noughts and crosses"
+            self.about_today,  # "what are we celebrating today?"
+            self.about_the_year,  # "happy new year"
+            self.about_the_paper,  # "the newspaper", "forget me"
+            self.about_the_year_ahead,  # "the word of the year", "a small promise"
+            self.about_the_clock,  # "how long until midnight?"
+            self.about_twenty_questions,  # "twenty questions", and every question while a game runs
+            self.for_you_alone,  # the owner asks for something private in a server
+        )
 
     async def is_for_me(self, message: discord.Message) -> bool:
         if message.guild is None or self.user in message.mentions or CALLED.search(message.content):  # a reply that pings her counts as a mention
@@ -461,8 +477,10 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             return True
         if not post.ASKED.fullmatch(said):
             return False
+        if message.guild is None and not re.search(r"petal|\b(?:y?our|the)\W+news ?paper\W*$", said, re.I):
+            return False  # "what is in today's newspaper?" asks for the real one
         if message.guild is None:
-            await self.reply(message, "The newspaper is for servers. Ask me there: what we say here is not in it. 📰")
+            await self.reply(message, "The newspaper only appears in a server. Ask me there. What we say here is not in it. 📰")
             return True
         async with message.channel.typing():
             words, view = await self.anywhere.together.paper(message.guild.id, message.channel.id, who)
@@ -535,7 +553,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         if not new and not museum.VISIT.fullmatch(said):
             return False
         if message.guild is None:
-            await self.reply(message, "The Museum of Excuses stands in servers, where somebody can walk past it. Say it to me there. 🖼️")
+            await self.reply(message, "The Museum of Excuses only works in a server, where others can visit it. Say it to me there. 🖼️")
             return True
         self.museum.tidy(now)
         if not new:
@@ -551,7 +569,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         elif play.TOUCHY.search(text):
             await self.reply(message, museum.DODGE)
         elif self.museum.is_full_of(message.guild.id, who.id, now):
-            await self.reply(message, "Three a day from one artist, or the critics talk. Come back tomorrow, late if you like.")
+            await self.reply(message, "Three excuses a day are the limit. Come back tomorrow, late if you like.")
         else:
             async with message.channel.typing():
                 plate = await self.curated(text[:museum.LONGEST])
@@ -591,12 +609,15 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         await message.channel.send(words, view=view, allowed_mentions=NOBODY)
         return True
 
+    async def about_twenty_questions(self, message: discord.Message) -> bool:
+        return await twenty.written(self.anywhere, message, self.without_me(message.content))
+
     async def about_the_gnome(self, message: discord.Message) -> bool:
         """ "Sakura, where is the gnome?"."""
         if not gnome.ASKED.fullmatch(self.without_me(message.content)):
             return False
         if message.guild is None:
-            await self.reply(message, "Bertil lives in servers, where there is somebody to look for him. Ask me there. 🧙")
+            await self.reply(message, "Bertil only plays in a server, where somebody can look for him. Ask me there. 🧙")
             return True
         self.gnome.news(message.guild.id, message.author.id)  # they see it now
         words, view = self.anywhere.together.gnome_page(message.guild.id)

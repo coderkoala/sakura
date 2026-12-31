@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import importlib.util
 import json
+import logging
 import os
 import re
 import stat
@@ -363,7 +364,7 @@ class BotTests(Here):
         self.bot.asked = brain.Turns(2)
         self.knows("Something.")
         self.assertEqual([self.say("why?", FRIEND)[0] for _ in range(2)], ["Hello."] * 2)
-        self.assertIn("a lot for one hour", self.say("why?", FRIEND)[0])
+        self.assertIn("used up your questions", self.say("why?", FRIEND)[0])
         self.assertEqual(self.say("why?"), ["Hello."])
 
     def connected(self, ask):
@@ -1385,6 +1386,225 @@ class BotTests(Here):
         self.assertNotIn("From January", str(self.bot.anywhere.together.headlines(9, 5, {})))
         self.assertIn("Say it again on 31 December", self.say("Sakura, happy new year", FRIEND, guild=guild)[0])
 
+    def means(self, text, who=FRIEND, guild=None):
+        """What she takes a message for: the name of the meaning, "talk", or empty when she answered before."""
+        found, real = [], self.module.Bot.meanings(self.bot)
+
+        def named(each):
+            async def tried(message):
+                if each.__name__ != "for_you_alone" and await each(message):
+                    found.append(each.__name__)
+                    return True
+                return False
+
+            return tried
+
+        async def talk(_message):
+            found.append("talk")
+
+        with mock.patch.object(self.bot, "meanings", lambda: [named(each) for each in real]), mock.patch.object(self.bot, "converse", talk):
+            self.say(text, who, guild=guild, mentions=[self.bot.user])
+        return "".join(found)
+
+    def test_everyday_sentences_are_no_game(self):
+        """What people say all day. It only looks like something that she plays."""
+        server = SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)
+        world = """is it Friday
+            is it a holiday in Germany today
+            is it bad to skip breakfast
+            does it hurt to get a tattoo
+            can it be done by Friday
+            is it worth buying a new phone
+            is it legal to park here
+            is it hot in Dubai
+            is it open on Sunday
+            is it my turn
+            is it over?
+            is it normal to be tired
+            is that true
+            was it you
+            does it make sense
+            what is it like in Japan
+            how does it work
+            what does it mean"""
+        everyday = """the tree in my garden fell
+            my tree died
+            water the plants
+            water the tree in the yard before you leave
+            how is your family tree coming along
+            show me the tree view in vs code
+            I'm sad. How is the tree in the garden?
+            draw me a tree
+            I look for a gnome extension
+            is gnome better than kde?
+            find gnome shell version
+            show gnome settings
+            who is the gnome in Harry Potter
+            hide the gnome from my little brother
+            my excuse for the boss
+            my excuse is that I overslept
+            no more excuses
+            excuses, excuses!
+            excuse me
+            where is the museum?
+            let's visit the museum
+            what is the museum of modern art
+            who invented tic tac toe
+            write tic tac toe in python
+            what are we celebrating with the clients?
+            I got a new job, let's celebrate
+            is today a holiday
+            what do we celebrate on Diwali
+            in my country it is a holiday tomorrow
+            new year new me
+            when is chinese new year
+            what is new year's eve like in Japan
+            which newspaper should I read
+            I read it in the newspaper
+            forget about it
+            he forgot me
+            forget-me-not flowers
+            promise
+            a promise
+            I promise to be on time
+            what is a promise in javascript
+            resolution
+            can my resolutions be changed in the display settings?
+            the UN passed any resolutions on this?
+            what is your resolution on that screen
+            what was the word of the year 2024
+            what is time
+            time flies
+            time in prison
+            what's the date of the French Revolution
+            what time does the shop close
+            when is the exam?
+            when is lunch
+            when is dinner at 8
+            when is the next train
+            when does the train leave
+            how long is a football match
+            how long to boil an egg
+            how long does it take to fly to Rome
+            how many days in a leap year
+            I have twenty questions for you
+            think of something to cook
+            later
+            not now
+            I'll do it later
+            stop
+            tell me
+            I give up
+            done
+            continue
+            where is the box
+            who has the key
+            what a day
+            I'm back
+            what should I cook tonight
+            happy birthday"""
+        everyday = [each.strip() for each in f"{everyday}\n{world}".splitlines()]
+        self.assertGreaterEqual(len(everyday), 60)
+        for who in (FRIEND, OWNER):
+            for guild in (server, None):
+                for text in everyday:
+                    with self.subTest(text, owner=who == OWNER, server=guild is not None):
+                        self.assertEqual(self.means(text, who, guild), "talk")
+        self.assertEqual(self.means("twenty questions", FRIEND, server), "about_twenty_questions")
+        for text in world.splitlines():
+            with self.subTest(text, game=True):
+                self.assertEqual(self.means(text.strip(), FRIEND, server), "talk")
+        sys.modules["twenty"].Twenty.judge, before = mock.AsyncMock(return_value="YES"), sys.modules["twenty"].Twenty.judge
+        self.addCleanup(setattr, sys.modules["twenty"].Twenty, "judge", before)
+        for text in ("is it alive?", "is it bigger than a cat", "does it fly", "can you eat it with a spoon", "is it worth a lot of money?", "is it good for me", "is it over a metre tall", "I give up"):
+            with self.subTest(text, thing=True):
+                self.assertEqual(self.means(text, FRIEND, server), "about_twenty_questions")
+
+    def test_what_she_plays_is_still_found(self):
+        self.january(datetime(2027, 1, 3, 12))
+        server = SimpleNamespace(id=9, name="Garden", get_member=lambda who: None)
+        for meaning, texts in {
+            "about_the_tree": ("water the tree", "how is our tree?", "I feel better now. Water the tree"),
+            "about_the_gnome": ("where is the gnome?", "Bertil"),
+            "about_the_museum": ("my excuse: the bus was a swan", "the excuse museum", "show us the museum", "where is the museum of excuses", "the excuses"),
+            "about_the_crosses": ("noughts and crosses", "let's play tic tac toe"),
+            "about_today": ("what are we celebrating today?", "what holiday is it"),
+            "about_the_year": ("happy new year",),
+            "about_the_paper": ("the newspaper", "the petal post", "forget me"),
+            "about_the_year_ahead": ("the word of the year", "a small promise", "my promise", "I want to make a promise", "new year's resolution please", "forget my promise"),
+            "about_the_clock": ("how long until midnight?", "what time is it", "what's the time", "time in Berlin", "any resolutions for me?", "do you have any resolutions", "what are your resolutions for this year?"),
+            "about_twenty_questions": ("twenty questions",),
+        }.items():
+            for text in texts:
+                with self.subTest(text):
+                    self.assertEqual(self.means(text, FRIEND, server), meaning)
+
+    def test_nobody_waits_for_the_notes_or_for_strange_signs(self):
+        order = []
+        with mock.patch.object(self.bot, "reply", mock.AsyncMock(side_effect=lambda *_: order.append("answer"))), mock.patch.object(self.bot, "saw_talk", lambda *_: order.append("notes")):
+            self.say("Sakura, how are you?", FRIEND, guild=9)
+        self.assertEqual(order, ["answer", "notes"])
+        for text in ("(" * 4000, "?!" * 2000, " " * 3990 + "x", "-" * 3990 + " vm x", "new year " * 440):
+            began = time.process_time()
+            self.means(text, FRIEND, SimpleNamespace(id=9, name="Garden", get_member=lambda who: None))
+            sys.modules["voice"].wanted(text)
+            self.assertLess(time.process_time() - began, 1, text[:9])
+
+    def test_the_same_search_is_done_once_a_minute(self):
+        look = mock.Mock(side_effect=lambda *asked: [{"title": asked[0]}])
+        search = sys.modules["sakura_side"].once_a_minute(look)
+        with mock.patch.object(time, "monotonic", lambda: self.now):
+            self.now = 100.0
+            search("whales", "", 4)[0]["title"] = "changed"
+            self.assertEqual((search("whales", "", 4), search("whales", "", 6)), ([{"title": "whales"}],) * 2)
+            self.assertEqual(look.call_count, 2)
+            self.now = 161.0
+            search("whales", "", 4)
+        self.assertEqual(look.call_count, 3, "the owner may have added a library")
+
+    def starts_with(self, name, content):
+        """A bot that finds this in one of its files. What an interrupted write leaves behind lies beside it."""
+        for each in self.folder.iterdir():
+            each.unlink()
+        brain.BROKEN.clear()
+        (self.folder / f"{name}.json").write_bytes(content)
+        (self.folder / f"{name}.json.new").write_bytes(content[:9])
+        return self.module.Bot(brain.Settings.from_env(ENV), self.folder)
+
+    def test_every_file_may_be_damaged(self):
+        self.addCleanup(brain.BROKEN.clear)
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
+        damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
+        games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
+        self.assertEqual(len(games), 14, "a new file belongs into the table of the README, too")
+        for name in sorted(games):
+            for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
+                with self.subTest(name, content=content[:20]):
+                    new = self.starts_with(name, content)
+                    self.assertEqual(brain.BROKEN, [] if name == "day" else [f"{name}.json.broken"])
+                    asyncio.run(new.ring(datetime.now()))
+                    new.water(9, SimpleNamespace(id=FRIEND, display_name="Mina", mention="", bot=False), (None, 5))
+        for name in ("allowlist", "persona", "places", "gestures", "reminders"):
+            for content in damaged:
+                with self.subTest(name, content=content[:20]), self.assertRaises(brain.SettingsError):
+                    self.starts_with(name, content)
+        for name, content in (("places", {"listen": 5}), ("allowlist", {"revoked": 5}), ("reminders", {"set": [1]}), ("reminders", {"set": {"a": {"at": 1.0}}})):
+            with self.subTest(name, content=content), self.assertRaises(brain.SettingsError):
+                self.starts_with(name, json.dumps(content).encode())
+
+    def test_what_was_kept_of_reminders_is_read_again(self):
+        now, path = datetime(2027, 1, 3, 12), self.folder / "reminders.json"
+        kept = reminders.Reminders(path)
+        rhythms = (None, {"seconds": 5400}, {"days": [0, 3], "hour": 9, "minute": 0}, {"days": [1], "hour": 9, "minute": 0, "weeks": 2, "from": "2027-01-05"}, {"apart": 3, "from": "2027-01-05", "hour": 7, "minute": 5}, {"monthly": -1, "hour": 9, "minute": 0}, {"yearly": [2, 29]}, {"yearly": [5, 1], "hour": 8, "minute": 0})
+        for every in rhythms:
+            kept.add(now.timestamp(), "tea", 0, [OWNER], every)
+        kept.add(now.timestamp(), "the new year", 5, [], count=True)
+        self.assertEqual(reminders.Reminders(path).set, kept.set)
+        path.write_text(json.dumps({"set": kept.set, "rang": {"a": 5}, "said": 7, "gone": [3]}))
+        again = reminders.Reminders(path)
+        self.assertEqual((again.set, again.rang, again.said, again.gone), (kept.set, {}, [], []), "what is over is no reason to stop")
+
     def test_a_holiday_for_every_day(self):
         said = self.say("Sakura, what are we celebrating today?", FRIEND, guild=9)[0]
         self.assertEqual(said, self.say("Sakura what holiday is it", OWNER, guild=9)[0])
@@ -1659,7 +1879,7 @@ class BotTests(Here):
         self.assertNotIn("Mi", self.newspaper().replace("Mild", ""))
         self.assertIn("Welcome back", self.newspaper("Sakura, put me back in the newspaper", FRIEND))
         self.assertIn("Mi\\*na", self.newspaper())
-        self.assertIn("newspaper is for servers", self.say("the newspaper", FRIEND)[0])
+        self.assertIn("only appears in a server", self.say("the newspaper", FRIEND)[0])
 
     def test_a_line_for_the_newspaper(self):
         bot, together = self.bot, self.bot.anywhere.together
@@ -1987,7 +2207,7 @@ class BotTests(Here):
             return shown
 
         place = self.called()[1].guild_id
-        self.assertIn("fallen", press(OWNER)[0][0])
+        self.assertIn("not in bloom any more", press(OWNER)[0][0])
         self.bot.trees.kept[str(place)] = {**self.bot.trees.at(place), "water": garden.FULL, "bloomed": 1, "since": datetime.now().date().isoformat(), "guests": ["🦉"], "name": "Angela Merkel"}
         self.assertEqual(press(FRIEND), [("Only my person can do that. 😌", True)])
         press(OWNER, False)
@@ -2726,7 +2946,7 @@ class BotTests(Here):
 
     def test_the_museum_of_excuses(self):
         guild, now = SimpleNamespace(id=9), time.time()
-        self.assertIn("in servers", self.say("my excuse: the bus was a swan", FRIEND)[0])
+        self.assertIn("in a server", self.say("my excuse: the bus was a swan", FRIEND)[0])
         self.assertIn("empty walls", self.say("Sakura, the excuse museum", FRIEND, guild=guild)[0])
         self.bot.ask_model = mock.AsyncMock(return_value="A brave work, and badly parked.")
         said = self.say("Sakura, my excuse: the bus was a *swan*", FRIEND, guild=guild)[0]
@@ -2740,7 +2960,7 @@ class BotTests(Here):
         said = self.say("Sakura, my excuse: my alarm clock is shy", FRIEND, guild=guild)[0]
         self.assertTrue(any(each in said for each in museum.PLATES), said)
         self.say("Sakura, my excuse: gravity", FRIEND, guild=guild)
-        self.assertIn("Three a day", self.say("Sakura, my excuse: a goose", FRIEND, guild=guild)[0])
+        self.assertIn("Three excuses a day", self.say("Sakura, my excuse: a goose", FRIEND, guild=guild)[0])
         shown = self.say("Sakura, show the excuse museum", OWNER, guild=guild)[0]
         self.assertIn("3 pieces", shown)
         self.assertIn("gravity", shown)
@@ -2758,7 +2978,7 @@ class BotTests(Here):
 
     def test_the_gnome_on_discord(self):
         guild = SimpleNamespace(id=9)
-        self.assertIn("lives in servers", self.say("where is the gnome?", FRIEND)[0])
+        self.assertIn("only plays in a server", self.say("where is the gnome?", FRIEND)[0])
         self.assertIn("stands beside our tree", self.say("Sakura, where is the gnome?", FRIEND, guild=guild)[0])
         self.assertIn("stands beside our tree", self.say("Sakura, wheres teh gnome", FRIEND, guild=guild)[0])
         self.assertNotIn("gnome:show", str(self.bot.can(9).to_components()))
@@ -2806,7 +3026,7 @@ class BotTests(Here):
         self.bot._connection.user = SimpleNamespace(id=SELF)
         self.bot.get_user, self.bot.ask_model, self.bot.get_channel = telling, model, lambda _: SimpleNamespace(id=70)
 
-    REFUSALS = re.compile("I am only for my person and the people they trust. 😌|Only my person can do that. 😌|That is between the two of us. 😌|That one is not yours. 😌|This is between those two. .*|Too late, the swords are put away. ⚔️")
+    REFUSALS = re.compile("I am only for my person and the people they trust. 😌|Only my person can do that. 😌|That is between the two of us. 😌|That one is not yours. 😌|This is between those two. .*|This duel is over. The swords are put away. ⚔️")
 
     def furnish(self):
         """An evening with one of everything. Each button by its name, and who may press it."""

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from brain import read_json, write_json
+from brain import SettingsError, fits, read_json, write_json
 
 KEPT = 7 * 86400  # seconds that a reminder can still be put off after it rang
 WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -344,6 +344,10 @@ def plain(what: str) -> str:
     return re.sub(r"^(?:to|about|that|of)\b\s*", "", what, flags=re.I).strip(" ,.")
 
 
+def sound(which: str, one: dict[str, Any]) -> bool:
+    return one["id"] == which and one["at"] >= 0 and isinstance(one["words"], str) and one["channel"] >= 0 and all(who > 0 for who in one["people"]) and (one["every"] is None or bool(told(one["every"])))
+
+
 class Reminders:
     """What is set, and what rang lately and can still be put off."""
 
@@ -351,9 +355,12 @@ class Reminders:
         self.path = path
         kept = read_json(path)
         self.set: dict[str, dict[str, Any]] = kept.get("set") or {}
-        self.rang: dict[str, dict[str, Any]] = kept.get("rang") or {}
-        self.said: list[str] = kept.get("said") or []  # her last lines, so that she does not repeat herself
-        self.gone: list[dict[str, Any]] = kept.get("gone") or []  # what had a name, and is done
+        if not isinstance(self.set, dict) or not all(fits(sound, *each) for each in self.set.items()):  # one that cannot be read would keep all others from ringing
+            raise SettingsError(f"{path.name}: a reminder in it cannot be read. Repair the file or delete it")
+        rang, said, gone = kept.get("rang"), kept.get("said"), kept.get("gone")  # what is over is no reason to stop
+        self.rang: dict[str, dict[str, Any]] = {which: one for which, one in rang.items() if fits(sound, which, one)} if isinstance(rang, dict) else {}
+        self.said: list[str] = [each for each in said if isinstance(each, str)] if isinstance(said, list) else []  # her last lines, so that she does not repeat herself
+        self.gone: list[dict[str, Any]] = [each for each in gone if fits(lambda _, one: one["name"] and one["words"] and one["put"] and one["days"] and one["at"], "", each)] if isinstance(gone, list) else []  # what had a name, and is done
 
     def keep(self) -> None:
         self.rang = {which: one for which, one in list(self.rang.items())[-50:] if one["at"] > time.time() - KEPT}

@@ -163,7 +163,7 @@ class NewYear:
         words, view = self.turn(place)
         can = year.can_burn if burns else year.can_wish
         if not words or what != "year:show" and not can(datetime.now()):
-            return await whisper(interaction, "That fire is out, and the old year with it." if burns and words else "Too late, or too early. The fire is on 31 December, the wishes are in the first week of January. 🎆")
+            return await whisper(interaction, "That fire is out. The next one burns on 31 December. 🔥" if burns and words else "Too late, or too early. The fire is on 31 December, the wishes are in the first week of January. 🎆")
         if what == "year:show":
             await interaction.response.send_message(words, view=view, allowed_mentions=NOBODY)
             return
