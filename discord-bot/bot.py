@@ -48,6 +48,7 @@ import play
 import poem
 import post
 import reminders
+import room
 import sakura_side
 import story
 import twenty
@@ -147,7 +148,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.bingo = bingo.Bingo(folder / "bingo.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
         self.anywhere, self.learning = Anywhere(self), cards.Learning(self)
-        self.memory, self.lately = Memory(settings.history), feelings.Lately()
+        self.memory, self.lately, self.room = Memory(settings.history), feelings.Lately(), room.Room()
         self.asked = Turns(settings.per_hour)
         self.limits = True  # whether the model server takes an end to the thinking
         self.pings, self.ringing = reminders.Reminders(folder / "reminders.json"), None
@@ -193,6 +194,9 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
     async def setup_hook(self) -> None:
         self.http_session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=self.settings.timeout_s))
         twenty.restore(self.anywhere)
+        if self.assistant is not None:
+            self.warming = asyncio.create_task(asyncio.to_thread(sakura_side.warm))
+        play.small_talk("warm up", "", "")  # for her notes
         play.small_talk("warm up", "", self.settings.owner_name)  # so that the first who says hello does not wait for the patterns
         self.clockwork, self.ringing = asyncio.create_task(self.keep_time()), asyncio.create_task(self.keep_ringing())
         self.telling = asyncio.create_task(self.tell_commands())
@@ -791,7 +795,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.pings.leave(who)
         for game in self.anywhere.twenty.values():
             game.asked = [(0 if each == who else each, *more) for each, *more in game.asked]
-        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.minds, self.poems, self.jar, self.evenings, self.canvas, self.parcels, self.nights, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately):
+        for each in (*self.holes.values(), *self.told.values(), *self.fires.values(), self.january, self.gnome, self.museum, self.crosses, self.fibs, self.minds, self.poems, self.jar, self.evenings, self.canvas, self.parcels, self.nights, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.bingo, self.trees, self.boxes, self.day, self.lately, self.room):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:

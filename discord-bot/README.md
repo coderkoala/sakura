@@ -107,6 +107,7 @@ At most once a day in a server she mentions a game that fits, first those that a
 - **She asks before she changes something,** and shows exactly what will happen. Answer `yes` or `no`; in a server as a reply to her. What cannot be taken back needs a yes at your computer.
 - **Reminders.** "Remind me in 10 minutes to stretch", "every other Tuesday at 7". Afterwards "snooze for an hour", "move it to seven" or "cancel it". She pings you where you asked, and once more after ten minutes. A doctor or a medicine she only mentions to you alone. `/reminders` shows them all.
 - **Reminders for others.** "Remind @friend at 8 to join". They hear that it comes from you, and can stop it for good with one press; then you are told. At most one ping a day for each and five reminders, silent between 23:00 and 7:00. Whom you have not let in she reminds only once.
+- **She follows the talk.** In a server she knows what others have just said to her in that channel, so "oh no, Bo" is understood. Friends never get your words from there, at most a harmless thing that you named, such as a kettle. If somebody laughed about such a thing and it came up twice, she may mention it again hours later, inside an answer and at most once a day in a channel. She never does that to somebody who has it hard. "Enough of the kettle" ends it.
 - **Long lists.** Of more than 25 lines she shows 20. "The rest", within a quarter of an hour, brings the others. She names files, and never uploads them by herself.
 - **Close the day.** "Close the day with me", in a direct message. She asks for one line about today, keeps it, and gives you an old one back. "Our evenings" shows the last seven, "take that evening out" removes the last. When you say good night she may remind you of it, once a week at most; "no more tips" ends that.
 - **Learn with her.** "Quiz me on biology" asks your own cards that are due. "I knew it" and "that was a guess" correct her, "stop" ends it, and after your yes she writes down how it went.
@@ -169,7 +170,7 @@ The second address of the setup asks for these. To answer: **View Channels**, **
 
 ## What she keeps, and for how long
 
-All of it lies in this folder as small files, which Git ignores. Only in memory, and gone after a restart: the conversations (of a hundred she forgets the oldest), that somebody is in distress (half an hour), the last story with holes (a day), the words of "one thought", the end of a long list for you (15 minutes), who sat at the breakfast of 1 January, and who took what out of the box of lost things. "Sakura, forget me" takes a name out of the last two at once.
+All of it lies in this folder as small files, which Git ignores. Only in memory, and gone after a restart: the conversations (of a hundred she forgets the oldest), that somebody is in distress (half an hour), the last story with holes (a day), the words of "one thought", the end of a long list for you (15 minutes), who sat at the breakfast of 1 January, who took what out of the box of lost things, the last eight lines that were said to her in a channel (used for twenty minutes), and harmless things that somebody laughed about there, with the words around them (three days). "Sakura, forget me" takes their part out of the last four at once.
 
 | File | What is in it | How long | "Sakura, forget me" |
 | --- | --- | --- | --- |

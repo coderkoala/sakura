@@ -153,6 +153,7 @@
 - On Discord, friends unpack a parcel together, one layer and one clue a day, and "Sakura, shake the parcel, vm" lets them hear it. Sakura now also mentions the games that are hard to find, at most once a day and never to somebody who is sad or busy.
 - On Discord, "Sakura, keep watch tonight" gets you a small made-up report of the night in the morning, and with "vm" a few soft lines for falling asleep. Late new year wishes and "who was first today?" are understood, too.
 - On Discord, "Sakura, one thought" is a game of three minutes for two or more: everybody writes a word in secret, until you write the same one. Long lists from Sakura now come in parts ("the rest"), file paths are short, and a playlist on the card has one song on each line.
+- On Discord, Sakura knows what others have just said to her in the same channel, so "oh no, Bo" gets a fitting answer. She talks more plainly, is gentle about a loss, and now and then picks up a harmless thing again that everybody laughed about.
 - What is only counted, such as "5 feet 8 inches in centimetres", "half of 750" or "when is sunset", is answered at once for typed questions too. Before, only speech had it.
 - Answers from a repair guide are shorter, and "how do volcanoes erupt" reads the passage that explains it.
 - "I lent my drill to Bikash", "Who has my drill?" and "I called my mother today" work: a relative needs no name.

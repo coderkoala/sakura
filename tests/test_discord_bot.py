@@ -114,6 +114,7 @@ story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
 canvas = load("canvas")
 hints, firsts, lost, lamp = load("hints"), load("firsts"), load("lost"), load("lamp")
+room = load("room")
 parcel, night = load("parcel"), load("night")
 fibs, minds = load("fibs"), load("minds")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
@@ -2690,6 +2691,24 @@ class BotTests(Here):
             self.assertIn("🦊", self.in_garden("draw me a fox at night")[0])
             self.assertIn("stamp", self.in_garden("draw a tax return")[0])
             self.assertNotIn("🟩", self.in_garden("draw my sister")[0])
+
+    def test_a_plain_greeting_and_a_plain_remark_are_no_question_for_a_book(self):
+        self.bot.knocks.welcomed.add(FRIEND)
+        for text in ("evening", "evening all", "morning everyone", "afternoon folks", "good evening everybody"):
+            self.assertNotIn("books", self.in_garden(text)[0], text)
+        self.assertEqual(self.asked, [])
+        talking = sys.modules["talking"]
+        for text in ("the noodles are ready", "it's raining again", "so many kettles", "not another kettle", "my bike won't start", "we finally moved", "the tree looks nice today"):
+            self.assertTrue(talking.TELLS.match(text), text)
+        for text in ("octopus hearts", "tell me about fjords", "capital of France", "thermal conductivity of copper"):
+            self.assertFalse(talking.TELLS.match(text), text)
+
+    def test_the_first_question_does_not_wait_for_a_library(self):
+        side = sys.modules["sakura_side"]
+        sys.path.insert(0, str(side.SRC))
+        self.addCleanup(sys.path.remove, str(side.SRC))
+        side.warm()
+        self.assertIn("sakura.said", sys.modules)
 
     def test_what_she_plays_is_still_found(self):
         self.january(datetime(2027, 1, 3, 12))
@@ -5304,6 +5323,104 @@ class BotTests(Here):
             self.assertTrue(play.ODD.search(text), text)
         for text in ("find a recipe for me", "is there coffee in Nepal?"):
             self.assertFalse(play.ODD.search(text) or play.small_talk(text, "Mina", "Kai"), text)
+
+    def test_she_knows_what_was_said_in_the_room(self):
+        """ "Oh no, Bo" is about Bo. Only there, only for a while, and never the words of the owner to a friend."""
+        self.january(datetime(2027, 1, 9, 20))
+        self.bot.allowlist.approve(OTHER)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        self.says = "That is hard."
+        self.in_garden("my bike got stolen", OTHER)
+        self.in_garden("oh no name3")
+        self.assertIn("my bike got stolen", self.asked[-1][1])
+        self.assertIn("speaks to you now is name2", self.asked[-1][1])
+        self.assertIn(room.GENTLE.strip(), self.asked[-1][1])
+        self.says = "BOOKS"
+        self.assertIn(self.in_garden("i had the worst day, my bike got stolen", OTHER)[0], feelings.HERE)
+        self.says = "That is hard."
+        self.in_garden("hi, just passing by")
+        self.assertNotIn("stolen", self.asked[-1][1])
+        self.in_garden("i baked bread for my grandma today")
+        self.assertNotIn("stolen", self.asked[-1][1], "that is about something else")
+        self.in_garden("so what do you make of that bike?", OWNER)
+        self.assertIn("my bike got stolen", self.asked[-1][2])
+        self.in_garden("my secret plan is a third kettle for Lisbon", OWNER)
+        self.in_garden("not another kettle")
+        self.assertIn("Somebody spoke of this: kettle", self.asked[-1][1])
+        for part in self.asked[-1]:
+            self.assertNotIn("Lisbon", str(part))
+        self.say("oh no name3", FRIEND, channel=6)
+        self.assertNotIn("stolen", self.asked[-1][1], "in a direct message there is no room")
+        self.say("my cup is broken", FRIEND, channel=6)
+        self.assertEqual(list(self.bot.room.lines), [5])
+        self.bot.leave_games(OTHER)
+        self.in_garden("oh no name3")
+        self.assertNotIn("stolen", self.asked[-1][1])
+        self.in_garden("the noodles are ready", OTHER)
+        self.january(datetime(2027, 1, 9, 20, 40))
+        self.in_garden("so many noodles")
+        self.assertNotIn("noodles are ready", self.asked[-1][1], "that was a while ago")
+        self.in_garden("i want to die", OTHER)
+        self.assertNotIn("want to die", str(self.bot.room.lines))
+        self.assertFalse(any("noodles" in each.read_text() for each in self.folder.iterdir()), "only in memory")
+
+    def test_a_running_joke(self):
+        self.bot.allowlist.approve(OTHER)
+        self.bot.knocks.welcomed |= {FRIEND, OTHER}
+        self.says = "Fine. The kettle would agree."
+        begin = datetime(2027, 1, 9, 18)
+        self.january(begin)
+        self.in_garden("our kettle sings like a goat haha", OTHER)
+        self.january(begin + timedelta(minutes=20))
+        self.in_garden("the kettle sings again")
+        self.january(begin + timedelta(minutes=30))
+        with mock.patch.object(random, "random", return_value=0.9):
+            self.in_garden("the tree is thirsty")
+            self.assertNotIn("running joke", self.asked[-1][1], "too soon")
+            self.january(begin + timedelta(hours=2))
+            self.in_garden("i am so tired")
+            self.assertNotIn("running joke", self.asked[-1][1], "not to somebody who has it hard")
+            self.bot.lately.clear()
+            self.in_garden("the soup is ready", OTHER)
+            self.assertNotIn("running joke", self.asked[-1][1], "nor beside them")
+            self.january(begin + timedelta(hours=3))
+            [said, *_] = self.in_garden("the soup is ready")
+            self.assertIn("running joke of this channel is the kettle", self.asked[-1][1])
+            self.assertIn("kettle", said)
+            self.in_garden("the bread is ready")
+            self.assertNotIn("running joke", self.asked[-1][1], "once")
+        self.assertFalse(any("goat" in each.read_text() for each in self.folder.iterdir()), "only in memory")
+
+    def test_what_is_a_running_joke(self):
+        def heard(*lines, now=100000.0, who=0):
+            here = room.Room()
+            for minute, text in lines:
+                here.hears(5, who or 1 + minute % 2, "Mina", text, "Good.", now + 60 * minute, names={"Bo"})
+            return here, here.joke(5, now + 60 * (lines[-1][0] + 50)), here.joke(5, now + 60 * (lines[-1][0] + 20))
+
+        self.assertEqual(heard((0, "a goose haha"), (15, "two geese"))[1:], ("goose", ""))
+        for lines in (((0, "a goose"), (15, "a goose")), ((0, "a goose haha"), (5, "a goose lol")), ((0, "a goose haha"),), ((0, "her nose haha"), (15, "her nose lol")), ((0, "my girlfriend haha"), (15, "my girlfriend lol")),
+                      ((0, "the goose haha"), (15, "the goose haha"), (20, "stop it with the goose")), ((0, "the goose haha"), (15, "the goose died"))):
+            self.assertEqual(heard(*lines)[1], "", lines)
+        self.assertEqual(heard((0, "the goose haha"), (15, "the goose lol"), (45, "my cat ran away"))[0].joke(5, 100000.0 + 65 * 60), "", "somebody here has it hard")
+        here, thing, _ = heard((0, "a scarf for a bridge"), (1, "hahaha"), (20, "scarves for Bo"))
+        self.assertEqual(thing, "scarf", "the laugh was about what was said just before")
+        self.assertNotIn("Bo", here.words(5, thing))
+        self.assertIn("bridge", here.words(5, thing))
+        self.assertNotIn("bridge", here.words(5, thing, 1), "whose words are not passed on")
+        self.assertFalse(here.tried(5, thing, "Hello.", 1e6))
+        self.assertEqual(here.waits[5], 1e6 + room.AGAIN)
+        here.leave(1)
+        self.assertNotIn("a scarf for", str(here.things) + str(here.lines))
+        self.assertTrue(here.tried(5, "scarf", "The scarves, again.", 1e6))
+        self.assertEqual((here.waits[5], here.things[5].get("scarf")), (1e6 + room.DAY, None))
+        self.assertEqual(heard((0, "a goose haha"), (15, "a goose"))[0].joke(5, 100000.0 + 5 * 86400), "", "after three days it is forgotten")
+        self.assertEqual(room.without_names("Fine. The goose would agree. Ask Bo!", {"Bo"}), "Fine. The goose would agree.")
+        for thing in room.THINGS:
+            self.assertFalse(room.is_grave(thing), thing)
+        for number in range(150):
+            here.hears(number, 1, "Mina", "a goose haha" * 30, "x" * 900, 1.0)
+        self.assertLessEqual(max(len(here.lines), len(here.things)), 100)
 
     def test_one_thought_in_two_heads(self):
         self.bot.allowlist.approve(OTHER)

@@ -88,6 +88,7 @@ class Orders:
         which = None if rest else conversation
         self.memory.clear(which)
         self.lately.clear(which)
+        self.room.clear(which)
         self.last.clear() if rest else self.last.pop(conversation, None)
         if rest:
             self.day.clear()

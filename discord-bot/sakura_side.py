@@ -1,5 +1,6 @@
 """The two things the bot takes from Sakura: the assistant, for the owner alone, and the libraries, for everybody who is approved."""
 
+import contextlib
 import json
 import re
 import shlex
@@ -422,6 +423,13 @@ def once_a_minute(look: Callable[..., list[dict[str, Any]]]) -> Callable[..., li
         return [dict(each) for each in found[key][1]]
 
     return search
+
+
+def warm() -> None:
+    """What the first question would have waited for, a third of a second in which nobody else is heard either."""
+    with contextlib.suppress(ImportError):
+        import sakura.deeper
+        import sakura.said  # noqa: F401
 
 
 def connect(persona: dict[str, str], src: Path = SRC) -> tuple[Assistant, Library, Web]:

@@ -31,6 +31,7 @@ import parcel
 import play
 import post
 import reminders
+import room
 import sakura_side
 import voice
 import year
@@ -54,6 +55,7 @@ LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|ex
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
 VAGUE = re.compile(r"^\W*(?:something|anything)\b|\bknock\W*knock\b|^\W*(?:it|today)\b[^?]*$", re.I)  # "it is raining again" needs no page on rain, "tell me something nice" is no question about the city of Nice
+TELLS = re.compile(r"^\W*(?:(?:so|and|but|ok|oh|well|ugh|finally) )*(?:(?:the|my|our|this|that|her|his|their|a|an) (?:\w+ ){1,3}(?:is|are|was|were|has|have|had|looks?|feels?|smells?|sounds?|tastes?|got|went|came|broke|fell|needs?|keeps?|sings?|could|would|might|will|just|won['’]?t|does|did|do)(?:n['’]?t)?\b|(?:it|this|that)(?: i|['’])?s\b|we\b|(?:so|too) many\b|not (?:another|again|the)\b)", re.I)  # "the noodles are ready", "so many kettles": somebody tells her something
 PASSAGE = re.compile(r"\b(?:the|my|these) passage(s?)\b", re.I)  # nobody but the model has seen any
 NOT_IN_IT = re.compile(r"(?!.*\d)\W*(?:the |my |these )?passages?\b[^.\n]{0,40}\b(?:do(?:es)? not|do(?:es)?n['’]t|never|no|nothing)\b", re.I | re.S)  # the friend has seen no passages. With a number in it, she has worked it out all the same
 CITED = re.compile(r"\s*(?:\((?:source|from)?\W*(?:source|wikipedia|medicine|travel|wikivoyage|repair|ifixit)\b[^()]*(?:\([^()]*\)[^()]*)*\)|\bsource: [^\n]*)\W*$", re.I)
@@ -211,6 +213,7 @@ class Talking:
         if quick:
             self.last[message.channel.id] = quick
             await self.reply(message, quick + self.a_hint(message, question, quick))  # first the answer, then the notes: writing them down takes longer than finding it
+            self.knows_the_room(message, question, quick)
             self.saw_talk((message.guild, message.channel.id), message.author, question, quick)
             return
         who = message.author.id
@@ -287,6 +290,7 @@ class Talking:
                         await line.delete()
                 return False
             await self.hand_over(message, answer + (self.a_hint(message, question, answer) if called and not aloud and not files and not (mine and self.has_all_of_her(message)) else ""), line)
+            self.knows_the_room(message, question, answer)
             if noted is not None:  # after the answer: nobody waits for the disk
                 self.saw_talk((message.guild, message.channel.id), message.author, question, noted)
             if gif:
@@ -294,6 +298,26 @@ class Talking:
             for each in files:
                 await message.channel.send(file=discord.File(each))
             return False
+
+    def knows_the_room(self, message: discord.Message, question: str, answer: str) -> None:
+        """What was said to her where all can read it, for the next who speaks of it. Nothing private, and nothing of somebody in distress."""
+        who, now, here = message.author, time.time(), message.channel.id
+        mine = who.id == self.settings.owner
+        if message.guild is None or not question or play.HEAVY.search(question) or self.lately.is_held(who.id, now) or mine and (self.has_all_of_her(message) or PRIVATE.search(question)):
+            return
+        name = guard.name(who.display_name)
+        self.room.hears(here, who.id, name, question, answer, now, (here, who.id) in self.lately.sad, (here, who.id) in self.lately.low, self.names_here(here, name))
+
+    def names_here(self, channel: int, *more: str) -> set[str]:
+        """Everybody she could name in this channel."""
+        return {self.settings.owner_name, *more, *(name for each in self.day.seen for name in each[3].values()), *(each.name for each in self.room.lines.get(channel, ()))}
+
+    def joke_for(self, channel: int, who: int, question: str) -> tuple[str, str]:
+        """A thing that they have laughed about here, and what the model hears of it. Hardly ever, and not when somebody here has it hard."""
+        now = time.time()
+        if self.lately.is_down(channel, who) or room.is_grave(question) or play.RECALLS.search(question) or not (thing := self.room.joke(channel, now)) or random.random() < 0.5:
+            return "", ""
+        return thing, self.room.words(channel, thing, 0 if who == self.settings.owner else self.settings.owner)
 
     @contextlib.asynccontextmanager
     async def has_heard(self, message: discord.Message) -> AsyncIterator[None]:
@@ -695,11 +719,11 @@ class Talking:
         sad = key in self.lately.sad
         chats = not mine and self.lately.talks(*key, time.time())
         recalls = bool(chats and play.RECALLS.search(english) and not feelings.is_serious(english))
-        says = (sad or chats) and not ASKS.search(english) and not LEADS_IN.search(english)  # "the noodles are ready"
+        says = (sad or chats or bool(TELLS.match(english))) and not ASKS.search(english) and not LEADS_IN.search(english)  # "the noodles are ready"
         for_her = self.is_talk(question) or says or recalls  # and not for the library
-        for_the_games = play.OURS.search(question) and not play.GNOME.search(question)
+        for_the_games = play.OURS.search(question) and not play.GNOME.search(question) and not TELLS.match(english)
         if not mine and not broken and for_her and not for_the_games:
-            if said := await self.banter(question, *key, recalls=recalls) or (play.pick(feelings.HERE) if sad else ""):
+            if said := await self.banter(question, *key, recalls=recalls, name=who) or (play.pick(feelings.HERE) if sad else ""):
                 self.missed.pop(message.author.id, None)
                 return said, ""
         if not mine:
@@ -729,12 +753,12 @@ class Talking:
             if sad:
                 return feelings.NO_BOOK.format(who=who), ""
             if says or for_her and not ASKS.search(question):
-                return play.pick(play.GO_ON), ""
+                return play.pick(feelings.HERE if key in self.lately.low else play.GO_ON), ""
             if chats and not feelings.is_serious(english):  # "what should she call the cafe?" is for her, not for a shelf
                 if in_books and not SMALL_TALK.search(english) and not POINTS_BACK.search(english):  # a question for a book, and the book did not say
                     return f"{play.pick(play.NOT_IN_BOOKS)} {play.pick(play.ONCE_MORE_PLEASE)}", ""
                 self.lately.looked_up.discard(key)
-                return await self.banter(question, *key) or play.pick(play.NOT_KNOWN), ""
+                return await self.banter(question, *key, name=who) or play.pick(play.NOT_KNOWN), ""
             self.missed[message.author.id] = self.missed.get(message.author.id, 0) + 1
             if self.missed[message.author.id] == 3:  # once: said every third time it sounds like a machine
                 return play.MISSED, ""
@@ -760,8 +784,15 @@ class Talking:
             spoken, place = self.unpacks.get(key[0], (0.0, 0))
             if now.timestamp() - spoken < 2 * parcel.LASTS and (box := self.parcels.at(place)):
                 company += f" {parcel.known(box)}"
+            thing, joke = "", ""
+            if company:
+                near = self.room.others(key[0], key[1], time.time())
+                thing, joke = ("", "") if passages or any(each.sad for each in near) else self.joke_for(key[0], key[1], said.partition(": ")[2])
+                company += "".join(f"\n{each}" for each in (room.shown(near), joke) if each)
             mood = f"\n{feelings.FOR_OWNER}" if key in self.lately.sad else f"\n{feelings.FOR_LOW}" if key in self.lately.low else f"\n{feelings.ENOUGH}" if self.lately.is_envious(key[0], time.time()) else ""
             answer = await self.ask_model(before, said, f"{self.character()}\n\n{days(now)} It is {now:%H:%M}, which is {now:%I:%M %p}. Mention date and time only when they matter. {GAMES} {TO_OWNER.format(owner=owner)} {NOTHING_PRIVATE}{company}{library}{gifs}\n{NO_GUESSES}\n{VOICE}{mood}")
+            if thing and self.room.tried(key[0], thing, answer, time.time()):
+                answer = room.without_names(answer, self.names_here(key[0]) - {who}) or answer
         else:  # what is always the same comes first: the model server reads it only once
             known = re.match(r"\[(\w+): ", passages[0])
             source = NAMED if known and known[1] in SETS else NAME_IT
@@ -831,7 +862,7 @@ class Talking:
         """What friends say that no library answers: an odd question, or no question at all."""
         return bool(play.ODD.search(question) or play.SAYS.search(question)) or not ASKS.search(question) and not LEADS_IN.search(question) and bool(play.CHATS.search(question) or play.SIGHS_SO.search(question))
 
-    async def banter(self, question: str, channel: int, who: int, recalls: bool = False) -> str:
+    async def banter(self, question: str, channel: int, who: int, recalls: bool = False, name: str = "") -> str:
         """An opinion on "bear or shark?" instead of a refusal. The model gets the question, what this friend and she said just before, and what the friend told her earlier this evening. Empty: this is one for the library."""
         owner = self.settings.owner_name
         if re.search(rf"{guard.whole(owner)}|{play.ABOUT_OWNER}", question, re.I):
@@ -848,8 +879,14 @@ class Talking:
             likes,
             f"What they told you earlier this evening. Come back to it only when it fits:\n{told}" if told else "",
             f"What was said just before, so that you know what \"it\" means. Do not repeat it:\n{lines}" if lines else "")))
+        near = self.room.others(channel, who, time.time())
+        near = room.near(near, question)
+        thing, joke = ("", "") if mood or recalls or near and any(each.sad for each in near) else self.joke_for(channel, who, question)
+        notes = "\n\n".join(filter(None, (notes, room.shown(near, self.settings.owner), near and name and f"The one who speaks to you now is {name}.", joke)))
         rules = f"{play.BANTER}\n{NO_GUESSES}" + (f"\n{mood}" if mood else "") + (play.RECALL if recalls else "")
-        said = play.banter_in(await self.ask_model([], f"{notes}\n\nWhat they say now:\n{question}" if notes else question, rules, THINKS_IN_BANTER), owner, f"{question} {told} {lines}")
+        said = play.banter_in(await self.ask_model([], f"{notes}\n\nWhat they say now:\n{question}" if notes else question, rules, THINKS_IN_BANTER), owner, f"{question} {told} {lines} {joke} {' '.join(each.said for each in near if each.who != self.settings.owner)}")
+        if thing and self.room.tried(channel, thing, said, time.time()):
+            said = room.without_names(said, self.names_here(channel)) or play.pick(play.GO_ON)
         said = play.pick(guard.SECRET) if guard.tells_rules(said, play.BANTER) else play.pick(guard.KIND) if guard.is_mean(said) else play.pick(play.HARMLESS if play.ODD.search(question) and not mood else feelings.HERE if mood else play.GO_ON) if play.LOOKS.search(said) and not play.LOOKS.search(question) else guard.without_addresses(said)
         if not self.lately.may_ask(channel, said.rstrip(" \"'”").endswith("?")) and not sad:  # to somebody sad she may say "tell me about her"
             said = play.without_question(said)

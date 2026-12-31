@@ -33,6 +33,7 @@ GAMES = {  # when it fits, and what she says
     "firsts": (r"\b(?:(?:my|our|the|for the) first|first time|resolutions?|new start|january)\b", "🥇 I keep a list of what happens for the first time this year. Say \"Sakura, the firsts of the year\"."),
     "today": (r"\b(?:party|celebrat\w*|cake|weekend|friday|festival)\b", "🎏 By the way, today is a holiday. I made it up. Say \"Sakura, what are we celebrating today?\"."),
 }
+WORDS = {name: re.compile(words, re.I) for name, (words, _line) in GAMES.items()}  # ready before the first who says hello
 HIDDEN = ("minds", "parcel", "night", "paper", "fire", "letter", "lost", "firsts", "today")  # what the help does not name, or nobody finds: it goes first
 ALONE = 1  # stands for the direct messages of the owner, so that no number of a person is kept
 FOR_TWO = {"evenings": "🕯️ I have kept what you gave me on other evenings. Say \"our evenings\".", "lamp": "🕯️ We could end it properly, one line from you and the lamp out. Say \"close the day with me\"."}
@@ -81,7 +82,7 @@ class Hints(Kept):
         if one["off"] or one["said"] == today.isoformat():
             return ""
         rested = [each for each in GAMES if each not in one["rests"] or (today - date.fromisoformat(one["rests"][each])).days >= REST]
-        fit = [each for each in rested if re.search(GAMES[each][0], text, re.I) and (each != "firsts" or today.month == 1)]
+        fit = [each for each in rested if WORDS[each].search(text) and (each != "firsts" or today.month == 1)]
         fit = [each for each in fit if each in HIDDEN] or fit
         if not fit:
             return ""
