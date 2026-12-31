@@ -4,6 +4,7 @@ import re
 from datetime import date
 from typing import Any
 
+import play
 from brain import Kept
 
 MONTHS = (1,)  # she notices them in January. Later "the first laugh of the year" would hardly be true
@@ -21,7 +22,9 @@ FIRSTS = {  # by what she knows it, and what she calls it. The first that fits c
 }
 _KNOWN = {each: re.compile(words, re.I | re.S) for each, (words, _) in FIRSTS.items()}
 ASKED = re.compile(r"\W*(?:please )?(?:(?:show|read|tell)(?: me| us)? |what (?:are|were) |who (?:has|got|had|took) )?(?:(?:the|our|your|all) )*(?:(?:list|book) of (?:the |our )?)?firsts(?: (?:of|for|in) (?:the |this )?(?:new )?(?:year|\d{4}))?(?: so far)?(?: please)?\W*", re.I)
-NOTED = "-# 📜 The {what} of {year} is from {who}. \"The firsts\" shows them all"
+A_DAY = 2  # so many of them she mentions in a day. The others only stand in the list
+NOTED = ("-# 📜 The {what} of {year} is from {who}. \"The firsts\" shows them all", "-# 📜 Write this down, history: the {what} of {year}, by {who}. \"The firsts\" has the others", "-# 📜 And that was the {what} of {year}. {who} may bow. \"The firsts\" shows them all",
+         "-# 📜 {who} has just had the {what} of {year}. Nobody can take it away. All of them: \"the firsts\"", "-# 📜 I have been waiting for the {what} of {year}, and here it is, from {who}. All of them: \"the firsts\"")
 EMPTY = "📜 No firsts yet: I collect them in January, when somebody calls me. The first laugh, the first complaint, the first good night …"
 
 
@@ -45,10 +48,11 @@ class Firsts(Kept):
         return "" if kind in self.seen(place, today) else kind
 
     def note(self, place: int, kind: str, who: int, name: str, today: date) -> str:
-        """Writes it down. The line about it."""
+        """Writes it down. The line about it, or nothing when there were enough today."""
         new = {"who": who, "name": name[:40], "day": today.isoformat()}
         self.write({**self.kept, str(place): {"year": today.year, "seen": {**self.seen(place, today), kind: new}}})
-        return NOTED.format(what=FIRSTS[kind][1].split(" ", 1)[1], year=today.year, who=name)
+        many = sum(each["day"] == today.isoformat() for each in self.seen(place, today).values())
+        return "" if many > A_DAY else play.pick(NOTED).format(what=FIRSTS[kind][1].split(" ", 1)[1], year=today.year, who=name)
 
     def show(self, place: int, today: date, clean: Any = str) -> str:
         seen = self.seen(place, today)

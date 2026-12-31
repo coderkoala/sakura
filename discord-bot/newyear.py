@@ -30,6 +30,17 @@ class NewYear:
             words += f"\n📜 Our word for {year.new_one(now) - 1} was **{old['word']}**."
         return words[:2000], buttons(*burns, *wishes)
 
+    def look_back(self, place: int) -> str:
+        """What the first week was, on its last day. Counted, and nobody is named."""
+        bot, now = self.bot, datetime.now()
+        wishes, words = len(bot.years.at(place)["wishes"].get(str(now.year), {})), self.bot.january.count(place)
+        many = lambda number, one, more: f"{number} {one if number == 1 else more}"
+        lines = [f"🎐 {many(wishes, 'wish hangs', 'wishes hang')} in our tree." if wishes else "",
+                 f"📜 {many(len(taken), 'first is', 'firsts are')} taken: say \"the firsts\"." if (taken := bot.firsts.seen(place, now.date())) else "",
+                 f"🫙 {many(len(moments), 'good moment lies', 'good moments lie')} in the jar." if (moments := [each for each in bot.jar.moments(place, now.timestamp()) if datetime.fromtimestamp(each["at"]).year == now.year]) else "",
+                 f"🗳️ {many(len(words), 'word wants', 'words want')} to be our word of the year. Tomorrow I count." if words else "🗳️ We have no word for the year yet. Today is the last day to give one."]
+        return "\n".join([f"🌅 **The first week of {now.year} is almost full.** One down, and it was a good one to have you in.", *filter(None, lines), "The lists close tonight. The rest of the year stays open. 🌸"])
+
     def small_promise(self) -> tuple[str, Any]:
         if not year.can_wish(datetime.now()):
             return "Promises are for the first week of January. The rest of the year, good intentions are free. 🌸", None
@@ -123,7 +134,7 @@ class NewYear:
             view = button("Give a word", "✍️", "word:give")
             if lines:
                 view.add_item(discord.ui.Select(placeholder="Vote for one of the others", custom_id="word:vote", options=[discord.SelectOption(label=each["word"], value=who, description=f"from {each['name']}"[:100]) for _votes, who, each in kept.count(place)]))
-            return "\n".join([f"🗳️ **Our word for {coming}**\nEach of you gives one word, and has one vote for somebody else's. Open until 7 January.", *lines])[:2000], view
+            return "\n".join([f"🗳️ **Our word for {coming}**\nEach of you gives one word, and has one vote for somebody else's. {'**Today is the last day**, tomorrow I count.' if (now.month, now.day) == (1, 7) else 'Open until 7 January.'}", *lines])[:2000], view
         async with self.writing[-place]:
             if word := kept.choose(place, now.year):
                 answer, _failed = await self.anywhere.quick(january.MOTTO, f"The word: {word}")
@@ -186,6 +197,6 @@ class NewYear:
                 self.bot.saw(where, f"{sent.user.display_name} hung a wish for {year.new_one(now)} in our tree.", [sent.user])
             words, view = self.turn(place)
             await sent.response.edit_message(content=words, view=view, allowed_mentions=NOBODY)
-            await sent.followup.send(random.choice(year.ASHES) if burns else "It hangs well. I will show it to you again on 31 December. 🎐", ephemeral=True)
+            await sent.followup.send(random.choice(year.ASHES) if burns else play.pick(year.HUNG), ephemeral=True)
 
         await interaction.response.send_modal(OneText("What stays in the old year?", "I burn it, and nobody sees it", put) if burns else OneText("A wish for the new year", f"Everybody here can read it. {year.LONGEST} characters", put))

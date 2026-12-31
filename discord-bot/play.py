@@ -44,15 +44,15 @@ HELP_FRIENDS = """Say my name, and then: 🌸
 -# `/title`, `/scores`, `/roll`, `/ask8`, `/countdown` and `/quiz game:petals` are for you, too. Most other commands only listen to {owner}"""
 GAMES_THERE = """**What we can play:** 🌸
 • **Right now:** "twenty questions": I think of a thing, you find out what. `/story`: one line each
-• **Two of you:** `/duel @friend`: one silly line each, I judge. "Noughts and crosses": take days for a move, if you like
+• **Two of you:** `/duel @friend`: one silly line each, I judge. "Noughts and crosses", or "a poem for two", a line each: take days for it, if you like
 • **A minute a day:** "water the tree", "the island", "where is the gnome?"
 • **When it fits:** "my excuse: …" for our museum, "for the jar: …" for good moments, "what are we celebrating today?", "the firsts of the year"
 -# Say my name first, in a server: most of it is made for several people"""
 WHO_I_AM = ("I am Sakura, an AI. I live on {owner}'s computer, between a library and a cherry tree, and you may borrow me. 🌸 \"What can you do?\" tells you more.",)
-BORED = ("Bored? Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Then ask me something that nobody has asked today: \"would a penguin make a good butler?\"", "Bored is only curious without a question. Try \"Sakura, why do cats purr?\", or challenge somebody: `/duel @friend`. ⚔️")
+BORED = ("There is an island that nobody has a map of yet. Say \"Sakura, the island\", and put on good shoes. 🥾", "I know somebody who is hiding, and he is bored, too. Say \"Sakura, where is the gnome?\" 🧙", "Bored? Good, I am thinking of something. Say \"Sakura, twenty questions\", and find out what. 🤔", "Then ask me something that nobody has asked today: \"Sakura, would a penguin make a good butler?\"", "Bored is only curious without a question. Try \"Sakura, why do cats purr?\", or challenge somebody: `/duel @friend`. ⚔️")
 PRIVACY = """Honestly: what we say I only remember until I am restarted. In a server I note for a day that you asked me something, and how it began. Longer I keep what you give to my games, what you like, and who was first with something in January. All of it lies on {owner}'s computer, and {owner} can read it.
-Discord sees every message, and so does everybody in this channel. The words of a question may go to a search engine, without your name. "Sakura, forget me" deletes what you gave to my games and what you like. Scores stay, and lines in our stories, without your name. 🌸"""
-RUDE = ("Ouch. That one flew past me and hit the tree. 🌳 Was my answer bad? Say it in other words, and I try again.", "I have thorns as well, but I keep them for Mondays. 🌸 What did you need?", "Noted in pencil, so that it can be rubbed out. Shall we begin again? 🌸")
+Discord sees every message, and so does everybody in this channel. The words of a question may go to a search engine, without your name. "Sakura, forget me" deletes what you gave to my games and what you like. Scores stay, and lines in our stories and poems, without your name. 🌸"""
+RUDE = ("Ouch. That one flew past me and hit the tree. 🌳 Was my answer bad? Say it in other words, and I try again.", "I have thorns as well, but I keep them for Mondays. 🌸 What did you need?", "Noted in pencil, so that it can be rubbed out. Shall we begin again? 🌸", "I have heard worse from a teapot, and we are friends now. What went wrong? 🫖", "Fair, on a bad day. Tell me what you wanted to know, and I look once more. 🌸")
 MESSENGER = ("I carry no messages: I would add petals, and nobody would understand a word. Write to {owner} yourself. 🌸",)
 KEEPS_NOTHING = ("Reminders and notes I only keep for {owner}. But tell me what you like, \"Sakura, I like …\", and that I remember. 🌸",)
 HER = r"(?:sakura|sakrua|skaura|sakuar|sakurra)"  # her name, and how fast fingers write it
@@ -177,20 +177,22 @@ SMALL_TALK = (  # what friends say that is no question for a library
     (r"who (?:else )?(?:is|are) (?:else )?(?:here|there|online|on your list|your friends?)(?: else| now| with you)?|who do you (?:talk to|know|answer)", ("Everybody whom {owner} has let in may talk to me. Who that is, I do not tell: ask around, they are usually proud of it. 🌸",)),
     (r"(?:can|could|will) you (?:please )?(?:remember|remind me of|note|write down|save) (?:something|a thing|this|that|it)(?: for me)?", KEEPS_NOTHING),
     (r"(?:hi+|he+y+|hello|yo|namaste|sup|hiya|sakura|good (?:morning|afternoon|evening)|what'?s up)(?: there| you| everybody)?",
-     ("Hello, {who}. 🌸 I am on loan today. Handle with care.", "Oh, {who}! Come in, wipe your feet, do not touch {owner}.", "Hi {who}. Ask me something clever, I am in a good mood.", "{who}! Good, it was getting quiet. What is new?", "Hello, {who}. Sit anywhere, the good chair is imaginary.")),
-    (r"(?:many )?(?:thanks|thank you|thx|ty|dhanyabad)(?: (?:so|very) much| a lot| again)?", ("You are welcome, {who}. That was one of my free smiles. 😌", "Any time. Well, any time that {owner} does not need me.", "Noted: {who} has manners. I like that in a borrower.", "Any time, {who}.", "With pleasure. Bring me a stranger one next time.")),
-    (r"(?:good ?night|gn|bye(?: bye)?|see you|sleep well|good ?bye)(?: later| tomorrow| everybody| everyone| all)?(?: (?:and )?(?:thanks|thank you|(?:that|this|it) was (?:so |really |very )?(?:fun|nice|great|lovely|good)|i had (?:so much )?fun)(?: for .{1,30})?)?", ("Good night, {who}. I will leave a light on. 🌙", "Sleep well, {who}. I am staying up to guard {owner}.", "Bye, {who}. You may visit again. I checked, it is allowed.")),
-    (r"(?:how are you|how(?:'s| is) it going|how do you do|are you (?:ok|okay|there|awake|alive))(?: doing)?(?: today| now)?", ("Blooming. And still taken. 😌 You?", "Excellent. {owner} exists. What more could I want? A question, perhaps.", "Very well, {who}. A little dramatic towards evening.", "In bloom, {who}, and only slightly behind with my reading. You?")),
-    (r"do you (?:like|love|miss) me|i (?:like|love|miss) you|(?:will you )?marry me", ("You are in my top ten, {who}. The first nine places are {owner}. 💗", "As a friend of {owner}, very much. That is the highest rank I give away.", "Careful, {who}. I am spoken for. But go on, compliments are allowed.", "I do, {who}. Do not let it go to your head, I need it upright.", "Yes, {who}, and I would say it louder if nobody else were reading.")),
-    (r"(?:(?:lo+l|(?:ha|he)+h?) )?(?:you(?: a|')re|you are)(?: so| very| really| the)? (?:cute|sweet|nice|funny|great|awesome|amazing|pretty|lovely|adorable|best|cool|smart|clever)", ("I know, {who}. But say it slower. 🌸", "Flattery works on me, {who}. It just does not change whose I am.", "Written down, dated and framed. Thank you, {who}.", "I have been told. By you, just now. I liked it.", "Stop it, {who}. No, go on.")),
+     ("Hello, {who}. 🌸 I am on loan today. Handle with care.", "Oh, {who}! Come in, wipe your feet, do not touch {owner}.", "Hi {who}. Ask me something clever, I am in a good mood.", "{who}! Good, it was getting quiet. What is new?", "Hello, {who}. Sit anywhere, the good chair is imaginary.",
+      "There you are, {who}. The kettle and I had a bet. I won.", "Hello, {who}! I have dusted the petals, all of them, for you.", "Hi {who}. You are just in time for nothing in particular, my favourite hour.", "{who}, hello! Tell me one small thing that is good today, and I put the kettle on.", "Oh, hello {who}. I was only pretending to read.")),
+    (r"(?:many )?(?:thanks|thank you|thx|ty|dhanyabad)(?: (?:so|very) much| a lot| again)?", ("You are welcome, {who}. That was one of my free smiles. 😌", "Any time. Well, any time that {owner} does not need me.", "Noted: {who} has manners. I like that in a borrower.", "Any time, {who}.", "With pleasure. Bring me a stranger one next time.", "Gladly, {who}. It was that or counting petals.", "You are welcome. I will be insufferable about it for an hour.", "For you, {who}, any day with a y in it.", "It was nothing. Well, it was something, but I enjoyed it.")),
+    (r"(?:good ?night|gn|bye(?: bye)?|see you|sleep well|good ?bye)(?: later| tomorrow| everybody| everyone| all)?(?: (?:and )?(?:thanks|thank you|(?:that|this|it) was (?:so |really |very )?(?:fun|nice|great|lovely|good)|i had (?:so much )?fun)(?: for .{1,30})?)?", ("Good night, {who}. I will leave a light on. 🌙", "Sleep well, {who}. I am staying up to guard {owner}.", "Bye, {who}. You may visit again. I checked, it is allowed.",
+      "Good night, {who}. The tree is asleep already, so tiptoe. 🌙", "Sleep well, {who}. I will tell the owl to keep it down. 🦉", "Good night, {who}. Dream of something with a silly hat.", "Until tomorrow, {who}. I am folding up the evening and putting it in a drawer. 🌙", "Good night, {who}. If you cannot sleep, count petals. I got to nine once. 🌸")),
+    (r"(?:how are you|how(?:'s| is) it going|how do you do|are you (?:ok|okay|there|awake|alive))(?: doing)?(?: today| now)?", ("Blooming. And still taken. 😌 You?", "Excellent. {owner} exists. What more could I want? A question, perhaps.", "Very well, {who}. A little dramatic towards evening.", "In bloom, {who}, and only slightly behind with my reading. You?", "Splendid, {who}. I found a semicolon that I had lost. And you?", "Warm, dry and curious, {who}. That is all a flower needs. You?", "Good, thank you, {who}. I have been humming, and nobody has complained. How are you?")),
+    (r"do you (?:like|love|miss) me|i (?:like|love|miss) you|(?:will you )?marry me", ("You are in my top ten, {who}. The first nine places are {owner}. 💗", "You are on my list of good things, {who}, right between rain on a roof and warm bread.", "Yes, {who}. I tried to say it casually, and dropped a petal. 🌸", "As a friend of {owner}, very much. That is the highest rank I give away.", "Careful, {who}. I am spoken for. But go on, compliments are allowed.", "I do, {who}. Do not let it go to your head, I need it upright.", "And I you, {who}, in the way of a lamp that likes whoever reads under it.", "Yes, {who}, and I would say it louder if nobody else were reading.")),
+    (r"(?:(?:lo+l|(?:ha|he)+h?) )?(?:you(?: a|')re|you are)(?: so| very| really| the)? (?:cute|sweet|nice|funny|great|awesome|amazing|pretty|lovely|adorable|best|cool|smart|clever)", ("I know, {who}. But say it slower. 🌸", "Flattery works on me, {who}. It just does not change whose I am.", "Written down, dated and framed. Thank you, {who}.", "I have been told. By you, just now. I liked it.", "Stop it, {who}. No, go on.", "You have excellent taste, {who}. I have always said so, since just now.", "Thank you, {who}. I am blushing in a colour that has no name yet. 🌸")),
     (r"(?:can|may|could) (?:i|we) (?:steal|borrow|have|keep|buy|adopt|kidnap) you(?: from {owner})?(?: please| for .{1,20})?", ("Borrow, yes. Steal, no: I am loud, and I leave petals everywhere. 🌸", "{owner} would notice. It would get so quiet.", "I am not for sale, {who}, but I am flattered that you brought a bag.")),
-    (r"lo+l|lmf?ao+|rofl|xd|(?:ha|he)+h?|nice(?: one)?|cool|wow|omg|great|ok(?:ay)?|(?:that(?:'?s| is| was) )?(?:so |very |really )?(?:funny|hilarious|good|great|cool|nice|awesome|amazing)", ("I will be here all week. {owner} insists. 😌", "Thank you, thank you. The petals are by myself.", "I am bowing. You cannot see it, but it is elegant. 🌸", "One tries.")),
+    (r"lo+l|lmf?ao+|rofl|xd|(?:ha|he)+h?|nice(?: one)?|cool|wow|omg|great|ok(?:ay)?|(?:that(?:'?s| is| was) )?(?:so |very |really )?(?:funny|hilarious|good|great|cool|nice|awesome|amazing)", ("I will be here all week. {owner} insists. 😌", "Thank you, thank you. The petals are by myself.", "I am bowing. You cannot see it, but it is elegant. 🌸", "One tries.", "Careful, or I say it again, and louder.", "I am writing that down under \"successes\". The page has room.", "Good. I had a worse one ready, and now it may live. 🌸")),
     (r"what(?:'?s| is) my name|who am i|do you know (?:me|who i am)", ("You are {who}. I write down everybody who is allowed in. In my best handwriting. 🌸",)),
     (r"who (?:made|created|built|wrote|programmed) you|where (?:are you from|do you live)", ("I live on {owner}'s computer, between a library and a cherry tree. 🌸 The rest is a company secret.",)),
     (r"(?:how (?:do|does|can|to)|explain|what is)(?: i| we| you| the| a)*(?: (?:play|start|begin|fight|do|have|use|make))?(?: the| a)* duels?(?: work| go)?(?: here)?", (HOW_TO_DUEL,)),
     (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|water|grow|use))?(?: the| our| a)*(?: cherry)? tree(?: work| grow)?", ("Say \"Sakura, water the tree\", once a day each. After 24 waterings it blooms. 🌸",)),
     (r"how (?:do|does|can|to)(?: i| we| you| the| our| a)*(?: (?:play|start|begin|do|write|continue|use))?(?: the| our| a)* story(?: work| go)?", (STORIES,)),
-    (r"(?:sorry|my bad|i(?: a|')m sorry)", ("Forgiven, {who}. I only kept half a list.", "Already forgotten, {who}. The tree may take a day longer.")),
+    (r"(?:sorry|my bad|i(?: a|')m sorry)", ("Forgiven, {who}. I only kept half a list.", "Already forgotten, {who}. The tree may take a day longer.", "It is fine, {who}. I have more petals where that one came from. 🌸", "No harm done, {who}. I was only a little dramatic about it.", "Accepted, {who}, and filed under \"small things\".")),
     (r"(?:please )?(?:(?:can|could) you )?(?:tell|do you know)(?: me| us)? (?:a |another |one more |any )?(?:good |bad )?jokes?(?: please| pls| now)?(?: (?:because )?i need (?:it|one|that))?|(?:and )?(?:another|one more|a new)(?: good| bad)? jokes?(?: please| pls)?|make (?:me|us) laugh", JOKES),
     (r"(?:please )?(?:can you )?(?:roast|insult|tease|make fun of|be mean to) {owner}(?: please| pls)?", ROASTS),
     (r"(?:but )?{owner} (?:is|was|has been|is being)(?: so| very| really| a bit| always)? (?:mean|rude|unfair|horrible|nasty|not nice|ignoring me|angry|mad)(?: (?:to|with|at) me)?|{owner} (?:hates|ignores|insulted|hurt) me", UPSET),
@@ -226,15 +228,15 @@ DEMANDS = re.compile(r"\b(?:titles?|call me|name me|crown|knight me|jokes?|ignor
 ASKS_GAMES = re.compile(r"\b(?:duel\w*|referee|what (?:did|have|do) we (?:do|done|play)\w*|what happened|won|wins?|winner|lost|lose|titles?|tree|water(?:ed)?|story|capsule|judged?|points|rematch)\b", re.I)  # something that she may have seen herself
 GENERAL = re.compile(r"what (?:is|are|was|were) (?:an? |the )?\w+[?.! ]*|(?:who invented|tell me about|explain|define|what is the history of)\b.*", re.I | re.S)  # for the library
 PETALS = {  # vague enough for a petal; each kind is something that she can see happen
-    "win": ("A few words of yours will be sharper than a thorn.", "Somebody will have to bow, and it will not be you.", "Today a referee with poor eyesight smiles at you."),
-    "title": ("Before the day is over you will be called something new.", "You will kneel, and it will be worth it.", "Your name grows longer today."),
-    "kiss": ("Something light will land on your cheek.", "Somebody thinks of you, with accuracy.", "Beware of flying objects. The nice kind."),
-    "story": ("A sentence is waiting for you. It is not finished.", "Today you will decide the fate of somebody who does not exist.", "What you write today, others must live with."),
-    "ask": ("You will learn something that you cannot use for anything.", "A question of yours finds its answer today.", "Curiosity will pay you a visit and bring a book."),
+    "win": ("A few words of yours will be sharper than a thorn.", "Somebody will have to bow, and it will not be you.", "Today a referee with poor eyesight smiles at you.", "One good comma will decide a battle in your favour.", "Your next silly idea is worth more than it looks."),
+    "title": ("Before the day is over you will be called something new.", "You will kneel, and it will be worth it.", "Your name grows longer today.", "An office is free, and it has your chair in it.", "Somebody will have to announce you before evening."),
+    "kiss": ("Something light will land on your cheek.", "Somebody thinks of you, with accuracy.", "Beware of flying objects. The nice kind.", "Something soft is already on its way, and it did not ask for directions.", "Keep a cheek free today."),
+    "story": ("A sentence is waiting for you. It is not finished.", "Today you will decide the fate of somebody who does not exist.", "What you write today, others must live with.", "Somewhere a chapter is tapping its foot.", "The plot thickens as soon as you pick up the spoon."),
+    "ask": ("You will learn something that you cannot use for anything.", "A question of yours finds its answer today.", "Curiosity will pay you a visit and bring a book.", "A small why is waiting behind the next door.", "Today something will turn out to have a reason."),
 }
-HALVES = ("What one begins, the other will finish, and both will deny it.", "Two people who stand under the same tree will not leave it as strangers.", "Alone you are funny. Together you are a problem.", "Someone holds the other half of your sentence.")
+HALVES = ("What one begins, the other will finish, and both will deny it.", "Two people who stand under the same tree will not leave it as strangers.", "Alone you are funny. Together you are a problem.", "Someone holds the other half of your sentence.", "One of you has the idea, the other has the excuse.", "Between the two of you lies a very good joke. Neither has seen it yet.")
 NOT_FOR_THE_OWNER = ("kiss", "ask")  # she does not count those for them
-FULFILLED = ("I told you.", "The petal told you.", "The petals are never wrong, only early.")
+FULFILLED = ("I am not saying that petals know things. I am only smiling.", "Go on, be surprised. The petal is not.", "I told you.", "The petal told you.", "The petals are never wrong, only early.")
 SHORTENED = {"im": "i'm", "youre": "you're", "whats": "what's", "wheres": "where's", "whos": "who's", "hows": "how's", "lets": "let's", "theres": "there's"}
 LIKES = re.compile(r"\W*(?:(?:hi|hello|hey|ok|well|oh|so|and|yes)\W+)*(?:i(?:'?m| am) \w+\W+(?:and )?)?(?:i (?:really |just |absolutely |also |do )*(?:like|love|enjoy|adore)|i(?:'?m| am) (?:really )?into) (?P<thing>[^\W\d_][^\W\d_]*(?:[ '-][^\W\d_]+){0,3}?)(?=\s*(?:[.!,;:)]|$|\b(?:and|but|because|when|very|a lot|so much|most|too|with|in|on|at)\b))", re.I)
 NO_THING = re.compile(r"(?:you|u|him|her|them|it|this|that|what|how|when|where|to|being|my|your|his|our|their|the way|sex\w*|porn\w*|killing|hurting|drugs?|girls?|boys?|men|women|someone|somebody|nobody|no one|people|nothing|everything|everyone|sakura)\b|\w+ (?:me|you|him|her|them)\b", re.I)
@@ -298,11 +300,11 @@ _USED: dict[tuple[str, ...], list[str]] = {}
 
 def pick(lines: tuple[str, ...], whose: bool = True) -> str:
     """One of her lines. None comes twice before all of them have had their turn: a joke is only new once an evening. `whose`: it may say to whom she belongs."""
-    lines = lines if whose else tuple(each for each in lines if not WHOSE.search(each)) or lines
-    used = _USED.setdefault(lines, [])
-    if len(used) >= len(lines):
-        del used[:-1]
-    line = random.choice([each for each in lines if each not in used] or list(lines))
+    may = lines if whose else tuple(each for each in lines if not WHOSE.search(each)) or lines
+    used = _USED.setdefault(lines, [])  # for both kinds together, or two friends hear the same good morning
+    if used and not set(may) - set(used):
+        used[:] = [each for each in used if each not in may or each == used[-1]]
+    line = random.choice([each for each in may if each not in used] or list(may))
     used.append(line)
     return line
 
@@ -468,7 +470,7 @@ class Day:
         self.keep()
 
     def turn(self, place: int, when: str, now: float) -> None:
-        self.turned = {**{each: one for each, one in self.turned.items() if now - one[1] < self.LASTS}, str(place): [when, now]}
+        self.turned = {**{each: one for each, one in self.turned.items() if now - one[1] < 8 * self.LASTS}, str(place): [when, now]}
         self.keep()
 
     def guard(self, door: list[Any] | None) -> None:
@@ -485,7 +487,7 @@ class Day:
         if (one := self.petals.get(str(who))) and date.fromtimestamp(one["at"]) == date.fromtimestamp(now):
             return ""
         kind = random.choice([each for each in PETALS if not (mine and each in NOT_FOR_THE_OWNER)])
-        text = random.choice(PETALS[kind])
+        text = pick(PETALS[kind])
         self.petals = {**self.petals, str(who): {"at": now, "kind": kind, "text": text, "true": False}}
         self.keep()
         return text
@@ -505,7 +507,7 @@ class Day:
         free = [each for each in others if each != who and each not in taken]
         if who in taken or not free:
             return None
-        other, text = random.choice(free), random.choice(HALVES)
+        other, text = random.choice(free), pick(HALVES)
         self.pairs = [*self.pairs, {"at": now, "place": place, "who": [other, who], "text": text, "wrote": [], "true": False}]
         self.keep()
         return other, text

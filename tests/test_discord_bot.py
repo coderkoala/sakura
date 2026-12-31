@@ -53,7 +53,7 @@ nudges = load("nudges")
 things = load("things")
 garden = load("garden")
 post = load("post")
-gnome, museum, crosses = load("gnome"), load("museum"), load("crosses")
+gnome, museum, crosses, poem = load("gnome"), load("museum"), load("crosses"), load("poem")
 holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
@@ -63,6 +63,26 @@ HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohtt
 
 
 class LongAnswerTests(unittest.TestCase):
+    def test_enough_lines_for_what_is_said_every_day(self):
+        """Also when she may not say whose she is."""
+        answers = lambda text: next(lines for asked, lines in play.SMALL_TALK if re.fullmatch(asked, text))
+        often = {text: answers(text) for text in ("hello", "good morning", "thanks", "good night", "how are you", "lol", "i love you", "you are cute", "sorry", "i am bored", "you are stupid", "it is a dull day")}
+        often |= {f"{module.__name__}.{name}": getattr(module, name) for module, names in ((garden, "LEAVES_OWNER LEAVES_OTHERS WATERED BLOSSOMS"), (year, "HAPPY MINE LATE NOT_YET HUNG ASHES"), (jar, "READS DROPPED ON_GREY"), (firsts, "NOTED"), (feelings, "HERE FOR_THANKS FOR_NIGHT"), (play, "HALVES FULFILLED"), (nudges, "MORNINGS"), (poem, "HER_LINES HER_LAST DONE")) for name in names.split()}
+        often |= {f"petal: {kind}": lines for kind, lines in play.PETALS.items()}
+        for name, lines in often.items():
+            with self.subTest(name):
+                self.assertGreaterEqual(len(set(lines)), 5)
+                if name not in ("garden.LEAVES_OWNER", "year.MINE", "nudges.MORNINGS"):
+                    self.assertGreaterEqual(sum(not feelings.WHOSE.search(each) for each in lines), 5)
+
+    def test_two_friends_do_not_hear_the_same_line(self):
+        lines = ("one", "two", "three", "for {owner}")
+        play._USED.pop(lines, None)
+        for _ in range(40):
+            said = [play.pick(lines, whose) for whose in (True, False, True)]
+            self.assertNotEqual(said[0], said[1])
+            self.assertNotEqual(said[1], said[2])
+
     def test_papers(self):
         code = "x = 1\n" * 400
         self.assertEqual(brain.papers("```py\nx = 1\n```"), ("```py\nx = 1\n```", []))
@@ -961,6 +981,7 @@ class BotTests(Here):
 
     def test_petals_come_true(self):
         guild, day = SimpleNamespace(id=1), self.bot.day
+        play._USED.clear()
         with mock.patch.object(play.random, "choice", side_effect=lambda each: list(each)[0]):
             [said] = self.say("Sakura, water the tree", FRIEND, guild=guild)
             self.assertIn(play.PETALS["win"][0], said)
@@ -1440,6 +1461,16 @@ class BotTests(Here):
             show me the tree view in vs code
             I'm sad. How is the tree in the garden?
             draw me a tree
+            write me a poem
+            write a poem about our cat
+            a poem for my mother
+            read the poem
+            what is the poem about?
+            the poem
+            we read a poem together at school
+            write a poem for two old friends
+            who wrote the poem of the two roads
+            can you say the poem again
             I look for a gnome extension
             is gnome better than kde?
             find gnome shell version
@@ -1583,6 +1614,8 @@ class BotTests(Here):
         self.assertEqual(hinted("why do people like chess?"), [], "once a day")
         now, week = self.module.datetime.now(), __import__("datetime").timedelta
         self.bot.hints.kept["9"]["said"] = ""
+        for _ in play.BORED:
+            self.assertNotIn("-#", self.in_garden("I am bored")[0], "that answer names a game already")
         self.assertEqual(hinted("why does everybody travel?"), [], "it rests for a week")
         self.bot.hints.switch(9, True, now.date())
         self.in_garden("noughts and crosses")
@@ -2135,14 +2168,15 @@ class BotTests(Here):
         self.knows("[wikipedia: Cat]\nCats purr.")
         noted = lambda text, who=FRIEND: [each for each in self.in_garden(text, who) if "📜" in each]
         self.assertIn("No firsts yet", noted("the firsts of the year")[0])
-        self.assertIn("first laugh of 2027 is from", noted("hahaha that was good")[0])
+        self.assertIn("first laugh of 2027", noted("hahaha that was good")[0])
         self.assertEqual(noted("lol again", OTHER), [], "only the first")
         self.assertTrue(self.in_garden("lol again", OTHER), "she does answer")
         self.assertEqual(noted("my dog died, why?"), [], "nothing about sad things")
         self.assertEqual(noted("good night"), [], "and nothing while it still counts")
         self.bot.lately.sad.clear()
         self.assertIn("first good night", noted("good night", OWNER)[0])
-        self.assertIn("first water", noted("water the tree")[0])
+        self.assertEqual(noted("water the tree"), [], "two lines a day are enough, and the list has it")
+        self.january(datetime(2027, 1, 1, 0, 5) + timedelta(days=1))
         self.assertEqual(noted("it is so cold", OTHER)[0].count("first complaint"), 1)
         self.in_garden("no more tips")
         self.assertEqual(noted("thank you!"), [], "she writes it down and says nothing")
@@ -2280,6 +2314,7 @@ class BotTests(Here):
             "about_the_island": ("the island", "show us our island", "map of the island", "let's explore the island"),
             "about_the_firsts": ("the firsts", "the firsts of the year", "show us our list of firsts", "what are the firsts of 2027 so far?"),
             "about_the_crosses": ("noughts and crosses", "let's play tic tac toe"),
+            "about_the_poem": ("a poem for two", "let's write a poem together", "our poem", "how is our poem going?", "read us our poem vm", "can we start a new poem with a friend"),
             "about_today": ("what are we celebrating today?", "what holiday is it"),
             "about_the_year": ("happy new year",),
             "about_the_paper": ("the newspaper", "the petal post", "forget me"),
@@ -2329,7 +2364,7 @@ class BotTests(Here):
         self.addCleanup(logging.disable, logging.NOTSET)
         damaged = (b"", b"\0" * 300, b"null", b"[]", b'{"5": {"water": 3', b'{"a": "\xff"}', b"[" * 100_000)
         games = {name[:-5] for part in BOT.glob("*.py") for name in re.findall(r'folder / "(\w+[.]json)"', part.read_text(encoding="utf-8"))} - {"allowlist", "persona", "places", "gestures", "reminders"}
-        self.assertEqual(len(games), 18, "a new file belongs into the table of the README, too")
+        self.assertEqual(len(games), 19, "a new file belongs into the table of the README, too")
         for name in sorted(games):
             for content in (*damaged, b'{"5": 7, "x": {"y": 1}, "seen": 3}'):
                 with self.subTest(name, content=content[:20]):
@@ -2594,9 +2629,9 @@ class BotTests(Here):
         self.assertEqual(kept.kept, {}, "who does not come is not waited for for ever")
 
     def test_a_reminder_that_falls_due_while_discord_takes_its_time(self):
-        now, bot, sent = time.time(), self.bot, []
+        now, bot, sent = time.time(), self.bot, []  # below, a busy computer gets 0.6 seconds until its first look
         bot.pings.add(now + 0.05, "tea", 0, [OWNER])
-        bot.assistant = SimpleNamespace(thread=None, reminders=lambda: [each for each in (("a", now + 0.05, "calendar tea"),) if time.time() < each[1]], close=lambda: None)
+        bot.assistant = SimpleNamespace(thread=None, reminders=lambda: [each for each in (("a", now + 0.6, "calendar tea"),) if time.time() < each[1]], close=lambda: None)
         bot.places.change("reminders", True)
 
         async def told(text, **more):
@@ -2608,7 +2643,7 @@ class BotTests(Here):
             bot.wait_until_ready = ready.wait
             bot.anywhere.tree.sync = synced.wait  # Discord lets the commands wait for ever
             await asyncio.wait_for(bot.setup_hook(), 1)
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.8)
             self.assertEqual(sent, [], "nobody is there yet")
             ready.set()
             await asyncio.sleep(0.3)
@@ -2998,7 +3033,7 @@ class BotTests(Here):
         self.assertIn("an owl", drawn[-1])
         shown, call = self.called(FRIEND)
         asyncio.run(self.bot.anywhere.water(call))
-        self.assertIn("only have to look", shown[0][0])
+        self.assertTrue(shown[0][0].startswith(garden.BLOSSOMS), shown[0][0])
         self.assertIn("Your petal says", shown[0][0], "in bloom there are petals without watering")
         self.assertNotIn("Merkel", drawn[-1], "names stay out of it")
         figures.append("owl")
@@ -3018,7 +3053,7 @@ class BotTests(Here):
         self.assertTrue(press(OTHER)[0][0][1], "a hidden refusal")
         self.assertEqual(self.bot.trees.kept, {})
         self.assertIn("a sprout", press(FRIEND)[1][1]["content"])
-        self.assertIn("tomorrow", press(FRIEND)[0][0][0])
+        self.assertIn("tomorrow", press(FRIEND)[0][0][0].lower())
         self.assertIn("💧 2 of", press(OWNER)[1][1]["content"])
         self.assertEqual(len(self.bot.day.page(time.time())[0]), 2)
         shown, call = self.called(FRIEND)
@@ -3680,6 +3715,176 @@ class BotTests(Here):
         self.assertGreater(len(said), 1)
         self.assertTrue(all(each.count("```") % 2 == 0 for each in said), "without files it comes in pieces, each a block of its own")
 
+    def verse(self, who, what="line", text="a small line", which=""):
+        """A press under the poem and what is written then. What was said, and who is really called by it."""
+        done, call = self.pressing(who, f"poem:{which or self.bot.poems.kept['70']['id']}:{what}")
+        rings, send = [], call.followup.send
+
+        async def told(*words, **more):
+            rings.extend(each.id for each in more["allowed_mentions"].users or ())
+            return await send(*words, **more)
+
+        call.followup.send = told
+        asyncio.run(self.bot.on_interaction(call))
+        if done and done[0][0] == "send_modal":
+            form = done.pop()[1]
+            sent_done, sent = self.pressing(who)
+            send, sent.followup.send = sent.followup.send, told
+            asyncio.run(form.then(sent, text))
+            done = sent_done
+        return done, rings
+
+    def begins_a_poem(self):
+        self.bot.allowlist.approve(OTHER)
+        self.bot.ask_model = mock.AsyncMock(return_value="“and the kettle sang along”")
+        return self.say("Sakura, a poem for two", FRIEND, guild=SimpleNamespace(id=9), channel=70)[0]
+
+    def test_a_poem_for_two(self):
+        self.assertIn("takes two", self.say("a poem for two", FRIEND)[0])
+        self.assertIn("Whoever presses first", self.begins_a_poem())
+        self.assertIn("Write a line first", self.verse(FRIEND, "bell")[0][0][1])
+        self.verse(FRIEND, text="The snow   came\nearly")
+        self.assertIn("still drying", self.verse(FRIEND)[0][0][1])
+        self.verse(OTHER, text="and stayed for tea")
+        self.assertIn("between those two", self.verse(OWNER)[0][0][1])
+        self.assertIn("I ring", self.verse(OTHER, "bell")[0][0][1])
+        self.bot.poems = poem.Poems(self.bot.poems.path)  # a restart in the middle
+        self.assertEqual(self.verse(FRIEND, text="it left its shoes outside")[1], [OTHER], "only the one who wanted it is called")
+        self.assertEqual([each["text"] for each in self.bot.poems.kept["70"]["lines"]], ["The snow came early", "and stayed for tea", "it left its shoes outside", "and the kettle sang along"])
+        self.assertEqual(self.verse(OTHER, text="and so did we")[1], [], "Mina wants no bell")
+        self.assertIn("quietly", self.verse(OTHER, "bell")[0][0][1])
+        for who in (FRIEND, OTHER, FRIEND):
+            self.assertEqual(self.verse(who, text=f"line of {who % 10}")[1], [])
+        done, rings = self.verse(OTHER, text="the last one")
+        self.assertEqual((rings, done[1][0], done[2][0]), ([], "edit", "followup"))
+        self.assertIn(f"**A poem** by <@{FRIEND}>, <@{OTHER}> and me\n> The snow came early", done[2][1])
+        one = self.bot.poems.kept["70"]
+        self.assertEqual((one["done"], one["lines"][-1]["who"], len(poem.theirs(one))), (True, 0, poem.MOST), "the last line is hers")
+        self.assertIn("is finished", self.verse(FRIEND)[0][0][1])
+        guild = SimpleNamespace(id=9)
+        for text, reads in (("our poem", False), ("read us the poem", True), ("our poem vm", True)):
+            with mock.patch.object(self.bot, "say", mock.AsyncMock(return_value=None)) as say:
+                self.assertIn("and me", self.say(f"Sakura, {text}", OWNER, guild=guild, channel=70)[0])
+            self.assertEqual(bool(say.await_count), reads, text)
+        self.assertTrue(say.await_args[0][1].startswith("The snow came early.\n"))
+        self.begins_a_poem()
+        self.assertEqual(self.bot.poems.kept["70"]["lines"], [])
+
+    def test_a_poem_that_ends_early(self):
+        self.begins_a_poem()
+        self.verse(FRIEND)
+
+        async def both_press():
+            calls = [self.pressing(who, f"poem:{self.bot.poems.kept['70']['id']}:end") for who in (FRIEND, OWNER)]
+            for _done, call in calls:
+                call.response.defer = lambda: asyncio.sleep(0.01)  # Discord takes its time
+            await asyncio.gather(*(self.bot.on_interaction(call) for _done, call in calls))
+            return [done for done, _call in calls]
+
+        self.assertIn("put away", str(asyncio.run(both_press())), "two at once")
+        self.begins_a_poem()
+        self.verse(FRIEND)
+        self.assertIn("Only the two", self.verse(OTHER, "end")[0][0][1])
+        self.assertIn("put it away", self.verse(FRIEND, "end")[0][-1][1])
+        self.assertEqual(self.bot.poems.kept, {})
+        for who in (FRIEND, OTHER, OWNER):
+            self.begins_a_poem()
+            self.verse(FRIEND)
+            self.verse(OTHER)
+            self.assertIn("and me", self.verse(who, "end")[0][-1][1])
+        old = self.bot.poems.kept["70"]["id"]
+        self.assertIn("is finished", self.verse(OTHER, "end")[0][0][1])
+        self.bot.poems.tidy(time.time() + poem.LASTS - 60)
+        self.assertTrue(self.bot.poems.kept)
+        self.bot.poems.tidy(time.time() + poem.LASTS + 60)
+        self.assertEqual(self.bot.poems.kept, {})
+        self.assertIn("put away", self.verse(OTHER, which=old)[0][0][1])
+
+    def test_what_cannot_stand_in_a_poem(self):
+        self.begins_a_poem()
+        for text, why in (("i want to kill myself", play.HELD), ("Tom is a stupid idiot", guard.NOT_HERE), ("he is so fat", guard.NOT_HERE), ("look at https://bad.example/x", poem.NO_LINKS), ("la " * 60, "Poets cut")):
+            before = self.state()
+            [(kind, said, hidden)] = self.verse(FRIEND, text=text)[0]
+            self.assertEqual((kind, hidden, why in said), ("send_message", True, True), text)
+            self.assertEqual(self.state(), before, text)
+        for bad in ("", "Tom is a stupid idiot", "see https://bad.example", "word " * 90, "a small line"):
+            one = {"lines": [{"who": FRIEND, "text": "A small line"}], "done": False}
+            self.assertIn(poem.verse_in(bad, one), poem.HER_LINES, "her own line instead")
+
+    def test_a_poem_and_forget_me(self):
+        for forget in (lambda: self.say("Sakura, forget me", FRIEND, guild=SimpleNamespace(id=9)), lambda: self.say(f"!revoke {FRIEND}")):
+            self.begins_a_poem()
+            self.verse(OTHER, text="Snow")
+            self.verse(FRIEND, text="and tea")
+            self.verse(FRIEND, "bell")
+            forget()
+            self.assertNotIn(str(FRIEND), self.bot.poems.path.read_text())
+            again = poem.Poems(self.bot.poems.path)
+            self.assertEqual([each["text"] for each in again.kept["70"]["lines"]], ["Snow", "and tea"])
+            self.verse(OWNER, text="somebody else may go on")
+            self.assertEqual(self.bot.poems.kept["70"]["who"], [OTHER, OWNER])
+            self.assertIn("somebody and me", self.verse(OWNER, "end")[0][-1][1])
+
+    def test_a_poem_without_the_model_and_with_two_at_once(self):
+        self.begins_a_poem()
+        self.verse(FRIEND)
+        self.verse(OTHER)
+        self.bot.day.guard([time.time() + 999, "work", ""])
+        self.verse(FRIEND)
+        self.assertFalse(self.bot.ask_model.await_count, "her owner needs the model, and the poem goes on")
+        self.assertIn(self.bot.poems.kept["70"]["lines"][-1]["text"], poem.HER_LINES)
+        self.bot.day.guard(None)
+        self.bot.poems.kept["70"]["lines"] = self.bot.poems.kept["70"]["lines"][:2]
+        shown = []
+
+        async def ends_meanwhile(*_args, **_more):
+            if not shown:
+                done, call = self.pressing(OTHER, f"poem:{self.bot.poems.kept['70']['id']}:end")
+                shown.append(done)
+                await self.bot.on_interaction(call)
+            return "and that was all"
+
+        self.bot.ask_model = ends_meanwhile
+        done, _rings = self.verse(FRIEND, text="the third")
+        self.assertIn("and me", shown[0][-1][1])
+        self.assertEqual([kind for kind, *_ in done], ["defer"], "the whole is shown once")
+        self.assertEqual([each["who"] for each in self.bot.poems.kept["70"]["lines"]], [FRIEND, OTHER, FRIEND, 0])
+
+    def test_the_first_week_does_not_repeat_itself(self):
+        self.january(datetime(2027, 1, 1, 9))
+        self.bot.years.wish(9, datetime(2027, 1, 1, 9), FRIEND, "Mina", "tea")
+        self.assertIn("🎐", self.in_garden("happy new year")[0])
+        for day in range(2, 7):
+            self.january(datetime(2027, 1, day, 9))
+            for who in (FRIEND, OWNER):
+                self.assertNotIn("\n", self.in_garden("happy new year", who)[0], "a line, and the page has its button")
+        self.january(datetime(2027, 1, 7, 9))
+        self.bot.january.give(9, FRIEND, "Mina", "soup")
+        self.assertIn("**Today is the last day**", self.in_garden("the word of the year")[0])
+        said = self.in_garden("happy new year")[0]
+        for each in ("first week of 2027", "1 wish hangs", "1 word wants"):
+            self.assertIn(each, said)
+        self.assertNotIn("tea", said, "nobody's words, only numbers")
+        self.assertNotIn("\n", self.in_garden("happy new year", OWNER)[0], "once")
+
+    def test_the_whole_tree_only_when_it_has_changed(self):
+        self.bot.allowlist.approve(OTHER)
+        self.january(datetime(2027, 3, 1, 9))
+        self.bot.trees.kept["9"] = {**self.bot.trees.at(9), "water": 8}
+        with mock.patch.object(garden.random, "random", return_value=0.9):  # no guest today
+            self.assertIn("🟩🟩", self.in_garden("water the tree")[0])
+            said = self.in_garden("water the tree", OTHER)[0]
+            self.assertNotIn("🟩🟩", said)
+            self.assertIn(f"10 of {garden.FULL}", said)
+            self.assertIn("🟩🟩", self.in_garden("how is our tree?")[0], "whoever asks for it sees it")
+            self.january(datetime(2027, 3, 1, 11))
+            self.assertIn("🟩🟩", self.in_garden("water the tree", OWNER)[0], "an hour later")
+            self.january(datetime(2027, 3, 2, 9))
+            self.in_garden("our tree")
+            self.bot.trees.kept["9"] = {**self.bot.trees.at(9), "water": garden.FULL - 1}
+            self.assertIn("It blooms", said := self.in_garden("water the tree")[0])
+            self.assertIn("🟩🟩", said, "it has changed")
+
     def test_noughts_and_crosses(self):
         guild = SimpleNamespace(id=9)
         self.assertIn("takes two", self.say("noughts and crosses", FRIEND)[0])
@@ -3833,6 +4038,10 @@ class BotTests(Here):
         bot.gnome.hide(9, 12, 0, "Hello", now)
         board = bot.crosses.begin(70, now)["id"]
         bot.crosses.move(70, board, 12, 0, now)
+        verses = bot.poems.begin(70, now)["id"]
+        bot.poems.add(70, verses, 12, "The snow came early", now)
+        bot.poems.add(70, verses, FRIEND, "and stayed for tea", now)
+        bot.poems.add(70, verses, 12, "it left its shoes outside", now)
         ring = bot.pings.add(now - 5, "stretch", 0, [OWNER])
         bot.pings.done(ring, datetime.now(), nag=True)
         together = bot.anywhere.together
@@ -3840,6 +4049,7 @@ class BotTests(Here):
         bot.day.keep()
         names = {name: both for name in ("tree:water", "box:look", "box:try", "story:add", "daily:answer", f"capsule:{next(iter(bot.capsules.kept))}", "year:show", "year:burn", "year:wish", "year:promise", "year:word", "word:give", "word:vote", "post:line",
                                          f"cross:{board}:4", "gnome:show", "gnome:hide", "gnome:spot", "island:go", "island:way", "island:book", "gnome:1:4", "gnome:1:0", "quiz:aaaaaaaa:0", "duel:aaaaaaaa:line")}
+        names |= {f"poem:{verses}:{what}": both for what in ("line", "bell", "end")}
         names |= {name: {OWNER} for name in ("tree:draw", "post:desk", f"cover:{cover}", f"strike:{line}", f"knock:{OTHER}0:yes", f"knock:{OTHER}0:no", f"remind:{ring['id']}:done", f"remind:{ring['id']}:10")}
         return names | {name: {FRIEND} for name in ("promise:yes:ab12cd34", "promise:no:ab12cd34", *(f"promise:{answer}:{FRIEND}" for answer in january.ANSWERED), f"promise:what:{FRIEND}")}
 

@@ -35,6 +35,7 @@ import jar
 import knocks
 import museum
 import play
+import poem
 import post
 import reminders
 import sakura_side
@@ -61,6 +62,7 @@ YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
 _ALL = r"(?:sakura|everybody|everyone|all|you|guys|friends|folks|to (?:you|all|us|everybody|everyone)(?: all)?|from [\w' ]{1,30}|\d{4})"
 NEW_YEAR = re.compile(rf"\W*(?:(?:hey|hi|hello)\b\W*)?(?:(?:(?:a |i wish (?:you|everybody|everyone|you all) a )?(?:have a )?(?:very )?(?:happy|merry|good) )?(?:slide into )?(?:the )?(?:new year(?:['’]?s)?(?: eve| day)?|turn of the year)|(?:happy|welcome) \d{{4}}|hny)(?:\W+(?:and )?{_ALL})*\W*", re.I)
+TREE_STANDS = 3600  # seconds in which somebody who waters the tree gets a line, and not the whole picture again
 TREE = re.compile(r"(?:please )?(?:(?P<water>water)|(?:show|look at|how is|how'?s)(?: me| us)?) (?:the|our|my|your) (?:cherry )?tree(?: doing)?(?: please)?[\s?.!]*", re.I)
 log = logging.getLogger("bot")
 
@@ -91,6 +93,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         self.gnome = gnome.Gnome(folder / "gnome.json")
         self.museum = museum.Museum(folder / "museum.json")
         self.crosses = crosses.Crosses(folder / "crosses.json")
+        self.poems = poem.Poems(folder / "poems.json")
+        self.tree_seen: dict[int, float] = {}  # when the whole tree was last shown in a channel
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
         self.knocks = knocks.Knocks(folder / "knocks.json")
@@ -248,7 +252,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
     def a_hint(self, message: discord.Message, question: str, answer: str) -> str:
         """A line about a game that fits what was just said. Not when somebody here is sad, or asked something serious."""
         place = getattr(message.guild, "id", 0)
-        if not place or not question or not answer or len(answer) > 1500 or "```" in answer or answer.count("\n") > 4 or "-# I remember" in answer:
+        if not place or not question or not answer or len(answer) > 1500 or "```" in answer or answer.count("\n") > 4 or "-# I remember" in answer or '"Sakura, ' in answer or "`/" in answer:  # or the answer names a game already
             return ""
         if self.is_no_time_for_games(message, question) or self.a_first(message, talk=True):  # one line under an answer is enough
             return ""
@@ -286,6 +290,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             self.about_the_island,  # "the island"
             self.about_the_firsts,  # "the firsts of the year"
             self.about_the_crosses,  # "noughts and crosses"
+            self.about_the_poem,  # "a poem for two", "read our poem"
             self.about_today,  # "what are we celebrating today?"
             self.about_the_year,  # "happy new year"
             self.about_the_paper,  # "the newspaper", "forget me"
@@ -524,11 +529,14 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         lines = year.NOT_YET if when == "last" else year.MINE if mine else year.HAPPY
         line = play.pick(lines).format(who=guard.name(message.author.display_name), year=coming, at=int(datetime(coming, 1, 1).timestamp()))
         words, view = self.anywhere.together.turn(place)
-        fresh = self.day.turned.get(str(place), ("", 0.0))
-        if fresh[0] == when and now.timestamp() - fresh[1] < year.GREETED:  # eight friends greet her, and one page is enough
+        shown, at = self.day.turned.get(str(place), ("", 0.0))
+        page = "seventh" if when == "first" and now.day == 7 else when
+        if page == "seventh":
+            words = self.anywhere.together.look_back(place)
+        if shown == page and (page != when or 1 < now.day < 7 or now.timestamp() - at < year.GREETED):  # eight friends greet her, and one page is enough. After the first day the button still has it
             words = ""
         else:
-            self.day.turn(place, when, now.timestamp())
+            self.day.turn(place, page, now.timestamp())
         await message.channel.send("\n".join(filter(None, (line if when == "first" or not words else "", words)))[:2000], view=view)
         return True
 
@@ -540,7 +548,7 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             (self.post.leave if leaves else self.post.back)(who)
             if leaves:
                 self.leave_games(who)
-            await self.reply(message, "Done. I have forgotten what you like and what you gave to my games: wishes, promises, excuses, good moments, letters, names. What stays: your scores, your title, the lines in our stories without your name, and for a day my notes. The newspaper leaves you out until you say \"Sakura, put me back in the newspaper\". 🌸" if leaves else "Welcome back to the front page. 📰")
+            await self.reply(message, "Done. I have forgotten what you like and what you gave to my games: wishes, promises, excuses, good moments, letters, names. What stays: your scores, your title, the lines in our stories and poems without your name, and for a day my notes. The newspaper leaves you out until you say \"Sakura, put me back in the newspaper\". 🌸" if leaves else "Welcome back to the front page. 📰")
             return True
         if not post.ASKED.fullmatch(said):
             return False
@@ -601,18 +609,24 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
         asked = TREE.fullmatch(said := self.without_me(message.content)) or TREE.fullmatch(self.without_me(re.split(r"(?<=[.!,;])\s+", said)[-1]))  # "I feel better now. Water the tree"
         if asked is None:
             return False
-        place = message.guild.id if message.guild is not None else message.channel.id
+        place, now = message.guild.id if message.guild is not None else message.channel.id, time.time()
+        before = self.trees.looks(place)
         done, said = self.water(place, message.author, (message.guild, message.channel.id)) if asked["water"] else (False, "")
         if done and (halves := self.halves(place, message.author.id)):
             said += f"\n{halves}"
         elif (done or asked["water"] and self.trees.blooms(place)) and (petal := self.petal(message.author.id)):
             said += f"\n{petal}"
+        seen = self.tree_seen.get(message.channel.id, 0.0)
+        if asked["water"] and now - seen < TREE_STANDS and self.trees.looks(place) == before:  # it still stands a few lines above
+            await message.channel.send(f"{said}\n-# 💧 {self.trees.at(place)['water']} of {garden.FULL}"[:2000], view=self.can(place))
+            return True
+        self.tree_seen[message.channel.id] = now
         await message.channel.send(f"{self.picture(place)}\n{said}"[:2000], view=self.can(place))
         return True
 
     def leave_games(self, who: int) -> None:
         """What somebody put into the games goes, in every server."""
-        for each in (self.january, self.gnome, self.museum, self.crosses, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.lately):
+        for each in (self.january, self.gnome, self.museum, self.crosses, self.poems, self.jar, self.island, self.firsts, self.years, self.capsules, self.questions, self.stories, self.friends, self.lately):
             each.leave(who)
 
     async def about_the_museum(self, message: discord.Message) -> bool:
@@ -730,6 +744,8 @@ class Bot(Alarms, Orders, Slowly, Talking, discord.Client):
             await games.look_for_gnome(interaction, look[1], int(look[2]))
         elif sign := re.fullmatch(r"cross:([0-9a-f]{8}):([0-8])", pressed):
             await games.put_sign(interaction, sign[1], int(sign[2]))
+        elif verse := re.fullmatch(r"poem:([0-9a-f]{8}):(line|bell|end)", pressed):
+            await games.poem_button(interaction, verse[1], verse[2])
         elif knock := re.fullmatch(r"knock:(\d{15,20}):(yes|no)", pressed):
             await self.answer_knock(interaction, int(knock[1]), knock[2] == "yes")
         elif rang := re.fullmatch(r"remind:([0-9a-f]{8}):(done|\d+)", pressed):

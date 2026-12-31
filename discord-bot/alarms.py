@@ -126,6 +126,7 @@ class Alarms:
         self.gnome.tidy(now.timestamp())
         self.museum.tidy(now.timestamp())
         self.crosses.tidy(now.timestamp())
+        self.poems.tidy(now.timestamp())
         self.jar.tidy(now.timestamp())
         self.hints.tidy(now.date())
         self.firsts.tidy(now.date())

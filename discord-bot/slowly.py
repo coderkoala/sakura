@@ -1,4 +1,4 @@
-"""What grows over weeks: the jar of good moments, the island and the firsts of the year. The part that knows Discord."""
+"""What grows over weeks: the jar of good moments, the island, a poem for two and the firsts of the year. The part that knows Discord."""
 
 import logging
 import re
@@ -15,6 +15,7 @@ import island
 import jar
 import museum
 import play
+import poem
 import voice
 from widgets import BLUE, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
@@ -82,6 +83,26 @@ class Slowly:
             await message.channel.send(words, view=view, allowed_mentions=NOBODY)
         return True
 
+    async def about_the_poem(self, message: discord.Message) -> bool:
+        """ "Sakura, a poem for two", and "our poem". Asked to read it, she reads it aloud."""
+        aloud, said = voice.wanted(self.without_me(message.content))
+        begins, shows, now = poem.BEGIN.fullmatch(said), poem.SHOW.fullmatch(said), time.time()
+        if not begins and not shows:
+            return False
+        self.poems.tidy(now)
+        if shows and shows["whose"].lower() == "the" and self.poems.at(message.channel.id) is None:
+            return False  # they mean another poem
+        if message.guild is None:
+            await self.reply(message, "That takes two of you. Say it in a server, and whoever presses first writes the first line. ✒️")
+            return True
+        place = message.channel.id
+        one = self.poems.begin(place, now) if begins or self.poems.at(place) is None else self.poems.at(place)
+        words, view = self.anywhere.together.poem_page(one)
+        await message.channel.send(words, view=view, allowed_mentions=NOBODY)
+        if one["lines"] and shows and (aloud or re.match(r"(?:read|recite|say)\b", shows["how"] or "", re.I)) and (problem := await self.say(message, poem.aloud(one))):
+            await self.reply(message, f"-# {problem}")
+        return True
+
     async def about_the_firsts(self, message: discord.Message) -> bool:
         """ "Sakura, the firsts of the year"."""
         if not firsts.ASKED.fullmatch(self.without_me(message.content)):
@@ -104,14 +125,85 @@ class Slowly:
         place, name = message.guild.id, guard.name(message.author.display_name)
         try:
             line = self.firsts.note(place, kind, message.author.id, name, datetime.now().date())
-            if not self.hints.at(place)["off"]:
+            if line and not self.hints.at(place)["off"]:
                 await message.channel.send(line, allowed_mentions=NOBODY)
         except (OSError, discord.HTTPException) as exc:  # she has answered, and that is what counts
             log.warning("No first: %s", exc)
 
 
 class Paths:
-    """The buttons under the map. A part of `Together`."""
+    """The buttons under the map and under the poem. A part of `Together`."""
+
+    def poem_page(self, one: dict[str, Any]) -> tuple[str, discord.ui.View | None]:
+        """The poem so far and whose turn it is, or the whole."""
+        lines = [f"> {'🌸 ' if each['who'] == poem.HER and not one['done'] else ''}{discord.utils.escape_markdown(each['text'])}" for each in one["lines"]]
+        if one["done"]:
+            by = ", ".join([*(f"<@{who}>" for who in one["who"]), *(["somebody"] if any(each["who"] == poem.NOBODY for each in one["lines"]) else [])])
+            return "\n".join([f"📜 **A poem** by {by} and me", *lines, "-# \"Sakura, read our poem\", and I say it aloud"])[:2000], None
+        whose, left = poem.next_one(one), poem.MOST - len(poem.theirs(one))
+        turn = f"Now <@{whose}>. There is no hurry." if whose else "Now anybody but the one who wrote last." if one["lines"] else "Whoever presses first writes the first line."
+        view = buttons(("Write my line", "✒️", f"poem:{one['id']}:line", BLUE), *([("Ring me when it is my turn", "🔔", f"poem:{one['id']}:bell", GREY), ("The end", "🌙", f"poem:{one['id']}:end", GREY)] if one["lines"] else []))
+        about = f"{left} more {'line' if left == 1 else 'lines'}, or **The end** when you like it as it is." if one["lines"] else f"A line each, in turn, {poem.MOST} in all, and days may lie between them. Now and then I add one of mine."
+        return "\n".join(["✒️ **A poem for two**", *lines, turn, f"-# {about}"])[:2000], view
+
+    @for_friends
+    async def poem_button(self, interaction: discord.Interaction, which: str, what: str) -> None:
+        kept, place, who = self.bot.poems, interaction.channel_id, interaction.user.id
+        if what == "line":
+            if why := kept.why_not(place, which, who):
+                return await whisper(interaction, why)
+            last = kept.at(place, which)["lines"][-1:]
+
+            async def put(sent: discord.Interaction, text: str) -> None:
+                await self.new_verse(sent, which, text)
+
+            return await interaction.response.send_modal(OneText("Your line", f"… {last[0]['text'][-90:]}" if last else "The first line. It may be small", put))
+        if what == "bell":
+            on = kept.bell(place, which, who)
+            return await whisper(interaction, "Bells are for the two who write here. Write a line first. 🔔" if on is None else "I ring when it is your turn. Press again, and I stop. 🔔" if on else "No bell any more. The poem waits quietly. 🔕")
+        one = kept.at(place, which)
+        if one is None or one["done"]:
+            return await whisper(interaction, poem.OVER if one else poem.GONE)
+        if who not in one["who"] and who != self.bot.settings.owner:
+            return await whisper(interaction, "Only the two who write it can end it. 🌸")
+        one = kept.end(place, time.time())  # before anything is awaited, or two presses end it twice
+        await interaction.response.defer()
+        if one:
+            return await self.poem_goes_on(interaction, one)
+        await interaction.edit_original_response(content="🌙 One line, and then silence. That is a style, too. I have put it away.", view=None, allowed_mentions=NOBODY)
+
+    async def new_verse(self, interaction: discord.Interaction, which: str, text: str) -> None:
+        """One of the two sent a line."""
+        if not await self.anywhere.is_known(interaction):
+            return
+        kept, place, who, text = self.bot.poems, interaction.channel_id, interaction.user, " ".join(text.split())
+        if why := poem.not_a_line(text):
+            return await whisper(interaction, why[:2000])
+        if why := kept.why_not(place, which, who.id):
+            return await whisper(interaction, f"{why}\nYour words: {text}")
+        one = kept.add(place, which, who.id, text, time.time())
+        self.bot.saw((interaction.guild_id, place), f"{who.display_name} wrote a line of our poem.", [who])
+        await interaction.response.defer()
+        await self.poem_goes_on(interaction, one)
+
+    async def poem_goes_on(self, interaction: discord.Interaction, one: dict[str, Any]) -> None:
+        """Her own line when it is time, the page, and a bell for whoever wanted one."""
+        kept, place, bot = self.bot.poems, interaction.channel_id, self.bot
+        if one["done"] or poem.wants_hers(one):
+            may = self.anywhere.is_owner(interaction) or bot.focus is None and bot.asked.take(interaction.user.id, time.time())
+            said = (await self.anywhere.quick(poem.RULES.format(what=poem.LAST if one["done"] else poem.NEXT), "\n".join(each["text"] for each in one["lines"])))[0] if may else ""  # without the model she has lines of her own
+            before, one = one, kept.hers(place, one, poem.verse_in(said, one))
+            if one is None or one["done"] != before["done"]:
+                return  # while she was thinking, the other one has ended it, and it is shown there
+        words, view = self.poem_page(one)
+        if one["done"]:
+            await interaction.edit_original_response(content=f"📜 The poem is finished. {play.pick(poem.DONE)}", view=None, allowed_mentions=NOBODY)
+            await interaction.followup.send(words, allowed_mentions=NOBODY)
+            bot.saw((interaction.guild_id, place), "Our poem was finished.", [])
+            return
+        await interaction.edit_original_response(content=words, view=view, allowed_mentions=NOBODY)
+        if (whose := poem.next_one(one)) in one["bells"] and whose != interaction.user.id and bot.allowlist.allows(whose):
+            await interaction.followup.send(f"🔔 <@{whose}>, the poem is waiting for your line.", allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[discord.Object(whose)]))
 
     def island_page(self, place: int) -> tuple[str, discord.ui.View]:
         kept = self.bot.island

@@ -95,14 +95,15 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 
 | Say or type | What happens |
 | --- | --- |
-| "Sakura, water the tree", `/tree` | A cherry tree that a server grows together. Each of you waters it once a day, and it blooms after 24 times. Whoever waters it gets a small prophecy. Now and then a locked box appears: each of you sees only two of its four signs, so talk to each other |
+| "Sakura, water the tree", `/tree` | A cherry tree that a server grows together. Each of you waters it once a day, and it blooms after 24 times. Whoever waters it gets a small prophecy. She shows the whole tree when it has changed or an hour has passed, and otherwise only says a line. Now and then a locked box appears: each of you sees only two of its four signs, so talk to each other |
 | "Sakura, where is the gnome?" | Bertil, a garden gnome. One of you hides him in one of nine places, with a note. The others may look once a day, on Tuesdays twice, and learn how many steps away he is. Whoever finds him hides him next, and you need not be here at the same time |
 | "Sakura, my excuse: the bus was a swan", "Sakura, the excuse museum" | She hangs your excuse in a museum, up to three a day. A visit shows the newest and two others. A real reason, such as an illness, she does not hang |
 | "Sakura, the island" | An island that a server discovers together. Each of you goes one field a day and gives it a name. "Forget the name Soup Bay" takes one off the map. When the map is whole, another island appears |
 | "Sakura, for the jar: we laughed all evening", "Sakura, open the jar" | A jar of good moments, up to three a day from each of you. She reads one out when you ask, or when you say "what a grey day" (with "vm" aloud). "Take that out of the jar" removes the one she read last |
-| "Sakura, the firsts of the year" | Who had the first laugh of the year, the first complaint, the first good night? In January she notes ten such firsts when somebody says them to her, each with one small line. "No more tips" stops the lines. The list can be seen all year |
+| "Sakura, the firsts of the year" | Who had the first laugh of the year, the first complaint, the first good night? In January she notes ten such firsts when somebody says them to her, the first two of a day with one small line. "No more tips" stops the lines. The list can be seen all year |
 | "Sakura, draw a fox at night" | For friends: a small picture out of emoji, at once. Real pictures only you can ask for |
 | "Sakura, noughts and crosses" | For two, and you can take days for a move. Each has three signs on the board. With the fourth the oldest falls off, so there is no draw |
+| "Sakura, a poem for two", "Sakura, read our poem" | Two of you write a poem, a line each in turn, over days if you like. After every third line she adds one of hers. After eight lines she shows the whole, or sooner when one of the two, or you, press **The end**. "Read our poem" gets it as a voice message. She rings only for somebody who has pressed **Ring me when it is my turn** |
 | "Sakura, what are we celebrating today?" | A holiday that she has made up, with its custom and its greeting. Another one each day |
 | `/duel @friend` | One silly task, one line each, and she judges. She is not neutral |
 | `/story` | A story line by line, with her twists. Only you can end it (`end:True`), and then have a cover drawn |
@@ -111,7 +112,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | `/title` | "Cardiologist of the Deep", for what somebody did in the last day. Friends get one a week |
 | `/capsule opens:in 30 days` | You bury it, everybody puts a line in, and she opens it there on the day |
 | "Sakura, the newspaper" | The Petal Post, weekly: headlines from the games, and lines that friends hand in. You can strike a line before it is printed |
-| "Sakura, happy new year" | On 31 December you burn what shall stay behind. In the first week of January you make wishes, choose a word for the year, and may make a small promise, which she asks about once |
+| "Sakura, happy new year" | On 31 December you burn what shall stay behind. In the first week of January you make wishes, choose a word for the year, and may make a small promise, which she asks about once. The whole page comes on the first day, or when somebody first asks; later she only answers, and the button under the tree still has it. On the 7th she looks back at the week |
 | `/countdown`, "how long until midnight?" | Everybody sees their own clock |
 | `/scores`, "what did we do today?" | Who won what, and her notes of the last day |
 | `/roll`, `/ask8` | Dice, and an eight ball |
@@ -138,7 +139,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `reminders.json` | what is set, what rang in the last week, her last lines, and the last twenty that had a name | until done or taken away |
 | `friends.json` | scores, titles, what you taught her about somebody, and one thing that each friend likes | titles and facts: until `/friend @friend forget:True`. What they like: until they say "forget me". Scores stay |
 | `hints.json` | for each server: which games were played on which day, and when she last mentioned one, and whether tips are switched off. No names | a week; that they are off: until "tips please" |
-| `day.json` | what she saw in servers when she was called, prophecies, a game of twenty questions, your closed door | 24 hours |
+| `day.json` | what she saw in servers when she was called, prophecies, a game of twenty questions, your closed door | 24 hours. In which servers she has shown the page of the new year: until the next New Year at the latest |
 | `garden.json`, `boxes.json` | the trees, and what was found under them | stays |
 | `stories.json` | the open stories, and the last five that ended | until pushed out by newer ones |
 | `capsules.json` | the time capsules and their lines | until opened or thrown away |
@@ -146,6 +147,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `post.json` | lines for the newspaper, and who wants to be left out | lines: until the edition after theirs |
 | `january.json` | promises, and the word for the year | a promise: until it is answered, four weeks at most. Votes: until they are counted, 1 February at the latest. The word: until 7 January of the next year |
 | `crosses.json` | the open boards: who plays, and the last moves | until somebody wins, or two weeks after the last move |
+| `poems.json` | for each channel the last poem: its lines, who wrote them, and who wants a bell | two weeks after the last line, or until the next poem begins there |
 | `jar.json` | the good moments, who put them in, and when each was read | a year, at most 80 in a server |
 | `island.json` | the map, the names, who gave them, and who went today | stays, until the next island begins |
 | `firsts.json` | for each server the firsts of the year: which one, whose, and on which day. Not what was said | until the year ends |
@@ -154,7 +156,7 @@ All of it lies in this folder as small files, and Git ignores it. Conversations 
 | `year.json` | wishes for the new year, and how many things were burned | shown again a year later, then deleted with the next wish or fire |
 | `knocks.json` | the user IDs of strangers who called her, and of friends she has welcomed | strangers: a day, or a week after **Not now**, until the next one calls |
 
-**"Sakura, forget me"** deletes what a friend gave to the games (wishes, promises, excuses, good moments, lines in a time capsule, answers, names on the island, their place among the firsts) and what they like, and the newspaper leaves them out. Their lines in a story stay, without their name. Their scores stay, and the title too until `/title forget:True`. For the promise alone there is "forget my promise". `/friend @friend forget:True` does the same for them, and deletes title and facts as well. So does `!revoke` with what they gave to the games.
+**"Sakura, forget me"** deletes what a friend gave to the games (wishes, promises, excuses, good moments, lines in a time capsule, answers, names on the island, their place among the firsts) and what they like, and the newspaper leaves them out. Their lines in a story or a poem stay, without their name. Their scores stay, and the title too until `/title forget:True`. For the promise alone there is "forget my promise". `/friend @friend forget:True` does the same for them, and deletes title and facts as well. So does `!revoke` with what they gave to the games.
 
 The files stay small: a year with 40 busy servers makes about two megabytes. A power cut does not damage them.
 

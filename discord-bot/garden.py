@@ -26,8 +26,10 @@ GUESTS = {  # who moves in, where they sit (row, column), and what she says abou
 }
 DRAWN = {"🐦": "a small bird", "🦉": "an owl", "🦋": "a butterfly", "🐝": "a bee", "🐈": "a cat", "🐌": "a snail", "🐸": "a frog", "🦔": "a hedgehog"}
 LANTERNS = ((3, 1), (3, 5), (1, 0), (1, 6))  # where the lanterns hang that two people earn together
-LEAVES_OWNER = ("It leaned towards you. So did I.", "It grew a little, just to impress you. I know the feeling.", "Perfect amount. You may water me next. (Please do not.)", "It whispered your name. Or that was me.")
-LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. You may come back tomorrow, under supervision.", "It said thank you. I am only translating.", "Not bad. {owner} still has the best watering can, but not bad.")
+LEAVES_OWNER = ("It drank, and then it looked at me as if I had something to learn from you.", "One more leaf, and it is pointing at your chair.", "It leaned towards you. So did I.", "It grew a little, just to impress you. I know the feeling.", "Perfect amount. You may water me next. (Please do not.)", "It whispered your name. Or that was me.")
+LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. You may come back tomorrow, under supervision.", "It said thank you. I am only translating.", "Not bad. {owner} still has the best watering can, but not bad.", "Down it went. The roots sent a small thank-you note.", "It stretched, and pretended that it had always been this tall.", "Every drop counted. I counted them.", "The worms asked who you are. I said: a professional.", "One leaf waved. It may have been the wind. It was not.")
+WATERED = ("You watered it today. It is a tree, not a fish. 🐟 Come back tomorrow.", "It has had yours today, and it is still chewing. Come back tomorrow. 🌱", "Once a day from each of you, or it learns to swim. Tomorrow again! 💧", "Not twice today. The roots are holding up a small sign: tomorrow. 🪧", "Your watering can has the rest of the day off. Tomorrow it may work again. 🌱")
+BLOSSOMS = ("It is in full bloom. Now you only have to look at it. 🌸", "No water now, it is busy being beautiful. 🌸", "It is in bloom, and all that it wants is an audience. 🌸", "In full bloom! Put the can down and look up. 🌸", "It blooms already. More would be flattery. 🌸")
 
 
 def sound(place: str, tree: dict[str, Any]) -> bool:
@@ -55,10 +57,10 @@ class Trees(Kept):
         """What it did: `done` or not, a new `guest`, and whether it `bloomed` just now."""
         tree, me = self.at(place), str(who)
         if tree["last"].get(me) == today.isoformat():
-            return {"done": False, "why": "You watered it today. It is a tree, not a fish. 🐟 Come back tomorrow."}
+            return {"done": False, "why": pick(WATERED)}
         if tree["water"] >= FULL:
             if today < date.fromisoformat(tree["since"]) + BLOOMS:
-                return {"done": False, "why": "It is in full bloom. Now you only have to look at it. 🌸"}
+                return {"done": False, "why": pick(BLOSSOMS)}
             tree |= {"water": 0, "by": {}, "guests": [], "since": "", "lanterns": 0}  # the petals fell, and a new stone lies in the ground
         tree["last"], tree["by"] = {**{each: day for each, day in tree["last"].items() if day == today.isoformat()}, me: today.isoformat()}, {**tree["by"], me: tree["by"].get(me, 0) + 1}
         tree["water"] += 1
@@ -91,6 +93,11 @@ class Trees(Kept):
         with_them = f" In it and around it: {', '.join(there)}." if there else ""
         with_them += " Small round paper lanterns glow in its branches." if guests and self.at(place)["lanterns"] else ""
         return f"A single old cherry tree in full bloom on a small green hill, pink petals drifting down at dusk.{with_them} Empty landscape, soft light, watercolour."
+
+    def looks(self, place: int) -> tuple[Any, ...]:
+        """What somebody would see. When it is the same as before, the picture need not come again."""
+        tree = self.at(place)
+        return [each[0] for each in STAGES if each[0] <= tree["water"]][-1], *tree["guests"], tree["lanterns"], tree["water"] >= FULL
 
     def show(self, place: int, hour: int) -> str:
         """The tree as squares, with the sky of this hour, and what is to be said about it."""
