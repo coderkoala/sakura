@@ -20,6 +20,7 @@ from sakura.hotkey import ALREADY
 from sakura.instant import answer_now, longhand
 from sakura.said import computer_named, done_meant, filament_meant, finished_meant, made_meant, number_unsaid, offered_before, person_meant, slow_meant, span_meant, workout_meant, project_meant, redraft_meant, took_meant
 from sakura.context import CLAIMS
+from sakura.talk import spoken, tidy
 from sakura.workshop import amount
 from support import make_app
 
@@ -266,6 +267,20 @@ class PlanStepTests(unittest.TestCase):
         self.assertIn("on=yesterday", made_meant("I fixed my bike yesterday", []))
         for text in ("I finished the book", "I fixed the bug", "I finished the Hobbit", "I finished work", "Have I finished the shelf?"):
             self.assertEqual(made_meant(text, ["The Hobbit"]), "", text)
+
+    def test_the_new_answers_aloud(self):
+        for text, said in (("Run 5 km: 26:30, 1:30 faster than the last time (28:00).", "Run 5 kilometres: 26 minutes and 30 seconds, 1 minute and 30 seconds faster than the last time."), ("- Run 10 km in 1:05:00", "Run 10 kilometres in 1 hour and 5 minutes."),
+                           ("black PETG filament: 966 g left.", "black PETG filament: 966 grams left."), ("The train leaves at 14:30.", "The train leaves at 14:30."),
+                           ("Defined:\n- shop.py:7: def tax(a):\nUsed:\n- tests/test_shop.py:2: import tax\n- tests/test_shop.py:9: tax(1)", "Defined in shop.py, used in 2 lines of test shop.py. The lines are on the screen."),
+                           ("Defined:\n- shop.py:7: def tax(a):\nUsed nowhere else in this project.", "Defined in shop.py, used nowhere else.")):
+            self.assertEqual(spoken(text), said)
+
+    def test_petg_as_it_is_heard(self):
+        for heard, right in (("How much peck is left?", "How much PETG is left?"), ("How much black pig do I have?", "How much black PETG do I have?"), ("I bought a spool of Black Pet for 2,400.", "I bought a spool of Black PETG for 2,400."),
+                             ("I printed a bracket. It took 34 grams of the pec.", "I printed a bracket. It took 34 grams of the PETG."), ("What temperature does Peck need?", "What temperature does PETG need?"), ("I have a kilo of pet.", "I have a kilo of PETG.")):
+            self.assertEqual(tidy(heard), right)
+        for text in ("I bought 2 kg of pet food", "How much is a pet?", "I have a pet", "Pick a card", "How much pet food do I have?", "A pig weighs 100 kg"):
+            self.assertEqual(tidy(text), text)
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

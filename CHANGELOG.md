@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Said aloud, PETG is understood beside a spool, grams or "how much is left". It was heard as "peck" or "pet". Times of a run are read as minutes and seconds, and a search through code says how many lines there are instead of reading them out.
 - "What did I spend this month?" on the first of a month names all of the month before; it had said that there was nothing. "I finished the shelf in the kitchen" is kept without asking back, and a run stands in the diary with its time. "What did I get done this week?" is answered at once, day by day.
 - "I bought a spool of black PETG for 2400" is kept as money and as filament, a print takes its grams off, and "How much PETG is left?" is answered at once. The name of this computer no longer gets into notes as if it were a person.
 - Questions typed in a hurry, such as "whats on tmrw" or "how mcuh is 15% of 2400", are answered at once instead of after some seconds.

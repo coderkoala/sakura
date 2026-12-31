@@ -136,7 +136,12 @@ def words(text: str) -> str:
 
 
 # Slips of the recogniser that can only mean one thing. Whatever could mean two is left for the model, which asks.
+_PETG = r"(?:pet[ -]?g|p\.? ?e\.? ?t\.? ?g\b\.?|peck|pec|petk|pet|pick|pig)\b(?! (?:food|shop|store|toys?|sitter|insurance))"  # how PETG arrives. PLA, TPU and ABS are heard well
+_HUE = r"(?:(?:black|white|gr[ae]y|red|blue|green|yellow|orange|clear|transparent|silver|purple|pink|brown) )"
 SLIPS = tuple((Pattern(pattern, re.I), right) for pattern, right in (
+    (rf"\b((?:spools?|rolls?|kilos?|kilograms?|kg|grams?|g) of (?:the |my )?{_HUE}?){_PETG}", r"\1PETG"),
+    (rf"\b(how much {_HUE}?){_PETG}(?= (?:is (?:still )?left|do i (?:still )?have|have i got)\b)", r"\1PETG"),
+    (r"\b(temperature (?:does|for|did i use for) (?:the )?)(?:pet[ -]?g|peck|pec|petk)\b", r"\1PETG"),
     (r"\bto morrow\b", "tomorrow"),
     (r"^say it's (?:slower|lower)(?=[.!]?$)", "Say it slower"),
     (r"^how long\? until\b", "How long until"),
@@ -544,8 +549,34 @@ def _shorter(text: str) -> str:
 _LAKHS = Pattern(r"(?<![\d,.])(\d{1,2}(?:,\d\d)+,\d{3})(?:\.(\d+))?(?![\d,])")  # 12,34,567: a voice reads three numbers
 
 
+def _lasted(match: re.Match[str]) -> str:
+    """26:30 of a run is a length of time, and would be read as a time of day."""
+    *hours, minutes, seconds = (int(each) for each in match[0].split(":"))
+    named = [(sum(hours), "hour"), (minutes, "minute"), (seconds, "second")]
+    return " and ".join(f"{count} {name}{'' if count == 1 else 's'}" for count, name in named if count) or "no time"
+
+
+A_RUN = Pattern(r"\b(?:Run|Ride|Swim|Walk) [\d.]+ (?:km|miles)(?::| in) \d+:\d\d")
+USES = Pattern(r"(?:Defined:\n(?P<made>(?:- .*(?:\n|$))+))?Used(?::\n(?P<used>(?:- .*(?:\n|$))+)| nowhere else in this project\.)", re.I)
+
+
+def _uses(match: re.Match[str]) -> str:
+    """Lines of code are for the eye: aloud only how many there are, and in which files."""
+    def files(lines: str | None) -> list[str]:
+        return list(dict.fromkeys(Path(each[2:].split(":", 1)[0]).name for each in (lines or "").splitlines() if each.startswith("- ")))
+
+    made, used, count = files(match["made"]), files(match["used"]), len((match["used"] or "").splitlines())
+    said = [f"Defined in {' and '.join(made[:2])}"] if made else []
+    said.append(f"used in {count} line{'' if count == 1 else 's'} of {' and '.join(used) if len(used) < 3 else f'{len(used)} files'}. The lines are on the screen." if count else "used nowhere else.")
+    return ", ".join(said)[:1].upper() + ", ".join(said)[1:]
+
+
 def spoken(text: str, *, whole: bool = False) -> str:
     """A text for the screen, as somebody would read it out. `whole` leaves nothing out: for what a yes is about."""
+    if USES.match(text):
+        text = USES.sub(_uses, text, count=1)
+    text = "\n".join(re.sub(r"\b\d+(?::\d\d){1,2}\b", _lasted, each) if A_RUN.search(each) else each for each in text.split("\n"))
+    text = re.sub(r"\b(\d+(?:\.\d+)?) g(?= (?:left|of|[a-z]+ (?:PLA|PETG|ABS|TPU|ASA))\b)", r"\1 grams", text)
     text = re.sub(r"```.*?```", " There is code on the screen. ", clean(text), flags=re.S)
     text = re.sub(r"!?\[([^\]]+)\]\([^)]+\)", r"\1", text)
     if not whole:

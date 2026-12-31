@@ -187,7 +187,7 @@ def _due(output: dict[str, Any]) -> str | None:
 FASTER = Pattern(r"(?:am i|have i|did i) (?:getting|gotten|got|get|become|becoming) (?:any )?(?:faster|slower|better)(?: (?:at|in|with) (?P<sport>running|cycling|swimming|walking))?|how (?:is|are) my (?P<sport2>running|cycling|swimming|walking|runs)(?: going)?")
 _CODE = r"(?: (?:in|inside|of) (?:this|the|my) (?:project|code|codebase|repo|repository))"
 USED_IN = re.compile(rf"\W*(?:where (?:is|are|do (?:i|we) (?:use|call|define)|did (?:i|we) (?:use|call|define)) (?:the (?:function|class|variable|method|constant) )?[`'\"]?(?P<what>[A-Za-z_][\w.]*)[`'\"]?(?:\(\))?(?: (?:used|called|defined|imported|referenced))?{_CODE}|(?:who|what) (?:uses|calls|imports) [`'\"]?(?P<what2>[A-Za-z_][\w.]*)[`'\"]?(?:\(\))?{_CODE})\W*", re.I)
-TODOS = Pattern(rf"(?:(?:which|what) (?:todos?|fixmes?) (?:are|do (?:i|we) have)(?: there)?|(?:show|list|find)(?: me)? (?:all )?(?:the |my )?todos?|are there (?:any )?todos?|where are (?:the|my) todos?){_CODE}")
+TODOS = Pattern(rf"(?:(?:which|what) (?:to[ -]?dos?|fixmes?) (?:are|do (?:i|we) have)(?: there)?|(?:show|list|find)(?: me)? (?:all )?(?:the |my )?todos?|are there (?:any )?todos?|where are (?:the|my) todos?){_CODE}")
 PAGE = Pattern(r"(?:how far (?:am i|did i get|have i (?:got|gotten|read)) (?:with|in|into)|(?:what|which) page am i on in) (?:the book )?(?P<what>[^?]{1,80}?)|where am i in (?:the book )(?P<what2>[^?]{1,80}?)")
 
 
