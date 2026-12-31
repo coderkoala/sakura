@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .approvals import ApprovalError
+from .bench import logged_before
 from .browser import BROWSER_IDS, BROWSER_RULE, OPEN_ID, STEPS, BrowserAccess
 from .calc import doubts as calc_doubts
 from .capabilities import Capability
@@ -723,6 +724,7 @@ class Planner:
             health_meant(text, {kind: [each["title"] for each in records.list(kind)] for kind in ("measure", "symptom")}) if records is not None else "",
             done_meant(text) if records is not None else "",
             workout_meant(text) if records is not None else "",
+            logged_before(text, records) if records is not None else "",
             made_meant(text, [each["title"] for each in records.list("reading")]) if records is not None else "",
             offered_before(text, messages),
             slow_meant(text) if allows("system.checkup") else "",
@@ -742,7 +744,7 @@ class Planner:
             spoke_meant(text) if allows("contacts.edit") else "",
             quiz_meant(text),
             tests_meant(text) if allows("repos.test") else "",
-            led_meant(text),
+            led_meant(text, before),
             the_day_meant(text, today),
             papers,
             pronoun_unsaid(text, before),
@@ -821,7 +823,7 @@ class Planner:
                 if on_text is not None:
                     on_text(answer)
                 return PlanResult("succeeded", answer=answer, role=role, web_handoff=search_words(text))
-        if piped is None and not feed and not more and (self.web is None or not self.web.enabled) and asks_the_world(text) and may_be_outdated(text) and not weather_elsewhere(text):
+        if piped is None and not feed and not more and (self.web is None or not self.web.enabled) and asks_the_world(text) and may_be_outdated(text) and not weather_elsewhere(text) and not logged_before(text, getattr(self.executor.context(), "records", None)):
             query = search_words(text)
             answer = (
                 f"Search words: {query}\n"

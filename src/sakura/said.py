@@ -1841,8 +1841,10 @@ E12 = (1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2)
 _PINS = re.compile(r"\b(?:raspberry(?: pi)?|gpio|esp ?32|esp8266|pico)\b", re.I)
 
 
-def led_meant(text: str) -> str:
-    """An LED needs a resistor, and a model gets the arithmetic wrong, or takes 5 volts for a pin that has 3.3."""
+def led_meant(text: str, before: str = "") -> str:
+    """An LED needs a resistor, and a model gets the arithmetic wrong, or takes 5 volts for a pin that has 3.3. "And for a blue one on 3.3 volts?" goes on from the last question."""
+    if len(text) <= 80 and re.match(r"\W*(?:and|what about|how about|for)\b", text, re.I) and re.search(rf"\b(?:{'|'.join(LED_DROPS)})\b", text, re.I) and re.search(r"\bleds?\b", before.rsplit("\n", 1)[-1], re.I):
+        text = f"LED: {text}"
     if not re.search(r"\bleds?\b", text, re.I) or re.search(r"\bled (?:to|by|us|me|him|her|them)\b|\b(?:strips?|bulbs?|ws28\d\d|neopixels?|tv|monitor)\b", text, re.I):
         return ""
     told = re.search(r"\b(\d{1,2}(?:\.\d)?) ?(?:v|volts?)\b", text, re.I)

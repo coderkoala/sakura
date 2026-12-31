@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- For the workbench, at once and exact: "What does yellow violet red gold mean on a resistor?", "What colours does a 4.7k resistor have?", "How long does a 2000 mAh battery last at 80 mA?" and "a voltage divider from 5 V to 3.3 V". The model had read violet as an 8.
+- "What was the dry value of the sensor?" is answered from what you wrote down for the project. It said that the web search is off.
 - "7 days overdue" and no longer "7 day(s) overdue", in all answers. A trip is found when its name was misheard ("Pakhara"), and "I am not safe" is taken seriously also when nothing was said before.
 - "What did I change?" inside a repository names the files that are not committed yet, with their lines in and out. It listed the last files in your Documents.
 - "I am baking a cake for Bikash": Sakura no longer makes a "he" out of the name.
