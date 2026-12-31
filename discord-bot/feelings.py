@@ -58,6 +58,9 @@ class Lately:
             self.sad.pop(key, None)
         return key in self.sad
 
+    def is_sad(self, channel: int, who: int, now: float) -> bool:
+        return self.sad.get((channel, who), (0.0, False))[0] > now
+
     def answered(self, channel: int, who: int, question: str, answer: str, owner: str, now: float) -> None:
         key, new = (channel, who), (now, " ".join(question.split())[:200], " ".join(answer.split())[:200])
         kept = self.said.pop(key, [])

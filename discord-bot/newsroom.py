@@ -55,6 +55,8 @@ class Newsroom:
         turned = year.phase(now.date())
         week = post.of_the_week(now, tree, [each[1] for each in garden.STAGES if each[0] <= tree["water"]][-1], before, one, box.FINDS.get(one["found"][-1], "") if one["found"] else "", titles, capsules,
                                 burned["burned"].get(str(year.new_one(now) - 1), 0) if turned else 0, len(burned["wishes"].get(str(year.new_one(now)), {})) if turned else 0)
+        if now.month > 1 and now.day <= 7 and (word := bot.january.at(place)["chosen"].get(str(now.year))):
+            week.append(("word", f"**From January:** our word for {now.year} is still “{clean(word['word'])}”. {clean(word['motto'])}"))
         kinds = {kind for kind, _text in noted}
         return [*(each for each in week if not (each[0] == "box" and "opened" in kinds)), *reversed(noted)]
 

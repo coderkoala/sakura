@@ -126,6 +126,15 @@ class January(Kept):
         self.change(place, words={}, votes={}, chosen={**self.at(place)["chosen"], str(year): {"word": word, "motto": random.choice(MOTTOS).format(word=word)}})
         return word
 
+    def untold(self, place: int, year: int) -> bool:
+        """Whether there is a word, or a list for one, that she has not spoken of since the first week."""
+        one = self.at(place)
+        return bool(one["words"]) or str(year) in one["chosen"] and not one["chosen"][str(year)].get("told")
+
+    def told(self, place: int, year: int) -> None:
+        chosen = self.at(place)["chosen"]
+        self.change(place, chosen={**chosen, str(year): {**chosen[str(year)], "told": True}})
+
     def motto(self, place: int, year: int, answer: str) -> None:
         """The model's sentence, when it is one."""
         chosen, said = self.at(place)["chosen"], answer.strip(" *\"“”\n")

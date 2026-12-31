@@ -25,6 +25,7 @@ import daily
 import feelings
 import garden
 import gnome
+import holidays
 import january
 import knocks
 import museum
@@ -39,7 +40,7 @@ from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
 from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
-from talking import Talking
+from talking import Talking, Waiting
 from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
 
 HERE = Path(__file__).resolve().parent
@@ -48,7 +49,7 @@ CALLS = re.compile(rf"^\s*(?:(?:hey|hi|hello|ok|okay|oi|psst),? )?{play.HER}\b[\
 UNTIL = re.compile(r"\W*(?:how (?:long|much time|many (?:days|hours|minutes|seconds))(?: is it| is left| are left| left| do we have| to go)?|when is|(?P<count>(?:please |can you )?(?:start (?:a|the) |do (?:a|the) )?count ?down(?: with (?:us|me))?))(?: (?:until|till?|to|before|for))?(?: it is| it's)? (?P<what>.+?)\W*", re.I)
 TIME_IS = re.compile(r"\W*what(?:'?s| is)? (?:the )?(?:time|date|day|year)(?: is)?(?: it)?(?: right)?(?: now| today)?\W*", re.I)
 IN_TOWN = re.compile(r"\W*(?:(?:what(?:'?s| is)? (?:the )?)?time(?: is)?(?: it)?(?: right)?(?: now)?|(?P<new>(?:when (?:is|does|do they have|will it be)|what time is) (?:it )?(?:the )?new year(?:'?s)?(?: eve)?(?: come| start| begin| arrive)?)) in (?P<town>[\w .'-]{2,30}?)(?: right now| now)?\W*", re.I)
-RESOLUTION = re.compile(r"\bnew year['’]?s? resolutions?\b|\b(?:any|your|my|our) resolutions\b", re.I)
+RESOLUTION = re.compile(r"\bnew year['’]?s? resolutions?\b|\b(?:any|your|my|our) resolutions\b|\bnew year['’]?s? resolution\b|\bwhat(?:'?s| is| was) your resolution\b", re.I)
 FINISHED = re.compile(r"(?:i )?(?:did it|did that|done|finished|already did)[.!]*", re.I)
 YES = re.compile(r"(?:yes|y|ok|okay|do it|go ahead)[.!]*", re.I)
 NO = re.compile(r"(?:no|n|nope|stop|cancel|don'?t)[.!]*", re.I)
@@ -95,6 +96,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         self.due, self.clockwork, self.telling = Due(), None, None
         self.shared: dict[int, str] = {}  # the bill that somebody split last, for "and if only 6 pay?"
         self.last: dict[int, str] = {}  # what was said last in each channel, for "say it as a voice message"
+        self.lines: dict[int, Waiting] = {}  # what she says in each channel while an answer takes long
         self.turns: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self.waiting: dict[int, asyncio.Future[bool]] = {}  # channels where something waits for the owner's yes
         self.http_session: aiohttp.ClientSession | None = None
@@ -171,8 +173,8 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             return
         try:
             await self.hear(message)
-            await self.anywhere.together.ask_kindly(message)
-            await self.anywhere.together.pass_on(message)
+            games = self.anywhere.together
+            await games.ask_kindly(message) or await games.pass_on(message) or await games.bring_the_word(message)  # one thing at a time
         except discord.Forbidden as exc:
             log.warning("I may not write there: %s", exc)
             await self.not_allowed(message)
@@ -208,7 +210,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             await self.reply(message, self.welcome(message.author))
             if play.GREETS.fullmatch(self.without_me(message.content)):
                 return
-        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_museum(message) or await self.about_the_crosses(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
+        if await self.about_the_tree(message) or await self.about_the_gnome(message) or await self.about_the_museum(message) or await self.about_the_crosses(message) or await self.about_today(message) or await self.about_the_year(message) or await self.about_the_paper(message) or await self.about_the_year_ahead(message) or await self.about_the_clock(message) or await twenty.written(self.anywhere, message, self.without_me(message.content)):
             return
         if not await self.for_you_alone(message):
             await self.converse(message)
@@ -433,7 +435,8 @@ class Bot(Alarms, Orders, Talking, discord.Client):
         place, now, mine = message.guild.id if message.guild is not None else message.channel.id, datetime.now(), message.author.id == self.settings.owner
         when, coming = year.phase(now.date()), year.new_one(now)
         if not when:
-            await message.channel.send("Happy new year to you too! 🎆 Say it again on 31 December, and I light a fire.")
+            late = now.month == 1
+            await message.channel.send(play.pick(year.LATE).format(who=message.author.display_name, day=year.nth(now.day)) if late else "Happy new year to you too! 🎆 Say it again on 31 December, and I light a fire.")
             return True
         lines = year.NOT_YET if when == "last" else year.MINE if mine else year.HAPPY
         line = play.pick(lines).format(who=message.author.display_name, year=coming, at=int(datetime(coming, 1, 1).timestamp()))
@@ -482,7 +485,7 @@ class Bot(Alarms, Orders, Talking, discord.Client):
             stamp = int(at.timestamp())
             words = f"⏳ <t:{stamp}:R>. On your clock that is <t:{stamp}:F>."
             if (at.month, at.day, at.hour, at.minute) == (1, 1, 0, 0):
-                words += year.wave(now)
+                words += year.wave(now) if year.phase(now.date()) == "last" else "\nThis one is hardly unpacked. Let us use it first. 🌸" if now.month == 1 else ""
             if mine and asked["count"] and self.count_down(at, "the new year" if at.month == at.day == 1 else asked["what"][:200], message.channel.id):
                 words += "\nI call it out here when it is time. `/reminders` takes that away."
         else:
@@ -569,6 +572,13 @@ class Bot(Alarms, Orders, Talking, discord.Client):
     def plate(piece: dict[str, Any]) -> str:
         clean = discord.utils.escape_markdown
         return f"> {clean(piece['text'])}\n**{clean(piece['name'])}**, {piece['made']}. *{clean(piece['plate'])}*"
+
+    async def about_today(self, message: discord.Message) -> bool:
+        """ "Sakura, what are we celebrating today?"."""
+        if not holidays.ASKED.fullmatch(self.without_me(message.content)):
+            return False
+        await self.reply(message, holidays.today(datetime.now().date()))
+        return True
 
     async def about_the_crosses(self, message: discord.Message) -> bool:
         """ "Sakura, noughts and crosses"."""

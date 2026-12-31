@@ -9,6 +9,7 @@ from typing import Any
 
 import discord
 
+import feelings
 import january
 import play
 import year
@@ -66,13 +67,32 @@ class NewYear:
             said = f"Good. After <t:{int(at)}:D> I ask once, and never again. Until then it lies in a file on the computer of {self.bot.settings.owner_name}. \"Sakura, forget my promise\" deletes it. 🌸"
         await interaction.response.edit_message(content=said, view=None, allowed_mentions=NOBODY)
 
-    async def ask_kindly(self, message: discord.Message) -> None:
+    async def bring_the_word(self, message: discord.Message) -> bool:
+        """After the first week somebody has to count. She does, and says once what the word is. Later it only stands in the first newspaper of a month."""
+        kept, now, place = self.bot.january, datetime.now(), getattr(message.guild, "id", 0)
+        if not place or now.month != 1 or year.can_wish(now) or not kept.untold(place, now.year) or self.is_no_moment(message) or not await self.bot.is_for_me(message):
+            return False
+        if place in self.counting:  # two wrote at once
+            return False
+        self.counting.add(place)
+        try:
+            words, _view = await self.word_page(place)
+        finally:
+            self.counting.discard(place)
+        await self.bot.reply(message, f"The list is closed, and I have counted twice.\n{words}", allowed_mentions=NOBODY)
+        return True
+
+    def is_no_moment(self, message: Any) -> bool:
+        """Somebody is sad, or the owner works: her small matters can wait."""
+        return self.bot.focus is not None or bool(play.HEAVY.search(message.content)) or feelings.is_sad(message.content) or self.bot.lately.is_sad(message.channel.id, message.author.id, time.time())
+
+    async def ask_kindly(self, message: discord.Message) -> bool:
         """Her one question about a promise, after she has answered something else. She never begins to speak because of it."""
         kept, who, now, place = self.bot.january, message.author.id, time.time(), getattr(message.guild, "id", 0)
-        if not place or not kept.asks(place, who, now) or play.HEAVY.search(message.content) or self.bot.focus is not None or not await self.bot.is_for_me(message):
-            return
+        if not place or not kept.asks(place, who, now) or self.is_no_moment(message) or not await self.bot.is_for_me(message):
+            return False
         if not kept.asks(place, who, now):  # they wrote twice, and the other message was faster
-            return
+            return False
         view = buttons(*((label, "", f"promise:{answer}:{who}", GREY) for label, answer in (("Well!", "well"), ("A little", "little"), ("We do not talk about it", "hush"), ("What was it?", "what"))))
         kept.asked(place, who, now)
         try:
@@ -80,6 +100,7 @@ class NewYear:
         except discord.HTTPException:
             kept.asked(place, who, 0)  # it was not heard, so it does not count
             raise
+        return True
 
     async def told(self, interaction: discord.Interaction, answer: str, who: int) -> None:
         """What they say to it. Whatever it is, the promise is deleted then."""
@@ -107,6 +128,8 @@ class NewYear:
                 answer, _failed = await self.anywhere.quick(january.MOTTO, f"The word: {word}")
                 kept.motto(place, now.year, answer)
         one = kept.at(place)["chosen"].get(str(now.year))
+        if one and not one.get("told"):
+            kept.told(place, now.year)
         return (f"📜 Our word for {now.year}: **{clean(one['word'])}**\n*{clean(one['motto'])}*" if one else "We have no word for this year. In the first week of January we choose one together. 🌸"), None
 
     @for_friends

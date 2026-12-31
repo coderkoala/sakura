@@ -100,9 +100,11 @@ class Hideout:
         await interaction.response.edit_message(content=f"🔎 This hunt is over: <@{who.id}> looked {gnome.SPOTS[spot][1]}, and two small boots stuck out.", view=None, allowed_mentions=NOBODY)
         await interaction.followup.send(f"{words}{f' (Find number {many} for them.)' if many > 1 else ''}"[:2000], view=view, allowed_mentions=NOBODY)
 
-    async def pass_on(self, message: Any) -> None:
+    async def pass_on(self, message: Any) -> bool:
         """Two people who are never here at the same time: what the other one did, once, after she has answered something else."""
         place = getattr(message.guild, "id", 0)
-        if place and message.author.id in self.bot.gnome.at(place)["tell"] and self.bot.focus is None and not play.HEAVY.search(message.content) and await self.bot.is_for_me(message):
+        if place and message.author.id in self.bot.gnome.at(place)["tell"] and not self.is_no_moment(message) and await self.bot.is_for_me(message):
             if news := self.bot.gnome.news(place, message.author.id):
                 await self.bot.reply(message, f"-# 🧙 {news}")
+                return True
+        return False

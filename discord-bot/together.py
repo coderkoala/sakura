@@ -47,6 +47,7 @@ class Together(NewYear, Newsroom, Hideout):
     def __init__(self, anywhere: Any):
         self.anywhere, self.bot = anywhere, anywhere.bot
         self.offered: dict[str, tuple[int, int, str]] = {}  # promises that wait for a yes, and are written nowhere
+        self.counting: set[int] = set()  # servers whose word of the year she is counting right now
         self.writing: defaultdict[int | None, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     # the story

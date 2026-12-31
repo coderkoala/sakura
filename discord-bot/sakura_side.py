@@ -37,6 +37,18 @@ EVENLY = tuple(re.compile(each, re.I | re.S) for each in (rf"\D*\b{_PEOPLE}\b\D*
 NOT_EVENLY = re.compile(r"\b(?:each (?:paid|costs?|ate|had|ordered)|costs? \S+ each|except|without|nothing|discount|tips?|already|only|another|more|percent)\b|%", re.I)
 
 
+def pronoun_hint(text: str, before: str, known: list[str]) -> str:
+    """A line for the model when somebody is named and nobody has said "he" or "she". Sakura finds names in her own way, and the bot knows who is here, also as "mina got a job". Empty without Sakura."""
+    try:
+        from sakura.said import pronoun_unsaid
+    except ImportError:
+        return ""
+    here = [name for name in dict.fromkeys(known) if re.search(rf"\b{re.escape(name)}\b", f"{text}", re.I)]
+    about = "\n".join(line for line in before.splitlines() if any(re.search(rf"\b{re.escape(name)}\b", line, re.I) for name in here)) if here else before
+    said = f"{text}\n{''.join(f'tell {name.capitalize()}. ' for name in here)}"
+    return str(pronoun_unsaid(said, about))
+
+
 def evenly(question: str) -> tuple[int, str] | None:
     """How many people share how much: "we are 7 people and it cost 2450, how much each?" """
     found = None if NOT_EVENLY.search(question) else next((said for each in EVENLY if (said := each.fullmatch(question))), None)

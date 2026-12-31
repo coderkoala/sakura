@@ -261,7 +261,7 @@ class Alarms:
         if not re.search(r"\d|\b(?:in|at|on|after|before|next|this|tonight|tomorrow|morning|evening|noon|week|month)\b", rest, re.I):
             return None
         rules = f"{days(now)} It is {now:%H:%M}. The user wants a reminder. Write one line: YYYY-MM-DD HH:MM | what to remind them of, in their words. If they name no time, write NONE."
-        match = re.search(r"(\d{4}-\d\d-\d\d \d\d:\d\d) *\| *(.+)", await self.ask_model([], rest, rules))
+        match = re.search(r"(\d{4}-\d\d-\d\d \d\d:\d\d) *\| *(.+)", await self.ask_model([], rest, rules, people=False))
         try:
             at = datetime.strptime(match[1], "%Y-%m-%d %H:%M") if match else now
         except ValueError:

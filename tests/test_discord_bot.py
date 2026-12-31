@@ -53,6 +53,7 @@ things = load("things")
 garden = load("garden")
 post = load("post")
 gnome, museum, crosses = load("gnome"), load("museum"), load("crosses")
+holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 sys.modules["sakura_side"], sys.modules["voice"] = load("sakura_side"), load("voice")
 HAS_DISCORD = all(importlib.util.find_spec(name) for name in ("discord", "aiohttp", "dotenv"))
@@ -249,7 +250,7 @@ class BotTests(Here):
 
         self.bot.get_user = lambda who: SimpleNamespace(send=told)
 
-        async def model(before, question, persona, think=0):
+        async def model(before, question, persona, think=0, people=True):
             self.asked.append(([each["content"] for each in before], question, persona))
             if isinstance(self.says, Exception):
                 raise self.says
@@ -1286,16 +1287,113 @@ class BotTests(Here):
     def test_a_model_that_sleeps(self):
         self.knows("Tea is a drink.")
 
-        async def slow(*_):
+        async def slow(*_, **_more):
             await asyncio.sleep(0.05)
             return "Tea."
 
         self.bot.ask_model = slow
         with mock.patch.object(self.talking, "SAYS_WAIT", 0.01):
-            said = self.say("what is tea?", FRIEND)
-        self.assertEqual((len(said), "One moment" in said[0], said[1]), (2, True, "Tea."))
+            for who in (FRIEND, OWNER):
+                self.assertEqual(self.waits_for("what is tea?", who), [("said", True), ("edited", "Tea.")])
+            self.assertEqual(self.waits_for("what is tea?", FRIEND, gone=True)[-1], ("reply", "Tea."), "somebody has deleted the line")
+            self.bot.ask_model = mock.AsyncMock(side_effect=self.module.ModelError("away"))
+            self.assertEqual(self.waits_for("what is tea?", FRIEND)[0][0], "reply", "quick, so there is no line")
         with mock.patch.object(sys.modules["anywhere"], "GAMES_WAIT", 0.01):
             self.assertEqual(asyncio.run(self.bot.anywhere.quick("rules", "text"))[0], "")
+
+    def waits_for(self, text, who, gone=False):
+        """What happens in the channel, one after the other."""
+        seen, error = [], self.module.discord.NotFound(SimpleNamespace(status=404, reason="x"), "x")
+
+        async def edit(content=None, **_more):
+            if gone:
+                raise error
+            seen.append(("edited", content))
+
+        async def send(words=None, **_more):
+            seen.append(("said", words in (*self.talking.MOMENT, *self.talking.MOMENT_PLAIN)))
+            return SimpleNamespace(edit=edit, delete=mock.AsyncMock(side_effect=lambda: seen.append(("deleted", ""))))
+
+        async def reply(words=None, **_more):
+            seen.append(("reply", words))
+
+        place = SimpleNamespace(id=5, send=send, typing=self.nothing_happens)
+        author = SimpleNamespace(id=who, bot=False, display_name="n", name="n")
+        asyncio.run(self.bot.on_message(SimpleNamespace(author=author, webhook_id=None, content=text, guild=None, mentions=[], reference=None, channel=place, reply=reply, id=77, attachments=[])))
+        self.assertEqual(self.bot.lines, {})
+        return seen
+
+    def test_a_question_to_the_owner_stands_last(self):
+        side, seen = sys.modules["sakura_side"], []
+
+        def ask(_conversation, _text, _aloud, approve, _refuse):
+            time.sleep(0.05)
+            said = approve("Draw a hill")
+            time.sleep(0.05)
+            return side.Said("Drawn." if said else "")
+
+        async def yes(_message, card):
+            seen.append(card)
+            return True
+
+        self.connected(ask)
+        self.bot.ask_owner = yes
+        with mock.patch.object(self.talking, "SAYS_WAIT", 0.01):
+            self.assertEqual(self.waits_for("draw a hill", OWNER), [("said", True), ("deleted", ""), ("said", True), ("edited", "Drawn.")])
+        self.assertEqual(seen, ["Draw a hill"])
+
+    def test_no_he_or_she_from_a_name(self):
+        self.bot.day.add(time.time(), 5, "x", {FRIEND: "Mina"}, "")
+        for text in ("mina got a job, say something nice", "Kai: what do you think of Mina?", "Priya is coming to dinner"):
+            self.assertIn('"they"', self.bot.nobody_guessed(text, []), text)
+        for text in ("Mina: what is tea?", "what is tea?", "mina got a job, is she happy?", "Mineral water"):
+            self.assertEqual(self.bot.nobody_guessed(text, []), text)
+        self.assertEqual(self.bot.nobody_guessed("what does mina like?", [{"role": "user", "content": "Kai: mina lost her keys"}]), "what does mina like?", "somebody has said it")
+        self.assertIn('"they"', self.bot.nobody_guessed("what does mina like?", [{"role": "user", "content": "Kai: my dad is here"}]), "that was about somebody else")
+        self.assertTrue(self.bot.nobody_guessed("Mina: hello\nKai: mina, come in", []).endswith("come in"), "it stands before a whole conversation")
+        self.assertEqual(self.bot.without_the_hint("- Mina cannot come.\n- Their pronouns are not known."), "- Mina cannot come.")
+        with mock.patch.dict(sys.modules, {"sakura.said": None}):
+            self.assertEqual(self.bot.nobody_guessed("mina got a job", []), "mina got a job")
+
+    def test_the_weeks_after_new_year(self):
+        guild, kept = SimpleNamespace(id=9), self.bot.january
+        self.january(datetime(2027, 1, 2, 18))
+        self.bot.ask_model = mock.AsyncMock(return_value="Slowly does it.")
+        kept.give(9, FRIEND, "Mina", "Tea")
+        kept.promise(9, FRIEND, "call grandma", time.time())
+        self.assertNotIn("in Praia", self.say("Sakura, how long until new year", FRIEND, guild=guild)[0])
+        self.assertIn("hardly unpacked", self.say("Sakura, how long until new year", FRIEND, guild=guild)[0])
+        self.assertEqual(len(self.say("Sakura, hello", FRIEND, guild=guild)), 1, "the list is open")
+        self.january(datetime(2027, 1, 13, 18))
+        self.assertNotIn("year:show", str(self.bot.can(9).to_components()))
+        self.assertEqual(len(self.say("Sakura, my cat died", FRIEND, guild=guild)), 1, "her small matters can wait")
+        self.assertEqual(len(self.say("Sakura, thanks", FRIEND, guild=guild)), 1)
+        self.bot.lately.clear()
+        said = self.say("Sakura, hello", FRIEND, guild=guild)
+        self.assertIn("small promise", said[1])
+        self.assertEqual(len(said), 2, "one thing at a time")
+        said = self.say("Sakura, hello", FRIEND, guild=guild)
+        self.assertIn("our word for 2027: **tea**", said[1].lower())
+        self.assertEqual(len(self.say("Sakura, hello", FRIEND, guild=guild)), 1, "once")
+        self.assertIn(self.say("Sakura, happy new year", OWNER, guild=guild)[0], [each.format(who="name1", day="13th") for each in year.LATE])
+        self.bot.january = january.January(kept.path)
+        self.assertEqual(len(self.say("Sakura, hello", FRIEND, guild=guild)), 1, "also after a restart")
+        self.assertNotIn("From January", str(self.bot.anywhere.together.headlines(9, 5, {})))
+        self.january(datetime(2027, 3, 3, 18))
+        self.assertIn("From January", str(self.bot.anywhere.together.headlines(9, 5, {})))
+        self.january(datetime(2027, 3, 10, 18))
+        self.assertNotIn("From January", str(self.bot.anywhere.together.headlines(9, 5, {})))
+        self.assertIn("Say it again on 31 December", self.say("Sakura, happy new year", FRIEND, guild=guild)[0])
+
+    def test_a_holiday_for_every_day(self):
+        said = self.say("Sakura, what are we celebrating today?", FRIEND, guild=9)[0]
+        self.assertEqual(said, self.say("Sakura what holiday is it", OWNER, guild=9)[0])
+        days = {holidays.today(datetime.fromordinal(740000 + each).date()) for each in range(400)}
+        self.assertEqual(len(days), 400)
+        for text in ("what are we celebrating", "is there anything to celebrate?", "what's there to celebrate today"):
+            self.assertTrue(holidays.ASKED.fullmatch(text), text)
+        for text in ("what is a holiday", "what did we celebrate at christmas", "holiday in spain"):
+            self.assertFalse(holidays.ASKED.fullmatch(text), text)
 
     def test_the_same_ring_only_counts_once(self):
         now, went = datetime.now(), []
@@ -1461,7 +1559,7 @@ class BotTests(Here):
         self.assertIn("one of the others", self.pressed("word:vote", values=[str(FRIEND)])[0])
         self.assertIn("**Courage** (name", self.pressed("word:vote", values=[str(OTHER)])[1])
 
-        async def model(_before, question, _rules, _think=0):
+        async def model(_before, question, _rules, _think=0, **_more):
             asked.append(question)
             return "Courage is tea for the knees."
 
@@ -1525,7 +1623,7 @@ class BotTests(Here):
     def newspaper(self, text="Sakura, the newspaper", who=OWNER, channel=5, answer="WEATHER: Soft rain with a chance of cake.\nADVERT: Second-hand clouds, lightly rained in."):
         self.papers, self.weathers = [], getattr(self, "weathers", [])
 
-        async def model(before, question, persona, think=0):
+        async def model(before, question, persona, think=0, people=True):
             self.weathers.append(question)
             return answer
 

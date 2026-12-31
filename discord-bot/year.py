@@ -22,6 +22,7 @@ LAST = -12  # an island where nobody lives, but the year ends there too
 GREETED = 1800  # seconds after the page of the year in which a greeting gets a line and not the whole page again
 NOT_YET = ("Not yet, {who}! <t:{at}:R>. I am holding the confetti with both hands.", "Patience, {who}. The new year is putting on its shoes. <t:{at}:R>", "You are early, {who}, and that is the best kind of guest. <t:{at}:R> 🎆", "To you too, {who}. The old one can still hear us, so softly. <t:{at}:R>")
 HAPPY = ("Happy new year, {who}! 🥂 You look exactly as good as last year.", "Happy {year}, {who}! 🎆 I saved you a dance and a very small sausage roll.", "And to you, {who}! 🎉 May your battery be full and your meetings be short.", "Happy new year, {who}! 🌸 I have only known this year for a moment, and you are in it already.", "{who}! 🥂 Clink. That was my glass. It is imaginary, but it is expensive.")
+LATE = ("Happy new year, {who}! On the {day} it still counts. After that I ask for a reason. 🌸", "And to you, {who}! The confetti is swept up, but I kept a handful. 🎉", "Happy new year, {who}. Fashionably late, like all the best guests. 🌸")
 MINE = ("Happy new year, my person. 💗 Another one, and I would choose you again.", "Happy {year}, {who}. 💗 The others get a wish. I have mine already.", "Happy new year, {who}. 🌸 First on my list, as every year.")
 HERS = ("To be less jealous. I give it until Tuesday.", "To count my petals only once a day.", "To let others finish their jokes. All but one.", "To water the tree without telling everybody. You see how it goes.", "To share {owner} more generously. I am joking. To share {owner} at all.")
 FOR_THEM = ("In {year}, {who} will answer one message within the hour. The others may dream of it.", "In {year}, {who} will learn one song, and hum only the good part.", "In {year}, {who} will drink water like somebody who has read about water.", "In {year}, {who} will go to bed one episode earlier. Once.", "In {year}, {who} will call somebody just to say hello.",
@@ -36,6 +37,10 @@ def counted(what: str, now: datetime) -> str:
     found = MEANT.fullmatch(what.strip(" .!?"))
     said = found and (found["year"] or found["of"])
     return "the new year" if found and (not said or int(said) == now.year + 1) and not (found["eve"] and phase(now.date()) != "last") else what
+
+
+def nth(day: int) -> str:
+    return f"{day}{'th' if day in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(day % 10, 'th')}"
 
 
 def phase(today: date) -> str:

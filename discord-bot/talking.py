@@ -28,7 +28,9 @@ from widgets import NOBODY
 log = logging.getLogger("bot")
 GIPHY = "https://api.giphy.com/v1/gifs/search"
 MODEL_LOADS = 90.0  # seconds; after a long pause or a restart the model server says that it is loading
-SAYS_WAIT = 12.0  # seconds until a friend hears that it takes longer
+SAYS_WAIT = 8.0  # seconds until she says that it takes longer
+MOMENT = ("One moment, I am still writing. It gets better towards the end. ✍️", "One moment, I am thinking with all my petals. 🌸", "One moment, I am arguing with a comma, and it is winning. ✍️", "One moment. Good things take a while, and I am making one. ⏳", "One moment, I have ink up to the elbows. ✍️")
+MOMENT_PLAIN = ("One moment, I am here.", "One moment. I am taking my time for this.")
 MOST_SOUND = 20_000_000  # bytes of a voice message
 IF_ONLY = re.compile(r"\W*(?:(?:and|or|but|so) )?(?:what )?(?:if|with|when)(?: we are| there are| it is|'s)?(?: only| just)? (?P<people>\d{1,2})(?: of us| people| friends| persons)*(?: pay| share| split(?: it)?| come| are here)?\W*", re.I)
 ASKS = re.compile(r"\?\s*$|^(?:what|who|whose|when|where|why|how|which|is|are|was|were|do|does|did|can|could|tell me about|explain|define|look up|search)\b", re.I)
@@ -59,6 +61,37 @@ PRIVATE = re.compile(  # what the owner asks in a server, and only the owner may
     r"|^(?:please )?(?:(?:take|make|add|save) a note|note(?: down)?|write down)(?: that\b|:)|\bwhat (?:was|is) the (?:[\w'-]+ ){0,4}(?:password|pin|door code)\b"
     r"|\bservers?\b.*\b(?:reachable|online|offline|up|down|alive|running)\b|\bping (?:my|the)\b|^(?:please )?(?:(?:put|move|push|shift) (?:the|my) .+ (?:off|back|to|by|until)|(?:cancel|postpone|reschedule) (?:the|my) \w+)\b", re.I | re.S)
 ALONE = ("That one is for you alone. I wrote it to you. 💌", "Not in front of everybody. Look into our direct messages. 💌", "I whispered it to you, in our direct messages. 💌")
+
+
+class Waiting:
+    """One short line when an answer takes long. The answer takes its place, so it does not stay."""
+
+    def __init__(self, send: Callable[[str], Any], lines: tuple[str, ...]):
+        self.send, self.lines = send, lines
+        self.sending = False
+        self.task = asyncio.create_task(self.later())
+
+    async def later(self) -> Any:
+        await asyncio.sleep(SAYS_WAIT)
+        self.sending = True  # from here on it is not broken off, or nobody would know of the line
+        try:
+            return await self.send(play.pick(self.lines))
+        except discord.HTTPException:
+            return None
+
+    async def end(self) -> Any:
+        """The line, when it was said."""
+        if not self.sending:
+            self.task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            return await self.task
+        return None
+
+    async def gone(self) -> None:
+        """No answer takes its place."""
+        if (line := await self.end()) is not None:
+            with contextlib.suppress(discord.HTTPException):
+                await line.delete()
 
 
 class Talking:
@@ -94,18 +127,25 @@ class Talking:
         async with message.channel.typing(), self.turns[message.channel.id]:  # one after the other, or the answers get mixed up; who waits sees that she has heard them
             if not self.allowlist.allows(message.author.id):  # revoked while waiting
                 return
-            gif, files = "", []
+            gif, files, line = "", [], None
             try:
                 if mine and not question and (heard := await self.listen(message)):
                     await message.channel.send(pieces(f"🎙️ I heard: {heard}")[0])
                     aloud, question = True, heard  # who speaks wants to hear
                 if question:
-                    soon = None if mine else asyncio.create_task(self.patience(message))
+                    key = message.channel.id, message.author.id
+                    plain = key in self.lately.sad or feelings.is_sad(question) or feelings.is_serious(question)
+                    self.lines[message.channel.id] = Waiting(message.channel.send, MOMENT_PLAIN if plain else MOMENT)
                     try:
                         answer, gif, files = await self.answer(message, question, mine, aloud)
-                    finally:
-                        if soon:
-                            soon.cancel()
+                    except BaseException:
+                        await self.lines.pop(message.channel.id).gone()
+                        raise
+                    waited = self.lines.pop(message.channel.id)
+                    if answer and not aloud:
+                        line = await waited.end()
+                    else:
+                        await waited.gone()
                     if called and not (mine and self.places.has("assistant", message.channel.id)):
                         self.saw_talk((message.guild, message.channel.id), message.author, question, answer)
                 elif aloud and message.channel.id in self.last:
@@ -126,34 +166,46 @@ class Talking:
                 log.warning("No answer from the language model: %s", exc)
                 await self.reply(message, "The language model does not answer right now. Try again in a while." if mine else "My head does not answer right now. Try again in a few minutes.")
                 return
-            await self.hand_over(message, answer)
+            await self.hand_over(message, answer, line)
             if gif:
                 await (message.channel.send(gif) if answer else self.reply(message, gif))
             for each in files:
                 await message.channel.send(file=discord.File(each))
 
-    async def hand_over(self, message: discord.Message, answer: str) -> None:
-        """An answer of any length. A long program comes as a file, or in pieces where files are not allowed."""
+    async def hand_over(self, message: discord.Message, answer: str, line: Any = None) -> None:
+        """An answer of any length. A long program comes as a file, or in pieces where files are not allowed. `line`: what she said while they waited, and the answer takes its place."""
         answer = without_tables(answer)
         short, files = papers(answer)
         first, *others = pieces(short) or [""]
         if files:
+            made = [discord.File(io.BytesIO(code.encode()), name) for name, code in files]
             try:
-                await self.reply(message, first, files=[discord.File(io.BytesIO(code.encode()), name) for name, code in files])
+                if line is not None:
+                    await line.edit(content=first, attachments=made)
+                else:
+                    await self.reply(message, first, files=made)
             except (discord.Forbidden, discord.HTTPException) as exc:
                 log.info("No file here (%s), so the code comes in pieces", exc)
                 first, *others = pieces(answer)
                 files = []
         if first and not files:
-            await self.reply(message, first)
+            try:
+                if line is None:
+                    raise LookupError
+                await line.edit(content=first)
+            except (LookupError, discord.HTTPException):  # there is no line, or somebody has deleted it
+                await self.reply(message, first)
         for piece in others:
             await message.channel.send(piece)
 
-    async def patience(self, message: discord.Message) -> None:
-        """A friend waits for a model that is waking up. After a while she says so, once."""
-        await asyncio.sleep(SAYS_WAIT)
-        with contextlib.suppress(discord.HTTPException):
-            await message.channel.send("One moment, my head is still warming up. ⏳")
+    async def ask_after_the_line(self, message: discord.Message, ask: Callable[[str], Any], card: str) -> Any:
+        """A question to the owner stands last, so the line goes first. What comes after a yes can take long again."""
+        if waited := self.lines.get(message.channel.id):
+            await waited.gone()
+        said = await ask(card)
+        if waited:
+            self.lines[message.channel.id] = Waiting(message.channel.send, waited.lines)
+        return said
 
     async def reply(self, message: discord.Message, text: str, **more: Any) -> None:
         """An answer under the message, or simply in the channel when that message was deleted meanwhile."""
@@ -215,7 +267,7 @@ class Talking:
             gif = await self.find_gif(words)
             return "" if gif else "I found no GIF for that." if self.settings.giphy_key else "For GIFs I need a GIPHY_API_KEY in .env.", gif, []
         if mine and self.has_all_of_her(message):
-            said = await self.assist_with(message.channel.id, question, aloud, lambda card: self.ask_owner(message, card), lambda card: self.tell_owner(message, card))
+            said = await self.assist_with(message.channel.id, question, aloud, lambda card: self.ask_after_the_line(message, lambda each: self.ask_owner(message, each), card), lambda card: self.tell_owner(message, card))
             return said.text, "", said.pictures  # no GIF by herself: its words could tell GIPHY about the owner's day
         return *await self.talk(message, question, mine), []
 
@@ -310,7 +362,7 @@ class Talking:
         if message.guild is not None and play.RECAP.fullmatch(question):
             return self.recap(conversation), ""
         foreign = not mine and play.is_foreign(question)
-        english = await self.ask_model([], question, TRANSLATE, 0) or question if foreign else question
+        english = await self.ask_model([], question, TRANSLATE, 0, people=False) or question if foreign else question
         if foreign and (said := self.at_once(message.author, english, channel=conversation)):  # what is heavy is heavy in every language
             return said, ""
         broken = not mine and bool(play.REPAIRS.search(english)) and not play.FEELS.search(english)
@@ -459,9 +511,26 @@ class Talking:
             log.warning("No GIF: %s", type(exc).__name__)  # the message itself could hold the key
             return ""
 
-    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str, think: int = THINKS) -> str:
-        """One answer. An empty one is asked for once more: some models think until there is no room left for the answer."""
-        wanted = request_for(self.settings, persona, before, question)
+    def nobody_guessed(self, question: str, before: list[dict[str, str]]) -> str:
+        """The question with a line beside it when the model could guess a he or a she from a name. Among the general rules it had no effect."""
+        speaker = re.match(r"([^:\n]{1,40}): ", question)
+        told = [each["content"] for each in before if each["role"] == "user"]
+        names = [*(name for each in self.day.seen for name in each[3].values()), *(found[1] for each in told if (found := re.match(r"([^:\n]{1,40}): ", each)))]
+        text = question[speaker.end():] if speaker else question
+        hint = sakura_side.pronoun_hint(text, "\n".join(told), names)
+        if not hint:
+            return question
+        return f"{hint}\n\n{question}" if "\n" in text else f"{question}\n\n{hint}"  # below a whole conversation it was taken for a part of it
+
+    @staticmethod
+    def without_the_hint(answer: str) -> str:
+        """Now and then the model speaks of the line that it was given."""
+        return re.sub(r"[^\n.!?]*\bpronouns?\b[^\n.!?]*[.!?]?", "", answer, flags=re.I).lstrip().rstrip(" \n-") or answer
+
+    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str, think: int = THINKS, people: bool = True) -> str:
+        """One answer. An empty one is asked for once more: some models think until there is no room left for the answer. `people`: the answer may speak of somebody."""
+        asked = self.nobody_guessed(question, before) if people else question
+        wanted = request_for(self.settings, persona, before, asked)
         for _try in range(2):
             status, body = await self.post_to_model({**wanted, **(thinks_for(self.settings, think) if self.limits else {})})
             if status == 400 and self.limits:  # another server than Sakura's, which knows no such limit
@@ -474,7 +543,7 @@ class Talking:
             except ValueError as exc:
                 raise ModelError("what came is no JSON") from exc
             if answer:
-                return answer
+                return self.without_the_hint(answer) if asked != question else answer
         raise ModelError("the answer was empty. If the model thinks aloud, raise LLM_MAX_TOKENS")
 
     async def post_to_model(self, wanted: dict[str, Any]) -> tuple[int, str]:

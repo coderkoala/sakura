@@ -82,6 +82,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | "Sakura, where is the gnome?" | Bertil, a garden gnome. One of you hides him in one of nine places, with a note. The others have one look a day, on Tuesdays two, and learn how many steps away he is. Whoever finds him hides him next. With every find his name and his story grow. Made for two people who are never here at the same time: she tells each of you once what the other did |
 | "Sakura, my excuse: the bus was a swan", "Sakura, the excuse museum" | She hangs it up with a plate beside it, three a day from one person. A visit shows the newest and two others. What is a real reason, such as an illness, she does not hang |
 | "Sakura, noughts and crosses" | For two, without a clock. Each has three signs on the board, and with the fourth the oldest falls off, so there is no draw |
+| "Sakura, what are we celebrating today?" | A holiday that is in no calendar, with its custom and its greeting: another one each day, and the same for everybody |
 | `/duel @friend` | One silly task, one line each, and she judges. She is not neutral |
 | `/story` | A story line by line, with her twists. Only you can end it (`end:True`), and then have a cover drawn |
 | "Sakura, twenty questions" | She thinks of a thing and answers yes or no. "We give up" ends it |
@@ -89,7 +90,7 @@ They say her name, tag her, reply to her or write to her directly. `/help` shows
 | `/title` | "Cardiologist of the Deep", for what somebody did in the last day. Friends get one a week |
 | `/capsule opens:in 30 days` | You bury it, everybody puts a line in, and she opens it there on the day |
 | "Sakura, the newspaper" | The Petal Post, weekly: headlines from the games, and lines that friends hand in. You can strike a line before it is printed |
-| "Sakura, happy new year" | On 31 December she burns what shall stay behind. In the first week of January there are wishes, a small promise that she asks about once, and a word for the year |
+| "Sakura, happy new year" | On 31 December she burns what shall stay behind. In the first week of January there are wishes, a small promise that she asks about once, and a word for the year. After that week she counts, says the word once, and later it stands only in the first newspaper of a month |
 | `/countdown`, "how long until midnight?" | Everybody sees their own clock |
 | `/scores`, "what did we do today?" | Who won what, and her notes of the last day |
 | `/roll`, `/ask8` | Dice, and an eight ball |
