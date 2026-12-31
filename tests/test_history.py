@@ -119,7 +119,7 @@ class HistoryCase(unittest.TestCase):
             self.app.captures.insert_expense_normalized({"capture_id": None, "amount": amount, "currency": "NPR", "note": "x", "spent_on": on, "source": "cli",
                                                          "created_at": datetime.now(timezone.utc).isoformat()})
         said = str(answer_now(self.app, "how was my month"))
-        for part in ("Finished: 1 (before: 0)", "Paint", "0.30 NPR (before: 5.00)", "1.5 h (before: 1.0 h)", "Mood: 4.5 (before: 2)", "Walk on 2 of 26 days", "ask for help"):
+        for part in ("Finished: 1 (before: 0)", "Paint", "0.30 NPR (before: 5.00 NPR)", "1.5 h (before: 1.0 h)", "Mood: 4.5 (before: 2)", "Walk on 2 of 26 days", "ask for help"):
             self.assertIn(part, said)
 
     def test_the_highlights_of_a_year(self):

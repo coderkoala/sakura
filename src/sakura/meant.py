@@ -50,6 +50,8 @@ TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for patt
     (r"\b(?:photos?|pictures?)\b.*\b(?:small(?:er)?|shrink|resize|compress(?:ed)?|\d{3,4} pixels)\b|\b(?:shrink|resize|compress|small(?:er)?)\b.*\b(?:photos?|pictures?)\b", ("media.smaller", "media.photos")),
     (r"\b(?:photos?|pictures?|images?|films?|movies?|songs?|music)\b.*\b(?:from|in|out of) (?:my |the )?downloads?\b.*\b(?:belong|away|move|sort|put)\b|\b(?:put|move|sort|file)\b.*\b(?:photos?|pictures?|images?|films?|movies?|songs?|music)\b.*\bdownloads?\b", ("media.shelve",)),
     (r"\b(?:doubles?|duplicates?|twice)\b.*\b(?:photos?|pictures?|files?|images?|songs?)\b|\b(?:photos?|pictures?|files?|images?|songs?)\b.*\b(?:doubles?|duplicates?|twice)\b", ("files.duplicates",)),
+    (r"\brename\b.*\b(?:photos|pictures|files|scans|images|all|them|videos|songs|documents)\b", ("files.rename_all", "media.photos")),
+    (r"\b(?:cut|trim|shorten|crop)\b.*\b(?:seconds?|minutes?|clip|video|film|recording|\d:\d\d|\w+\.(?:mp[34]|mkv|mov|webm|wav|ogg|m4a))\b", ("media.cut",)),
     (r"\bplay ?lists?\b", ("player.playlist", "player.songs")),
     (r"\b(?:which|what|how many|list|show)\b.*\b(?:songs?|music|albums?|singers?|bands?)\b.*\b(?:have|by|from|of|mine|my|there)\b|\bhow long is (?:the |my )?(?:song|album|track)\b|\bwho (?:sings|sang)\b", ("player.songs",)),
     (r"\b(?:photos?|pictures?)\b.*\b(?:from|in|of|at|with|taken|last|on)\b.*\w|\b(?:photo )?album\b.*\b(?:photos?|pictures?|trip|from|of)\b|\bhow many (?:photos|pictures)\b", ("media.photos", "media.album")),

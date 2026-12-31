@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .amounts import money
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import local_day
@@ -287,6 +288,8 @@ def highlights(ctx: Any, first: date, last: date, whole: bool = True) -> list[st
         if len(done) > 1 and done.most_common(1)[0][1] >= 3:
             best, times = done.most_common(1)[0]
             out.append(f"Most finished in {month(best)}: {times} things")
+        if len(journal) == 1:
+            out.append(f"In the journal: “{_one(journal[0][2], 120)}” ({date.fromisoformat(journal[0][0]):%-d %B})")
         if len(journal) > 1:
             journal.sort()
             out += [f"The journal began with “{_one(journal[0][2], 120)}” ({date.fromisoformat(journal[0][0]):%-d %B})", f"and its latest line is “{_one(journal[-1][2], 120)}” ({date.fromisoformat(journal[-1][0]):%-d %B})"]
@@ -408,7 +411,7 @@ def period_lines(output: dict[str, Any]) -> list[str]:
     if now["in_time"] + now["late"]:
         lines.append(f"Promises with a date: {now['in_time']} in time, {now['late']} late")
     if now["spent"]:
-        lines.append("Spent: " + ", ".join(f"{value} {name}" + (f" (before: {before['spent'][name]})" if name in before["spent"] else "") for name, value in now["spent"].items()))
+        lines.append("Spent: " + ", ".join(money(Decimal(value), name) + (f" (before: {money(Decimal(before['spent'][name]), name)})" if name in before["spent"] else "") for name, value in now["spent"].items()))
     if now["minutes_worked"]:
         earlier = "" if output.get("nothing_before") else f" (before: {before['minutes_worked'] / 60:.1f} h)"
         lines.append(f"Worked: {now['minutes_worked'] / 60:.1f} h{earlier}: " + ", ".join(f"{name} {minutes / 60:.1f} h" for name, minutes in list(output["worked_on"].items())[:5]))

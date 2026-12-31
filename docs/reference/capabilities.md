@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 291 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 293 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -153,6 +153,7 @@ An argument with `*` is needed.
 | `files.read` | Read what a document says, to answer about it or sum it up: text, PDF, Word, EPUB, spreadsheet. A long one comes in parts. For one question about a long one give `find`: only the passages with these words come. It also counts the words. | `path`\*, `part`, `find` | read | no |
 | `files.recent` | The newest files in the owner's Downloads, Desktop, Documents or Pictures folder: "the pdf I downloaded yesterday". Names and times only. | `folder`, `ending`, `words`, `days` | read | no |
 | `files.rename` | Give a file or folder another name in the same folder. Nothing is overwritten. | `path`\*, `name`\* | modify | model |
+| `files.rename_all` | Give many files in one folder new names by a pattern, with one yes for all: photos by their day, scans with a number. Nothing is overwritten. | `folder`\*, `name`\*, `only`, `since`, `until` | modify | always |
 | `files.search` | Search files on this computer by extension, size, name and depth, and folders by name. | `root`, `extensions`, `min_size`, `name_contains`, `max_depth`, `limit` | read | no |
 | `files.size` | How big a file or a folder is. | `path`\* | read | no |
 | `files.stop_printing` | Take back what waits for the printer and is not on paper yet. |  | modify | model |
@@ -243,6 +244,7 @@ An argument with `*` is needed.
 | --- | --- | --- | --- | --- |
 | `media.album` | Make an album of the user's own photos: a page to look at or give away, with smaller copies that do not say where they were taken. The originals stay. | `title`\*, `place`, `since`, `until`, `person`, `folder` | modify | model |
 | `media.convert` | Convert audio, video or image files with ffmpeg. | `input`\*, `format`\*, `output`, `force` | modify | model |
+| `media.cut` | Cut a part out of a film or a recording, as a new file beside it: "without the first 10 seconds", "from 1:20 to 2:05". The original stays. | `path`\*, `start`, `end` | modify | model |
 | `media.person` | The photos in which a person is seen, by a name that the owner gave to a face. It knows faces only, not what else is in a photo. | `person`\* | read | no |
 | `media.photos` | The user's own photos by day, place and person: "the photos from Pokhara in March", "when was I at the lake". It knows when and where they were taken, not what is in them. | `place`, `since`, `until`, `person`, `folder` | read | no |
 | `media.shelve` | Move finished downloads into the owner's libraries: photos into Pictures by month, films and series with subtitles into Videos, songs into Music. | `source` | modify | always |

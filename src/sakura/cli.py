@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -729,6 +730,8 @@ def _open_app(config_path: str | None, session_name: str | None = None) -> Sakur
 
 def main(argv: list[str] | None = None) -> int:
     raw_argv = complete(list(sys.argv[1:] if argv is None else argv))
+    if len(raw_argv) == 1 and re.search(r"\S\s+\S", raw_argv[0]) and not raw_argv[0].startswith(("-", "?")):  # sakura "what time is it": no command has a space in it
+        raw_argv = ["?", raw_argv[0]]
     if which := asks_for_help(raw_argv):
         print_help(build_parser(), which)
         return 0

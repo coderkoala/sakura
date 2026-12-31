@@ -54,6 +54,8 @@ ASKED = {
     "files.write": {"path": "~/Documents/list.txt", "text": "milk"},
     "files.edit": {"path": "~/Documents/plan.md", "old": "milk", "new": "tea"},
     "files.folder": {"path": "~/Documents/trips"},
+    "files.rename_all": {"folder": "~/Documents", "name": "DAY NUMBER"},
+    "media.cut": {"path": "~/Downloads/song.wav", "start": "3"},
     "files.rename": {"path": "~/Documents/a.txt", "name": "b.txt"},
     "files.unpack": {"path": "~/Downloads/old.zip"},
     "focus.loud": {},
@@ -262,7 +264,7 @@ class CardTests(LibraryCase):
         for tool, args in ASKED.items():
             if tool in ("media.album", "media.smaller") and not shutil.which("ffmpeg") or tool.startswith("pdf.") and not shutil.which("pdfunite") or tool == "files.to_pdf" and not (shutil.which("soffice") and shutil.which("bwrap")):
                 continue
-            with self.subTest(tool), mock.patch("sakura.paint.missing", return_value=""):
+            with self.subTest(tool), mock.patch("sakura.paint.missing", return_value=""), mock.patch("sakura.batches._length", return_value=60.0):
                 self.cards(tool, json.loads(json.dumps(args).replace("~", str(self.home)).replace("UID", self.uid)))
 
     def test_files_are_named_in_their_order(self):

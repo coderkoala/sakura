@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "Rename my Christmas photos so that the name says the day": one yes for all of them, with every new name to look at before, and undo gives all the old ones back (`files.rename_all`). It asked once for each photo.
+- "Cut the first 3 seconds from clip.mp4", "only the part from 1:20 to 2:05": a new film or recording beside the old one (`media.cut`).
+- `sakura "what is 12 * 7?"` answers like `?` does: a sentence in quotes is a question, not a wrong command.
 - Fewer wrong tools: words such as "good", "old" or "write" no longer choose one by themselves. "What makes a good friend?" brought up the tool that deletes a contact.
 - When files of the language model are missing, the message names the folder once and the files in one line.
 - Your music, by what is written in the files: "Which songs do I have by The Lamps?", "How long is that song?" and "Make a playlist with all songs from The Lamps" (`player.songs`, `player.playlist`). Every music player opens the playlist.
