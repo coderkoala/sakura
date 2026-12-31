@@ -80,6 +80,8 @@ def outlook(ctx: Any, today: date, days: int) -> dict[str, Any]:
             while due <= end and number < MOST_DATES:
                 entries.append({"day": due.isoformat(), "title": item["title"], "amount": str(-_amount(item["fields"]["amount"])), "currency": item["fields"].get("currency", "NPR")})
                 number += 1
+                if not item["every"]:  # paid once
+                    break
                 due = step(start, item["every"], number)
     for item in ctx.records.list("owed", today=today):
         if item["next_due"] and item["next_due"] <= end.isoformat() and item["open_amount"] > 0:

@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
 from sakura.capabilities import CapabilityError
+from sakura.money import outlook
 from sakura.jobs import JobError, parse_when
 from sakura.plans import _split, format_step, parse_step
 from tests.support import make_app
@@ -47,7 +49,18 @@ class PlanStepTests(unittest.TestCase):
     def test_a_bill_says_that_it_comes_again(self):
         self.assertIn("again every month", self.preview("records.add", {"kind": "bill", "title": "Water", "due": "2027-01-09"})["effect"])
         self.assertIn("again every 3 months", self.preview("records.add", {"kind": "bill", "title": "Water", "due": "2027-01-09", "every": "3m"})["effect"])
+        self.assertIn("to be paid once", self.preview("records.add", {"kind": "bill", "title": "Electrician", "due": "2027-01-10", "every": "once"})["effect"])
         self.assertNotIn("again", self.preview("records.add", {"kind": "exam", "title": "Biology", "due": "2027-01-20"})["effect"])
+
+    def test_a_bill_that_is_paid_once_is_over_then(self):
+        run = lambda tool, **args: self.app.executor.execute(tool, args, interactive_approver=lambda _payload: True)
+        today = date.today()
+        done = run("records.add", kind="bill", title="Electrician", due=(today + timedelta(days=3)).isoformat(), every="just once", fields='{"amount": 900, "currency": "NPR"}')
+        self.assertEqual((done.status, done.output["item"]["every"]), ("succeeded", ""))
+        ahead = outlook(self.app.executor.context(), today, 90)
+        self.assertEqual([each["title"] for each in ahead["entries"]], ["Electrician"], "once, and not each month")
+        run("records.log", what="Electrician")
+        self.assertIsNone(self.app.records.list("bill")[0]["next_due"])
 
     def test_a_date_among_the_fields_is_the_date(self):
         done = self.app.executor.execute("records.add", {"kind": "bill", "title": "Rent", "fields": json.dumps({"amount": 900, "currency": "NPR", "due": "2027-01-12"})}, actor="user", source="cli")

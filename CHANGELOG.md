@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A bill can be paid once: "Pay the electrician 900 by January 10, just this once". Before, each bill came again every month.
 - The question about a bill says how often it comes again, and answers about records and about undoing are plain sentences.
 - Typed requests for one thing, such as a reminder or an expense, are answered right after the yes, in the tool's own words. Before, that was so only by voice.
 - "Good morning" tells what is on today. Before, a typed one could start a check of the computer.

@@ -607,7 +607,7 @@ class RecordStore:
         cursor = self.db.conn.execute(
             "INSERT INTO records(kind, title, fields_json, due_on, every, closed_at, created_at, updated_at) VALUES(?,?,?,?,?,NULL,?,?)",
             (known.id, title, json.dumps(values, ensure_ascii=False, sort_keys=True), first.isoformat() if first else None,
-             "" if every == "never" else parse_every(every or known.every) if (every or known.every) else "", now, now))
+             "" if ONCE.fullmatch(every or "") else parse_every(every or known.every) if (every or known.every) else "", now, now))
         self.db.conn.commit()
         return self.get(int(cursor.lastrowid), day)
 
@@ -693,7 +693,7 @@ class RecordStore:
         new_due = parse_day(due, day).isoformat() if due else item["due_on"]
         self.db.conn.execute("UPDATE records SET title=?, fields_json=?, due_on=?, every=?, updated_at=? WHERE id=?",
                              (_text(title, "title", MAX_TITLE, required=True, one_line=True) if title is not None else item["title"],
-                              json.dumps(values, ensure_ascii=False, sort_keys=True), new_due, parse_every(every) if every else item["every"], utc_now(), item["id"]))
+                              json.dumps(values, ensure_ascii=False, sort_keys=True), new_due, ("" if ONCE.fullmatch(every) else parse_every(every)) if every else item["every"], utc_now(), item["id"]))
         # A new date starts the count again: what was logged before belongs to the old one.
         if due:
             self.db.conn.execute("UPDATE record_log SET counted = 0 WHERE record_id = ?", (item["id"],))
@@ -983,6 +983,9 @@ def _debt(title: str, fields: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+ONCE = re.compile(r"\s*(?:never|(?:just |only )?once|one[- ]?(?:time|off)|no|none|0)\s*", re.I)
+
+
 def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
     """What a model gives for a new record, in the names and places that are right here. The question for a yes shows the result."""
     try:
@@ -1002,6 +1005,8 @@ def _as_meant(args: dict[str, Any]) -> dict[str, Any]:
         if name not in known and isinstance(fields.get(name), str) and fields[name].strip():
             args = {"every" if name == "every" else "due": fields[name].strip(), **args}
             del fields[name]
+    if ONCE.fullmatch(str(args.get("every") or "")):
+        args = {**args, "every": "never"}
     if kind.id == "owed":
         fields = _debt(str(args["title"]), fields)
     if kind.id == "saving" and not fields.get("amount") and (target := next((fields.pop(name) for name in ("target", "goal", "total") if fields.get(name)), None)):
@@ -1188,6 +1193,8 @@ def how_often(every: str) -> str:
 
 def _again(args: dict[str, Any], kind: Kind) -> str:
     """A bill comes again each month unless something else was said. Nobody read that from "1m"."""
+    if kind.rule == "period" and args.get("every") == "never":
+        return ", to be paid once"
     return f", again {how_often(args.get('every') or kind.every)}" if kind.rule == "period" and (args.get("every") or kind.every) else ""
 
 
@@ -1229,9 +1236,9 @@ def record_capabilities() -> list[Capability]:
             id="records.add", description="Add a bill, habit, medicine or other dated record. A wrong field is answered with the right ones.",
             args={"kind": ArgSpec("str", "which kind. Money that was lent is `owed`; a thing that was lent, such as a drill, is an `item` with fields {\"with\": \"Mina\"}", required=True, choices=tuple(KINDS)), "title": ArgSpec("str", "a short name", required=True, max_length=MAX_TITLE),
                   "fields": ArgSpec("text", 'its fields as JSON, such as {"amount": 1500, "currency": "NPR"}; for owed {"who": "Ram", "direction": "by me" when the owner owes, else "to me", "amount": 300}', max_length=MAX_TEXT, as_json=True),
-                  "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d; for owed only a day that was said for paying back", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y", max_length=20),
+                  "due": ArgSpec("str", "the date it is due, YYYY-MM-DD or tomorrow or +10d; for owed only a day that was said for paying back", max_length=30), "every": ArgSpec("str", "how often: 1d, 2w, 6m, 1y. A bill or subscription comes every month if this is left out: never for one that is paid once, such as a repair or an invoice", max_length=20),
                   "note": ArgSpec("text", "seldom: only what the owner said that no other field holds. Never the request again", max_length=MAX_TEXT)},
-            normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **{**write, "answer_fn": lambda ctx, args, output: "Noted: " + _changed_answer(ctx, args, output) + _again({"every": output["item"]["every"]}, KINDS[output["item"]["kind"]])}),
+            normalize_fn=_as_meant, gathers="fields", preview_fn=_add_preview, run_fn=_add_run, rollback="sakura records delete ID", **{**write, "answer_fn": lambda ctx, args, output: "Noted: " + _changed_answer(ctx, args, output) + _again({"every": output["item"]["every"] or "never"}, KINDS[output["item"]["kind"]])}),
         Capability(
             id="records.log", description="Log that something was done, paid, taken or measured: \"I paid the internet bill\", \"I weigh 71 kg\".",
             args={"what": ArgSpec("str", "the record's title or number, such as Weight; not the whole sentence", required=True, max_length=MAX_TITLE), "value": ArgSpec("str", "a number that belongs to it, or the one step that is done of a checklist or a packing list. For a book the page that is reached, or +20 for twenty pages more", max_length=80),
