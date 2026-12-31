@@ -14,7 +14,11 @@ _CLOSE = r"(?:mum|mom|mother|dad|father|parents?|brother|sister|son|daughter|bab
 SAD = re.compile(
     rf"\b(?:my|our)\b(?: \w+){{0,3}} (?:died|dies|is dying|has died|passed away|is in (?:the )?hospital|left me|dumped me|hates me|is (?:very |really )?(?:ill|sick|angry with me|mad at me))\b|\blost my (?:job|home|{_CLOSE})\b|\b(?:miss|buried) (?:my {_CLOSE}|him|her|them)\b"
     rf"|\bmy\b(?: \w+){{0,3}} (?:surgery|operation|funeral|cancer|biopsy)\b|\bi(?:'?m| am| feel| felt| was|'?ve been)(?: (?!not\b|never\b)\w+){{0,2}} (?:sad|lonely|alone|scared|afraid|heartbroken|depressed|miserable|hopeless|devastated|worthless|anxious|crying|grieving|overwhelmed)\b"
-    r"|\bstop crying\b|\bi(?:'?ve| have)? (?:cried|failed|got fired|was fired)\b|\bi(?:'?ve| have)?(?: had| am having|'?m having)(?: such)? an? (?:\w+ )?(?:terrible|awful|horrible|bad|rough|hard|shitty) (?:day|week|night|time)\b|\b(?:shouted|yelled|screamed|laughed) at me\b|\bbroke up with\b|\bwe broke up\b", re.I)
+    r"|\bstop crying\b|\bi(?:['’]?m)? (?:\w+ )?feel(?:ing)? (?:\w+ )?(?:empty|numb|useless|worthless|like a failure)\b|\bi(?:'?ve| have)? (?:cried|failed|got fired|was fired)\b|\bi(?:'?ve| have)?(?: had| am having|'?m having)(?: such)? an? (?:\w+ )?(?:terrible|awful|horrible|bad|rough|hard|shitty) (?:day|week|night|time)\b|\b(?:shouted|yelled|screamed|laughed) at me\b|\bbroke up with\b|\bwe broke up\b", re.I)
+LOW = re.compile(  # tired, unwell or let down: no sorrow, but no moment for a joke either
+    r"\bi(?:['’]?m| am| feel| felt| was|['’]?ve been)(?: (?!not\b|never\b)\w+){0,3} (?:tired|exhausted|worn out|drained|stressed|burn(?:ed|t) out|unwell|ill|sick|nervous|worried|disappointed|frustrated|guilty|ashamed|homesick)\b"
+    r"|\bi (?:\w+ )?slept (?:\w+ ){0,2}(?:badly|poorly|(?:an|one|two|three|four|[1-4]) hours?)\b|\b(?:can['’]?t|cannot|could(?: not|n['’]?t)|did(?: not|n['’]?t)) (?:\w+ )?sleep\b|\b(?:do not|don['’]?t) (?:even )?want to (?:eat|get up|see anybody|talk to anybody)\b"
+    r"|\bi should have done (?:better|more)\b|\bnot good enough\b|\bsorry for (?:complaining|venting|whining|bothering)\b|\b(?:cancelled|canceled|forgot (?:my birthday|about me)|stood me up)\b|\bi (?:have|['’]?ve got|am getting|think i am getting) a (?:\w+ )?(?:cold|fever|headache|migraine)\b|\bmy (?:\w+ )?(?:head|back|stomach|throat|tooth|neck)(?: really)? hurts\b", re.I)
 LIFTS = re.compile(r"\b(?:lo+l|lmf?ao|rofl|(?:ha){2,}|(?:he){2,}|jokes?|make me laugh|cheer me up|feel(?:ing)? (?:much |a bit |a lot )?better|yay|i (?:passed|won|did it)|good news|just kidding|jk|would you rather|tell me something (?:weird|funny|silly|nice)|i(?:['’]?m| am) (?:so |really )?bored|i finally (?:finished|did|passed|made)|your favou?rite)\b|[😂🤣🎉]", re.I)
 THANKS = re.compile(r"\W*(?:sakura\W+)?(?:many )?(?:thanks|thank you|thx|ty)\b.{0,40}", re.I | re.S)
 NIGHT = re.compile(r"\W*(?:sakura\W+)?(?:good ?night|gn|bye|see you|sleep well|good ?bye)\b.{0,40}", re.I | re.S)
@@ -24,6 +28,7 @@ FOR_THANKS = ("Of course, {who}. Any time.", "You need not thank me, {who}. Come
 FOR_NIGHT = ("Good night, {who}. Be gentle with yourself. 🌸", "Sleep as well as you can, {who}. I am here tomorrow, too.", "Rest now, {who}. Nothing has to be solved tonight.", "Good night, {who}. It was good that you told me. 🌸", "Sleep well, {who}. If the night gets long, I am here.")
 NO_BOOK = "I found nothing about that that I would trust, {who}. I am still here, if you want to talk."
 FOR_FRIEND = "They told you something sad a moment ago, and it still counts. Be plain and gentle, in one or two sentences: no joke, no advice, no question about details."
+FOR_LOW = "They are tired, unwell or let down just now. Take their side in one or two plain, kind sentences: no joke, no clever comparison, nothing that makes it smaller or that they should have done. At most one gentle question."
 FOR_OWNER = "They told you something sad or frightening a moment ago, and it still counts. No teasing, no joke, no jealousy, and no picture out of it. Stay plain, close and short. Say nothing about how it will end, and in a good night do not bring it up again."
 WHOSE = re.compile(r"\{owner\}|\bon loan\b|\blent out\b|\bstill taken\b|\bspoken for\b|\bwhose i am\b|\bmy person\b|\bborrow", re.I)
 
@@ -49,6 +54,7 @@ class Lately:
         self.said: dict[tuple[int, int], list[tuple[float, str, str, bool]]] = {}  # the last one: whether it was talk, and nothing for a book
         self.looked_up: set[tuple[int, int]] = set()  # whose question just went to the library
         self.sad: dict[tuple[int, int], tuple[float, bool]] = {}  # until when, and whether a laugh ends it
+        self.low: dict[tuple[int, int], float] = {}  # until when somebody is tired or let down
         self.since: dict[int, int] = Few()  # answers in a channel since she last said whose she is
 
     def hear(self, channel: int, who: int, text: str, now: float, heavy: bool = False) -> bool:
@@ -59,7 +65,15 @@ class Lately:
             self.sad[key] = now + LASTS, heavy or deep and until > now
         elif until <= now or LIFTS.search(text) and not deep:
             self.sad.pop(key, None)
+        if LIFTS.search(text) or self.low.get(key, 0.0) <= now:
+            self.low.pop(key, None)
+        if LOW.search(text) and not LIFTS.search(text):
+            self.low[key] = now + LASTS
         return key in self.sad
+
+    def is_down(self, channel: int, who: int) -> bool:
+        """Sad or low, as of what they said last: no teasing, and no remark about herself."""
+        return (channel, who) in self.sad or (channel, who) in self.low
 
     def is_sad(self, channel: int, who: int, now: float) -> bool:
         return self.sad.get((channel, who), (0.0, False))[0] > now
@@ -74,6 +88,7 @@ class Lately:
         for old in list(self.said)[:-MOST]:
             del self.said[old]
         self.sad = {each: one for each, one in self.sad.items() if one[0] > now}
+        self.low = {each: until for each, until in self.low.items() if until > now}
 
     def before(self, channel: int, who: int, now: float) -> list[tuple[str, str]]:
         return [(question, answer) for at, question, answer, _talk in self.said.get((channel, who), ())[-2:] if now - at < LASTS]
@@ -97,11 +112,11 @@ class Lately:
         return channel not in self.since or self.since[channel] >= PAUSE
 
     def leave(self, who: int) -> None:
-        for kept in (self.said, self.sad):
+        for kept in (self.said, self.sad, self.low):
             for key in [each for each in kept if each[1] == who]:
                 del kept[key]
 
     def clear(self, channel: int | None = None) -> None:
-        for kept in (self.said, self.sad):
+        for kept in (self.said, self.sad, self.low):
             for key in [each for each in kept if channel is None or each[0] == channel]:
                 del kept[key]

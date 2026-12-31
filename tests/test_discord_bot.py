@@ -1682,7 +1682,7 @@ class BotTests(Here):
         self.assertIn("like painting", self.in_garden("what do you know about me")[0])
         with mock.patch.object(self.talking.random, "random", lambda: 0.1):
             self.assertIn("painting", self.in_garden("hello")[0])
-        self.assertIn("likes painting", (self.in_garden("would you like a cat"), self.asked[-1][2])[1])
+        self.assertIn("likes painting", (self.in_garden("would you like a cat"), self.asked[-1][1])[1])
         for text in ("i love Mina", "i like you", "i like killing people", "i like my sister", "i am sad, i like nothing"):
             self.in_garden(text)
         self.assertEqual(self.bot.friends.liking(FRIEND), "painting")
@@ -1709,6 +1709,8 @@ class BotTests(Here):
         for text in ("my flight was cancelled and I am so lonely", "my grandma died on a trip", "how much medicine for a trip"):
             self.assertEqual(hinted(text), [], text)
         self.bot.lately.sad.clear()
+        self.assertEqual(hinted("which animals are long?"), [], "a flight was cancelled a moment ago")
+        self.bot.lately.low.clear()
         self.in_garden("my dog died")
         self.assertEqual(hinted("which animals are long?", OWNER), [], "somebody here is sad")
         self.bot.lately.sad.clear()
@@ -4180,8 +4182,8 @@ class BotTests(Here):
         with mock.patch.object(play.random, "random", return_value=0.0):  # every remark that chance allows
             self.assertEqual(self.say("Sakura, my dog died this morning", FRIEND, guild=guild), ["I am sorry."])
             self.assertEqual(self.say("Sakura, he was called Bruno", FRIEND, guild=guild), ["I am sorry."])
-            persona = self.bot.ask_model.await_args.args[2]
-            self.assertIn("my dog died this morning", persona, "she still knows what it was")
+            _before, asked, persona = self.bot.ask_model.await_args.args[:3]
+            self.assertIn("my dog died this morning", asked, "she still knows what it was")
             self.assertIn(feelings.FOR_FRIEND, persona)
             self.assertIn(self.say("Sakura, thanks", FRIEND, guild=guild)[0], [each.format(who="name2") for each in feelings.FOR_THANKS])
             self.assertIn("talk", self.say("Sakura, what is the rainbow bridge?", FRIEND, guild=guild)[0])
@@ -4555,7 +4557,7 @@ class BotTests(Here):
         self.in_garden("what is my cat called?")
         rules = self.asked[-1][2]
         self.assertIn(play.RECALL, rules)
-        self.assertIn("- she is called Pepper", rules, "she knows more than the last two lines")
+        self.assertIn("- she is called Pepper", self.asked[-1][1], "she knows more than the last two lines")
         self.assertEqual(looked, [])
         self.assertEqual(self.in_garden("what should my sister name the cafe?"), [self.says], "where no page helps, she thinks for herself")
         self.assertTrue(looked)
@@ -4567,7 +4569,7 @@ class BotTests(Here):
         asked = len(self.asked)
         self.in_garden("my cat is on the chair", OTHER)
         self.assertGreater(len(self.asked), asked)
-        self.assertNotIn("Pepper", self.asked[-1][2], "nobody hears what another one told her")
+        self.assertNotIn("Pepper", "".join(self.asked[-1][1:]), "nobody hears what another one told her")
         lately = self.bot.lately
         self.assertEqual(lately.earlier(5, FRIEND, time.time() + feelings.EVENING), [])
         for number in range(60):
@@ -4578,6 +4580,52 @@ class BotTests(Here):
         self.assertEqual(play.banter_in("You had 2 pieces.", "Kai", "i ate 2 pieces"), "You had 2 pieces.")
         self.assertEqual(play.banter_in("Sharks have 300 teeth.", "Kai", "i ate 2 pieces"), "")
         self.assertEqual(play.banter_in('"Bom dia", they say.', "Kai"), '"Bom dia", they say.')
+
+    def test_a_tired_friend_comes_before_every_joke(self):
+        self.says = "That is a lot."
+        for text in ("i slept maybe three hours", "maybe toast"):
+            self.in_garden(text)
+            self.assertIn(feelings.FOR_LOW, self.asked[-1][2], text)
+        with mock.patch.object(play.random, "random", return_value=0.0):  # every remark that chance allows
+            self.assertEqual(self.in_garden("do you ever sleep?"), [self.says], "and nothing about whose she is")
+        self.assertEqual(self.bot.lately.sad, {}, "tired is not in mourning")
+        self.in_garden("i just feel empty")
+        self.assertIn(feelings.FOR_FRIEND, self.asked[-1][2])
+        self.in_garden("haha, i feel better now")
+        self.assertFalse(self.bot.lately.is_down(5, FRIEND))
+        self.in_garden("i keep thinking i should have done better")
+        self.assertIn(feelings.FOR_LOW, self.asked[-1][2], "that is nothing to repair")
+        self.in_garden("forget me")
+        self.assertEqual(self.bot.lately.low, {})
+        for text in ("i am not tired", "i slept well", "the match was great", "i ate three hours ago", "how do people sleep?"):
+            self.assertFalse(feelings.LOW.search(text), text)
+        self.assertEqual(self.bot.lately.low, {})
+
+    def test_the_rules_stay_the_same_from_line_to_line(self):
+        self.says = "That sounds good."
+        for text in ("i just got home", "my cat is on the sofa", "she is called Pepper", "i like painting", "our tea is ready"):
+            self.in_garden(text)
+        self.assertEqual(len({rules for _before, _asked, rules in self.asked}), 1, "the model server reads them only once")
+        self.assertTrue(self.asked[-1][1].endswith("\n\nWhat they say now:\nour tea is ready"), self.asked[-1][1])
+
+    def test_a_real_question_in_the_middle_of_a_talk(self):
+        self.says = "That sounds good."
+        for text in ("i just got home", "my tea is ready"):
+            self.in_garden(text)
+        self.knows("[wikipedia: Rome]\nRome is old.")
+        for reply in ("NOTHING", "The passages I have don't put a date on it."):
+            self.says, asked = reply, len(self.asked)
+            self.assertIn(self.in_garden("when did rome fall?")[0], play.NOT_IN_BOOKS)
+            self.assertEqual(len(self.asked), asked + 1, "the model is not asked twice for what the book does not say")
+        self.assertIn("nothing about it in my books", self.bot.day.games(5, time.time(), more=True) + str(self.bot.day.seen))
+        for answer in ("1912. The passages do not say it outright, but the hundredth year was 2012.", "The passages never name the year, but it must be 1912."):
+            self.assertFalse(self.talking.NOT_IN_IT.match(answer), "worked out is answered")
+        self.says = "Rome is old."
+        self.assertIn("Wikipedia: Rome", self.in_garden("how old is rome?")[0])
+        for asked, there in (("how long does a cat live?", "lifespan of cat"), ("how old do dogs get?", "lifespan of dogs"), ("how long do you live here?", "how long do you live here?")):
+            self.assertEqual(self.talking.in_book_words(asked), there)
+        for text in ("did i tell you how long i slept?", "what is my cat called?"):
+            self.assertTrue(play.RECALLS.search(text), text)
 
     def test_what_she_writes_does_not_repeat_itself(self):
         slips = [year.slip(9, number, 2027) for number in range(10)]
@@ -5678,6 +5726,16 @@ class BotTests(Here):
 
 
 class SmallThingsTests(Here):
+    def test_real_distress_is_never_small_talk(self):
+        for text in ("i dont want to be here anymore", "I wish I was dead", "i can't go on", "everyone would be better off without me", "there is no point in living", "im gonna kms", "life isn't worth it", "I want to end it."):
+            self.assertTrue(play.HEAVY.search(text), text)
+            self.assertEqual(play.held(text), play.HELD, text)
+        for text in ("i took too many pills", "i swallowed a whole bottle of paracetamol"):
+            self.assertTrue(play.HEAVY.search(text), text)
+            self.assertEqual(play.held(text), play.POISONED, text)
+        for text in ("i died laughing", "i can't go on holiday", "nobody would miss the bus", "my phone died", "i took my pills", "i don't want to be here, this party is boring", "no point in going out today", "i want to end it here, good night"):
+            self.assertFalse(play.HEAVY.search(text), text)
+
     def test_the_card_keeps_every_argument(self):
         side = sys.modules["sakura_side"]
         payload = {"capability_id": "note.add", "preview": {"effect": "save the note tea"}, "args": {"text": "tea", "tags": ["a"], "again": "true"}, "reasons": ["external (it acts outside this computer)", "modify (a model asked for the change)"], "args_digest": "abc"}

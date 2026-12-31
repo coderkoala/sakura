@@ -58,7 +58,7 @@ class Slowly:
     def into_the_jar(self, place: int, who: Any, text: str, now: float) -> str:
         """Drops it in, or says why not."""
         if play.HEAVY.search(text):
-            return play.HELD
+            return play.held(text)
         if feelings.is_sad(text) or museum.REAL.search(text) and not re.search(r"\b(?:better|healthy|well again|over|cured|recovered|home again|passed|back home)\b", text, re.I):
             return jar.SOFT.format(who=guard.name(who.display_name))
         if play.TOUCHY.search(text) or guard.is_mean(text):
@@ -343,7 +343,7 @@ class Paths:
             if not await self.anywhere.is_known(sent):
                 return
             if play.HEAVY.search(text):
-                return await whisper(sent, play.HELD)
+                return await whisper(sent, play.held(text))
             today, name = datetime.now().date(), self.fit_for_a_map(text)
             if not name:  # Discord does not take the same line of a list twice, so there is a new list
                 return await whisper(sent, f"{island.NOT_A_NAME} You wrote: {discord.utils.escape_markdown(text[:200])}", view=self.ways(place))

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On Discord, far more ways of saying that somebody cannot go on get the serious answer with a way to help, and never a joke. Whoever took too many pills is told to call for help at once.
 - By voice, "my head hurt since noon", "I slept five hours bad night" and "how much water did I drink to day" are understood as they were meant. When a record is changed, Sakura names what changed.
 - "What did I do today?" no longer lists what was only planned: a task for tomorrow stands at the end as "New task". When a recipe is saved without a number of people, Sakura asks for it, and can then work it out for six.
 - "What can we play, there are four of us and we have cards?" is answered from a list of real games that fit so many. A file you name that lies in your Documents, while another folder is open, is no longer searched for in vain: Sakura says where it is and how to ask there.
@@ -100,6 +101,7 @@
 - On Discord, Sakura understands short voice messages of friends, and her own no longer read out paths, dates like 31/12/2026 or "St." in a silly way. "Sakura, read it to us" lights a fire: whoever sits down is greeted by name and hears a story. Whoever teases her or asks for secrets, files or gossip gets a witty answer, and nothing else.
 - On Discord, the guide of the bot is sorted by reader, says how to change every setting, and is shorter. Somebody who is taken off the list while Sakura listens to their voice message gets no answer any more, and "show me the owner's calendar" is turned down without asking the model.
 - On Discord, Sakura listens: in small talk she knows for three hours what a friend told her, asks back, and does not answer "the noodles are ready" out of a library or with a game. Letters, slips, newspapers, duels, twists and titles repeat themselves less, and the island has no two places with one name.
+- On Discord, a tired or sad friend gets a plain, kind word before any joke, answers in a talk come a little sooner, and a question that the books do not answer is passed on honestly.
 - On Discord, the turn of the year is right to the day: wishes and letters name the year they are for, last year's bingo counts beside the new one for a week, and nothing comes true before its year has begun. Sakura greets you once when you first call her in the new year, and on New Year's Day everybody can draw a slip from the tree ("Sakura, my slip").
 - On Discord, a server has a picture that grows by one wish a day from each friend: "Sakura, for our picture: a fox at night". The owner can have it painted. After a yes in a private chat Sakura adds a line of her own to the answer of the tool, and the year bingo asks before it takes a guess about "Paris" or "the tall one from work".
 - On Discord, there is "a story with holes": everybody gives a word without knowing what for, and Sakura reads the story out. A countdown in a private chat is called out at midnight, and a calendar reminder that falls into a restart is no longer lost.

@@ -71,7 +71,7 @@ def why_not(text: str, names: Any = ()) -> str:
     """Why a guess is not taken, as far as the words alone say it. `names`: of those who are here and must be tagged."""
     said = re.sub(r"<@!?\d+>", "Sakura", text)
     if play.HEAVY.search(text):
-        return play.HELD
+        return play.held(text)
     if len(text) > LONGEST + 20 * len(people_in(text)):
         return TOO_LONG
     if len(re.findall(r"\w+", said)) < 2 or re.search(r"https?:|discord\.gg|www\.|@(?:everyone|here)|<[#@]&?", said):

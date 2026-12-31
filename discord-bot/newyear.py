@@ -101,7 +101,7 @@ class NewYear:
             if not await self.anywhere.is_known(sent):
                 return
             if play.HEAVY.search(text) or january.TENDER.search(text):
-                return await whisper(sent, play.HELD if play.HEAVY.search(text) else january.GENTLE)
+                return await whisper(sent, play.held(text) if play.HEAVY.search(text) else january.GENTLE)
             if why := year.why_no_promise(said, self.others(sent.user)):
                 return await whisper(sent, why)
             which = secrets.token_hex(4)
@@ -250,7 +250,7 @@ class NewYear:
             now, where = datetime.now(), (sent.guild_id, sent.channel_id)
             if not can(now):  # it ended while they were writing
                 return await whisper(sent, "The year was faster than you.")
-            if why := play.HELD if play.HEAVY.search(text) else "" if burns else play.not_here(text):
+            if why := play.held(text) if play.HEAVY.search(text) else "" if burns else play.not_here(text):
                 return await whisper(sent, why)
             text = year.plain(text)
             if why := ("" if text else year.NOTHING) if burns else year.why_not(text, self.others(sent.user)):

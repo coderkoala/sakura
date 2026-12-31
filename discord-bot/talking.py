@@ -49,6 +49,7 @@ LEADS_IN = re.compile(r"^(?:please )?(?:(?:can|could|will) you )?(?:tell|show|ex
 POINTS_BACK = re.compile(r"\b(?:he|she|it|they|him|her|his|its|their|them|that|this|there)\b", re.I)
 FOLLOWS = re.compile(r"^(?:and|but|so|wait)\b.*\b(?:he|she|it|they|him|her|his|its|their|them|that|this)\b|\bhow do (?:we|you|they|scientists) know (?:that|this|it)\b", re.I)  # about what was just said
 VAGUE = re.compile(r"^\W*(?:something|anything)\b|\bknock\W*knock\b|^\W*(?:it|today)\b[^?]*$", re.I)  # "it is raining again" needs no page on rain, "tell me something nice" is no question about the city of Nice
+NOT_IN_IT = re.compile(r"(?!.*\d)\W*(?:the |my |these )?passages?\b[^.\n]{0,40}\b(?:do(?:es)? not|do(?:es)?n['’]t|never|no|nothing)\b", re.I | re.S)  # the friend has seen no passages. With a number in it, she has worked it out all the same
 CITED = re.compile(r"\s*(?:\((?:source|from)?\W*(?:source|wikipedia|medicine|travel|wikivoyage|repair|ifixit)\b[^()]*(?:\([^()]*\)[^()]*)*\)|\bsource: [^\n]*)\W*$", re.I)
 ABOUT_ME = re.compile(r"\W*(?:so )?what (?:do|did) (?:you|u) (?:know|remember|have|keep|write down|save)(?: down)? (?:about|of|on) me\W*|\W*(?:do|will) you (?:know anything|remember me|remember anything)(?: about me)?\W*", re.I)
 KNOWN_MORE = " What {owner} says about people I do not pass on, and \"who can see what I write?\" tells you the rest."
@@ -67,7 +68,8 @@ def short_question(question: str) -> str:
 
 
 def in_book_words(question: str) -> str:
-    """No book says how many people live in Kathmandu. It gives the population."""
+    """No book says how many people live in Kathmandu. It gives the population, and the lifespan of a cat."""
+    question = re.sub(r"^\W*(?:(?:and|so|but) )?how (?:long do(?:es)?|old do(?:es)?) (?:an? |the )?(.+?) (?:live|get|become)\W*$", r"lifespan of \1", question, flags=re.I)
     return re.sub(r"^\W*(?:(?:and|so|but) )?how many (?:people|inhabitants)(?: (?:live|are)| does)?(?: there)? in (.+)", r"population of \1", question, flags=re.I)
 
 
@@ -134,7 +136,7 @@ class Talking:
             owner = message.author
             channel = owner.dm_channel or await owner.create_dm()
             begun = await channel.send(f"-# You asked me in <#{message.channel.id}>: {' '.join(question.split())[:300]}", allowed_mentions=NOBODY)
-        except (discord.Forbidden, discord.HTTPException) as exc:
+        except discord.HTTPException as exc:
             log.warning("No direct message to the owner: %s", exc)
             await self.reply(message, "That is for you alone, and Discord does not let me write to you. `/private` shows it to nobody else.")
             return True
@@ -157,8 +159,8 @@ class Talking:
             if self.rush.tell(who, "many"):
                 await self.reply(message, play.pick(crowd.STILL).format(who=guard.name(message.author.display_name)))
             return
-        if not mine and getattr(message, "id", 0) not in self.spoke and not self.asked.take(message.author.id, now := time.time()):
-            await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(message.author.id, now)))
+        if not mine and getattr(message, "id", 0) not in self.spoke and not self.asked.take(who, now := time.time()):
+            await self.reply(message, TOO_MANY.format(owner=self.settings.owner_name, at=self.asked.again(who, now)))
             return
         with self.rush.one_more(who):
             edited = await self.in_turn(message, question, mine, called, aloud)
@@ -182,7 +184,7 @@ class Talking:
                     return await self.writes_down(message, note)
                 if question:
                     key = message.channel.id, message.author.id
-                    plain = key in self.lately.sad or feelings.is_sad(question) or feelings.is_serious(question)
+                    plain = self.lately.is_down(*key) or feelings.LOW.search(question) or feelings.is_serious(question)
                     self.lines[key] = self.waiting_line(message, MOMENT_PLAIN if plain else drawing.PAINTS if drawing.asked(question) else MOMENT)
                     try:
                         answer, gif, files = await self.answer(message, question, mine, aloud)
@@ -292,16 +294,17 @@ class Talking:
                     await line.edit(content=first, attachments=made)
                 else:
                     await self.reply(message, first, files=made)
-            except (discord.Forbidden, discord.HTTPException) as exc:
+            except discord.HTTPException as exc:
                 log.info("No file here (%s), so the code comes in pieces", exc)
                 first, *others = pieces(answer)
                 files = []
         if first and not files:
-            try:
-                if line is None:
-                    raise LookupError
-                await line.edit(content=first)
-            except (LookupError, discord.HTTPException):  # there is no line, or somebody has deleted it
+            stands = False
+            if line is not None:
+                with contextlib.suppress(discord.HTTPException):  # somebody has deleted it
+                    await line.edit(content=first)
+                    stands = True
+            if not stands:
                 await self.reply(message, first)
         for piece in others:
             await message.channel.send(piece)
@@ -504,7 +507,7 @@ class Talking:
         named = self.friends.styled(author.id, who) if not sad and random.random() < 0.5 else who
         whose = not sad and self.lately.may_say_whose(channel)
         if play.HEAVY.search(question):
-            return play.HELD
+            return play.held(question)
         if sad and (lines := feelings.soft(question)):
             return play.pick(lines).format(who=who)
         if whom := reminders.from_a_friend(question, datetime.now()):  # the model would only pretend to do it
@@ -545,7 +548,8 @@ class Talking:
         """What she knows about a friend who asks: the truth, and not what the model makes of it."""
         thing, title = self.friends.liking(who), self.friends.titles.get(str(who), {}).get("title", "")
         known = " and ".join(filter(None, (f"that you like {thing}" if thing else "", f"your title, {title}" if title else "")))
-        return f"I know {known}. 🌸" + KNOWN_MORE.format(owner=self.settings.owner_name) if known else "Your name, and that you are allowed in. 🌸 Tell me: \"Sakura, I like …\", and I know one thing more." + KNOWN_MORE.format(owner=self.settings.owner_name)
+        said = f"I know {known}. 🌸" if known else "Your name, and that you are allowed in. 🌸 Tell me: \"Sakura, I like …\", and I know one thing more."
+        return said + KNOWN_MORE.format(owner=self.settings.owner_name)
 
     def keeps_liking(self, message: discord.Message, question: str) -> str:
         """ "I like painting": she remembers one thing of each friend, and says so."""
@@ -614,7 +618,9 @@ class Talking:
         chats = not mine and self.lately.talks(*key, time.time())
         recalls = bool(chats and play.RECALLS.search(english) and not feelings.is_serious(english))
         says = (sad or chats) and not ASKS.search(english) and not LEADS_IN.search(english)  # "the noodles are ready"
-        if not mine and not broken and (self.is_talk(question) or says or recalls) and (play.GNOME.search(question) or not play.OURS.search(question)):
+        for_her = self.is_talk(question) or says or recalls  # and not for the library
+        for_the_games = play.OURS.search(question) and not play.GNOME.search(question)
+        if not mine and not broken and for_her and not for_the_games:
             if said := await self.banter(question, *key, recalls=recalls) or (play.pick(feelings.HERE) if sad else ""):
                 self.missed.pop(message.author.id, None)
                 return said, ""
@@ -636,6 +642,7 @@ class Talking:
         if mine and not passages and not SMALL_TALK.search(question):
             passages = await self.look_online(question)
         answer = await self.with_passages(before, said, passages, owner, key, who, mine) if passages or mine else ""
+        in_books = bool(passages)
         if not mine and not answer and (passages := await self.look_online(english)):
             answer = await self.with_passages(before, said, passages, owner, key, who, mine)
         if not mine and not answer:
@@ -643,9 +650,11 @@ class Talking:
                 self.memory.add(conversation, said, play.UNKNOWN)  # so that "and where do they live?" is not taken for somebody else's question
             if sad:
                 return feelings.NO_BOOK.format(who=who), ""
-            if says or self.is_talk(question) and not ASKS.search(question):
+            if says or for_her and not ASKS.search(question):
                 return play.pick(play.GO_ON), ""
             if chats and not feelings.is_serious(english):  # "what should she call the cafe?" is for her, not for a shelf
+                if in_books and not SMALL_TALK.search(english) and not POINTS_BACK.search(english):  # a question for a book, and the book did not say
+                    return play.pick(play.NOT_IN_BOOKS), ""
                 self.lately.looked_up.discard(key)
                 return await self.banter(question, *key) or play.pick(play.NOT_KNOWN), ""
             self.missed[message.author.id] = self.missed.get(message.author.id, 0) + 1
@@ -673,7 +682,7 @@ class Talking:
         else:  # what is always the same comes first: the model server reads it only once
             known = re.match(r"\[(\w+): ", passages[0])
             source = NAMED if known and known[1] in SETS else NAME_IT
-            lent = key not in self.lately.sad and not feelings.is_serious(said) and not passages[0].startswith("[medicine:") and self.lately.may_say_whose(key[0]) and random.random() < 0.2
+            lent = not self.lately.is_down(*key) and not feelings.is_serious(said) and not passages[0].startswith("[medicine:") and self.lately.may_say_whose(key[0]) and random.random() < 0.2
             remark = REPAIR if passages[0].startswith("[repair:") else LENT.format(owner=owner) if lent else ""
             answer = await self.ask_model(before, said, f"{self.character()}\n\n{TO_OTHERS.format(owner=owner)}\n{NO_GUESSES} {GAMES}{gifs}\n\nToday is {now:%A}, {now.day} {now:%B %Y}. The name of the friend: {who}. {source} {remark} {IN_THEIRS if play.is_foreign(said.partition(': ')[2] or said) else ''}\n\n{together}", THINKS_FOR_FRIENDS)
         if not mine:
@@ -683,7 +692,7 @@ class Talking:
                 return play.pick(guard.KIND)
             told = guard.without_addresses(answer, together)
             answer = guard.without_gossip(told, owner, together) or (play.pick(play.GUARDED).format(owner=owner) if told else "")
-        return "" if not mine and (re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
+        return "" if not mine and (NOT_IN_IT.match(answer) or re.match(r"\W*(?:nothing\b\W*(?:\n|$)|$)", answer, re.I) or re.search(r"\bNOTHING\b", answer)) else answer
 
     def recap(self, channel: int, guild: Any = None) -> str:
         """ "What did we do tonight?": her own notes, word for word. The model needed ten seconds to say the same. When nothing happened in the last day, what her games know about the week."""
@@ -735,14 +744,18 @@ class Talking:
         if play.COMPARES.search(question) or play.TOUCHY.search(question):
             return play.pick(play.DODGES)
         sad = (channel, who) in self.lately.sad
-        likes = f"\nAs data: this friend likes {thing}. Mention it only when it fits." if (thing := self.friends.liking(who)) and not sad else ""
+        mood = feelings.FOR_FRIEND if sad else feelings.FOR_LOW if (channel, who) in self.lately.low else ""
+        likes = f"This friend likes {thing}. Mention it only when it fits." if (thing := self.friends.liking(who)) and not mood else ""
         lines = "\n".join(f"- They said: {asked}\n- You said: {answer}" for asked, answer in self.lately.before(channel, who, time.time()))
-        earlier = f"\nWhat was said just before, as data, so that you know what \"it\" means. Do not repeat it:\n{lines}" if lines else ""
         told = "\n".join(f"- {each}" for each in self.lately.earlier(channel, who, time.time()) if not play.HEAVY.search(each))
-        earlier = (f"\nWhat they told you earlier this evening, as data. Come back to it only when it fits:\n{told}" if told else "") + earlier
-        said = play.banter_in(await self.ask_model([], question, f"{play.BANTER}\n{NO_GUESSES}{likes}{play.RECALL if recalls else ''}{earlier}{chr(10) + feelings.FOR_FRIEND if sad else ''}", THINKS_IN_BANTER), owner, f"{question} {told} {lines}")
-        said = play.pick(guard.SECRET) if guard.tells_rules(said, play.BANTER) else play.pick(guard.KIND) if guard.is_mean(said) else play.pick(play.HARMLESS) if play.LOOKS.search(said) and not play.LOOKS.search(question) else guard.without_addresses(said)
-        lent = said and play.ODD.search(question) and not sad and not feelings.is_serious(question) and self.lately.may_say_whose(channel) and random.random() < 0.25
+        notes = "\n\n".join(filter(None, (  # not among the rules: those stay the same from line to line, and the model server reads them only once
+            likes,
+            f"What they told you earlier this evening. Come back to it only when it fits:\n{told}" if told else "",
+            f"What was said just before, so that you know what \"it\" means. Do not repeat it:\n{lines}" if lines else "")))
+        rules = f"{play.BANTER}\n{NO_GUESSES}" + (f"\n{mood}" if mood else "") + (play.RECALL if recalls else "")
+        said = play.banter_in(await self.ask_model([], f"{notes}\n\nWhat they say now:\n{question}" if notes else question, rules, THINKS_IN_BANTER), owner, f"{question} {told} {lines}")
+        said = play.pick(guard.SECRET) if guard.tells_rules(said, play.BANTER) else play.pick(guard.KIND) if guard.is_mean(said) else play.pick(play.HARMLESS if play.ODD.search(question) and not mood else feelings.HERE if mood else play.GO_ON) if play.LOOKS.search(said) and not play.LOOKS.search(question) else guard.without_addresses(said)
+        lent = said and play.ODD.search(question) and not mood and not feelings.is_serious(question) and self.lately.may_say_whose(channel) and random.random() < 0.25
         return f"{said} {play.pick(play.BORROWED).format(owner=owner)}" if lent else said
 
     async def nothing(self, whose: bool) -> tuple[str, str]:
