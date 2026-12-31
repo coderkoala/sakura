@@ -14,6 +14,7 @@ MAKES = r"\b(?:put|schedule|book|arrange|plan|set up|fit in|block|reserve|i have
 MOVES = r"\b(?:move|push|postpone|reschedule|shift|delay|put off|bring forward|change|make)\b"
 
 TABLE: tuple[tuple[str, tuple[str, ...]], ...] = tuple((pattern, tools) for pattern, tools in (
+    (r"\blooking forward to\b.*\?|\bwhat(?:'s| is| do i have) (?:ahead|coming|planned|in store)\b.*\b(?:year|months?)\b", ("reminder.list", "calendar.list", "goals.list", "contacts.birthdays")),
     (r"\bremind(?:er)? (?:me|us)\b|\bset (?:a|an|the|my) (?:timer|alarm|reminder)\b|\bwake me\b|\bdon'?t let me forget\b|सम्झाऊ|सम्झाउ", ("reminder.set",)),
     (r"\b(?:lock|pause|stop|play|mute|unmute|sleep)\b.*\b(?:in (?:\w+ ){1,3}(?:minutes?|hours?)|in half an hour|at \d|at (?:noon|midnight)|later)\b", ("time.later",)),
     (r"\b(?:not|except|only)\b.*\bon \w+days?\b", ("reminder.move", "reminder.cancel")),

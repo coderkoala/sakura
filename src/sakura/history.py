@@ -13,6 +13,7 @@ from typing import Any
 from .capabilities import ArgSpec, Capability, CapabilityContext, CapabilityError
 from .contacts import city_today
 from .db import local_day
+from .plural import many
 from .records import KINDS, SPORT, RecordError, clock, line, parse_day, when
 from .verify import VerificationResult
 
@@ -249,11 +250,21 @@ def _longest(days: set[str]) -> int:
     return best
 
 
-def highlights(ctx: Any, first: date, last: date) -> list[str]:
+def highlights(ctx: Any, first: date, last: date, whole: bool = True) -> list[str]:
     """What was special about a long time, counted from what is kept and never made up. Nothing about health: a review may be read aloud."""
+    from .repos import counted
+
     begin, end, out = first.isoformat(), last.isoformat(), []
     month = lambda text: f"{date.fromisoformat(text + '-01'):%B}"
-    if getattr(ctx, "records", None) is not None:
+    if getattr(ctx, "contacts", None) is not None:
+        new = [each["name"] for each in ctx.contacts.export_data() if begin <= (local_day(each["created_at"]) or "") <= end]
+        if 0 < len(new) <= 12:  # more came from an address book, and were not met
+            out.append(f"New among your people: {', '.join(new)}")
+    if hasattr(ctx, "env") and (code := counted(ctx, first, last))["commits"]:
+        where = f"in {code['repos'][0]}" if len(code["repos"]) == 1 else f"in {len(code['repos'])} repositories, most of them in {code['repos'][0]}"
+        busiest = f". The busiest day: {date.fromisoformat(code['most'][0]):%-d %B}, with {code['most'][1]}" if code["most"][1] > 2 else ""
+        out.append(f"Code: {many(code['commits'], 'commit')} {where}{busiest}")
+    if whole and getattr(ctx, "records", None) is not None:
         streaks, journal, done = [], [], Counter()
         for item in ctx.records.list(closed=True):
             entries = [each for each in ctx.records.log_of(item["id"]) if begin <= each["on_date"] <= end]
@@ -274,8 +285,8 @@ def highlights(ctx: Any, first: date, last: date) -> list[str]:
             run, title = max(streaks)
             out.insert(0, f"Longest streak: {title}, {run} days in a row")
         if len(done) > 1 and done.most_common(1)[0][1] >= 3:
-            best, many = done.most_common(1)[0]
-            out.append(f"Most finished in {month(best)}: {many} things")
+            best, times = done.most_common(1)[0]
+            out.append(f"Most finished in {month(best)}: {times} things")
         if len(journal) > 1:
             journal.sort()
             out += [f"The journal began with “{_one(journal[0][2], 120)}” ({date.fromisoformat(journal[0][0]):%-d %B})", f"and its latest line is “{_one(journal[-1][2], 120)}” ({date.fromisoformat(journal[-1][0]):%-d %B})"]
@@ -298,7 +309,7 @@ def period(ctx: Any, first: date, last: date) -> dict[str, Any]:
         return chosen[:MOST]
 
     return {"from": first.isoformat(), "to": last.isoformat(), "days": length, "numbers": now["numbers"], "before": before["numbers"], "nothing_before": not before["items"],
-            "highlights": highlights(ctx, first, last) if length > 200 else [],
+            "highlights": highlights(ctx, first, last, whole=length > 200),
             "worked_on": now["worked_on"], "habits": now["habits"], "finished": of(done=True), "decisions": of("decision"), "lessons": of("lesson"),
             "reading": of("reading"), "photos": photos_between(first, last), "places": of("stay"), "events": sum(item["kind"] == "event" for item in now["items"])}
 

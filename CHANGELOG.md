@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "What did I do this year?" and "Look back on my year" open your year in review at once. It now also counts your commits, with the busiest day, and names the people who are new.
+- "What am I looking forward to next year?" looks at reminders, calendar, birthdays and goals before it says that there is nothing.
+- "Write a letter to myself for next New Year's Eve: ..." keeps your words as they are and brings them back on that evening.
 - Nepali, typed in either script: "kati bajyo?", "aaja kun gate ho?" and "आज कति खर्च भयो?" are answered at once and in the same script, the date by the Nepali calendar. Longer answers use short, everyday words, and a recipe or an explanation comes in English after one Nepali sentence, because half of its Nepali was made up.
 - "Check photos.log, why did it stop at noon?" goes through the whole file at once: each error with how often it came, and the lines before the first one, where the cause often stands. The same error is no longer listed again and again.
 - Questions for the offline library find the sentence with the number or the date, as on Discord: "How deep is the ocean?" brought personality traits, and "What do pandas eat?" an illness of that name.

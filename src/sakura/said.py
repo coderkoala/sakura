@@ -2115,3 +2115,36 @@ def _is_day(text: str) -> bool:
         return bool(date.fromisoformat(text))
     except ValueError:
         return False
+
+
+TO_MYSELF = re.compile(r"\bletter (?:to|for) (?:myself|me|my (?:future|older|later) self)\b(?P<when>[^:]{0,80}?)(?::\s*(?P<text>.+))?$", re.I | re.S)
+
+
+def to_myself_meant(text: str, today: date) -> str:
+    """A letter to the one they will be: kept in their own words, and it comes by itself on the day."""
+    if not (match := TO_MYSELF.search(text)) or re.match(r"\W*(?:read|find|open|show|delete|where)\b", text, re.I):
+        return ""
+    when, own = match["when"].lower(), (match["text"] or "").strip()
+    if re.search(r"new year'?s? eve", when):
+        this = date(today.year, 12, 31)
+        day = this if today < this and "next" not in when else date(today.year + (1 if today == this or "next" not in when else 0), 12, 31)
+    elif re.search(r"\b(?:in (?:a|one) year|a year from (?:now|today)|next year)\b", when):
+        day = today.replace(year=today.year + 1, day=min(today.day, 28) if today.month == 2 else today.day)
+    else:
+        day = None
+    if not own:
+        return "Sakura: they want to write a letter to themselves. Ask in one sentence what it shall say and when it shall come back. Write none for them and call no tool yet."
+    begin = f"Your letter from {today:%-d %B %Y}: "
+    if len(own) > 500 - len(begin):
+        return f"Sakura: this letter to themselves is too long for a reminder. Offer to keep it as a text file, with a reminder{f' on {day}' if day else ''} that names the file."
+    return (f"Sakura: this is a letter to themselves that shall come back by itself. Call reminder.set ONCE, when={f'{day} 18:00' if day else 'the day they named, at 18:00'!r}, message={begin + own!r}: their own words, not one changed. "
+            "No goal and no note from it. Then one warm sentence that it is sealed and when it comes.")
+
+
+AHEAD = re.compile(r"\blooking forward to\b.*\?|\bwhat(?:'s| is| do i have) (?:ahead|coming|planned|in store)\b.*\b(?:year|months?)\b", re.I)
+
+
+def ahead_meant(text: str) -> str:
+    """What lies ahead stands in several places, and "nothing" is only true when all were looked at."""
+    return ("Sakura: call reminder.list, calendar.list (from today to the end of the time they mean), contacts.birthdays and goals.list side by side, in ONE step, and nothing else. "
+            "Name what is there by its date, the nice things first. Call a place empty only when you have looked there.") if AHEAD.search(text) else ""

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -111,11 +112,11 @@ def overview(ctx: Any) -> dict[str, Any]:
     return {"repos": cards, "missing": missing}
 
 
-def _mine(ctx: Any, root: Path, first: date, last: date) -> list[str]:
+def _mine(ctx: Any, root: Path, first: date, last: date, most: int = 65536) -> list[str]:
     email = (git(ctx, root, "config", "user.email") or "").strip()
     if not email:
         return []
-    return _lines(git(ctx, root, "log", "--all", "--no-merges", "--fixed-strings", f"--author=<{email}>", f"--since={first}T00:00:00", f"--until={last}T23:59:59", "--format=%h%x09%cs%x09%s"))
+    return _lines(git(ctx, root, "log", "--all", "--no-merges", "--fixed-strings", f"--author=<{email}>", f"--since={first}T00:00:00", f"--until={last}T23:59:59", "--format=%h%x09%cs%x09%s", most=most))
 
 
 def code_folders(cwd: Any) -> list[Path]:
@@ -188,6 +189,19 @@ def commits_on(ctx: Any, day: date) -> list[dict[str, str]]:
     for name, root in worked_in(ctx, day):
         found += [{"repo": name, **dict(zip(("id", "day", "subject"), line.split("\t", 2)))} for line in reversed(_mine(ctx, root, day, day)) if line not in seen and not seen.add(line)]  # two folders may hold the same repository
     return found
+
+
+def counted(ctx: Any, first: date, last: date) -> dict[str, Any]:
+    """How many commits of the owner in which repository, and the day with the most. One that lies in several folders counts once."""
+    seen: set[str] = set()
+    repos: dict[str, int] = {}
+    days: Counter[str] = Counter()
+    for name, root in worked_in(ctx, first):
+        new = [line for line in _mine(ctx, root, first, last, WHOLE) if line not in seen and not seen.add(line)]
+        if new:
+            repos[name] = repos.get(name, 0) + len(new)
+            days.update(line.split("\t", 2)[1] for line in new)
+    return {"commits": sum(repos.values()), "repos": sorted(repos, key=lambda name: -repos[name]), "most": days.most_common(1)[0] if days else None}
 
 
 def week(ctx: Any, today: date, days: int) -> dict[str, Any]:
