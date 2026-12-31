@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Sakura says rightly how many things of a packing list are done. She had taken the number of the last one for it.
+- "Note for the trip to Pokhara: Asha brings the tent" is kept with that trip, in your words.
+- A name that Sakura writes one letter off ("Ashwa" for Asha) goes back to her once before anything is asked or saved.
+- The question before a note to a trip says so, and no longer that the trip "was done".
 - The brief names parts that run out: "tell me when only 2 servos are left". Parts without such a limit are not mentioned.
 - A brief on a quiet day is one sentence and no longer a list of everything that is empty.
 - "Journal for the plant lamp: the first LED stays dark" goes into the journal of that project, in your words. "Start a project called plant lamp" keeps only what you said.

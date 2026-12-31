@@ -828,9 +828,23 @@ def _due_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, 
     return [*(line(item, today) for item in output["items"]), *output["others"]] or ["Nothing is due."]
 
 
+def _told(item: dict[str, Any]) -> dict[str, Any]:
+    """The number of the step that was ticked last was taken for how many are done: "12 packed so far" of two."""
+    if "steps_left" not in item or not item["fields"].get("steps"):
+        return item
+    steps, last = item["fields"]["steps"], item["last"]
+    done = [text for number, text in enumerate(steps, 1) if f"{number}. {text}" not in item["steps_left"]]
+    number = int(last["value"]) if last and last.get("value") else 0
+    return {**{key: value for key, value in item.items() if key not in ("last", "entries")}, "steps_done": f"{len(done)} of {len(steps)}{': ' if done else ''}{', '.join(done)}",
+            **({"done_last": f"{steps[number - 1]}, on {last['on_date']}"} if 0 < number <= len(steps) else {})}
+
+
 def _list_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     today = city_today()
     items = _guard(lambda: _store(ctx).list(args.get("kind"), words=args.get("words") or "", today=today))
+    if args.get("kind") in ("packing", "checklist"):  # the two are the same to whoever asks how far the packing is
+        other = "checklist" if args["kind"] == "packing" else "packing"
+        items += [each for each in _store(ctx).list(other, words=args.get("words") or "", today=today) if not items or "pack" in each["title"].lower()]
     # The rent stands in a contract more often than in a record.
     more: dict[str, Any] = {}
     if args.get("words") and not items:
@@ -839,7 +853,7 @@ def _list_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
         more = files_that_may_say(ctx, args["words"])
     return {**more, "as_of": today.isoformat(), "kind": args.get("kind"), "count": len(items),
             # A moment in UTC reads like yesterday in the morning; the day it was here says it right.
-            "items": [{key: value for key, value in each.items() if key not in ("created_at", "updated_at")} for each in items[:50]], "net_worth": totals(items)}
+            "items": [_told({key: value for key, value in each.items() if key not in ("created_at", "updated_at")}) for each in items[:50]], "net_worth": totals(items)}
 
 
 def _list_answer(ctx: CapabilityContext, args: dict[str, Any], output: dict[str, Any]) -> list[str]:
@@ -1105,6 +1119,8 @@ def _log_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]
     if item["kind"] == "saving" and args.get("value") not in (None, ""):
         amount = _guard(lambda: _number(args["value"], "the amount"))
         return {"mutates": True, "effect": f"note {money(amount, item['fields'].get('currency', ''))} put aside for #{item['id']} {item['title']}", "on": args.get("on") or "today", "note": args.get("note") or ""}
+    if item["kind"] == "trip":  # "log that the trip was done" sounded as if it were over
+        return {"mutates": True, "effect": f"write a note to #{item['id']} {item['title']}", "on": args.get("on") or "today", "number": args.get("value") or "", "note": args.get("note") or ""}
     return {"mutates": True, "effect": f"log that #{item['id']} {item['title']} {WAS.get(KINDS[item['kind']].done, 'was ' + KINDS[item['kind']].done)}", "on": args.get("on") or "today",
             "number": args.get("value") or "", "note": args.get("note") or ""}
 

@@ -55,7 +55,7 @@ from .plans import PLAN_ID
 from .proc import CancelToken
 from .providers import ChatRequest, ContextOverflow, LlamaCppProvider, ProviderError
 from .service import ModelServiceError
-from .said import A_MEAL, allergy_meant, back_meant, brief_meant, date_meant, led_meant, letter_meant, log_meant, low_meant, made_up, mail_names_another_day, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over
+from .said import A_MEAL, allergy_meant, back_meant, brief_meant, date_meant, led_meant, letter_meant, log_meant, low_meant, made_up, mail_names_another_day, name_misspelt, not_past, parts_meant, project_meant, pronoun_unsaid, protected_meant, quiz_meant, refused_already, spoke_meant, tests_meant, the_day_meant, things, wrong_day, year_that_is_over
 from .session import SessionError, SessionLimitError
 from .shelf import FIND_ID, ROOMY, USE_NAME, USE_TOOL, Shelf
 from . import shell_context, urgent
@@ -715,7 +715,7 @@ class Planner:
             parts_meant(text) if records is not None else "",
             date_meant(text, today) if records is not None else "",
             letter_meant(text) if allows("drafts.write") else "",
-            project_meant(text, [each["title"] for each in records.list("build")]) if records is not None else "",
+            project_meant(text, [each["title"] for each in records.list("build")], [each["title"] for each in records.list("trip")]) if records is not None else "",
             low_meant(text, [each["title"] for each in records.list("part")]) if records is not None else "",
             brief_meant(text),
             allergy_meant(text, before, [note for each in (guests(context, names, []) if names else []) for note in each["notes"]]),
@@ -1350,6 +1350,8 @@ class Planner:
                 slip = wrong_day(text, args, datetime.now().date()) or mail_names_another_day(args, datetime.now().date()) or year_that_is_over(text, args, datetime.now().date()) or not_past(text, args, datetime.now().date())
                 if not slip and capability_id in ("drafts.write", "drafts.change", "files.write", PLAN_ID):
                     slip = made_up(" ".join([text, *(str(each.get("content") or "") for each in messages if each.get("role") == "user")]), args)
+                slip = slip or name_misspelt(" ".join([text, *(str(each.get("content") or "") for each in messages if each.get("role") == "user")]),
+                                             " ".join(str(each.get("content") or "") for each in messages if each.get("role") != "user"), args)
                 slip = slip or refused_already(text, args, self._refused(capability_id))
                 if slip and slip not in slips:  # once: perhaps it is meant so
                     slips.add(slip)

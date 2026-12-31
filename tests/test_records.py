@@ -235,6 +235,23 @@ class RecordsCase(unittest.TestCase):
         self.assertTrue(any("Rent" in each for each in brief["focus"]))
         self.assertNotIn("Lithium", json.dumps(brief))
 
+    def test_a_packing_list_is_found_as_a_checklist_too(self):
+        from sakura.records import _list_run
+
+        self.add("checklist", "Pokhara packing list", fields={"steps": ["boots"]})
+        for kind in ("packing", "checklist"):
+            found = _list_run(self.app.executor.context(), {"kind": kind})
+            self.assertEqual([each["title"] for each in found["items"]], ["Pokhara packing list"], kind)
+
+    def test_what_is_done_of_a_list_is_counted(self):
+        from sakura.records import _told
+
+        self.add("checklist", "Bag", fields={"steps": ["boots", "tent", "lamp"]})
+        self.log("Bag", "lamp")
+        told = _told(self.store.list("checklist", today=DAY)[0])
+        self.assertEqual((told["steps_done"], told["done_last"]), ("1 of 3: lamp", f"lamp, on {DAY}"))
+        self.assertNotIn("last", told)
+
     def test_brief_names_parts_that_run_out(self):
         from sakura.brief import brief_lines
 

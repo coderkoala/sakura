@@ -17,6 +17,14 @@ from support import make_app
 
 
 class ReadingTests(unittest.TestCase):
+    def test_a_name_that_is_one_letter_off(self):
+        told = "I'm going to Pokhara with Asha and Ram. The Hotel is paid"
+        self.assertIn("'Asha'", said.name_misspelt(told, "", {"what": "Tickets for three (Ashwa, Ram, me)"}))
+        self.assertIn("'Pokhara'", said.name_misspelt(told, "", {"steps": ["records.add 'title=Pokara trip'"]}))
+        for text in ("Asha's ticket", "Hotels in Pokhara", "Rams", "Packing list", "asha"):
+            self.assertEqual(said.name_misspelt(told, "", {"what": text}), "", text)
+        self.assertEqual(said.name_misspelt(told, "Contact: Asta Berg", {"what": "Asta"}), "", "somebody else, who was read about")
+
     def test_what_was_asked_about_the_computer(self):
         for text, part in (("How much space is left on my disk?", "Disk"), ("how much RAM is free", "Memory"), ("how is my computer", ""), ("disk and memory", "")):
             self.assertEqual(instant._part_meant(text), part, text)
@@ -428,6 +436,7 @@ class UndoTests(unittest.TestCase):
             meant = said.project_meant(text, builds)
             self.assertIn("records.log", meant, text)
             self.assertTrue(meant.endswith(": soldered the sensor, LED 1 stays dark"), meant)
+        self.assertIn("'Pokhara trip with Asha'", said.project_meant("Note for the trip to Pokhara: Asha brings the tent", [], ["Pokhara trip with Asha"]))
         for text in ("Tell me when only 6 servos are left", "warn me when I'm down to 6 servos", "Remind me when there are fewer than 6 servos left"):
             self.assertIn('what=\'Micro servos\' and fields={"low": 6}', said.low_meant(text, ["Micro servos", "LEDs"]), text)
         for text in ("Tell me when only 6 days are left", "Tell me when 6 servos are ordered"):

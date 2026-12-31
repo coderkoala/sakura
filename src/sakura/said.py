@@ -7,7 +7,7 @@ import re
 from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from .later import Pattern
 from .capabilities import is_sensitive_path, resolve_path
@@ -1573,15 +1573,15 @@ def parts_meant(text: str) -> str:
 FOR_THE_JOURNAL = re.compile(r"\W*(?:please )?(?:(?:add|write|put)(?: this| it)?(?: in| into| to)? )?(?:(?:the |my |a )?(?:project )?(?:journal|log|diary|note|entry|update)(?: entry)? (?:for|on|about|of) (?:the |my )?(?P<one>[^:\n]{2,60})|(?:the |my )?(?P<other>[^:\n]{2,60}?) (?:project )?(?:journal|log|diary|update)(?: entry)?)\s*:\s*(?P<what>\S.*)", re.I | re.S)
 
 
-def project_meant(text: str, builds: list[str]) -> str:
+def project_meant(text: str, builds: list[str], trips: Iterable[str] = ()) -> str:
     """A project somebody tells of is kept at once, and so is what it still needs. Else it is forgotten with the conversation."""
     if BEGINS.match(text):
         return "Sakura: keep this project now with records.add, kind=build, a short title and what it will be in fields.about. Do not offer it: call it. Only what the user has just said goes in: no `note` about parts, places or plans from before."
     if entry := FOR_THE_JOURNAL.match(text):
-        asked = set(re.findall(r"\w+", (entry["one"] or entry["other"]).lower())) - {"the", "my", "project"}
-        about = [title for title in builds if asked and asked <= set(re.findall(r"\w+", title.lower()))]
+        asked = set(re.findall(r"\w+", (entry["one"] or entry["other"]).lower())) - {"the", "my", "our", "project", "to", "in", "with", "and"}
+        about = [title for title in (*builds, *trips) if asked and asked <= set(re.findall(r"\w+", title.lower()))]
         if len(about) == 1:
-            return f"Sakura: this belongs into the journal of the project {about[0]!r}. Call records.log with what={about[0]!r} and as note exactly these words of the user, and nothing else: {' '.join(entry['what'].split())[:1500]}"
+            return f"Sakura: this belongs into the journal of {about[0]!r}, which is there already. Call records.log with what={about[0]!r} and as note exactly these words of the user, and nothing else: {' '.join(entry['what'].split())[:1500]}"
     found = STILL_NEEDS.match(text)
     said = set(re.findall(r"\w+", found["what"].lower())) - {"the", "my", "our", "project"} if found else set()
     fits = [title for title in builds if said and said <= set(re.findall(r"\w+", title.lower()))]
@@ -1643,6 +1643,25 @@ def mail_names_another_day(args: dict[str, Any], today: date) -> str:
 # What somebody has done before they write, and what lies in the envelope. A model likes to fill a letter with it.
 CLAIMED = Pattern(r"[^.!?\n]*\b(?:(?:I|we)(?:['’]ve| have)(?: (?:also|already|since|now))* (?P<did>tried|checked|enclosed|attached|paid|called|contacted|informed|spoken|reported|asked|visited|included|restarted|reset|tested|returned|signed|waited|sent)|(?P<with>enclosed|attached) (?:is|are|you))\b[^.!?\n]*[.!?]?", re.I)
 _LETTER = Pattern(r"\b(?:dear|hi|hello|regards|sincerely|yours)\b", re.I)
+
+
+def _one_letter_off(one: str, other: str) -> bool:
+    """Ashwa and Asha, Mira and Mina. Not Ram and Rams."""
+    if one == other or one[0] != other[0] or abs(len(one) - len(other)) > 1:
+        return False
+    short, long = sorted((one, other), key=len)
+    if len(short) == len(long):
+        return sum(a != b for a, b in zip(short, long)) == 1
+    return long[:-1] != short and any(long[:at] + long[at + 1 :] == short for at in range(len(long)))
+
+
+def name_misspelt(said: str, seen: str, args: dict[str, Any]) -> str:
+    """The words for the model when a call has a name that is one letter off from one that the user said: "Ashwa" for Asha stood in a list of expenses. `seen` is all that was read as well, and may hold other names. Empty when all are right."""
+    known, names = set(re.findall(r"[^\W\d_]+", f"{said} {seen}".lower())), dict.fromkeys(re.findall(r"\b[A-Z][^\W\d_]{3,}\b", said))
+    for word in dict.fromkeys(re.findall(r"\b[A-Z][^\W\d_]{3,}\b", " ".join(str(value) for value in args.values()))):
+        if word.lower() not in known and (meant := next((each for each in names if _one_letter_off(word.lower(), each.lower())), "")):
+            return f"You wrote {word!r}, and the user said {meant!r}. Nothing was done. Call it again with the name as the user wrote it."
+    return ""
 
 
 def made_up(heard: str, args: dict[str, Any]) -> str:
