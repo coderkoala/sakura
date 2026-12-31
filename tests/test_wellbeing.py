@@ -59,6 +59,38 @@ class WellbeingCase(unittest.TestCase):
 
 
 class WellbeingStoreTests(WellbeingCase):
+    def test_sleep_alone_and_what_was_there_before(self):
+        import sqlite3
+        import tempfile
+
+        from sakura import db as schema
+        from sakura.wellbeing import WellbeingStore, build_wellbeing_trends, format_checkin, trend_lines
+
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / "s.db"
+            old = sqlite3.connect(path)
+            old.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)")
+            for version, sql in schema.MIGRATIONS:
+                if version < 22:
+                    old.executescript(sql)
+                    old.execute("INSERT INTO schema_migrations VALUES(?, 'x')", (version,))
+            old.execute("INSERT INTO wellbeing_checkins VALUES(7, '2026-12-30', 4, 3, 7.5, 2, 'a good day', 'then', 'then')")
+            old.commit()
+            old.close()
+            with schema.Database(path) as fresh:
+                self.assertEqual([tuple(each) for each in fresh.conn.execute("SELECT * FROM wellbeing_checkins")], [(7, "2026-12-30", 4, 3, 7.5, 2, "a good day", "then", "then")])
+                self.assertEqual(fresh.conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                store = WellbeingStore(fresh)
+                kept = store.add(mood=None, sleep_hours=6.5, date="2026-12-31")
+                self.assertEqual((kept["id"], kept["mood"], kept["sleep_hours"]), (8, None, 6.5))
+                self.assertNotIn("mood", format_checkin(kept))
+                lines = trend_lines(build_wellbeing_trends(store, end_date=date(2026, 12, 31), days=7))
+                self.assertEqual(lines[-1], "Latest 2026-12-31: sleep 6.5 h/night")
+                self.assertIn("- Mood: 4/5", "\n".join(lines))
+                self.assertEqual(store.edit("2026-12-31", mood=3)["sleep_hours"], 6.5)
+                with self.assertRaises(WellbeingError):
+                    store.add(mood=None, date="2026-12-29")
+
     def test_checkin_crud_filters_validation_and_secure_delete(self):
         app = self.open_app()
         store = app.wellbeing

@@ -132,7 +132,7 @@ class PlanStepTests(unittest.TestCase):
 
     def test_a_number_where_its_text_is_wanted(self):
         alone = self.app.executor.execute("wellbeing.add", {"sleep_hours": 6}, interactive_approver=lambda _payload: True)
-        self.assertIn("the 6 hours are not written down yet", alone.error)
+        self.assertEqual((alone.status, alone.output["checkin"]["mood"], alone.output["checkin"]["sleep_hours"]), ("succeeded", None, 6.0))
         done = self.app.executor.execute("wellbeing.add", {"sleep_hours": 6, "mood": 3}, interactive_approver=lambda _payload: True)
         self.assertEqual((done.status, done.args["sleep_hours"]), ("succeeded", "6"))
         for wrong in (True, None, [6], float("nan")):
@@ -274,6 +274,59 @@ class PlanStepTests(unittest.TestCase):
                            ("Defined:\n- shop.py:7: def tax(a):\nUsed:\n- tests/test_shop.py:2: import tax\n- tests/test_shop.py:9: tax(1)", "Defined in shop.py, used in 2 lines of test shop.py. The lines are on the screen."),
                            ("Defined:\n- shop.py:7: def tax(a):\nUsed nowhere else in this project.", "Defined in shop.py, used nowhere else.")):
             self.assertEqual(spoken(text), said)
+
+    def test_health_told_in_passing(self):
+        from sakura.said import health_meant, took_meant
+
+        for text, wanted in (("I slept six and a half hours", "wellbeing.add now with sleep_hours=6.5."), ("Slept 5 hours, bad night", "sleep_hours=5 and note='bad night'"), ("I drank 3 glasses of water", "what='Water', value=3 and note='glass', exactly so and kind=measure"),
+                             ("I weigh 74.2 kg today", "what='Weight', value=74.2. "), ("Blood pressure 128 over 84 this morning", "value=128 and note='128/84'"), ("My head hurts since noon", "what='Headache', no value and note='since noon' and kind=symptom")):
+            self.assertIn(wanted, health_meant(text, {"measure": ["Weight"]}), text)
+        for text in ("My chest hurts", "I have the worst headache of my life", "My back hurts, what can I do?", "I have a cold drink", "Had lunch with Asha"):
+            self.assertEqual(health_meant(text, {}), "", text)
+        self.assertIn("'Vitamin D' and kind=medicine", took_meant("Took my vitamin D", []))
+        self.assertEqual(took_meant("Took the bus", []), "")
+
+    def test_glasses_are_added_up_and_pressure_has_two_numbers(self):
+        from sakura import everyday
+        from sakura.db import Database
+        from sakura.records import RecordStore, line
+
+        store, day = RecordStore(Database(":memory:")), date(2026, 12, 31)
+        water, pressure, weight = (store.add("measure", each, today=day)["id"] for each in ("Water", "Blood pressure", "Weight"))
+        store.log(water, value=3, note="glass", today=day)
+        self.assertTrue(line(store.log(water, value=4, note="glass", today=day), day).endswith("7 glasses today"))
+        self.assertTrue(line(store.log(pressure, value=128, note="128/84", today=day), day).endswith(": 128/84"))
+        store.log(weight, value=74.2, today=day)
+        self.assertTrue(line(store.log(weight, value=74, today=day), day).endswith(": 74"))
+        asked = everyday.meant("How much water did I drink today?", day)
+        self.assertEqual(asked.say({"items": store.list("measure", words="water", today=day)}), "7 glasses of water today.")
+        self.assertEqual(asked.say({"items": store.list("measure", words="water", today=date(2027, 1, 1))}), "No water is noted for today.")
+
+    def test_the_weight_against_before_and_what_was_written(self):
+        from sakura import everyday
+        from sakura.db import Database
+        from sakura.records import RecordStore
+
+        store, days = RecordStore(Database(":memory:")), [date(2026, 12, 1), date(2026, 12, 31), date(2027, 1, 3)]
+        weight, garden = store.add("measure", "Weight", today=days[0])["id"], store.add("build", "Balcony garden", today=days[0])["id"]
+        ask = lambda text, **by: (asked := everyday.meant(text, days[2])).say({"items": store.list(asked.args.get("kind"), words=asked.args["words"], today=days[2])})  # noqa: E731
+        store.log(weight, value=75, today=days[0])
+        self.assertTrue(ask("Is my weight going down?").startswith("Only one day is noted so far: 75 kg."))
+        store.log(weight, value=74.2, today=days[1])
+        store.log(weight, value=74, today=days[2])
+        self.assertEqual(ask("Is my weight going down?"), "74 kg, 0.2 kg less than on Thursday 31 December 2026 (74.2), and 1 kg less than on Tuesday 1 December 2026 (75), the first one.")
+        self.assertIsNone(ask("What did I write about the balcony garden?"))
+        store.log(garden, note="the tomatoes need a deeper pot", today=days[1])
+        for text in ("What did I write about the balcony garden?", "What did I note about tomatoes?"):
+            self.assertEqual(ask(text), "Balcony garden, 31 December 2026: the tomatoes need a deeper pot")
+
+    def test_my_projects_at_once(self):
+        from sakura import everyday
+        asked = everyday.meant("What are my projects?", date(2026, 12, 31))
+        rows = [{"title": "Shelf", "last": None, "fields": {}}, {"title": "Balcony garden", "last": {"note": "deeper pots"}, "fields": {}}]
+        self.assertEqual(asked.say({"items": rows}), "2 projects:\n- Shelf\n- Balcony garden: deeper pots")
+        self.assertEqual(asked.say({"items": rows[1:]}), "One project: Balcony garden: deeper pots")
+        self.assertIsNone(asked.say({"items": []}))  # then it may be about code, and the model has it
 
     def test_petg_as_it_is_heard(self):
         for heard, right in (("How much peck is left?", "How much PETG is left?"), ("How much black pig do I have?", "How much black PETG do I have?"), ("I bought a spool of Black Pet for 2,400.", "I bought a spool of Black PETG for 2,400."),

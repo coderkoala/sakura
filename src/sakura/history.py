@@ -74,7 +74,7 @@ def everything(ctx: Any) -> list[dict[str, Any]]:
             add("voice", item["id"], item["recorded_at"], item["title"], item["transcript"])
     if store("wellbeing"):
         for item in ctx.wellbeing.export_data():
-            add("wellbeing", item["id"], item["date"], f"mood {item['mood']} of 5" + (f", slept {item['sleep_hours']:g} h" if item["sleep_hours"] is not None else ""), item["note"])
+            add("wellbeing", item["id"], item["date"], ", ".join([*([f"mood {item['mood']} of 5"] if item["mood"] is not None else []), *([f"slept {item['sleep_hours']:g} h"] if item["sleep_hours"] is not None else [])]), item["note"])
     if store("renewals"):
         for item in ctx.renewals.list():
             add("renewal", item["id"], None, f"{item['item']}, until {item['expires_on']}", f"{item['kind']} {item['notes']}")
@@ -210,7 +210,7 @@ def _sums(ctx: Any, first: str, last: str) -> dict[str, Any]:
     if getattr(ctx, "wellbeing", None) is not None:
         for each in ctx.wellbeing.export_data():
             if first <= each["date"] <= last:
-                moods.append(each["mood"])
+                moods += [each["mood"]] if each["mood"] is not None else []
                 sleep += [each["sleep_hours"]] if each["sleep_hours"] is not None else []
     minutes, habits, kept, late = {}, {}, 0, 0
     if getattr(ctx, "records", None) is not None:

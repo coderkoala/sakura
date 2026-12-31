@@ -1648,13 +1648,46 @@ A_MEDICINE = re.compile(r"\b(?:vitamins?|pills?|tablets?|medicines?|medication|m
 
 def took_meant(text: str, medicines: list[str]) -> str:
     """ "I took my vitamin D": noted at once, also the first time. She said that there was no record, and noted nothing."""
-    if not (what := took(text)):
+    if not (what := took(re.sub(r"^\W*(?=(?:just )?took\b)", "I ", text, flags=re.I))):
         return ""
     what = found[0] if (found := re.search(re.escape(what), text, re.I)) else what  # as it was written: vitamin D
     there = [title for title in medicines if set(re.findall(r"\w+", what.lower())) <= set(re.findall(r"\w+", title.lower()))]
     if not there and not A_MEDICINE.search(what):  # "I took the bus"
         return ""
     return f"Sakura: the user took this just now. Call records.log with what={(there[0] if len(there) == 1 else what[:1].upper() + what[1:])!r}{'' if there else ' and kind=medicine: that begins it'}. Do not offer it: call it."
+
+
+_ACHES = {"head": "Headache", "back": "Back pain", "neck": "Neck pain", "tooth": "Toothache", "teeth": "Toothache", "knee": "Knee pain", "shoulder": "Shoulder pain", "throat": "Sore throat", "wrist": "Wrist pain", "foot": "Foot pain"}
+_ACHE_SINCE = r"(?P<since>(?: (?:again|a (?:bit|little)|today|now|this (?:morning|afternoon|evening)|since (?:noon|this morning|yesterday|last night|lunch|\w+day|\d{1,2}(?::\d\d)?(?: ?[ap]m)?)))*)"
+ACHES = Pattern(rf"(?:my (?P<part>{'|'.join(_ACHES)}) (?:hurts|aches|is hurting|is aching)|i(?:'ve| have)(?: got)? an? (?P<name>headache|migraine|toothache|sore throat|cold))(?:{_ACHE_SINCE})")
+PRESSURE_OF = Pattern(r"(?:my )?(?:blood pressure|bp)(?: is| was|:)?(?: now| today)? (?P<up>\d{2,3}) ?(?:/|over|to) ?(?P<low>\d{2,3})(?P<when>(?: today| now| this (?:morning|afternoon|evening)| tonight)*)")
+
+
+def health_meant(text: str, kept: dict[str, list[str]]) -> str:
+    """Sleep, a weight, glasses of water, blood pressure and an ache, told in passing: each is kept at once with its number. She noted "Water" and left out the six glasses."""
+    from . import told
+
+    plain = text.strip()
+    if "?" in plain:
+        return ""
+    if re.match(r"(?:slept|drank|had|weigh)\b", plain, re.I):  # "Slept 5 hours, bad night"
+        plain = f"I {plain[0].lower()}{plain[1:]}"
+    call = lambda kind, what, more: f"Sakura: the user tells this to have it written down. Call records.log now with what={what!r}, {more}{'' if what.lower() in {each.lower() for each in kept.get(kind, [])} else f' and kind={kind}, which begins it'}. Do not offer it, do not ask anything before: call it. Then one short sentence."  # noqa: E731
+    first, _comma, rest = plain.partition(",")
+    if hours := slept(plain) or (slept(first) if rest else None):
+        note = f" and note={rest.strip(' .')!r}" if rest.strip(" .") and not slept(plain) else ""
+        return f"Sakura: the user tells how long they slept. Call wellbeing.add now with sleep_hours={hours:g}{note}. No number for the mood is needed: leave it out and do not ask for it. Do not say that something is missing."
+    if kilos := weigh(plain):
+        return call("measure", "Weight", f"value={kilos:g}")
+    if found := PRESSURE_OF.fullmatch(_plain(plain)):
+        return call("measure", "Blood pressure", f"value={found['up']} and note='{found['up']}/{found['low']}', exactly so")
+    if did := told.counted(plain):
+        what, count, unit = did
+        return call("measure", what, f"value={count:g} and note={unit!r}, exactly so")
+    if found := ACHES.fullmatch(_plain(plain)):
+        what = _ACHES[found["part"]] if found["part"] else found["name"].capitalize()
+        return call("symptom", what, f"no value{f' and note={since!r}' if (since := found['since'].strip()) else ''}")
+    return ""
 
 
 def spoke_meant(text: str) -> str:

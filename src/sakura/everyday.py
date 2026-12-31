@@ -744,6 +744,14 @@ def meant(text: str, today: date) -> Everyday | None:
         return Everyday("repos.look", {"words": "TODO, FIXME, XXX"})
     if match := GOT_DONE.fullmatch(plain):
         return Everyday("history.day", {"day": match["when"]})
+    if WEIGHT_GOES.fullmatch(plain):
+        return Everyday("records.list", {"kind": "measure", "words": "weight"}, _weight_goes)
+    if match := WRITTEN.fullmatch(plain):
+        return Everyday("records.list", {"words": match["what"]}, _written)
+    if PROJECTS.fullmatch(plain):
+        return Everyday("records.list", {"kind": "build"}, _projects)
+    if match := DRUNK.fullmatch(plain):
+        return Everyday("records.list", {"kind": "measure", "words": match["what"]}, _drunk(match["what"]))
     if match := FILAMENT_LEFT.fullmatch(plain):
         return Everyday("records.list", {"kind": "part"}, _filament_left(match["what"]))
     if match := FASTER.fullmatch(plain):
@@ -851,10 +859,56 @@ def _low_parts(output: dict[str, Any]) -> str | None:
     return "\n".join(short) or f"None is at its limit. The fewest are {few['title']}: {few['count']:g}. \"Tell me when only 2 {few['title']} are left\" sets a limit."
 
 
+WEIGHT_GOES = Pattern(r"(?:is my weight going (?:up|down)|am i (?:losing|gaining) weight|(?:did|have) i (?:lose|lost|gain|gained)(?: any)? weight|how is my weight(?: going| doing)?)(?: lately| recently| now)?")
+WRITTEN = Pattern(r"what (?:did i write(?: down)?|have i written(?: down)?|did i note(?: down)?) (?:about|on|for) (?:the |my |our )?(?P<what>[\w-]+(?: [\w-]+){0,3})")
+
+
+def _weight_goes(output: dict[str, Any]) -> str | None:
+    kept = next((each for each in output["items"] if each["title"].lower() == "weight"), None)
+    if not kept or "latest" not in kept:
+        return None
+    if "first" not in kept:
+        return f"Only one day is noted so far: {kept['latest']:g} kg. Tell me again in a few days, and I can compare."
+    against = lambda then: f"{abs(change):g} kg {'less' if change < 0 else 'more'} than" if (change := round(kept["latest"] - then["value"], 2)) else "the same as"  # noqa: E731
+    named = lambda then: f"on {date.fromisoformat(then['on_date']):%A %-d %B %Y} ({then['value']:g})"  # noqa: E731
+    said = f"{kept['latest']:g} kg, {against(kept['before'])} {named(kept['before'])}"
+    return said + (f", and {against(kept['first'])} {named(kept['first'])}, the first one." if kept["first"] != kept["before"] else ".")
+
+
+def _written(output: dict[str, Any]) -> str | None:
+    """Out of the records. None when nothing is there: it may be in a file or a note."""
+    rows = [(each["title"], " ".join(note.split()), each["last"]) for each in output["items"] if (note := (each["last"] or {}).get("note") or each["fields"].get("about") or each["fields"].get("note") or "")]
+    if len(rows) != 1:
+        return None
+    [(title, note, last)] = rows
+    when = f", {date.fromisoformat(last['on_date']):%-d %B %Y}" if last and last.get("note") else ""
+    return f"{title}{when}: {note[:600]}"
+
+
+PROJECTS = Pattern(r"(?:what are|show(?: me)?|list|which are) (?:all )?(?:my|the) (?:current |open |own )?projects|(?:what|which) projects (?:do i have|have i got|am i working on)(?: right now| now| open)?")
+DRUNK = Pattern(r"how (?:much|many (?:glasses|cups|bottles) of) (?P<what>water|coffee|tea|juice|milk) (?:did i (?:drink|have)|have i (?:drunk|had|drank))(?: so far)?(?: today)?(?: so far)?")
+
+
+def _projects(output: dict[str, Any]) -> str | None:
+    """Each with the last thing written about it. None when there is none: then it may be about code."""
+    rows = [(each["title"], each["last"], (each["last"] or {}).get("note") or each["fields"].get("about") or "") for each in output["items"]]
+    said = [title + (f": {short if len(short) <= 120 else short[:117] + '...'}" if (short := " ".join(note.split())) and short.lower() != title.lower() else "") for title, _last, note in rows]
+    return "\n".join([f"{len(said)} projects:", *(f"- {each}" for each in said)]) if said[1:] else f"One project: {said[0]}" if said else None
+
+
+def _drunk(what: str) -> Callable[[dict[str, Any]], str | None]:
+    def say(output: dict[str, Any]) -> str | None:
+        kept = next((each for each in output["items"] if each["title"].lower() == what), None)
+        if not kept or not (kept.get("today") or kept["last"]):
+            return None
+        return f"{kept['today']} of {what} today." if kept.get("today") else f"No {what} is noted for today."
+    return say
+
+
 def _slept(output: dict[str, Any]) -> str:
     nights = [each["sleep_hours"] for each in output["entries"] if each.get("sleep_hours") is not None]
     if not nights:
-        return "Nothing is noted about your sleep yet. Tell me how long you slept, and how you feel from one to five."
+        return "Nothing is noted about your sleep yet. Tell me in the morning: I slept seven hours."
     if not nights[1:]:
         return f"One night is noted: {nights[0]:g} hours."
     return f"{output['averages']['sleep_hours']:g} hours a night on average, over {len(nights)} nights of the last {output['days']} days. The last one was {nights[-1]:g} hours."

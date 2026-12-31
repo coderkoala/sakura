@@ -622,6 +622,30 @@ CREATE TABLE IF NOT EXISTS record_log (
 CREATE INDEX IF NOT EXISTS idx_record_log ON record_log(record_id, on_date, id);
 """
 
+# How long somebody slept is worth keeping without a number for the mood. SQLite cannot take a NOT NULL off a column, so the table is copied, all or nothing.
+MIGRATION_22 = """
+BEGIN IMMEDIATE;
+DROP TABLE IF EXISTS wellbeing_checkins_new;
+CREATE TABLE wellbeing_checkins_new (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  date TEXT NOT NULL UNIQUE,
+  mood INTEGER CHECK(mood IS NULL OR (mood BETWEEN 1 AND 5)),
+  energy INTEGER CHECK(energy IS NULL OR (energy BETWEEN 1 AND 5)),
+  sleep_hours REAL CHECK(sleep_hours IS NULL OR (sleep_hours >= 0 AND sleep_hours <= 24)),
+  stress INTEGER CHECK(stress IS NULL OR (stress BETWEEN 1 AND 5)),
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK(mood IS NOT NULL OR sleep_hours IS NOT NULL)
+);
+INSERT INTO wellbeing_checkins_new(id, date, mood, energy, sleep_hours, stress, note, created_at, updated_at)
+  SELECT id, date, mood, energy, sleep_hours, stress, note, created_at, updated_at FROM wellbeing_checkins;
+DROP TABLE wellbeing_checkins;
+ALTER TABLE wellbeing_checkins_new RENAME TO wellbeing_checkins;
+CREATE INDEX IF NOT EXISTS idx_wellbeing_date ON wellbeing_checkins(date, id);
+COMMIT;
+"""
+
 MIGRATIONS = [
     (1, MIGRATION_1),
     (2, MIGRATION_2),
@@ -644,6 +668,7 @@ MIGRATIONS = [
     (19, MIGRATION_19),
     # 20 is retired: existing databases have it recorded, so the next one was 21.
     (21, MIGRATION_21),
+    (22, MIGRATION_22),
 ]
 
 

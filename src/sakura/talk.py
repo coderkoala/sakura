@@ -2670,7 +2670,7 @@ class Talk:
         return self._now("wellbeing.add", {"mood": mood}, f"Noted: {mood} of five for today.") or "That did not work."
 
     def _slept(self, hours: float) -> str | None:
-        """A day begins with how somebody feels, so that is asked for once, and never guessed."""
+        """How somebody feels is asked for once a day and never guessed. The sleep is kept without it, too."""
         args: dict[str, Any] = {"sleep_hours": f"{hours:g}"}
         told = f"{hours:g} {'hour' if hours == 1 else 'hours'}"
         if not self.app.db.conn.execute("SELECT 1 FROM wellbeing_checkins WHERE date = ?", (city_today().isoformat(),)).fetchone():
@@ -2680,8 +2680,8 @@ class Talk:
             if heard is None or (mood := said.one_to_five(heard)) is None:
                 if heard is not None and answer_of(heard) is None:
                     self._next = tidy(heard)
-                return "I did not note the sleep. It needs a number from one to five with it."
-            args["mood"] = mood
+            else:
+                args["mood"] = mood
         return self._now("wellbeing.add", args, f"Noted: {told} of sleep{', and you feel ' + str(args['mood']) + ' of five' if 'mood' in args else ''}.")
 
     def _heard(self, question: str) -> str | None:

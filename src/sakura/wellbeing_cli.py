@@ -144,7 +144,7 @@ def _cmd_wellbeing(app: SakuraApp, args: Any) -> int:
             else:
                 print(f"#{item['id']} {item['date']} — " + ", ".join(
                     part for part in (
-                        f"mood {item['mood']}/5",
+                        f"mood {item['mood']}/5" if item.get("mood") is not None else "",
                         f"energy {item['energy']}/5" if item.get("energy") is not None else "",
                         f"sleep {item['sleep_hours']:g}h" if item.get("sleep_hours") is not None else "",
                         f"stress {item['stress']}/5" if item.get("stress") is not None else "",

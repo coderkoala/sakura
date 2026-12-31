@@ -500,7 +500,7 @@ def _event_line(event: dict[str, Any]) -> str:
 def _format_wellbeing_latest(latest: dict[str, Any] | None) -> str:
     if not latest:
         return ""
-    parts = [f"mood {latest['mood']}/5"]
+    parts = [f"mood {latest['mood']}/5"] if latest.get("mood") is not None else []
     if latest.get("energy") is not None:
         parts.append(f"energy {latest['energy']}/5")
     if latest.get("sleep_hours") is not None:

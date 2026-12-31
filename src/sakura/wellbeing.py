@@ -109,7 +109,7 @@ def normalize_checkin_entry(raw: dict[str, Any], *, require_timestamps: bool = F
     now = utc_now()
     return {
         "date": _date(raw.get("date")),
-        "mood": _scale(raw.get("mood"), "mood", required=True),
+        "mood": _scale(raw.get("mood"), "mood", required=raw.get("sleep_hours") in (None, "")),  # sleep stands for itself
         "energy": _scale(raw.get("energy"), "energy"),
         "sleep_hours": _sleep(raw.get("sleep_hours")),
         "stress": _scale(raw.get("stress"), "stress"),
@@ -127,7 +127,7 @@ def _row_checkin(row: Any) -> dict[str, Any]:
     return {
         "id": int(row["id"]),
         "date": row["date"],
-        "mood": int(row["mood"]),
+        "mood": int(row["mood"]) if row["mood"] is not None else None,
         "energy": int(row["energy"]) if row["energy"] is not None else None,
         "sleep_hours": float(row["sleep_hours"]) if row["sleep_hours"] is not None else None,
         "stress": int(row["stress"]) if row["stress"] is not None else None,
@@ -155,7 +155,7 @@ def checkin_summary(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def format_checkin(item: dict[str, Any]) -> str:
-    parts = [f"mood {item['mood']}/5"]
+    parts = [f"mood {item['mood']}/5"] if item.get("mood") is not None else []
     if item.get("energy") is not None:
         parts.append(f"energy {item['energy']}/5")
     if item.get("sleep_hours") is not None:
@@ -194,7 +194,7 @@ class WellbeingStore:
     def add(
         self,
         *,
-        mood: int,
+        mood: int | None = None,
         date: str | None = None,
         energy: int | None = None,
         sleep_hours: float | None = None,
@@ -446,11 +446,8 @@ def trend_lines(output: dict[str, Any]) -> list[str]:
         lines.append(line)
     latest = output.get("latest")
     if latest:
-        tail = f"Latest {latest['date']}: mood {latest['mood']}/5"
-        for metric, label in (("energy", "energy"), ("sleep_hours", "sleep"), ("stress", "stress")):
-            if latest.get(metric) is not None:
-                tail += f", {label} {_format_value(metric, float(latest[metric]))}"
-        lines.append(tail)
+        told = [f"{label} {_format_value(metric, float(latest[metric]))}" for metric, label in (("mood", "mood"), ("energy", "energy"), ("sleep_hours", "sleep"), ("stress", "stress")) if latest.get(metric) is not None]
+        lines.append(f"Latest {latest['date']}: {', '.join(told)}")
     return lines
 
 
@@ -511,20 +508,20 @@ def _note_values(args: dict[str, Any], ctx: CapabilityContext) -> tuple[dict[str
     new = {key: float(args[key]) if key == "sleep_hours" else args[key] for key in (*METRICS, "note") if args.get(key) is not None}
     if new.get("sleep_hours", 0) > 24:
         raise CapabilityError("a night has no more than 24 hours")
-    if old is None and "mood" not in new and "sleep_hours" in new:
-        raise CapabilityError(f"not noted yet. Answer what they said first, in a few words. The first note of a day needs how they feel, too. Say that the {new['sleep_hours']:g} hours are not written down yet, and ask how they feel today from 1 (bad) to 5 (very good). "
-                              f"With their number call this again with mood and sleep_hours={new['sleep_hours']:g}")
-    if old is None and "mood" not in new:
+    if old is None and "mood" not in new and "sleep_hours" not in new:
         raise CapabilityError("nothing is noted. Answer what they said first, kindly and like a person. Only then may you offer to note today from 1 (bad) to 5 (very good)")
     if not new:
         raise CapabilityError("say what to note")
     return old, new
 
 
+def _told(new: dict[str, Any]) -> list[str]:
+    return [f"{METRIC_LABELS[key].lower()} {f'{float(new[key]):g} hours' if key == 'sleep_hours' else f'{new[key]} of 5'}" for key in METRICS if new.get(key) is not None]
+
+
 def _note_effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
     _old, new = _note_values(args, ctx)
-    told = [f"{METRIC_LABELS[key].lower()} {f'{new[key]:g} hours' if key == 'sleep_hours' else f'{new[key]} of 5'}" for key in METRICS if key in new]
-    return {"mutates": True, "effect": f"note for today: {', '.join([*told, *([new['note']] if new.get('note') else [])])}"}
+    return {"mutates": True, "effect": f"note for today: {', '.join([*_told(new), *([new['note']] if new.get('note') else [])])}"}
 
 
 def _note_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
@@ -547,7 +544,7 @@ def wellbeing_capabilities() -> list[Capability]:
             id="wellbeing.add",
             description="Write down how the owner feels today and how long they slept: \"I slept six hours\", \"I feel tired\". Once a day; more is added to it.",
             args={
-                "mood": ArgSpec("int", "how they feel, 1 (bad) to 5 (very good), as they said it. Ask, do not guess", min_value=1, max_value=5),
+                "mood": ArgSpec("int", "how they feel, 1 (bad) to 5 (very good), only when they said a number. Do not guess it, and sleep needs none", min_value=1, max_value=5),
                 "sleep_hours": ArgSpec("str", "hours of sleep last night, such as 6 or 7.5", pattern=r"\d{1,2}(?:\.\d{1,2})?"),
                 "energy": ArgSpec("int", "1 to 5", min_value=1, max_value=5),
                 "stress": ArgSpec("int", "1 to 5", min_value=1, max_value=5),
@@ -560,7 +557,7 @@ def wellbeing_capabilities() -> list[Capability]:
             preview_fn=_note_effect,
             run_fn=_note_run,
             verify_fn=_note_kept,
-            answer_fn=lambda ctx, args, output: "Noted for today.",
+            answer_fn=lambda ctx, args, output: f"Noted for today: {', '.join(_told(args))}." if _told(args) else "Noted for today.",
             timeout_s=10.0,
             on_shelf=True,
             model_local_only=True,

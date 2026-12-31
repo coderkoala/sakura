@@ -1701,12 +1701,14 @@ class OwnDayTests(TalkCase):
         _talking, answer, _session = self.answers("Full.", "Full.", first="I slept eight hours.")
         self.assertEqual(answer, "Noted: 8 hours of sleep.")  # the day has its number
 
-    def test_sleep_without_a_number_is_not_guessed(self):
+    def test_sleep_is_kept_without_a_number(self):
         for said, following in ((["What time is it?"], "What time is it?"), ([None], None), (["No."], None)):
             talking, answer, _session = self.answers(*said, first="I slept seven hours.")
-            self.assertIn("did not note", answer)
+            self.assertEqual(answer, "Noted: 7 hours of sleep.")
             self.assertEqual(talking._next, following)
-        self.assertEqual(self.app.db.conn.execute("SELECT count(*) FROM wellbeing_checkins").fetchone()[0], 0)
+            kept = self.app.db.conn.execute("SELECT mood, sleep_hours FROM wellbeing_checkins").fetchall()
+            self.assertEqual([tuple(each) for each in kept], [(None, 7.0)])  # and nothing is guessed
+            self.app.db.conn.execute("DELETE FROM wellbeing_checkins")
 
     def test_weight(self):
         talking, answer, session = self.answers(first="What was my weight last time?")

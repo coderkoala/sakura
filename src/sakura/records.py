@@ -433,6 +433,10 @@ def _streak(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> i
     return count
 
 
+COUNTED_IN = {"glass": "glasses", "cup": "cups", "bottle": "bottles", "step": "steps", "kilometre": "kilometres"}
+PRESSURE = re.compile(r"\d{2,3}/\d{2,3}")
+
+
 def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> dict[str, Any]:
     """The record with everything that can be worked out from it. `log` is newest first."""
     kind, due = KINDS[record["kind"]], next_due(record, log)
@@ -468,6 +472,12 @@ def describe(record: dict[str, Any], log: list[dict[str, Any]], today: date) -> 
         month_ago = [each for each in numbers if date.fromisoformat(each["on_date"]) <= today - timedelta(days=30)]
         out["latest"] = numbers[0]["value"]
         out["change_30_days"] = round(numbers[0]["value"] - month_ago[0]["value"], 3) if month_ago else None
+    if kind.id == "measure" and (earlier := [each for each in numbers if each["on_date"] < numbers[0]["on_date"]]):
+        out["first"] = {"on_date": earlier[-1]["on_date"], "value": earlier[-1]["value"]}
+        out["before"] = {"on_date": earlier[0]["on_date"], "value": earlier[0]["value"]}
+    if kind.id == "measure" and numbers and numbers[0]["on_date"] == today.isoformat() and numbers[0]["note"] in COUNTED_IN:  # glasses are added up, kilos are not
+        same = [each["value"] for each in numbers if each["on_date"] == today.isoformat() and each["note"] == numbers[0]["note"]]
+        out["today"] = f"{sum(same):g} {numbers[0]['note'] if sum(same) == 1 else COUNTED_IN[numbers[0]['note']]}"
     if kind.id == "benchmark" and len(numbers) > 1 and numbers[1]["value"]:
         change = (numbers[0]["value"] - numbers[1]["value"]) / abs(numbers[1]["value"]) * 100
         out["change_percent"] = round(change, 1)
@@ -548,6 +558,10 @@ def line(item: dict[str, Any], today: date) -> str:
     timed = item["kind"] == "benchmark" and "latest" in item and SPORT.fullmatch(item["title"])
     if timed:
         parts.append(pace(item))
+    elif item.get("today"):
+        parts.append(f"{item['today']} today")
+    elif item["kind"] == "measure" and item["last"] and PRESSURE.fullmatch(item["last"]["note"]):  # the upper number alone says half of it
+        parts.append(item["last"]["note"])
     elif "latest" in item:
         change = item["change_30_days"]
         unit = fields.get("unit") or fields.get("currency") or ("of 10" if item["kind"] == "symptom" else "")
@@ -643,7 +657,7 @@ class RecordStore:
             if (kind and record["kind"] != get_kind(kind).id) or (area and KINDS[record["kind"]].area != area) or (record["closed_at"] and not closed):
                 continue
             if words:
-                text = " ".join([record["title"], record["kind"], *(str(value) for value in record["fields"].values())]).lower()
+                text = " ".join([record["title"], record["kind"], *(str(value) for value in record["fields"].values()), *(each["note"] for each in self.log_of(record["id"]))]).lower()
                 if not all(word in text for word in words.lower().split()):
                     continue
             found.append(describe(record, self.log_of(record["id"]), day))

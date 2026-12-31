@@ -258,8 +258,8 @@ class SleepTests(InstantCase):
         ask = lambda: answer_now(self.app, "How have I been sleeping?").answer  # noqa: E731
         self.assertIn("Nothing is noted about your sleep yet", ask())
         self.assertIn("wellbeing.add", run("records.log", {"what": "Sleep", "kind": "measure", "value": "5"}).error)
-        self.assertIn("Answer what they said first", run("wellbeing.add", {"sleep_hours": "5"}).error)
-        self.assertTrue(run("wellbeing.add", {"mood": 2, "sleep_hours": "5"}).ok)
+        self.assertIn("Answer what they said first", run("wellbeing.add", {"note": "tired"}).error)
+        self.assertTrue(run("wellbeing.add", {"sleep_hours": "5"}).ok)
         self.assertEqual(ask(), "One night is noted: 5 hours.")
         self.assertTrue(run("wellbeing.add", {"sleep_hours": "5.5"}).ok)
         self.assertEqual(ask(), "One night is noted: 5.5 hours.")
