@@ -293,6 +293,10 @@ def recent_messages(turns: list[list[dict[str, Any]]], budget: int) -> list[dict
 # one request
 
 
+# A backup log came as the whole answer, then a tool, and then the whole answer once more.
+ALREADY_READ = "\nSakura: what you wrote together with this call stands on the user's screen and stays part of your answer. Do not write any of it again. Write only what this result adds or changes; when it adds nothing, one short closing sentence."
+
+
 class Prompt:
     """One ask's messages, cut to the model's context before every call."""
 
@@ -366,6 +370,9 @@ class Prompt:
     def add_result(self, call_id: str, source: str, payload: Any, max_chars: int, *, newest_only: str = "", note: str = "") -> None:
         """`newest_only` names a field of the output that only the newest result with one keeps: a page that was left says nothing any more.
         `note` is what Sakura says about the result. It stands outside the fence, so nothing of the result may be in it."""
+        reply = next((message for message in reversed(self.current) if message.get("tool_calls")), None)
+        if reply is not None and reply["tool_calls"][-1]["id"] == call_id and len(reply["content"] or "") > 150 and "\n" in reply["content"].strip():
+            note += ALREADY_READ
         payload = local_times(payload)
         text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, default=str)
         view = newest_only if newest_only and newest_only in (payload.get("output") or {}) else ""

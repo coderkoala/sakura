@@ -562,7 +562,7 @@ def goals_lines(output: dict[str, Any]) -> list[str]:
     if not items:
         status = output.get("status") or "active"
         if output.get("within_days") is not None:
-            return [f"No {status} goals due within {output['within_days']} day(s)."]
+            return [f"No {status} goals due within {output['within_days']} day{'' if output['within_days'] == 1 else 's'}."]
         if status == "active":
             return ["No active goals."]
         if status == "all":
@@ -571,18 +571,12 @@ def goals_lines(output: dict[str, Any]) -> list[str]:
     label = "Goals" if output.get("status") == "all" else f"{str(output.get('status', 'active')).capitalize()} goals"
     lines = [f"{label} ({len(items)}):"]
     for item in items[:10]:
-        line = (
-            f"- #{item['id']} {item['title']} [{item['area']}/{item['horizon']}] — "
-            f"{item['progress']}%"
-        )
+        line = f"- #{item['id']} {item['title']}" + (f", {item['progress']}% done" if item["progress"] else "")
         if item.get("target_date"):
-            if item["target_state"] == "overdue":
-                when = f"target {item['target_date']} ({item['overdue_days']} day(s) overdue)"
-            elif item["target_state"] == "today":
-                when = f"target {item['target_date']} (today)"
-            else:
-                when = f"target {item['target_date']} (in {item['days_until_target']} day(s))"
-            line += f" — {when}"
+            by = f"{date.fromisoformat(item['target_date']):%-d %B %Y}"
+            days = item["overdue_days"] if item["target_state"] == "overdue" else item["days_until_target"]
+            line += (f", was due on {by}, {days} day{'' if days == 1 else 's'} ago" if item["target_state"] == "overdue" else ", due today" if item["target_state"] == "today"
+                     else f", by {by}" + (f" ({days} day{'' if days == 1 else 's'} left)" if days <= 60 else ""))
         if item.get("status") != "active":
             line += f" [{item['status']}]"
         lines.append(line)

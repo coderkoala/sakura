@@ -1499,6 +1499,20 @@ HIDDEN_IN = {  # where it is found without being looked for. None of these is ev
 }
 
 
+UNIT_FILE = re.compile(r"\b(?:write|make|create|give|show|need|want|set up)\b.*\b(?:systemd|crontab|cron ?job|cron (?:line|entry)|udev rule|logrotate)\b|\b(?:systemd|crontab|cron|logrotate)\b.*\b(?:look like|example)\b", re.I | re.S)
+HOW_DISK = re.compile(r"\bhow (?:do|can|could|would) (?:i|you|one) (?:find|see|check|tell|know|figure)\b.*\b(?:disk|drive|partition|storage|space)\b", re.I)
+
+
+def text_to_paste(text: str) -> str:
+    """Files of the system are written by the user. She tried it first, was refused, and took 70 seconds for ten lines."""
+    if UNIT_FILE.search(text):
+        return ("Sakura: such files lie outside of what you can write, so call no tool for them and read nothing first. Write each file with its path in a code block, ready to paste, then the commands that switch it on and one that shows that it works. "
+                "Only what was asked for: no random delay, no other hour, no extra hardening. For something of the user alone, prefer ~/.config/systemd/user with `systemctl --user`; for backups of the system or scripts under /srv or /etc, /etc/systemd/system with sudo.")
+    if HOW_DISK.search(text):
+        return "Sakura: they ask how to do it. Give the three or four commands with a word for each, at once and without calling a tool, and offer at the end to look yourself in the folder that is open."
+    return ""
+
+
 SOURCES = re.compile(r"\b(?:cite|citations?|bibliography|references? (?:for|on|about)|(?:which|what|any|good|name|find|give me|need|some|scientific) (?:\w+ ){0,2}(?:sources?|papers?|literature)\b(?! code)|who (?:first )?(?:wrote|published) (?:the|a) (?:paper|article|book|rfc))\b", re.I)
 
 

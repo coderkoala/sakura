@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Write a systemd timer ..." and "Give me a cron line ..." are written at once, ready to paste, and with nothing added that was not asked for. What Sakura has already written before she looks something up is not written a second time. The list of goals is in plain words.
 - A long passage of the library is cut around what was asked. "How old is the oldest tree?" ended one sentence before the answer, and Sakura filled in from memory. Friends on Discord get the right passage, too.
 - Asked for a source to cite, Sakura names at most two well-known works, says that they are from memory and have to be checked, and no longer adds numbers, years or "the original paper" that may be made up. "How long did I study this week?" is answered at once.
 - A resolution told on 31 December is kept for the year that comes, with its last day; it had been "for the year" that ended that night. "How long is it until midnight?" and "When is midnight in Berlin for me?" are answered at once. Amounts for a dinner with friends are worked out: six people no longer get 1.5 kg of rice.
