@@ -1,7 +1,6 @@
 """The small parts that every game shows on Discord: a form with one field, and a button that outlives a restart."""
 
 import functools
-import re
 import secrets
 from typing import Any
 
@@ -59,6 +58,17 @@ class ForOwner(discord.ui.View):
         return interaction.user.id == self.bot.settings.owner
 
 
+class ForFriends(discord.ui.View):
+    """A game that lives until it is over."""
+
+    def __init__(self, bot: Any):
+        super().__init__(timeout=None)
+        self.bot = bot
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await self.bot.anywhere.is_known(interaction)
+
+
 class Shelf(ForOwner):
     """A list from which the owner takes things away. Each kind says what is `there`, how to `drop` one, and the `words` above it."""
 
@@ -105,12 +115,3 @@ async def whisper(interaction: discord.Interaction, text: str, **more: Any) -> N
 def chosen(interaction: discord.Interaction) -> str:
     """What was picked from a list."""
     return str(((interaction.data or {}).get("values") or [""])[0])
-
-
-def named(custom_id: str) -> tuple[str, str]:
-    """What a button of this file is for, and which one it means."""
-    if match := re.fullmatch(r"(capsule|cover|strike):([0-9a-f]{8})", custom_id):
-        return match[1], match[2]
-    if re.fullmatch(r"tree:(?:draw|water)|box:(?:look|try)|year:(?:show|burn|wish|promise|word)|word:(?:give|vote)|post:(?:line|desk)|gnome:(?:show|hide|spot)|island:(?:go|way|book)", custom_id):
-        return custom_id, ""
-    return {"story:add": "story", "daily:answer": "daily"}.get(custom_id, ""), ""

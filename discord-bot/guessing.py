@@ -14,6 +14,7 @@ import voice
 import year
 from widgets import BLUE, GREEN, GREY, NOBODY, OneText, buttons, chosen, for_friends, whisper
 
+PEOPLE = re.compile(r"\W*(?:(?:and|so) )?who(?: are|'re|'s| is) (?:(?:all )?(?:these|those|the)(?: \w+)? (?:people|guys|friends|folks|persons)|they(?: all)?|all of them|(?:every(?:body|one)|all) here|here)(?: here| in here| in this channel)?\W*", re.I)
 IN_A_SERVER = "Bingo belongs to a server, where others can guess, too. Say it to me there. 🎯"
 NOT_YOURS = "Only the one who guessed it, or whom it is about, can do that. 🌸"
 
@@ -68,6 +69,18 @@ class Guessing:
             await self.reply(message, f"-# {problem}")
         return True
 
+    async def about_the_people(self, message: discord.Message) -> bool:
+        """ "Who are these people?", from the owner: who called her in this channel in the last day, and what they told everybody themselves."""
+        if message.author.id != self.settings.owner or message.guild is None or not PEOPLE.fullmatch(self.without_me(message.content)):
+            return False
+        names = {who: name for _at, where, _what, people, _more in self.day.seen for who, name in people.items() if where == message.channel.id and who != self.settings.owner and self.anywhere.together.may_be_named(who)}
+        lines = []
+        for who, name in names.items():
+            title, likes = self.friends.titles.get(str(who), {}).get("title"), self.friends.liking(who)
+            lines.append(discord.utils.escape_markdown(", ".join(filter(None, (name, title, likes and f"likes {likes}")))))
+        await self.reply(message, "Whom I heard here in the last day:\n" + "\n".join(f"• {each}" for each in lines) if lines else "Nobody but you has called me here in the last day. That is plenty of company for me. 😌", allowed_mentions=NOBODY)
+        return True
+
 
 class Cards:
     """The buttons of the bingo. A part of `Together`."""
@@ -94,7 +107,7 @@ class Cards:
             return "They do not play with us, so I leave them out of it. 🌸", None
         if about not in (0, who.id) and any(each["asks"] and each["who"] == who.id for each in kept.at(place)["guesses"].values()):
             return "One question at a time: I am still waiting for the yes to your last one. 🌸", None
-        if not about and (why := await self.judged(who.id, text)):
+        if why := await self.judged(who.id, re.sub(rf"<@!?\d+>|\bSakura\b|\bBertil\b|(?<!\w){re.escape(mine)}(?!\w)", "somebody", text, flags=re.I)):
             return why, None
         if about == who.id and not tagged:
             text = re.sub(r"\b(?:I'?ll|I will)\b", f"{mine} will", text) if re.match(r"I'?ll\b|I will\b", text) else text if mine.lower() in text.lower() else f"{mine}: {text}"
@@ -108,11 +121,13 @@ class Cards:
         return f"{play.pick(bingo.KEPT)} “{text}”\n-# {then}", buttons(("Add a guess", "🎯", "bingo:add", BLUE), *([("My card", "🎟️", "bingo:card", GREEN)] if missing <= 0 else []))
 
     async def judged(self, who: int, text: str) -> str:
-        """Why not, when only a reader of newspapers knows that this is about somebody, or that it hurts. It overlooks first names, so the words are looked at before, and count without it."""
-        bot, said = self.bot, ""
-        if who == bot.settings.owner or bot.asked.take(who, time.time()):
-            said = (await self.anywhere.quick(bingo.JUDGE, text))[0].upper()
-        return bingo.TAG_THEM if "PERSON" in said else bingo.NOT_THIS if "SORE" in said else ""
+        """Why not, when the words alone do not say that this is about somebody, or that it hurts. A name that nobody can look up is one too many."""
+        listed, said = "", ""
+        if who == self.bot.settings.owner or self.bot.asked.take(who, time.time()):
+            listed, said = [(await self.anywhere.quick(rules, text, 0, people=False, temperature=0))[0] for rules in (bingo.NAMES, bingo.JUDGE)]
+        if re.search(r":\s*person", listed, re.I) or "PERSON" in said.upper() or ":" not in listed and bingo.a_name_in(text):
+            return bingo.TAG_THEM
+        return bingo.NOT_THIS if "SORE" in said.upper() else ""
 
     def came_true(self, where: tuple[int, int], who: Any, text: str) -> tuple[str, discord.ui.View | None]:
         """ "It happened: the hat". With no words, or when several could be meant, there is a list."""

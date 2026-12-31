@@ -9,7 +9,7 @@ import os
 import re
 import sys
 import time
-from collections import defaultdict, deque
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -47,12 +47,12 @@ import twenty
 import year
 from alarms import Alarms
 from anywhere import WAITS_FOR_A_YES, Anywhere
-from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Gestures, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
+from brain import GAMES, NO_GUESSES, NOTHING_FOUND, THINKS_IN_GAMES, TO_OWNER, Allowlist, Due, Few, Gestures, Locks, Memory, ModelError, Persona, Places, Settings, SettingsError, Turns, pieces
 from orders import Orders
 from guessing import Guessing
 from slowly import Slowly
 from talking import PRIVATE, Talking, Waiting
-from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, named, whisper
+from widgets import BLUE, GREEN, GREY, NOBODY, buttons, is_old, whisper
 
 HERE = Path(__file__).resolve().parent
 CALLED = re.compile(rf"\b{play.HER}\b", re.I)
@@ -99,10 +99,10 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.stories, self.capsules = story.Stories(folder / "stories.json"), capsule.Capsules(folder / "capsules.json")
         self.questions = daily.Questions(folder / "questions.json")
         self.boxes = box.Boxes(folder / "boxes.json")
-        self.missed: dict[int, int] = {}  # how often in a row somebody got no answer
-        self.mute: dict[int, float] = {}  # where she may not write, and when she said so
+        self.missed: dict[int, int] = Few()  # how often in a row somebody got no answer
+        self.mute: dict[int, float] = Few()  # where she may not write, and when she said so
         self.unsaid: list[str] = []  # reminders of the calendar that are due and not said yet
-        self.spoken: dict[int, tuple[str, float]] = {}  # the reminder that "it" means in a channel, 0 for the direct messages, and since when
+        self.spoken: dict[int, tuple[str, float]] = Few()  # the reminder that "it" means in a channel, 0 for the direct messages, and since when
         self.stopped: set[int] = set()  # who has just stopped a reminder, and may stop all of them, also when she does not know them
         self.lost: list[str] = []  # reminders that Discord never took
         self.years = year.Turns(folder / "year.json")
@@ -113,7 +113,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.crosses = crosses.Crosses(folder / "crosses.json")
         self.poems = poem.Poems(folder / "poems.json")
         self.back: dict[int, float] = {}  # friends who came back after a week, and when
-        self.tree_seen: dict[int, float] = {}  # when the whole tree was last shown in a channel
+        self.tree_seen: dict[int, float] = Few()  # when the whole tree was last shown in a channel
         self.jar, self.island = jar.Jar(folder / "jar.json"), island.Island(folder / "island.json")
         self.hints, self.firsts = hints.Hints(folder / "hints.json"), firsts.Firsts(folder / "firsts.json")
         self.bingo = bingo.Bingo(folder / "bingo.json")
@@ -126,10 +126,10 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.waits: dict[str, float] = {}  # and when she tries them again
         self.refused: dict[str, int] = {}  # reminders that Discord did not take, and how often
         self.due, self.clockwork, self.telling = Due(), None, None
-        self.shared: dict[int, str] = {}  # the bill that somebody split last, for "and if only 6 pay?"
-        self.last: dict[int, str] = {}  # what was said last in each channel, for "say it as a voice message"
+        self.shared: dict[int, str] = Few()  # the bill that somebody split last, for "and if only 6 pay?"
+        self.last: dict[int, str] = Few()  # what was said last in each channel, for "say it as a voice message"
         self.lines: dict[Any, Waiting] = {}  # what she says to somebody in a channel while an answer takes long
-        self.turns: defaultdict[Any, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self.turns = Locks()
         self.rota, self.rush = crowd.Rota(), crowd.Rush()
         self.deleted: deque[int] = deque(maxlen=200)  # messages that somebody took back: nobody waits for an answer to them
         self.waiting: dict[int, asyncio.Future[bool]] = {}  # channels where something waits for the owner's yes
@@ -331,6 +331,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             self.about_the_jar,  # "for the jar: we laughed all evening", "open the jar"
             self.about_the_island,  # "the island"
             self.about_the_firsts,  # "the firsts of the year"
+            self.about_the_people,  # "who are these people?", from the owner
             self.about_the_scores,  # "who is winning?"
             self.about_the_bingo,  # "year bingo", "my guess: Bertil gets a hat"
             self.about_the_letter,  # "a letter from the future"
@@ -474,6 +475,12 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
                 words += f" That was number {many}."
         return f"{words}{fulfilled}\n{url}"
 
+    async def only_in_a_server(self, message: discord.Message, why: str) -> bool:
+        """Whether this is a private chat, where a game for several people is not possible. Then she says so."""
+        if message.guild is None:
+            await self.reply(message, why)
+        return message.guild is None
+
     # what goes on around her
 
     def saw(self, where: tuple[Any, Any], what: str, people: list, more: str = "") -> None:
@@ -541,21 +548,6 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         self.friends.count("true", who)
         return f"\n-# 🔮 “{said}” {play.pick(play.FULFILLED)}"
 
-    def halves(self, place: int, who: int) -> str:
-        """Two people who water the tree on the same day can get one petal together. It comes true when they do something together."""
-        others = [each for each in self.trees.today(place, datetime.now().date()) if self.allowlist.allows(each)]
-        if not (found := self.day.halves(who, others, place, time.time())):
-            return ""
-        return f"🌸 One petal, torn in two, for <@{found[0]}> and <@{who}>: *{found[1]}*\n-# It comes true if you fight a `/duel` with each other today, or each write a line of our `/story`."
-
-    def fits(self, place: int, people: set[int], wrote: bool = False) -> str:
-        if not (one := self.day.fits(place, people, time.time(), wrote)):
-            return ""
-        for each in one["who"]:
-            self.friends.count("true", each)
-        hung = " 🏮 A lantern for you two in our tree." if self.trees.lantern(place) else ""
-        return f"\n-# 🔮 “{one['text']}” {play.pick(play.FULFILLED)}{hung}"
-
     def can(self, place: int) -> discord.ui.View:
         """The watering can: a button that `on_interaction` knows, so it works after a restart."""
         return buttons(("Water it", "💧", "tree:water", BLUE), *([("Draw it", "🎨", "tree:draw", GREY)] if self.trees.blooms(place) else []), *([("The box", "📦", "box:look", GREY)] if self.boxes.there(place) else []),
@@ -575,13 +567,10 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         line = play.pick(lines).format(who=guard.name(message.author.display_name), year=coming, at=int(datetime(coming, 1, 1).timestamp()))
         words, view = self.anywhere.together.turn(place)
         shown, at = self.day.turned.get(str(place), ("", 0.0))
-        page = "seventh" if when == "first" and now.day == 7 else when
-        if page == "seventh":
-            words = self.anywhere.together.look_back(place)
-        if shown == page and (page != when or 1 < now.day < 7 or now.timestamp() - at < year.GREETED):  # eight friends greet her, and one page is enough. After the first day the button still has it
+        if shown == when and (now.month == 1 and now.day > 1 or now.timestamp() - at < year.GREETED):  # eight friends greet her, and one page is enough. After the first day the button still has it
             words = ""
         else:
-            self.day.turn(place, page, now.timestamp())
+            self.day.turn(place, when, now.timestamp())
         await message.channel.send("\n".join(filter(None, (line if when == "first" or not words else "", words)))[:2000], view=view)
         return True
 
@@ -599,8 +588,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             return False
         if message.guild is None and not re.search(r"petal|\b(?:y?our|the)\W+news ?paper\W*$", said, re.I):
             return False  # "what is in today's newspaper?" asks for the real one
-        if message.guild is None:
-            await self.reply(message, "The newspaper belongs to a server. Ask me there. What we say here is never in it. 📰")
+        if await self.only_in_a_server(message, "The newspaper belongs to a server. Ask me there. What we say here is never in it. 📰"):
             return True
         async with message.channel.typing():
             words, view = await self.anywhere.together.paper(message.guild.id, message.channel.id, who)
@@ -657,9 +645,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         place, now = message.guild.id if message.guild is not None else message.channel.id, time.time()
         before = self.trees.looks(place)
         done, said = self.water(place, message.author, (message.guild, message.channel.id)) if asked["water"] else (False, "")
-        if done and (halves := self.halves(place, message.author.id)):
-            said += f"\n{halves}"
-        elif (done or asked["water"] and self.trees.blooms(place)) and (petal := self.petal(message.author.id)):
+        if (done or asked["water"] and self.trees.blooms(place)) and (petal := self.petal(message.author.id)):
             said += f"\n{petal}"
         seen = self.tree_seen.get(message.channel.id, 0.0)
         if asked["water"] and now - seen < TREE_STANDS and self.trees.looks(place) == before:  # it still stands a few lines above
@@ -685,8 +671,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         new = museum.HANG.fullmatch(said)
         if not new and not museum.VISIT.fullmatch(said):
             return False
-        if message.guild is None:
-            await self.reply(message, "The Museum of Excuses belongs to a server, where others can visit it. Say it to me there. 🖼️")
+        if await self.only_in_a_server(message, "The Museum of Excuses belongs to a server, where others can visit it. Say it to me there. 🖼️"):
             return True
         self.museum.tidy(now)
         if not new:
@@ -738,8 +723,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         """ "Sakura, noughts and crosses"."""
         if not crosses.ASKED.fullmatch(self.without_me(message.content)):
             return False
-        if message.guild is None:
-            await self.reply(message, "That takes two of you. Say it in a server, and whoever presses first begins. 🌸")
+        if await self.only_in_a_server(message, "That takes two of you. Say it in a server, and whoever presses first begins. 🌸"):
             return True
         words, view = self.anywhere.together.crosses_page(self.crosses.begin(message.channel.id, time.time()))
         await message.channel.send(words, view=view, allowed_mentions=NOBODY)
@@ -752,8 +736,7 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
         """ "Sakura, where is the gnome?"."""
         if not gnome.ASKED.fullmatch(self.without_me(message.content)):
             return False
-        if message.guild is None:
-            await self.reply(message, "The gnome lives in a server, where somebody can look for him. Ask me there. 🧙")
+        if await self.only_in_a_server(message, "The gnome lives in a server, where somebody can look for him. Ask me there. 🧙"):
             return True
         self.gnome.news(message.guild.id, message.author.id)  # they see it now
         words, view = self.anywhere.together.gnome_page(message.guild.id)
@@ -780,15 +763,16 @@ class Bot(Alarms, Orders, Slowly, Guessing, Talking, discord.Client):
             return await (self.no_more(interaction, stop[1]) if stop else self.none_at_all(interaction))
         if ":" not in pressed or not await self.anywhere.is_known(interaction):  # the other buttons belong to a view, which looks after itself
             return
-        what, which = named(pressed)
-        if what:
-            then = {"tree:water": lambda: self.anywhere.water(interaction), "tree:draw": lambda: games.tree_picture(interaction), "box:look": lambda: games.box(interaction), "box:try": lambda: games.try_lock(interaction), "story": lambda: games.write(interaction), "daily": lambda: games.reply(interaction),
-                    "capsule": lambda: games.letter(interaction, which), "cover": lambda: games.cover(interaction, which), "strike": lambda: games.strike(interaction, which), "year:promise": lambda: games.promise(interaction), **{each: lambda each=each: games.word(interaction, each) for each in ("year:word", "word:give", "word:vote")}, "post:line": lambda: games.hand_in(interaction), "post:desk": lambda: games.desk(interaction),
-                    "gnome:show": lambda: games.show_gnome(interaction), "gnome:hide": lambda: games.hide_gnome(interaction), "gnome:spot": lambda: games.gnome_goes(interaction),
-                    "island:go": lambda: games.which_way(interaction), "island:way": lambda: games.arrives(interaction), "island:book": lambda: games.island_book(interaction)}
-            await then.get(what, lambda: games.new_year(interaction, what))()
-            return
-        if agreed := re.fullmatch(r"promise:(yes|no):([0-9a-f]{8})", pressed):
+        if then := {"tree:water": self.anywhere.water, "tree:draw": games.tree_picture, "box:look": games.box, "box:try": games.try_lock, "story:add": games.write, "daily:answer": games.reply, "year:promise": games.promise, "post:line": games.hand_in, "post:desk": games.desk,
+                    "gnome:show": games.show_gnome, "gnome:hide": games.hide_gnome, "gnome:spot": games.gnome_goes, "island:go": games.which_way, "island:way": games.arrives, "island:book": games.island_book}.get(pressed):
+            await then(interaction)
+        elif pressed in ("year:word", "word:give", "word:vote"):
+            await games.word(interaction, pressed)
+        elif pressed in ("year:show", "year:burn", "year:wish"):
+            await games.new_year(interaction, pressed)
+        elif one := re.fullmatch(r"(capsule|cover|strike):([0-9a-f]{8})", pressed):
+            await {"capsule": games.letter, "cover": games.cover, "strike": games.strike}[one[1]](interaction, one[2])
+        elif agreed := re.fullmatch(r"promise:(yes|no):([0-9a-f]{8})", pressed):
             await games.agreed(interaction, agreed[1], agreed[2])
         elif told := re.fullmatch(r"promise:(well|little|hush|what):(\d{15,20})", pressed):
             await games.told(interaction, told[1], int(told[2]))

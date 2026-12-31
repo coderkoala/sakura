@@ -653,10 +653,10 @@ class Talking:
         """Now and then the model speaks of the line that it was given."""
         return re.sub(r"[^\n.!?]*\bpronouns?\b[^\n.!?]*[.!?]?", "", answer, flags=re.I).lstrip().rstrip(" \n-") or answer
 
-    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str, think: int = THINKS, people: bool = True) -> str:
-        """One answer. An empty one is asked for once more: some models think until there is no room left for the answer. `people`: the answer may speak of somebody."""
+    async def ask_model(self, before: list[dict[str, str]], question: str, persona: str, think: int = THINKS, people: bool = True, **more: Any) -> str:
+        """One answer. An empty one is asked for once more: some models think until there is no room left for the answer. `people`: the answer may speak of somebody. `more` goes to the server as it is."""
         asked = self.nobody_guessed(question, before) if people else question
-        wanted = request_for(self.settings, persona, before, asked)
+        wanted = request_for(self.settings, persona, before, asked) | more
         for _try in range(2):
             status, body = await self.post_to_model({**wanted, **(thinks_for(self.settings, think) if self.limits else {})})
             if status == 400 and self.limits:  # another server than Sakura's, which knows no such limit

@@ -44,18 +44,17 @@ def clock_is(clock):
 
 
 brain = load("brain")
-knocks = load("knocks")
+knocks, crosses = load("knocks"), load("crosses")
 reminders = load("reminders")
 january, feelings = load("january"), load("feelings")
 guard, play, crowd = load("guard"), load("play"), load("crowd")
 museum, bingo = load("museum"), load("bingo")
-year = load("year")
+year, nudges = load("year"), load("nudges")
 box = load("box")
-nudges = load("nudges")
 things = load("things")
 garden = load("garden")
 post = load("post")
-gnome, crosses, poem = load("gnome"), load("crosses"), load("poem")
+gnome, poem = load("gnome"), load("poem")
 holidays = load("holidays")
 story, capsule, daily = load("story"), load("capsule"), load("daily")
 jar, island, drawing, heard = load("jar"), load("island"), load("drawing"), load("heard")
@@ -70,7 +69,7 @@ class LongAnswerTests(unittest.TestCase):
         """Also when she may not say whose she is."""
         answers = lambda text: next(lines for asked, lines in play.SMALL_TALK if re.fullmatch(asked, text))
         often = {text: answers(text) for text in ("hello", "good morning", "thanks", "good night", "how are you", "lol", "i love you", "you are cute", "sorry", "i am bored", "you are stupid", "it is a dull day")}
-        often |= {f"{module.__name__}.{name}": getattr(module, name) for module, names in ((garden, "LEAVES_OWNER LEAVES_OTHERS WATERED BLOSSOMS"), (year, "HAPPY MINE LATE NOT_YET HUNG ASHES"), (jar, "READS DROPPED ON_GREY"), (firsts, "NOTED"), (feelings, "HERE FOR_THANKS FOR_NIGHT"), (play, "HALVES FULFILLED"), (nudges, "MORNINGS"), (poem, "HER_LINES HER_LAST DONE")) for name in names.split()}
+        often |= {f"{module.__name__}.{name}": getattr(module, name) for module, names in ((garden, "LEAVES_OWNER LEAVES_OTHERS WATERED BLOSSOMS"), (year, "HAPPY MINE LATE NOT_YET HUNG ASHES"), (jar, "READS DROPPED ON_GREY"), (feelings, "HERE FOR_THANKS FOR_NIGHT"), (play, "FULFILLED"), (nudges, "MORNINGS"), (poem, "HER_LINES HER_LAST DONE")) for name in names.split()}
         often |= {f"petal: {kind}": lines for kind, lines in play.PETALS.items()}
         for name, lines in often.items():
             with self.subTest(name):
@@ -286,7 +285,7 @@ class BotTests(Here):
 
         self.bot.get_user = lambda who: SimpleNamespace(send=told)
 
-        async def model(before, question, persona, think=0, people=True):
+        async def model(before, question, persona, think=0, people=True, **_more):
             self.asked.append(([each["content"] for each in before], question, persona))
             if isinstance(self.says, Exception):
                 raise self.says
@@ -1686,7 +1685,7 @@ class BotTests(Here):
         bot.web = SimpleNamespace(look=mock.Mock(return_value=[]))
         waits = asyncio.new_event_loop().create_future()
         bot.waiting[5] = waits
-        async def model(before, question, persona, think=0, people=True):
+        async def model(before, question, persona, think=0, people=True, **_more):
             return self.says.replace("{rules}", persona)
         bot.ask_model = model
         before = {name: getattr(bot.places, "kept")[name] for name in bot.places.kept}
@@ -2197,14 +2196,11 @@ class BotTests(Here):
         self.assertEqual(noted("my dog died, why?"), [], "nothing about sad things")
         self.assertEqual(noted("good night"), [], "and nothing while it still counts")
         self.bot.lately.sad.clear()
-        self.assertIn("first good night", noted("good night", OWNER)[0])
-        self.assertEqual(noted("water the tree"), [], "two lines a day are enough, and the list has it")
+        self.assertEqual(noted("good night", OWNER) + noted("water the tree"), [], "one line a year is enough, and the list has them")
         self.january(datetime(2027, 1, 1, 0, 5) + timedelta(days=1))
-        self.assertEqual(noted("it is so cold", OTHER)[0].count("first complaint"), 1)
-        self.in_garden("no more tips")
         self.assertEqual(noted("thank you!"), [], "she writes it down and says nothing")
         shown = noted("the firsts")[0]
-        for each in ("first laugh", "first thank you", "1 January", "Still to be had"):
+        for each in ("first laugh", "first good night", "first thank you", "1 January", "Still to be had"):
             self.assertIn(each, shown)
         self.assertNotIn("that was good", (self.folder / "firsts.json").read_text(), "not what was said")
         self.assertEqual(self.say("the firsts", FRIEND), ["The list of firsts belongs to a server, where several of you can be first. Ask me there. 📜"])
@@ -2511,11 +2507,11 @@ class BotTests(Here):
         self.knows("Tea is a drink.")
 
         async def both():
-            await self.bot.turns[5].acquire()
+            await (lock := self.bot.turns[5]).acquire()
             waiting = asyncio.create_task(self.later("what is tea?"))
             await asyncio.sleep(0.01)
             typed = self.typed
-            self.bot.turns[5].release()
+            lock.release()
             await waiting
             return typed
 
@@ -2702,7 +2698,7 @@ class BotTests(Here):
     def newspaper(self, text="Sakura, the newspaper", who=OWNER, channel=5, answer="WEATHER: Soft rain with a chance of cake.\nADVERT: Second-hand clouds, lightly rained in."):
         self.papers, self.weathers = [], getattr(self, "weathers", [])
 
-        async def model(before, question, persona, think=0, people=True):
+        async def model(before, question, persona, think=0, people=True, **_more):
             self.weathers.append(question)
             return answer
 
@@ -3030,28 +3026,17 @@ class BotTests(Here):
         self.assertEqual(library.look("why do cats like boxes?"), [], "no word of boxes, so the model is not asked")
         self.assertEqual(library.look("what is a cat?"), ["[wikipedia: Cat]\nA cat."])
 
-    def test_two_halves_of_a_petal(self):
-        guild, mina = SimpleNamespace(id=9), SimpleNamespace(id=FRIEND, display_name="Mina")
-        self.assertNotIn("torn in two", self.say("Sakura, water the tree", OWNER, guild=guild)[0])
-        said = self.say("Sakura, water the tree", FRIEND, guild=guild)[0]
-        self.assertIn(f"<@{OWNER}> and <@{FRIEND}>", said)
-        self.bot.allowlist.approve(OTHER)
-        self.assertNotIn("torn in two", self.say("Sakura, water the tree", OTHER, guild=guild)[0], "both have a half already")
-        self.says = '{"a": 5, "b": 5, "about_a": "Fine.", "about_b": "Fine."}'
-        lines = [(OWNER, "The cat ate my watch."), (FRIEND, "A goose had a badge.")]
-        self.assertIn("🏮 A lantern", str(self.fight(mina, lines, "excuses")))
-        self.assertNotIn("🏮 A lantern", str(self.fight(mina, lines, "excuses")), "once")
+    def test_what_an_older_sakura_wrote_is_still_read(self):
+        """Petals for two are gone. The lanterns that they earned hang until the tree has bloomed."""
+        now = time.time()
+        pair = {"at": now, "place": 9, "who": [OWNER, FRIEND], "text": "x", "wrote": [], "true": False}
+        petal = {str(FRIEND): {"at": now, "kind": next(iter(play.PETALS)), "text": "tea", "true": False}}
+        brain.write_json(self.folder / "day.json", {"seen": [], "petals": petal, "pairs": [pair], "door": None, "thinking": {}, "turned": {"9": ["seventh", now]}})
+        brain.write_json(self.folder / "garden.json", {"9": {"water": 9, "lanterns": 2, "by": {str(FRIEND): 9}}})
+        self.new_bot()
+        self.assertEqual((brain.BROKEN, self.bot.day.petals), ([], petal))
         self.assertIn("🏮", self.bot.trees.show(9, 12))
         self.assertIn("lanterns", self.bot.trees.scene(9))
-        self.assertTrue({str(OWNER), str(FRIEND)} <= set(self.bot.friends.counts["true"]))
-        day = play.Day(self.folder / "day.json")
-        self.assertEqual(day.pairs, self.bot.day.pairs)
-        now = time.time()
-        day.pairs = [{"at": now, "place": 9, "who": [OWNER, FRIEND], "text": "x", "wrote": [], "true": False}]
-        for who, true in ((FRIEND, False), (FRIEND, False), (OTHER, False), (OWNER, True), (OWNER, False)):
-            self.assertEqual(day.fits(9, {who}, now, wrote=True) is not None, true)
-        day.tidy(now + 86400)
-        self.assertEqual(day.pairs, [])
 
     def test_the_tree_in_bloom_is_drawn(self):
         drawn, figures = [], []
@@ -3753,7 +3738,14 @@ class BotTests(Here):
         self.assertIn("🎯", self.in_garden("my guess: we eat pizza under the tree")[0])
         self.says = "PERSON"
         self.assertEqual(self.in_garden("my guess: that famous singer sells a hat"), [bingo.TAG_THEM], "whom only the model knows")
-        self.says = "FINE"
+        self.says = "kathmandu: place"
+        self.assertIn("🎯", self.in_garden("my guess: Kathmandu gets snow")[0])
+        self.says = "anna: person"
+        self.assertEqual(self.in_garden("my guess: anna gets a dog"), [bingo.TAG_THEM], "small letters are no disguise")
+        self.bot.ask_model = mock.AsyncMock(side_effect=brain.ModelError("away"))
+        self.assertEqual(self.in_garden("my guess: Pokhara gets snow"), [bingo.TAG_THEM], "nobody can look it up")
+        self.assertIn("🎯", self.in_garden("my guess: a goose visits us")[0])
+        self.bot.ask_model = mock.AsyncMock(return_value="none")
         self.assertIn("🎯", self.in_garden("my guess: Bertil gets a hat with a feather in May")[0])
         self.assertIn("in already", self.in_garden("my guess: bertil gets a hat with a feather in may")[0])
 
@@ -3789,6 +3781,21 @@ class BotTests(Here):
         self.assertEqual(kept.card(9, OTHER).count(bingo.FREE), 3, "a petal where the two were")
         bingo.Bingo(self.folder / "bingo.json")
         self.assertEqual(brain.BROKEN, [])
+
+    def test_who_these_people_are(self):
+        self.january(datetime(2027, 1, 9, 19))
+        self.bot.allowlist.approve(OTHER)
+        self.assertIn("Nobody but you", self.in_garden("who are these people?", OWNER)[0])
+        self.bot.friends.likes_now(FRIEND, "penguins")
+        self.bot.friends.facts[str(FRIEND)] = ["always late"]
+        for who in (FRIEND, OTHER):
+            self.in_garden("water the tree", who)
+        said = self.in_garden("who are these people?", OWNER)[0]
+        self.assertIn("• name2, likes penguins", said)
+        self.assertIn("• name3", said)
+        self.assertNotIn("late", said, "what only the owner knows is not told in a server")
+        self.in_garden("forget me", OTHER)
+        self.assertNotIn("name3", self.in_garden("who is here?", OWNER)[0])
 
     # the letter
 
@@ -4034,7 +4041,6 @@ class BotTests(Here):
         bot.day.add(now, 70, "Mina watered the tree", {FRIEND: "Mina"})
         bot.day.add(now, 70, "Kai watered the tree", {OWNER: "Kai"})
         bot.day.petal(FRIEND, now, False)
-        bot.day.halves(FRIEND, [OWNER], 9, now)
         bot.day.thinking = {"70": {"thing": "a cat", "number": "ab12cd34", "began": now, "asked": [[FRIEND, "is it alive", "YES"]]}}
         bot.trees.water(8, FRIEND, datetime(2027, 1, 1).date())
         bot.boxes.look(9, FRIEND, datetime(2027, 1, 1).date())
@@ -4260,10 +4266,7 @@ class BotTests(Here):
         self.january(datetime(2027, 1, 7, 9))
         self.bot.january.give(9, FRIEND, "Mina", "soup")
         self.assertIn("**Today is the last day**", self.in_garden("the word of the year")[0])
-        said = self.in_garden("happy new year")[0]
-        for each in ("first week of 2027", "1 wish hangs", "1 word wants"):
-            self.assertIn(each, said)
-        self.assertNotIn("tea", said, "nobody's words, only numbers")
+        self.assertNotIn("\n", self.in_garden("happy new year")[0])
         self.assertNotIn("\n", self.in_garden("happy new year", OWNER)[0], "once")
 
     def test_the_whole_tree_only_when_it_has_changed(self):
@@ -4725,7 +4728,7 @@ class BotTests(Here):
             "Quiz": (lambda: anywhere.Quiz(self.bot.anywhere, {"question": "?", "options": ["a", "b", "c", "d"], "right": 0, "why": ""}, 5), both), "Duel": (lambda: duel.Duel(self.bot, people[FRIEND], people[OWNER], "a task"), both),
         }
         kinds = {each.__name__: each for module in modules for each in vars(module).values() if isinstance(each, type) and issubclass(each, discord.ui.View) and each.__module__ == module.__name__}
-        self.assertEqual(set(kinds), {*views, "ForOwner", "Shelf"}, "a new view needs its line here")
+        self.assertEqual(set(kinds), {*views, "ForOwner", "ForFriends", "Shelf"}, "a new view needs its line here")
         self.assertEqual({each.__name__ for module in modules for each in vars(module).values() if isinstance(each, type) and issubclass(each, discord.ui.Modal) and each.__module__ == module.__name__}, {"OneText", "When"})
         for kind, (make, may) in views.items():
             for who in (OTHER, FRIEND, OWNER):
@@ -5158,7 +5161,6 @@ class SmallThingsTests(Here):
             for who in people:
                 trees.water(9, who, now.date())
                 day.petal(who, now.timestamp(), False)
-                day.halves(who, list(people), 9, now.timestamp())
                 for _each in range(6 if number > 350 else 0):
                     day.add(now.timestamp(), 7, "x" * 300, {who: "somebody"}, "y" * 700)
                 friends.count("duel", who)

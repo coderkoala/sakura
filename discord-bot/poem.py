@@ -74,8 +74,7 @@ def aloud(one: dict[str, Any]) -> str:
 class Poems(Kept):
     """One for each channel."""
 
-    def __init__(self, path: Any):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def at(self, place: int, which: str = "") -> dict[str, Any] | None:
         one = self.kept.get(str(place))

@@ -241,7 +241,6 @@ PETALS = {  # vague enough for a petal; each kind is something that she can see 
     "story": ("A sentence is waiting for you. It is not finished.", "Today you will decide the fate of somebody who does not exist.", "What you write today, others must live with.", "Somewhere a chapter is tapping its foot.", "The plot thickens as soon as you pick up the spoon."),
     "ask": ("You will learn something that you cannot use for anything.", "A question of yours finds its answer today.", "Curiosity will pay you a visit and bring a book.", "A small why is waiting behind the next door.", "Today something will turn out to have a reason."),
 }
-HALVES = ("What one begins, the other will finish, and both will deny it.", "Two people who stand under the same tree will not leave it as strangers.", "Alone you are funny. Together you are a problem.", "Someone holds the other half of your sentence.", "One of you has the idea, the other has the excuse.", "Between the two of you lies a very good joke. Neither has seen it yet.")
 NOT_FOR_THE_OWNER = ("kiss", "ask")  # she does not count those for them
 FULFILLED = ("I am not saying that petals know things. I am only smiling.", "Go on, be surprised. The petal is not.", "I told you.", "The petal told you.", "The petals are never wrong, only early.")
 SHORTENED = {"im": "i'm", "youre": "you're", "whats": "what's", "wheres": "where's", "whos": "who's", "hows": "how's", "lets": "let's", "theres": "there's"}
@@ -436,9 +435,7 @@ def sound_day(name: str, kept: Any) -> bool:
         return all(int(place) and isinstance(when, str) and at > 0 for place, (when, at) in kept.items())
     if name == "thinking":
         return all(int(where) and one["began"] > 0 and one["thing"] and all(int(who) and isinstance(what + said, str) for who, what, said in one["asked"]) for where, one in kept.items())
-    if name == "pairs":
-        return all(one["at"] > 0 and int(one["place"]) and len({int(who) for who in one["who"]}) == 2 and set(one["wrote"]) <= set(one["who"]) and isinstance(one["text"], str) for one in kept)
-    return name == "petals" and all(int(who) and one["at"] > 0 and one["kind"] in PETALS and isinstance(one["text"], str) and one["true"] in (True, False) for who, one in kept.items())
+    return name == "pairs" or name == "petals" and all(int(who) and one["at"] > 0 and one["kind"] in PETALS and isinstance(one["text"], str) and one["true"] in (True, False) for who, one in kept.items())
 
 
 class Day:
@@ -452,7 +449,6 @@ class Day:
         kept = read_games(path, sound_day) if path else {}
         self.seen: deque[tuple[float, Any, str, dict[int, str], str]] = deque(((at, where, what, {int(who): name for who, name in people.items()}, more) for at, where, what, people, more in kept.get("seen", ())), maxlen=self.MOST)
         self.petals: dict[str, dict[str, Any]] = kept.get("petals", {})
-        self.pairs: list[dict[str, Any]] = kept.get("pairs", [])  # petals of which two people have one half each
         self.thinking: dict[str, dict[str, Any]] = kept.get("thinking", {})  # twenty questions that are not over, by channel
         self.turned: dict[str, list[Any]] = kept.get("turned", {})  # when she last showed the page of the year in a place
         self.door: list[Any] | None = kept.get("door")  # until when, on what, and the reminder that ends it
@@ -464,14 +460,13 @@ class Day:
     def keep(self) -> None:
         self.unsaved, self.wrote = False, time.monotonic()
         if self.path:
-            write_json(self.path, {"seen": list(self.seen), "petals": self.petals, "pairs": self.pairs, "door": self.door, "thinking": self.thinking, "turned": self.turned})
+            write_json(self.path, {"seen": list(self.seen), "petals": self.petals, "door": self.door, "thinking": self.thinking, "turned": self.turned})
 
     def tidy(self, now: float) -> None:
         """Takes out what is older than a day. Called by the clock, so it also happens when nobody says anything."""
         seen, petals = [each for each in self.seen if -3600 < now - each[0] < self.LASTS], {who: one for who, one in self.petals.items() if -3600 < now - one["at"] < self.LASTS}
-        pairs = [one for one in self.pairs if -3600 < now - one["at"] < self.LASTS]
-        if len(seen) < len(self.seen) or len(petals) < len(self.petals) or len(pairs) < len(self.pairs):
-            self.seen, self.petals, self.pairs = deque(seen, maxlen=self.MOST), petals, pairs
+        if len(seen) < len(self.seen) or len(petals) < len(self.petals):
+            self.seen, self.petals = deque(seen, maxlen=self.MOST), petals
             self.keep()
         self.save(self.SAVES)
 
@@ -479,7 +474,6 @@ class Day:
         """What she noted with this person in it, their petals, and their name in a game that goes on."""
         self.seen = deque((each for each in self.seen if who not in each[3]), maxlen=self.MOST)
         self.petals = {each: one for each, one in self.petals.items() if each != str(who)}
-        self.pairs = [one for one in self.pairs if who not in one["who"]]
         self.thinking = {channel: {**one, "asked": [[0 if each == who else each, *more] for each, *more in one["asked"]]} for channel, one in self.thinking.items()}
         self.keep()
 
@@ -524,29 +518,6 @@ class Day:
         self.petals = {**self.petals, str(who): {**one, "true": True}}
         self.keep()
         return one["text"]
-
-    def halves(self, who: int, others: list[int], place: int, now: float) -> tuple[int, str] | None:
-        """One petal in two halves: for this person and one of the others who has none yet. With whom, and what it says."""
-        taken = {each for one in self.pairs if now - one["at"] < self.LASTS for each in one["who"]}
-        free = [each for each in others if each != who and each not in taken]
-        if who in taken or not free:
-            return None
-        other, text = random.choice(free), pick(HALVES)
-        self.pairs = [*self.pairs, {"at": now, "place": place, "who": [other, who], "text": text, "wrote": [], "true": False}]
-        self.keep()
-        return other, text
-
-    def fits(self, place: int, people: set[int], now: float, wrote: bool = False) -> dict[str, Any] | None:
-        """The petal of two people that has just come true, once: they fought a duel, or `wrote`: each of them a line of the story."""
-        for number, one in enumerate(self.pairs):
-            if one["place"] != place or one["true"] or now - one["at"] >= self.LASTS or not (people <= set(one["who"]) if wrote else people == set(one["who"])):
-                continue
-            lines = sorted({*one["wrote"], *people}) if wrote else one["wrote"]
-            new = {**one, "wrote": lines, "true": not wrote or len(lines) == 2}
-            self.pairs = [*self.pairs[:number], new, *self.pairs[number + 1 :]]
-            self.keep()
-            return new if new["true"] else None
-        return None
 
     def games(self, channel: Any, now: float, more: bool = True) -> str:
         """What she saw in a channel, except for the questions to her."""

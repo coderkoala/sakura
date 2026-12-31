@@ -20,8 +20,7 @@ def sound(place: str, one: dict[str, Any]) -> bool:
 class Crosses(Kept):
     """One board for each channel."""
 
-    def __init__(self, path: Any):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def begin(self, place: int, now: float) -> dict[str, Any]:
         """The board that lies here, or a new one."""

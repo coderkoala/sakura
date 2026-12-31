@@ -16,7 +16,7 @@ import guard
 from brain import ModelError, answer_in, request_for, thinks_for
 from play import pick
 from things import THINGS
-from widgets import NOBODY, OneText, whisper
+from widgets import NOBODY, ForFriends, OneText, whisper
 
 log = logging.getLogger("bot")
 MOST, GROWS_OLD, SHOWN = 20, 1800.0, 8  # questions; seconds after which a forgotten game makes room; lines on the page
@@ -66,10 +66,10 @@ def verdict(answer: str) -> str:
     return found[-1] if found else "UNSURE"
 
 
-class Twenty(discord.ui.View):
+class Twenty(ForFriends):
     def __init__(self, bot: Any, thing: str, number: str = ""):
-        super().__init__(timeout=None)
-        self.bot, self.thing, self.number, self.began = bot, thing, number or secrets.token_hex(4), time.time()
+        super().__init__(bot)
+        self.thing, self.number, self.began = thing, number or secrets.token_hex(4), time.time()
         self.asked: list[tuple[int, str, str]] = []  # who, what, and her answer
         self.kept: dict[str, str] = {}  # the same question gets the same answer
         self.last, self.over = "", False
@@ -86,9 +86,6 @@ class Twenty(discord.ui.View):
         lines = [f"{marks[said]} {f'<@{who}>' if who else 'somebody'}: {what}" for who, what, said in self.asked[-SHOWN:]]
         head = f"🤔 **Twenty questions.** It was: **{self.thing}**." if self.over else f"🤔 **Twenty questions.** I am thinking of something. Ask what I can answer with yes or no: with the button, or \"Sakura, is it alive?\"\nQuestions left: {MOST - self.used()}"
         return "\n".join([head, *lines, *([self.last] if self.last else [])])[:2000]
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return await self.bot.anywhere.is_known(interaction)
 
     @discord.ui.button(label="Ask", emoji="❓", style=discord.ButtonStyle.primary)
     async def ask(self, interaction: discord.Interaction, _button: Any) -> None:
@@ -191,6 +188,7 @@ def channel_of(where: Any) -> int:
 
 
 def forget(bot: Any, channel: int) -> None:
+    bot.anywhere.twenty.pop(channel, None)
     bot.day.thinking = {each: one for each, one in bot.day.thinking.items() if each != str(channel)}
     bot.day.keep()
 

@@ -88,7 +88,7 @@ class Orders:
         which = None if rest else conversation
         self.memory.clear(which)
         self.lately.clear(which)
-        self.last = {} if rest else {each: said for each, said in self.last.items() if each != conversation}
+        self.last.clear() if rest else self.last.pop(conversation, None)
         if rest:
             self.day.clear()
         if self.assistant is not None:

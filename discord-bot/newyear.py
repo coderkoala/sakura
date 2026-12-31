@@ -33,17 +33,6 @@ class NewYear:
             words += f"\n📜 Our word for {year.new_one(now) - 1} was **{old['word']}**."
         return words[:2000], buttons(*burns, *wishes)
 
-    def look_back(self, place: int) -> str:
-        """What the first week was, on its last day. Counted, and nobody is named."""
-        bot, now = self.bot, datetime.now()
-        wishes, words = len(bot.years.at(place)["wishes"].get(str(now.year), {})), self.bot.january.count(place)
-        many = lambda number, one, more: f"{number} {one if number == 1 else more}"
-        lines = [f"🎐 {many(wishes, 'wish hangs', 'wishes hang')} in our tree." if wishes else "",
-                 f"📜 {many(len(taken), 'first is', 'firsts are')} taken: say \"the firsts\"." if (taken := bot.firsts.seen(place, now.date())) else "",
-                 f"🫙 {many(len(moments), 'good moment lies', 'good moments lie')} in the jar." if (moments := [each for each in bot.jar.moments(place, now.timestamp()) if datetime.fromtimestamp(each["at"]).year == now.year]) else "",
-                 f"🗳️ {many(len(words), 'word wants', 'words want')} to be our word of the year. Tomorrow I count." if words else "🗳️ We have no word for the year yet. Today is the last day to give one."]
-        return "\n".join([f"🌅 **The first week of {now.year} is almost full.** One down, and it was a good one to have you in.", *filter(None, lines), "The lists close tonight. The rest of the year stays open. 🌸"])
-
     def gave(self, place: int, who: int, names: set[str]) -> list[tuple[str, str]]:
         """What somebody gave to the games and showed there themselves: in this server, or in a private chat in all of them. No promise, no line of a capsule, nothing tender, and nothing with somebody else in it."""
         bot, now = self.bot, datetime.now()

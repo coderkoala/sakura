@@ -3,7 +3,6 @@
 import random
 import re
 from datetime import date, datetime, timezone
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -120,8 +119,7 @@ def wave(now: datetime) -> str:
 class Turns(Kept):
     """Of what is burned only the number is kept. Wishes stay for a year."""
 
-    def __init__(self, path: Path):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place), {"burned": {}, "wishes": {}})

@@ -25,8 +25,7 @@ def sound(place: str, one: dict[str, Any]) -> bool:
 
 
 class Museum(Kept):
-    def __init__(self, path: Any):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def pieces(self, place: int, now: float) -> list[dict[str, Any]]:
         return [each for each in self.kept.get(str(place), {}).get("pieces", ()) if now - each["at"] < STAYS]

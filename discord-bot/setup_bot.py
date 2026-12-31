@@ -125,7 +125,7 @@ def main() -> int:
         print(f"error: Discord cannot be reached: {exc}", file=sys.stderr)
         return 1
     print(f"Bot: {application.get('name')}. You: {values['OWNER_NAME'] or 'name unknown'}, {values['OWNER_ID']}. It may read messages.")
-    print(f"Model: {values['LLM_MODEL']}" if values["LLM_MODEL"] else f"Model: nothing answers at {values['LLM_BASE_URL']}. Put its name into LLM_MODEL in .env.")
+    print(f"Model: {values['LLM_MODEL']}" if values["LLM_MODEL"] else f"Model: nothing answers at {values['LLM_BASE_URL']}. She does not start without one: start it, and run this again.")
     print("Servers: " + (", ".join(str(each.get("name")) for each in guilds) if guilds else "none yet"))
     print("\nTo take her along everywhere, open this and add her to your account:\n"
           f"https://discord.com/oauth2/authorize?client_id={application['id']}&integration_type=1&scope=applications.commands")
@@ -141,6 +141,8 @@ def main() -> int:
         unit.write_text(UNIT.format(here=HERE), encoding="utf-8")
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
         subprocess.run(["systemctl", "--user", "enable", "--quiet", unit.name], check=True)
+        if not values["LLM_MODEL"]:
+            return 1
         subprocess.run(["systemctl", "--user", "restart", unit.name], check=True)
         print("It runs now, and starts when you log in.\nWhat it says:  journalctl --user -fu sakura-discord\nTo stop it:    systemctl --user disable --now sakura-discord")
     else:

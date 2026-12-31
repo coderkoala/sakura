@@ -59,8 +59,7 @@ def steps(one: int, other: int) -> int:
 
 
 class Gnome(Kept):
-    def __init__(self, path: Any):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return {"round": 0, "finds": 0, "hider": 0, "finder": 0, "at": 0, "spot": None, "note": "", "looked": {}, "tried": [], "been": {}, "tell": [], **self.kept.get(str(place), {})}

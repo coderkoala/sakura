@@ -3,7 +3,6 @@
 import random
 import re
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Any
 
 from brain import Kept
@@ -28,8 +27,7 @@ def sound(place: str, one: dict[str, Any]) -> bool:
 class Boxes(Kept):
     """One at a time under each tree. Nothing bad happens to one that is left alone."""
 
-    def __init__(self, path: Path):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place), {"signs": [], "known": {}, "looked": {}, "tried": {}, "found": [], "opened": ""})

@@ -3,7 +3,6 @@
 import random
 import re
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from brain import Kept
@@ -38,8 +37,7 @@ def a_word(text: str) -> str:
 
 
 class January(Kept):
-    def __init__(self, path: Path):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def write(self, new: dict[str, dict[str, Any]]) -> None:
         new = {place: one for place, one in new.items() if any(one.values())}

@@ -1,7 +1,6 @@
 """Time capsules: everybody puts one line in, nobody can read them, and she opens it in the channel on the day."""
 
 import secrets
-from pathlib import Path
 from typing import Any
 
 from brain import Kept
@@ -11,8 +10,7 @@ SHORTEST = 600  # seconds
 
 
 class Capsules(Kept):
-    def __init__(self, path: Path):
-        super().__init__(path, lambda name, one: one["id"] == name and one["at"] > one["since"] >= 0 and one["channel"] and isinstance(one["name"], str) and all(int(who) >= 0 and each["text"] and each["name"] for who, each in one["letters"].items()))
+    good = staticmethod(lambda name, one: one["id"] == name and one["at"] > one["since"] >= 0 and one["channel"] and isinstance(one["name"], str) and all(int(who) >= 0 and each["text"] and each["name"] for who, each in one["letters"].items()))
 
     def bury(self, at: float, now: float, channel: int, name: str) -> dict[str, Any]:
         if at - now < SHORTEST:

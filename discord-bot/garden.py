@@ -2,7 +2,6 @@
 
 import random
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Any
 
 from brain import Kept
@@ -25,7 +24,7 @@ GUESTS = {  # who moves in, where they sit (row, column), and what she says abou
     "🐸": (4, 0, "A frog moved in. There is no pond. We do not mention it."), "🦔": (3, 6, "A hedgehog moved in. Hugs by appointment."),
 }
 DRAWN = {"🐦": "a small bird", "🦉": "an owl", "🦋": "a butterfly", "🐝": "a bee", "🐈": "a cat", "🐌": "a snail", "🐸": "a frog", "🦔": "a hedgehog"}
-LANTERNS = ((3, 1), (3, 5), (1, 0), (1, 6))  # where the lanterns hang that two people earn together
+LANTERNS = ((3, 1), (3, 5), (1, 0), (1, 6))  # where they hang in a tree that has some from earlier
 LEAVES_OWNER = ("It drank, and then it looked at me as if I had something to learn from you.", "One more leaf, and it is pointing at your chair.", "It leaned towards you. So did I.", "It grew a little, just to impress you. I know the feeling.", "Perfect amount. You may water me next. (Please do not.)", "It whispered your name. Or that was me.")
 LEAVES_OTHERS = ("It likes you. Do not let it go to your head.", "Good hands. You may come back tomorrow, under supervision.", "It said thank you. I am only translating.", "Not bad. {owner} still has the best watering can, but not bad.", "Down it went. The roots sent a small thank-you note.", "It stretched, and pretended that it had always been this tall.", "Every drop counted. I counted them.", "The worms asked who you are. I said: a professional.", "One leaf waved. It may have been the wind. It was not.")
 WATERED = ("You watered it today. It is a tree, not a fish. 🐟 Come back tomorrow.", "It has had yours today, and it is still chewing. Come back tomorrow. 🌱", "Once a day from each of you, or it learns to swim. Tomorrow again! 💧", "Not twice today. The roots are holding up a small sign: tomorrow. 🪧", "Your watering can has the rest of the day off. Tomorrow it may work again. 🌱")
@@ -41,8 +40,7 @@ def sound(place: str, tree: dict[str, Any]) -> bool:
 class Trees(Kept):
     """One tree for each server or conversation."""
 
-    def __init__(self, path: Path):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return {"water": 0, "last": {}, "by": {}, "guests": [], "bloomed": 0, "since": "", "name": "", "lanterns": 0, **self.kept.get(str(place), {})}
@@ -78,18 +76,6 @@ class Trees(Kept):
             tree |= {"bloomed": tree["bloomed"] + 1, "since": today.isoformat()}
         self.keep(place, tree)
         return {"done": True, "guest": guest, "bloomed": bloomed, "by": [int(each) for each in tree["by"]]}
-
-    def today(self, place: int, today: date) -> list[int]:
-        """Who has watered it today."""
-        return [int(who) for who, day in self.at(place)["last"].items() if day == today.isoformat()]
-
-    def lantern(self, place: int) -> bool:
-        """Hangs one more in it, when there is a tree and room."""
-        tree = self.at(place)
-        if not tree["water"] or tree["lanterns"] >= len(LANTERNS):
-            return False
-        self.keep(place, {**tree, "lanterns": tree["lanterns"] + 1})
-        return True
 
     def blooms(self, place: int) -> bool:
         return self.at(place)["water"] >= FULL

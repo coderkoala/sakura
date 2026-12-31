@@ -63,7 +63,7 @@ class Slowly:
         if self.jar.is_full_of(place, who.id, now):
             return jar.FULL
         many = self.jar.drop(place, who.id, who.display_name, text, now)
-        return f"{play.pick(jar.DROPPED)}\n-# {'The first one. ' if many == 1 else f'{many} good moments. '}\"Open the jar\" reads one out"
+        return f"{play.pick(jar.DROPPED)}" + ("\n-# The first one. \"Open the jar\" reads one out" if many == 1 else "")
 
     async def about_the_island(self, message: discord.Message) -> bool:
         """ "Sakura, the island", and "forget the name Soup Bay"."""
@@ -93,8 +93,7 @@ class Slowly:
         self.poems.tidy(now)
         if shows and shows["whose"].lower() == "the" and self.poems.at(message.channel.id) is None:
             return False  # they mean another poem
-        if message.guild is None:
-            await self.reply(message, "That takes two of you. Say it in a server, and whoever presses first writes the first line. ✒️")
+        if await self.only_in_a_server(message, "That takes two of you. Say it in a server, and whoever presses first writes the first line. ✒️"):
             return True
         place = message.channel.id
         one = self.poems.begin(place, now) if begins or self.poems.at(place) is None else self.poems.at(place)

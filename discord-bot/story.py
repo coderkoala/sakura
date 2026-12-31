@@ -2,7 +2,6 @@
 
 import re
 import secrets
-from pathlib import Path
 from typing import Any
 
 from brain import Kept
@@ -30,8 +29,7 @@ LAST_WORDS = "And if nobody has turned off the light, it is still on. The end."
 class Stories(Kept):
     """One story for each channel. It is written down, so it goes on after a restart."""
 
-    def __init__(self, path: Path):
-        super().__init__(path, lambda _name, lines: lines and all(isinstance(each["text"], str) and (_name.startswith("done-") or each["name"] and each["who"] >= 0) for each in lines))
+    good = staticmethod(lambda _name, lines: lines and all(isinstance(each["text"], str) and (_name.startswith("done-") or each["name"] and each["who"] >= 0) for each in lines))
 
     def at(self, channel: int) -> list[dict[str, Any]]:
         return list(self.kept.get(str(channel), ()))

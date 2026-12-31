@@ -1,12 +1,10 @@
 """What friends do together: the story, the time capsule, and the honorary titles. The part that knows Discord."""
 
-import asyncio
 import io
 import logging
 import random
 import re
 import time
-from collections import defaultdict
 from datetime import datetime
 from typing import Any
 
@@ -20,7 +18,7 @@ import guard
 import play
 import reminders
 import story
-from brain import pieces
+from brain import Locks, pieces
 from guessing import Cards
 from hideout import Hideout
 from newsroom import Newsroom
@@ -58,7 +56,7 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
         self.anywhere, self.bot = anywhere, anywhere.bot
         self.offered: dict[str, tuple[int, int, str]] = {}  # promises that wait for a yes, and are written nowhere
         self.counting: set[int] = set()  # servers whose word of the year she is counting right now
-        self.writing: defaultdict[int | None, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self.writing = Locks()
 
     # the story
 
@@ -108,7 +106,7 @@ class Together(NewYear, Newsroom, Hideout, Paths, Cards):
                 await interaction.followup.send("Too late, somebody wrote “the end”. Begin a new one: `/story`")
                 return
             lines = stories.add(here, who.id, who.display_name, text)
-            shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}{self.bot.came_true(who.id, 'story')}{self.bot.fits(interaction.guild_id or here, {who.id}, wrote=True)}"]
+            shown = [f"✍️ <@{who.id}>: {lines[-1]['text']}{self.bot.came_true(who.id, 'story')}"]
             self.bot.saw((interaction.guild_id, interaction.channel_id), f"{who.display_name} wrote a line of our story.", [who], f"It was: “{lines[-1]['text'][:200]}”")
             if len(lines) < story.MOST_LINES and story.wants_twist(lines):
                 said, failed = await self.anywhere.quick(story.TWIST, story.so_far(lines))

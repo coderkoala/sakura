@@ -9,7 +9,7 @@ from typing import Any
 import discord
 
 import guard
-from widgets import NOBODY, OneText, whisper
+from widgets import NOBODY, ForFriends, OneText, whisper
 
 MOST, GROWS_OLD = 7, 1800.0  # petals; seconds after which a forgotten word makes room for another
 WORDS = {
@@ -22,10 +22,10 @@ WON = ("I had hoped to keep that one. Well guessed.", "Fine. FINE. That was good
 LOST = ("The branch is bare, and I am a little proud.", "I win. I shall be unbearable until tomorrow.", "No petals left. I will grow new ones out of spite.")
 
 
-class Word(discord.ui.View):
+class Word(ForFriends):
     def __init__(self, bot: Any):
-        super().__init__(timeout=None)
-        self.bot, self.number, self.began = bot, secrets.token_hex(4), time.time()
+        super().__init__(bot)
+        self.number, self.began = secrets.token_hex(4), time.time()
         self.kind = random.choice(list(WORDS))
         self.word = random.choice(WORDS[self.kind])
         self.tried: list[str] = []  # letters and whole words that were wrong or right
@@ -43,9 +43,6 @@ class Word(discord.ui.View):
         word = self.word.upper() if self.over else " ".join(each.upper() if each in self.tried else "_" for each in self.word)
         letters = " ".join(sorted(each.upper() for each in self.tried if len(each) == 1))
         return "\n".join([f"🌸 **Guess my word** before the petals are gone. It is {self.kind}, with {len(self.word)} letters.", f"`{word}`", "🌸" * max(self.left(), 0) + "🍂" * (MOST - max(self.left(), 0)), *([f"Tried: {letters}"] if letters else []), *([self.last] if self.last else [])])
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return await self.bot.anywhere.is_known(interaction)
 
     @discord.ui.button(label="Guess", emoji="🌸", style=discord.ButtonStyle.primary)
     async def guess(self, interaction: discord.Interaction, _button: Any) -> None:

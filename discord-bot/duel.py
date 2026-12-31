@@ -121,7 +121,6 @@ async def fight(anywhere: Any, interaction: discord.Interaction, second: Any, to
             return
         await becomes("Both lines are in. The referee puts on her glasses. 👓")
         verdict, won = await referee(anywhere, duel)
-        verdict += bot.fits(interaction.guild_id or here, {first.id, second.id})
         await interaction.followup.send(verdict[:2000], allowed_mentions=NOBODY)
         bot.saw((interaction.guild_id, interaction.channel_id), f"{first.display_name} and {'I' if second.id == herself else second.display_name} fought a duel about “{duel.task}”. I was the referee. " + ("Nobody won." if won is None else f"{'I' if won.id == herself else won.display_name} won."), [first, second],
                 " ".join(f"{'I' if each.id == herself else each.display_name} wrote: “{duel.lines[each.id]}”." for each in (first, second)))

@@ -4,10 +4,10 @@ import random
 import re
 import secrets
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from brain import Kept
+from nudges import many
 
 WEEK, WAITS = 7 * 86400, 12 * 3600  # seconds until there is a new edition; that a line waits, so that the owner can strike it
 MOST_LINES, LONGEST, MOST_HEADLINES = 6, 120, 7
@@ -43,8 +43,7 @@ def sound(name: str, one: dict[str, Any]) -> bool:
 class Post(Kept):
     """What is kept of the paper: its number, how the tree stood, and the lines that were handed in. The headlines are made anew each time, so nothing in them outlives the notes."""
 
-    def __init__(self, path: Path):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return {"number": 0, "at": 0, "day": "", "weather": "", "advert": "", "tree": {}, "before": {}, "lines": {}, "printed": {}, **self.kept.get(str(place), {})}
@@ -89,10 +88,6 @@ class Post(Kept):
                     self.change(int(place), **{part: {**one[part], which: {**line, "text": ""}}})
                     return line["text"]
         return ""
-
-
-def many(number: int, what: str) -> str:
-    return f"{number} {what}{'' if number == 1 else 's'}"
 
 
 def and_all(names: list[str]) -> str:
@@ -188,21 +183,11 @@ def pieces_in(answer: str, kind: str, names: list[str]) -> tuple[str, str]:
     return found[0], found[1]
 
 
-def correction(one: dict[str, Any], tree: dict[str, Any]) -> str:
-    """Something that was true when the last edition came out, and is no longer."""
-    before = one["before"]
-    if one["number"] == 1:
-        return ""
-    if before and before["bloomed"] == tree["bloomed"] and tree["water"] > before["water"]:
-        return f"When edition {one['number'] - 1} came out, our tree had {many(before['water'], 'watering')}. Now it has {tree['water']}. We regret having been overtaken by a plant."
-    return f"The thing advertised in edition {one['number'] - 1} does not exist. We regret this more than anybody."
-
-
 def page(one: dict[str, Any], day: date, found: list[tuple[str, str]], tree: dict[str, Any], shown: Any, clean: Any) -> str:
     """The whole paper, short enough for one message."""
     lines = [f"✍️ {clean(each['name'])}: {clean(each['text'])}" for each in one["printed"].values() if each["text"] and shown(each["who"])]
     head = f"📰 **THE PETAL POST**\n-# Edition {one['number']}, {day.day} {day:%B %Y}. All the news that fits under a cherry tree"
-    rest = [f"🌦️ **The mood, as weather:** {one['weather']}", *(["**From our readers**\n" + "\n".join(lines)] if lines else []), f"🛍️ **Advertisement:** {one['advert']}", *([f"🔍 **Correction:** {wrong}"] if (wrong := correction(one, tree)) else [])]
+    rest = [f"🌦️ **The mood, as weather:** {one['weather']}", *(["**From our readers**\n" + "\n".join(lines)] if lines else []), f"🛍️ **Advertisement:** {one['advert']}"]
     news = [text for _kind, text in found][:MOST_HEADLINES] or [QUIET[one["number"] % len(QUIET)]]
     while len(whole := "\n\n".join([head, "\n".join(f"• {each}" for each in news) if found else news[0], *rest])) > 2000 and len(news) > 1:
         news.pop()

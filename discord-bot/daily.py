@@ -2,7 +2,6 @@
 
 import random
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from brain import Kept, clock
@@ -23,8 +22,7 @@ CHEERS = ("I have pressed it between two pages.", "I told the tree about it.", "
 
 
 class Questions(Kept):
-    def __init__(self, path: Path):
-        super().__init__(path, lambda channel, one: int(channel) and clock(one["at"]) and one["ignored"] >= 0 and isinstance(one["last"] + one["question"], str) and one["message"] >= 0 and isinstance(one["asked"], list)
+    good = staticmethod(lambda channel, one: int(channel) and clock(one["at"]) and one["ignored"] >= 0 and isinstance(one["last"] + one["question"], str) and one["message"] >= 0 and isinstance(one["asked"], list)
                                                           and all(each["name"] and each["text"] for each in one["answers"].values()))
 
     def keep(self, channel: int, one: dict[str, Any] | None) -> None:

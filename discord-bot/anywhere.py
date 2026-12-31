@@ -31,7 +31,7 @@ import together
 import twenty
 import voice
 import year
-from brain import NO_GUESSES, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, papers, pieces, without_tables
+from brain import Few, NO_GUESSES, THINKS_IN_GAMES, TO_OWNER, TOO_MANY, ModelError, days, papers, pieces, without_tables
 from widgets import GREEN, GREY, NOBODY, ForOwner, Shelf, for_friends, for_owner, whisper
 
 ANSWERS = 3  # Discord takes five messages for one command where the bot is no member; a sound, pictures or a GIF may follow
@@ -170,7 +170,7 @@ class Anywhere:
         self.together = together.Together(self)
         self.live: set[str] = set()  # duels and quizzes whose buttons this process knows
         self.twenty: dict[int, twenty.Twenty] = {}  # what she is thinking of in a channel
-        self.thought: dict[int, list[str]] = {}  # and what she thought of before
+        self.thought: dict[int, list[str]] = Few()  # and what she thought of before
         self.words: dict[int | None, petals.Word] = {}  # the word that is guessed in a channel
         self.duels: set[int | None] = set()  # channels where one is going on
         self.tree = app_commands.CommandTree(bot, allowed_contexts=everywhere, allowed_installs=installs)
@@ -448,15 +448,13 @@ class Anywhere:
             petal = self.bot.petal(interaction.user.id) if self.bot.trees.blooms(place) else ""
             return await whisper(interaction, f"{said}\n{petal}".strip())
         await interaction.response.edit_message(content=f"{self.bot.picture(place)}\n{said}"[:2000], view=self.bot.can(place), allowed_mentions=NOBODY)
-        if halves := self.bot.halves(place, interaction.user.id):  # for two, so everybody sees it
-            await interaction.followup.send(halves, allowed_mentions=NOBODY)
-        elif petal := self.bot.petal(interaction.user.id):
+        if petal := self.bot.petal(interaction.user.id):
             await interaction.followup.send(petal, ephemeral=True)
 
-    async def quick(self, rules: str, text: str, think: int = THINKS_IN_GAMES) -> tuple[str, bool]:
+    async def quick(self, rules: str, text: str, think: int = THINKS_IN_GAMES, **more: Any) -> tuple[str, bool]:
         """An answer of the model without tools or memory, and whether it failed. `text` may be from anybody."""
         try:
-            said = await asyncio.wait_for(self.bot.ask_model([], text, rules, think), GAMES_WAIT)
+            said = await asyncio.wait_for(self.bot.ask_model([], text, rules, think, **more), GAMES_WAIT)
             if guard.is_mean(said) or guard.tells_rules(said, rules):  # every game has a line of its own for that
                 log.warning("The model was rude, or told its instructions. That answer is thrown away.")
                 return "", True

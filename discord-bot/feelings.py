@@ -1,13 +1,13 @@
 """What she notices of a mood, and how often she says whose she is. In memory only: half an hour, and a restart ends it."""
 
 import re
-from collections import Counter
 
+from brain import Few
 from january import TENDER
 
 LASTS = 1800.0  # seconds that a sad moment counts, and that she knows what "it" was
 PAUSE = 8  # so many answers in a channel lie between two remarks about whose she is
-MOST = 500  # people and channels; the oldest go first
+MOST = 200  # people and channels; the oldest go first
 _CLOSE = r"(?:mum|mom|mother|dad|father|parents?|brother|sister|son|daughter|baby|wife|husband|partner|girlfriend|boyfriend|friend|gran\w*|uncle|aunt|cousin|dog|cat|pet|rabbit|hamster|bird|horse|teacher|neighbou?r)"
 SAD = re.compile(
     rf"\b(?:my|our)\b(?: \w+){{0,3}} (?:died|dies|is dying|has died|passed away|is in (?:the )?hospital|left me|dumped me|hates me|is (?:very |really )?(?:ill|sick|angry with me|mad at me))\b|\blost my (?:job|home|{_CLOSE})\b|\b(?:miss|buried) (?:my {_CLOSE}|him|her|them)\b"
@@ -46,7 +46,7 @@ class Lately:
     def __init__(self) -> None:
         self.said: dict[tuple[int, int], list[tuple[float, str, str]]] = {}
         self.sad: dict[tuple[int, int], tuple[float, bool]] = {}  # until when, and whether a laugh ends it
-        self.since: Counter[int] = Counter()  # answers in a channel since she last said whose she is
+        self.since: dict[int, int] = Few()  # answers in a channel since she last said whose she is
 
     def hear(self, channel: int, who: int, text: str, now: float, heavy: bool = False) -> bool:
         """Whether it is a sad moment."""
@@ -66,10 +66,10 @@ class Lately:
         kept = self.said.pop(key, [])
         self.said[key] = [*kept, new][-2:]
         whose = WHOSE.search(answer) or re.search(rf"\b{re.escape(owner)}\b", answer, re.I)
-        self.since[channel] = 0 if whose else self.since[channel] + 1
+        self.since[channel] = 0 if whose else self.since.get(channel, 0) + 1
         for old in list(self.said)[:-MOST]:
             del self.said[old]
-            self.sad.pop(old, None)
+        self.sad = {each: one for each, one in self.sad.items() if one[0] > now}
 
     def before(self, channel: int, who: int, now: float) -> list[tuple[str, str]]:
         return [(question, answer) for at, question, answer in self.said.get((channel, who), ()) if now - at < LASTS]

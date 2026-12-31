@@ -26,8 +26,10 @@ def sound(place: str, one: dict[str, Any]) -> bool:
 
 
 class Jar(Kept):
+    good = staticmethod(sound)
+
     def __init__(self, path: Any):
-        super().__init__(path, sound)
+        super().__init__(path)
         self.last: dict[int, dict[str, Any]] = {}  # what was put in or read last in each server, for "take that out of the jar"
 
     def moments(self, place: int, now: float) -> list[dict[str, Any]]:

@@ -50,8 +50,7 @@ def a_name(text: str) -> str:
 
 
 class Island(Kept):
-    def __init__(self, path: Any):
-        super().__init__(path, sound)
+    good = staticmethod(sound)
 
     def at(self, place: int) -> dict[str, Any]:
         return self.kept.get(str(place)) or {"number": 1, "whole": "", "went": {}, "fields": {START: {"who": 0, "name": "", "sign": SHORE}}}

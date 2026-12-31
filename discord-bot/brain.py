@@ -1,5 +1,6 @@
 """What the bot decides and remembers. Nothing in here knows Discord, so all of it can be tested without."""
 
+import asyncio
 import json
 import logging
 import os
@@ -10,9 +11,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from weakref import WeakValueDictionary
 
 LIMIT = 2000  # characters that Discord takes in one message
-MOST_CONVERSATIONS = 500
+MOST_CONVERSATIONS = 100
 MOST_PERSONA = 4000
 THINKS, THINKS_IN_GAMES, THINKS_FOR_FRIENDS, THINKS_IN_BANTER = 250, 0, 80, 60  # tokens before an answer; 45 of them take a second, and in games they made nothing better
 PERSONA = "You are Sakura, she/her, an AI assistant on Discord with a warm heart and a quick tongue. You are an AI and say so when you are asked. You make no promises or appointments for the person you belong to. Keep answers short."
@@ -179,11 +181,13 @@ def read_games(path: Path, good: Any) -> dict[str, Any]:
 
 
 class Kept:
-    """One file of the games. `kept` changes only once it is on the disk."""
+    """One file of the games. `kept` changes only once it is on the disk. `good` says whether an entry is sound."""
 
-    def __init__(self, path: Path, good: Any):
+    good: Any
+
+    def __init__(self, path: Path):
         self.path = path
-        self.kept: dict[str, Any] = read_games(path, good)
+        self.kept: dict[str, Any] = read_games(path, self.good)
 
     def write(self, new: dict[str, Any]) -> None:
         write_json(self.path, new)
@@ -371,6 +375,26 @@ class Gestures:
             if re.fullmatch(rf"(?:please )?(?:(?:send|give|blow|throw|do|make)(?:ing|s)? )?(?:(?:me|him|her|them) )?(?:an? |the |my |another )?{re.escape(name)}(?:s|es)?(?: (?:to|at|for|towards)(?: (?:me|him|her|them))?)?(?: please| from me)?", plain, re.I):
                 return name, url
         return None
+
+
+class Few(dict):
+    """What was said or shown last, by channel or person: at most a hundred, and the oldest goes first."""
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self.pop(key, None)
+        super().__setitem__(key, value)
+        if len(self) > 100:
+            del self[next(iter(self))]
+
+
+class Locks:
+    """One lock for each channel or person, and only while somebody holds it or waits for it."""
+
+    def __init__(self) -> None:
+        self.held: WeakValueDictionary[Any, asyncio.Lock] = WeakValueDictionary()
+
+    def __getitem__(self, key: Any) -> asyncio.Lock:
+        return self.held.setdefault(key, asyncio.Lock())
 
 
 class Memory:
