@@ -36,6 +36,7 @@ from .everyday import REMINDERS, bones, closest, finished, task
 from .gateway_render import can_go_back, undoable
 from .ears import EarsError
 from .hotkey import HotkeySession, approval_text
+from .ear import for_the_ear
 from .instant import answer_now, find_match, is_looked_up
 from .phonebox import _boards, board, board_of, list_meant
 from .plans import PLAN_ID
@@ -597,6 +598,7 @@ def spoken(text: str, *, whole: bool = False) -> str:
     text = re.sub(r"(\d) ?%", r"\1 percent", text)
     text = re.sub(r"(\d) ?([kKMGT])i?B\b", lambda each: f"{each[1]} {({'k': 'kilo', 'K': 'kilo', 'M': 'mega', 'G': 'giga', 'T': 'tera'})[each[2]]}bytes", text)
     text = re.sub(r"([!?])\.(?=\s|$)", r"\1", text)
+    text = for_the_ear(text, whole=whole)
     return " ".join(re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF←→]", " ", text).split())
 
 
