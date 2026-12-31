@@ -98,6 +98,37 @@ def outlook(ctx: Any, today: date, days: int) -> dict[str, Any]:
             "sums": {name: {key: str(value.quantize(CENT)) for key, value in row.items()} for name, row in sorted(sums.items())}}
 
 
+def afford(ctx: Any, today: date, given: dict[str, Any]) -> dict[str, Any]:
+    """What a purchase leaves after everything that is due in the next 30 days. What others owe is not counted on."""
+    price, currency = _amount(given["amount"]), given.get("currency") or "NPR"
+    coming = [each for each in outlook(ctx, today, 30)["entries"] if each["currency"] == currency and _amount(each["amount"]) < 0]
+    due = -sum((_amount(each["amount"]) for each in coming), Decimal(0))
+    accounts = [each for each in ctx.records.list("account", today=today) if each["fields"].get("currency", "NPR") == currency and each["last"] and each["last"]["value"] is not None]
+    have = _amount(given["have"]) if given.get("have") else sum((_amount(each["last"]["value"]) for each in accounts), Decimal(0)) if accounts else None
+    since = (today - timedelta(days=30)).isoformat()
+    spent = sum((each["amount"] for each in _expenses(ctx) if each["currency"] == currency and since < each["spent_on"] <= today.isoformat()), Decimal(0))
+    left = None if have is None else have - due - price
+    return {"price": str(price), "currency": currency, "due": str(due), "for": [each["title"] for each in coming], "have": None if have is None else str(have), "left": None if left is None else str(left), "spent": str(spent),
+            "answer": "unknown" if left is None else "no" if left < 0 else "tight" if left < spent else "yes"}
+
+
+def _sum(value: Any, currency: str) -> str:
+    amount = abs(_amount(value))
+    return money(int(amount) if amount == int(amount) else amount.quantize(CENT), currency)
+
+
+def afford_lines(output: dict[str, Any]) -> list[str]:
+    said = lambda key: _sum(output[key], output["currency"])  # noqa: E731
+    due = f"{said('due')} is due in the next 30 days ({', '.join(output['for'][:5])})" if _amount(output["due"]) else "Nothing with an amount is noted as due in the next 30 days"
+    lived = f" In the last 30 days you noted {said('spent')} of spending." if _amount(output["spent"]) else ""
+    if output["answer"] == "unknown":
+        both = _sum(_amount(output["price"]) + _amount(output["due"]), output["currency"])
+        return [f"{due}, so with this purchase you need {both}, before food and everything else.{lived} Tell me how much you have, and I work it out."]
+    if output["answer"] == "no":
+        return [f"No. {due}, and with this purchase {said('left')} would be missing."]
+    return [f"{'Yes' if output['answer'] == 'yes' else 'Only just'}. {due}, and after this purchase {said('left')} is left.{lived}"]
+
+
 def unusual(ctx: Any, today: date, days: int) -> dict[str, Any]:
     """The same charge twice within a day, or one of more than three times what is usual for the same words."""
     first, everything = (today - timedelta(days=days)).isoformat(), sorted(_expenses(ctx), key=lambda each: (each["spent_on"], each["id"]))
@@ -168,6 +199,9 @@ def money_capabilities() -> list[Capability]:
         make("money.outlook", "Bills, subscriptions and debts of the next weeks, with sums.", lambda ctx, given: outlook(ctx, city_today(), given.get("days", 30)), outlook_lines,
              {"days": ArgSpec("int", "how many days ahead", min_value=1, max_value=366)},
              (("what do I have to pay this month", {"days": 30}), ("show my cashflow", {}), ("what bills are coming", {})), ("cashflow", "upcoming payments")),
+        make("money.afford", "Whether a purchase fits: its price against what the user has and all that is due in the next 30 days. Do not work that out yourself.", lambda ctx, given: afford(ctx, city_today(), given), afford_lines,
+             {"amount": ArgSpec("str", "the price, only the number", required=True, pattern=r"\d{1,12}(?:\.\d{1,2})?"), "currency": ArgSpec("str", "such as NPR or EUR, else NPR", pattern=r"[A-Z]{3}"),
+              "have": ArgSpec("str", "how much money the user has, only when they said it", pattern=r"\d{1,12}(?:\.\d{1,2})?")}, (), ("can I afford", "afford", "enough money for", "can I buy", "is it in my budget")),
         make("money.unusual", "Charges that came twice or are much larger than usual.", lambda ctx, given: unusual(ctx, city_today(), given.get("days", 60)), unusual_lines,
              {"days": ArgSpec("int", "how many days back", min_value=1, max_value=3660)},
              (("any unusual spending", {}), ("was I charged twice", {}), ("do any charges look odd", {})), ("duplicate charge", "unusual spending")),

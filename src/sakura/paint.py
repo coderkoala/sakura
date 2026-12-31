@@ -21,6 +21,8 @@ from .packing import size
 from .proc import run_process
 from .verify import VerificationResult
 
+NOT_DRAWN = re.compile(r"\b(?:nudes?|nudity|naked|topless|bottomless|undress(?:ed|ing)|unclothed|without (?:any )?clothes|striptease|sexy|sexual\w*|sex|porn\w*|erotic\w*|nsfw|hentai|lingerie|genitals?|penis|vagina|nipples?|orgasm\w*|orgy|fetish\w*|bondage|bdsm)\b", re.I)
+
 INSTALL = "bash scripts/install-paint.sh in Sakura's folder"
 NEEDED = ("engine/sd-cli", "draws.gguf", "words.gguf", "vae.safetensors")
 SIZES = {"small": 512, "medium": 768, "large": 1024}
@@ -167,6 +169,8 @@ def _effect(args: dict[str, Any], ctx: CapabilityContext) -> dict[str, Any]:
         raise CapabilityError(why)
     if not re.search(r"\w", args["words"]):
         raise CapabilityError("say what is to be seen in the picture")
+    if NOT_DRAWN.search(in_full(ctx, args)[0]):
+        raise CapabilityError("nothing sexual is drawn here. Offer the user something else")
     if args.get("like"):
         return {"mutates": True, "effect": f"draw {_earlier(args['like'])[0].name} once more into a new file, with these words: {in_full(ctx, args)[0]}"}
     return {"mutates": True, "effect": f"draw a {args['size']} {args['shape']} picture into Pictures/Sakura, in about {LASTS[args['size']]}: {in_full(ctx, args)[0]}"}
@@ -221,7 +225,7 @@ def paint_capability() -> Capability:
     return Capability(
         id="pictures.make",
         description="Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. "
-                    "It cannot change a picture that is there, and it does not know what the user or their friends look like, except for a portrait that the user trained.",
+                    "It cannot change a picture that is there, and it does not know what the user or their friends look like, except for a portrait that the user trained. Never draw another real person, living or dead, famous or not, and nothing sexual: say so and offer something else.",
         args={
             "words": ArgSpec("text", "what is to be seen, in English and in one to three sentences: the thing, the place, the light, and the style, such as watercolour or photo. Text that shall be in it goes in quotes. A figure that is kept (records kind=figure) goes by its name alone, never described", required=True, max_length=2000),
             "shape": ArgSpec("str", "its shape", default="square", choices=tuple(SHAPES)),

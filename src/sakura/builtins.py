@@ -10,7 +10,7 @@ import os
 import re
 import secrets
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -935,6 +935,16 @@ def _time_now_preview(args: dict[str, Any], ctx: CapabilityContext) -> dict[str,
     return {"mutates": False, "effect": f"read the clock for {args.get('timezone') or 'this computer'}"}
 
 
+def from_here(there: datetime) -> str:
+    """How far another clock is from this one. A model subtracts quarter hours wrongly."""
+    minutes = round(((there.utcoffset() or timedelta()) - (there.astimezone().utcoffset() or timedelta())).total_seconds() / 60)
+    if not minutes:
+        return "the same time as here"
+    hours, rest = divmod(abs(minutes), 60)
+    span = " and ".join(([f"{hours} hour{'' if hours == 1 else 's'}"] if hours else []) + ([f"{rest} minutes"] if rest else []))
+    return f"{span} {'ahead of' if minutes > 0 else 'behind'} here"
+
+
 def _time_now_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any]:
     zone = _resolve_timezone(args.get("timezone"))
     now = datetime.now(UTC).replace(microsecond=0)
@@ -944,6 +954,7 @@ def _time_now_run(ctx: CapabilityContext, args: dict[str, Any]) -> dict[str, Any
         "local_time": local.isoformat(),
         "weekday": local.strftime("%A"),
         "utc_offset": utc_offset(local),
+        **({"from_here": from_here(local)} if zone else {}),
         "utc_time": now.isoformat(),
     }
 

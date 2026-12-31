@@ -1379,12 +1379,14 @@ def _named_day(day: int, month: str, today: date) -> str:
     return f"{WEEK[found.weekday()]} {found}"
 
 
-TO_A_ROLE = re.compile(r"^\W*(?:(?:please|can you|could you|help me|i (?:want|need) you to|sakura) )*(?:write|draft|compose)\b(?: me)?(?: \w+){0,4}? (?:letter|message|note|e-?mail|mail|text) to (?:my |our |the |a )?(?P<who>landlord|landlady|neighbou?rs?|boss|manager|teacher|professor|supervisor|doctor|dentist|bank|school|university|company|office|support|colleagues?|team)\b", re.I)
+TO_A_ROLE = re.compile(r"^\W*(?:(?:please|can you|could you|help me|i (?:want|need) you to|sakura) )*(?:write|draft|compose)\b(?: me)?(?: \w+){0,4}? (?:letter|message|note|e-?mail|mail|text) to (?:my |our |the |a )?(?P<who>landlord|landlady|neighbou?rs?|boss|manager|teacher|professor|supervisor|doctor|dentist|bank|school|university|company|office|support|colleagues?|team|plumber|electrician|carpenter|painter|mechanic|garage|insurance|librarian|library|embassy|hotel|shop|seller|tax office|gym)\b", re.I)
+
+WRITE_TO_ROLE = re.compile(TO_A_ROLE.pattern.replace(r"\b(?: me)?(?: \w+){0,4}? (?:letter|message|note|e-?mail|mail|text) to ", " to "), re.I)  # "write to the plumber that the tap drips"
 
 
 def letter_meant(text: str) -> str:
     """Somebody who wants a letter to the landlord wants it now, and is not asked first who the landlord is."""
-    found = TO_A_ROLE.match(text)
+    found = TO_A_ROLE.match(text) or WRITE_TO_ROLE.match(text)
     return f"Sakura: call drafts.write now with to={found['who'].capitalize()!r}. Do not look for a contact, and do not ask for a name or an address: the owner fills it in. Write only what the owner told, without made-up details, and show the whole text in the answer." if found else ""
 
 

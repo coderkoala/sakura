@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/build_docs.py from the program. Do not edit. -->
 
-The 281 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
+The 282 things Sakura can do out of the box, for you and for a local model. Commands that you declare for this or other computers, routines of
 your own and tools of MCP servers come on top.
 
 ```bash
@@ -260,6 +260,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
+| `money.afford` | Whether a purchase fits: its price against what the user has and all that is due in the next 30 days. Do not work that out yourself. | `amount`\*, `currency`, `have` | read | no |
 | `money.budget` | This month's budgets against what was spent. |  | read | no |
 | `money.correct` | Correct an expense that is noted already: "sorry, that was 400". Never note it a second time with money.spent. | `what`\*, `amount`, `note`, `currency`, `day` | modify | model |
 | `money.dearer` | Subscriptions that cost more than the time before. |  | read | no |
@@ -341,7 +342,7 @@ An argument with `*` is needed.
 
 | Capability | What it does | Arguments | Risk | Asks |
 | --- | --- | --- | --- | --- |
-| `pictures.make` | Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. It cannot change a picture that is there, and it does not know what the user or their friends look like, except for a portrait that the user trained. | `words`\*, `shape`, `size`, `name`, `like`, `portrait`, `number` | modify | model |
+| `pictures.make` | Draw a new picture from words, on this computer: a painting, a drawing, an illustration, a logo, a photo of a thing or a place. It takes half a minute to two minutes and lands in Pictures/Sakura. It cannot change a picture that is there, and it does not know what the user or their friends look like, except for a portrait that the user trained. Never draw another real person, living or dead, famous or not, and nothing sexual: say so and offer something else. | `words`\*, `shape`, `size`, `name`, `like`, `portrait`, `number` | modify | model |
 
 ## plan
 

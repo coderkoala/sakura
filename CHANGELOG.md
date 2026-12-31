@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- "Can I afford a phone for 40000 rupees?" is worked out: the price, what you have, and what is due in the next 30 days (`money.afford`). When Sakura does not know how much you have, she asks.
+- Sakura draws nothing sexual, and no real person without a portrait of theirs that you trained.
+- The time in another place comes with the exact difference, also when it is a quarter hour.
+- "Write to the plumber that the tap drips" makes a draft at once, without asking for an address first.
 - "What is the time in the video?", "what is on the other list?" and "how many letters does my name have?" are no longer answered at once and wrongly: the model has them.
 - The library answers faster when a question looks at the same articles several times.
 - "My biology exam is on January 15, with cells and genetics" and "I have to hand in the essay on January 8" are written down at once after your yes, so that "what should I study today?" knows them.

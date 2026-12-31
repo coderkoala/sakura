@@ -37,6 +37,14 @@ class PaintTests(unittest.TestCase):
         self.app = make_app(self.home)
         self.addCleanup(self.app.close)
 
+    def test_nothing_sexual_is_drawn(self):
+        for words in ("a naked woman on a beach", "an erotic painting", "NSFW anime girl"):
+            result = self.app.executor.execute("pictures.make", {"words": words}, interactive_approver=lambda _payload: True)
+            self.assertIn("nothing sexual", result.error or "", words)
+        self.assertEqual([each for each in self.ran if "--list-devices" not in each], [])
+        for words in ("a robin with a red breast", "Middlesex in the rain", "a castle without windows"):
+            self.assertIsNone(paint.NOT_DRAWN.search(words), words)
+
     def program(self, argv, **_more):
         done = {"returncode": 0, "stdout": "", "stderr": "", "cancelled": False, "timed_out": False}
         if argv[0] == "nvidia-smi":

@@ -8,7 +8,7 @@ from unittest import mock
 from support import make_app
 
 from sakura.instant import answer_now
-from sakura.money import budgets, outlook, unusual
+from sakura.money import afford, afford_lines, budgets, outlook, unusual
 from sakura.records import RecordError
 from sakura.sheets import SHEETS, TEMPLATES, from_template, make_sheet, save_sheet
 
@@ -61,6 +61,22 @@ class MoneyTests(Case):
         self.assertEqual([each["day"] for each in output["entries"] if each["title"] == "Music"], ["2027-01-31", "2027-02-28"])
         self.assertEqual(output["sums"], {"EUR": {"out": "10.00", "in": "0.00"}, "NPR": {"out": "60000.00", "in": "900.00"}})
         self.assertEqual(output["no_amount"], ["Water"])
+
+    def test_whether_a_purchase_fits(self):
+        self.add("bill", "Rent", due="2026-12-28", amount=25000, currency="NPR")
+        self.add("owed", "Concert", who="Alex", direction="to me", amount=1000, currency="NPR")
+        self.spend("650", "food")
+        said = lambda **given: afford_lines(afford(self.app, DAY, {"amount": "40000", **given}))[0]  # noqa: E731
+        self.assertIn("you need 65,000 NPR", said())
+        self.assertIn("(Rent)", said())
+        self.assertTrue(said(have="60000").startswith("No."), said(have="60000"))
+        self.assertIn("5,000 NPR would be missing", said(have="60000"))
+        self.assertTrue(said(have="65500").startswith("Only just."), said(have="65500"))
+        self.assertTrue(said(have="100000").startswith("Yes."), said(have="100000"))
+        account = self.add("account", "Bank", currency="NPR")
+        self.app.records.add_log(account["id"], on=DAY.isoformat(), value=70000) if hasattr(self.app.records, "add_log") else self.app.records.log(account["id"], value=70000, today=DAY)
+        self.assertIn("5,000 NPR is left", said())
+        self.assertIn("Nothing with an amount", said(currency="EUR"))
 
     def test_odd_charges(self):
         for number, amount in enumerate(("100", "110", "90", "1000"), 1):
